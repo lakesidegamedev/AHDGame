@@ -49,7 +49,8 @@ export interface RunReportProps {
 
 export function runReportHeadline(
   report: RunReportData,
-  sites: string
+  sites: string,
+  sectorType: OperatingSectorType
 ): { pill: string; tone: Tone; sentence: string } {
   switch (report.reason) {
     case "full":
@@ -65,6 +66,14 @@ export function runReportHeadline(
         sentence: `Each unit sold for less than the materials it used, so the game cuts your run each turn to stop the loss growing.`,
       };
     case "no-buyers":
+      if (sectorType === "retail") {
+        return {
+          pill: "Cut back: low sales for planned capacity",
+          tone: "bad",
+          sentence:
+            "Sales were low compared with the planned run. The plan can include capacity that could not operate.",
+        };
+      }
       return {
         pill: "Cut back: no buyers",
         tone: "bad",
@@ -166,7 +175,7 @@ export default function RunReport({
 }: RunReportProps) {
   const { formatAmount } = useCurrency();
   const sites = facilityPlural(sectorType);
-  const head = runReportHeadline(report, sites);
+  const head = runReportHeadline(report, sites, sectorType);
   const running = madeShareOfCapacity(producedUnits, capacityUnits) ?? 0;
   // Last turn's output is measured against today's capacity. Wear between the
   // run and now can push the share past what the production push allows; say so
