@@ -1,3 +1,4 @@
+import { repayDissolutionBankLoans } from "@/lib/corporations/dissolutionBankLoanPayoff";
 import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
@@ -110,7 +111,8 @@ async function settleInTransaction(
     turn?: number;
   }
 ): Promise<CorporationDissolutionResult> {
-  corporation = await assertDissolutionClaimsSettled(db, corporation);
+  const settleBankLoans = options.exitReason === "shareholder_vote";
+  corporation = await assertDissolutionClaimsSettled(db, corporation, { settleBankLoans });
   if (corporation.countryOwnerId) {
     throw badRequest("National corporations cannot be dissolved here");
   }
@@ -123,6 +125,9 @@ async function settleInTransaction(
     throw badRequest("Bond default dissolution requires at least one defaulted bond");
   }
 
+  if (settleBankLoans) {
+    await repayDissolutionBankLoans(db, corporation, options.turn ?? (await getCurrentTurn(db)));
+  }
   const sectors = await corporateSectorsCollection(db)
     .find({ corporationId: corporation._id })
     .toArray();
