@@ -81,11 +81,11 @@ export async function previewBondSettlementDissolve(
       )
     : 0;
   const corpFxRate = fxRateForCorpFromMap(corporation, fxByCurrency);
+  const cashAfterLoanPayoff =
+    corporation.liquidCapital + Math.max(0, heldBondProceedsCorp) - bankLoanPayoffCorp;
+  const salvageUsed = bankLoanPayoffCorp > 0 ? Math.max(0, -cashAfterLoanPayoff) : 0;
   const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
-    corporation.liquidCapital -
-      bankLoanPayoffCorp +
-      Math.max(0, heldBondProceedsCorp) +
-      (corporation.shareEscrowBalance ?? 0),
+    cashAfterLoanPayoff + salvageUsed + (corporation.shareEscrowBalance ?? 0),
     corporation,
     corpFxRate
   );
@@ -102,7 +102,11 @@ export async function previewBondSettlementDissolve(
     bondsNetOfSelfHeld,
     liquidCapitalAnchor,
     fxByCurrency,
-    { plantsEnabled, sectorBookAnchor }
+    {
+      plantsEnabled,
+      sectorBookAnchor,
+      sectorSalvageUsedAnchor: corpLiquidCapitalToAnchor(salvageUsed, corporation, corpFxRate),
+    }
   );
   return {
     bondCount: bonds.length,

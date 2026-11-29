@@ -37,14 +37,19 @@ export async function quoteDissolutionBankLoanPayoff(db: Db, corporation: Corpor
   const total = dissolutionLoanPayoffTotal(loans);
   if (!Number.isFinite(total) || (total > 0 && !Number.isFinite(corporation.liquidCapital)))
     throw badRequest("The corporation’s bank loan payoff could not be calculated.");
-  if (total > 0 && corporation.liquidCapital < total) {
-    const format = (amount: number) =>
-      formatCurrencyFaceAmount(amount, currency ?? loans[0].currency);
-    throw badRequest(
-      `Your bank loan payoff is ${format(total)}. You have ${format(corporation.liquidCapital)} in liquid capital and need ${format(total - corporation.liquidCapital)} more to dissolve.`
-    );
-  }
-  return { loans, total };
+  return { loans, total, currency };
+}
+
+export function dissolutionBankLoanShortfall(
+  total: number,
+  cash: number,
+  proceeds: number,
+  currency: BankLoan["currency"] | undefined
+): string | null {
+  if (total <= 0 || cash + proceeds >= total) return null;
+  const format = (amount: number) =>
+    currency ? formatCurrencyFaceAmount(amount, currency) : String(amount);
+  return `Your bank loan payoff is ${format(total)}. You have ${format(cash)} in liquid capital, with ${format(proceeds)} in estimated proceeds. You need ${format(total - cash - proceeds)} more to dissolve.`;
 }
 
 export async function repayDissolutionBankLoans(
@@ -53,9 +58,11 @@ export async function repayDissolutionBankLoans(
   turn: number,
   confirmedPayoff?: number
 ) {
-  const { loans, total } = await quoteDissolutionBankLoanPayoff(db, corporation);
+  const { loans, total, currency } = await quoteDissolutionBankLoanPayoff(db, corporation);
   if (confirmedPayoff !== undefined && total !== confirmedPayoff)
     throw badRequest("The bank loan payoff changed. Reopen Dissolve to review the new payout.");
+  const shortfall = dissolutionBankLoanShortfall(total, corporation.liquidCapital, 0, currency);
+  if (shortfall) throw badRequest(shortfall);
   if (!loans.length) return;
   if (!boundSession(db)) throw new Error("Dissolution loan repayment requires a transaction");
   const lenders = await corporationsCollection(db)

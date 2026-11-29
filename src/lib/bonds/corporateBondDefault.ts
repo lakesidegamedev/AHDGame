@@ -291,7 +291,7 @@ export function previewDissolveSettlement(
    * sectors together with `plantsEnabled: true`; the same salvage fraction then
    * applies to the book figure. Omit entirely for the legacy NPV path.
    */
-  options?: { plantsEnabled?: boolean; sectorBookAnchor?: number }
+  options?: { plantsEnabled?: boolean; sectorBookAnchor?: number; sectorSalvageUsedAnchor?: number }
 ): DissolveSettlementPreview {
   const liabilitiesAnchor = corporateCashArrearsAnchor({
     operatingByCurrency: corp.operatingCashArrearsByCurrency,
@@ -310,7 +310,7 @@ export function previewDissolveSettlement(
   const salvageBasis =
     options?.plantsEnabled === true ? (options.sectorBookAnchor ?? 0) : sectorNpv;
   const salvagedSectorNpv = DISSOLUTION_SECTOR_SALVAGE_FRACTION * Math.max(0, salvageBasis);
-  const totalAssets = Math.max(0, lc + salvagedSectorNpv);
+  const totalAssets = Math.max(0, lc + salvagedSectorNpv - (options?.sectorSalvageUsedAnchor ?? 0));
   const totalBondClaims = sumNonMaturedBondPrincipal(bonds, fxByCurrency);
   const bondRecoveryPool = Math.min(totalAssets, totalBondClaims);
   const shareholderPool = Math.max(0, totalAssets - bondRecoveryPool);

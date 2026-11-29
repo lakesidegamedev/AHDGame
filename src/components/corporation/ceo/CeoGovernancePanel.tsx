@@ -276,6 +276,7 @@ export default function CeoGovernancePanel({
         ? dissolvePreviewError || "The payout preview could not be loaded."
         : null;
     }
+    if (dissolvePreview.bankLoanBlockReason) return dissolvePreview.bankLoanBlockReason;
     if (dissolvePreview.dissolutionAgeTurnsRemaining > 0)
       return `Too new to dissolve: ${dissolvePreview.dissolutionAgeTurnsRemaining} turns to go.`;
     if (corporation.isPrivate && dissolvePreview.bondSettlement?.anyDefaulted)
@@ -811,14 +812,15 @@ function DissolvePreview({
   const parts = preview.poolParts;
   const bonds = preview.bondSettlement;
   const bankLoanPayoff = preview.bankLoanPayoffCorp ?? 0;
+  if (preview.bankLoanBlockReason) return null;
   return (
     <div className="space-y-2">
       {bankLoanPayoff > 0 && (
         <dl className="max-w-md">
           <KVRow
-            label="Bank loans repaid"
+            label="Bank loan payoff"
             value={formatFull(bankLoanPayoff, corpCode)}
-            hint="paid in full from liquid capital before other payouts"
+            hint="paid in full from liquid capital and sale proceeds before other payouts"
           />
         </dl>
       )}
