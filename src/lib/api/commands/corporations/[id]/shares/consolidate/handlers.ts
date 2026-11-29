@@ -6,6 +6,7 @@ import { scalePendingIssuanceForStructureChange } from "@/lib/corporations/rules
 import { ObjectId } from "mongodb";
 import * as Sentry from "@sentry/nextjs";
 import { getDb } from "@/lib/mongodb";
+import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -503,17 +504,19 @@ export async function POST(request: Request, { params }: RouteParams) {
         });
       }
 
-      // Rebuild exchange listings now so market cap is price × post-split shares
-      // instead of a mixed stale snapshot (ticket #1154). A snapshot hiccup must
-      // not fail the restructure.
-      try {
-        await generateStockExchangeSnapshots(currentTurn, db);
-      } catch (snapErr) {
-        Sentry.captureException(snapErr, {
-          tags: { module: "consolidate/snapshot" },
-          extra: { corporationId: corporation._id.toString() },
-        });
-      }
+      // Refresh listings with the committed price and share count (ticket #1154).
+      // The exchange history pipeline uses $unionWith, which MongoDB disallows
+      // in transactions. A refresh failure must not roll back the split.
+      await afterCommit(db, async () => {
+        try {
+          await generateStockExchangeSnapshots(currentTurn, unboundDb(db));
+        } catch (snapErr) {
+          Sentry.captureException(snapErr, {
+            tags: { module: "consolidate/snapshot" },
+            extra: { corporationId: corporation._id.toString() },
+          });
+        }
+      });
 
       return NextResponse.json({
         success: true,
