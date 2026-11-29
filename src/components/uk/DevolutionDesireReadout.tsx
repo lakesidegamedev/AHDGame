@@ -38,7 +38,6 @@ function readoutKeys(stateId: string) {
       regionalPolicy: "sovereigntyRegionalPolicy",
       nationalPolicy: "sovereigntyNationalPolicy",
       nationalApproval: "sovereigntyNationalApproval",
-      inflation: "sovereigntyInflation",
       policyHelp: "sovereigntyPolicyHelp",
     } as const;
   return {
@@ -48,7 +47,6 @@ function readoutKeys(stateId: string) {
     regionalPolicy: "regionalPolicy",
     nationalPolicy: "nationalPolicy",
     nationalApproval: "nationalApproval",
-    inflation: "inflation",
     policyHelp: "policyHelp",
   } as const;
 }
@@ -64,7 +62,6 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
   const keys = readoutKeys(data.stateId);
   const region = sovereigntyRegion(data.stateId);
   const governments = getSovereigntyGovernmentNames(data.stateId);
-  const inflationCountry = region?.countryId === "US" ? "U.S." : "Canadian";
   const rows = [
     [t(keys.regionalPolicy, governments), data.drivers.policy],
     [t(keys.nationalPolicy, governments), data.drivers.westminsterPolicy],
@@ -77,8 +74,8 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
       data.drivers.nationalApproval,
     ],
     [
-      t(keys.inflation, {
-        country: inflationCountry,
+      t("inflation", {
+        country: region?.nationalAdjective ?? "UK",
         value: data.inputs.inflationPercent.toFixed(1),
       }),
       data.drivers.inflation,
