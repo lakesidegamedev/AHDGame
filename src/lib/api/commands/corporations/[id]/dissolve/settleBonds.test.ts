@@ -139,7 +139,7 @@ function fixture(opts: { cash: number; defaulted?: boolean }) {
   };
   const characterBulk = vi.fn().mockResolvedValue({});
   const collections: Record<string, unknown> = {
-    bankLoans: { findOne: async () => null },
+    bankLoans: { findOne: async () => null, find: () => ({ toArray: async () => [] }) },
     supplyAgreements: { findOne: async () => null },
     bonds: {
       find: (q: Record<string, unknown>) => cursor("holders.corporationId" in q ? [] : [bond]),

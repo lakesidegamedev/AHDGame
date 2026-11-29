@@ -1,6 +1,8 @@
+import { repayDissolutionBankLoans } from "@/lib/corporations/dissolutionBankLoanPayoff";
 import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
 import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -62,6 +64,11 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { corporationVotesCollection } from "@/lib/db/repositories/corporationVotes";
 import type { Document } from "mongodb";
+
+const dissolveRequest = z.object({
+  settleBonds: z.boolean().optional(),
+  bankLoanPayoff: z.number().finite().nonnegative().default(0),
+});
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -170,14 +177,17 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
     const { id } = await params;
-    const body = (await request.json().catch(() => null)) as { settleBonds?: unknown } | null;
+    const parsed = dissolveRequest.safeParse((await request.json().catch(() => null)) ?? {});
+    if (!parsed.success) return errorResponse(400, "Invalid dissolution confirmation.");
+    const body = parsed.data;
     return await withAtomicEconomicCommand(await getDb(), async (db) => {
       const resolved = await resolveCorporation(db, id);
       if (!resolved.ok) return resolved.response;
-      const corporation = await assertDissolutionClaimsSettled(db, resolved.corporation);
-
-      const ceoCheck = requireCeo(corporation, auth.user);
+      const ceoCheck = requireCeo(resolved.corporation, auth.user);
       if (ceoCheck) return ceoCheck;
+      const corporation = await assertDissolutionClaimsSettled(db, resolved.corporation, {
+        settleBankLoans: true,
+      });
 
       const currentTurn = await getCurrentTurn(db);
       const ageBlock = corporationDissolutionAgeBlock(corporation.foundedAtTurn, currentTurn);
@@ -226,7 +236,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         // paid first from cash and plant salvage, shareholders share the rest.
         // It cannot be undone, so the CEO must confirm it explicitly.
 
-        if (body?.settleBonds !== true) {
+        if (body.settleBonds !== true) {
           return errorResponse(
             409,
             "This corporation has bonds outstanding. Dissolving pays bondholders first, then shareholders share what is left. Review the payout and confirm to dissolve.",
@@ -236,6 +246,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             }
           );
         }
+        await repayDissolutionBankLoans(db, corporation, currentTurn, body.bankLoanPayoff);
         return dissolveSettlingBonds(db, corporation, currentTurn);
       }
 
@@ -247,6 +258,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         "dissolutionInProgressAt",
         now,
         async (db) => {
+          await repayDissolutionBankLoans(db, corporation, currentTurn, body.bankLoanPayoff);
           const sectors = await corporateSectorsCollection(db)
             .find({ corporationId: corporation._id })
             .toArray();

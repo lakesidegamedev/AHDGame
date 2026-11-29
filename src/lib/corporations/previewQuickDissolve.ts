@@ -1,3 +1,4 @@
+import { quoteDissolutionBankLoanPayoff } from "./dissolutionBankLoanPayoff";
 import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
 /**
  * Preview for the corporation CEO’s quick dissolve (`POST /api/corporations/[id]/dissolve`) —
@@ -71,6 +72,7 @@ export type CommodityGlobalDeltaPreview = {
 
 export type QuickDissolvePreview = {
   outstandingBonds: number;
+  bankLoanPayoffCorp: number;
   canQuickDissolve: boolean;
   /**
    * The company owes bonds, none in default, and may dissolve by paying
@@ -158,7 +160,8 @@ export async function previewQuickDissolve(
   db: Db,
   corporation: Corporation
 ): Promise<QuickDissolvePreview> {
-  corporation = await assertDissolutionClaimsSettled(db, corporation);
+  corporation = await assertDissolutionClaimsSettled(db, corporation, { settleBankLoans: true });
+  const { total: bankLoanPayoffCorp } = await quoteDissolutionBankLoanPayoff(db, corporation);
   const corpIdStr = corporation._id.toString();
 
   const [outstandingBonds, heldBonds, fxByCurrency] = await Promise.all([
@@ -218,7 +221,8 @@ export async function previewQuickDissolve(
   const grossPoolCorp = Math.max(
     0,
     Math.floor(
-      corporation.liquidCapital +
+      corporation.liquidCapital -
+        bankLoanPayoffCorp +
         assetValueInCorpCapital +
         sectorSalvageInCorpCapital +
         (corporation.shareEscrowBalance ?? 0)
@@ -229,7 +233,12 @@ export async function previewQuickDissolve(
   // bondholders are paid first, shareholders share what is left.
   const bondSettlement =
     outstandingBonds > 0
-      ? await previewBondSettlementDissolve(db, corporation, assetValueInCorpCapital)
+      ? await previewBondSettlementDissolve(
+          db,
+          corporation,
+          assetValueInCorpCapital,
+          bankLoanPayoffCorp
+        )
       : null;
   const returnedCapitalCorp = bondSettlement
     ? Math.max(
@@ -507,6 +516,7 @@ export async function previewQuickDissolve(
 
   return {
     outstandingBonds,
+    bankLoanPayoffCorp,
     canQuickDissolve: outstandingBonds === 0 && !ageBlock.blocked,
     canDissolveSettlingBonds: !!bondSettlement && !bondSettlement.anyDefaulted && !ageBlock.blocked,
     bondSettlement: bondSettlement
@@ -539,7 +549,7 @@ export async function previewQuickDissolve(
     perShareCorp: registerShares > 0 ? returnedCapitalCorp / registerShares : 0,
     corpPerAnchor: shareholderPoolAnchor > 0 ? returnedCapitalCorp / shareholderPoolAnchor : 1,
     poolParts: {
-      cash: corporation.liquidCapital,
+      cash: corporation.liquidCapital - bankLoanPayoffCorp,
       heldBonds: assetValueInCorpCapital,
       sectorSalvage: sectorSalvageInCorpCapital,
       buybackEscrow: corporation.shareEscrowBalance ?? 0,
