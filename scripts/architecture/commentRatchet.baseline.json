@@ -10437,9 +10437,6 @@
     "src/lib/api/commands/banking/corporation/[id]/handlers.ts": {
       "narrativeLines": 1
     },
-    "src/lib/api/commands/corporations/[id]/dissolve/handlers.ts": {
-      "narrativeLines": 1
-    },
     "src/lib/api/commands/admin/config/market/handlers.ts": {
       "narrativeLines": 2
     },

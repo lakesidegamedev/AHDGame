@@ -145,6 +145,7 @@ async function moveSectorInTransaction(
       const merged = mergeSectorPlantFields(readSectorPlantFields(existing), {
         ...readSectorPlantFields(sector),
         capitalStock: Math.round(donorStock * ratio * 100) / 100,
+        ...(sector.plantWearUnits == null ? {} : { plantWearUnits: sector.plantWearUnits * ratio }),
         ...(sector.operatingCapacityUnits != null
           ? { operatingCapacityUnits: sector.operatingCapacityUnits * ratio }
           : {}),

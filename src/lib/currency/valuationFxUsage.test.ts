@@ -52,7 +52,6 @@ const DISPLAY_PATHS = [
   "src/lib/corporations/issueRelocationBond.ts",
   "src/lib/api/commands/corporations/[id]/bonds/handlers.ts",
   "src/lib/bonds/executeCorporationBondRefinance.ts",
-  "src/lib/bonds/executeCorporationBondDefaultDissolution.ts",
   "src/lib/bonds/executeCorporationBondRestructure.ts",
 ];
 
@@ -102,4 +101,12 @@ it("the profile portfolio delegates valuation to the same FX-aware loader as the
   expect(route).not.toContain("loadFxRatesByCurrency");
   expect(loader).toContain("loadValuationFxRates");
   expect(loader).not.toContain("loadFxRatesByCurrency");
+});
+
+it("liquidation uses live settlement FX when enabled and authored rates only for legacy mode", () => {
+  const source = readFileSync("src/lib/bonds/executeCorporationBondDefaultDissolution.ts", "utf8");
+  expect(source).toMatch(
+    /const fxByCurrency = forexEnabled\s*\? await loadFxRatesByCurrency\(db\)\s*: await loadValuationFxRates\(db\)/
+  );
+  expect(source).toContain("requireCurrencyRate");
 });

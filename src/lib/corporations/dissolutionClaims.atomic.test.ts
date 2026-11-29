@@ -12,6 +12,9 @@ describe("dissolution creditor protection", () => {
     { operatingCashArrearsByCurrency: { CAD: 20 } },
     { federalTaxArrearsAnchorByCountry: { US: 20 } },
     { pendingOperatingCash: 20 },
+    { bankCharter: { status: "active" } },
+    { bankTreasuryEscrows: { pending: { amount: 20 } } },
+    { bankSovereignEscrows: { pending: { amount: 20 } } },
     { pendingCompensationRecoveries: { recovery: { anchor: 20, stage: "debited" } } },
   ])("reads fresh claims rather than the caller snapshot: %j", async (claim) => {
     const f = createTransactionalMemoryDb(),

@@ -167,6 +167,9 @@ describe("executeCorporationBondRestructure", () => {
     db.collection("indexFunds").find.mockReturnValue(
       makeCursor([{ _id: fundId, name: "Index", anchorCurrencyCode: "USD" }])
     );
+    db.collection("indexFunds").bulkWrite.mockImplementation(async (ops: unknown[]) => ({
+      matchedCount: ops.length,
+    }));
     const defaults = await import("@/lib/bonds/corporateBondDefault");
     vi.mocked(defaults.sumDefaultedBondPrincipal).mockReturnValue(1000);
     const { executeCorporationBondRestructure } =

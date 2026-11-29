@@ -1,3 +1,6 @@
+import { conflict } from "@/lib/api/errors";
+import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
+import { withSessionDb } from "@/lib/db/sessionDb";
 import { transferFinancialHoldings } from "./transferFinancialHoldings";
 import { transferCorporateArrears } from "./transferCorporateArrears";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
@@ -246,10 +249,18 @@ export interface MergeBackResult {
  * shareholder payout (a NatCorp has none) and no sector-restore-to-unowned
  * (sectors are moved, not abandoned).
  */
-export async function mergeBackSectorType(
+async function mergeBackSectorTypeAtomic(
   db: Db,
   params: MergeBackParams
 ): Promise<MergeBackResult> {
+  return withSessionDb(db, async (db) => {
+    const refusal = await fenceEconomicTurn(db);
+    if (refusal) throw conflict(refusal.error);
+    return mergeBackSectorType(db, params);
+  });
+}
+
+async function mergeBackSectorType(db: Db, params: MergeBackParams): Promise<MergeBackResult> {
   const now = new Date();
   const corps = corporationsCollection(db);
 
@@ -385,3 +396,5 @@ export async function mergeBackSectorType(
     sectorsMoved,
   };
 }
+
+export { mergeBackSectorTypeAtomic as mergeBackSectorType };

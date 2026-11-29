@@ -180,6 +180,7 @@ export async function creditNppPickup(
         ...readSectorPlantFields(sector),
         ...carved,
         capitalStock: incomingStock,
+        ...(carved.plantWearUnits == null ? {} : { plantWearUnits: carved.plantWearUnits * ratio }),
         ...(carved.operatingCapacityUnits != null
           ? { operatingCapacityUnits: carved.operatingCapacityUnits * ratio }
           : {}),

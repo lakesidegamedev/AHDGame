@@ -1,3 +1,7 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
@@ -493,6 +497,45 @@ describe("nationalizeWholeCorp", () => {
   // Bug #0775 follow-up: the dissolved shell's liquidCapital used to vanish. It must
   // be conserved — the state recoups cash up to the compensation it paid, and any
   // cash beyond the buyout goes to the CEO. seizure / vacant ⇒ all to the treasury.
+
+  it("includes refunded corporate orders before freezing closing cash", async () => {
+    const primaryId = new ObjectId(),
+      targetId = new ObjectId();
+    await setupTarget({ primaryId, targetId });
+    const target = {
+      _id: targetId,
+      name: "Refunded Co",
+      countryId: "CN",
+      liquidCurrencyCode: "CNY",
+      liquidCapital: 500,
+      totalShares: 1000,
+      shareholders: [],
+    };
+    db.collectionMocks.corporations.findOne.mockImplementation(async () => target);
+    db.collectionMocks.corporateSectors.find.mockReturnValue(findCursor([]));
+    db.collectionMocks.bonds.find.mockReturnValue(findCursor([]));
+    const { cleanupShareMarketActivityForCorporations } =
+      await import("@/lib/corporations/cleanupShareMarketActivity");
+    vi.mocked(cleanupShareMarketActivityForCorporations).mockImplementationOnce(async () => {
+      target.liquidCapital += 250;
+      return { ordersCancelled: 1, listingsCancelled: 0, offersCancelled: 0 };
+    });
+    const { nationalizeWholeCorp } = await import("./ownershipTransition");
+    await nationalizeWholeCorp(db as unknown as Db, {
+      countryId: "CN",
+      corporationId: targetId,
+      tier: "fair",
+      consequence: CONSEQ,
+    });
+    const { creditTreasuryProceedsFromAnchor } = await import("./treasury");
+    expect(creditTreasuryProceedsFromAnchor).toHaveBeenCalledWith(
+      db,
+      "CN",
+      750,
+      expect.any(Date),
+      expect.objectContaining({ flow: "corporation_liquidation" })
+    );
+  });
   it("recoups the dissolved corp's cash to the treasury when it is within the buyout (no CEO surplus)", async () => {
     const primaryId = new ObjectId();
     const targetId = new ObjectId();
