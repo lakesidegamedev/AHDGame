@@ -1,3 +1,9 @@
+vi.mock("@/lib/bonds/dissolutionCash", () => ({
+  retireDissolvedCorporationCash: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/api/requireCorporationActions", () => ({
+  requireCorporationActionsEnabled: vi.fn().mockResolvedValue(null),
+}));
 // Collection-spy route fixtures isolate admission and session transport.
 vi.mock("@/lib/db/sessionDb", async (original) => ({
   ...(await original<typeof import("@/lib/db/sessionDb")>()),
@@ -96,6 +102,11 @@ describe("POST /api/corporations/[id]/dissolve", () => {
       liquidCurrencyCode: "GBP",
       liquidCapital: 0,
       name: "Test Corp",
+    });
+    db.collectionMocks.characters.findOne.mockResolvedValue({
+      _id: new ObjectId(),
+      name: "CEO",
+      countryId: "UK",
     });
     db.collectionMocks.corporateSectors.find.mockReturnValue({
       toArray: async () => [
@@ -250,4 +261,47 @@ describe("POST /api/corporations/[id]/dissolve", () => {
     // Blocked before any settlement work.
     expect(db.collectionMocks.characters.updateOne).not.toHaveBeenCalled();
   });
+  it.each(["fundId", "nppId"])(
+    "requires a vote when a public company has a %s co-owner",
+    async (holderKind) => {
+      const ceoId = new ObjectId(),
+        corpId = new ObjectId();
+      const corporation = {
+        _id: corpId,
+        ceoId,
+        countryId: "US",
+        liquidCapital: 0,
+        foundedAtTurn: 0,
+        isPrivate: false,
+        totalShares: 100,
+        shareholders: [
+          { characterId: ceoId, shares: 10 },
+          { [holderKind]: new ObjectId(), shares: 90 },
+        ],
+      };
+      const { getDb } = await import("@/lib/mongodb");
+      vi.mocked(getDb).mockResolvedValue(db as unknown as import("mongodb").Db);
+      const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+      vi.mocked(requireBasicAuth).mockResolvedValue({
+        ok: true,
+        user: { userId: "owner" },
+      } as never);
+      const { checkRateLimit } = await import("@/lib/api/rateLimit");
+      vi.mocked(checkRateLimit).mockReturnValue({ ok: true } as never);
+      const { resolveCorporation, requireCeo } =
+        await import("@/lib/api/corporations/resolveQuery");
+      vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation } as never);
+      vi.mocked(requireCeo).mockReturnValue(null);
+      db.collectionMocks.corporations.findOne.mockResolvedValue(corporation);
+      db.collection("gameState");
+      db.collectionMocks.gameState.findOne.mockResolvedValue({ _id: "current", currentTurn: 50 });
+      const { POST } = await import("./route");
+      const response = await POST(
+        new Request("http://localhost/dissolve", { method: "POST", body: "{}" }),
+        { params: Promise.resolve({ id: corpId.toString() }) }
+      );
+      expect(response.status).toBe(403);
+      expect(db.collectionMocks.corporations.deleteOne).not.toHaveBeenCalled();
+    }
+  );
 });

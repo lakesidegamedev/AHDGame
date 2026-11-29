@@ -1,3 +1,4 @@
+import { conservedAllocation } from "./rules/conservedAllocation";
 export type InKindHolderKind = "character" | "imperial" | "corporation" | "fund" | "npp";
 
 export interface InKindShareholder {
@@ -60,28 +61,15 @@ export function computeInKindEquityDistribution(
     return { allocations: [], publicFloatShares: blockShares };
   }
 
-  const denom =
-    Number.isFinite(totalShares) && totalShares > 0
-      ? totalShares
-      : recipients.reduce((s, r) => s + r.weight, 0);
-
-  const exacts = recipients.map((r) => (blockShares * r.weight) / denom);
-  const floors = exacts.map((e) => Math.floor(e));
-  const allocated = floors.reduce((s, f) => s + f, 0);
-  let leftover = blockShares - allocated;
-
-  // Hand out the leftover one share at a time, highest fractional remainder
-  // first. Round-robin if leftover exceeds the recipient count (cap-table
-  // drift) so the distributed total always equals blockShares exactly.
-  const order = recipients
-    .map((_, i) => i)
-    .sort((a, b) => exacts[b] - floors[b] - (exacts[a] - floors[a]));
-  let k = 0;
-  while (leftover > 0) {
-    floors[order[k % order.length]] += 1;
-    leftover -= 1;
-    k += 1;
-  }
+  const registered = recipients.reduce((sum, recipient) => sum + recipient.weight, 0);
+  const missing = Math.max(0, totalShares - registered);
+  if (missing > 0) recipients.push({ id: FLOAT_MARKER, kind: "float", weight: missing });
+  if (!Number.isSafeInteger(blockShares)) throw new Error("Invalid equity block");
+  const floors = conservedAllocation(
+    blockShares,
+    recipients.map((recipient) => recipient.weight),
+    1
+  );
 
   const allocations: InKindAllocation[] = [];
   let floatShares = 0;

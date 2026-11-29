@@ -1,3 +1,4 @@
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 // POST /api/admin/corporations/[id]/force-liquidate
 // Admin: dissolve a corporation (same settlement as bond-default dissolve). Does not require CEO.
 // Auth: requireAdmin
@@ -35,35 +36,37 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const db = await getDb();
-    const corp = await corporationsCollection(db).findOne({ _id: new ObjectId(id) });
-    if (!corp) throw notFound("Corporation not found");
+    return await withAtomicEconomicCommand(db, async (db) => {
+      const corp = await corporationsCollection(db).findOne({ _id: new ObjectId(id) });
+      if (!corp) throw notFound("Corporation not found");
 
-    if (corp.imfInstitution) {
-      return errorResponse(400, "Cannot force-liquidate the IMF institution");
-    }
+      if (corp.imfInstitution) {
+        return errorResponse(400, "Cannot force-liquidate the IMF institution");
+      }
 
-    const result = await withCorporationSettlementLock(
-      db,
-      corp._id,
-      "bondSettlementInProgressAt",
-      new Date(),
-      async () =>
-        executeCorporationBondDefaultDissolution(db, corp, {
-          requireDefaultedBonds: false,
-          cooldownExempt: true,
-        })
-    );
+      const result = await withCorporationSettlementLock(
+        db,
+        corp._id,
+        "bondSettlementInProgressAt",
+        new Date(),
+        async (db) =>
+          executeCorporationBondDefaultDissolution(db, corp, {
+            requireDefaultedBonds: false,
+            cooldownExempt: true,
+          })
+      );
 
-    if (!result) {
-      return errorResponse(409, "Bond settlement is already in progress for this corporation");
-    }
+      if (!result) {
+        return errorResponse(409, "Bond settlement is already in progress for this corporation");
+      }
 
-    return NextResponse.json({
-      success: true,
-      bondRecoveryPool: result.bondRecoveryPool,
-      shareholderPool: result.shareholderPool,
-      shareholderPayouts: result.shareholderPayouts,
-      message: `${corp.name} has been liquidated by admin.`,
+      return NextResponse.json({
+        success: true,
+        bondRecoveryPool: result.bondRecoveryPool,
+        shareholderPool: result.shareholderPool,
+        shareholderPayouts: result.shareholderPayouts,
+        message: `${corp.name} has been liquidated by admin.`,
+      });
     });
   } catch (error) {
     return handleRouteError(error);

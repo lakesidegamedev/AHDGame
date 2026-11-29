@@ -1,3 +1,4 @@
+import { applySettlementPayouts } from "@/lib/corporations/applySettlementPayouts";
 /**
  * NPP bond returns credit investment cash, keeping coupon and principal witnesses
  * separate. Atomic stamps identify landed writes, including partial failures.
@@ -9,7 +10,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { accountId, mintSinkAccount } from "@/lib/ledger/accounts";
 import { isLedgerShadowEnabled } from "@/lib/ledger/featureFlag";
 import { isAnchorBalanced } from "@/lib/ledger/epsilon";
-import type { LedgerEntry, LedgerEntryInput } from "@/lib/ledger/types";
+import type { LedgerEntryInput } from "@/lib/ledger/types";
 import { roundedNppBondReturns } from "./rules";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
@@ -64,7 +65,8 @@ export async function payNppBondReturns(
   db: Db,
   payments: ReadonlyMap<string, NppBondReturns>,
   turn: number,
-  now: Date
+  now: Date,
+  options?: { conserveAmounts?: boolean }
 ) {
   if (payments.size === 0) return;
   const shadow = await isLedgerShadowEnabled();
@@ -81,7 +83,19 @@ export async function payNppBondReturns(
   const pending: NppBondCashWitness[] = [];
   for (const [id, amounts] of payments) {
     const nppId = new ObjectId(id);
-    const rounded = roundedNppBondReturns(amounts.total, amounts.coupon);
+    const rounded = options?.conserveAmounts
+      ? {
+          total: amounts.total,
+          couponAnchor: amounts.coupon,
+          maturityAnchor: amounts.maturity,
+        }
+      : roundedNppBondReturns(amounts.total, amounts.coupon);
+    if (
+      ![rounded.total, rounded.couponAnchor, rounded.maturityAnchor].every(
+        (amount) => Number.isFinite(amount) && amount >= 0
+      )
+    )
+      throw new Error("Invalid NPP bond payout");
     const set: Document = { updatedAt: now };
     if (shadow && countryById.has(id) && rounded.total > 0) {
       const currency: CurrencyCode = COUNTRY_CURRENCY_MAP[countryById.get(id) ?? "US"] ?? "USD";
@@ -132,7 +146,9 @@ export async function payNppBondReturns(
     });
   }
   try {
-    await nppsCollection<Document>(db).bulkWrite(operations);
+    if (options?.conserveAmounts)
+      await applySettlementPayouts(nppsCollection<Document>(db), operations);
+    else await nppsCollection<Document>(db).bulkWrite(operations);
   } finally {
     await flushNppBondCashWitnesses(db, pending);
   }

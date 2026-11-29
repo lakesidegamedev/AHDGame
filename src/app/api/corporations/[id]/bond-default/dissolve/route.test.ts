@@ -336,8 +336,12 @@ describe("POST /api/corporations/[id]/bond-default/dissolve", () => {
       });
 
     // Mock bulkWrite and other operations
-    db.collectionMocks.characters.bulkWrite = vi.fn().mockResolvedValue({});
-    db.collectionMocks.corporations.bulkWrite = vi.fn().mockResolvedValue({});
+    db.collectionMocks.characters.bulkWrite = vi.fn(async (ops: unknown[]) => ({
+      matchedCount: ops.length,
+    }));
+    db.collectionMocks.corporations.bulkWrite = vi.fn(async (ops: unknown[]) => ({
+      matchedCount: ops.length,
+    }));
     db.collectionMocks.bondHistory.deleteMany = vi.fn().mockResolvedValue({});
     db.collectionMocks.bonds.deleteMany = vi.fn().mockResolvedValue({});
     db.collectionMocks.shareOrders.deleteMany = vi.fn().mockResolvedValue({});
