@@ -5,6 +5,7 @@ import { ensureFund } from "@/lib/banking/insurance";
 import { loanRepaymentTxEntry } from "@/lib/banking/loanServiceBatch";
 import { loanServiceTransition } from "@/lib/banking/rules/loanServicing";
 import { settleTransition } from "@/lib/banking/settlementJournal";
+import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -34,10 +35,15 @@ export async function quoteDissolutionBankLoanPayoff(db: Db, corporation: Corpor
     throw badRequest("Outstanding bank loans must be payable in the corporation's currency.");
 
   const total = dissolutionLoanPayoffTotal(loans);
-  if (!Number.isFinite(total) || (total > 0 && !(corporation.liquidCapital >= total)))
+  if (!Number.isFinite(total) || (total > 0 && !Number.isFinite(corporation.liquidCapital)))
+    throw badRequest("The corporation’s bank loan payoff could not be calculated.");
+  if (total > 0 && corporation.liquidCapital < total) {
+    const format = (amount: number) =>
+      formatCurrencyFaceAmount(amount, currency ?? loans[0].currency);
     throw badRequest(
-      "The corporation needs enough liquid capital to repay all bank loans in full."
+      `Your bank loan payoff is ${format(total)}. You have ${format(corporation.liquidCapital)} in liquid capital and need ${format(total - corporation.liquidCapital)} more to dissolve.`
     );
+  }
   return { loans, total };
 }
 

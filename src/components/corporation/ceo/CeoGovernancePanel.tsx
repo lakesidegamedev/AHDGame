@@ -272,7 +272,9 @@ export default function CeoGovernancePanel({
   const dissolveBlockReason: string | null = (() => {
     if (!dissolvePreview) {
       if (dissolvePreviewLoading) return "Loading the payout preview.";
-      return corporation.isPrivate ? "The payout preview could not be loaded." : null;
+      return corporation.isPrivate
+        ? dissolvePreviewError || "The payout preview could not be loaded."
+        : null;
     }
     if (dissolvePreview.dissolutionAgeTurnsRemaining > 0)
       return `Too new to dissolve: ${dissolvePreview.dissolutionAgeTurnsRemaining} turns to go.`;
@@ -716,7 +718,9 @@ export default function CeoGovernancePanel({
                 {dissolvePreviewLoading && (
                   <p className="text-body-sm text-muted">Loading the payout and market preview.</p>
                 )}
-                <InlineStatus message={dissolvePreviewError} tone="error" />
+                {!corporation.isPrivate && (
+                  <InlineStatus message={dissolvePreviewError} tone="error" />
+                )}
                 {dissolvePreview && !dissolvePreviewLoading && (
                   <DissolvePreview
                     preview={dissolvePreview}
