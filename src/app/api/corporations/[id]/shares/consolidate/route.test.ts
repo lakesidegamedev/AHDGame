@@ -1,5 +1,9 @@
 vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
-  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+  withAtomicEconomicCommand: vi.fn((db: unknown, work: (db: unknown) => unknown) => work(db)),
+}));
+vi.mock("@/lib/db/runRequiredTransaction", () => ({
+  runRequiredTransaction: vi.fn(),
+  RequiredTransactionCleanupError: class extends Error {},
 }));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
@@ -337,5 +341,24 @@ describe("POST /api/corporations/[id]/shares/consolidate", () => {
     expect(body.newMarketCap).toBe(Math.round(120 * 1_000_000));
     expect(body.newSharePrice).toBe(120);
     expect(body.newTotalShares).toBe(1_000_000);
+  });
+
+  it("refreshes the exchange only after the split commits, using the unbound database", async () => {
+    const { withAtomicEconomicCommand } = await import("@/lib/api/withAtomicEconomicCommand");
+    const { withSessionDb } = await import("@/lib/db/sessionDb");
+    const { runRequiredTransaction } = await import("@/lib/db/runRequiredTransaction");
+    const { generateStockExchangeSnapshots } = await import("@/lib/turn/stockExchangeSnapshot");
+    Object.assign(db, { client: {} });
+    vi.mocked(withAtomicEconomicCommand).mockImplementationOnce(withSessionDb);
+    vi.mocked(runRequiredTransaction).mockImplementationOnce(async (work) => {
+      const response = await work({} as Parameters<typeof work>[0]);
+      expect(generateStockExchangeSnapshots).not.toHaveBeenCalled();
+      return response;
+    });
+
+    const response = await runConsolidate({ corp: baseCorp(), targetTotalShares: 1_000_000 });
+
+    expect(response.status).toBe(200);
+    expect(generateStockExchangeSnapshots).toHaveBeenCalledExactlyOnceWith(100, db);
   });
 });
