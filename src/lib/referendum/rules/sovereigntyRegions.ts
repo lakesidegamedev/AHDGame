@@ -21,6 +21,7 @@ export interface SovereigntyRegion {
   readonly nationalGovernmentName: string;
   /** The parent country as written mid-sentence ("the United Kingdom"). */
   readonly parentName: string;
+  readonly nationalAdjective: string;
   /** Who decides whether the referendum goes ahead: "Prime Minister" or "President". */
   readonly decisionMakerTitle: string;
   /** The parent legislature that votes on consent, mid-sentence ("the House of Commons"). */
@@ -72,6 +73,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     executiveTitle: "First Minister",
     nationalGovernmentName: "Westminster",
     parentName: "the United Kingdom",
+    nationalAdjective: "UK",
     decisionMakerTitle: "Prime Minister",
     consentBodyName: "the House of Commons",
     consentSponsor: "His Majesty's Government",
@@ -88,6 +90,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     executiveTitle: "First Minister",
     nationalGovernmentName: "Westminster",
     parentName: "the United Kingdom",
+    nationalAdjective: "UK",
     decisionMakerTitle: "Prime Minister",
     consentBodyName: "the House of Commons",
     consentSponsor: "His Majesty's Government",
@@ -104,6 +107,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     executiveTitle: "First Minister",
     nationalGovernmentName: "Westminster",
     parentName: "the United Kingdom",
+    nationalAdjective: "UK",
     decisionMakerTitle: "Prime Minister",
     consentBodyName: "the House of Commons",
     consentSponsor: "His Majesty's Government",
@@ -120,6 +124,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     executiveTitle: "Premier",
     nationalGovernmentName: "Ottawa",
     parentName: "Canada",
+    nationalAdjective: "Canadian",
     decisionMakerTitle: "Prime Minister",
     consentBodyName: "the House of Commons",
     consentSponsor: "Government of Canada",
@@ -139,6 +144,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     executiveTitle: "Premier",
     nationalGovernmentName: "Ottawa",
     parentName: "Canada",
+    nationalAdjective: "Canadian",
     decisionMakerTitle: "Prime Minister",
     consentBodyName: "the House of Commons",
     consentSponsor: "Government of Canada",
@@ -158,6 +164,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     executiveTitle: "Governor",
     nationalGovernmentName: "Washington",
     parentName: "the United States",
+    nationalAdjective: "U.S.",
     decisionMakerTitle: "President",
     consentBodyName: "Congress",
     consentSponsor: "The Administration",
@@ -178,6 +185,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     executiveTitle: "Governor",
     nationalGovernmentName: "Washington",
     parentName: "the United States",
+    nationalAdjective: "U.S.",
     decisionMakerTitle: "President",
     consentBodyName: "Congress",
     consentSponsor: "The Administration",
@@ -198,6 +206,7 @@ export const SOVEREIGNTY_REGIONS: readonly SovereigntyRegion[] = [
     executiveTitle: "Governor",
     nationalGovernmentName: "Washington",
     parentName: "the United States",
+    nationalAdjective: "U.S.",
     decisionMakerTitle: "President",
     consentBodyName: "Congress",
     consentSponsor: "The Administration",
