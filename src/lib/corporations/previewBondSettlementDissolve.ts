@@ -1,5 +1,4 @@
 import { isForexEnabled } from "@/lib/currency/featureFlag";
-import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
 /**
  * Quote for a voluntary dissolve while the company still owes bonds that have
  * not defaulted. The dissolve runs the bond settlement waterfall
@@ -51,9 +50,9 @@ export async function previewBondSettlementDissolve(
   db: Db,
   corporation: Corporation,
   /** What selling the company's held bonds is quoted to raise, in its own currency. */
-  heldBondProceedsCorp: number
+  heldBondProceedsCorp: number,
+  bankLoanPayoffCorp: number
 ): Promise<BondSettlementDissolvePreview | null> {
-  corporation = await assertDissolutionClaimsSettled(db, corporation);
   const bonds = await bondsCollection(db)
     .find({ corporationId: corporation._id, matured: false })
     .toArray();
@@ -83,7 +82,8 @@ export async function previewBondSettlementDissolve(
     : 0;
   const corpFxRate = fxRateForCorpFromMap(corporation, fxByCurrency);
   const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
-    corporation.liquidCapital +
+    corporation.liquidCapital -
+      bankLoanPayoffCorp +
       Math.max(0, heldBondProceedsCorp) +
       (corporation.shareEscrowBalance ?? 0),
     corporation,

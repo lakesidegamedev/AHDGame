@@ -137,9 +137,9 @@ function fixture(opts: { cash: number; defaulted?: boolean }) {
     ],
     publicFloat: 0,
   };
-  const characterBulk = vi.fn().mockResolvedValue({});
+  const characterBulk = vi.fn().mockImplementation(async (ops) => ({ matchedCount: ops.length }));
   const collections: Record<string, unknown> = {
-    bankLoans: { findOne: async () => null },
+    bankLoans: { findOne: async () => null, find: () => ({ toArray: async () => [] }) },
     supplyAgreements: { findOne: async () => null },
     bonds: {
       find: (q: Record<string, unknown>) => cursor("holders.corporationId" in q ? [] : [bond]),
@@ -210,10 +210,17 @@ async function dissolve(
 function creditsByCharacter(bulk: ReturnType<typeof vi.fn>): Map<string, number> {
   const out = new Map<string, number>();
   for (const [ops] of bulk.mock.calls as Array<
-    [Array<{ updateOne: { filter: { _id: ObjectId }; update: { $inc: { cashOnHand: number } } } }>]
+    [
+      Array<{
+        updateOne: {
+          filter: { $and: [{ _id: ObjectId }] };
+          update: { $inc: { cashOnHand: number } };
+        };
+      }>,
+    ]
   >)
     for (const op of ops) {
-      const id = op.updateOne.filter._id.toHexString();
+      const id = op.updateOne.filter.$and[0]._id.toHexString();
       out.set(id, (out.get(id) ?? 0) + op.updateOne.update.$inc.cashOnHand);
     }
   return out;

@@ -1,3 +1,4 @@
+import { repayDissolutionBankLoans } from "@/lib/corporations/dissolutionBankLoanPayoff";
 import { z } from "zod";
 import { parseJsonBody } from "@/lib/api/validate";
 import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
@@ -64,9 +65,16 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
     const { id } = await params;
-    const parsed = await parseJsonBody(request, z.object({ settleBonds: z.boolean().optional() }), {
-      allowEmpty: true,
-    });
+    const parsed = await parseJsonBody(
+      request,
+      z.object({
+        settleBonds: z.boolean().optional(),
+        bankLoanPayoff: z.number().finite().nonnegative().default(0),
+      }),
+      {
+        allowEmpty: true,
+      }
+    );
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const body = parsed.data;
     return await withAtomicEconomicCommand(await getDb(), async (db) => {
@@ -74,10 +82,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (paused) return paused;
       const resolved = await resolveCorporation(db, id);
       if (!resolved.ok) return resolved.response;
-      const corporation = await assertDissolutionClaimsSettled(db, resolved.corporation);
-
-      const ceoCheck = requireCeo(corporation, auth.user);
+      const ceoCheck = requireCeo(resolved.corporation, auth.user);
       if (ceoCheck) return ceoCheck;
+      const corporation = await assertDissolutionClaimsSettled(db, resolved.corporation, {
+        settleBankLoans: true,
+      });
 
       const currentTurn = await getCurrentTurn(db);
       const ageBlock = corporationDissolutionAgeBlock(corporation.foundedAtTurn, currentTurn);
@@ -147,13 +156,15 @@ export async function POST(request: Request, { params }: RouteParams) {
         corporation._id,
         "dissolutionInProgressAt",
         new Date(),
-        (db) =>
-          executeCorporationBondDefaultDissolution(db, corporation, {
+        async (db) => {
+          await repayDissolutionBankLoans(db, corporation, currentTurn, body.bankLoanPayoff);
+          return executeCorporationBondDefaultDissolution(db, corporation, {
             requireDefaultedBonds: false,
             exitReason: "voluntary_closure",
             turn: currentTurn,
             forexEnabled: forex,
-          })
+          });
+        }
       );
       if (!result) return errorResponse(409, "Corporation settlement is already in progress");
       const ceoPayoutAnchor = result.shareholderPayouts

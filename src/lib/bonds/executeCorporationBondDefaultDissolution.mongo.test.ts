@@ -1,3 +1,4 @@
+import { repayDissolutionBankLoans } from "@/lib/corporations/dissolutionBankLoanPayoff";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { logWireEvent } from "@/lib/wireEvent";
 import { mergeBackSectorType } from "@/lib/nationalization/restructure";
@@ -20,6 +21,7 @@ vi.mock("@/lib/wireEvent", () => ({
 }));
 vi.mock("@/lib/financialTxLog/emit", () => ({
   emitTxBulk: vi.fn().mockResolvedValue(undefined),
+  emitTxStrict: vi.fn().mockResolvedValue(undefined),
   loadTxThresholds: vi.fn().mockResolvedValue({}),
 }));
 vi.mock("@/lib/financialTxLog/stampDeleted", () => ({
@@ -175,6 +177,84 @@ describe.runIf(REAL_MONGO_ENABLED)("liquidation on an isolated Mongo replica set
       (await db.collection("bondMarketPools").findOne({ _id: "CAD" as unknown as ObjectId }))
         ?.cashLocal
     ).toBe(10000);
+  });
+  const prepareBankLoan = async () => {
+    const bank = new ObjectId(),
+      loan = new ObjectId();
+    await db.collection("corporations").insertOne({
+      _id: bank,
+      name: "Lender",
+      bankCharter: {
+        status: "active",
+        currency: "CAD",
+        charteredTurn: 1,
+        cashReserves: 10,
+        totalLoans: 60,
+      },
+    });
+    await db.collection("bankLoans").insertOne({
+      _id: loan,
+      bankCorporationId: bank,
+      borrowerType: "corporation",
+      borrowerId: corp._id,
+      currency: "CAD",
+      charteredTurn: 1,
+      originatedTurn: 2,
+      outstanding: 60,
+      status: "current",
+      lastProcessedTurn: 12,
+    });
+    return { bank, loan };
+  };
+  it("rolls back a confirmed loan payoff on interruption and rejects a stale confirmation", async () => {
+    const { bank, loan } = await prepareBankLoan();
+    const repayAndClose = (payoff: number, interrupt = false) =>
+      withAtomicEconomicCommand(db, async (tx) => {
+        const fresh = await tx.collection<Corporation>("corporations").findOne({ _id: corp._id });
+        if (!fresh) return new Response(null, { status: 404 });
+        await withCorporationSettlementLock(
+          tx,
+          corp._id,
+          "dissolutionInProgressAt",
+          new Date(),
+          async (tx) => {
+            await repayDissolutionBankLoans(tx, fresh, 13, payoff);
+            await executeCorporationBondDefaultDissolution(tx, fresh, {
+              requireDefaultedBonds: false,
+              turn: 13,
+            });
+            if (interrupt) throw new Error("Interrupted after repayment and payouts");
+          }
+        );
+        return new Response();
+      });
+    await expect(repayAndClose(59)).rejects.toThrow(/payoff changed/);
+    await expect(repayAndClose(60, true)).rejects.toThrow(/Interrupted/);
+    expect(await balances()).toEqual([0, 0]);
+    expect((await db.collection("bankLoans").findOne({ _id: loan }))?.outstanding).toBe(60);
+    expect(
+      (await db.collection("corporations").findOne({ _id: bank }))?.bankCharter.cashReserves
+    ).toBe(10);
+    const results = await Promise.all([repayAndClose(60), repayAndClose(60)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 404]);
+    expect(await balances()).toEqual([80, 120]);
+    expect((await db.collection("bankLoans").findOne({ _id: loan }))?.status).toBe("repaid");
+    expect(
+      (await db.collection("corporations").findOne({ _id: bank }))?.bankCharter.cashReserves
+    ).toBe(70);
+  });
+  it("repays bank loans before the shareholder-vote settlement snapshots estate cash", async () => {
+    const { bank } = await prepareBankLoan();
+    await executeCorporationBondDefaultDissolution(db, corp, {
+      requireDefaultedBonds: false,
+      exitReason: "shareholder_vote",
+      turn: 13,
+    });
+    expect(await balances()).toEqual([80, 120]);
+    expect(
+      (await db.collection("corporations").findOne({ _id: bank }))?.bankCharter.cashReserves
+    ).toBe(70);
+    expect(await db.collection("corporations").findOne({ _id: corp._id })).toBeNull();
   });
   const prepareReorganization = async () => {
     const successor = new ObjectId(),
