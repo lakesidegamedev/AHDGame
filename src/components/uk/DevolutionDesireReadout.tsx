@@ -1,7 +1,11 @@
 "use client";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { useTranslations } from "next-intl";
-import { usesSovereigntyWording } from "@/lib/referendum/rules/sovereigntyRegions";
+import {
+  getSovereigntyGovernmentNames,
+  sovereigntyRegion,
+  usesSovereigntyWording,
+} from "@/lib/referendum/rules/sovereigntyRegions";
 import type { DevolutionPolicy } from "@/lib/db/types/governorOfficeState";
 import type { IndependenceDesireDriftPerRegion } from "@/lib/governorOffice/devolution/rules";
 import {
@@ -15,13 +19,13 @@ export type DesireReadoutData = Pick<
 function formatDesireDrift(value: number): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(3)}`;
 }
-const QUEBEC_STANCE_KEYS = {
+const SOVEREIGNTY_STANCE_KEYS = {
   anti: "federalist",
   pro: "autonomist",
   independence: "sovereignty",
 } as const satisfies Record<DevolutionPolicy, string>;
 export function stanceMessageKey(stateId: string, policy: DevolutionPolicy) {
-  if (usesSovereigntyWording(stateId)) return QUEBEC_STANCE_KEYS[policy];
+  if (usesSovereigntyWording(stateId)) return SOVEREIGNTY_STANCE_KEYS[policy];
   return policy === "independence" && stateId === "NIR" ? "reunification" : policy;
 }
 /** Message keys that name the two governments, by region. */
@@ -29,13 +33,13 @@ function readoutKeys(stateId: string) {
   if (usesSovereigntyWording(stateId))
     return {
       desire: "sovereigntyDesire",
-      nationalStance: "ottawaStance",
-      regionalStance: "premierStance",
-      regionalPolicy: "premierPolicy",
-      nationalPolicy: "ottawaPolicy",
-      nationalApproval: "ottawaApproval",
-      inflation: "canadaInflation",
-      policyHelp: "quebecPolicyHelp",
+      nationalStance: "sovereigntyNationalStance",
+      regionalStance: "sovereigntyRegionalStance",
+      regionalPolicy: "sovereigntyRegionalPolicy",
+      nationalPolicy: "sovereigntyNationalPolicy",
+      nationalApproval: "sovereigntyNationalApproval",
+      inflation: "sovereigntyInflation",
+      policyHelp: "sovereigntyPolicyHelp",
     } as const;
   return {
     desire: stateId === "NIR" ? "reunificationDesire" : "independenceDesire",
@@ -58,18 +62,27 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
     ...data.inputs,
   });
   const keys = readoutKeys(data.stateId);
+  const region = sovereigntyRegion(data.stateId);
+  const governments = getSovereigntyGovernmentNames(data.stateId);
+  const inflationCountry = region?.countryId === "US" ? "U.S." : "Canadian";
   const rows = [
-    [t(keys.regionalPolicy), data.drivers.policy],
-    [t(keys.nationalPolicy), data.drivers.westminsterPolicy],
+    [t(keys.regionalPolicy, governments), data.drivers.policy],
+    [t(keys.nationalPolicy, governments), data.drivers.westminsterPolicy],
     [
       t("regionalApproval", { value: data.inputs.regionalApproval.toFixed(1) }),
       data.drivers.regionalApproval,
     ],
     [
-      t(keys.nationalApproval, { value: data.inputs.nationalApproval.toFixed(1) }),
+      t(keys.nationalApproval, { ...governments, value: data.inputs.nationalApproval.toFixed(1) }),
       data.drivers.nationalApproval,
     ],
-    [t(keys.inflation, { value: data.inputs.inflationPercent.toFixed(1) }), data.drivers.inflation],
+    [
+      t(keys.inflation, {
+        country: inflationCountry,
+        value: data.inputs.inflationPercent.toFixed(1),
+      }),
+      data.drivers.inflation,
+    ],
     [t("recovery", { value: MEAN_REVERSION_TARGET }), data.drivers.meanReversion],
   ] as const;
   return (
@@ -95,7 +108,9 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
                 })
               : t("thresholdNotReached", { threshold: forecast.threshold })}
         </p>
-        <p className="mt-1 text-body-sm text-muted">{t("forecastHelp")}</p>
+        <p className="mt-1 text-body-sm text-muted">
+          {t("forecastHelp", { consentBody: region?.consentBodyName ?? "the House of Commons" })}
+        </p>
         <div className="mt-4 h-3 overflow-hidden rounded-full bg-card-border" aria-hidden>
           <div
             className="h-full bg-primary"
@@ -111,7 +126,7 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
           ] as const
         ).map(([label, policy]) => (
           <section key={label} className="rounded-xl border border-card-border bg-card p-4">
-            <h3 className="text-body-lg text-muted">{t(label)}</h3>
+            <h3 className="text-body-lg text-muted">{t(label, governments)}</h3>
             <p className="mt-1 font-semibold">{t(stanceMessageKey(data.stateId, policy))}</p>
           </section>
         ))}
@@ -134,7 +149,7 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
           <span>{t("net")}</span>
           <span className="tabular-nums">{formatDesireDrift(data.delta)}</span>
         </div>
-        <p className="mt-3 text-body-sm text-muted">{t(keys.policyHelp)}</p>
+        <p className="mt-3 text-body-sm text-muted">{t(keys.policyHelp, governments)}</p>
       </section>
     </div>
   );
