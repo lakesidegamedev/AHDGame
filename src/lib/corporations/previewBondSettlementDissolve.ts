@@ -1,3 +1,4 @@
+import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
 /**
  * Quote for a voluntary dissolve while the company still owes bonds that have
@@ -14,6 +15,7 @@ import {
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,
   loadValuationFxRates,
+  loadFxRatesByCurrency,
 } from "@/lib/currency/corporationCapital";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import {
@@ -57,10 +59,11 @@ export async function previewBondSettlementDissolve(
     .toArray();
   if (bonds.length === 0) return null;
 
+  const forexEnabled = await isForexEnabled();
   const [sectors, centralBanks, fxByCurrency, marketMode] = await Promise.all([
     corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
     centralBanksCollection(db).find({}).toArray(),
-    loadValuationFxRates(db),
+    forexEnabled ? loadFxRatesByCurrency(db) : loadValuationFxRates(db),
     getMarketSystemModeForDb(db),
   ]);
   const plantsEnabled = marketAtLeast(marketMode, "plants");
