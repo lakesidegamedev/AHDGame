@@ -288,10 +288,15 @@ export default function CeoGovernancePanel({
     dispatch({ type: "SET_ACTION_ERROR", value: "" });
     try {
       if (corporation.isPrivate) {
-        const { ok, data } = await postJson(`/api/corporations/${corpId}/dissolve`, {
-          settleBonds: settlesBonds,
-          bankLoanPayoff: dissolvePreview?.bankLoanPayoffCorp ?? 0,
-        });
+        const bankLoanPayoff = dissolvePreview?.bankLoanPayoffCorp ?? 0;
+        const settlement = {
+          ...(settlesBonds ? { settleBonds: true } : {}),
+          ...(bankLoanPayoff > 0 ? { bankLoanPayoff } : {}),
+        };
+        const { ok, data } = await postJson(
+          `/api/corporations/${corpId}/dissolve`,
+          settlesBonds || bankLoanPayoff > 0 ? settlement : undefined
+        );
         if (ok) {
           router.push("/corporations");
           return;

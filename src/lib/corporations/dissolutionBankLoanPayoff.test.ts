@@ -15,7 +15,7 @@ function setup(liquidCapital: number) {
     name: "Borrower",
     liquidCapital,
     liquidCurrencyCode: "USD",
-  } as Corporation;
+  };
   const bank = {
     _id: new ObjectId(),
     name: "Bank",
@@ -40,7 +40,7 @@ function setup(liquidCapital: number) {
   };
   f.memory.seed("corporations", [borrower, bank]);
   f.memory.seed("bankLoans", [loan]);
-  return { ...f, borrower, bank, loan };
+  return { ...f, borrower: borrower as Corporation, bank, loan };
 }
 
 describe("bank loan payoff on dissolution", () => {
