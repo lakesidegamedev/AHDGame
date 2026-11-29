@@ -4,6 +4,12 @@ import type { Corporation } from "@/lib/db/types";
 export function dissolutionClaimBlock(corporation: Corporation): string | null {
   const positive = (value: number | undefined) =>
     value !== undefined && (!Number.isFinite(value) || value > 0);
+  if (
+    corporation.bankCharter ||
+    Object.keys(corporation.bankTreasuryEscrows ?? {}).length ||
+    Object.keys(corporation.bankSovereignEscrows ?? {}).length
+  )
+    return "Resolve banking operations and escrows before dissolving this corporation.";
   if (corporation.producerPayables?.claims.some((claim) => positive(claim.amount)))
     return "Settle supplier payables before dissolving this corporation.";
   if (Object.values(corporation.operatingCashArrearsByCurrency ?? {}).some(positive))

@@ -55,9 +55,13 @@ export async function creditBondPool(
   amountLocal: number,
   kind: BondMarketPoolFlowKind,
   now: Date = new Date(),
-  options?: { session?: ClientSession; ledgerContext?: BondPoolLedgerContext | null }
+  options?: {
+    session?: ClientSession;
+    ledgerContext?: BondPoolLedgerContext | null;
+    exactAmount?: boolean;
+  }
 ): Promise<void> {
-  const amount = roundCents(amountLocal);
+  const amount = options?.exactAmount ? amountLocal : roundCents(amountLocal);
   if (!Number.isFinite(amount) || amount <= 0) return;
   await bondMarketPoolsCollection<BondMarketPool>(db).updateOne(
     { _id: currency },

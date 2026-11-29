@@ -49,6 +49,7 @@ export interface SectorPlantFields {
   operatingCapacityTurn?: number | null;
   plantCount?: number | null;
   plantUnitRemainder?: number | null;
+  plantWearUnits?: number | null;
   /**
    * P5 paid basis of `capitalStock`, in ₳. Moves PRO-RATA with the capacity in
    * every transfer: a merge sums it (both plants keep the cash that bought
@@ -86,6 +87,7 @@ export interface SectorPlantFieldsUpdate {
   operatingCapacityTurn?: number | null;
   plantCount: number;
   plantUnitRemainder: number;
+  plantWearUnits?: number;
   capacityBookAnchor: number;
   buildQueue: SectorBuildOrder[];
   mothballed: boolean;
@@ -207,6 +209,9 @@ export function mergeSectorPlantFields(
     : null;
   return {
     capitalStock,
+    ...(survivor.plantWearUnits != null || incoming.plantWearUnits != null
+      ? { plantWearUnits: num(survivor.plantWearUnits) + num(incoming.plantWearUnits) }
+      : {}),
     ...(survivor.operatingCapacityUnits != null || incoming.operatingCapacityUnits != null
       ? {
           operatingCapacityUnits:
@@ -265,6 +270,7 @@ export function identitySectorPlantFields(sector: SectorPlantFields): SectorPlan
     : null;
   return {
     capitalStock: num(sector.capitalStock),
+    ...(sector.plantWearUnits == null ? {} : { plantWearUnits: num(sector.plantWearUnits) }),
     operatingCapacityUnits: num(sector.operatingCapacityUnits ?? sector.capitalStock),
     operatingCapacityTurn: sector.operatingCapacityTurn ?? null,
     plantCount: ledger?.plantCount ?? count(sector),
@@ -322,6 +328,9 @@ export function carveSectorPlantFields(
     : null;
   return {
     capitalStock,
+    ...(sector.plantWearUnits == null
+      ? {}
+      : { plantWearUnits: num(sector.plantWearUnits) * stockFraction }),
     ...(sector.operatingCapacityUnits != null
       ? {
           operatingCapacityUnits: num(sector.operatingCapacityUnits) * stockFraction,
@@ -384,6 +393,7 @@ export function readSectorPlantFields(sector: Partial<CorporateSector>): SectorP
     operatingCapacityTurn: sector.operatingCapacityTurn,
     plantCount: sector.plantCount,
     plantUnitRemainder: sector.plantUnitRemainder,
+    plantWearUnits: sector.plantWearUnits,
     capacityBookAnchor: sector.capacityBookAnchor,
     buildQueue: sector.buildQueue,
     mothballed: sector.mothballed,

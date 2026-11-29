@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import type { BankLoan } from "@/lib/db/types/bank";
 import {
   attachSecuredConstructionClaim,
@@ -94,7 +94,7 @@ import { deleteDissolvedCorporation } from "./dissolvedCorporation";
 import { servicePlayerLoan } from "@/lib/banking/namedLoanBook";
 
 async function world(options: { ordinaryLoan?: Partial<BankLoan> | null } = {}) {
-  const memory = createInMemoryDb();
+  const { db, memory } = createTransactionalMemoryDb();
   const targetId = new ObjectId(),
     sectorId = new ObjectId();
   memory.seed("corporations", [
@@ -145,7 +145,7 @@ async function world(options: { ordinaryLoan?: Partial<BankLoan> | null } = {}) 
         ...options.ordinaryLoan,
       },
     ]);
-  return { db: memory as unknown as Db, targetId, ordinaryLoanId, ...secured };
+  return { db, targetId, ordinaryLoanId, ...secured };
 }
 
 const take = (db: Db, corporationId: ObjectId) =>

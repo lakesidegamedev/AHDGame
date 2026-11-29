@@ -1,3 +1,6 @@
+import { dissolutionClaimBlock } from "@/lib/corporations/rules/dissolutionClaims";
+import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
+import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import { isCommandEconomy, isSoeSpared } from "@/lib/constants/commandEconomy";
@@ -49,7 +52,7 @@ export function insolvencyGraceTurns(configured: number | undefined | null): num
 // restructure first; only defaults it could never cure land here.
 export const LINGERING_DEFAULT_GRACE_TURNS = 30;
 // Max dissolutions per turn — bounds the settlement work on any single turn.
-const MAX_DISSOLUTIONS_PER_TURN = 25;
+const MAX_DISSOLUTION_ATTEMPTS_PER_TURN = 25;
 
 export async function processNppInsolventCorpDissolution(
   db: Db,
@@ -197,16 +200,66 @@ export async function processNppInsolventCorpDissolution(
         (effectiveAnchorById.get(b._id.toString()) ?? 0)
     );
 
+  const claimFree = insolvent.filter((corp) => !dissolutionClaimBlock(corp));
+  const candidateIds = claimFree.map((corp) => corp._id);
+  const [loans, assessments] = candidateIds.length
+    ? await Promise.all([
+        bankLoansCollection(db)
+          .find(
+            {
+              borrowerType: "corporation",
+              borrowerId: { $in: candidateIds },
+              status: { $nin: ["repaid", "rejected"] },
+              $or: [{ outstanding: { $gt: 0 } }, { status: "pending" }],
+            },
+            { projection: { borrowerId: 1 } }
+          )
+          .toArray(),
+        supplyAgreementsCollection(db)
+          .find(
+            { "transferPricingPendingAssessment.liableCorpId": { $in: candidateIds.map(String) } },
+            { projection: { transferPricingPendingAssessment: 1 } }
+          )
+          .toArray(),
+      ])
+    : [[], []];
+  const encumbered = new Set([
+    ...loans.flatMap((loan) => (loan.borrowerId ? [String(loan.borrowerId)] : [])),
+    ...assessments.flatMap((agreement) =>
+      agreement.transferPricingPendingAssessment
+        ? [agreement.transferPricingPendingAssessment.liableCorpId]
+        : []
+    ),
+  ]);
+  // Creditors retain their estate; ordinary voluntary liquidation cannot discharge their claims.
+  const eligible = claimFree.filter((corp) => !encumbered.has(String(corp._id)));
+  let attempted = 0;
   let dissolved = 0;
   // Forensics/alt-detection audit spine (plan §3.1, T2.7) — an NPP corp
   // being wound down is a real "silent state change" (it disappears from
   // the wealth list, index-fund NAVs, etc. with nobody having acted), so
-  // each dissolution gets its own entry (bounded by MAX_DISSOLUTIONS_PER_TURN
+  // each dissolution gets its own entry (bounded by MAX_DISSOLUTION_ATTEMPTS_PER_TURN
   // = 25, never unbounded). Collected and flushed with ONE `recordAuditBulk`
   // call after the loop, not per-corp.
   const actionAuditEntries: ActionAuditInput[] = [];
-  for (const corp of insolvent) {
-    if (dissolved >= MAX_DISSOLUTIONS_PER_TURN) break;
+  if (eligible.length < insolvent.length)
+    actionAuditEntries.push({
+      source: "turn",
+      category: "corp",
+      action: "corp.auto_liquidate_deferred",
+      phase: "corporationTurn",
+      subject: { type: "corpBatch", name: "Creditor-backed insolvent estates" },
+      outcome: "ok",
+      turn,
+      meta: {
+        deferred: insolvent.length - eligible.length,
+        reason: "unsettled_creditor_claims",
+        preserved: true,
+      },
+    });
+  for (const corp of eligible) {
+    if (attempted >= MAX_DISSOLUTION_ATTEMPTS_PER_TURN) break;
+    attempted += 1;
     try {
       const result = await withCorporationSettlementLock(
         db,

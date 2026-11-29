@@ -503,7 +503,7 @@ for (const native of [false, true]) {
       );
 
       it.skipIf(native)(
-        "retries a funded whole-corp taking with its original property reservation and frozen holder cohort",
+        "rolls back an interrupted whole-corp taking and commits its retry once",
         async () => {
           const { db, natCorpId } = await world(false, true, true);
           const ids = await seizable(db);
@@ -537,18 +537,22 @@ for (const native of [false, true]) {
             InjectedCrash
           );
           const afterFirstAttempt = await budget.findOne({ countryId: "UK" });
-          expect(afterFirstAttempt?.treasuryCashLocal).not.toBe(before?.treasuryCashLocal);
+          expect(afterFirstAttempt?.treasuryCashLocal).toBe(before?.treasuryCashLocal);
           expect(await db.collection("corporations").countDocuments({ _id: ids.target })).toBe(1);
           const heldSector = await db
             .collection("corporateSectors")
             .findOne({ corporationId: ids.target });
-          expect(heldSector?.constructionPropertyTransition?.key).toContain(
-            `nationalize:UK:${ids.target.toHexString()}:2:`
-          );
+          expect(heldSector?.constructionPropertyTransition).toBeUndefined();
 
           await nationalizeWholeCorp(db, params);
           const afterRetry = await budget.findOne({ countryId: "UK" });
-          expect(afterRetry?.treasuryCashLocal).toBe(afterFirstAttempt?.treasuryCashLocal);
+          expect(afterRetry?.treasuryCashLocal).toBe(before!.treasuryCashLocal + 1_050);
+          await expect(nationalizeWholeCorp(db, params)).rejects.toThrow(
+            "Target corporation not found"
+          );
+          expect((await budget.findOne({ countryId: "UK" }))?.treasuryCashLocal).toBe(
+            afterRetry?.treasuryCashLocal
+          );
           expect(await db.collection("corporations").countDocuments({ _id: ids.target })).toBe(0);
           expect(
             await db
@@ -596,6 +600,17 @@ for (const native of [false, true]) {
 
           await expect(nationalizeWholeCorp(crashing.db, params)).rejects.toBeInstanceOf(
             InjectedCrash
+          );
+          // A persisted legacy funded marker must still fail closed after the mode changes.
+          await db.collection("corporations").updateOne(
+            { _id: ids.target },
+            {
+              $set: {
+                pendingFundedNationalization: {
+                  operationKey: `nationalize:UK:${ids.target.toHexString()}:2`,
+                },
+              },
+            }
           );
           const afterFunding = await budget.findOne({ countryId: "UK" });
           const holder = await db.collection("characters").findOne({ _id: ids.holder });

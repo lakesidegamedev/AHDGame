@@ -6,7 +6,17 @@ import { payFundShareholderRows } from "./payFundShareholders";
 function makeDb(funds: { _id: ObjectId; anchorCurrencyCode: string; name: string }[] = []) {
   const updateOne = vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
   const find = vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue(funds) });
-  const db = { collection: vi.fn().mockReturnValue({ updateOne, find }) } as unknown as Db;
+  const bulkWrite = vi.fn(
+    async (ops: Array<{ updateOne: { filter: unknown; update: unknown } }>) => {
+      let matchedCount = 0;
+      for (const op of ops)
+        matchedCount += (await updateOne(op.updateOne.filter, op.updateOne.update)).matchedCount;
+      return { matchedCount };
+    }
+  );
+  const db = {
+    collection: vi.fn().mockReturnValue({ updateOne, find, bulkWrite }),
+  } as unknown as Db;
   return { db, updateOne, find };
 }
 
@@ -33,7 +43,7 @@ describe("payFundShareholderRows", () => {
     expect(txEntries).toHaveLength(0);
     expect(updateOne).toHaveBeenCalledTimes(2);
     const [filter, update] = updateOne.mock.calls[0];
-    expect(filter._id.toString()).toBe(fundA.toString());
+    expect(filter.$and[0]._id.toString()).toBe(fundA.toString());
     expect(update.$inc.cashAnchor).toBe(5_000); // payout is already ₳ — no conversion
     expect(update.$pull.holdings.corporationId).toBe(corpId);
   });
@@ -116,4 +126,17 @@ describe("payFundShareholderRows", () => {
     expect(totalPaidAnchor).toBe(1_000);
     expect(txEntries).toHaveLength(0);
   });
+});
+
+it("refuses an absent fund rather than reporting its estate share paid", async () => {
+  const { db, updateOne } = makeDb();
+  updateOne.mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 });
+  await expect(
+    payFundShareholderRows(
+      db,
+      [{ fundId: new ObjectId().toString(), name: "Missing", shares: 1, payout: 10 }],
+      new ObjectId(),
+      new Date()
+    )
+  ).rejects.toThrow(/missing|represent/);
 });
