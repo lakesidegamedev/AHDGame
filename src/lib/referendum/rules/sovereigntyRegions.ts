@@ -21,7 +21,6 @@ export interface SovereigntyRegion {
   readonly nationalGovernmentName: string;
   /** The parent country as written mid-sentence ("the United Kingdom"). */
   readonly parentName: string;
-  /** Country adjective used to label the national inflation rate. */
   readonly nationalAdjective: string;
   /** Who decides whether the referendum goes ahead: "Prime Minister" or "President". */
   readonly decisionMakerTitle: string;
