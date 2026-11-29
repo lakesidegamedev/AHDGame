@@ -26,6 +26,7 @@ export interface DissolvePublicFloatRow {
 export interface DissolvePreviewData {
   outstandingBonds: number;
   canQuickDissolve: boolean;
+  bankLoanPayoffCorp?: number;
   /** Owes bonds, none in default: may dissolve by paying bondholders first. */
   canDissolveSettlingBonds?: boolean;
   /** Bond settlement in corp currency when bonds are outstanding; rows then show the post-bond payout. */

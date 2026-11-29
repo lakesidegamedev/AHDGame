@@ -4,27 +4,27 @@ import type { Corporation } from "@/lib/db/types";
 import { badRequest } from "@/lib/api/errors";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { unsettledDissolutionLoans } from "./dissolutionBankLoanPayoff";
 import { dissolutionClaimBlock } from "./rules/dissolutionClaims";
 
 export async function assertDissolutionClaimsSettled(
   db: Db,
-  corporation: Corporation
+  corporation: Corporation,
+  options: { settleBankLoans?: boolean } = {}
 ): Promise<Corporation> {
   const fresh = await corporationsCollection(db).findOne({ _id: corporation._id });
   if (!fresh) throw badRequest("This corporation no longer exists.");
   const block = dissolutionClaimBlock(fresh);
   if (block) throw badRequest(block);
-  const loan = await bankLoansCollection(db).findOne(
-    {
-      borrowerType: "corporation",
-      borrowerId: fresh._id,
-      status: { $nin: ["repaid", "rejected"] },
-      $or: [{ outstanding: { $gt: 0 } }, { status: "pending" }],
-    },
-    { projection: { _id: 1 } }
-  );
-  if (loan)
-    throw badRequest("Settle or reject outstanding bank loans before dissolving this corporation.");
+  if (!options.settleBankLoans) {
+    const loan = await bankLoansCollection(db).findOne(unsettledDissolutionLoans(fresh._id), {
+      projection: { _id: 1 },
+    });
+    if (loan)
+      throw badRequest(
+        "Settle or reject outstanding bank loans before dissolving this corporation."
+      );
+  }
   const assessment = await supplyAgreementsCollection(db).findOne(
     {
       "transferPricingPendingAssessment.liableCorpId": fresh._id.toHexString(),

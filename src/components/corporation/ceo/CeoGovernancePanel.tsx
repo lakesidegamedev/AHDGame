@@ -288,10 +288,10 @@ export default function CeoGovernancePanel({
     dispatch({ type: "SET_ACTION_ERROR", value: "" });
     try {
       if (corporation.isPrivate) {
-        const { ok, data } = await postJson(
-          `/api/corporations/${corpId}/dissolve`,
-          settlesBonds ? { settleBonds: true } : undefined
-        );
+        const { ok, data } = await postJson(`/api/corporations/${corpId}/dissolve`, {
+          settleBonds: settlesBonds,
+          bankLoanPayoff: dissolvePreview?.bankLoanPayoffCorp ?? 0,
+        });
         if (ok) {
           router.push("/corporations");
           return;
@@ -801,13 +801,25 @@ function DissolvePreview({
   const homeDiffers = preview.homeCurrency !== corpCode;
   const parts = preview.poolParts;
   const bonds = preview.bondSettlement;
+  const bankLoanPayoff = preview.bankLoanPayoffCorp ?? 0;
   return (
     <div className="space-y-2">
+      {bankLoanPayoff > 0 && (
+        <dl className="max-w-md">
+          <KVRow
+            label="Bank loans repaid"
+            value={formatFull(bankLoanPayoff, corpCode)}
+            hint="paid in full from liquid capital before other payouts"
+          />
+        </dl>
+      )}
       {bonds && (
         <div className="max-w-md space-y-1 rounded-md border border-warning/40 bg-warning/5 p-2">
           <p className="text-body-sm font-semibold text-foreground">
             {bonds.bondCount} bond{bonds.bondCount === 1 ? " is" : "s are"} outstanding. Bondholders
-            are paid first.
+            {bankLoanPayoff > 0
+              ? "receive their share after bank loans are repaid."
+              : "are paid first."}
           </p>
           <dl>
             <KVRow label="Owed to bondholders" value={formatFull(bonds.bondTotalCorp, corpCode)} />
