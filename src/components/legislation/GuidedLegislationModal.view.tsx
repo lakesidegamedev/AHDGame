@@ -22,6 +22,7 @@ import {
   validateRows as validateEmbargoRows,
 } from "@/components/bills/embargoProvisionTypes";
 
+import { GuidedUnionLawEditor, unionLawLabel } from "./GuidedUnionLawEditor";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 
 export function renderGuidedLegislationModalView(
@@ -32,6 +33,9 @@ export function renderGuidedLegislationModalView(
     SUBSIDY_ACTIONS,
     TAXES_DOMAIN,
     TRADE_DOMAIN,
+    UNION_LAW_DOMAIN,
+    unionLaw,
+    canOfferUnionLaw,
     addLawToDraft,
     addSubsidyToDraft,
     addTaxToDraft,
@@ -285,8 +289,18 @@ export function renderGuidedLegislationModalView(
 
               {step === "family" ? (
                 <section className="space-y-4">
-                  <h3 className="font-semibold">Choose a law family</h3>
-                  {path === "domain" && domain === TRADE_DOMAIN && canOfferTrade ? (
+                  <h3 className="font-semibold">
+                    {domain === UNION_LAW_DOMAIN ? UNION_LAW_DOMAIN : "Choose a law family"}
+                  </h3>
+                  {path === "domain" && domain === UNION_LAW_DOMAIN && canOfferUnionLaw ? (
+                    <GuidedUnionLawEditor
+                      initial={unionLaw?.provision}
+                      onAdd={(provision) => {
+                        setDraft([{ kind: "union_law", provision }]);
+                        setStep("overview");
+                      }}
+                    />
+                  ) : path === "domain" && domain === TRADE_DOMAIN && canOfferTrade ? (
                     <div className="space-y-4">
                       <EmbargoProvisionEditor
                         value={embargoRows}
@@ -400,7 +414,14 @@ export function renderGuidedLegislationModalView(
                   )}
                   <button
                     type="button"
-                    onClick={() => setStep("starting")}
+                    onClick={() => {
+                      if (unionLaw) {
+                        setStep("overview");
+                      } else {
+                        setDomain("");
+                        setStep("starting");
+                      }
+                    }}
                     className="rounded-lg border border-card-border px-4 py-2 text-body"
                   >
                     Back
@@ -794,7 +815,7 @@ export function renderGuidedLegislationModalView(
                         onClick={beginAnother}
                         className="rounded-lg border border-card-border px-4 py-2 text-body disabled:opacity-50"
                       >
-                        Add another provision
+                        {unionLaw ? "Edit union-law provision" : "Add another provision"}
                       </button>
                     )}
                   </div>
@@ -807,7 +828,9 @@ export function renderGuidedLegislationModalView(
                             ? provision.family.familyId
                             : provision.kind === "subsidy"
                               ? subsidyTargetKey(provision)
-                              : provision.tax.existingLegislationTypeId;
+                              : provision.kind === "union_law"
+                                ? "union_law"
+                                : provision.tax.existingLegislationTypeId;
                       return (
                         <div
                           key={key}
@@ -829,7 +852,9 @@ export function renderGuidedLegislationModalView(
                                   ? provision.option.title
                                   : provision.kind === "subsidy"
                                     ? `${provision.action === "subsidy" ? "Grant subsidy" : "End subsidy"}: ${subsidyTargetLabel(provision)}`
-                                    : `${provision.tax.title}: ${provision.rate}%`}
+                                    : provision.kind === "union_law"
+                                      ? unionLawLabel(provision.provision)
+                                      : `${provision.tax.title}: ${provision.rate}%`}
                             </p>
                             <p className="mt-1 text-body-sm text-muted">
                               {provision.kind === "embargo"
@@ -841,7 +866,9 @@ export function renderGuidedLegislationModalView(
                                     ? provision.action === "subsidy"
                                       ? `+7.5% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
                                       : "Ends the matching active subsidy"
-                                    : `Current ${provision.currentRate}%`}
+                                    : provision.kind === "union_law"
+                                      ? "Applies nationally if enacted."
+                                      : `Current ${provision.currentRate}%`}
                             </p>
                           </div>
                           <button
