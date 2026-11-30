@@ -147,6 +147,25 @@ const money = (f: ReturnType<typeof fixture>) =>
   f.memory.collection("producerEconomyAccounts").docs.reduce((s, w) => s + Number(w.cash) / 2, 0);
 
 describe("funded host recovery", () => {
+  it("publishes the frozen float income counters when resuming a settled turn", async () => {
+    const f = fixture();
+    const { input, context } = host(f);
+    context.demand.nextEquityDividendsInByCurrency = { USD: 120 };
+    context.demand.nextBondCouponsInByCurrency = { USD: 75 };
+    await runCorporationProducerMarket(f.db, {
+      ...f.input,
+      close: () => ({ transfers: [], meta: { fundedHost: snapshotFundedHost(context) } }),
+    });
+
+    await runFundedProducerTurn(f.db, input);
+    expect(
+      await f.memory.collection("producerHouseholdSource").findOne({ _id: "world" })
+    ).toMatchObject({
+      floatDividendsBaselineByCurrency: { USD: 120 },
+      floatCouponsBaselineByCurrency: { USD: 75 },
+    });
+  });
+
   it.each([false, true])(
     "replays before new preparation, frozen host snapshot=%s",
     async (snapshot) => {
