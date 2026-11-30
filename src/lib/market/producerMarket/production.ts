@@ -69,6 +69,9 @@ export function advanceProducerEconomy(
   execution?: ProducerPlanningExecution,
   timings?: StageTimings
 ): ProducerEconomyResult {
+  const blockedAccountPairs = new Map(
+    input.blockedAccountPairs?.map(([id, blocked]) => [id, new Set(blocked)])
+  );
   const clock = stageClock(timings);
   const carryRates: Readonly<Record<string, number>> =
     input.carryLossByCommodity ?? COMMODITY_SPOILAGE_PER_TURN;
@@ -662,6 +665,7 @@ export function advanceProducerEconomy(
       }
     return settleProducerMarket({
       checkBudget: execution?.checkBudget,
+      ...(blockedAccountPairs.size ? { blockedAccountPairs } : {}),
       ...(input.electricityNetwork ? { electricityNetwork: input.electricityNetwork } : {}),
       turn: input.turn,
       accounts: [...cash].map(([id, value]) => ({ id, cash: value })),
