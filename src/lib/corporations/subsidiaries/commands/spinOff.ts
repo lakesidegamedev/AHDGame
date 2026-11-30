@@ -66,6 +66,8 @@ export interface SpinOffInput {
   callerCharacterId?: string | null;
   /** Operating lane carved out (the vehicles lane moves only vehicle plants). */
   sectorType: OperatingSectorType;
+  /** Additional operating lanes to include with the primary type. */
+  sectorTypes?: OperatingSectorType[];
   sectorIds?: string[];
   name: string;
   tickerSymbol?: string;
@@ -145,9 +147,16 @@ async function spinOffInTransaction(
   const capRejection = await assertSubsidiaryWithinCap(db, parent, parent.countryId);
   if (capRejection) return fail(capRejection.error, capRejection.status);
 
-  // Parent must have ≥1 sector of the requested type.
+  const selectedTypes = input.sectorTypes ?? [sectorType];
+  if (
+    selectedTypes.length === 0 ||
+    !selectedTypes.includes(sectorType) ||
+    new Set(selectedTypes).size !== selectedTypes.length
+  )
+    return fail("Choose distinct sector types including the primary type.");
+  // One lookup covers all selected lanes, preserving the single-lane contract.
   const availableSectors = await corporateSectorsCollection(db)
-    .find({ corporationId: parent._id, sectorType: sectorType })
+    .find({ corporationId: parent._id, sectorType: { $in: selectedTypes } })
     .toArray();
   if (availableSectors.length === 0) {
     return fail("The parent does not operate any sector of that type.");
@@ -166,6 +175,7 @@ async function spinOffInTransaction(
   if (requestedIds && sectors.length !== requestedIds.length) {
     return fail("One or more selected locations are unavailable for this sector.");
   }
+  const movedTypes = [...new Set(sectors.map((sector) => sector.sectorType))];
 
   // Resolve the CEO identity up front (before any writes).
   let ceoId: ObjectId;
@@ -262,10 +272,13 @@ async function spinOffInTransaction(
   );
   // Baseline tech for the passed decade, matching a newly founded corp. Without it moved sectors lose tech margin, build discount and bonuses on transfer.
   const gameState = await getGameState(db);
-  const baselineTechNodeIds = autoGrantedNodeIds(
-    sectorType,
-    resolveGameYear(gameState ?? {}) ?? STARTING_YEAR
-  );
+  const baselineTechNodeIds = [
+    ...new Set(
+      [...new Set([sectorType, ...movedTypes])].flatMap((type) =>
+        autoGrantedNodeIds(type, resolveGameYear(gameState ?? {}) ?? STARTING_YEAR)
+      )
+    ),
+  ];
   // Create the wholly parent-owned private corp. Parent holds 100% of shares.
   const corpDoc: Omit<Corporation, "_id"> & { _id: ObjectId } = {
     _id: newCorpId,
@@ -389,6 +402,7 @@ async function spinOffInTransaction(
         kind: "spin_off",
         side: "incorporation_fee",
         sectorType,
+        sectorTypes: movedTypes.join(","),
         newCorporationId: newCorpId.toString(),
         transferredSectors: transferredSectorIds.length,
       },

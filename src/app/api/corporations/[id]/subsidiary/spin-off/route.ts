@@ -15,6 +15,7 @@ import { spinOff } from "@/lib/corporations/subsidiaries/commands/spinOff";
 
 const bodySchema = z.object({
   sectorType: z.string(),
+  sectorTypes: z.array(z.string()).min(1).optional(),
   sectorIds: z.array(schemas.objectId).min(1).optional(),
   name: z.string().min(1).max(80),
   tickerSymbol: z.string().max(5).optional(),
@@ -48,7 +49,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       const parsed = await parseJsonBody(request, bodySchema);
       if (!parsed.success) return errorResponse(parsed.status, parsed.error);
 
-      if (!isOperatingSectorType(parsed.data.sectorType)) {
+      if (
+        !isOperatingSectorType(parsed.data.sectorType) ||
+        (parsed.data.sectorTypes && !parsed.data.sectorTypes.every(isOperatingSectorType))
+      ) {
         return errorResponse(400, "Invalid sector type.");
       }
 
@@ -62,6 +66,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         callerUserId: new ObjectId(auth.user.userId),
         callerCharacterId: auth.user.activeCharacterId,
         sectorType: parsed.data.sectorType,
+        sectorTypes: parsed.data.sectorTypes?.filter(isOperatingSectorType),
         sectorIds: parsed.data.sectorIds,
         name: parsed.data.name,
         tickerSymbol: parsed.data.tickerSymbol,

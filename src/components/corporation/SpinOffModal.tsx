@@ -40,6 +40,7 @@ export function SpinOffModal({
 
   const sectorOptions = Array.from(new Set(sectors.map((s) => s.sectorType)));
   const [sectorType, setSectorType] = useState<string>(sectorOptions[0] ?? "");
+  const [additionalTypes, setAdditionalTypes] = useState<string[]>([]);
   const [scope, setScope] = useState<"all" | "selected">("all");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [name, setName] = useState("");
@@ -49,7 +50,8 @@ export function SpinOffModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const available = sectors.filter((s) => s.sectorType === sectorType);
+  const selectedTypes = [sectorType, ...additionalTypes];
+  const available = sectors.filter((s) => selectedTypes.includes(s.sectorType));
   const chosen = scope === "all" ? available : available.filter((s) => selectedIds.includes(s._id));
   const groups = new Map<string, { name: string; operations: SectorDetail[] }>();
   for (const sector of available) {
@@ -82,6 +84,7 @@ export function SpinOffModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sectorType,
+          ...(additionalTypes.length ? { sectorTypes: selectedTypes } : {}),
           ...(scope === "selected" ? { sectorIds: chosen.map((s) => s._id) } : {}),
           name: name.trim(),
           tickerSymbol: tickerSymbol.trim() || undefined,
@@ -112,8 +115,9 @@ export function SpinOffModal({
           Spin off a subsidiary
         </h2>
         <p className="text-body-sm text-muted">
-          Move operations from one sector type into a new, wholly-owned private corporation run by a
-          different CEO. Estimated cost: {formatAmount(estimatedCostAnchor)}
+          Move operations into a new, wholly-owned private corporation run by a different CEO.
+          Choose its primary sector and any additional sector types. Estimated cost:{" "}
+          {formatAmount(estimatedCostAnchor)}
           {selectedCount > 0 && (
             <>
               {" "}
@@ -143,6 +147,7 @@ export function SpinOffModal({
             value={sectorType}
             onChange={(e) => {
               setSectorType(e.target.value);
+              setAdditionalTypes((types) => types.filter((type) => type !== e.target.value));
               setSelectedIds([]);
             }}
             className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body"
@@ -156,6 +161,40 @@ export function SpinOffModal({
           </select>
         </div>
 
+        {sectorOptions.length > 1 && (
+          <fieldset className="space-y-2">
+            <legend className="text-body-sm text-muted">Additional sector types</legend>
+            {sectorOptions
+              .filter((type) => type !== sectorType)
+              .map((type) => (
+                <label key={type} className="flex items-center gap-2 text-body-sm">
+                  <input
+                    type="checkbox"
+                    checked={additionalTypes.includes(type)}
+                    onChange={(event) => {
+                      setAdditionalTypes((types) =>
+                        event.target.checked
+                          ? [...types, type]
+                          : types.filter((item) => item !== type)
+                      );
+                      setSelectedIds((ids) =>
+                        event.target.checked
+                          ? ids
+                          : ids.filter(
+                              (id) =>
+                                !sectors.some(
+                                  (sector) => sector._id === id && sector.sectorType === type
+                                )
+                            )
+                      );
+                    }}
+                  />
+                  {OPERATING_SECTOR_TYPE_LABELS[type as OperatingSectorType] ?? type}
+                </label>
+              ))}
+          </fieldset>
+        )}
+
         <fieldset className="space-y-2">
           <legend className="text-body-sm text-muted">Operations to move</legend>
           <label className="flex items-center gap-2">
@@ -165,7 +204,7 @@ export function SpinOffModal({
               checked={scope === "all"}
               onChange={() => setScope("all")}
             />{" "}
-            Entire sector
+            All operations in selected types
           </label>
           <label className="flex items-center gap-2">
             <input

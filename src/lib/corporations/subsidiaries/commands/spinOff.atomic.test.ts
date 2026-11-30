@@ -133,3 +133,74 @@ describe("atomic subsidiary spin-off", () => {
     }
   );
 });
+it("moves selected operations across types into one subsidiary and preserves unselected sites", async () => {
+  const f = world();
+  const selected = new ObjectId();
+  const untouched = new ObjectId();
+  f.memory
+    .collection("corporateSectors")
+    .docs.push(
+      {
+        _id: selected,
+        corporationId: f.parentId,
+        countryId: "US",
+        stateId: "NY",
+        sectorType: "energy",
+        revenue: 200,
+        currentGrowthCost: 0,
+        capitalStock: 300,
+      },
+      {
+        _id: untouched,
+        corporationId: f.parentId,
+        countryId: "US",
+        stateId: "WA",
+        sectorType: "energy",
+        revenue: 100,
+        currentGrowthCost: 0,
+      }
+    );
+  const result = await spinOff(f.db, {
+    ...f.input,
+    sectorTypes: ["technology", "energy"],
+    sectorIds: [f.site.toString(), selected.toString()],
+  });
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  const moved = await f.db.collection("corporateSectors").findOne({ _id: selected });
+  expect(moved?.corporationId.toString()).toBe(result.newCorporationId);
+  expect(moved?.capitalStock).toBe(300);
+  expect(
+    (await f.db.collection("corporateSectors").findOne({ _id: untouched }))?.corporationId
+  ).toEqual(f.parentId);
+});
+it("rolls back a multi-type spin-off if a selected site fails to move", async () => {
+  const f = world();
+  const second = new ObjectId();
+  f.memory
+    .collection("corporateSectors")
+    .docs.push({
+      _id: second,
+      corporationId: f.parentId,
+      countryId: "US",
+      stateId: "NY",
+      sectorType: "energy",
+      revenue: 200,
+    });
+  const fault = withInjectedCrash(f.memory, {
+    collection: "corporateSectors",
+    op: "updateOne",
+    onCall: 2,
+    afterWrite: true,
+  });
+  await expect(
+    spinOff(fault.db, { ...f.input, sectorTypes: ["technology", "energy"] })
+  ).rejects.toThrow();
+  expect(
+    (await f.db.collection("corporateSectors").findOne({ _id: f.site }))?.corporationId
+  ).toEqual(f.parentId);
+  expect(
+    (await f.db.collection("corporateSectors").findOne({ _id: second }))?.corporationId
+  ).toEqual(f.parentId);
+  expect(await f.db.collection("corporations").countDocuments({})).toBe(1);
+});
