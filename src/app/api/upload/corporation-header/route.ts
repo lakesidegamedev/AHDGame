@@ -132,7 +132,14 @@ export async function POST(request: Request) {
               ceoId: corporation.ceoId ?? null,
               userId: corporation.userId ?? null,
               ceoVacant: { $ne: true },
-              headerImageUrl: corporation.headerImageUrl ?? null,
+              ...(corporation.headerImageUrl != null
+                ? { headerImageUrl: corporation.headerImageUrl }
+                : {
+                    $or: [
+                      { headerImageUrl: { $exists: false } },
+                      { headerImageUrl: { $type: "null" as const } },
+                    ],
+                  }),
             },
             update
           )
