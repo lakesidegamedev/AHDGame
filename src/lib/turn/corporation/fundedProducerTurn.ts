@@ -43,6 +43,8 @@ import {
 } from "@/lib/market/producerMarket/profitDistributionRules";
 import {
   backgroundFundingMoves,
+  floatPoolToHouseholdMoves,
+  householdBankDepositMoves,
   householdOpeningMoves,
   householdTransferMoves,
   newHouseholdIncomeMoves,
@@ -124,6 +126,9 @@ import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPub
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { producerWideEconomyBaselineCollection } from "@/lib/db/repositories/producerWideEconomyBaseline";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { getBankId } from "@/lib/centralBank/helpers";
+import { loadConsumerEconomyPoolsAndBanks } from "./consumerEconomyTurnHelpers";
 import {
   WIDE_ECONOMY_BASELINE_TURNS,
   WIDE_ECONOMY_SHORT_TURNS,
@@ -370,19 +375,43 @@ async function prepareRunFundedProducerTurn(
         )
       : undefined;
   const incomeFloor = input.env.householdIncomeFloor ?? 0;
+  const consumerEconomyOn = (input.env.consumerEconomyStage ?? 0) >= 1;
+  const stateBudgetsOn = consumerEconomyOn || (input.env.stateBudgetsStage ?? 0) >= 1;
+  const bankDepositsOn = consumerEconomyOn || (input.env.householdBankDepositsStage ?? 0) >= 1;
+  const floatIncomeOn = (input.env.floatIncomeStage ?? 0) >= 1;
+  const externalConsumerOn = (input.env.externalConsumerStage ?? 0) >= 1;
+  const consumerFeaturesOn =
+    consumerEconomyOn || stateBudgetsOn || bankDepositsOn || floatIncomeOn || externalConsumerOn;
+  const householdSourceDoc =
+    incomeFloor > 0 || consumerFeaturesOn
+      ? await producerHouseholdSourceCollection<{
+          _id: string;
+          shareByCountry?: Record<string, number>;
+          baselineMacroIncomeByState?: Record<string, number>;
+          floatDividendsBaselineByCurrency?: Record<string, number>;
+          floatCouponsBaselineByCurrency?: Record<string, number>;
+          householdBankDepositByState?: Record<string, number>;
+        }>(db).findOne({ _id: worldEpoch })
+      : null;
   const openingShareByCountry =
-    incomeFloor > 0
-      ? new Map(
-          Object.entries(
-            (
-              await producerHouseholdSourceCollection<{
-                _id: string;
-                shareByCountry?: Record<string, number>;
-              }>(db).findOne({ _id: worldEpoch })
-            )?.shareByCountry ?? {}
-          )
-        )
+    incomeFloor > 0 || consumerFeaturesOn
+      ? new Map(Object.entries(householdSourceDoc?.shareByCountry ?? {}))
       : undefined;
+  const baselineMacroIncomeByState =
+    consumerFeaturesOn && householdSourceDoc?.baselineMacroIncomeByState
+      ? new Map(Object.entries(householdSourceDoc.baselineMacroIncomeByState))
+      : undefined;
+  const { equityPools, bondPools, centralBankExternalBroadMoneyByCountry } =
+    floatIncomeOn || bankDepositsOn
+      ? await loadConsumerEconomyPoolsAndBanks(db, countryCurrency, rateOf, {
+          loadPools: floatIncomeOn,
+          loadBanks: bankDepositsOn,
+        })
+      : {
+          equityPools: [],
+          bondPools: [],
+          centralBankExternalBroadMoneyByCountry: new Map<string, number>(),
+        };
   // Last turn's funded clearing price per reachable commodity (clearingReferenceStage),
   // per lane (automatic asks) and measured shortage per book (shortageGrowthStage),
   // from one read.
@@ -540,6 +569,17 @@ async function prepareRunFundedProducerTurn(
     publicCarryIn,
     householdIncomeFloor: incomeFloor,
     openingShareByCountry,
+    ...(baselineMacroIncomeByState ? { baselineMacroIncomeByState } : {}),
+    ...(consumerFeaturesOn
+      ? {
+          equityPools,
+          bondPools,
+          priorEquityDividendsInByCurrency: householdSourceDoc?.floatDividendsBaselineByCurrency,
+          priorBondCouponsInByCurrency: householdSourceDoc?.floatCouponsBaselineByCurrency,
+          priorHouseholdBankDepositByState: householdSourceDoc?.householdBankDepositByState,
+          centralBankExternalBroadMoneyByCountry,
+        }
+      : {}),
     ...(freightDispatchOn && lastOutcome?.books
       ? { freightGapsByCountry: fundedFreightGaps(lastOutcome.books) }
       : {}),
@@ -767,9 +807,27 @@ async function prepareRunFundedProducerTurn(
     )
   );
 
-  // Growth income and the spending power top-up are different money-move
-  // kinds, so each goes in its own batch: a batch holds one kind, and its key
-  // is per kind, so neither replaces the other.
+  // Real closed-loop public-float capital income transfers: guarded debits
+  // from equityMarketPools (stock float dividends) and bondMarketPools
+  // (corporate + sovereign bond float coupons) credited directly to state
+  // household wallets. Zero money creation.
+  if ((demand.floatPoolTransfers?.length ?? 0) > 0) {
+    await apply(
+      floatPoolToHouseholdMoves(
+        worldEpoch,
+        turn,
+        (demand.floatPoolTransfers ?? []).map((t) => ({
+          poolKind: t.poolKind,
+          currencyCode: t.currencyCode,
+          localPerAnchor: rateOf(t.currencyCode),
+          totalDebitLocal: t.totalDebitLocal,
+          credits: t.credits.map((c) => ({ walletId: c.walletId, amountLocal: c.amountLocal })),
+        }))
+      )
+    );
+  }
+
+  // Growth income and the spending power top-up run alongside any opt-in consumer stages.
   const newIncomeMoves = newHouseholdIncomeMoves(
     worldEpoch,
     turn,
@@ -824,6 +882,29 @@ async function prepareRunFundedProducerTurn(
           };
         })
       )
+    );
+  }
+
+  // Real guarded household <-> bank deposit moves (`producerEconomyAccounts` <-> `centralBanks.externalBroadMoney`).
+  // Higher rates move savings into banks for fractional-reserve lending; lower rates pull savings out to spend.
+  if ((demand.householdBankTransfers?.length ?? 0) > 0) {
+    await apply(
+      householdBankDepositMoves(
+        worldEpoch,
+        turn,
+        (demand.householdBankTransfers ?? []).map((bt) => {
+          const rate = rateOf(bt.currencyCode);
+          return {
+            walletId: bt.walletId,
+            stateId: bt.stateId,
+            centralBankId: getBankId(bt.countryId as CountryId),
+            currencyCode: bt.currencyCode,
+            localPerAnchor: rate,
+            netDepositLocal: bt.netDepositAnchor * rate,
+          };
+        })
+      ),
+      { tolerateRejected: true }
     );
   }
 
@@ -1121,6 +1202,7 @@ async function prepareRunFundedProducerTurn(
     priorPostureAnchors: lastOutcome?.lanePostureAnchors ?? null,
     lookups,
     openingShareByCountry,
+    hasBaselineMacroIncome: baselineMacroIncomeByState != null,
     openingTurn,
     publicWallet,
     rateOf,

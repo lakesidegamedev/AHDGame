@@ -52,12 +52,20 @@ export function minorInputShortfallCost(input: {
   unitsPerOutput: number;
   available: number;
   maximumUnitPrice: number;
+  /** Optional shortfall multiplier override (defaults to MINOR_INPUT_SHORTFALL_PREMIUM). */
+  shortfallPremium?: number;
 }): number {
   const missing = Math.max(
     0,
     Math.max(0, input.produced) * Math.max(0, input.unitsPerOutput) - Math.max(0, input.available)
   );
-  const cost = missing * Math.max(0, input.maximumUnitPrice) * MINOR_INPUT_SHORTFALL_PREMIUM;
+  const premium =
+    typeof input.shortfallPremium === "number" &&
+    Number.isFinite(input.shortfallPremium) &&
+    input.shortfallPremium >= 1
+      ? input.shortfallPremium
+      : MINOR_INPUT_SHORTFALL_PREMIUM;
+  const cost = missing * Math.max(0, input.maximumUnitPrice) * premium;
   return Number.isFinite(cost) ? cost : 0;
 }
 

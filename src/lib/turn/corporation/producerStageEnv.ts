@@ -52,6 +52,15 @@ export function producerStageEnv(
         producerPublicCarryReleaseStage?: number;
         producerRunPaceDrop?: number;
         producerHouseholdIncomeFloor?: number;
+        producerConsumerEconomyStage?: number;
+        producerConsumerEconomyStartTurn?: number;
+        producerJointValueCostStage?: number;
+        producerStateBudgetsStage?: number;
+        producerHouseholdBankDepositsStage?: number;
+        producerIncomeTiersStage?: number;
+        producerFloatIncomeStage?: number;
+        producerExternalConsumerStage?: number;
+        producerWholeUnitOrdersStage?: number;
         producerStockCover?: number;
         producerCreditRunTurns?: number;
         producerCreditStuckTurns?: number;
@@ -153,6 +162,16 @@ export function producerStageEnv(
     ownSitesFirst: (config?.producerOwnSitesFirstStage ?? 0) >= 1,
     runPaceDrop: config?.producerRunPaceDrop,
     householdIncomeFloor: config?.producerHouseholdIncomeFloor,
+    // Opt-in modular consumer-economy switches (all default 0).
+    consumerEconomyStage: config?.producerConsumerEconomyStage ?? 0,
+    consumerEconomyStartTurn: config?.producerConsumerEconomyStartTurn,
+    jointValueCostStage: config?.producerJointValueCostStage ?? 0,
+    stateBudgetsStage: config?.producerStateBudgetsStage ?? 0,
+    householdBankDepositsStage: config?.producerHouseholdBankDepositsStage ?? 0,
+    incomeTiersStage: config?.producerIncomeTiersStage ?? 0,
+    floatIncomeStage: config?.producerFloatIncomeStage ?? 0,
+    externalConsumerStage: config?.producerExternalConsumerStage ?? 0,
+    wholeUnitOrdersStage: config?.producerWholeUnitOrdersStage ?? 0,
     stockCoverTurns: config?.producerStockCover,
     creditRunTurns: config?.producerCreditRunTurns,
     creditStuckTurns: config?.producerCreditStuckTurns,

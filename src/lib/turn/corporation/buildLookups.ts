@@ -72,6 +72,12 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import { bondAccruesCoupon, perTurnCouponPayment } from "@/lib/constants/bonds";
+import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
+import { isCorporateBond } from "@/lib/bonds/sovereign";
+import { bondPoolCurrency } from "@/lib/bonds/marketPool";
+import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
+import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 
 export async function buildCorporationLookups(
   db: Db,
@@ -453,10 +459,13 @@ export async function buildCorporationLookups(
         })
       : new Map<string, number>();
 
-  // Build per-state domestic/foreign corporate tax rate maps for per-sector state tax.
+  // Build per-state domestic/foreign corporate tax rate maps, state healthcare & welfare budgets, and income tier shares.
   const domesticStateCorpTaxRateByState = new Map<string, number>();
   const foreignStateCorpTaxRateByState = new Map<string, number>();
   const personalTopIncomeTaxRateByState = new Map<string, number>();
+  const stateHealthcareSpendingByState = new Map<string, number>();
+  const stateWelfareSpendingByState = new Map<string, number>();
+  const stateIncomeSharesByState = new Map<string, IncomeShares>();
   for (const sb of stateBudgets) {
     const dom = sb.taxRates?.domesticCorporateTax;
     if (typeof dom === "number") domesticStateCorpTaxRateByState.set(sb._id, dom);
@@ -464,6 +473,55 @@ export async function buildCorporationLookups(
     if (typeof fgn === "number") foreignStateCorpTaxRateByState.set(sb._id, fgn);
     const topIncome = sb.taxRates?.incomeTaxHigh ?? sb.taxRates?.incomeTax;
     if (typeof topIncome === "number") personalTopIncomeTaxRateByState.set(sb._id, topIncome);
+    const stateKey = sb.stateId ?? sb._id;
+    const byCat = sb.spending?.byCategory;
+    const hc =
+      typeof byCat?.healthcare === "number"
+        ? byCat.healthcare
+        : typeof byCat?.health === "number"
+          ? byCat.health
+          : 0;
+    if (stateKey && Number.isFinite(hc) && hc > 0) {
+      stateHealthcareSpendingByState.set(
+        stateKey,
+        (stateHealthcareSpendingByState.get(stateKey) ?? 0) + hc
+      );
+    }
+    const wf = sumStateWelfareSpending(byCat);
+    if (stateKey && wf > 0) {
+      stateWelfareSpendingByState.set(
+        stateKey,
+        (stateWelfareSpendingByState.get(stateKey) ?? 0) + wf
+      );
+    }
+    const shares = (sb as { incomeTaxShares?: IncomeShares }).incomeTaxShares;
+    if (stateKey && shares) {
+      stateIncomeSharesByState.set(stateKey, shares);
+    }
+  }
+  const statePopulationByState = new Map<string, number>();
+  for (const s of states) {
+    if (typeof s.population === "number" && Number.isFinite(s.population) && s.population > 0) {
+      statePopulationByState.set(String(s._id), s.population);
+    }
+  }
+  const scheduledFloatBondCouponsByCurrency = new Map<
+    string,
+    { corporateLocal: number; sovereignLocal: number }
+  >();
+  for (const bond of activeBonds) {
+    if (!bondAccruesCoupon(bond) || !(bond.publicFloat > 0)) continue;
+    const perUnit = perTurnCouponPayment(bond.couponRate, BOND_UNIT_FACE_VALUE);
+    const totalLocal = perUnit * bond.publicFloat;
+    if (!(totalLocal > 0)) continue;
+    const ccy = bondPoolCurrency(bond);
+    const entry = scheduledFloatBondCouponsByCurrency.get(ccy) ?? {
+      corporateLocal: 0,
+      sovereignLocal: 0,
+    };
+    if (isCorporateBond(bond)) entry.corporateLocal += totalLocal;
+    else entry.sovereignLocal += totalLocal;
+    scheduledFloatBondCouponsByCurrency.set(ccy, entry);
   }
 
   // Build global, national, and per-state commodity balance lookups for margin modifiers.
@@ -512,6 +570,10 @@ export async function buildCorporationLookups(
     fundedValuationStage?: number;
     producerTariffStage?: number;
     labourStaffingSlackStage?: number;
+    producerConsumerEconomyStage?: number;
+    producerStateBudgetsStage?: number;
+    producerIncomeTiersStage?: number;
+    producerFloatIncomeStage?: number;
   }>(db).findOne(
     { _id: "default" },
     {
@@ -531,6 +593,10 @@ export async function buildCorporationLookups(
         fundedValuationStage: 1,
         producerTariffStage: 1,
         labourStaffingSlackStage: 1,
+        producerConsumerEconomyStage: 1,
+        producerStateBudgetsStage: 1,
+        producerIncomeTiersStage: 1,
+        producerFloatIncomeStage: 1,
       },
     }
   );
@@ -1084,6 +1150,18 @@ export async function buildCorporationLookups(
     foreignCorpTaxRateByCountry,
     domesticStateCorpTaxRateByState,
     foreignStateCorpTaxRateByState,
+    ...((overheadCfg?.producerConsumerEconomyStage ?? 0) >= 1 ||
+    (overheadCfg?.producerStateBudgetsStage ?? 0) >= 1 ||
+    (overheadCfg?.producerIncomeTiersStage ?? 0) >= 1 ||
+    (overheadCfg?.producerFloatIncomeStage ?? 0) >= 1
+      ? {
+          stateHealthcareSpendingByState,
+          stateWelfareSpendingByState,
+          stateIncomeSharesByState,
+          statePopulationByState,
+          scheduledFloatBondCouponsByCurrency,
+        }
+      : {}),
     exchangeRatesByCurrency,
     stateCountryMap,
     stateResourceCapacityByState: new Map(

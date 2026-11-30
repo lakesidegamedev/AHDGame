@@ -147,6 +147,12 @@ export type ProducerEconomyInput = {
    * Absent = no tariff seen at clearing.
    */
   importTariffs?: ImportTariffTable;
+  /**
+   * Consumer-economy shortage resilience: automatic asks pass through input
+   * cost spikes to a modest margin floor and minor-input penalties stay softer
+   * so shortages compress margins instead of bankrupting viable plants.
+   */
+  resilientProfitability?: boolean;
 };
 
 export type ProducerPlanningExecution = {

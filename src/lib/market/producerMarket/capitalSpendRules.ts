@@ -67,7 +67,9 @@ export interface BuildingSector {
 /** Construction buyers per country: this turn's build work across the capital-goods basket. */
 export function investmentBuyerFunding(
   sectors: readonly BuildingSector[],
-  turn: number
+  turn: number,
+  /** Goods building work buys and their weights (sum 1); absent = CAPITAL_GOODS_BASKET. */
+  basket: Readonly<Partial<Record<CommodityType, number>>> = CAPITAL_GOODS_BASKET
 ): { countryId: string; fundingLocal: number; lines: PublicPurchaseLine[] }[] {
   const byCountry = new Map<string, Map<string, PublicPurchaseLine>>();
   for (const s of sectors) {
@@ -75,10 +77,7 @@ export function investmentBuyerFunding(
     const work = s.buildQueue.reduce((sum, o) => sum + buildWorkThisTurn(o, turn), 0);
     if (!(work > 0)) continue;
     const lines = byCountry.get(s.countryId) ?? new Map<string, PublicPurchaseLine>();
-    for (const [commodity, weight] of Object.entries(CAPITAL_GOODS_BASKET) as [
-      CommodityType,
-      number,
-    ][]) {
+    for (const [commodity, weight] of Object.entries(basket) as [CommodityType, number][]) {
       if (!(weight > 0)) continue;
       const local = isStateScopedCommodity(commodity);
       if (local && !s.stateId) continue; // nowhere to deliver a local service
