@@ -97,7 +97,7 @@ describe("PrimaryCampaignControls", () => {
 
   it("offers a one-click camp in the state the map is open on", async () => {
     render(<PrimaryCampaignControls {...props()} focusState={{ id: "OH", name: "Ohio" }} />);
-    fireEvent.click(screen.getByRole("button", { name: /Camp in Ohio \(7 actions\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Camp in Ohio \(7 personal actions\)/ }));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(url).toBe("/api/elections/e1/primary-campaign");
