@@ -62,6 +62,71 @@ beforeEach(() => {
 });
 
 describe("POST /api/corporations/[id]/sectors", () => {
+  it("rejects approval if the submitted plant differs from the proposed target", async () => {
+    const corpId = new ObjectId(),
+      ceoId = new ObjectId(),
+      userId = new ObjectId(),
+      proposalId = new ObjectId().toHexString();
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as import("mongodb").Db);
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: userId.toString() },
+    } as never);
+    const { requireCorporationActionsEnabled } =
+      await import("@/lib/api/requireCorporationActions");
+    vi.mocked(requireCorporationActionsEnabled).mockResolvedValue(null);
+    const { checkRateLimit } = await import("@/lib/api/rateLimit");
+    vi.mocked(checkRateLimit).mockReturnValue({ ok: true } as never);
+    const { resolveCorporation, requireCeo } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: {
+        _id: corpId,
+        ceoId,
+        userId,
+        ceoType: "character",
+        countryId: "US",
+        type: "energy",
+        liquidCapital: 1000,
+        autopilot: {
+          enabledTurn: 1,
+          proposals: {
+            found: {
+              id: proposalId,
+              kind: "found",
+              issuedTurn: 1,
+              ceoId: ceoId.toString(),
+              userId: userId.toString(),
+              stateId: "NY",
+              countryId: "US",
+              sectorType: "energy",
+              maxCostLocal: 500,
+            },
+          },
+        },
+        operatorPolicy: { setTurn: 1, actions: { found: "ask" } },
+      },
+    } as never);
+    vi.mocked(requireCeo).mockReturnValue(null);
+    const { POST } = await import("./route");
+    const response = await POST(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stateId: "TX",
+          sectorType: "energy",
+          autopilotProposalId: proposalId,
+        }),
+      }),
+      { params: Promise.resolve({ id: "1" }) }
+    );
+    expect(response.status).toBe(409);
+    expect(db.collectionMocks.corporateSectors.insertOne).not.toHaveBeenCalled();
+  });
+
   it("uses the destination state's country for cross-border expansion rows", async () => {
     const corpId = new ObjectId();
 

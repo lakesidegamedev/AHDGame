@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatMoney } from "@/lib/ui/numbers";
 import { AUTOPILOT_ADVISORY_COPY } from "@/lib/corporations/autopilot";
 import {
   AUTOPILOT_CAPEX_CASH_SHARE,
@@ -57,6 +58,47 @@ export function AutopilotCard({
       setBusy(false);
     }
   }
+
+  async function answerProposal(
+    proposal: import("@/lib/db/types/corporation").CorpAutopilotProposal,
+    approve: boolean
+  ) {
+    setBusy(true);
+    setError("");
+    try {
+      const path = approve
+        ? proposal.kind === "found"
+          ? "sectors"
+          : "dividends"
+        : "autopilot/proposals";
+      const body = !approve
+        ? { kind: proposal.kind, id: proposal.id }
+        : proposal.kind === "found"
+          ? {
+              stateId: proposal.stateId,
+              sectorType: proposal.sectorType,
+              ...(proposal.strategyId ? { strategyId: proposal.strategyId } : {}),
+              maximumCostLocal: proposal.maxCostLocal,
+              autopilotProposalId: proposal.id,
+            }
+          : { dividendRate: proposal.rate, autopilotProposalId: proposal.id };
+      const res = await fetch(`/api/corporations/${corpId}/${path}`, {
+        method: approve ? "POST" : "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not update proposal");
+      onRefresh?.();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Network error");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const proposals = Object.values(autopilot?.proposals ?? {}).filter(
+    (proposal): proposal is import("@/lib/db/types/corporation").CorpAutopilotProposal => !!proposal
+  );
 
   return (
     <DenseSection
@@ -115,7 +157,36 @@ export function AutopilotCard({
             </SmallButton>
           </div>
         )}
-        {on && autopilot.advisories.length === 0 && (
+        {on && autopilot.assistant && (
+          <p className="text-body-sm text-muted">
+            Assistant: <strong>{autopilot.assistant.name}</strong> ·{" "}
+            {Object.values(autopilot.assistant.trackRecord).reduce(
+              (total, record) => Math.max(total, record?.turns ?? 0),
+              0
+            )}{" "}
+            turns of operating experience
+          </p>
+        )}
+        {on && proposals.length > 0 && (
+          <ul className="divide-y divide-card-border border-y border-card-border">
+            {proposals.map((proposal) => (
+              <li key={proposal.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="flex-1 text-body-sm">
+                  {proposal.kind === "found"
+                    ? `Open ${proposal.sectorType} in ${proposal.stateId}, ${proposal.countryId}. Maximum cost ${formatMoney(proposal.maxCostLocal, { symbol: "", cents: true })} in company currency.`
+                    : `Change dividends from ${proposal.fromRate}% to ${proposal.rate}%.`}
+                </span>
+                <SmallButton onClick={() => void answerProposal(proposal, true)} disabled={busy}>
+                  Approve
+                </SmallButton>
+                <SmallButton onClick={() => void answerProposal(proposal, false)} disabled={busy}>
+                  Reject
+                </SmallButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        {on && autopilot.advisories.length === 0 && proposals.length === 0 && (
           <p className="text-body-sm text-muted">Nothing needs you right now.</p>
         )}
         {on && autopilot.advisories.length > 0 && (

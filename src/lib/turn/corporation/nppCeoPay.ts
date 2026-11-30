@@ -1,3 +1,4 @@
+import { recordAutopilotAssistants } from "./autopilotAssistantRecord";
 // Every NPP-run corporation gets a pay review every 24 turns: the CEO
 // demands a salary sized to level and trailing profit; owner accepts,
 // counters, or replaces. Unanswered windows fall to the operator policy.
@@ -354,6 +355,11 @@ export async function runNppCeoCareerPasses(
   lookups: Pick<CorporationLookups, "corporations" | "sectorsByCorp" | "nppCeoPayStartTurn">,
   turn: number
 ): Promise<void> {
+  try {
+    await recordAutopilotAssistants(db, lookups, turn);
+  } catch (error) {
+    console.error("[corporationTurn] Autopilot assistant record pass failed", error);
+  }
   try {
     await recordNppCeoTrackRecords(db, lookups, turn);
   } catch (error) {

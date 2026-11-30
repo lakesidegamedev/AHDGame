@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AutopilotCard } from "./AutopilotCard";
 
+vi.mock("./ceo/OperatorPolicyCard", () => ({ OperatorPolicyCard: () => null }));
+vi.mock("./ceo/CeoPayCard", () => ({ CeoPayCard: () => null }));
+
 const onRefresh = vi.fn();
 const onTabChange = vi.fn();
 
@@ -33,6 +36,86 @@ describe("AutopilotCard", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ success: true }) })
+    );
+  });
+
+  it("shows the named assistant and submits the exact proposed dividend", async () => {
+    const proposal = {
+      id: "0123456789abcdef01234567",
+      kind: "dividends",
+      issuedTurn: 110,
+      ceoId: "ceo",
+      userId: "user",
+      fromRate: 5,
+      lastChangeMs: null,
+      rate: 10,
+    };
+    renderCard({
+      autopilot: {
+        enabledTurn: 100,
+        advisories: [],
+        assistant: {
+          name: "Alex Reed",
+          trackRecord: { energy: { turns: 24, relMarginPp: 0, lastTurn: 120 } },
+        },
+        proposals: { dividends: proposal },
+      },
+    });
+    expect(screen.getByText("Alex Reed")).toBeTruthy();
+    expect(screen.getByText(/24 turns of operating experience/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/corporations/446/dividends",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ dividendRate: 10, autopilotProposalId: proposal.id }),
+        })
+      )
+    );
+  });
+
+  it("submits the exact proposed plant and lets the CEO reject it", async () => {
+    const proposal = {
+      id: "0123456789abcdef01234567",
+      kind: "found",
+      issuedTurn: 110,
+      ceoId: "ceo",
+      userId: "user",
+      stateId: "NY",
+      countryId: "US",
+      sectorType: "energy",
+      maxCostLocal: 500,
+    };
+    renderCard({ autopilot: { enabledTurn: 100, advisories: [], proposals: { found: proposal } } });
+    expect(screen.getByText(/Open energy in NY, US/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/corporations/446/sectors",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            stateId: "NY",
+            sectorType: "energy",
+            maximumCostLocal: 500,
+            autopilotProposalId: proposal.id,
+          }),
+        })
+      )
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Reject" }).hasAttribute("disabled")).toBe(false)
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/corporations/446/autopilot/proposals",
+        expect.objectContaining({
+          method: "DELETE",
+          body: JSON.stringify({ kind: "found", id: proposal.id }),
+        })
+      )
     );
   });
 
