@@ -890,6 +890,7 @@ describe("loadCorporationDetailView — plants-tier physicals", () => {
       producedUnits: 4_000,
       soldUnits: 1_200,
       fillRate: 0.3,
+      settledSalesShare: null,
       ownSiteShare: null,
       constructionInProgressAnchor: 62_500,
       unitsOnOrder: 800,
