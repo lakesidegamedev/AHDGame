@@ -10,6 +10,7 @@ import {
   CURRENCY_NAMES,
   CURRENCY_FLAG_CODE,
 } from "@/components/forex/currencyDisplay";
+import { internalPerCurrencyUnit, formatInternalRate } from "./formatters";
 import { CountryFlag } from "@/components/CountryFlag";
 
 interface Props {
@@ -42,6 +43,7 @@ function RateRow({
   const name = CURRENCY_NAMES[code] ?? code;
   const color = CURRENCY_COLORS[code] ?? "var(--color-muted)";
   const change = rate.strengthVsBase;
+  const internalRate = internalPerCurrencyUnit(rate.rate);
   const buyVol = rate.buyVolume24 ?? 0;
   const sellVol = rate.sellVolume24 ?? 0;
   const buyNative = Math.round(buyVol * rate.rate);
@@ -75,14 +77,9 @@ function RateRow({
 
       <td className="px-4 py-3 text-right">
         <div className="font-mono font-medium tabular-nums text-foreground">
-          {rate.rate >= 10 ? rate.rate.toFixed(2) : rate.rate.toFixed(4)}
-          <span className="text-muted text-body-sm ml-1">{CURRENCY_SYMBOLS[code] ?? code}/₳</span>
+          {internalRate == null ? "—" : formatInternalRate(internalRate)}
+          <span className="text-muted text-body-sm ml-1">₳/{code}</span>
         </div>
-        {rate.rate > 0 && (
-          <div className="text-body-sm text-muted/60 font-mono tabular-nums mt-0.5">
-            1 {code} = {(1 / rate.rate).toFixed(4)} ₳
-          </div>
-        )}
       </td>
 
       <td className="px-4 py-3 text-right">
@@ -149,7 +146,7 @@ function RatesTableBody({
             <th className="px-4 py-3 text-right text-body-sm font-medium text-muted">
               <span>Rate</span>
               <span className="block text-body-sm font-normal normal-case text-muted/60">
-                per 1 ₳
+                ₳ per 1 currency unit
               </span>
             </th>
             <th className="px-4 py-3 text-right text-body-sm font-medium text-muted">
@@ -209,11 +206,8 @@ export function ExchangeRatesTable({
           <h2 className="text-body font-bold text-foreground">Currencies</h2>
           <p className="text-body-sm text-muted mt-0.5">
             {accordionRates.length > 0 ? "Player-enabled nations. " : null}
-            Each rate is how many units of that currency you get for 1 ₳.{" "}
-            <span className="font-medium text-foreground/70">
-              The lower the rate, the stronger the currency.
-            </span>{" "}
-            If USD is 0.85, one ₳ buys only $0.85, so the dollar is strong.
+            Each rate is the value of one currency unit in ₳. A higher rate means a stronger
+            currency.
           </p>
         </div>
 
