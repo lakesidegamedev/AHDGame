@@ -803,6 +803,47 @@ describe("GuidedLegislationModal", () => {
     expect(domain).toBeTruthy();
   });
 
+  it.each(["bias", "ban", "repeal_ban"] as const)(
+    "proposes a Canadian union law through a party legislator: %s",
+    async (action) => {
+      stubCatalog();
+      mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
+      renderModal(vi.fn(), "CA", vi.fn(), { proposeViaPartyNpp: true });
+
+      fireEvent.change(await screen.findByLabelText("Policy domain"), {
+        target: { value: "Union law" },
+      });
+      fireEvent.change(screen.getByLabelText("Union-law action"), { target: { value: action } });
+      if (action === "bias") {
+        fireEvent.change(screen.getByRole("slider"), { target: { value: "30" } });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit union-law provision" }));
+      expect(
+        screen.getByRole<HTMLSelectElement>("combobox", { name: "Union-law action" }).value
+      ).toBe(action);
+      fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
+
+      fireEvent.change(screen.getByLabelText("Bill title"), {
+        target: { value: "National Union Act" },
+      });
+      fireEvent.change(screen.getByLabelText("Summary"), {
+        target: { value: "Set national union policy." },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Propose bill" }));
+      await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
+      expect(mocks.postBill.mock.calls[0][0].body).toMatchObject({
+        category: "industry",
+        proposeViaPartyNpp: true,
+        provisions: [
+          action === "bias"
+            ? { type: "union_law", bias: 30 }
+            : { type: "union_law", bias: 0, banAction: action },
+        ],
+      });
+    }
+  );
+
   it.each(["national", "regional"] as const)(
     "drafts subsidies and mixed bills at %s scope",
     async (scope) => {
