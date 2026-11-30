@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
 import { EmptyState } from "./CongressShared";
 import { STATUS_LABELS } from "./CongressConstants";
+import { PresidentialBillRequests, type PresidentialRequest } from "./PresidentialBillRequests";
 import { ProposeBillModal } from "./ProposeBillModal";
 import type { ChamberTab } from "./CongressConstants";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -51,6 +52,8 @@ export function CongressBillsTab({
     activeTab !== "senate" && selectedStatus === "confirmations" ? "all" : selectedStatus;
   const confirmationsOnly = statusFilter === "confirmations";
   const [showPropose, setShowPropose] = useState(false);
+  const [presidentialRequest, setPresidentialRequest] = useState<PresidentialRequest | null>(null);
+  const [requestRevision, setRequestRevision] = useState(0);
   const [voteFilter, setVoteFilter] = useState<BillVoteFilter>("all");
 
   const fetchAll = useCallback(
@@ -188,6 +191,7 @@ export function CongressBillsTab({
     <>
       {showPropose && (
         <ProposeBillModal
+          presidentialRequest={presidentialRequest ?? undefined}
           chamber={activeTab}
           adminOverride={adminOverride}
           myChamber={myChamber}
@@ -195,12 +199,33 @@ export function CongressBillsTab({
           countryId={countryId}
           blockedProvisions={blockedProvisions}
           proposalWarnings={proposalWarnings}
-          onClose={() => setShowPropose(false)}
-          onSuccess={fetchAll}
+          onClose={() => {
+            setShowPropose(false);
+            setPresidentialRequest(null);
+          }}
+          onSuccess={() => {
+            setShowPropose(false);
+            setPresidentialRequest(null);
+            setRequestRevision((value) => value + 1);
+            void fetchAll();
+          }}
         />
       )}
 
       <div className="space-y-4">
+        {countryId === COUNTRY_CLIENT_CONFIGS.US.id && (
+          <PresidentialBillRequests
+            revision={requestRevision}
+            onSponsor={
+              canPropose
+                ? (request) => {
+                    setPresidentialRequest(request);
+                    setShowPropose(true);
+                  }
+                : undefined
+            }
+          />
+        )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-card-border bg-card px-4 py-3 shadow-card">
           <LegislatureSeal
             countryId={countryId}
