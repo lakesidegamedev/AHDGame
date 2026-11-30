@@ -66,5 +66,5 @@ Keep an eye on the real rate, not the headline prime rate. A balance held at a p
 
 Sovereign bond coupons are the prime rate plus a term premium and any credit risk spread, so a bond usually pays more than savings, but its price moves and it cannot be withdrawn at par on demand. See [Sovereign Bonds](/wiki/sovereign-bonds).
 
-Live in every world, at the central banks of the 18 core countries with tradable currencies, including the Soviet Union and East Germany in the Cold War eras. Eurozone members share one euro account from 1999. The Eastern European central banks added in later eras do not offer savings. Exact rules: [Monetary system (design)](https://docs.lakesidegames.net/design/monetary-system-as-shipped.html)
+Look for the **Savings** tab on the central bank page for the currency. The world's setup determines which central banks are present. Eurozone members share one euro account once the euro is in use. Exact rules: [Monetary system (design)](https://docs.lakesidegames.net/design/monetary-system-as-shipped.html)
 `;
