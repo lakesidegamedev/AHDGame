@@ -26,6 +26,7 @@ export interface NationDropdownPanelProps {
   isUKContext?: boolean;
   countryId: CountryId;
   userCountry: CountryId;
+  homeState?: { id: string; countryId: string } | null;
   /** Adds the (country-scoped) Unions link to the Economy nav group. */
   unionsEnabled?: boolean;
   showNationPicker: boolean;
@@ -42,6 +43,7 @@ export function NationDropdownPanel({
   isUKContext: _isUKContext = false,
   countryId = "US",
   userCountry = "US",
+  homeState,
   unionsEnabled = false,
   showNationPicker,
   onShowNationPicker,
@@ -80,6 +82,7 @@ export function NationDropdownPanel({
       : null;
 
   const sections = buildNationalDetailsSections(countryId, {
+    homeState,
     activePresidentElection,
     charters: charterEntry,
     hasActiveReferendumCampaign,

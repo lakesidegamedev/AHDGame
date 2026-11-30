@@ -2,7 +2,10 @@
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { partyApiUrl } from "@/lib/urls";
+import { CaucusAffiliationBadge } from "@/components/party/CaucusAffiliationBadge";
+import type { CaucusAffiliation } from "@/lib/caucus/affiliations";
 import { EmptyState } from "@/components/ui";
 import type { PartyData } from "./types";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
@@ -29,7 +32,38 @@ function memberRoleLabel(
 
 type RosterFilter = "all" | "player" | "npp";
 
-export function MembersPanel({ party }: { party: PartyData }) {
+export function MembersPanel({
+  party,
+  isAuthenticated = false,
+  canViewCaucus = false,
+}: {
+  party: PartyData;
+  isAuthenticated?: boolean;
+  canViewCaucus?: boolean;
+}) {
+  const scope = `${party.countryId}:${party.id}`;
+  const [loaded, setLoaded] = useState<{
+    scope: string;
+    affiliations: Record<string, CaucusAffiliation>;
+  }>({ scope: "", affiliations: {} });
+  const affiliations = loaded.scope === scope ? loaded.affiliations : {};
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const controller = new AbortController();
+    void fetch(`${partyApiUrl(party.countryId, party.id)}/caucus-affiliations`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { affiliations: Record<string, CaucusAffiliation> } | null) => {
+        if (!controller.signal.aborted)
+          setLoaded({ scope, affiliations: data?.affiliations ?? {} });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoaded({ scope, affiliations: {} });
+      });
+    return () => controller.abort();
+  }, [party.countryId, party.id, isAuthenticated, scope]);
   const [filter, setFilter] = useState<RosterFilter>("all");
   const [search, setSearch] = useState("");
 
@@ -115,6 +149,9 @@ export function MembersPanel({ party }: { party: PartyData }) {
               {filteredMembers.map((m) => {
                 const isCampaigner = !m.isNPP && party.campaigners.some((c) => c.id === m.id);
                 const role = memberRoleLabel(party, m, isCampaigner);
+                const affiliation = isAuthenticated
+                  ? affiliations[`${m.isNPP ? "npp" : "character"}:${m.id}`]
+                  : undefined;
                 return (
                   <tr
                     key={m.isNPP ? `npp-${m.id}` : m.id}
@@ -132,6 +169,14 @@ export function MembersPanel({ party }: { party: PartyData }) {
                         >
                           {m.name}
                         </Link>
+                        {affiliation && (
+                          <CaucusAffiliationBadge
+                            affiliation={affiliation}
+                            countryId={party.countryId}
+                            partyId={party.id}
+                            canViewCaucus={canViewCaucus}
+                          />
+                        )}
                         {m.isNPP && (
                           <span className="text-body-sm text-muted">
                             <NppAbbr />

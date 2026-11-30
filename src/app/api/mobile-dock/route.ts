@@ -119,6 +119,7 @@ export async function GET(request: Request) {
 
     const isStaff = !!(nav.user.isAdmin || nav.user.isModerator || nav.user.isJuniorDev);
     const nationalDetailSections = buildNationalDetailsSections(pageCountry, {
+      homeState: nav.homeState,
       activePresidentElection: presidentElection
         ? { id: presidentElection._id.toString(), seatId: presidentElection.seatId ?? undefined }
         : null,

@@ -36,6 +36,8 @@ import { PlayerSafetyActions } from "@/components/profile/PlayerSafetyActions";
 import { hasBlocked } from "@/lib/safety/playerSafety";
 import { ProfileAchievements } from "@/components/ProfileAchievements";
 import { ProfileHeader } from "@/app/profile/components/ProfileHeader";
+import { CaucusAffiliationBadge } from "@/components/party/CaucusAffiliationBadge";
+import { loadProfileCaucusAffiliation } from "@/lib/caucus/affiliations";
 import { PoliticalStanding } from "@/app/profile/components/PoliticalStanding";
 import { FinancialStrip } from "@/app/profile/components/FinancialStrip";
 import { CareerHistory } from "@/app/profile/components/CareerHistory";
@@ -166,6 +168,7 @@ export default async function CharacterPage({ params }: PageProps) {
     poolAgg,
     electedSeat,
     nationalGdpPerCapita,
+    affiliation,
   ] = await Promise.all([
     getFinancialData(earlyCharacter._id),
     unionContributionIncomePerTurn(pageDb, earlyCharacter._id),
@@ -232,6 +235,7 @@ export default async function CharacterPage({ params }: PageProps) {
     data.homeState?.gdp === undefined
       ? Promise.resolve(undefined)
       : loadNationalGdpPerCapita(pageDb, earlyCharacter.countryId ?? "US"),
+    loadProfileCaucusAffiliation(pageDb, !!userData, earlyCharacter, !!data.party),
   ]);
 
   const {
@@ -614,6 +618,22 @@ export default async function CharacterPage({ params }: PageProps) {
               <span aria-hidden>/</span>
               <span className="text-foreground">{character.name}</span>
             </nav>
+            {affiliation && party && (
+              <div className="mb-3">
+                <CaucusAffiliationBadge
+                  affiliation={affiliation}
+                  countryId={character.countryId}
+                  partyId={String(party.sequentialId)}
+                  canViewCaucus={
+                    !!(
+                      userData?.isAdmin ||
+                      (userData?.character?.countryId === character.countryId &&
+                        userData.character.party === character.party)
+                    )
+                  }
+                />
+              </div>
+            )}
             <ProfileHeader
               character={character}
               party={party}

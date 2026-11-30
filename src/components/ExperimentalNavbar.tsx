@@ -478,6 +478,7 @@ function useExperimentalNavbarContext({
       : null;
 
   const nationalDetailSections = buildNationalDetailsSections(pageCountry as CountryId, {
+    homeState,
     activePresidentElection,
     charters: charterEntry,
     hasActiveReferendumCampaign,

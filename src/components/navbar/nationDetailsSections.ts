@@ -7,6 +7,7 @@
  * their option is supplied; empty sections are dropped.
  */
 import { isDirectElection, type CountryId } from "@/lib/constants/countriesCore";
+import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { getCountryNavLabels } from "@/lib/country/countryNavLabels";
 import { getCountryMapPath } from "@/lib/country/mapPaths";
 import {
@@ -65,6 +66,8 @@ export interface NationDetailSection {
 }
 
 export interface NationDetailsOpts {
+  /** Home region resolved from the active character and states collection. */
+  homeState?: { id: string; countryId: string } | null;
   /** Active direct-election presidential race (direct-election countries only). */
   activePresidentElection?: { id: string; seatId?: string } | null;
   /** Resolved charter entry (active founders only). */
@@ -88,7 +91,11 @@ export function buildNationalDetailsSections(
       id: "elections",
       label: "Elections",
       labelKey: "menus.nation.elections",
-      href: countryElectionsUrl(countryId),
+      href:
+        opts.homeState?.id?.trim() &&
+        opts.homeState.countryId.toUpperCase() === countryId.toUpperCase()
+          ? `${countryElectionsUrl(countryId)}?${new URLSearchParams({ state: displayCanadianRegionCode(opts.homeState.id) })}`
+          : countryElectionsUrl(countryId),
     },
     {
       id: "parties",
