@@ -21,6 +21,20 @@ export interface GovernmentGoodsMix {
   mix: Readonly<Partial<Record<CommodityType, number>>>;
 }
 
+/** Row shape accepted by `publicBuyerFunding` (satisfied by both `GovernmentDemandLine` and custom consumer-economy demand rows). */
+export interface GovernmentDemandRow {
+  category: string;
+  /** Budget keys to read for this row, first match wins (absent: the shared alias table). */
+  aliases?: readonly string[];
+  commodity: CommodityType;
+  /** Whole-economy conversion of budget money to demand units (legacy engine). */
+  rate: number;
+  /** Share of the budget category's money that buys this good from the plant economy's slice. */
+  plantSliceFraction: number;
+  plannedOnly?: boolean;
+  regional?: boolean;
+}
+
 export const GOVERNMENT_GOODS_MIXES: readonly GovernmentGoodsMix[] = [
   {
     category: "healthcare",

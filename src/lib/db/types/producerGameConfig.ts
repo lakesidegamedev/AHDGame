@@ -74,6 +74,38 @@ export interface ProducerGameConfig {
   producerHouseholdIncomeFloor?: number;
 
   /**
+   * Consumer-driven economy umbrella: >= 1 enables multi-product value-weighted
+   * joint costs, state welfare & healthcare budgets, per-country neutral-rate
+   * household bank deposits, 3 income tiers, consumer-focused basket, precursor
+   * pull, and shortage resilience while keeping live spending power intact. 0 = off.
+   */
+  producerConsumerEconomyStage?: number;
+
+  /** First turn of the consumer-economy phase-in; absent = fully on while the stage is on. */
+  producerConsumerEconomyStartTurn?: number;
+
+  /** >= 1 splits multi-product plant joint costs by relative sales value instead of unit count. 0 or absent = off. */
+  producerJointValueCostStage?: number;
+
+  /** >= 1 routes enacted state welfare and state + federal healthcare budgets to local consumers. 0 or absent = off. */
+  producerStateBudgetsStage?: number;
+
+  /** >= 1 moves household savings into/out of centralBanks.externalBroadMoney around each country's own neutral rate. 0 or absent = off. */
+  producerHouseholdBankDepositsStage?: number;
+
+  /** >= 1 splits each state's household demand across low/middle/high income tiers using state incomeTaxShares. 0 or absent = off. */
+  producerIncomeTiersStage?: number;
+
+  /** >= 1 (opt-in, off by default even under consumerEconomyStage) distributes newly collected public-float dividends & bond coupons. */
+  producerFloatIncomeStage?: number;
+
+  /** >= 1 (opt-in, off by default) blends the external national consumer buyer on residual wideEconomy lines. */
+  producerExternalConsumerStage?: number;
+
+  /** >= 1 (opt-in, off by default) floors native household order quantities to whole integer units. */
+  producerWholeUnitOrdersStage?: number;
+
+  /**
    * Funded producer market: > 0 makes a seller mark its ask down as carried stock
    * exceeds this many turns of its recent sales (down to the market floor) and
    * write off a small share of the excess each turn. 0 or absent = off.

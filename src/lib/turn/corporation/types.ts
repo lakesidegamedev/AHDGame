@@ -121,6 +121,23 @@ export interface CorporationLookups {
   sovereignDefaultMarginByCorpId: Map<string, number>;
   // State-level margin modifiers derived from stateMetrics
   stateMetricsByState?: Map<string, import("@/lib/db/types").StateMetrics>;
+  /** Annual state healthcare budget spending (native currency), keyed by stateId. */
+  stateHealthcareSpendingByState?: Map<string, number>;
+  /** Annual state welfare / social / direct-payment spending (native currency), keyed by stateId. */
+  stateWelfareSpendingByState?: Map<string, number>;
+  /** State low/middle/high population income shares (from StateBudget.incomeTaxShares), keyed by stateId. */
+  stateIncomeSharesByState?: Map<string, import("@/lib/budget/rules/incomeTaxTiers").IncomeShares>;
+  /** State population (people), keyed by stateId. */
+  statePopulationByState?: Map<string, number>;
+  /**
+   * Per-turn scheduled public-float bond coupon split (native currency) derived
+   * from active non-defaulted bonds, separating corporate vs. sovereign float
+   * coupon inflows in `bondMarketPools`.
+   */
+  scheduledFloatBondCouponsByCurrency?: Map<
+    string,
+    { corporateLocal: number; sovereignLocal: number }
+  >;
   /**
    * SP4 §4a: per-region political margin overlays for LAW_COUNTRY_IDS regions
    * (marginAdapter.buildPoliticalBaseModifiers over each politicalMetrics doc).

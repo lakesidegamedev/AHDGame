@@ -4,6 +4,8 @@ import {
   batchProducerMoves,
   closeTransferMoves,
   fiscalTaxMove,
+  floatPoolToHouseholdMoves,
+  householdBankDepositMoves,
   householdOpeningMoves,
   householdTransferMoves,
   investmentFundingMoves,
@@ -251,5 +253,107 @@ describe("fiscal scale tax move", () => {
       ["credit", "budget-us", 10],
     ]);
     expect(legsNet(move.legs)).toBeCloseTo(0);
+  });
+
+  it("transfers public-float bond coupons and equity dividends with guarded pool debits and balanced ledger legs", () => {
+    const moves = floatPoolToHouseholdMoves("w", 12, [
+      {
+        poolKind: "bond",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        totalDebitLocal: 100,
+        credits: [
+          { walletId: "hh-ca", amountLocal: 60 },
+          { walletId: "hh-tx", amountLocal: 40 },
+        ],
+      },
+      {
+        poolKind: "equity",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        totalDebitLocal: 50,
+        credits: [{ walletId: "hh-ca", amountLocal: 50 }],
+      },
+    ]);
+    expect(moves).toHaveLength(2);
+    const [bondMove, equityMove] = moves;
+    expect(legsNet(bondMove!.legs)).toBeCloseTo(0);
+    expect(bondMove!.legs[0]).toMatchObject({
+      kind: "debit",
+      collection: "bondMarketPools",
+      filter: { _id: "USD", cashLocal: { $gte: 100 } },
+      path: "cashLocal",
+      inc: { "lifetime.householdPayoutOut": 100 },
+    });
+    const bondLedger = producerMoveLedgerLegs(bondMove!);
+    expect(bondLedger?.map((l) => [l.account, l.amount])).toEqual([
+      ["bond_pool:USD:USD", -100],
+      ["economy_wallet:hh-ca:USD", 60],
+      ["economy_wallet:hh-tx:USD", 40],
+    ]);
+
+    expect(legsNet(equityMove!.legs)).toBeCloseTo(0);
+    expect(equityMove!.legs[0]).toMatchObject({
+      kind: "debit",
+      collection: "equityMarketPools",
+      filter: { _id: "USD", cashLocal: { $gte: 50 } },
+      path: "cashLocal",
+      inc: { "lifetime.householdPayoutOut": 50 },
+    });
+    const equityLedger = producerMoveLedgerLegs(equityMove!);
+    expect(equityLedger).toHaveLength(2);
+    expect(equityLedger?.[1]?.account).toBe("economy_wallet:hh-ca:USD");
+    expect(equityLedger?.[1]?.amount).toBe(50);
+  });
+
+  it("creates guarded double-entry bank deposit and withdrawal moves between household wallets and centralBanks.externalBroadMoney", () => {
+    const moves = householdBankDepositMoves("w", 15, [
+      {
+        walletId: "hh-ca",
+        stateId: "US_CA",
+        centralBankId: "cb-US",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        netDepositLocal: 120,
+      },
+      {
+        walletId: "hh-tx",
+        stateId: "US_TX",
+        centralBankId: "cb-US",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        netDepositLocal: -45,
+      },
+    ]);
+    expect(moves).toHaveLength(2);
+    const [dep, wdr] = moves;
+    expect(legsNet(dep!.legs)).toBeCloseTo(0);
+    expect(dep!.legs[0]).toMatchObject({
+      kind: "debit",
+      collection: "producerEconomyAccounts",
+      filter: { _id: "hh-ca", cash: { $gte: 120 } },
+    });
+    expect(dep!.legs[1]).toMatchObject({
+      kind: "credit",
+      collection: "centralBanks",
+      filter: { _id: "cb-US" },
+      path: "externalBroadMoney",
+    });
+    expect(producerMoveLedgerLegs(dep!)?.map((l) => [l.account, l.amount])).toEqual([
+      ["economy_wallet:hh-ca:USD", -120],
+      ["external_deposits:cb-US:USD", 120],
+    ]);
+
+    expect(legsNet(wdr!.legs)).toBeCloseTo(0);
+    expect(wdr!.legs[0]).toMatchObject({
+      kind: "debit",
+      collection: "centralBanks",
+      filter: { _id: "cb-US", externalBroadMoney: { $gte: 45 } },
+      path: "externalBroadMoney",
+    });
+    expect(producerMoveLedgerLegs(wdr!)?.map((l) => [l.account, l.amount])).toEqual([
+      ["external_deposits:cb-US:USD", -45],
+      ["economy_wallet:hh-tx:USD", 45],
+    ]);
   });
 });

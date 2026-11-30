@@ -15,6 +15,7 @@ import { fundedBuyerKind } from "./fundedBuyerDemandRules";
 import { type ProducerPayable, accrueProducerPayable } from "./payablesRules";
 import { captiveMarketValue, laneClearingPrices, ownSiteCredit } from "./captiveMarketValueRules";
 import { minorInputs, minorInputShortfallCost } from "./makeDoRules";
+import { RESILIENT_MINOR_SHORTFALL_PREMIUM } from "./profitabilityRules";
 import { deferredBillFraction } from "./salesAdvanceRules";
 import { cappedStockUnitCost, writeDownUnits, stockCover } from "./stockCoverRules";
 import { nextProbeFailures, probePaidForItself } from "./restartProbeRules";
@@ -425,6 +426,9 @@ export function buildProducerOperatingResults({
           unitsPerOutput: recipe.unitsPerOutput,
           available: stock.units,
           maximumUnitPrice: recipe.maximumUnitPrice,
+          ...(input.resilientProfitability
+            ? { shortfallPremium: RESILIENT_MINOR_SHORTFALL_PREMIUM }
+            : {}),
         });
       const used = Math.min(stock.units, produced * recipe.unitsPerOutput);
       const exhausted = used >= stock.units * (1 - 1e-12);
