@@ -387,7 +387,10 @@ describe("treasury budgets substep equivalence", () => {
     expect(trips.count("sovereignCouponClaims", "bulkWrite")).toBe(1);
     expect(trips.count("bondMarketPools", "bulkWrite")).toBe(1);
     expect(
-      poolReads.mock.calls.some(([, options]) => options?.projection?.cashRemainderLocal)
+      poolReads.mock.calls.some(([, options]: readonly unknown[]) => {
+        const query = options as { projection?: { cashRemainderLocal?: number } } | undefined;
+        return query?.projection?.cashRemainderLocal === 1;
+      })
     ).toBe(false);
     // The shared payee preload plus one precision check per funded cash book.
     expect(trips.count("characters", "find")).toBe(50);
