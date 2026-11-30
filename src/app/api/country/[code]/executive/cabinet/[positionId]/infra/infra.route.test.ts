@@ -63,6 +63,7 @@ describe("infra routes", () => {
     vi.mocked(getGameState).mockResolvedValue({ currentTurn: 42 } as never);
 
     db.collection("cabinetMembers");
+    db.collectionMocks.cabinetMembers.findOneAndUpdate.mockResolvedValue({ ministerialActions: 1 });
     db.collection("states");
     db.collection("infraProjects");
     db.collectionMocks.cabinetMembers.findOne.mockResolvedValue({
@@ -114,9 +115,14 @@ describe("infra routes", () => {
           regionId: "US-CA",
         })
       );
-      expect(db.collectionMocks.cabinetMembers.updateOne).toHaveBeenCalledWith(
-        { _id: "member_1", ministerialActions: { $gte: 1 } },
-        { $inc: { ministerialActions: -1 } }
+      expect(db.collectionMocks.cabinetMembers.findOneAndUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          _id: "member_1",
+          ministerialActions: { $gte: 1 },
+          lastMinisterialActionResetDay: expect.any(String),
+        }),
+        { $inc: { ministerialActions: -1 } },
+        expect.objectContaining({ returnDocument: "after" })
       );
     });
     it("400s an invalid project type", async () => {
@@ -146,7 +152,11 @@ describe("infra routes", () => {
       const res = await POST(jsonReq(good), seatParams());
       expect(res.status).toBe(500);
       expect(db.collectionMocks.cabinetMembers.updateOne).toHaveBeenCalledWith(
-        { _id: "member_1" },
+        expect.objectContaining({
+          _id: "member_1",
+          lastMinisterialActionResetDay: expect.any(String),
+          ministerialActions: { $lt: 4 },
+        }),
         { $inc: { ministerialActions: 1 } }
       );
     });

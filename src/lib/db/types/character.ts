@@ -379,6 +379,7 @@ export interface Character {
   sharedMinisterialActions?: number;
   /** YYYY-MM-DD (`America/New_York`) the shared pool was seeded. Optional for legacy rows. */
   sharedMinisterialActionResetDay?: string;
+  sharedMinisterialActionVersion?: number;
   /** Turn the shared pool last gained its per-turn accrual (idempotency stamp). */
   sharedMinisterialActionAccrualTurn?: number;
   /** Turn the holder last bought +1 shared action with main AP (once per turn). */
