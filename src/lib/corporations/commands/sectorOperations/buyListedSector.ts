@@ -63,6 +63,7 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 
 const buySectorSchema = z.object({
   buyerCorporationId: schemas.objectId,
+  expectedPriceAnchor: z.number().finite().positive().optional(),
 });
 
 interface RouteParams {
@@ -84,7 +85,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
-    const { buyerCorporationId } = parsed.data;
+    const { buyerCorporationId, expectedPriceAnchor } = parsed.data;
 
     if (!ObjectId.isValid(sectorId)) {
       return errorResponse(400, "Invalid sector ID");
@@ -129,6 +130,13 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       if (!saleRetry && sector.forSale) {
         if (!Number.isFinite(sector.forSale.priceAnchor) || sector.forSale.priceAnchor <= 0)
           return errorResponse(400, "Listing price is invalid; ask the seller to relist.");
+        const requiresPriceConfirmation = sector.forSale.suggestedPriceAnchor !== undefined;
+        if (
+          (requiresPriceConfirmation || expectedPriceAnchor !== undefined) &&
+          expectedPriceAnchor !== sector.forSale.priceAnchor
+        ) {
+          return errorResponse(409, "Confirm the current listing price before buying this sector.");
+        }
         const relatedPriceError = await sectorSalePriceRefusal(db, seller, buyer, sector.forSale);
         if (relatedPriceError) return errorResponse(403, relatedPriceError);
       }
@@ -222,9 +230,6 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       if (strategyRefusal) return errorResponse(409, strategyRefusal);
 
       const priceAnchor = sector.forSale.priceAnchor;
-      if (!Number.isFinite(priceAnchor) || priceAnchor <= 0) {
-        return errorResponse(400, "Listing price is invalid; ask the seller to relist.");
-      }
 
       // Pull live FX rates for both sides — the seller and buyer can be on
       // different home currencies (forex aware). Each conversion goes through ₳.

@@ -82,6 +82,28 @@ describe("sector sale related price", () => {
       })
     ).toContain("suggested");
   });
+  it("detects a common individual controller even when most of their shares are on sale", async () => {
+    const { db, memory, seller, buyer } = fixture();
+    const controller = new ObjectId();
+    seller.shareholders = [{ characterId: controller, shares: 30 }];
+    buyer.shareholders = [{ characterId: controller, shares: 60 }];
+    memory.seed("shareOrders", [
+      {
+        corporationId: seller._id,
+        characterId: controller,
+        type: "sell",
+        status: "open",
+        sharesRemaining: 25,
+        sharesDebitedAtCreation: true,
+      },
+    ]);
+    expect(
+      await sectorSalePriceRefusal(db, seller, buyer, {
+        priceAnchor: 80,
+        suggestedPriceAnchor: 100,
+      })
+    ).toContain("suggested");
+  });
   it("fails closed for malformed reference prices", async () => {
     const { db, seller, buyer } = fixture();
     expect(

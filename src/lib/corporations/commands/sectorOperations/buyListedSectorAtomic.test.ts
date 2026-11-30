@@ -116,12 +116,12 @@ function fixture(merge: boolean) {
       : []),
   ]);
   memory.seed("states", [{ _id: "TX", countryId: "US", name: "Texas" }]);
-  const buy = () =>
+  const buy = (expectedPriceAnchor?: number) =>
     buyListedSector(
       new Request("http://localhost/sector/buy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buyerCorporationId: String(buyerId) }),
+        body: JSON.stringify({ buyerCorporationId: String(buyerId), expectedPriceAnchor }),
       }),
       { params: Promise.resolve({ id: String(sellerId), sectorId: String(sourceId) }) }
     );
@@ -145,7 +145,8 @@ describe("atomic acquisition of settled property", () => {
           },
         }
       );
-      expect((await f.buy()).status).toBe(403);
+      expect((await f.buy(1000)).status).toBe(409);
+      expect((await f.buy(500)).status).toBe(403);
       expect(
         (await f.memory.collection("corporations").findOne({ _id: f.buyerId }))?.liquidCapital
       ).toBe(5000);
@@ -183,7 +184,7 @@ describe("atomic acquisition of settled property", () => {
             principalRepaid: 1000,
           },
         } as never);
-      expect((await f.buy()).status).toBe(200);
+      expect((await f.buy(1000)).status).toBe(200);
       if (secured) expect(buySecuredConstructionProperty).toHaveBeenCalledOnce();
     }
   );
@@ -195,7 +196,12 @@ describe("atomic acquisition of settled property", () => {
         { _id: f.sourceId },
         { $set: { forSale: { priceAnchor: 500, suggestedPriceAnchor: 1000 } } }
       );
-    expect((await f.buy()).status).toBe(200);
+    expect((await f.buy()).status).toBe(409);
+    expect((await f.buy(1000)).status).toBe(409);
+    expect(
+      (await f.memory.collection("corporations").findOne({ _id: f.buyerId }))?.liquidCapital
+    ).toBe(5000);
+    expect((await f.buy(500)).status).toBe(200);
     expect(
       (await f.memory.collection("corporations").findOne({ _id: f.buyerId }))?.liquidCapital
     ).toBe(4500);

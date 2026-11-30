@@ -269,6 +269,9 @@ describe("sector action visibility", () => {
         onList={onList}
       />
     );
+    fireEvent.click(screen.getByRole("button", { name: "Confirm listing" }));
+    expect(onList).toHaveBeenLastCalledWith(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "List for sale" }));
     fireEvent.change(screen.getByLabelText(/Asking price/), { target: { value: "500" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm listing" }));
     expect(onList).toHaveBeenCalledWith(500);

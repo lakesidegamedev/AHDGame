@@ -14,9 +14,9 @@ interface ForSalePanelProps {
   unlisting: boolean;
   buying: boolean;
   message: { type: "error" | "success"; text: string } | null;
-  onList: (priceAnchor: number) => void;
+  onList: (priceAnchor?: number) => void;
   onUnlist: () => void;
-  onBuy: () => void;
+  onBuy: (expectedPriceAnchor: number) => void;
   /** Quote for the listing confirmation, loaded by the page when it opens. */
   listQuote?: { priceAnchor: number; npvAnchor: number } | null;
   listQuoteError?: string | null;
@@ -28,6 +28,7 @@ const BLOCK_REASON_TEXT: Record<NonNullable<ForSaleInfo["blockReason"]>, string>
   insufficient_funds: "Your corporation does not have enough liquid capital for this price.",
   merge_blocked:
     "You already run this sector here, and your site there has an unfinished secured construction loan or is mid-change, so the two cannot be merged yet.",
+  related_price: "Related companies can buy only at the suggested listing price.",
   strategy_mismatch:
     "Your site in this market runs a different strategy, so the two cannot be merged yet.",
   construction:
@@ -59,8 +60,8 @@ export default function ForSalePanel({
   const [confirmBuy, setConfirmBuy] = useState(false);
   const sellerCurrency = (corporation.liquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
   const isListed = !!sector.forSale;
-  const price = askingPrice.trim() ? Number(askingPrice) : listQuote?.priceAnchor;
-  const priceValid = typeof price === "number" && Number.isSafeInteger(price) && price > 0;
+  const price = askingPrice.trim() ? Number(askingPrice) : undefined;
+  const priceValid = price === undefined || (Number.isSafeInteger(price) && price > 0);
 
   // ── Buyer view ────────────────────────────────────────────────────────────
   if (!isCeo && isListed && forSaleInfo?.eligible && forSaleInfo.hasFunds) {
@@ -149,7 +150,7 @@ export default function ForSalePanel({
                   type="button"
                   onClick={() => {
                     setConfirmBuy(false);
-                    onBuy();
+                    onBuy(sector.forSale!.priceAnchor);
                   }}
                   disabled={buying}
                   className="flex-1 rounded-lg border border-success/40 bg-success px-3 py-2 text-body font-semibold text-white transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
