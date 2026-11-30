@@ -1,3 +1,4 @@
+import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 /**
  * Market entry: can a corporation found its first plant in a (state, lane)
  * market right now, and what does it cost?
@@ -113,6 +114,7 @@ export function evaluateMarketEntry(facts: MarketEntryFacts): MarketEntryVerdict
 /** Inputs to {@link quoteFoundingEntry}. Tech effects are lane-scoped by the caller. */
 export interface FoundingQuoteInputs {
   sectorType: OperatingSectorType;
+  strategyId?: string | null;
   preset: string | undefined;
   currentYear: number;
   eraUnitScale: number;
@@ -152,13 +154,13 @@ export interface FoundingQuote {
 export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
   const { sectorType } = inputs;
   const entryFeeAnchor = sectorEntryFeeAnchor(inputs.preset, inputs.techExpansionDiscount);
-  const starterUnits = foundingStarterUnits(sectorType);
+  const starterUnits = inputs.strategyId
+    ? plantSizeForSector({ sectorType, strategyId: inputs.strategyId })
+    : foundingStarterUnits(sectorType);
   const starterBuildAnchor = computeBuildCost({
     sectorType,
     units: starterUnits,
-    // A founded sector has no chosen production method yet, so it runs and is
-    // priced at the sector-type default.
-    strategyId: null,
+    strategyId: inputs.strategyId ?? null,
     year: inputs.currentYear,
     preset: inputs.preset,
     eraUnitScale: inputs.eraUnitScale,

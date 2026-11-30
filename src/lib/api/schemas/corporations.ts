@@ -147,6 +147,9 @@ export const expandSectorSchema = z.object({
     .max(MAX_REGION_ID_LENGTH, "Invalid state ID"),
   /** Operating lane to open; omitted means the corporation's own lane. */
   sectorType: z.enum(OPERATING_SECTOR_TYPES).optional(),
+  strategyId: z.string().min(1).max(80).optional(),
+  preview: z.boolean().optional(),
+  maximumCostLocal: z.number().finite().nonnegative().optional(),
 });
 
 export const setGrowthRateSchema = z.object({
