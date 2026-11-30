@@ -82,10 +82,12 @@ export interface VacateMotionDisplay {
 export interface SpeakerResponse {
   currentSpeaker: SpeakerDisplay | null;
   activeCandidacies: CandidacyDisplay[];
+  rejectionVotes: number;
   /** Motion to vacate the chair — null when the feature has no relevant state. */
   vacateMotion: VacateMotionDisplay;
   election: {
     status: "voting" | "closed" | "cancelled" | "none";
+    outcome: "rejected" | null;
     endsAt: string | null;
     endsOnTurn: number | null;
     startedAt: string | null;

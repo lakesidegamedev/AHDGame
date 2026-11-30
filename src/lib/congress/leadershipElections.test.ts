@@ -105,6 +105,13 @@ describe("triggerLeadershipElectionsAfterChamberVote", () => {
     const { triggerLeadershipElectionsAfterChamberVote } = await import("./leadershipElections");
     await triggerLeadershipElectionsAfterChamberVote(db as unknown as Db, "house", new Date());
 
+    expect(db.collectionMocks["speakerElections"]!.updateOne).toHaveBeenCalledWith(
+      { _id: "current" },
+      expect.objectContaining({
+        $set: expect.objectContaining({ rejectionVotes: {}, outcome: null }),
+      }),
+      { upsert: true }
+    );
     expect(db.collectionMocks["speakerNominations"]!.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ nomineeId: incumbentId, status: { $in: ["open", "voting"] } }),
       expect.objectContaining({

@@ -107,4 +107,52 @@ describe("resolveSpeakerElection — announce idempotency", () => {
     expect(resolved).toBe(true);
     expect(sendCountryGameEvent).not.toHaveBeenCalled();
   });
+  it.each([10, 15])(
+    "leaves the chair vacant when rejection receives %i votes against 10",
+    async (rejections) => {
+      seedVotingElectionWithWinner();
+      db.collectionMocks.speakerElections!.findOne.mockResolvedValue({
+        _id: "current",
+        status: "voting",
+        rejectionVotes: { voter: "for" },
+      });
+      const { computeCongressLeadershipTally } =
+        await import("@/lib/congress/governmentVoteBreakdown");
+      vi.mocked(computeCongressLeadershipTally)
+        .mockResolvedValueOnce({ votesFor: rejections } as never)
+        .mockResolvedValueOnce({ votesFor: 10 } as never);
+      const { resolveSpeakerElection } = await import("./resolveSpeakerElection");
+      const { vacateCongressLeadershipRole } = await import("@/lib/congress/leadershipElections");
+      await resolveSpeakerElection(db as unknown as Db, new Map(), true);
+      expect(vacateCongressLeadershipRole).toHaveBeenCalled();
+      expect(db.collectionMocks.speakerElections!.updateOne).toHaveBeenCalledWith(
+        { _id: "current" },
+        expect.objectContaining({
+          $set: expect.objectContaining({ status: "closed", outcome: "rejected" }),
+        })
+      );
+      expect(db.collectionMocks.speakerNominations!.updateMany).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ $set: expect.objectContaining({ status: "failed" }) })
+      );
+      expect(db.collectionMocks.congressLeaders!.updateOne).not.toHaveBeenCalled();
+    }
+  );
+
+  it("elects the leading candidate when rejection has fewer votes", async () => {
+    seedVotingElectionWithWinner();
+    db.collectionMocks.speakerElections!.findOne.mockResolvedValue({
+      _id: "current",
+      status: "voting",
+      rejectionVotes: { voter: "for" },
+    });
+    const { computeCongressLeadershipTally } =
+      await import("@/lib/congress/governmentVoteBreakdown");
+    vi.mocked(computeCongressLeadershipTally)
+      .mockResolvedValueOnce({ votesFor: 9 } as never)
+      .mockResolvedValueOnce({ votesFor: 10 } as never);
+    const { resolveSpeakerElection } = await import("./resolveSpeakerElection");
+    await resolveSpeakerElection(db as unknown as Db, new Map(), true);
+    expect(db.collectionMocks.congressLeaders!.updateOne).toHaveBeenCalled();
+  });
 });
