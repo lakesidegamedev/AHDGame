@@ -4,7 +4,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
-import { getEconomyVisibleCountryIds } from "@/lib/countryAccess";
+import { getAllCountryAccess, getEconomyVisibleCountryIds } from "@/lib/countryAccess";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { GET, getCommodityDetailData } from "./route";
 import { buildCommodityMarketScope } from "@/app/commodity/[type]/lib/marketScope";
@@ -23,7 +23,10 @@ vi.mock("@/lib/currency/corporationCapital", async (importOriginal) => ({
   loadFxRatesByCurrency: vi.fn(),
 }));
 
-vi.mock("@/lib/countryAccess", () => ({ getEconomyVisibleCountryIds: vi.fn() }));
+vi.mock("@/lib/countryAccess", () => ({
+  getAllCountryAccess: vi.fn(),
+  getEconomyVisibleCountryIds: vi.fn(),
+}));
 
 const corpId = new ObjectId();
 
@@ -32,6 +35,7 @@ describe("advertising commodity detail", () => {
 
   beforeEach(() => {
     db = createMockDb();
+    vi.mocked(getAllCountryAccess).mockResolvedValue({} as never);
     vi.mocked(getAuthUser).mockImplementation(vi.fn().mockResolvedValue({ isAdmin: true }));
     vi.mocked(loadFxRatesByCurrency).mockResolvedValue(
       new Map([
@@ -331,6 +335,35 @@ describe("advertising commodity detail", () => {
     const data = await getCommodityDetailData("advertising");
     expect(data.marketingBudgets?.map((row) => row.name)).toEqual(["Economy preview"]);
     expect(data.stateCountryMap).toEqual({ CA: "US", BRE: "DE" });
+  });
+
+  it("returns recorded regional figures for registered economy-only countries without exposing company details", async () => {
+    vi.mocked(getAuthUser).mockResolvedValue(null);
+    vi.mocked(getEconomyVisibleCountryIds).mockResolvedValue(["US"]);
+    vi.mocked(getAllCountryAccess).mockResolvedValue({ AT: { registered: true } } as never);
+    db.collection("states")
+      .find()
+      .toArray.mockResolvedValue([
+        { _id: "CA", countryId: "US" },
+        { _id: "AT_VIE", countryId: "AT" },
+        { _id: "AT_NOE", countryId: "AT" },
+        { _id: "HIDDEN", countryId: "DE" },
+      ]);
+    db.collection("commodityPrices").findOne.mockResolvedValue({
+      commodity: "steel",
+      basePrice: 100,
+      turn: 91,
+      stateSupply: { CA: 24, AT_VIE: 48, HIDDEN: 96 },
+      stateDemand: { CA: 24, AT_VIE: 72, AT_NOE: 20, HIDDEN: 96 },
+    });
+    const response = await GET(new Request("http://localhost/api/commodities/steel"), {
+      params: Promise.resolve({ type: "steel" }),
+    });
+    const data = await response.json();
+    expect(data.stateCountryMap).toEqual({ CA: "US", AT_VIE: "AT" });
+    expect(data.stateSupply).toEqual({ CA: 1, AT_VIE: 2 });
+    expect(data.stateDemand).toEqual({ CA: 1, AT_VIE: 3 });
+    expect(buildCommodityMarketScope(data, "AT").stateCountryMap).toEqual({ AT_VIE: "AT" });
   });
 
   it("omits inaccessible and unknown headquarters for non-admin readers", async () => {

@@ -136,6 +136,33 @@ async function assertCompleted(f: ReturnType<typeof fixture>) {
   expect(await f.db.collection("indexFundTransactions").countDocuments()).toBe(1);
 }
 describe("fund float settlement", () => {
+  it("releases a frozen quote rejected for cash precision before any leg applied", async () => {
+    const f = fixture();
+    const balance = 100_000_000_000_000_000_000;
+    await f.db
+      .collection("corporations")
+      .updateOne({ _id: f.corporationId }, { $set: { liquidCapital: balance } });
+    expect(await claimFundFloatPlan(f.db, f.fund, f.plan)).toBe(true);
+    const refusal = await settleTransition(f.db, f.plan.transition);
+    expect(refusal.error).toContain("cannot represent its cash amount");
+
+    expect(await settleFundFloatPlan(f.db, f.fundId, f.plan)).toBe(false);
+    expect(await settleFundFloatPlan(f.db, f.fundId, f.plan)).toBe(false);
+    expect(
+      await f.db.collection<SettlementFund>("indexFunds").findOne({ _id: f.fundId })
+    ).toMatchObject({
+      cashAnchor: 1000,
+      holdings: [],
+      floatSettlementPlan: { state: "cancelled" },
+    });
+    expect(await f.db.collection("corporations").findOne({ _id: f.corporationId })).toMatchObject({
+      liquidCapital: balance,
+      publicFloat: 100,
+      shareholders: [],
+    });
+    expect(await f.db.collection("indexFundTransactions").countDocuments()).toBe(0);
+  });
+
   it("settles the actual prepared trade with complete cash, custody and accounting witnesses", async () => {
     const f = fixture(),
       opening = await collectBalances(f.db);

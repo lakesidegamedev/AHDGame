@@ -228,7 +228,7 @@ export function NewsComposer({
               <span className="text-body-sm opacity-75">
                 {isAd
                   ? `5 actions · 100,000 ${currencyCode} personal cash · 30 min cooldown`
-                  : "Free · 12 hour cooldown"}
+                  : "Free · 6 hour cooldown"}
               </span>
             </button>
           </div>

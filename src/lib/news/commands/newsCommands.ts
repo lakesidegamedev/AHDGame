@@ -102,7 +102,7 @@ async function createNewsPostInTransaction(
 
   const actionCostAd = 5;
   const personalCashAd = 100_000;
-  const cooldownMs = feedType === "advertisement" ? 30 * 60 * 1000 : 12 * 60 * 60 * 1000;
+  const cooldownMs = feedType === "advertisement" ? 30 * 60 * 1000 : 6 * 60 * 60 * 1000;
 
   if (feedType === "advertisement") {
     if (character.actions < actionCostAd) {

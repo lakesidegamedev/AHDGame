@@ -51,6 +51,8 @@ type FloatJournal = {
   status: string;
   legs: MoneyMoveRecordLeg[];
   reversedBy?: string;
+  moneyMoveBindingError?: string;
+  projections?: { applied?: boolean }[];
 };
 
 /** Journal calls participate in an existing caller transaction when one is supplied. */
@@ -152,7 +154,14 @@ async function compensateRefusal(
   if (!record) return false;
   if (reverseCompleted) {
     if (record.status !== "applied" || !record.legs.every((leg) => leg.applied)) return false;
-  } else if (!record.legs.some((leg) => leg.refusal)) return false;
+  } else {
+    const refusedBeforeDelivery =
+      record.status === "rejected" &&
+      !!record.moneyMoveBindingError &&
+      record.legs.every((leg) => !leg.applied) &&
+      !record.projections?.some((projection) => projection.applied);
+    if (!refusedBeforeDelivery && !record.legs.some((leg) => leg.refusal)) return false;
+  }
   const assetOrdinals = new Map<MoneyMoveRecordLeg, number>();
   for (const leg of record.legs)
     if (leg.kind === "asset") assetOrdinals.set(leg, assetOrdinals.size);

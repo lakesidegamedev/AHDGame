@@ -49,7 +49,7 @@ async function handleGET(request: Request) {
 
 export const GET = withNoStore(handleGET);
 
-// POST /api/news — Create a player post: free `article` (12h cooldown) or paid `advertisement` (5 AP, $100k personal cash, 30m cooldown).
+// POST /api/news — Create a player post: free `article` (6h cooldown) or paid `advertisement` (5 AP, $100k personal cash, 30m cooldown).
 // Auth: requireBasicAuth
 // Errors: 400, 401, 403, 429
 export async function POST(request: Request) {
