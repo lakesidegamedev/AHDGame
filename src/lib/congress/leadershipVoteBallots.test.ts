@@ -110,4 +110,64 @@ describe("leadershipVoteBallots", () => {
       })
     );
   });
+  it.each([true, false])(
+    "moves between a candidate and rejection (rejecting=%s)",
+    async (rejecting) => {
+      const voterCharacterId = new ObjectId();
+      const candidate = new ObjectId();
+      const reject = new ObjectId("000000000000000000000000");
+      const previous = rejecting ? candidate : reject;
+      const next = rejecting ? reject : candidate;
+      db.collection("speakerLeadershipBallots");
+      db.collection("speakerNominations");
+      db.collection("speakerElections");
+      db.collectionMocks.speakerLeadershipBallots!.findOneAndUpdate.mockResolvedValue({
+        nominationId: previous,
+      });
+      db.collectionMocks.speakerLeadershipBallots!.findOne.mockResolvedValue({
+        nominationId: next,
+        ballotToken: "token",
+      });
+      db.collectionMocks.speakerElections!.updateOne.mockResolvedValue({ matchedCount: 1 });
+      const startedAt = new Date(0);
+      await castLeadershipVoteBallot(db as never, {
+        ballotCollectionName: "speakerLeadershipBallots",
+        nominationCollectionName: "speakerNominations",
+        voterCharacterId,
+        nominationId: next,
+        now: new Date(),
+        ballotToken: "token",
+        speakerElectionStartedAt: startedAt,
+      });
+      const voteField = `rejectionVotes.${voterCharacterId}`;
+      expect(db.collectionMocks.speakerElections!.updateOne).toHaveBeenCalledWith(
+        { _id: "current", status: "voting" },
+        rejecting ? { $set: { [voteField]: "for" } } : { $unset: { [voteField]: "" } }
+      );
+      expect(db.collectionMocks.speakerNominations!.updateOne).toHaveBeenCalledWith(
+        expect.objectContaining({ _id: candidate }),
+        expect.objectContaining(
+          rejecting ? { $unset: expect.anything() } : { $inc: expect.anything() }
+        )
+      );
+    }
+  );
+
+  it("rejects a ballot if the Speaker election has closed or changed", async () => {
+    db.collection("speakerLeadershipBallots");
+    db.collection("speakerNominations");
+    db.collection("speakerElections");
+    db.collectionMocks.speakerElections!.updateOne.mockResolvedValue({ matchedCount: 0 });
+    await expect(
+      castLeadershipVoteBallot(db as never, {
+        ballotCollectionName: "speakerLeadershipBallots",
+        nominationCollectionName: "speakerNominations",
+        voterCharacterId: new ObjectId(),
+        nominationId: new ObjectId("000000000000000000000000"),
+        now: new Date(),
+        speakerElectionStartedAt: new Date(0),
+      })
+    ).rejects.toThrow("Speaker election has ended or changed");
+    expect(db.collectionMocks.speakerLeadershipBallots!.findOneAndUpdate).not.toHaveBeenCalled();
+  });
 });

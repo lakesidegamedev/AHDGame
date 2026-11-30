@@ -2,6 +2,7 @@
 
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { PartyChip, formatPartyState } from "./CongressShared";
+import { SPEAKER_REJECTION_ID } from "@/lib/congress/speaker/ballotOptions";
 import { ElectionDropdown } from "./LeadershipShared";
 import { WhippedBadge } from "@/components/bills/WhippedBadge";
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -211,9 +212,15 @@ export function SpeakerSection({
                     }
                     options={{ dateStyle: "medium", timeStyle: "short" }}
                   />{" "}
-                  · Any seated House member may run and vote · Plurality wins.
+                  · Any seated House member may run and vote · If no acceptable candidate ties or
+                  leads, no Speaker is elected.
                 </p>
               </>
+            )}
+            {data.election.status === "closed" && data.election.outcome === "rejected" && (
+              <p className="text-body text-muted">
+                Voters chose no acceptable candidate. No Speaker was elected.
+              </p>
             )}
             {data.election.status === "none" && leadersAdmin && (
               <p className="text-body text-muted">
@@ -239,7 +246,7 @@ export function SpeakerSection({
             />
           </div>
         )}
-        {data?.election?.status === "voting" && (data?.activeCandidacies?.length ?? 0) > 0 && (
+        {data?.election?.status === "voting" && (
           <ElectionDropdown
             roleLabel="Speaker"
             candidacies={data.activeCandidacies.map((c) => ({
@@ -258,13 +265,16 @@ export function SpeakerSection({
               isMyVote: c.id === data.myVoteId,
               isMyCandidate: c.isMyCandidate,
             }))}
+            rejectionOption={{ id: SPEAKER_REJECTION_ID, votes: data.rejectionVotes }}
             partySeats={data.majoritySeats}
-            canVote={data.canRunForSpeaker}
+            canVote={data.isHouseMember && data.canRunForSpeaker}
             myVoteId={data.myVoteId}
             onVote={onVote}
             onWithdraw={onWithdraw}
             viewOnlyLabel={
-              !data?.canRunForSpeaker ? `${data.speakerEligibilityLabel} may run and vote` : null
+              !data?.isHouseMember || !data?.canRunForSpeaker
+                ? `${data.speakerEligibilityLabel} may run and vote`
+                : null
             }
           />
         )}
