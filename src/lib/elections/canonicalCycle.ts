@@ -24,7 +24,7 @@ import {
   UK_COMMONS_CYCLE_PERIOD_HOURS,
   JP_SANGIIN_CYCLE_PERIOD_HOURS,
 } from "@/lib/constants/turnTime";
-import { electionDurationsForCountry } from "@/lib/constants/electionDurations";
+import { electionDurationsForCountry } from "@/lib/elections/rules/electionDurations";
 import {
   COUNTRIES_WITH_CONCURRENT_GENERAL_ELECTIONS,
   type CountryId,

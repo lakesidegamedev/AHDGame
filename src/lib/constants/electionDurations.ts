@@ -1,5 +1,3 @@
-import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
-
 /**
  * Canonical per-election-type durations.
  *
@@ -138,9 +136,3 @@ export const US_PRESIDENT_DURATIONS = {
   primaryDurationHours: 144,
   generalDurationHours: 48,
 } as const;
-
-export function electionDurationsForCountry(electionType: string, countryId?: string) {
-  return electionType === "president" && countryHasFeature("usElections", countryId)
-    ? US_PRESIDENT_DURATIONS
-    : DEFAULT_DURATIONS[electionType];
-}

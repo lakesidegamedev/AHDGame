@@ -21,7 +21,8 @@ import { loadApportionment } from "@/lib/elections/apportionment";
 import { admittedStateIdsAsOf, TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
 import { buildUsTerritorialGovernorSeat } from "@/lib/admin/seed/seedSeats";
 import { type CountryId } from "@/lib/constants/countries";
-import { DEFAULT_DURATIONS, electionDurationsForCountry } from "@/lib/constants/electionDurations";
+import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
+import { electionDurationsForCountry } from "@/lib/elections/rules/electionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
 import {
   cycleAnchorContextFromGameState,
