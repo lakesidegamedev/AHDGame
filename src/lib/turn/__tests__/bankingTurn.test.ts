@@ -1115,6 +1115,28 @@ function bankingScenarios(batchPerBankReads: boolean | undefined) {
     expect(npc).toBeGreaterThan(0);
   });
 
+  it("withdraws NPC deposits on the cash increment of a large household pool", async () => {
+    db.collectionMocks.corporateSectors!.find.mockReturnValue(findCursor([]));
+    liveCorp.bankCharter!.npcDeposits = 257_499.6;
+    bankCorp.bankCharter!.npcDeposits = 257_499.6;
+    const pool = 750_000_000_000_000;
+    cbState.externalBroadMoney = pool;
+    db.collectionMocks.centralBanks!.find.mockReturnValue(
+      findCursor([{ _id: "US", primeRate: 4, inflationHistory: [], externalBroadMoney: pool }])
+    );
+    const summary = await processBankingTurn(db as unknown as Db, TURN, { batchPerBankReads });
+    expect(summary.npcDepositDelta).toBe(-6_437.375);
+    expect(
+      persisted.collection("bankMoneyMoves").docs.find((row) => row.kind === "npc_deposit_flow")
+    ).toMatchObject({
+      status: "applied",
+      legs: [
+        { kind: "credit", amount: 6_437.375, applied: true },
+        { kind: "debit", amount: 6_437.375, applied: true },
+      ],
+    });
+  });
+
   it("allows NPC outflow even when total deposits exceed the ceiling", async () => {
     db.collectionMocks.corporateSectors!.find.mockReturnValue(
       findCursor([{ corporationId: bankId, capitalStock: 10, sectorType: "financial", revenue: 0 }])

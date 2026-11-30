@@ -394,9 +394,23 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
             forexEnabled={forexEnabled}
             exchangeRates={exchangeRates}
             unit={data.unit}
-            nationalSupply={marketScope.activeCountry ? undefined : data.nationalSupply}
-            nationalDemand={marketScope.activeCountry ? undefined : data.nationalDemand}
-            nationalPrices={marketScope.activeCountry ? undefined : data.nationalPrices}
+            nationalSupply={
+              marketScope.activeCountry
+                ? {
+                    [marketScope.activeCountry]:
+                      data.nationalSupply?.[marketScope.activeCountry] ?? 0,
+                  }
+                : data.nationalSupply
+            }
+            nationalDemand={
+              marketScope.activeCountry
+                ? {
+                    [marketScope.activeCountry]:
+                      data.nationalDemand?.[marketScope.activeCountry] ?? 0,
+                  }
+                : data.nationalDemand
+            }
+            nationalPrices={data.nationalPrices}
             countryTotals={
               data.fundedCountryBooks
                 ? Object.fromEntries(

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { legsNet } from "@/lib/banking/moneyMove";
+import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
 import {
   batchProducerMoves,
   closeTransferMoves,
@@ -305,6 +306,29 @@ describe("fiscal scale tax move", () => {
     expect(equityLedger?.[1]?.account).toBe("economy_wallet:hh-ca:USD");
     expect(equityLedger?.[1]?.amount).toBe(50);
   });
+
+  it.each([-1, 1])(
+    "quotes household bank transfers against the pool precision, direction=%s",
+    (direction) => {
+      const pool = 750_000_000_000_000;
+      const [move] = householdBankDepositMoves("w", 15, [
+        {
+          walletId: "hh-ca",
+          stateId: "US_CA",
+          centralBankId: "US",
+          currencyCode: "USD",
+          localPerAnchor: 1,
+          netDepositLocal: direction * 6_437.49,
+          centralBankCashLocal: pool,
+        },
+      ]);
+      expect(move).toBeDefined();
+      const bankLeg = move?.legs.find((leg) => leg.collection === "centralBanks");
+      expect(bankLeg?.amount).toBe(6_437.25);
+      expect(cashDeltaIsRepresented(pool, direction * Number(bankLeg?.amount))).toBe(true);
+      expect(legsNet(move!.legs)).toBe(0);
+    }
+  );
 
   it("creates guarded double-entry bank deposit and withdrawal moves between household wallets and centralBanks.externalBroadMoney", () => {
     const moves = householdBankDepositMoves("w", 15, [

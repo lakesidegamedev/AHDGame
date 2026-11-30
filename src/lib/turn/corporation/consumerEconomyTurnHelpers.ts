@@ -31,6 +31,7 @@ export async function loadConsumerEconomyPoolsAndBanks(
   equityPools: MarketPoolSnapshot[];
   bondPools: MarketPoolSnapshot[];
   centralBankExternalBroadMoneyByCountry: Map<string, number>;
+  centralBankCashLocalById: Map<string, number>;
 }> {
   const [rawEquityPools, rawBondPools, rawCentralBanks] = await Promise.all([
     options.loadPools
@@ -71,10 +72,12 @@ export async function loadConsumerEconomyPoolsAndBanks(
   ]);
 
   const centralBankExternalBroadMoneyByCountry = new Map<string, number>();
+  const centralBankCashLocalById = new Map<string, number>();
   for (const cb of rawCentralBanks) {
+    const local = Math.max(0, cb.externalBroadMoney ?? 0);
+    centralBankCashLocalById.set(String(cb._id), local);
     if (!cb.countryId) continue;
     const rate = rateOf(countryCurrency.get(cb.countryId));
-    const local = Math.max(0, cb.externalBroadMoney ?? 0);
     if (local > 0) centralBankExternalBroadMoneyByCountry.set(cb.countryId, local / rate);
   }
   const equityPools = rawEquityPools.map((p) => ({
@@ -89,7 +92,12 @@ export async function loadConsumerEconomyPoolsAndBanks(
     targetCashLocal: Math.max(0, p.targetCashLocal ?? 0),
     lifetimeYieldInLocal: Math.max(0, p.lifetime?.couponsIn ?? 0),
   }));
-  return { equityPools, bondPools, centralBankExternalBroadMoneyByCountry };
+  return {
+    equityPools,
+    bondPools,
+    centralBankExternalBroadMoneyByCountry,
+    centralBankCashLocalById,
+  };
 }
 
 /** Applies state welfare, optional float income, native tiered specs, and guarded bank deposit moves. */

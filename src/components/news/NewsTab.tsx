@@ -145,9 +145,8 @@ export function NewsTab({
             <div className="rounded-xl border border-card-border bg-card p-5">
               <h3 className="mb-2 text-body-lg font-semibold">Join the conversation</h3>
               <p className="text-body-sm text-muted">
-                Create a character and log in to post free news (12h cooldown), place sponsored
-                posts (5 AP plus 100,000 in your character&apos;s home currency), and react to the
-                feed.
+                Create a character and log in to post free news (6h cooldown), place sponsored posts
+                (5 AP plus 100,000 in your character&apos;s home currency), and react to the feed.
               </p>
             </div>
           )}
