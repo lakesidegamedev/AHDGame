@@ -51,8 +51,8 @@ function fixture() {
     fundsVoteExpiresAt: new Date(Date.now() + 60_000),
     expiresAtTurn: 20,
   } as PendingTreasuryTransaction;
-  db.seed("politicalParties", [party]);
-  db.seed("pendingTreasuryTransactions", [row]);
+  db.seed("politicalParties", [{ ...party }]);
+  db.seed("pendingTreasuryTransactions", [{ ...row }]);
   db.seed("characters", [{ _id: target, name: "Member" }]);
   const args = {
     db: db as unknown as Db,
@@ -121,4 +121,11 @@ describe("guarded treasury settlement", () => {
     await settlePendingTreasuryTransaction(f.args);
     expect(executeSendToMember).not.toHaveBeenCalled();
   });
+});
+
+it("preserves the settlement error when releasing the claim also fails", async () => {
+  const f = fixture();
+  vi.mocked(executeSendToMember).mockRejectedValueOnce(new Error("settlement failed"));
+  f.args.releaseClaimedSlot.mockRejectedValueOnce(new Error("release failed"));
+  await expect(settlePendingTreasuryTransaction(f.args)).rejects.toThrow("settlement failed");
 });

@@ -40,7 +40,7 @@ function setup(opts: { mismatch?: boolean; proposerOnly?: boolean } = {}) {
   db.seed("politicalParties", [
     { _id: partyId, countryId: "US", sequentialId: 1, committeeIds: [proposer, voter] },
   ]);
-  db.seed("committeeProposals", [proposal]);
+  db.seed("committeeProposals", [{ ...proposal }]);
   db.seed("pendingTreasuryTransactions", [
     {
       _id: transactionId,
@@ -119,7 +119,9 @@ describe("funding vote resolution", () => {
     const row = await f.db
       .collection("pendingTreasuryTransactions")
       .findOne({ _id: f.transactionId });
-    expect(row?.fundsVoteExpiresAt.getTime()).toBeGreaterThan(Date.now() + 23 * 3600_000);
+    expect(row?.fundsVoteExpiresAt).toBeInstanceOf(Date);
+    if (!(row?.fundsVoteExpiresAt instanceof Date)) throw new Error("Missing vote expiry");
+    expect(row.fundsVoteExpiresAt.getTime()).toBeGreaterThan(Date.now() + 23 * 3600_000);
     expect(row).toMatchObject({
       fundsVoteApproved: true,
       fundsVoteNeedsSettlement: true,
@@ -167,8 +169,10 @@ it("sets and removes only the selected policy scope through committee resolution
     request: { threshold: 99 },
     send: { threshold: 1000, method: "leadership_or_committee" },
   });
-  expect(party?.proposalCooldowns?.fundsApprovalPolicySend?.lockedUntilTurn).toBe(196);
-  expect(party?.proposalCooldowns?.fundsApprovalPolicyRequest).toBeUndefined();
+  expect(party?.proposalCooldowns).toMatchObject({
+    fundsApprovalPolicySend: { lockedUntilTurn: 196 },
+  });
+  expect(party?.proposalCooldowns).not.toHaveProperty("fundsApprovalPolicyRequest");
 });
 
 it("removes the selected policy without changing the other limit", async () => {
@@ -204,9 +208,8 @@ it("removes the selected policy without changing the other limit", async () => {
     100
   );
   const party = await f.db.collection("politicalParties").findOne({ _id: f.proposal.partyId });
-  expect(party?.fundsApprovalPolicies?.request).toBeUndefined();
-  expect(party?.fundsApprovalPolicies?.send).toMatchObject({
-    threshold: 1000,
-    method: "committee_vote",
+  expect(party?.fundsApprovalPolicies).not.toHaveProperty("request");
+  expect(party?.fundsApprovalPolicies).toMatchObject({
+    send: { threshold: 1000, method: "committee_vote" },
   });
 });

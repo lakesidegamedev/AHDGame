@@ -3,6 +3,7 @@
  * commit together. Legacy uncertain claims stay executing for reconciliation.
  */
 import { NextResponse } from "next/server";
+import { logger } from "@/lib/observability/logger";
 import { boundSession } from "@/lib/db/sessionDb";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -213,7 +214,9 @@ export async function settlePendingTreasuryTransaction(args: {
     if (!isTreasuryExecutionUncertain(executionError)) {
       try {
         await releaseClaimedSlot();
-      } catch {}
+      } catch (releaseError) {
+        logger.error("party-funds", "Could not release a failed settlement claim", releaseError);
+      }
     }
     throw executionError;
   }
