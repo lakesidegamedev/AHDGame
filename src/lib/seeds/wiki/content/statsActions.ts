@@ -94,7 +94,7 @@ All costs below are for a new character at a state with average GDP per person. 
 | Quick Poll | 2 | ₳25,000 | topline plus best and worst 5 groups |
 | Full Demographic Poll | 6 | ₳75,000 | complete breakdown |
 | Personal Campaign Donation | 2 | converts Cash on Hand | 50% lands in Campaign Funds, 50% is lost |
-| Post news | 0 | none | free article, 12-hour cooldown |
+| Post news | 0 | none | free article, 6-hour cooldown |
 | Sponsored news post | 5 | ₳100,000 of personal cash | paid placement, 30-minute cooldown |
 | Rest | 0 | none | does nothing and does not count as activity |
 
