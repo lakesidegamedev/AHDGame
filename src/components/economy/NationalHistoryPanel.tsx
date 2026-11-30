@@ -251,7 +251,7 @@ export function NationalHistoryPanel({
       )}
 
       <div className={`flex flex-wrap items-center gap-1.5 ${compact ? "mt-2" : "mt-3"}`}>
-        {METRIC_ORDER.map((id) => {
+        {METRIC_ORDER.filter((id) => !compact || id !== "marketCap").map((id) => {
           const entryColor = METRIC_COLOR[id];
           const active = id === metric;
           return (
