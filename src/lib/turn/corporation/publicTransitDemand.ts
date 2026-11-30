@@ -136,6 +136,8 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
       highwayScore: built.highwayScore,
       transitFundingIndex: enacted.transitFundingIndex,
       highwayFundingIndex: enacted.highwayFundingIndex,
+      incomePopulationShares: lookups.stateIncomeSharesByState?.get(stateId),
+      povertyRatePct: lookups.stateMetricsByState?.get(stateId)?.economic?.povertyRate?.value,
       stateTransportAnnualAnchor: rawStateTransport > 0 ? rawStateTransport / rate : 0,
     });
   }

@@ -3,6 +3,7 @@
  * mobility demand rules. Pure: plain data in, weights and purchase lines out.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
+import { DEFAULT_INCOME_POPULATION, type IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { HOUSEHOLD_CONSUMER_BASKET } from "./householdRules";
 import type { PublicBudgetLinePurchase, PublicPurchaseLine } from "./publicBuyerRules";
@@ -72,6 +73,9 @@ export function sumStateTransportSpending(
   return total;
 }
 
+/** Baseline poverty rate (%) where income-based transit-vs-auto tilt is neutral (0). */
+export const NEUTRAL_POVERTY_RATE_PCT = 12;
+
 export interface StateMobilityInput {
   stateId: string;
   countryId: string;
@@ -86,6 +90,10 @@ export interface StateMobilityInput {
   transitFundingIndex?: number;
   /** Optional enacted highway funding index (0-100) from primary highway laws for immediate response. */
   highwayFundingIndex?: number;
+  /** Optional state income population shares (from StateBudget.incomeTaxShares) to tilt transit vs. cars. */
+  incomePopulationShares?: Partial<IncomeShares>;
+  /** Optional state poverty rate (%) fallback when incomePopulationShares is absent (neutral = 12%). */
+  povertyRatePct?: number;
   /** Enacted state annual transport/infrastructure budget in anchor currency. */
   stateTransportAnnualAnchor: number;
 }
@@ -200,6 +208,37 @@ export function resolveStateTransportFundingIndexes(
   };
 }
 
+/**
+ * Income-composition shift to public transit share: lower-income / higher-poverty
+ * populations rely more on public transit, while wealthier populations lean toward
+ * private vehicles. Centered at 0 for canonical 30/50/20 shares or 12% poverty.
+ */
+function incomeTransitShareShift(
+  incomePopulationShares?: Partial<IncomeShares>,
+  povertyRatePct?: number
+): number {
+  if (incomePopulationShares) {
+    const lo = finitePositive(incomePopulationShares.low);
+    const mid = finitePositive(incomePopulationShares.middle);
+    const hi = finitePositive(incomePopulationShares.high);
+    const sum = lo + mid + hi;
+    if (sum > 0) {
+      const neutralGap =
+        (DEFAULT_INCOME_POPULATION.low - DEFAULT_INCOME_POPULATION.high) /
+        (DEFAULT_INCOME_POPULATION.low +
+          DEFAULT_INCOME_POPULATION.middle +
+          DEFAULT_INCOME_POPULATION.high);
+      const gap = (lo - hi) / sum - neutralGap;
+      return clamp(gap * 0.22, -0.08, 0.1);
+    }
+  }
+  if (typeof povertyRatePct === "number" && Number.isFinite(povertyRatePct)) {
+    const povDelta = (clamp(povertyRatePct, 0, 60) - NEUTRAL_POVERTY_RATE_PCT) / 100;
+    return clamp(povDelta * 0.3, -0.08, 0.1);
+  }
+  return 0;
+}
+
 /** Computes one state's public transit vs. automobile/highway profile. */
 export function computeStateMobilityProfile(input: StateMobilityInput): StateMobilityProfile {
   const builtTransit = resolveScore(input.transitScore);
@@ -225,8 +264,13 @@ export function computeStateMobilityProfile(input: StateMobilityInput): StateMob
       : builtHighways;
 
   const contrast = (effectiveTransit - effectiveHighways) / 100;
-  // Parity (T === H) preserves exact baseline 1/3 freight, 2/3 vehicles.
-  const transitShare = clamp(BASE_HOUSEHOLD_TRANSIT_SHARE + 0.42 * contrast, 0.08, 0.68);
+  const incomeShift = incomeTransitShareShift(input.incomePopulationShares, input.povertyRatePct);
+  // Parity (T === H) with neutral income distribution preserves exact baseline 1/3 freight, 2/3 vehicles.
+  const transitShare = clamp(
+    BASE_HOUSEHOLD_TRANSIT_SHARE + 0.42 * contrast + incomeShift,
+    0.08,
+    0.68
+  );
   const highwayAutoFactor = clamp(1 + 0.3 * ((effectiveHighways - 50) / 50), 0.75, 1.3);
   const transitRidershipFactor = clamp(1 + 0.25 * ((effectiveTransit - 50) / 50), 0.75, 1.25);
 

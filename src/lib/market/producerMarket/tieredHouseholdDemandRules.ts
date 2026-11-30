@@ -386,7 +386,10 @@ export function planTieredHouseholdDemand(
       baseWeight: w,
       price,
       book: input.bookForCommodity(commodity),
-      isEssential: ESSENTIAL_SET.has(commodity),
+      // Under public-transit mobility mode, passenger transit (`freight`) acts as a
+      // commute essential (heavier for low-income riders) while `vehicles` stays discretionary.
+      isEssential:
+        ESSENTIAL_SET.has(commodity) || (Boolean(input.mobilityWeights) && commodity === "freight"),
     });
   }
 

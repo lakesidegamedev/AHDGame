@@ -1176,6 +1176,7 @@ export async function buildCorporationLookups(
     ...((overheadCfg?.producerPublicTransitStage ?? 0) >= 1
       ? {
           stateTransportSpendingByState,
+          stateIncomeSharesByState,
           statePopulationByState,
         }
       : {}),

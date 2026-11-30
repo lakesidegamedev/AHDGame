@@ -336,6 +336,107 @@ describe("mobilityDemandRules", () => {
     expect(wOf(highwayPlan, "vehicles")).toBeGreaterThan(wOf(transitPlan, "vehicles") * 2);
   });
 
+  it("tilts lower-income / higher-poverty populations toward public transit and wealthier groups toward vehicles", () => {
+    const neutral = computeStateMobilityProfile({
+      stateId: "US_NEUTRAL",
+      countryId: "US",
+      population: 10_000_000,
+      gdpWeight: 1_000_000,
+      transitScore: 50,
+      highwayScore: 50,
+      incomePopulationShares: { low: 30, middle: 50, high: 20 },
+      stateTransportAnnualAnchor: 0,
+    });
+    const poorer = computeStateMobilityProfile({
+      stateId: "US_POOR",
+      countryId: "US",
+      population: 10_000_000,
+      gdpWeight: 1_000_000,
+      transitScore: 50,
+      highwayScore: 50,
+      incomePopulationShares: { low: 55, middle: 35, high: 10 },
+      stateTransportAnnualAnchor: 0,
+    });
+    const wealthier = computeStateMobilityProfile({
+      stateId: "US_RICH",
+      countryId: "US",
+      population: 10_000_000,
+      gdpWeight: 1_000_000,
+      transitScore: 50,
+      highwayScore: 50,
+      incomePopulationShares: { low: 15, middle: 45, high: 40 },
+      stateTransportAnnualAnchor: 0,
+    });
+    const highPovertyFallback = computeStateMobilityProfile({
+      stateId: "US_POV",
+      countryId: "US",
+      population: 10_000_000,
+      gdpWeight: 1_000_000,
+      transitScore: 50,
+      highwayScore: 50,
+      povertyRatePct: 35,
+      stateTransportAnnualAnchor: 0,
+    });
+
+    expect(neutral.freightWeight).toBeCloseTo(HOUSEHOLD_CONSUMER_BASKET.freight!, 8);
+    expect(neutral.vehiclesWeight).toBeCloseTo(HOUSEHOLD_CONSUMER_BASKET.vehicles!, 8);
+    expect(poorer.freightWeight).toBeGreaterThan(neutral.freightWeight);
+    expect(poorer.vehiclesWeight).toBeLessThan(neutral.vehiclesWeight);
+    expect(wealthier.freightWeight).toBeLessThan(neutral.freightWeight);
+    expect(wealthier.vehiclesWeight).toBeGreaterThan(neutral.vehiclesWeight);
+    expect(highPovertyFallback.freightWeight).toBeGreaterThan(neutral.freightWeight);
+
+    // Within tiered households, freight behaves as an essential commute good while vehicles stay discretionary.
+    const sameMobility = { freightWeight: 0.03, vehiclesWeight: 0.06 };
+    const lowHeavyTierPlan = planTieredHouseholdDemand({
+      accountId: "hh:poor",
+      stateId: "US_POOR",
+      countryId: "US",
+      walletCashAnchor: 500_000,
+      wageIncomeAnchor: 300_000,
+      welfareIncomeAnchor: 150_000,
+      capitalIncomeAnchor: 50_000,
+      bankDepositBalanceAnchor: 50_000,
+      primeRatePct: 2.5,
+      eraYear: 2027,
+      incomePopulationShares: { low: 60, middle: 30, high: 10 },
+      basket: HOUSEHOLD_CONSUMER_BASKET,
+      mobilityWeights: sameMobility,
+      marketUnitPrice: (c) => COMMODITY_BASE_PRICES[c],
+      bookForCommodity: (c) =>
+        isStateScopedCommodity(c) ? shadowBook("state:US_POOR", c, "US") : "world",
+    });
+    const highHeavyTierPlan = planTieredHouseholdDemand({
+      accountId: "hh:rich",
+      stateId: "US_RICH",
+      countryId: "US",
+      walletCashAnchor: 500_000,
+      wageIncomeAnchor: 300_000,
+      welfareIncomeAnchor: 20_000,
+      capitalIncomeAnchor: 180_000,
+      bankDepositBalanceAnchor: 200_000,
+      primeRatePct: 2.5,
+      eraYear: 2027,
+      incomePopulationShares: { low: 10, middle: 40, high: 50 },
+      basket: HOUSEHOLD_CONSUMER_BASKET,
+      mobilityWeights: sameMobility,
+      marketUnitPrice: (c) => COMMODITY_BASE_PRICES[c],
+      bookForCommodity: (c) =>
+        isStateScopedCommodity(c) ? shadowBook("state:US_RICH", c, "US") : "world",
+    });
+
+    const shareOf = (plan: ReturnType<typeof planTieredHouseholdDemand>, c: CommodityType) => {
+      const total = plan.householdSpec.products.reduce((s, p) => s + p.weight, 0);
+      return (plan.householdSpec.products.find((p) => p.commodity === c)?.weight ?? 0) / total;
+    };
+    expect(shareOf(lowHeavyTierPlan, "freight")).toBeGreaterThan(
+      shareOf(highHeavyTierPlan, "freight") * 1.4
+    );
+    expect(shareOf(highHeavyTierPlan, "vehicles")).toBeGreaterThan(
+      shareOf(lowHeavyTierPlan, "vehicles") * 1.4
+    );
+  });
+
   describe("multi-turn advanceProducerEconomy clearing verification", () => {
     function runMiniEconomy(input: {
       states: StateMobilityInput[];
