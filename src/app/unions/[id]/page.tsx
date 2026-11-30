@@ -13,6 +13,7 @@ import { WAGE_LEVEL_MAX, WAGE_LEVEL_MIN } from "@/lib/labour/laborCost";
 import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
 import { EmptyState, Skeleton, TabRowSkeleton } from "@/components/ui";
+import { UnionBrandingPanel } from "@/components/unions/UnionBrandingPanel";
 import { UnionEmblem } from "@/components/unions/UnionEmblem";
 import {
   UnionBargainingPanel,
@@ -183,7 +184,12 @@ function UnionDashboard({ id }: { id: string }) {
         const unionOwnerId = unionRes.ok ? (unionData.union?.ownerId ?? null) : null;
         setIsLeader(
           unionRes.ok
-            ? Boolean(charId && unionOwnerId && String(unionOwnerId) === String(charId))
+            ? Boolean(
+                charId &&
+                unionOwnerId &&
+                unionData.union?.ownerType !== "npp" &&
+                String(unionOwnerId) === String(charId)
+              )
             : meData.character?.unionLeaderOf === id
         );
         setMyActions(
@@ -446,6 +452,7 @@ function UnionDashboard({ id }: { id: string }) {
               <div className="flex min-w-0 items-center gap-3 sm:gap-4">
                 <UnionEmblem
                   name={union.name}
+                  logoUrl={union.logoUrl}
                   sectorType={union.sectorType}
                   size="lg"
                   className="shadow-lg ring-2 ring-white/40"
@@ -712,6 +719,13 @@ function UnionDashboard({ id }: { id: string }) {
                   <h2 className="text-body font-semibold text-muted">Leader actions</h2>
                   <div className="h-px flex-1 bg-card-border" />
                 </div>
+
+                <UnionBrandingPanel
+                  unionId={id}
+                  name={union.name}
+                  disabled={suspended}
+                  onUpdated={() => void loadData()}
+                />
 
                 {/* The recruitment drive that used to live here is retired. It only
               ever raised `membershipPressure`, which no longer exists: members
