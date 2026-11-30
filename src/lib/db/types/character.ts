@@ -216,7 +216,6 @@ export interface Character {
   _id: ObjectId;
   userId: ObjectId;
   countryId: CountryId;
-  impeachmentFilingRevision?: number;
   /**
    * The country THIS character was created in. Immutable per character, unlike
    * `countryId`, which moves on emigration. Profile "Starting Nationality" reads
@@ -369,6 +368,8 @@ export interface Character {
   policies: PolicyPositions;
   party: string;
   currentOffice: OfficeType | null;
+  /** Serializes concurrent impeachment filings against this character. */
+  impeachmentFilingRevision?: number;
   careerHistory?: CareerEvent[];
   /** Posts and offices held at the last career sync (see lib/careerPosts). */
   careerPosts?: CareerPostHolding[];
