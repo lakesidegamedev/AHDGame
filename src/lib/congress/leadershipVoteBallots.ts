@@ -1,6 +1,7 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
 
+import { speakerElectionsCollection } from "@/lib/db/repositories/speakerElections";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
 type BallotCollectionName =
@@ -18,6 +19,8 @@ interface LeadershipVoteBallot {
   createdAt: Date;
   updatedAt: Date;
 }
+
+import { SPEAKER_REJECTION_ID } from "@/lib/congress/speaker/ballotOptions";
 
 const ACTIVE_STATUSES = ["open", "voting"] as const;
 
@@ -54,6 +57,7 @@ type LeadershipBallotInput = {
   role?: string;
   now: Date;
   ballotToken?: string;
+  speakerElectionStartedAt?: Date;
 };
 
 async function settleLeadershipVoteBallot(
@@ -66,6 +70,7 @@ async function settleLeadershipVoteBallot(
     role,
     now,
     ballotToken: providedBallotToken,
+    speakerElectionStartedAt,
   }: LeadershipBallotInput
 ): Promise<{ previousNominationId: ObjectId | null }> {
   const ballotCollection = db.collection<LeadershipVoteBallot>(ballotCollectionName);
@@ -79,6 +84,16 @@ async function settleLeadershipVoteBallot(
     voterCharacterId,
     officeTypeForBallotCollection(ballotCollectionName)
   );
+
+  const isSpeaker = ballotCollectionName === "speakerLeadershipBallots";
+  if (isSpeaker) {
+    if (!speakerElectionStartedAt) throw new Error("Speaker election start is required");
+    const election = await speakerElectionsCollection(db).updateOne(
+      { _id: "current", status: "voting", startedAt: speakerElectionStartedAt },
+      { $set: { updatedAt: now } }
+    );
+    if (!election.matchedCount) throw new Error("Speaker election has ended or changed");
+  }
 
   const previousBallot = await ballotCollection.findOneAndUpdate(
     ballotFilter,
@@ -98,6 +113,13 @@ async function settleLeadershipVoteBallot(
   );
 
   const previousNominationId = previousBallot?.nominationId ?? null;
+  const isRejection = isSpeaker && nominationId.toHexString() === SPEAKER_REJECTION_ID;
+  if (isSpeaker && previousNominationId?.toHexString() === SPEAKER_REJECTION_ID && !isRejection) {
+    await speakerElectionsCollection(db).updateOne(
+      { _id: "current", status: "voting" },
+      { $unset: { [`rejectionVotes.${voterCharacterId.toString()}`]: "" } }
+    );
+  }
   if (previousNominationId && !previousNominationId.equals(nominationId)) {
     await nominationCollection.updateOne(
       {
@@ -122,6 +144,14 @@ async function settleLeadershipVoteBallot(
     currentBallot.ballotToken !== ballotToken ||
     !currentBallot.nominationId.equals(nominationId)
   ) {
+    return { previousNominationId };
+  }
+
+  if (isRejection) {
+    await speakerElectionsCollection(db).updateOne(
+      { _id: "current", status: "voting" },
+      { $set: { [`rejectionVotes.${voterCharacterId.toString()}`]: "for" } }
+    );
     return { previousNominationId };
   }
 

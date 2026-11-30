@@ -43,7 +43,26 @@ async function resolveSpeakerElectionInTransaction(
     .sort({ votesFor: -1 })
     .toArray();
 
-  if (candidacies.length === 0) {
+  const rejectionCount = election.rejectionVotes
+    ? (await computeCongressLeadershipTally(db, "house", election.rejectionVotes)).votesFor
+    : 0;
+  const countedCandidacies = await Promise.all(
+    candidacies.map(async (c) => ({
+      nom: c,
+      count: (await computeCongressLeadershipTally(db, "house", c.votes)).votesFor,
+    }))
+  );
+  countedCandidacies.sort(
+    (a, b) => b.count - a.count || a.nom.createdAt.getTime() - b.nom.createdAt.getTime()
+  );
+  if (
+    candidacies.length === 0 ||
+    (rejectionCount > 0 && rejectionCount >= countedCandidacies[0]!.count)
+  ) {
+    await speakerNominationsCollection(db).updateMany(
+      { status: { $in: ["open", "voting"] } },
+      { $set: { status: "failed", updatedAt: now } }
+    );
     await vacateCongressLeadershipRole(db, "speaker_of_the_house", now);
     await speakerElectionsCollection(db).updateOne(
       { _id: "current" },
@@ -55,15 +74,6 @@ async function resolveSpeakerElectionInTransaction(
   // Declare the winner by the seat-scoped seat-weighted count (not the
   // cached `votesFor`, which can include de-seated voters) so the resolved
   // Speaker matches what the leadership page displays.
-  const countedCandidacies = await Promise.all(
-    candidacies.map(async (c) => ({
-      nom: c,
-      count: (await computeCongressLeadershipTally(db, "house", c.votes)).votesFor,
-    }))
-  );
-  countedCandidacies.sort(
-    (a, b) => b.count - a.count || a.nom.createdAt.getTime() - b.nom.createdAt.getTime()
-  );
   const winner = countedCandidacies[0]!.nom;
   await speakerNominationsCollection(db).updateOne(
     { _id: winner._id },

@@ -82,6 +82,7 @@ export interface VacateMotionDisplay {
 export interface SpeakerResponse {
   currentSpeaker: SpeakerDisplay | null;
   activeCandidacies: CandidacyDisplay[];
+  rejectionVotes: number;
   /** Motion to vacate the chair — null when the feature has no relevant state. */
   vacateMotion: VacateMotionDisplay;
   election: {

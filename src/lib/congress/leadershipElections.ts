@@ -543,6 +543,7 @@ export async function triggerLeadershipElectionsAfterChamberVote(
           $set: {
             _id: "current",
             status: "voting",
+            rejectionVotes: {},
             startedAt: now,
             endsAt,
             endsOnTurn,

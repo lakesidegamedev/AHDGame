@@ -124,6 +124,7 @@ export interface CongressLeader extends IterationStampFields {
 type NominationStatus = "open" | "voting" | "confirmed" | "failed" | "cancelled";
 
 export interface SpeakerElection {
+  rejectionVotes?: Record<string, "for">;
   _id: "current";
   status: "voting" | "closed" | "cancelled";
   startedAt: Date;
