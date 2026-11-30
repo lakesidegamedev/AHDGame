@@ -273,6 +273,7 @@ export function CampaignBlendClient({
       {showOps && opsRows.length > 0 ? (
         <BlendOpsSection
           rows={opsRows}
+          mediaSpendingReceipt={campaign.mediaSpendingReceipt}
           investedLine={`${vm.railItems.find((i) => i.id === "ops")?.badge ?? `0/${OPS_TOTAL_CAP}`} invested · starter plus three branches per lever`}
           canAct={canAct}
           pending={busy}
@@ -579,6 +580,7 @@ export function CampaignBlendClient({
         {showOps && opsRows.length > 0 ? (
           <BlendOpsSection
             rows={opsRows}
+            mediaSpendingReceipt={campaign.mediaSpendingReceipt}
             investedLine=""
             canAct={canAct}
             pending={busy}

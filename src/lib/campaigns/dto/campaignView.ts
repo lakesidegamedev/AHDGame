@@ -19,6 +19,18 @@ export interface CampaignUpgrade {
   maintenance?: number;
 }
 
+export interface CampaignMediaSpendingReceipt {
+  orderTurn: number;
+  currencyCode: string;
+  requested: number;
+  paid: number;
+  refunded: number;
+  fillRatio: number;
+  fallback: boolean;
+  /** Gross percentage points credited before caps. Null while the effect is pending. */
+  favorabilityPoints: number | null;
+}
+
 export interface CampaignData {
   id: string;
   electionId: string;
@@ -75,6 +87,7 @@ export interface CampaignData {
   priceLevel?: number;
 
   funds?: number;
+  mediaSpendingReceipt?: CampaignMediaSpendingReceipt;
   actions?: number;
   /**
    * Most actions the campaign can bank from income (CAMPAIGN_ACTION_BANK_TURNS
