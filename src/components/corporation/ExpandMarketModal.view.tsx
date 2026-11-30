@@ -24,7 +24,6 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
     ENTRY_BLOCK_LABEL,
     OWNERSHIP_OPTIONS,
     activeBlockMessage,
-    activeCanEnter,
     activeDemandUnits,
     activeIndex,
     activeSuggestion,
@@ -42,6 +41,11 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
     foundingBusy,
     foundingError,
     foundingQuote,
+    strategyOptions,
+    strategyQuote,
+    strategyLoading,
+    selectedStrategy,
+    changeStrategy,
     handleFetchSuggestions,
     handleFoundFirstPlant,
     handleModeSwitch,
@@ -639,21 +643,22 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                         )}
                       </div>
 
-                      {activeSuggestion.buildDemand?.length && foundingQuote?.starterUnits ? (
-                        <BuildMarketReadout
-                          rows={activeSuggestion.buildDemand}
-                          unitsPerFacility={foundingQuote.starterUnits}
-                          site={facilitySingular(selectedType)}
-                          sites={facilityPlural(selectedType)}
-                        />
-                      ) : (
-                        <FundedBuildDemand
-                          rows={activeSuggestion.buildDemand}
-                          unitsPerFacility={foundingQuote?.starterUnits}
-                        />
-                      )}
+                      {!selectedStrategy &&
+                        (activeSuggestion.buildDemand?.length && foundingQuote?.starterUnits ? (
+                          <BuildMarketReadout
+                            rows={activeSuggestion.buildDemand}
+                            unitsPerFacility={foundingQuote.starterUnits}
+                            site={facilitySingular(selectedType)}
+                            sites={facilityPlural(selectedType)}
+                          />
+                        ) : (
+                          <FundedBuildDemand
+                            rows={activeSuggestion.buildDemand}
+                            unitsPerFacility={foundingQuote?.starterUnits}
+                          />
+                        ))}
                       {/* Stats row — plants */}
-                      {plantsMode && foundingQuote && (
+                      {plantsMode && foundingQuote && !selectedStrategy && (
                         <div className="grid grid-cols-3 gap-2">
                           <div className="rounded-lg bg-background/60 px-3 py-2 text-center">
                             <p
@@ -787,36 +792,74 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                 {selectedFacilityAction} your first {facilitySingular(selectedType)}{" "}
                                 in {activeSuggestion.stateName}
                               </p>
+                              <label className="flex flex-col gap-1 text-body-sm">
+                                Operating strategy
+                                <select
+                                  value={selectedStrategy}
+                                  onChange={(event) => changeStrategy(event.target.value)}
+                                  className="rounded border border-card-border bg-card px-2 py-1"
+                                >
+                                  <option value="">Default strategy</option>
+                                  {strategyOptions.map((option) => (
+                                    <option
+                                      key={option.id}
+                                      value={option.id}
+                                      disabled={option.locked}
+                                    >
+                                      {option.name}
+                                      {option.locked ? ` (${option.reason ?? "Unavailable"})` : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              {selectedStrategy && (
+                                <p className="text-body-sm text-muted">
+                                  {
+                                    strategyOptions.find((option) => option.id === selectedStrategy)
+                                      ?.description
+                                  }{" "}
+                                  Market comparisons above use the default strategy.
+                                </p>
+                              )}
                               <div className="space-y-0.5 text-body-sm text-muted">
                                 <div className="flex justify-between gap-3">
                                   <span>Entry fee (land, permits, licences)</span>
                                   <span className="tabular-nums">
-                                    {formatTreasuryAmount(foundingQuote.foundingFeeAnchor)}
+                                    {strategyQuote
+                                      ? formatTreasuryAmount(strategyQuote.entryFeeLocal)
+                                      : "Loading quote"}
                                   </span>
                                 </div>
                                 <div className="flex justify-between gap-3">
                                   <span>First {facilitySingular(selectedType)}</span>
                                   <span className="tabular-nums">
-                                    {activeSuggestion.starterBuildCostAnchor != null
-                                      ? formatTreasuryAmount(
-                                          activeSuggestion.starterBuildCostAnchor
-                                        )
-                                      : "n/a"}
+                                    {strategyQuote
+                                      ? formatTreasuryAmount(strategyQuote.starterBuildLocal)
+                                      : "Loading quote"}
                                   </span>
                                 </div>
+                                {(strategyQuote?.fxSpreadLocal ?? 0) > 0 && (
+                                  <div className="flex justify-between gap-3">
+                                    <span>Currency conversion fee</span>
+                                    <span>
+                                      {formatTreasuryAmount(strategyQuote!.fxSpreadLocal)}
+                                    </span>
+                                  </div>
+                                )}
                                 <div className="flex justify-between gap-3 border-t border-card-border pt-0.5 font-semibold text-foreground">
                                   <span>You pay now</span>
                                   <span className="tabular-nums">
-                                    {activeSuggestion.foundingTotalAnchor != null
-                                      ? formatTreasuryAmount(activeSuggestion.foundingTotalAnchor)
-                                      : "n/a"}
+                                    {strategyQuote
+                                      ? formatTreasuryAmount(strategyQuote.totalCostLocal)
+                                      : "Loading quote"}
                                   </span>
                                 </div>
                                 <div className="flex justify-between gap-3">
                                   <span>Delivery</span>
                                   <span className="tabular-nums">
-                                    {foundingQuote.foundingBuildTurns} turn
-                                    {foundingQuote.foundingBuildTurns === 1 ? "" : "s"}
+                                    {strategyQuote
+                                      ? `${strategyQuote.buildTurns} turns`
+                                      : "Loading quote"}
                                   </span>
                                 </div>
                               </div>
@@ -828,56 +871,63 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                   incumbents — but it will run at a low fill
                                   rate while you do, and that is the single most
                                   common way a new corp loses money quietly. */}
-                              {(() => {
-                                const headroom = activeDemandUnits ?? 0;
-                                const enough = headroom >= foundingQuote.starterUnits;
-                                return (
-                                  <p
-                                    className={`rounded-md border px-2 py-1.5 text-body-sm leading-snug ${
-                                      enough
-                                        ? "border-success/30 bg-success/10 text-success"
-                                        : "border-warning/30 bg-warning/10 text-warning"
-                                    }`}
-                                  >
-                                    {activeSuggestion.buildDemand && activeDemandUnits == null
-                                      ? t("fundedAdvice.someUnknown")
-                                      : enough
-                                        ? t(
-                                            activeSuggestion.buildDemand
-                                              ? "fundedAdvice.foundingRoom"
-                                              : "foundingShareRoom",
-                                            {
-                                              state: activeSuggestion.stateName,
-                                              plants: roomInPlantsLabel(headroom, {
-                                                sectorType: selectedType,
-                                              }),
-                                            }
-                                          )
-                                        : t(
-                                            activeSuggestion.buildDemand
-                                              ? "fundedAdvice.foundingLimited"
-                                              : "foundingShareLimited",
-                                            {
-                                              state: activeSuggestion.stateName,
-                                              plants: roomInPlantsLabel(headroom, {
-                                                sectorType: selectedType,
-                                              }),
-                                            }
-                                          )}
-                                  </p>
-                                );
-                              })()}
+                              {!selectedStrategy &&
+                                (() => {
+                                  const headroom = activeDemandUnits ?? 0;
+                                  const enough = headroom >= foundingQuote.starterUnits;
+                                  return (
+                                    <p
+                                      className={`rounded-md border px-2 py-1.5 text-body-sm leading-snug ${
+                                        enough
+                                          ? "border-success/30 bg-success/10 text-success"
+                                          : "border-warning/30 bg-warning/10 text-warning"
+                                      }`}
+                                    >
+                                      {activeSuggestion.buildDemand && activeDemandUnits == null
+                                        ? t("fundedAdvice.someUnknown")
+                                        : enough
+                                          ? t(
+                                              activeSuggestion.buildDemand
+                                                ? "fundedAdvice.foundingRoom"
+                                                : "foundingShareRoom",
+                                              {
+                                                state: activeSuggestion.stateName,
+                                                plants: roomInPlantsLabel(headroom, {
+                                                  sectorType: selectedType,
+                                                }),
+                                              }
+                                            )
+                                          : t(
+                                              activeSuggestion.buildDemand
+                                                ? "fundedAdvice.foundingLimited"
+                                                : "foundingShareLimited",
+                                              {
+                                                state: activeSuggestion.stateName,
+                                                plants: roomInPlantsLabel(headroom, {
+                                                  sectorType: selectedType,
+                                                }),
+                                              }
+                                            )}
+                                    </p>
+                                  );
+                                })()}
 
                               <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-body-sm">
                                 <p className="font-semibold text-warning">{t("buildRiskTitle")}</p>
                                 <p className="mt-1 text-muted">{t("buildRisk")}</p>
                               </div>
 
-                              {activeBlockMessage && (
-                                <p className="rounded-md border border-error/30 bg-error/10 px-2 py-1.5 text-body-sm text-error">
-                                  {activeBlockMessage}
+                              {strategyQuote && !strategyQuote.affordable && (
+                                <p className="text-body-sm text-error">
+                                  Not enough corporate cash for this plant.
                                 </p>
                               )}
+                              {activeBlockMessage &&
+                                activeSuggestion.entry?.reason !== "insufficient_capital" && (
+                                  <p className="rounded-md border border-error/30 bg-error/10 px-2 py-1.5 text-body-sm text-error">
+                                    {activeBlockMessage}
+                                  </p>
+                                )}
 
                               {foundingError && (
                                 <p className="rounded-md border border-error/30 bg-error/10 px-2 py-1.5 text-body-sm text-error">
@@ -896,9 +946,17 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                                 <button
                                   type="button"
                                   onClick={() => void handleFoundFirstPlant()}
-                                  disabled={foundingBusy || !activeCanEnter}
+                                  disabled={
+                                    foundingBusy ||
+                                    strategyLoading ||
+                                    !strategyQuote?.affordable ||
+                                    Boolean(
+                                      activeBlockMessage &&
+                                      activeSuggestion.entry?.reason !== "insufficient_capital"
+                                    )
+                                  }
                                   className={`flex-1 rounded-lg px-3 py-2 text-center text-body-sm font-semibold text-white transition-colors ${
-                                    activeCanEnter
+                                    strategyQuote?.affordable
                                       ? "bg-primary hover:bg-primary/90"
                                       : "bg-primary/40"
                                   } disabled:cursor-not-allowed`}

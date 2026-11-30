@@ -1,3 +1,4 @@
+import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
 import { migration as cnWikiPurgeAvailability } from "./entries/2026-11-26-cn-wiki-purge-availability";
 import { migration as supplyAgreementPlanIndex } from "./entries/2026-11-26-supply-agreement-plan-index";
 import { migration as wartimeCrisisDescription } from "./entries/wartime-crisis-description";
@@ -106,6 +107,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   advertisingAgreementIndexes,
   productVentureIndexes,
   campaignFieldOfficeIndexes,
+  partyFundsVoteIndex,
   marketCapTickIndexes,
   supplyAgreementStatusIndex,
   navairBasingIndex,
@@ -155,6 +157,7 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   underwritingRecoveryIndexes,
   productVentureIndexes,
   campaignFieldOfficeIndexes,
+  partyFundsVoteIndex,
   marketCapTickIndexes,
   supplyAgreementStatusIndex,
   corporateFundPositions,

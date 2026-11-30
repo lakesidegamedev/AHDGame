@@ -118,3 +118,21 @@ describe("casting or changing a committee vote", () => {
     expect(castVote).not.toHaveBeenCalled();
   });
 });
+
+it("prevents the funding transaction proposer from voting on their own payout", async () => {
+  db.collection("committeeProposals").findOne.mockResolvedValue({
+    ...openRemoval,
+    type: "fundsTransactionVote",
+    proposedBy: voter,
+  });
+  const response = await POST(
+    new Request(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vote: "yes" }),
+    }),
+    params
+  );
+  expect(response.status).toBe(403);
+  expect(castVote).not.toHaveBeenCalled();
+});
