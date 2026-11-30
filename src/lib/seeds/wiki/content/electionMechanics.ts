@@ -82,7 +82,7 @@ Influence is not part of appeal. It enters only through reach.
 
 **A single group, turn by turn.** One group has 10,000 votes this turn, with two candidates and no direction bonus. Candidate A is 2 econ and 1 social points from the group (appeal 15.1), has influence 49 (reach 0.70), effective favorability 80 (approval 0.84) and 60% of the state's party organization (0.90). Weight: 15.1 x 0.70 x 0.84 x 0.90 = 8.0. Candidate B is 3 and 2 points away (appeal 9.3), has reach 0.80, effective favorability 75 (0.79) and 40% of the organization (0.83): 9.3 x 0.80 x 0.79 x 0.83 = 4.9.
 
-A takes 8.0 / 12.9 = 62% of the group, or about 6,180 of 10,000 votes. In a 24-turn general with a 100,000 vote pool, each final-band turn releases 7,500 votes against about 4,167 in the early band (50% over 12 turns), so the same advantage is worth 1.8 times as much.
+A takes 8.0 / 12.9 = 62% of the group, or about 6,180 of 10,000 votes. In a 24-turn general, the closing turn also counts. With a pool of 100,000 votes, each final-band turn releases 7,500 votes versus about 3,846 in each of the 13 early turns, so the same advantage is worth about 1.95 times as much.
 
 **Why the closing surge exists.** It keeps races live until the end and rewards players who are still active. The same curve paces the primary ballot count over its closing window.
 
@@ -109,7 +109,7 @@ Holding a seat builds a personal edge, so the game scales your influence and fav
 
 ### Multi-seat races
 
-House, State Senate and other multi-seat contests allocate seats by the largest remainder method, in proportion to vote share. A party below the minimum share wins no seat. For the US House the minimum is 1 / (seats + 1), kept between 10% and 20%: 20% for delegations of up to 4 seats, 10% for 9 or more. State Senate races use 10%. In a 2-seat House race the winner takes both unless the runner-up reaches 20%.
+House, State Senate and other multi-seat contests allocate seats by the largest remainder method, in proportion to vote share. Parties below the minimum share usually miss out. If qualifying parties hold less than half the votes combined, the strongest remaining groups enter the allocation until the pool reaches half. When nobody qualifies, the highest-polling candidates enter the fallback allocation. For the US House the minimum is 1 / (seats + 1), kept between 10% and 20%: 20% for delegations of up to 4 seats, 10% for 9 or more. State Senate races use 10%. In a 2-seat House race the winner takes both unless the runner-up reaches 20%.
 
 ### Presidential specifics
 

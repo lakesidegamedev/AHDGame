@@ -87,7 +87,12 @@ describe("seedWikiPages", () => {
     db.collectionMocks.wikiPages = db.collection("wikiPages");
     const page = existingPage({
       editHistory: [
-        { userId: ADMIN_ID, timestamp: new Date(), action: "created", note: "Reseed: initial" },
+        {
+          userId: ADMIN_ID,
+          timestamp: new Date(),
+          action: "created",
+          note: "Reseed: initial insert",
+        },
         { userId: ADMIN_ID, timestamp: new Date(), action: "edited", note: "manual tweak" },
       ],
     });
@@ -104,6 +109,62 @@ describe("seedWikiPages", () => {
       force: true,
     });
     expect(hard.updated).toEqual([seedPage.slug]);
+  });
+
+  it("preserves a player-created page with a matching slug", async () => {
+    const pages = db.collection("wikiPages");
+    pages.findOne.mockResolvedValue(
+      existingPage({
+        status: "pending_review",
+        editHistory: [{ userId: new ObjectId(), timestamp: new Date(), action: "created" }],
+      })
+    );
+
+    for (const force of [false, true]) {
+      const result = await seedWikiPages(db as unknown as Db, ADMIN_ID, {
+        pages: [seedPage],
+        force,
+      });
+
+      expect(result.updated).toEqual([]);
+      expect(result.skipped[0].reason).toMatch(/no seed creation record/);
+    }
+    expect(pages.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("recognizes legacy seed notes and skips a concurrent edit", async () => {
+    const page = existingPage({
+      editHistory: [
+        {
+          userId: ADMIN_ID,
+          timestamp: new Date(),
+          action: "created",
+          note: "Reseed \u2014 initial insert",
+        },
+        {
+          userId: ADMIN_ID,
+          timestamp: new Date(),
+          action: "edited",
+          note: "Reseed \u2014 overwrite",
+        },
+      ],
+    });
+    const pages = db.collection("wikiPages");
+    pages.findOne.mockResolvedValue(page);
+    pages.updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+
+    const result = await seedWikiPages(db as unknown as Db, ADMIN_ID, { pages: [seedPage] });
+
+    expect(pages.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: page._id,
+        updatedAt: page.updatedAt,
+        editHistory: page.editHistory,
+      }),
+      expect.any(Object)
+    );
+    expect(result.updated).toEqual([]);
+    expect(result.skipped).toEqual([{ slug: seedPage.slug, reason: "Page changed during reseed" }]);
   });
 
   it("never touches auto-generated pages", async () => {
