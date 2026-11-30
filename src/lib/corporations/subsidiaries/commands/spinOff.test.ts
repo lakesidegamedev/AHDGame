@@ -171,11 +171,10 @@ describe("spinOff", () => {
       sectorIds: [sectorA.toString()],
     });
     expect(result.ok).toBe(true);
-    const moves = vi
-      .mocked(db.collection("corporateSectors").updateOne)
-      .mock.calls.filter((call) => (call[1] as any)?.$set?.corporationId);
+    const updateOperation = db.collection("corporateSectors").updateOne as ReturnType<typeof vi.fn>;
+    const moves = updateOperation.mock.calls.filter(([, update]) => update?.$set?.corporationId);
     expect(moves).toHaveLength(1);
-    expect((moves[0][0] as any)._id).toEqual(sectorA);
+    expect(moves[0][0]._id).toEqual(sectorA);
     const fee = vi.mocked(creditTreasuryProceedsPaired).mock.calls[0][1].amountLocal;
     expect(fee).toBe(spinOffCostAnchor(1));
   });
