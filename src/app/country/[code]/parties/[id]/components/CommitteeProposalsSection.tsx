@@ -1,5 +1,8 @@
 "use client";
 
+import { formatMoney } from "@/lib/ui/numbers";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { useState, useEffect, useCallback } from "react";
 import { partyApiUrl } from "@/lib/urls";
 import { ProposalCard } from "./ProposalCard";
@@ -10,7 +13,7 @@ export function CommitteeProposalsSection({
   country,
   countryCode,
   partyId,
-  characterId: _characterId,
+  characterId,
   isChair: _isChair,
   isDefaultParty = false,
 }: {
@@ -69,12 +72,36 @@ export function CommitteeProposalsSection({
             isChair={canProposeMerge}
             isDefaultParty={isDefaultParty}
             currentTransactionApprovalMode={data?.currentTransactionApprovalMode ?? "double"}
+            currencyCode={data?.fundsApprovalCurrency}
             removalLocks={data?.removalLocks ?? []}
             onCreated={fetchProposals}
           />
         )}
       </div>
 
+      <div className="text-body-sm text-muted">
+        {(["request", "send"] as const).map((scope) => {
+          const policy = data?.fundsApprovalPolicies?.[scope];
+          const currency =
+            data?.fundsApprovalCurrency ??
+            COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId];
+          const methods = {
+            committee_vote: "formal committee vote",
+            leadership: "another leadership member",
+            leadership_or_committee: "another leader or committee member",
+            leadership_or_vote: "another leader or formal committee vote",
+          };
+          return (
+            <p key={scope}>
+              {scope === "request" ? "Member requests" : "Leadership sends"}:{" "}
+              {policy
+                ? `above ${formatMoney(policy.threshold, { symbol: `${currency} ` })} requires ${methods[policy.method]}`
+                : "no additional limit"}
+              .
+            </p>
+          );
+        })}
+      </div>
       {/* Open proposals from this party */}
       {data && data.openProposals.length > 0 && (
         <div className="space-y-3">
@@ -84,9 +111,17 @@ export function CommitteeProposalsSection({
               key={p.id}
               proposal={p}
               country={country}
+              countryCode={countryCode}
+              currencyCode={data?.fundsApprovalCurrency}
               partyId={partyId}
-              canVote={canVote}
-              votingSide={canVote ? "proposing" : null}
+              canVote={
+                canVote && !(p.type === "fundsTransactionVote" && p.proposedBy === characterId)
+              }
+              votingSide={
+                canVote && !(p.type === "fundsTransactionVote" && p.proposedBy === characterId)
+                  ? "proposing"
+                  : null
+              }
               onVoted={fetchProposals}
             />
           ))}
@@ -106,6 +141,8 @@ export function CommitteeProposalsSection({
               key={p.id}
               proposal={p}
               country={country}
+              countryCode={countryCode}
+              currencyCode={data?.fundsApprovalCurrency}
               partyId={partyId}
               canVote={canVote}
               votingSide={canVote ? "target" : null}
@@ -135,6 +172,8 @@ export function CommitteeProposalsSection({
                 key={p.id}
                 proposal={p}
                 country={country}
+                countryCode={countryCode}
+                currencyCode={data?.fundsApprovalCurrency}
                 partyId={partyId}
                 canVote={false}
                 votingSide={null}

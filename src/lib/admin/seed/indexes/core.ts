@@ -1,3 +1,4 @@
+import { ensureFundsVoteIndexes } from "@/lib/parties/fundsVoteIndexes";
 import { ensureGovernmentContractIndexes } from "@/lib/governmentContracts/persistence";
 import { ensureProviderIdentityIndexes } from "@/lib/auth/providerIdentityIndexes";
 import type { Db } from "mongodb";
@@ -287,6 +288,7 @@ export async function seedCoreIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
+  await ensureFundsVoteIndexes(db);
   await ensureGovernmentContractIndexes(db);
   log("Core indexes ensured");
 }

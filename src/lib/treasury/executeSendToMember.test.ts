@@ -123,3 +123,13 @@ it("rolls back invalid activity metadata instead of reporting an unaudited payou
   expect(f.memory.collection("politicalParties").docs[0].treasury).toBe(5000);
   expect(f.memory.collection("characters").docs[0].funds).toBe(0);
 });
+
+it("does not debit a party dissolved before a pending payout commits", async () => {
+  const f = setup();
+  await f.memory
+    .collection("politicalParties")
+    .updateOne({ _id: f.args.party._id }, { $set: { isDefunct: true } });
+  await expect(executeSendToMember({ ...f.args, requireActiveParty: true })).rejects.toThrow();
+  expect(f.memory.collection("politicalParties").docs[0].treasury).toBe(5000);
+  expect(f.memory.collection("characters").docs[0].funds).toBe(0);
+});

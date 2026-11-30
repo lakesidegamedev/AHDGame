@@ -1,3 +1,7 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
@@ -84,6 +88,48 @@ describe("POST /api/country/[code]/parties/[id]/treasury/request", () => {
       treasurerId: null,
     } as never);
   }
+
+  it("snapshots a formal-vote policy above the limit and links its exact amount", async () => {
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: partyOid,
+      sequentialId: 1,
+      countryId: "US",
+      name: "Test Party",
+      treasury: 50_000_000,
+      chairId,
+      transactionApprovalMode: "single",
+      committeeIds: [],
+      fundsApprovalPolicies: { request: { threshold: 49_999, method: "committee_vote" } },
+    } as never);
+    db.collection("committeeProposals");
+    expect((await call()).status).toBe(200);
+    const row = db.collectionMocks["pendingTreasuryTransactions"]!.insertOne.mock.calls[0][0];
+    const vote = db.collectionMocks["committeeProposals"]!.insertOne.mock.calls[0][0];
+    expect(row.fundsApprovalMethod).toBe("committee_vote");
+    expect(row.fundsApprovalThreshold).toBe(49_999);
+    expect(vote.fundsTransactionVote).toMatchObject({ transactionId: row._id, amount: 50_000 });
+    expect(vote._id).toEqual(row.fundsVoteProposalId);
+    expect(vote.proposingVotes).toEqual([]);
+  });
+
+  it("keeps requests at the limit on the existing path", async () => {
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: partyOid,
+      sequentialId: 1,
+      countryId: "US",
+      name: "Test Party",
+      treasury: 50_000_000,
+      chairId,
+      transactionApprovalMode: "single",
+      committeeIds: [],
+      fundsApprovalPolicies: { request: { threshold: 50_000, method: "committee_vote" } },
+    } as never);
+    expect((await call()).status).toBe(200);
+    const row = db.collectionMocks["pendingTreasuryTransactions"]!.insertOne.mock.calls[0][0];
+    expect(row.fundsApprovalMethod).toBeUndefined();
+  });
 
   it("refuses a request above the per-turn payout ceiling", async () => {
     // Nothing used to stop this. The cap was only consulted at the very

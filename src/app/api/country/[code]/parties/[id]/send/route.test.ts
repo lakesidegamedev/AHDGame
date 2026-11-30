@@ -109,6 +109,35 @@ describe("POST /api/country/[code]/parties/[id]/send", () => {
     });
   });
 
+  it("queues a send above its own limit in single mode without moving money", async () => {
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: partyOid,
+      sequentialId: 1,
+      countryId: "US",
+      name: "Test Party",
+      treasury: 50_000,
+      chairId,
+      viceChairId: new ObjectId(),
+      transactionApprovalMode: "single",
+      committeeIds: [],
+      fundsApprovalPolicies: { send: { threshold: 4_999, method: "leadership" } },
+    } as never);
+    db.collection("pendingTreasuryTransactions");
+    const { POST } = await import("./route");
+    const response = await POST(
+      makeRequest({ characterId: targetCharacterId.toString(), amount: 5_000 }),
+      { params: Promise.resolve({ code: "us", id: partyId }) }
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).pending).toBe(true);
+    expect(
+      db.collectionMocks["pendingTreasuryTransactions"]!.insertOne.mock.calls[0][0]
+        .fundsApprovalMethod
+    ).toBe("leadership");
+    expect(db.collectionMocks["politicalParties"]!.updateOne).not.toHaveBeenCalled();
+  });
+
   it("rolls back the treasury debit and returns 404 when the recipient disappears after debit", async () => {
     db.collectionMocks["characters"]!.updateOne.mockResolvedValue({
       matchedCount: 0,
