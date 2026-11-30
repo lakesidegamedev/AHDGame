@@ -66,7 +66,9 @@ async function resolveSpeakerElectionInTransaction(
     await vacateCongressLeadershipRole(db, "speaker_of_the_house", now);
     await speakerElectionsCollection(db).updateOne(
       { _id: "current" },
-      { $set: { status: "closed", updatedAt: now } }
+      {
+        $set: { status: "closed", outcome: rejectionCount > 0 ? "rejected" : null, updatedAt: now },
+      }
     );
     return true;
   }

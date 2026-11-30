@@ -44,6 +44,7 @@ describe("vacateSpeakerIfLostSeat — auto-open election on vacancy", () => {
     const setArg = db.collectionMocks.speakerElections!.updateOne.mock.calls[0][1].$set;
     expect(setArg.status).toBe("voting");
     expect(setArg.rejectionVotes).toEqual({});
+    expect(setArg.outcome).toBeNull();
   });
 
   it("does nothing when the Speaker still holds their seat", async () => {

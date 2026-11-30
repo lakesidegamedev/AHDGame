@@ -14,7 +14,10 @@ import {
   describeLeadershipConflict,
   failNominationIfLeadershipConflict,
 } from "@/lib/congress/leadershipRaceGuard";
-import { castLeadershipVoteBallot } from "@/lib/congress/leadershipVoteBallots";
+import {
+  castLeadershipVoteBallot,
+  SpeakerElectionChangedError,
+} from "@/lib/congress/leadershipVoteBallots";
 import { SPEAKER_REJECTION_ID } from "./ballotOptions";
 import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
 import type {
@@ -170,6 +173,7 @@ async function handleStartElection(ctx: ActionContext): Promise<ActionResult> {
         _id: "current",
         status: "voting",
         rejectionVotes: {},
+        outcome: null,
         startedAt: now,
         endsAt,
         endsOnTurn,
@@ -236,7 +240,7 @@ async function handleResetElection(ctx: ActionContext): Promise<ActionResult> {
   );
   await speakerElectionsCollection(db).updateOne(
     { _id: "current" },
-    { $set: { status: "closed", updatedAt: now } },
+    { $set: { status: "closed", outcome: null, updatedAt: now } },
     { upsert: true }
   );
   return {
@@ -436,14 +440,21 @@ async function handleVote(
     return { success: false, error: "Candidacy not found or not active.", status: 404 };
 
   const now = new Date();
-  const { previousNominationId } = await castLeadershipVoteBallot(db, {
-    ballotCollectionName: "speakerLeadershipBallots",
-    nominationCollectionName: "speakerNominations",
-    nominationId: nominationOid,
-    voterCharacterId: character._id,
-    speakerElectionStartedAt: election?.startedAt,
-    now,
-  });
+  let previousNominationId: ObjectId | null;
+  try {
+    ({ previousNominationId } = await castLeadershipVoteBallot(db, {
+      ballotCollectionName: "speakerLeadershipBallots",
+      nominationCollectionName: "speakerNominations",
+      nominationId: nominationOid,
+      voterCharacterId: character._id,
+      speakerElectionStartedAt: election?.startedAt,
+      now,
+    }));
+  } catch (error) {
+    if (error instanceof SpeakerElectionChangedError)
+      return { success: false, error: error.message, status: 409 };
+    throw error;
+  }
 
   // Clear the Player-Whip "Whipped" snapshot on whichever nomination
   // now carries the character's vote so the badge disappears.

@@ -248,6 +248,7 @@ export async function buildSpeakerResponse(
     vacateMotion,
     election: {
       status: electionStatus,
+      outcome: electionStatus === "closed" ? (election?.outcome ?? null) : null,
       endsAt: election?.endsAt?.toISOString() ?? null,
       endsOnTurn: election?.endsOnTurn ?? null,
       startedAt: election?.startedAt?.toISOString() ?? null,

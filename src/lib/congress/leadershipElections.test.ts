@@ -107,7 +107,9 @@ describe("triggerLeadershipElectionsAfterChamberVote", () => {
 
     expect(db.collectionMocks["speakerElections"]!.updateOne).toHaveBeenCalledWith(
       { _id: "current" },
-      expect.objectContaining({ $set: expect.objectContaining({ rejectionVotes: {} }) }),
+      expect.objectContaining({
+        $set: expect.objectContaining({ rejectionVotes: {}, outcome: null }),
+      }),
       { upsert: true }
     );
     expect(db.collectionMocks["speakerNominations"]!.updateOne).toHaveBeenCalledWith(

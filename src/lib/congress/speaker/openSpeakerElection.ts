@@ -40,6 +40,7 @@ export async function openSpeakerElection(db: Db, now: Date): Promise<boolean> {
         _id: "current",
         status: "voting",
         rejectionVotes: {},
+        outcome: null,
         startedAt: now,
         endsAt,
         endsOnTurn,

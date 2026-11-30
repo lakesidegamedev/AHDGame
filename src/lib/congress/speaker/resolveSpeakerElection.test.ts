@@ -125,6 +125,12 @@ describe("resolveSpeakerElection — announce idempotency", () => {
       const { vacateCongressLeadershipRole } = await import("@/lib/congress/leadershipElections");
       await resolveSpeakerElection(db as unknown as Db, new Map(), true);
       expect(vacateCongressLeadershipRole).toHaveBeenCalled();
+      expect(db.collectionMocks.speakerElections!.updateOne).toHaveBeenCalledWith(
+        { _id: "current" },
+        expect.objectContaining({
+          $set: expect.objectContaining({ status: "closed", outcome: "rejected" }),
+        })
+      );
       expect(db.collectionMocks.speakerNominations!.updateMany).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ $set: expect.objectContaining({ status: "failed" }) })

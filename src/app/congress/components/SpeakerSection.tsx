@@ -217,6 +217,11 @@ export function SpeakerSection({
                 </p>
               </>
             )}
+            {data.election.status === "closed" && data.election.outcome === "rejected" && (
+              <p className="text-body text-muted">
+                Voters chose no acceptable candidate. No Speaker was elected.
+              </p>
+            )}
             {data.election.status === "none" && leadersAdmin && (
               <p className="text-body text-muted">
                 No election in progress. Use Start above to begin.

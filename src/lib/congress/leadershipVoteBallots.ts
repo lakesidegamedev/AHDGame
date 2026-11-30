@@ -42,6 +42,12 @@ async function seatWeightForCharacter(
   return official?.seatsHeld ?? 1;
 }
 
+export class SpeakerElectionChangedError extends Error {
+  constructor() {
+    super("Speaker election has ended or changed");
+  }
+}
+
 export async function castLeadershipVoteBallot(
   db: Db,
   options: LeadershipBallotInput
@@ -92,7 +98,7 @@ async function settleLeadershipVoteBallot(
       { _id: "current", status: "voting", startedAt: speakerElectionStartedAt },
       { $set: { updatedAt: now } }
     );
-    if (!election.matchedCount) throw new Error("Speaker election has ended or changed");
+    if (!election.matchedCount) throw new SpeakerElectionChangedError();
   }
 
   const previousBallot = await ballotCollection.findOneAndUpdate(

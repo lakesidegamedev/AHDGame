@@ -87,6 +87,7 @@ export interface SpeakerResponse {
   vacateMotion: VacateMotionDisplay;
   election: {
     status: "voting" | "closed" | "cancelled" | "none";
+    outcome: "rejected" | null;
     endsAt: string | null;
     endsOnTurn: number | null;
     startedAt: string | null;

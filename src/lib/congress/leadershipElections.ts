@@ -544,6 +544,7 @@ export async function triggerLeadershipElectionsAfterChamberVote(
             _id: "current",
             status: "voting",
             rejectionVotes: {},
+            outcome: null,
             startedAt: now,
             endsAt,
             endsOnTurn,
