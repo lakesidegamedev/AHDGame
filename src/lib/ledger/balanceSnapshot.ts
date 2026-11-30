@@ -109,12 +109,19 @@ async function collectBalanceState(
   const balances: Record<string, number> = {};
 
   // Bond pools hold the funded buyer side of sovereign primary placements.
-  const pools = bondMarketPoolsCollection<{ _id: CurrencyCode; cashLocal?: number }>(db);
-  for await (const pool of pools.find({}, { projection: { cashLocal: 1 } })) {
+  const pools = bondMarketPoolsCollection<{
+    _id: CurrencyCode;
+    cashLocal?: number;
+    cashRemainderLocal?: number;
+  }>(db);
+  for await (const pool of pools.find(
+    {},
+    { projection: { cashLocal: 1, cashRemainderLocal: 1 } }
+  )) {
     add(
       balances,
       accountId("bond_pool", pool._id, pool._id),
-      toAnchor(pool.cashLocal ?? 0, pool._id, rates)
+      toAnchor((pool.cashLocal ?? 0) + (pool.cashRemainderLocal ?? 0), pool._id, rates)
     );
   }
 

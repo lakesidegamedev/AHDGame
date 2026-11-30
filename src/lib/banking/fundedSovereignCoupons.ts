@@ -68,6 +68,7 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 
 import { payoutTransition } from "./sovereignCouponPayout";
+import { preserveSovereignCouponPoolCash } from "./sovereignCouponPoolPrecision";
 export { SOVEREIGN_COUPON_CLAIMS_COLLECTION } from "./sovereignCouponPayout";
 import {
   loadCouponCashWitnessContext,
@@ -885,7 +886,10 @@ export async function settleFundedSovereignCoupons(
       ? await resumeSettlement(db, prior._id)
       : await settleTransition(
           db,
-          payoutTransition(claim, budgetId, attempt, input.anchorRate, await witnessForPayment())
+          await preserveSovereignCouponPoolCash(
+            db,
+            payoutTransition(claim, budgetId, attempt, input.anchorRate, await witnessForPayment())
+          )
         );
     if (result.status === "partial")
       return prepared ? { completed: false, batchClose } : { completed: false };
@@ -900,7 +904,10 @@ export async function settleFundedSovereignCoupons(
       input.anchorRate,
       await witnessForPayment()
     );
-    const result = await settleTransition(db, transition);
+    const result = await settleTransition(
+      db,
+      await preserveSovereignCouponPoolCash(db, transition)
+    );
     if (result.status === "partial")
       return prepared ? { completed: false, batchClose } : { completed: false };
     if (settlementLanded(result)) {
