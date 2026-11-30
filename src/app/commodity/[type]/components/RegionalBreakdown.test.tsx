@@ -45,6 +45,23 @@ describe("RegionalBreakdown", () => {
   });
 });
 
+describe("government purchases", () => {
+  it("distinguishes unavailable data from settled government purchases", () => {
+    const { rerender } = render(<RegionalBreakdown {...base} showGovernmentPurchases />);
+    expect(screen.getByText(/unavailable for this turn/)).toBeTruthy();
+    rerender(
+      <RegionalBreakdown
+        {...base}
+        showGovernmentPurchases
+        governmentPurchases={{ turn: 8, byState: { CA: 3 }, unlocated: 2, otherRegional: 0 }}
+      />
+    );
+    expect(screen.getByText(/Government purchases by regional market, turn 8/)).toBeTruthy();
+    expect(screen.getByText(/Government bought 3/)).toBeTruthy();
+    expect(screen.getByText(/National or unlocated markets: 2/)).toBeTruthy();
+  });
+});
+
 describe("regional rows add up to the country total", () => {
   it("shown regions, hidden regions and country-wide buyers and sellers sum to the total", () => {
     const stateSupply = { CA: 50, TX: 30, NY: 10 };

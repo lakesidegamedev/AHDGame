@@ -390,6 +390,9 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
             stateDemand={marketScope.stateDemand}
             statePrices={marketScope.statePrices}
             stateCountryMap={marketScope.stateCountryMap}
+            showGovernmentPurchases={data.commodity === "healthcare_services"}
+            governmentPurchases={data.regionalGovernmentPurchases}
+            worldView={!marketScope.activeCountry}
             globalPrice={data.globalPrice}
             forexEnabled={forexEnabled}
             exchangeRates={exchangeRates}
