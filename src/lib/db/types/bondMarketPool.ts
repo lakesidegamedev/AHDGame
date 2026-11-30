@@ -22,7 +22,8 @@ export type BondMarketPoolFlowKind =
   | "recoveriesIn"
   | "openingAllocationIn"
   | "inflowIn"
-  | "sweepOut";
+  | "sweepOut"
+  | "householdPayoutOut";
 
 /**
  * The counterparty for every bond trade against the AI market maker. One pool

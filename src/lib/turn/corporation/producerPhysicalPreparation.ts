@@ -28,6 +28,11 @@ import {
 } from "@/lib/constants/commodities";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import {
+  applyPrecursorRecipePull,
+  consumerEconomyShare,
+} from "@/lib/market/producerMarket/consumerEconomyRules";
+import { RESILIENT_WAGE_SHARE_SURPLUS_CAP } from "@/lib/market/producerMarket/profitabilityRules";
+import {
   getSectorTechEffectsForYear,
   NEUTRAL_TECH_EFFECTS,
   withSunsetPenalty,
@@ -162,6 +167,24 @@ export type ProducerPhysicalEnv = Pick<
   runPaceDrop?: number;
   /** gameConfig.producerHouseholdIncomeFloor: target household income per turn, anchor (0 or absent = off). */
   householdIncomeFloor?: number;
+  /** gameConfig.producerConsumerEconomyStage: >= 1 runs the consumer-driven economy umbrella (0 = off). */
+  consumerEconomyStage?: number;
+  /** gameConfig.producerConsumerEconomyStartTurn: first turn of the consumer-economy phase-in. */
+  consumerEconomyStartTurn?: number;
+  /** gameConfig.producerJointValueCostStage: >= 1 allocates multi-product plant costs by relative sales value. */
+  jointValueCostStage?: number;
+  /** gameConfig.producerStateBudgetsStage: >= 1 routes enacted state welfare and healthcare budgets to local consumers. */
+  stateBudgetsStage?: number;
+  /** gameConfig.producerHouseholdBankDepositsStage: >= 1 moves household savings with centralBanks.externalBroadMoney. */
+  householdBankDepositsStage?: number;
+  /** gameConfig.producerIncomeTiersStage: >= 1 splits each state's households across low/middle/high tiers. */
+  incomeTiersStage?: number;
+  /** gameConfig.producerFloatIncomeStage: >= 1 distributes newly collected public-float dividends & bond coupons. */
+  floatIncomeStage?: number;
+  /** gameConfig.producerExternalConsumerStage: >= 1 enables the residual external national consumer buyer. */
+  externalConsumerStage?: number;
+  /** gameConfig.producerWholeUnitOrdersStage: >= 1 floors household order quantities to whole units. */
+  wholeUnitOrdersStage?: number;
   /** gameConfig.producerStockCover: turns of recent sales a seller may carry before marking down (0 or absent = off). */
   stockCoverTurns?: number;
   /** gameConfig.producerCreditRunTurns: credit cap in turns of wage and site bills (absent = default, 0 = off). */
@@ -372,10 +395,23 @@ export function prepareProducerPhysicalSector(input: {
     { advertisingInput: env.advertisingInput === true }
   );
   // A store makes nothing; its capacity is sized against a fixed goods mix.
-  const recipe =
+  const baseRates =
     sector.sectorType === "retail"
       ? { ...strategyRates, supply: { ...STORE_THROUGHPUT_BASIS } }
       : strategyRates;
+  // Consumer-driven economy: add genuine precursor pull-through without
+  // cannibalizing existing inputs or eroding gross margins.
+  const consumerShare =
+    (env.consumerEconomyStage ?? 0) >= 1
+      ? consumerEconomyShare(env.consumerEconomyStage, env.consumerEconomyStartTurn, currentTurn)
+      : 0;
+  const recipe =
+    consumerShare > 0
+      ? {
+          ...baseRates,
+          demand: applyPrecursorRecipePull(sector.sectorType, baseRates.demand, consumerShare),
+        }
+      : baseRates;
   const outputRateValueBasis = Object.values(recipe.supply).reduce<number>(
     (sum, value) => sum + (value ?? 0),
     0
@@ -610,6 +646,7 @@ export function prepareProducerPhysicalSector(input: {
             ? { stockCoverTurns: Math.max(1, env.stockCoverTurns ?? 1) }
             : {}),
           ...((env.runPlanStage ?? 0) >= 3 ? { lossCutBelowSales: true } : {}),
+          ...(consumerShare > 0 ? { resilientProfitability: true } : {}),
         })
       : (env.demandPlanStage ?? 0) >= 1
         ? demandPlanRunShare(receipt, runFloor, soldOutGrowth(receipt))
@@ -623,7 +660,12 @@ export function prepareProducerPhysicalSector(input: {
       ? jointRunShare(
           summedRunShare,
           lastReceipt,
-          lineSlices(lastReceipt, (env.captiveDeliveryStage ?? 0) >= 1, jointMarginal),
+          lineSlices(
+            lastReceipt,
+            (env.captiveDeliveryStage ?? 0) >= 1,
+            jointMarginal,
+            consumerShare > 0 || (env.jointValueCostStage ?? 0) >= 1
+          ),
           (line) => planRun(line.receipt as typeof lastReceipt),
           jointMarginal
         )
@@ -789,7 +831,13 @@ export function prepareProducerPhysicalSector(input: {
                 fallback: env.wageShareTarget ?? 0,
               })
             : (env.wageShareTarget ?? 0),
-          surplusCap: env.wageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP,
+          surplusCap:
+            consumerShare > 0
+              ? Math.min(
+                  env.wageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP,
+                  RESILIENT_WAGE_SHARE_SURPLUS_CAP
+                )
+              : (env.wageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP),
         })
       : payroll.sectorLaborCost;
   const siteBill = (activeFraction: number) =>
@@ -810,6 +858,35 @@ export function prepareProducerPhysicalSector(input: {
   plan.otherOperatingCost = siteBill(runningFraction);
   // Cold upkeep alone: the floor the site bill keeps when short inputs cut the run.
   plan.idleOperatingCost = siteBill(0);
+  const recipeInputShare = Object.values(recipe.demand).reduce<number>(
+    (sum, v) => sum + (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0),
+    0
+  );
+  // Value active capacity at current market reference prices so nominal
+  // circular-flow income stays aligned with current output prices instead of
+  // silently eroding when prices move away from Turn-1 base prices.
+  const activeRunUnits = plan.capacityUnits * plan.activeFraction;
+  const activeOutputMarketValue = plan.outputs.reduce(
+    (sum, o) => sum + activeRunUnits * o.unitsPerOutput * o.referenceUnitPrice,
+    0
+  );
+  const activeInputMarketValue = plan.inputs.reduce((sum, inp) => {
+    const ref = markets.get(inp.commodity as CommodityType)?.referenceUnitPrice ?? 0;
+    return sum + activeRunUnits * inp.unitsPerOutput * ref;
+  }, 0);
+  const activeValueAddedAnchor =
+    activeOutputMarketValue > 0
+      ? Math.max(activeOutputMarketValue * 0.25, activeOutputMarketValue - activeInputMarketValue)
+      : (nominalDaily / TURNS_PER_DAY) * plan.activeFraction * Math.max(0.25, 1 - recipeInputShare);
+  // Payroll at baseline wageLevel 1.0, so voluntary above-base corporate wage
+  // raises pass 100% into local household cash rather than being netted out.
+  const wageLevelRatio =
+    typeof sector.wageLevel === "number" &&
+    Number.isFinite(sector.wageLevel) &&
+    sector.wageLevel > 1
+      ? sector.wageLevel
+      : 1;
+  const baselineLabourCost = payroll.sectorLaborCost / wageLevelRatio;
   return {
     prepared,
     walletScopes: scopes,
@@ -819,6 +896,8 @@ export function prepareProducerPhysicalSector(input: {
     staffingFactor: labour.staffingFactor,
     techLaborCostMultiplier: tech.laborCostMultiplier,
     suspended,
+    activeValueAddedAnchor,
+    baselineLabourCost,
   };
 }
 

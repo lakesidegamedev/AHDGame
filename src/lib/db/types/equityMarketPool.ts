@@ -7,7 +7,13 @@ export const EQUITY_MARKET_POOLS_COLLECTION = "equityMarketPools";
  * `In` raises pool cash and `Out` lowers it.
  */
 export type EquityMarketPoolFlowKind =
-  "purchasesIn" | "salesOut" | "dividendsIn" | "issuanceOut" | "inflowIn" | "sweepOut";
+  | "purchasesIn"
+  | "salesOut"
+  | "dividendsIn"
+  | "issuanceOut"
+  | "inflowIn"
+  | "sweepOut"
+  | "householdPayoutOut";
 
 /**
  * The real counterparty behind every corporation's `publicFloat`.

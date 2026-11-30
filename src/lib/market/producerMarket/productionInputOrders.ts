@@ -8,6 +8,7 @@ import { SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER, shortageAsk } from "./shortageAskR
 import { costPlusAsk } from "@/lib/market/costPlusPricing/rules";
 import { stockCover, markdownFactor, markedDownAsk } from "./stockCoverRules";
 import { type AskBracket, type AskBracketReading, bracketAsk } from "./autoAskRules";
+import { costPassthroughAskFloor } from "./profitabilityRules";
 import { internalTransferUnitPrice } from "./internalTransferPricingRules";
 import {
   type ProducerInputReservation,
@@ -260,6 +261,7 @@ export function buildProducerInputOrders({
     offer: ProducerOffer;
     internalPricing?: ProductionPlan["internalTransferPricing"];
     quote: Parameters<typeof quoteProducer>[0];
+    marketVariableUnitCost: number;
     markdown: { factor: number; reference: number };
     bracket?: { last: AskBracketReading | null };
   }> = [];
@@ -322,6 +324,14 @@ export function buildProducerInputOrders({
       (n, r) => n + r.unitsPerOutput * r.maximumUnitPrice,
       0
     );
+    const marketVariablePerOutput = p.inputs.reduce((n, r) => {
+      const clearing = input.clearingPriceByLane?.[laneKeyOf(r.commodity, r.book)];
+      const unitP =
+        clearing != null && Number.isFinite(clearing) && clearing > 0
+          ? Math.min(clearing, r.maximumUnitPrice)
+          : r.maximumUnitPrice / 1.25;
+      return n + r.unitsPerOutput * unitP;
+    }, 0);
     const outputValue = p.outputs.reduce((n, r) => n + r.unitsPerOutput * r.referenceUnitPrice, 0);
     for (const output of p.outputs) {
       const stock = p.outputStock
@@ -452,6 +462,10 @@ export function buildProducerInputOrders({
           ...(p.sellOutsideFirst ? { sellOutsideFirst: true as const } : {}),
         },
         quote: quoteInput,
+        marketVariableUnitCost:
+          output.unitsPerOutput > 0
+            ? (marketVariablePerOutput * weight) / output.unitsPerOutput
+            : (output.retainedUnitCost ?? 0),
       });
     }
   }
@@ -484,7 +498,27 @@ export function buildProducerInputOrders({
         })
       : null;
     if (bracketed?.bracket) askBrackets.set(pending.offer.id, bracketed.bracket);
-    const postedPrice = bracketed ? bracketed.ask : candidatePrice;
+    const rawPostedPrice = bracketed ? bracketed.ask : candidatePrice;
+    // Under resilient profitability, automatic sellers pass through acute input
+    // cost spikes to a modest margin floor (bounded by buyer bids and headroom)
+    // so shortages compress margins rather than forcing prolonged below-cost sales.
+    const highestBuyerBid = pending.quote.demand.reduce<number>(
+      (max, d) => (d.units > 0 && d.maximumUnitPrice > max ? d.maximumUnitPrice : max),
+      0
+    );
+    const postedPrice =
+      input.resilientProfitability && pending.quote.policy.kind === "automatic"
+        ? costPassthroughAskFloor({
+            candidateAsk: rawPostedPrice,
+            variableUnitCost: pending.marketVariableUnitCost,
+            fixedCost: pending.quote.fixedCost,
+            offeredUnits: pending.quote.offeredUnits,
+            referenceUnitPrice: pending.quote.referenceUnitPrice,
+            ...(highestBuyerBid > 0 ? { highestBuyerBid } : {}),
+            soldNothingLastTurn: pending.quote.soldNothingLastTurn,
+            maxMultiplier: input.shortageAsk?.maxMultiplier,
+          })
+        : rawPostedPrice;
     const internalPrice = internalTransferUnitPrice({
       mode: pending.internalPricing?.mode,
       discount: pending.internalPricing?.discount,

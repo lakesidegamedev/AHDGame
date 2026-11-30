@@ -107,6 +107,50 @@ describe("lineSlices", () => {
     expect(withCaptive[0].receipt.soldUnits).toBe(100);
     expect(without[0].receipt.soldUnits).toBe(60);
   });
+
+  it("allocates joint costs by relative sales value when requested so low-price co-products do not read as losing", () => {
+    const extraction: JointReceipt = {
+      activeUnits: 1000,
+      producedUnits: 1000,
+      offeredUnits: 1000,
+      soldUnits: 1000,
+      revenue: 800 * 25 + 200 * 400, // 20k gas + 80k timber = 100k revenue
+      inputsConsumed: 40_000,
+      labourPaid: 15_000,
+      otherOperatingPaid: 5_000, // 60k total cost -> +40% profit overall
+      plannedRunShare: 1,
+      products: [
+        {
+          commodity: "natural_gas",
+          book: "world",
+          producedUnits: 800,
+          offeredUnits: 800,
+          soldUnits: 800,
+          revenue: 20_000,
+          askingUnitPrice: 25,
+        },
+        {
+          commodity: "timber",
+          book: "world",
+          producedUnits: 200,
+          offeredUnits: 200,
+          soldUnits: 200,
+          revenue: 80_000,
+          askingUnitPrice: 400,
+        },
+      ],
+    };
+    const byUnits = lineSlices(extraction, false, true, false)!;
+    const gasByUnits = byUnits.find((s) => s.commodity === "natural_gas")!;
+    // Unit-count cost allocation wrongly charges 80% of 60k (48k) against 20k of gas revenue.
+    expect(gasByUnits.receipt.inputsConsumed).toBeCloseTo(32_000, 6);
+
+    const byValue = lineSlices(extraction, false, true, true)!;
+    const gasByValue = byValue.find((s) => s.commodity === "natural_gas")!;
+    // Relative sales value charges 20% of 60k (12k) against 20k of gas revenue -> profitable.
+    expect(gasByValue.receipt.inputsConsumed).toBeCloseTo(8_000, 6);
+    expect(gasByValue.unitShare).toBeCloseTo(0.8, 6);
+  });
 });
 
 describe("jointRunShare", () => {
