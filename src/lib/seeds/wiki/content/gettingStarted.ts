@@ -26,13 +26,13 @@ elections
 
 *The Elections page. The top row shows how many races are open, how many are contested, and when the next one closes.*
 
-6. **Run a Commission Poll before you declare.** A Commission Poll costs 2 actions and about 25,000 campaign funds. It shows your topline and your five best and five worst demographic groups. If you are far behind, pick a different seat. A poll is much cheaper than a lost primary.
+6. **Check the field before you declare.** The race page lists candidates already running. A Quick Poll costs 2 actions and about 25,000 campaign funds and can show your best and worst demographic groups before you file. Comparing votes with opponents requires an active candidacy in an eligible race.
 
-7. **Declare during the primary window.** You can hold one active candidacy at a time. Missing the window means waiting a full cycle. Declaring costs no actions. You can withdraw from the race page, which also costs nothing, but the campaign is archived, not lost, and you cannot re-enter that same race. After you declare, switch the race page to **Campaign** mode. That is where you spend funds, run ads, and canvass.
+7. **Declare during the primary window.** You can hold one active candidacy at a time. Missing the window means waiting a full cycle. Declaring costs no actions. You can withdraw from the race page, which also costs nothing, but the campaign is archived, not lost, and you cannot re-enter that same race. After you declare for a local seat, use your character's **Actions** to campaign, fundraise and run ads, and use the race page to check standings. Eligible presidential races also have a **Campaign** mode.
 
 8. **Spend the rest of your actions on the race, not on everything else.** Do not buy a corporation, a bond, or a central-bank position in week one unless you already understand the system.
 
-![The first ten minutes as a flow: read the dashboard, campaign, join a party, build donors and fundraise, find a race, poll, declare and open View Campaign, with the no-open-race and missed-window branches.](/wiki-images/diagrams/getting-started-first-ten-minutes.svg)
+![The first ten minutes as a flow: read the dashboard, campaign, join a party, build donors and fundraise, find a race, check the field, declare and open character Actions, with the no-open-race and missed-window branches.](/wiki-images/diagrams/getting-started-first-ten-minutes.svg)
 
 ## Six numbers on your profile
 
@@ -66,7 +66,7 @@ campaign-advertise-action-cost
 | Campaign at home, three times | 3 | -₳60,000 | First-days goal, and the only routine PI gain. |
 | Build Donor Network, once | 4 | -₳5,000 | Raises the ceiling on every later Fundraise. The cost rises with donor level. |
 | Fundraise, once | 3 | +₳61,000 | Refills Campaign Funds after the early campaign spend. |
-| Commission Poll, once | 2 | -₳25,000 | Confirms your first race is winnable before you declare. |
+| Commission Poll, once | 2 | -₳25,000 | Shows where your appeal is strongest and weakest. |
 | Run Advertisements, once | 7 | -₳140,000 | At starting Favorability. The action cost rises with Favorability, not falls. |
 | Hold the remaining actions | 6 | none | Canvass, or respond to a race that opens. Declaring is free. |
 
@@ -87,7 +87,7 @@ Your profile may also show a starter checklist until you dismiss it or finish it
 
 - [ ] Character created, party joined, policy positions close to that party's platform.
 - [ ] First 25 actions spent mostly on Campaign, donor building, fundraising, and one poll.
-- [ ] Commission Poll run for your home state before you pick your first race.
+- [ ] Checked the candidate list and the primary deadline before filing.
 - [ ] Candidacy declared in a State Senate or House seat, or the local equivalent.
 - [ ] Campaign page bookmarked; you know when the primary closes.
 - [ ] Read [First Campaign Walkthrough](/wiki/first-campaign-walkthrough) before you spend the rest of your war chest.
