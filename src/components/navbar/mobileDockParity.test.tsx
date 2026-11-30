@@ -183,6 +183,30 @@ describe("the dock API matches the web dock", () => {
     }
   });
 
+  it("includes the cabinet office in the World shortcuts", () => {
+    const t = createTranslator({
+      locale: "en",
+      messages: en,
+      namespace: "nav",
+    }) as unknown as NavTranslator;
+    const menu = buildDesktopMenus({
+      t,
+      build: () => true,
+      showProfile: true,
+      pageCountry: "UK",
+      userCountry: "US",
+      countryName,
+      cabinetOffice,
+      nationalDetailSections: buildNationalDetailsSections("UK"),
+      staffSubItems: [],
+      stateLegislatureLabel: "State legislature",
+      showWiki: true,
+    });
+    expect(menu.world?.shortcuts.find((link) => link.id === "cabinetOffice")?.href).toBe(
+      "/country/us/executive/cabinet/treasury/office"
+    );
+  });
+
   it("sends every icon as an 11 by 11 bitmap", () => {
     const payload = apiPayload();
     const icons = [

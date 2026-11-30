@@ -13,6 +13,7 @@ import { getCountryAccessFromDb } from "@/lib/countryAccess";
 import type { Election, ElectionStatus, State } from "@/lib/db/types";
 import { type CountryId } from "@/lib/constants/countries";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
+import { US_PRESIDENT_DURATIONS } from "@/lib/countries/us/rules/presidentialElectionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
 import type { CycleAnchorContext } from "@/lib/elections/cycleAnchorContext";
 import { electionToLarpYear } from "@/lib/utils/formatters";
@@ -713,8 +714,8 @@ export async function ensurePresidentialElection(
     { sort: { updatedAt: -1 } }
   );
 
-  const dur = DEFAULT_DURATIONS.president.durationHours;
-  const pdur = DEFAULT_DURATIONS.president.primaryDurationHours;
+  const dur = US_PRESIDENT_DURATIONS.durationHours;
+  const pdur = US_PRESIDENT_DURATIONS.primaryDurationHours;
   const prevCycle = latestPresident?.cycle ?? 0;
 
   // Resolve canonical LARP timing for the next cycle. Falls back to a
@@ -724,6 +725,7 @@ export async function ensurePresidentialElection(
   const currentTurn = inFlightTurn ?? persistedTurn;
   const canonical = pickNextCanonicalCycle({
     electionType: "president",
+    countryId: "US",
     prevCycle,
     currentTurn,
     ctx,

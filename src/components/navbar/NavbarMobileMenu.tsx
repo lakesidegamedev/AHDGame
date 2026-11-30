@@ -564,6 +564,7 @@ export function NavbarMobileMenu({
             </button>
             {worldOpen && (
               <MobileWorldLinks
+                cabinetOffice={cabinetOffice}
                 pathname={pathname}
                 onNavigate={onClose}
                 countryId={pageCountry}

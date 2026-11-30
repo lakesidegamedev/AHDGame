@@ -266,8 +266,7 @@ describe("ensurePerpetualElections", () => {
     expect(presidentElection).toBeDefined();
     expect(presidentElection?.cycle).toBe(5);
     expect(presidentElection?.durationHours).toBe(DEFAULT_DURATIONS.president.durationHours);
-    expect(presidentElection?.primaryDurationHours).toBe(
-      DEFAULT_DURATIONS.president.primaryDurationHours
-    );
+    expect(presidentElection?.primaryDurationHours).toBe(144);
+    expect(presidentElection!.endTurn! - presidentElection!.primaryEndTurn!).toBe(48);
   });
 });
