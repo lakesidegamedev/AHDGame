@@ -702,6 +702,10 @@ describe("AI supplier accepts a player buy proposal", () => {
       ...over,
     });
 
+  it("does not answer a proposal from a blocked counterparty", () => {
+    expect(run([proposal()], { accountPairMayTrade: () => false })).toEqual([]);
+  });
+
   it("accepts with spare capacity at par", () => {
     expect(run([proposal()])).toContainEqual({ action: "activate", agreementId: "pb1" });
   });

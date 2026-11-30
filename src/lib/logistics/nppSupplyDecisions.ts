@@ -368,6 +368,8 @@ export function decideNppSupplyAgreements(args: {
     const accepted = new Map<string, number>();
     for (const a of agreements) {
       if (a.status !== "pending") continue;
+      if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
+        continue;
       if (!agreementHasScope(a)) continue;
       const buyer = args.externalBuyers.get(a.buyerCorpId);
       if (!buyer || a.proposedByCorpId !== a.buyerCorpId) continue;
