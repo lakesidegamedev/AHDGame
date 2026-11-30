@@ -109,7 +109,8 @@ export interface ProducerGameConfig {
    * >= 1 (opt-in, off by default) models public transit (`freight`) vs. private
    * automobiles (`vehicles`) and highways: splits household mobility by transit
    * vs. highway scores/laws, routes state transport budgets to local transit and
-   * road mixes, and reallocates a slice of federal infrastructure without
+   * road mixes (only while public purchases are minted, since state budgets hold
+   * no Treasury cash), and reallocates a slice of federal infrastructure without
    * double-counting.
    */
   producerPublicTransitStage?: number;

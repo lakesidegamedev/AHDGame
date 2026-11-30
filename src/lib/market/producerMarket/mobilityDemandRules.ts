@@ -3,21 +3,31 @@
  * mobility demand rules. Pure: plain data in, weights and purchase lines out.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
-import { DEFAULT_INCOME_POPULATION, type IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
+import {
+  DEFAULT_INCOME_POPULATION,
+  incomeBaseShares,
+  type IncomeShares,
+} from "@/lib/budget/rules/incomeTaxTiers";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { HOUSEHOLD_CONSUMER_BASKET } from "./householdRules";
 import type { PublicBudgetLinePurchase, PublicPurchaseLine } from "./publicBuyerRules";
 import { carryLineKey } from "./publicCarryRules";
 import { shadowBook } from "./shadowCarryRules";
 
-export const STATE_TRANSPORT_BUDGET_KEYS = [
-  "transportation",
-  "transport",
+/**
+ * State budget keys for a whole infrastructure line. Infrastructure-category
+ * laws (utilities, development, ownership, condition) all land here alongside
+ * transit and highways, so only the mobility slice of these lines is counted.
+ */
+export const STATE_INFRASTRUCTURE_BUDGET_KEYS = [
   "infrastructure",
   "Infrastructure",
-  "publicTransit",
-  "highways",
+  "transport",
+  "transportation",
 ] as const;
+
+/** State budget keys that hold only transit or highway spending, counted in full. */
+export const STATE_MOBILITY_BUDGET_KEYS = ["publicTransit", "highways"] as const;
 
 /** Neutral score (0-100) when a state has no transit or highway metric reading. */
 export const DEFAULT_MOBILITY_SCORE = 50;
@@ -26,8 +36,11 @@ export const DEFAULT_MOBILITY_SCORE = 50;
 export const BUILT_NETWORK_WEIGHT = 0.6;
 export const ACTIVE_FUNDING_WEIGHT = 0.4;
 
-/** Share of federal `infrastructure` budget dynamically routed between transit & highways. */
-export const FEDERAL_INFRA_MOBILITY_SLICE = 0.25;
+/**
+ * Share of an infrastructure budget line that funds transit and highways,
+ * federal and state alike.
+ */
+export const INFRA_MOBILITY_SLICE = 0.25;
 
 /** Default baseline transit share of the household mobility pool when transit === highways. */
 const BASE_FREIGHT_WEIGHT = HOUSEHOLD_CONSUMER_BASKET.freight ?? 0.03;
@@ -58,23 +71,31 @@ export const HIGHWAY_PUBLIC_MIX: Readonly<Partial<Record<CommodityType, number>>
   oil: 0.1,
 };
 
-/** Sums distinct enacted transport/infrastructure spending lines on a state budget (native/yr). */
+/**
+ * A state budget's annual transit and highway spending (native/yr): dedicated
+ * mobility lines in full plus the mobility slice of whole infrastructure lines.
+ */
 export function sumStateTransportSpending(
   byCategory: Record<string, number> | undefined | null
 ): number {
   if (!byCategory) return 0;
   let total = 0;
-  for (const key of STATE_TRANSPORT_BUDGET_KEYS) {
-    const val = byCategory[key];
-    if (typeof val === "number" && Number.isFinite(val) && val > 0) {
-      total += val;
-    }
-  }
+  for (const key of STATE_MOBILITY_BUDGET_KEYS) total += finitePositive(byCategory[key]);
+  for (const key of STATE_INFRASTRUCTURE_BUDGET_KEYS)
+    total += INFRA_MOBILITY_SLICE * finitePositive(byCategory[key]);
   return total;
 }
 
 /** Baseline poverty rate (%) where income-based transit-vs-auto tilt is neutral (0). */
 export const NEUTRAL_POVERTY_RATE_PCT = 12;
+
+/**
+ * Low-minus-high gap of the income-weighted shares of a canonical 30/50/20
+ * population, where the income tilt is neutral. State income shares are stored
+ * income-weighted, so the neutral point must be too.
+ */
+const NEUTRAL_INCOME_SHARES = incomeBaseShares(DEFAULT_INCOME_POPULATION);
+const NEUTRAL_INCOME_GAP = NEUTRAL_INCOME_SHARES.low - NEUTRAL_INCOME_SHARES.high;
 
 export interface StateMobilityInput {
   stateId: string;
@@ -90,9 +111,12 @@ export interface StateMobilityInput {
   transitFundingIndex?: number;
   /** Optional enacted highway funding index (0-100) from primary highway laws for immediate response. */
   highwayFundingIndex?: number;
-  /** Optional state income population shares (from StateBudget.incomeTaxShares) to tilt transit vs. cars. */
-  incomePopulationShares?: Partial<IncomeShares>;
-  /** Optional state poverty rate (%) fallback when incomePopulationShares is absent (neutral = 12%). */
+  /**
+   * Optional income-weighted tier shares summing to 1, as `StateBudget.incomeTaxShares`
+   * stores them (`incomeBaseShares`), not population percentages.
+   */
+  incomeShares?: Partial<IncomeShares>;
+  /** Optional state poverty rate (%) fallback when incomeShares is absent (neutral = 12%). */
   povertyRatePct?: number;
   /** Enacted state annual transport/infrastructure budget in anchor currency. */
   stateTransportAnnualAnchor: number;
@@ -190,7 +214,12 @@ export function extractTransportFundingIndexes(rows: readonly EnactedTransportPo
   return { nationalByCountry, regionalByState };
 }
 
-/** Resolves a state's combined national + regional enacted funding index (0-100) or undefined if unseeded. */
+/**
+ * A state's enacted funding index (0-100): the national level plus half the
+ * regional supplement. Undefined without a national row, so the state keeps its
+ * built score: reading a missing national law as 0 would let enacting a
+ * regional law lower the score below having no law rows at all.
+ */
 export function resolveStateTransportFundingIndexes(
   countryId: string,
   stateId: string,
@@ -198,10 +227,8 @@ export function resolveStateTransportFundingIndexes(
 ): { transitFundingIndex?: number; highwayFundingIndex?: number } {
   const nat = extracted.nationalByCountry.get(countryId);
   const reg = extracted.regionalByState.get(stateId);
-  const combine = (n: number | undefined, r: number | undefined): number | undefined => {
-    if (n == null && r == null) return undefined;
-    return clamp((n ?? 0) + 0.5 * (r ?? 0), 0, 100);
-  };
+  const combine = (n: number | undefined, r: number | undefined): number | undefined =>
+    n == null ? undefined : clamp(n + 0.5 * (r ?? 0), 0, 100);
   return {
     transitFundingIndex: combine(nat?.transit, reg?.transit),
     highwayFundingIndex: combine(nat?.highways, reg?.highways),
@@ -211,24 +238,20 @@ export function resolveStateTransportFundingIndexes(
 /**
  * Income-composition shift to public transit share: lower-income / higher-poverty
  * populations rely more on public transit, while wealthier populations lean toward
- * private vehicles. Centered at 0 for canonical 30/50/20 shares or 12% poverty.
+ * private vehicles. Centered at 0 for the income-weighted shares of a canonical
+ * 30/50/20 population, or 12% poverty.
  */
 function incomeTransitShareShift(
-  incomePopulationShares?: Partial<IncomeShares>,
+  incomeShares?: Partial<IncomeShares>,
   povertyRatePct?: number
 ): number {
-  if (incomePopulationShares) {
-    const lo = finitePositive(incomePopulationShares.low);
-    const mid = finitePositive(incomePopulationShares.middle);
-    const hi = finitePositive(incomePopulationShares.high);
+  if (incomeShares) {
+    const lo = finitePositive(incomeShares.low);
+    const mid = finitePositive(incomeShares.middle);
+    const hi = finitePositive(incomeShares.high);
     const sum = lo + mid + hi;
     if (sum > 0) {
-      const neutralGap =
-        (DEFAULT_INCOME_POPULATION.low - DEFAULT_INCOME_POPULATION.high) /
-        (DEFAULT_INCOME_POPULATION.low +
-          DEFAULT_INCOME_POPULATION.middle +
-          DEFAULT_INCOME_POPULATION.high);
-      const gap = (lo - hi) / sum - neutralGap;
+      const gap = (lo - hi) / sum - NEUTRAL_INCOME_GAP;
       return clamp(gap * 0.22, -0.08, 0.1);
     }
   }
@@ -264,7 +287,7 @@ export function computeStateMobilityProfile(input: StateMobilityInput): StateMob
       : builtHighways;
 
   const contrast = (effectiveTransit - effectiveHighways) / 100;
-  const incomeShift = incomeTransitShareShift(input.incomePopulationShares, input.povertyRatePct);
+  const incomeShift = incomeTransitShareShift(input.incomeShares, input.povertyRatePct);
   // Parity (T === H) with neutral income distribution preserves exact baseline 1/3 freight, 2/3 vehicles.
   const transitShare = clamp(
     BASE_HOUSEHOLD_TRANSIT_SHARE + 0.42 * contrast + incomeShift,
@@ -327,7 +350,7 @@ function bookForPublicCommodity(
 }
 
 /**
- * Reallocates `FEDERAL_INFRA_MOBILITY_SLICE` (25%) of each country's existing
+ * Reallocates `INFRA_MOBILITY_SLICE` (25%) of each country's existing
  * federal `infrastructure` budget between state-tagged Public Transit and
  * Highways (zero federal double-counting), localizes base federal `freight`
  * with `stateId`, and adds enacted state transport budgets split per state.
@@ -338,6 +361,12 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
   plantShareByCountry: ReadonlyMap<string, number>;
   turnsPerYear: number;
   basket?: Readonly<Partial<Record<CommodityType, number>>>;
+  /**
+   * Whether state transport budgets join the country's public buyer (default
+   * true). Pass false when public purchases are paid from Treasury cash: state
+   * budgets hold no cash there, so the federal Treasury would pay their lines.
+   */
+  includeStateBudgets?: boolean;
 }): {
   funding: T[];
   profilesByState: Map<string, StateMobilityProfile>;
@@ -397,7 +426,7 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
     // 2. Reallocate federal `infrastructure`: 75% stays in base civil/materials (with freight localized),
     //    25% shifts dynamically between state-tagged Public Transit & Highways (exact sum preserved!).
     if (fedInfraTotal > 0) {
-      const coreScale = 1 - FEDERAL_INFRA_MOBILITY_SLICE;
+      const coreScale = 1 - INFRA_MOBILITY_SLICE;
       let unlocalizedFedFreight = 0;
       for (const row of entry.byBudgetLine) {
         if (row.category !== "infrastructure") continue;
@@ -440,7 +469,7 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
         }
       }
 
-      const mobilityFedPool = fedInfraTotal * FEDERAL_INFRA_MOBILITY_SLICE;
+      const mobilityFedPool = fedInfraTotal * INFRA_MOBILITY_SLICE;
       const weighted = countryStates.map(({ state, profile }) => {
         const pop = Math.max(1, finitePositive(state.population));
         return {
@@ -500,7 +529,7 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
     // 3. Route enacted state transport budgets per state across transit and highway mixes.
     const rawPlantShare = input.plantShareByCountry.get(entry.countryId) ?? 0;
     const plantShare = Number.isFinite(rawPlantShare) ? clamp(rawPlantShare, 0, 1) : 0;
-    if (plantShare > 0) {
+    if (plantShare > 0 && input.includeStateBudgets !== false) {
       for (const { state, profile } of countryStates) {
         const annual = finitePositive(state.stateTransportAnnualAnchor);
         const perTurn = (annual / input.turnsPerYear) * plantShare;

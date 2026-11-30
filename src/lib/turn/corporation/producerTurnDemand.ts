@@ -16,6 +16,7 @@ import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { eraScaledBasePrices } from "@/lib/constants/commodities";
 import { TURNS_PER_DAY, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
 import { heldShares, incomeFloorShares } from "@/lib/market/producerMarket/householdSourceRules";
@@ -618,6 +619,7 @@ export async function buildProducerTurnDemand(
         plantShareByCountry: effectivePublicPlantShareByCountry,
         enactedPolicies: await loadEnactedTransportPolicyLevels(db),
         basket: activeBasket,
+        includeStateBudgets: (env.fiscalScaleStage ?? 0) < FISCAL_SCALE_STAGE.TAX_AND_SPEND,
       })
     : null;
   const mobilityFunding = publicTransitOverlay ? publicTransitOverlay.funding : baseFunding;
@@ -970,7 +972,7 @@ export async function buildProducerTurnDemand(
     [...householdWallets.values()].map((w) => [w.accountId, w.countryId])
   );
   const useTieredHouseholds = (bankDepositsOn || incomeTiersOn) && tieredHouseholdSpecs.length > 0;
-  const households = useTieredHouseholds
+  const householdSpecs = useTieredHouseholds
     ? tieredHouseholdSpecs
     : buildStandardHouseholdSpecs({
         wallets: [...householdWallets.values()],
@@ -985,6 +987,11 @@ export async function buildProducerTurnDemand(
         refPrice,
         priceHeadroom: PRICE_HEADROOM,
       });
+  // Household transit, like public transit, waits for factory freight inputs to
+  // clear before taking its own state's freight.
+  const households = publicTransitOn
+    ? householdSpecs.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
+    : householdSpecs;
   const publicBuyerOrders = publicOrders(
     carriedFunding.map((f) => ({
       accountId: publicAccountId(f.countryId),

@@ -6,10 +6,12 @@ import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope"
 import { releaseCarriedLines, withHeldCarry } from "@/lib/market/rules/publicCarryRelease";
 import { CONSUMER_ECONOMY_BASKET } from "./consumerEconomyRules";
 import { fundedFreightDispatchMultiplier } from "./fundedFreightDispatchRules";
-import { HOUSEHOLD_CONSUMER_BASKET } from "./householdRules";
+import { incomeBaseShares } from "@/lib/budget/rules/incomeTaxTiers";
+import { HOUSEHOLD_CONSUMER_BASKET, householdPurchaseOrders } from "./householdRules";
 import {
   BASE_MOBILITY_POOL,
   HIGHWAY_PUBLIC_MIX,
+  INFRA_MOBILITY_SLICE,
   TRANSIT_PUBLIC_MIX,
   applyPublicMobilityFunding,
   computeStateMobilityProfile,
@@ -115,16 +117,22 @@ describe("mobilityDemandRules", () => {
     expect(w.freightWeight + w.vehiclesWeight).toBeGreaterThan(BASE_MOBILITY_POOL * 0.5);
   });
 
-  it("sums distinct state transport keys safely and ignores invalid values", () => {
+  it("counts dedicated mobility lines in full and only the mobility slice of infrastructure lines", () => {
     expect(
       sumStateTransportSpending({
         transportation: 100,
         infrastructure: 25,
         transport: 0,
+        publicTransit: 40,
         healthcare: 500,
         highways: -10,
       })
-    ).toBe(125);
+    ).toBeCloseTo(40 + INFRA_MOBILITY_SLICE * 125, 10);
+    // A utilities-heavy infrastructure line no longer buys transport goods in full.
+    expect(sumStateTransportSpending({ infrastructure: 1_000 })).toBeCloseTo(
+      INFRA_MOBILITY_SLICE * 1_000,
+      10
+    );
     expect(sumStateTransportSpending(null)).toBe(0);
   });
 
@@ -158,6 +166,49 @@ describe("mobilityDemandRules", () => {
     expect(ny.highwayFundingIndex).toBe(100);
     expect(tx.transitFundingIndex).toBe(25);
     expect(tx.highwayFundingIndex).toBe(100);
+  });
+
+  it("keeps the built score when a country has regional law rows but no national row", () => {
+    const extracted = extractTransportFundingIndexes([
+      {
+        scope: "state",
+        countryId: "RU",
+        stateId: "RU_MOW",
+        legislationTypeId: "ru.infrastructure.transit.primary",
+        policyOptionIndex: 0,
+      },
+      {
+        scope: "state",
+        countryId: "RU",
+        stateId: "RU_SPE",
+        legislationTypeId: "ru.infrastructure.transit.primary",
+        policyOptionIndex: 4,
+      },
+    ]);
+    const defaultRow = resolveStateTransportFundingIndexes("RU", "RU_MOW", extracted);
+    const maxRegional = resolveStateTransportFundingIndexes("RU", "RU_SPE", extracted);
+    expect(defaultRow.transitFundingIndex).toBeUndefined();
+    expect(maxRegional.transitFundingIndex).toBeUndefined();
+
+    const noRows = computeStateMobilityProfile({
+      stateId: "RU_X",
+      countryId: "RU",
+      population: 1_000_000,
+      gdpWeight: 1,
+      transitScore: 80,
+      stateTransportAnnualAnchor: 0,
+    });
+    const withRegionalLaw = computeStateMobilityProfile({
+      stateId: "RU_SPE",
+      countryId: "RU",
+      population: 1_000_000,
+      gdpWeight: 1,
+      transitScore: 80,
+      ...maxRegional,
+      stateTransportAnnualAnchor: 0,
+    });
+    // Enacting a regional transit law must never lower the state's transit score.
+    expect(withRegionalLaw.effectiveTransit).toBe(noRows.effectiveTransit);
   });
 
   it("reallocates federal infrastructure with zero double-counting when state transport budgets are 0", () => {
@@ -344,7 +395,8 @@ describe("mobilityDemandRules", () => {
       gdpWeight: 1_000_000,
       transitScore: 50,
       highwayScore: 50,
-      incomePopulationShares: { low: 30, middle: 50, high: 20 },
+      // StateBudget.incomeTaxShares stores income-weighted fractions, not population percentages.
+      incomeShares: incomeBaseShares({ low: 30, middle: 50, high: 20 }),
       stateTransportAnnualAnchor: 0,
     });
     const poorer = computeStateMobilityProfile({
@@ -354,7 +406,7 @@ describe("mobilityDemandRules", () => {
       gdpWeight: 1_000_000,
       transitScore: 50,
       highwayScore: 50,
-      incomePopulationShares: { low: 55, middle: 35, high: 10 },
+      incomeShares: incomeBaseShares({ low: 55, middle: 35, high: 10 }),
       stateTransportAnnualAnchor: 0,
     });
     const wealthier = computeStateMobilityProfile({
@@ -364,7 +416,7 @@ describe("mobilityDemandRules", () => {
       gdpWeight: 1_000_000,
       transitScore: 50,
       highwayScore: 50,
-      incomePopulationShares: { low: 15, middle: 45, high: 40 },
+      incomeShares: incomeBaseShares({ low: 15, middle: 45, high: 40 }),
       stateTransportAnnualAnchor: 0,
     });
     const highPovertyFallback = computeStateMobilityProfile({
@@ -380,6 +432,18 @@ describe("mobilityDemandRules", () => {
 
     expect(neutral.freightWeight).toBeCloseTo(HOUSEHOLD_CONSUMER_BASKET.freight!, 8);
     expect(neutral.vehiclesWeight).toBeCloseTo(HOUSEHOLD_CONSUMER_BASKET.vehicles!, 8);
+    // A moderately poor state still leans toward transit once units match.
+    const somewhatPoorer = computeStateMobilityProfile({
+      stateId: "US_SOMEWHAT_POOR",
+      countryId: "US",
+      population: 10_000_000,
+      gdpWeight: 1_000_000,
+      transitScore: 50,
+      highwayScore: 50,
+      incomeShares: incomeBaseShares({ low: 45, middle: 40, high: 15 }),
+      stateTransportAnnualAnchor: 0,
+    });
+    expect(somewhatPoorer.transitShare).toBeGreaterThan(neutral.transitShare);
     expect(poorer.freightWeight).toBeGreaterThan(neutral.freightWeight);
     expect(poorer.vehiclesWeight).toBeLessThan(neutral.vehiclesWeight);
     expect(wealthier.freightWeight).toBeLessThan(neutral.freightWeight);
@@ -1012,6 +1076,93 @@ describe("mobilityDemandRules", () => {
         0
       );
       expect(tradeTotal).toBeCloseTo(1000, 9);
+    });
+
+    it("defers flagged household transit freight behind priority-1 factory inputs", () => {
+      const settle = (defer: boolean) => {
+        const householdOrders = householdPurchaseOrders({
+          accountId: "hh:US_TX",
+          stateId: "US_TX",
+          countryId: "US",
+          cash: 1_000,
+          spendFraction: 1,
+          products: [
+            { commodity: "freight", book: "country:US", maximumUnitPrice: 12, weight: 1 },
+            { commodity: "food", book: "world", maximumUnitPrice: 12, weight: 1 },
+          ],
+          ...(defer ? { stateFirstAfterHigherPriority: true } : {}),
+        });
+        const freightOrder = householdOrders.find((o) => o.commodity === "freight")!;
+        const foodOrder = householdOrders.find((o) => o.commodity === "food")!;
+        expect(freightOrder.stateFirstAfterHigherPriority).toBe(defer ? true : undefined);
+        expect(foodOrder.stateFirstAfterHigherPriority).toBeUndefined();
+        const settled = settleProducerMarket({
+          turn: 1,
+          accounts: [
+            { id: "factory_ny", cash: 10_000 },
+            { id: "hh:US_TX", cash: 1_000 },
+            { id: "log_tx", cash: 0 },
+          ],
+          offers: [
+            {
+              id: "offer_tx",
+              accountId: "log_tx",
+              commodity: "freight",
+              book: "country:US",
+              units: 100,
+              unitPrice: 10,
+              stateId: "US_TX",
+            },
+          ],
+          orders: [
+            {
+              id: "factory_input_ny",
+              accountId: "factory_ny",
+              commodity: "freight",
+              book: "country:US",
+              units: 60,
+              maximumUnitPrice: 12,
+              priority: 1,
+              stateId: "US_NY",
+            },
+            ...householdOrders,
+          ],
+        });
+        const byId = new Map(settled.orders.map((o) => [o.id, o]));
+        return {
+          factory: byId.get("factory_input_ny")!.deliveredUnits,
+          household: byId.get(freightOrder.id)!.deliveredUnits,
+        };
+      };
+
+      // Unflagged, the household's state-first pass empties TX before the factory input clears.
+      const unflagged = settle(false);
+      expect(unflagged.factory).toBeLessThan(60);
+      const flagged = settle(true);
+      expect(flagged.factory).toBeCloseTo(60, 9);
+      expect(flagged.household).toBeCloseTo(40, 9);
+    });
+
+    it("flags every demand-curve step of a deferred household freight order", () => {
+      const orders = householdPurchaseOrders({
+        accountId: "hh:US_TX",
+        stateId: "US_TX",
+        countryId: "US",
+        cash: 1_000,
+        spendFraction: 1,
+        products: [
+          { commodity: "freight", book: "country:US", maximumUnitPrice: 12, weight: 1 },
+          { commodity: "food", book: "world", maximumUnitPrice: 12, weight: 1 },
+        ],
+        demandCurve: { incomeIndex: 1 },
+        stateFirstAfterHigherPriority: true,
+      });
+      const freightSteps = orders.filter((o) => o.commodity === "freight");
+      expect(freightSteps.length).toBeGreaterThan(1);
+      expect(freightSteps.every((o) => o.stateFirstAfterHigherPriority === true)).toBe(true);
+      expect(
+        orders.filter((o) => o.commodity === "food").some((o) => o.stateFirstAfterHigherPriority)
+      ).toBe(false);
     });
   });
 });

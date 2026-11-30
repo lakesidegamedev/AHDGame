@@ -122,6 +122,7 @@ describe("publicTransitDemand turn wiring", () => {
       ],
       plantShareByCountry: new Map([["US", 0.01]]),
       enactedPolicies: extractTransportFundingIndexes([]),
+      includeStateBudgets: true,
     });
 
     const nyW = overlay.householdWeightsByState.get("US_NY")!;
@@ -129,6 +130,23 @@ describe("publicTransitDemand turn wiring", () => {
     expect(nyW.freightWeight).toBeGreaterThan(txW.freightWeight * 3);
     expect(txW.vehiclesWeight).toBeGreaterThan(nyW.vehiclesWeight * 1.8);
     expect(overlay.funding[0].fundingLocal).toBeGreaterThan(base[0].fundingLocal);
+
+    // Treasury-funded public purchases: state lines stay off the federal public buyer.
+    const treasuryFunded = buildPublicTransitOverlay({
+      funding: base,
+      lookups,
+      states: [
+        { _id: "US_NY", countryId: "US", gdp: 2_000_000, population: 20_000_000 },
+        { _id: "US_TX", countryId: "US", gdp: 2_000_000, population: 20_000_000 },
+      ],
+      plantShareByCountry: new Map([["US", 0.01]]),
+      enactedPolicies: extractTransportFundingIndexes([]),
+      includeStateBudgets: false,
+    });
+    expect(treasuryFunded.funding[0].fundingLocal).toBeCloseTo(base[0].fundingLocal, 6);
+    expect(
+      treasuryFunded.funding[0].byBudgetLine.some((row) => row.category.startsWith("state_"))
+    ).toBe(false);
   });
 
   it("adds freight cleanly onto products when active basket omitted freight (CONSUMER_ECONOMY_BASKET)", () => {

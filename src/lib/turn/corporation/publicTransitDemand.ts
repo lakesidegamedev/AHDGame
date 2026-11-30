@@ -110,6 +110,8 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
   plantShareByCountry: ReadonlyMap<string, number>;
   enactedPolicies?: ReturnType<typeof extractTransportFundingIndexes>;
   basket?: Readonly<Partial<Record<CommodityType, number>>>;
+  /** False when public purchases are paid from Treasury cash (see applyPublicMobilityFunding). */
+  includeStateBudgets: boolean;
 }): {
   funding: T[];
   profilesByState: Map<string, StateMobilityProfile>;
@@ -136,7 +138,7 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
       highwayScore: built.highwayScore,
       transitFundingIndex: enacted.transitFundingIndex,
       highwayFundingIndex: enacted.highwayFundingIndex,
-      incomePopulationShares: lookups.stateIncomeSharesByState?.get(stateId),
+      incomeShares: lookups.stateIncomeSharesByState?.get(stateId),
       povertyRatePct: lookups.stateMetricsByState?.get(stateId)?.economic?.povertyRate?.value,
       stateTransportAnnualAnchor: rawStateTransport > 0 ? rawStateTransport / rate : 0,
     });
@@ -147,6 +149,7 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
     plantShareByCountry: input.plantShareByCountry,
     turnsPerYear: TURNS_PER_YEAR,
     basket: input.basket,
+    includeStateBudgets: input.includeStateBudgets,
   });
 }
 
