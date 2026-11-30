@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CaucusCompass } from "./caucus/CaucusCompass";
 import type {
   CaucusListEntry,
   CaucusDetail,
@@ -15,6 +16,7 @@ import { SelectedCaucus } from "./caucus/SelectedCaucus";
 export function CaucusesTab({
   countryCode,
   partyId,
+  partyIdeology,
   viewerCharacterId,
   currentTurn,
   isNationalParty,
@@ -173,6 +175,7 @@ export function CaucusesTab({
         </div>
       ) : (
         <div className="space-y-4">
+          {partyIdeology && <CaucusCompass party={partyIdeology} caucuses={list} />}
           <CaucusMembershipShareCard
             caucuses={list}
             selectedSlug={selectedSlug}
@@ -195,6 +198,13 @@ export function CaucusesTab({
                     }`}
                   >
                     <div className="mb-1 flex items-center gap-2">
+                      {caucus.logoUrl && (
+                        <img
+                          src={caucus.logoUrl}
+                          alt=""
+                          className="h-8 w-8 rounded object-contain"
+                        />
+                      )}
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ background: caucus.color }}
