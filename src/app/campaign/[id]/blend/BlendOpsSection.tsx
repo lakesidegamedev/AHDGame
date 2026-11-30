@@ -445,7 +445,7 @@ function MediaSpendingReceipt({ receipt }: { receipt: CampaignMediaSpendingRecei
     ],
   ];
   return (
-    <div style={{ padding: "12px 0", fontSize: 13 }}>
+    <div style={{ padding: "12px 0", fontSize: 14 }}>
       <p style={{ margin: 0, fontWeight: 600 }}>Latest settled order · Turn {receipt.orderTurn}</p>
       <dl style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px", margin: "8px 0 0" }}>
         {entries.map(([label, value]) => (
