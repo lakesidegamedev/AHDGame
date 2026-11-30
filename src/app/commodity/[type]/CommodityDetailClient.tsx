@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatCount, formatMoney } from "@/lib/ui/numbers";
 import { Skeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -281,12 +282,10 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
                     {row._id} political advertising · Turn {data.turn}
                   </strong>
                   <p>
-                    {row.orders.toLocaleString()} settled orders requested{" "}
-                    {row.requested.toLocaleString(undefined, { maximumFractionDigits: 0 })} AHD.{" "}
-                    {row.spent.toLocaleString(undefined, { maximumFractionDigits: 0 })} AHD bought
-                    airtime and{" "}
-                    {row.refunded.toLocaleString(undefined, { maximumFractionDigits: 0 })} AHD
-                    returned to buyers.
+                    {formatCount(row.orders)} settled {row.orders === 1 ? "order" : "orders"}.
+                    Requested {formatMoney(row.requested, { symbol: "AHD ", cents: true })}, spent{" "}
+                    {formatMoney(row.spent, { symbol: "AHD ", cents: true })} and refunded{" "}
+                    {formatMoney(row.refunded, { symbol: "AHD ", cents: true })}.
                   </p>
                 </div>
               ))}
