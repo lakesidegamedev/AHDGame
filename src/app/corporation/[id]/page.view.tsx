@@ -1,4 +1,6 @@
 "use client";
+
+import SubsidiarySectorTransferOffer from "@/components/corporation/SubsidiarySectorTransferOffer";
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
 import type { CorporationDetailPageViewContext } from "./page";
@@ -787,6 +789,9 @@ export function renderCorporationDetailPageView(
 
                   {tab === "structure" && (
                     <div className="space-y-6">
+                      {isCeo && corporation.isFormalizedSubsidiary && (
+                        <SubsidiarySectorTransferOffer corpId={id} />
+                      )}
                       <SubsidiaryManagementCard
                         corporation={corporation}
                         sectors={sectors}

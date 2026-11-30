@@ -18,6 +18,7 @@ import type { SectorDetail } from "./CorporationPageTypes";
 interface SpinOffModalProps {
   corporationId: string;
   sectors: SectorDetail[];
+  subsidiaries?: Array<{ _id: string; name: string; ownershipPct: number }>;
   /** Turns left on the parent's spin-off cooldown; 0 when a spin-off is ready. */
   cooldownTurnsRemaining?: number;
   onClose: () => void;
@@ -31,6 +32,7 @@ interface SpinOffModalProps {
 export function SpinOffModal({
   corporationId,
   sectors,
+  subsidiaries = [],
   cooldownTurnsRemaining = 0,
   onClose,
   onSpunOff,
@@ -43,6 +45,8 @@ export function SpinOffModal({
   const [additionalTypes, setAdditionalTypes] = useState<string[]>([]);
   const [scope, setScope] = useState<"all" | "selected">("all");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [destinationId, setDestinationId] = useState("");
+  const [success, setSuccess] = useState("");
   const [name, setName] = useState("");
   const [tickerSymbol, setTickerSymbol] = useState("");
   const [ceoType, setCeoType] = useState<"npp" | "character">("npp");
@@ -84,6 +88,7 @@ export function SpinOffModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sectorType,
+          ...(destinationId ? { destinationCorporationId: destinationId } : {}),
           ...(additionalTypes.length ? { sectorTypes: selectedTypes } : {}),
           ...(scope === "selected" ? { sectorIds: chosen.map((s) => s._id) } : {}),
           name: name.trim(),
@@ -97,7 +102,11 @@ export function SpinOffModal({
         setErr(apiErrorText(data, "Spin-off failed"));
         return;
       }
-      onSpunOff(data.newCorporationId);
+      if (data.pending)
+        setSuccess(
+          "Transfer proposed. The subsidiary CEO must review and accept it in the Deals tab."
+        );
+      else onSpunOff(data.newCorporationId);
     } catch {
       setErr("Network error");
     } finally {
@@ -141,6 +150,30 @@ export function SpinOffModal({
             : `A spin-off starts a ${SPIN_OFF_COOLDOWN_TURNS} turn cooldown, about a week, before you can spin off again.`}
         </p>
 
+        {subsidiaries.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor="spin-destination" className="text-body-sm text-muted">
+              Destination
+            </label>
+            <select
+              id="spin-destination"
+              value={destinationId}
+              onChange={(event) => setDestinationId(event.target.value)}
+              className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body"
+            >
+              <option value="">Create a new subsidiary</option>
+              {subsidiaries.map((sub) => (
+                <option key={sub._id} value={sub._id}>
+                  {sub.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-body-sm text-muted">
+              Existing recipients must be wholly owned. A player CEO must accept the sites and their
+              loans.
+            </p>
+          </div>
+        )}
         <div className="flex flex-col gap-1">
           <label className="text-body-sm text-muted">Sector type</label>
           <select
@@ -259,7 +292,7 @@ export function SpinOffModal({
           )}
           <p className="text-body-sm text-muted">
             Selected operations: {selectedCount}. Secured construction loans follow their sites to
-            the new corporation.
+            the receiving corporation.
           </p>
           {chosen.length === 0 ? (
             <p className="text-body-sm text-muted">
@@ -280,65 +313,70 @@ export function SpinOffModal({
           )}
         </fieldset>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-body-sm text-muted">New corporation name</label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={80}
-            className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label className="text-body-sm text-muted">Ticker (optional)</label>
-          <input
-            type="text"
-            value={tickerSymbol}
-            onChange={(e) => setTickerSymbol(e.target.value.toUpperCase())}
-            maxLength={5}
-            className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body"
-          />
-        </div>
-
-        <div className="space-y-2">
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="radio"
-              name="spinoffCeo"
-              checked={ceoType === "npp"}
-              onChange={() => setCeoType("npp")}
-            />
-            NPP caretaker (auto-selected)
-          </label>
-          <label className="flex items-center gap-2 text-body">
-            <input
-              type="radio"
-              name="spinoffCeo"
-              checked={ceoType === "character"}
-              onChange={() => setCeoType("character")}
-            />
-            Player character
-          </label>
-          {ceoType === "character" && (
-            <div className="space-y-2">
-              <PlayerSelector
-                placeholder="Search for a player by name…"
-                onSelect={(c) => {
-                  setSelected({ id: c.id, name: c.name });
-                  setErr("");
-                }}
+        {!destinationId && (
+          <>
+            <div className="flex flex-col gap-1">
+              <label className="text-body-sm text-muted">New corporation name</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={80}
+                className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body"
               />
-              {selected && (
-                <p className="text-body-sm text-muted">
-                  Selected: <span className="font-semibold text-foreground">{selected.name}</span>
-                </p>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-body-sm text-muted">Ticker (optional)</label>
+              <input
+                type="text"
+                value={tickerSymbol}
+                onChange={(e) => setTickerSymbol(e.target.value.toUpperCase())}
+                maxLength={5}
+                className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-body">
+                <input
+                  type="radio"
+                  name="spinoffCeo"
+                  checked={ceoType === "npp"}
+                  onChange={() => setCeoType("npp")}
+                />
+                NPP caretaker (auto-selected)
+              </label>
+              <label className="flex items-center gap-2 text-body">
+                <input
+                  type="radio"
+                  name="spinoffCeo"
+                  checked={ceoType === "character"}
+                  onChange={() => setCeoType("character")}
+                />
+                Player character
+              </label>
+              {ceoType === "character" && (
+                <div className="space-y-2">
+                  <PlayerSelector
+                    placeholder="Search for a player by name…"
+                    onSelect={(c) => {
+                      setSelected({ id: c.id, name: c.name });
+                      setErr("");
+                    }}
+                  />
+                  {selected && (
+                    <p className="text-body-sm text-muted">
+                      Selected:{" "}
+                      <span className="font-semibold text-foreground">{selected.name}</span>
+                    </p>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
-
+          </>
+        )}
+        {success && <p className="text-body-sm text-success">{success}</p>}
         {err && <p className="text-body-sm text-error">{err}</p>}
 
         <div className="flex justify-end gap-2">
@@ -356,9 +394,10 @@ export function SpinOffModal({
               busy ||
               onCooldown ||
               !sectorType ||
+              !!success ||
               selectedCount === 0 ||
-              name.trim().length === 0 ||
-              (ceoType === "character" && !selected)
+              (!destinationId && name.trim().length === 0) ||
+              (!destinationId && ceoType === "character" && !selected)
             }
             className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
           >
@@ -366,7 +405,9 @@ export function SpinOffModal({
               ? "Working…"
               : onCooldown
                 ? `Cooldown: ${cooldownTurnsRemaining} turns`
-                : "Spin off"}
+                : destinationId
+                  ? "Transfer sites"
+                  : "Spin off"}
           </button>
         </div>
       </div>
