@@ -9,11 +9,13 @@ import { couponPayeeCashLegs } from "./rules/couponCashWitness";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
 
 export interface CouponCashWitnessContext {
   rates: ReadonlyMap<string, number>;
   nppCurrencies: ReadonlyMap<string, CurrencyCode>;
   fundCurrencies: ReadonlyMap<string, CurrencyCode>;
+  bondPoolBalances: ReadonlyMap<string, { cashLocal?: number; cashRemainderLocal?: number }>;
 }
 
 /** One thin metadata load for the whole Treasury pass, outside the country lanes. */
@@ -21,7 +23,7 @@ export async function loadCouponCashWitnessContext(
   db: Db,
   rates?: ReadonlyMap<string, number>
 ): Promise<CouponCashWitnessContext> {
-  const [npps, funds, quotes] = await Promise.all([
+  const [npps, funds, quotes, pools] = await Promise.all([
     nppsCollection(db)
       .find({}, { projection: { countryId: 1 } })
       .toArray(),
@@ -33,6 +35,9 @@ export async function loadCouponCashWitnessContext(
       : exchangeRatesCollection(db)
           .find({}, { projection: { currencyCode: 1, rate: 1 } })
           .toArray(),
+    bondMarketPoolsCollection<{ _id: string; cashLocal?: number; cashRemainderLocal?: number }>(db)
+      .find({}, { projection: { cashLocal: 1, cashRemainderLocal: 1 } })
+      .toArray(),
   ]);
   return {
     rates: rates ?? new Map(quotes.map((row) => [row.currencyCode, row.rate])),
@@ -43,6 +48,7 @@ export async function loadCouponCashWitnessContext(
       ])
     ),
     fundCurrencies: new Map(funds.map((row) => [String(row._id), row.anchorCurrencyCode ?? "USD"])),
+    bondPoolBalances: new Map(pools.map((row) => [row._id, row])),
   };
 }
 
