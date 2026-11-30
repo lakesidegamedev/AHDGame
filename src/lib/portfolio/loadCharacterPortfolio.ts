@@ -1,4 +1,7 @@
-import { recordedPersonalNetWorth } from "@/lib/portfolio/rules/netWorth";
+import {
+  personalPortfolioNetWorth,
+  recordedPersonalNetWorth,
+} from "@/lib/portfolio/rules/netWorth";
 import { loadPlayerIncomeTaxSummary } from "@/lib/budget/playerIncomeTaxSummary";
 import {
   holdingCostBasis,
@@ -39,6 +42,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import { liveDollarRate, maybeAwardDollarBillionaire } from "@/lib/achievements/dollarBillionaire";
 import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHistory";
 
 type PortfolioHistoryReading = Pick<
@@ -133,7 +137,13 @@ export async function loadCharacterPortfolio(
     };
   }
 
-  return loadPortfolioForCharacter(db, character, forexEnabled, options);
+  return loadPortfolioForCharacter(
+    db,
+    character,
+    forexEnabled,
+    options,
+    !options.summary && !options.profile ? userId : undefined
+  );
 }
 
 /** Shared valuation for owner and profile portfolio views. */
@@ -141,7 +151,8 @@ export async function loadPortfolioForCharacter(
   db: Db,
   character: Character,
   forexEnabled: boolean,
-  options: LoadCharacterPortfolioOptions = {}
+  options: LoadCharacterPortfolioOptions = {},
+  awardUserId?: string
 ) {
   const charId = character._id;
   const gameState = await getGameState();
@@ -168,6 +179,8 @@ export async function loadPortfolioForCharacter(
   // would mix ¥, £, $ numbers. Per-holding totalValue stays in the held
   // corp's local currency so the UI can render it with its own code.
   const fxByCurrency = await loadValuationFxRates(db);
+  // Read the live quote, not the authored-era fallback used by valuations.
+  const liveUsdRate = awardUserId ? await liveDollarRate(db) : undefined;
   const holdings: Holding[] = [];
   let totalValue = 0;
 
@@ -412,6 +425,28 @@ export async function loadPortfolioForCharacter(
       if (typeof bal === "number" && bal > 0 && apy != null && apy > 0) {
         estimatedSavingsAccrualPerTurn[c] = estimateSavingsAccrualFromApy(bal, apy, c);
       }
+    }
+  }
+
+  if (awardUserId && ObjectId.isValid(awardUserId)) {
+    try {
+      const netWorth = personalPortfolioNetWorth({
+        stockValue: Math.round(totalValue * 100) / 100,
+        bondValue: Math.round(totalBondValue * 100) / 100,
+        fundValue: funds.valueAnchor,
+        cashValue: currentCashWealth,
+        loanDebt: currentLocDebt,
+        incomeTaxDebt: incomeTax.unpaidTaxAnchor,
+      });
+      await maybeAwardDollarBillionaire(
+        db,
+        new ObjectId(awardUserId),
+        charId,
+        netWorth,
+        liveUsdRate
+      );
+    } catch (error) {
+      console.error("[portfolio] Could not award dollar billionaire achievement", error);
     }
   }
 
