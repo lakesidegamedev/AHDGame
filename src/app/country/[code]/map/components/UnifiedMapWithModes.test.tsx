@@ -4,7 +4,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UnifiedMapWithModes } from "./UnifiedMapWithModes";
-import { COUNTRY_MAP_CONFIGS } from "./countryMapConfigs";
+import { COUNTRY_MAP_CONFIGS, type CountryMapConfig } from "./countryMapConfigs";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
 import { regionUrl } from "@/lib/urls";
@@ -66,14 +66,14 @@ describe("UnifiedMapWithModes", () => {
     vi.stubGlobal("fetch", request);
     const config = {
       ...COUNTRY_MAP_CONFIGS.DE,
-      regions: [{ id: "DE_BE", name: "Berlin" }],
+      regions: [{ id: "DE_BE", name: "Berlin", secondaryLabel: "1 seat" }],
       renderPaths: ({
         regionData,
         onRegionClick,
       }: Parameters<typeof COUNTRY_MAP_CONFIGS.DE.renderPaths>[0]) => (
         <button onClick={() => onRegionClick("DE_BE")}>{regionData.DE_BE?.label ?? "Map"}</button>
       ),
-    };
+    } satisfies CountryMapConfig;
     render(
       <UnifiedMapWithModes
         mapData={null}
