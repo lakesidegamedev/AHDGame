@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { SpinOffModal } from "./SpinOffModal";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -16,6 +16,7 @@ const sectors = [
     sectorType: "energy",
     sectorLabel: "Power",
     stateName: "California",
+    stateId: "CA",
     countryId: "US",
     displayName: "North plant",
   },
@@ -24,6 +25,7 @@ const sectors = [
     sectorType: "energy",
     sectorLabel: "Power",
     stateName: "Nevada",
+    stateId: "NV",
     countryId: "US",
     displayName: "South plant",
   },
@@ -78,4 +80,28 @@ describe("location selection", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string).sectorIds).toEqual(["a"]);
     fetchMock.mockRestore();
   });
+});
+
+it("groups by country and state, selects a whole state, and keeps duplicate labels distinct in the summary", () => {
+  const repeated = [
+    { ...sectors[0], _id: "a", displayName: null },
+    { ...sectors[0], _id: "b", displayName: null },
+    { ...sectors[0], _id: "c", countryId: "CA", stateId: "other", displayName: "Other site" },
+  ];
+  render(
+    <SpinOffModal corporationId="c1" sectors={repeated} onClose={vi.fn()} onSpunOff={vi.fn()} />
+  );
+  expect(screen.getByText("Review selected operations (3)").closest("details")?.open).toBe(false);
+  fireEvent.click(screen.getByLabelText("Choose locations"));
+  expect(screen.getByText(/No operations selected/)).toBeTruthy();
+  const us = screen.getByRole("group", { name: "California (US)" });
+  const canada = screen.getByRole("group", { name: "California (CA)" });
+  fireEvent.click(within(us).getByRole("button", { name: "Select all in California (US)" }));
+  expect((within(us).getByLabelText("Power (operation 1)") as HTMLInputElement).checked).toBe(true);
+  expect((within(us).getByLabelText("Power (operation 2)") as HTMLInputElement).checked).toBe(true);
+  expect((within(canada).getByLabelText("Other site") as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByText("California (US): Power (operation 1)")).toBeTruthy();
+  expect(screen.getByText("California (US): Power (operation 2)")).toBeTruthy();
+  fireEvent.click(within(us).getByRole("button", { name: "Deselect all in California (US)" }));
+  expect(screen.getByText(/No operations selected/)).toBeTruthy();
 });

@@ -159,8 +159,9 @@ async function spinOffInTransaction(
   ) {
     return fail("Choose at least one location without duplicates.");
   }
-  const sectors = requestedIds
-    ? availableSectors.filter((sector) => requestedIds.includes(sector._id.toString()))
+  const requestedIdSet = requestedIds && new Set(requestedIds);
+  const sectors = requestedIdSet
+    ? availableSectors.filter((sector) => requestedIdSet.has(sector._id.toString()))
     : availableSectors;
   if (requestedIds && sectors.length !== requestedIds.length) {
     return fail("One or more selected locations are unavailable for this sector.");

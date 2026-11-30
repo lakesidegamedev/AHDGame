@@ -51,6 +51,24 @@ export function SpinOffModal({
 
   const available = sectors.filter((s) => s.sectorType === sectorType);
   const chosen = scope === "all" ? available : available.filter((s) => selectedIds.includes(s._id));
+  const groups = new Map<string, { name: string; operations: SectorDetail[] }>();
+  for (const sector of available) {
+    const key = JSON.stringify([sector.countryId ?? "", sector.stateId]);
+    const group = groups.get(key) ?? {
+      name: sector.countryId ? `${sector.stateName} (${sector.countryId})` : sector.stateName,
+      operations: [],
+    };
+    group.operations.push(sector);
+    groups.set(key, group);
+  }
+  const labels = new Map<string, string>();
+  for (const group of groups.values()) {
+    const sorted = [...group.operations].sort((a, b) => a._id.localeCompare(b._id));
+    sorted.forEach((sector, index) => {
+      const name = sector.displayName?.trim() || sector.sectorLabel;
+      labels.set(sector._id, sorted.length > 1 ? `${name} (operation ${index + 1})` : name);
+    });
+  }
   const selectedCount = chosen.length;
   const estimatedCostAnchor = spinOffCostAnchor(selectedCount);
   const onCooldown = cooldownTurnsRemaining > 0;
@@ -160,14 +178,28 @@ export function SpinOffModal({
           </label>
           {scope === "selected" && (
             <div className="max-h-40 overflow-y-auto space-y-2">
-              {Array.from(
-                new Set(available.map((s) => `${s.countryId ?? ""} / ${s.stateName}`))
-              ).map((location) => (
-                <fieldset key={location}>
-                  <legend className="font-semibold">{location.replace(/^ \/ /, "")}</legend>
-                  {available
-                    .filter((s) => `${s.countryId ?? ""} / ${s.stateName}` === location)
-                    .map((s, index) => (
+              {Array.from(groups.entries()).map(([key, group]) => {
+                const groupIds = group.operations.map((s) => s._id);
+                const allSelected = groupIds.every((id) => selectedIds.includes(id));
+                return (
+                  <fieldset key={key}>
+                    <legend className="font-semibold">{group.name}</legend>
+                    <button
+                      type="button"
+                      className="text-body-sm underline"
+                      onClick={() =>
+                        setSelectedIds((ids) =>
+                          allSelected
+                            ? ids.filter((id) => !groupIds.includes(id))
+                            : Array.from(new Set([...ids, ...groupIds]))
+                        )
+                      }
+                    >
+                      {allSelected
+                        ? `Deselect all in ${group.name}`
+                        : `Select all in ${group.name}`}
+                    </button>
+                    {group.operations.map((s) => (
                       <label key={s._id} className="flex items-center gap-2">
                         <input
                           type="checkbox"
@@ -178,25 +210,34 @@ export function SpinOffModal({
                             )
                           }
                         />{" "}
-                        {s.displayName || `${s.sectorLabel} ${index + 1}`}
+                        {labels.get(s._id)}
                       </label>
                     ))}
-                </fieldset>
-              ))}
+                  </fieldset>
+                );
+              })}
             </div>
           )}
           <p className="text-body-sm text-muted">
             Selected operations: {selectedCount}. Secured construction loans follow their sites to
             the new corporation.
           </p>
-          {chosen.length > 0 && (
-            <ul className="text-body-sm text-muted">
-              {chosen.map((s) => (
-                <li key={s._id}>
-                  {s.stateName}: {s.displayName || s.sectorLabel}
-                </li>
-              ))}
-            </ul>
+          {chosen.length === 0 ? (
+            <p className="text-body-sm text-muted">
+              No operations selected. Choose at least one location to continue.
+            </p>
+          ) : (
+            <details className="text-body-sm text-muted">
+              <summary>Review selected operations ({selectedCount})</summary>
+              <ul className="max-h-40 overflow-y-auto">
+                {chosen.map((s) => (
+                  <li key={s._id}>
+                    {s.stateName}
+                    {s.countryId ? ` (${s.countryId})` : ""}: {labels.get(s._id)}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
         </fieldset>
 
