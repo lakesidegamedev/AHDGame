@@ -1116,7 +1116,24 @@ export async function getCommodityDetailData(
       totalCapacity,
     };
     // Shown per turn, the unit company production is measured in (perTurnUnits).
-    return commodityDetailPerTurn(detail);
+    const regionalGovernmentPurchases =
+      includeHeavy &&
+      commodity === "healthcare_services" &&
+      currentPrice &&
+      nationalView?.regionalGovernmentPurchases
+        ? (() => {
+            const { byState, unlocated } = nationalView.regionalGovernmentPurchases;
+            const visible = Object.fromEntries(
+              Object.entries(byState).filter(([id]) => id in detail.stateCountryMap)
+            );
+            const otherRegional = Object.entries(byState).reduce(
+              (sum, [id, units]) => sum + (id in visible ? 0 : units),
+              0
+            );
+            return { turn: currentPrice.turn, byState: visible, otherRegional, unlocated };
+          })()
+        : null;
+    return { ...commodityDetailPerTurn(detail), regionalGovernmentPurchases };
   } catch (error) {
     throw error;
   }

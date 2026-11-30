@@ -124,6 +124,12 @@ export interface CommodityDetail {
   >;
   /** Maps stateId → countryId for multi-country commodity views */
   stateCountryMap?: Record<string, string>;
+  regionalGovernmentPurchases?: {
+    turn: number;
+    byState: Record<string, number>;
+    unlocated: number;
+    otherRegional: number;
+  } | null;
   /** Per-state extraction ceiling (units/turn). Only populated for extractable resources. */
   capacityByState?: Record<string, number>;
   /** Sum of `capacityByState` across enabled countries (units/turn). */

@@ -80,7 +80,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
         { $set: { tier: (plant.tier + 1) as 0 | 1 | 2 | 3 } }
       );
     } catch (error) {
-      await refundMinisterialAction(db, countryId, member!);
+      await refundMinisterialAction(db, countryId, member!, spend.spentDay);
       throw error;
     }
 

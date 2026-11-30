@@ -418,7 +418,7 @@ describe("advertising commodity detail", () => {
 
     expect(db.collection("producerMarketOutcomes").findOne).toHaveBeenCalledWith(
       { _id: "epoch:91" },
-      { projection: { books: 1 } }
+      { projection: { books: 1, regionalGovernmentPurchases: 1 } }
     );
     expect(data.nationalBalanceSource).toBe("funded_book");
     expect(data.nationalDemand).toEqual({ US: bookPerTurn(2400) });
@@ -430,6 +430,90 @@ describe("advertising commodity detail", () => {
     expect(scope.demand).toBe(bookPerTurn(2400));
     expect(scope.filled).toBe(bookPerTurn(700));
     expect(scope.demandBasis).toBe("funded_orders");
+  });
+
+  it("reads government purchases from the matching epoch and price turn only", async () => {
+    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 91, worldEpochId: "epoch" } as never);
+    db.collection("commodityPrices").findOne.mockResolvedValue({
+      commodity: "healthcare_services",
+      basePrice: 100,
+      turn: 90,
+    });
+    db.collection("producerMarketOutcomes").findOne.mockImplementation(
+      async (query: { _id: string }) =>
+        query._id === "epoch:90"
+          ? {
+              books: [
+                {
+                  countryId: "US",
+                  commodity: "healthcare_services",
+                  supply: 1,
+                  demand: 1,
+                  imports: 0,
+                  exports: 0,
+                },
+              ],
+              regionalGovernmentPurchases: { byState: { CA: 3 }, unlocated: 2 },
+            }
+          : null
+    );
+    const data = await getCommodityDetailData("healthcare_services");
+    expect(data.regionalGovernmentPurchases).toEqual({
+      turn: 90,
+      byState: { CA: 3 },
+      unlocated: 2,
+      otherRegional: 0,
+    });
+    expect(db.collection("producerMarketOutcomes").findOne).toHaveBeenCalledWith(
+      { _id: "epoch:90" },
+      { projection: { books: 1, regionalGovernmentPurchases: 1 } }
+    );
+    db.collection("producerMarketOutcomes").findOne.mockResolvedValue(null);
+    expect(
+      (await getCommodityDetailData("healthcare_services")).regionalGovernmentPurchases
+    ).toBeNull();
+  });
+
+  it("does not expose government purchases for hidden states", async () => {
+    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 91, worldEpochId: "epoch" } as never);
+    vi.mocked(getAuthUser).mockResolvedValue(null);
+    vi.mocked(getEconomyVisibleCountryIds).mockResolvedValue(["US"]);
+    db.collection("states")
+      .find()
+      .toArray.mockResolvedValue([
+        { _id: "CA", countryId: "US" },
+        { _id: "AT_VIE", countryId: "AT" },
+      ]);
+    db.collection("commodityPrices").findOne.mockResolvedValue({
+      commodity: "healthcare_services",
+      basePrice: 100,
+      turn: 91,
+    });
+    db.collection("producerMarketOutcomes").findOne.mockResolvedValue({
+      books: [
+        {
+          countryId: "US",
+          commodity: "healthcare_services",
+          supply: 1,
+          demand: 1,
+          imports: 0,
+          exports: 0,
+        },
+      ],
+      regionalGovernmentPurchases: { byState: { CA: 3, AT_VIE: 7 }, unlocated: 2 },
+    });
+    const response = await GET(
+      new Request("http://localhost/api/commodities/healthcare_services"),
+      { params: Promise.resolve({ type: "healthcare_services" }) }
+    );
+    const data = await response.json();
+    expect(data.regionalGovernmentPurchases).toEqual({
+      turn: 91,
+      byState: { CA: 3 },
+      otherRegional: 7,
+      unlocated: 2,
+    });
+    expect(JSON.stringify(data.regionalGovernmentPurchases)).not.toContain("AT_VIE");
   });
 
   it("keeps the stored national figures when the turn has no funded book", async () => {

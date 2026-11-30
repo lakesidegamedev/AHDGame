@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
+import { getCalendarDayInTimezone } from "@/lib/time/dailyReset";
 import { officeActionPool } from "./actionPool";
 import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 import type { UnifiedCabinetMember } from "@/lib/db/types/unifiedCabinetMember";
@@ -132,17 +133,35 @@ describe("officeActionPool on Cabinet v2", () => {
 describe("officeActionPool on legacy countries", () => {
   it("uses the legacy row when Cabinet v2 is off", async () => {
     const calls: Row[] = [];
+    const today = getCalendarDayInTimezone(new Date());
     const db = {
       collection: () => ({
+        findOne: async () => ({ ...member, lastMinisterialActionResetDay: today }),
         updateOne: async (f: Row, u: Row) => {
           calls.push({ f, u });
-          return { modifiedCount: 1 };
+          return { modifiedCount: 0 };
+        },
+        findOneAndUpdate: async (f: Row, u: Row) => {
+          calls.push({ f, u });
+          return { ministerialActions: 0 };
         },
       }),
     } as unknown as Db;
     const pool = officeActionPool(db, { currentTurn: 10 } as never, "US", member);
     expect(await pool.remaining()).toBe(1);
-    expect(await pool.spend()).toEqual({ ok: true, remaining: 0 });
-    expect(calls[0]!.u).toEqual({ $inc: { ministerialActions: -1 } });
+    expect(await pool.spend()).toEqual({ ok: true, remaining: 0, spentDay: today });
+    expect(
+      calls.some(
+        (call) => JSON.stringify(call.u) === JSON.stringify({ $inc: { ministerialActions: -1 } })
+      )
+    ).toBe(true);
+    await pool.refund();
+    expect(
+      calls.some(
+        (call) =>
+          JSON.stringify(call.f).includes(`"lastMinisterialActionResetDay":"${today}"`) &&
+          JSON.stringify(call.u).includes('"ministerialActions":1')
+      )
+    ).toBe(true);
   });
 });

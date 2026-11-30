@@ -122,7 +122,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             createdTurn: currentTurn,
           });
         } catch (error) {
-          await refundMinisterialAction(db, countryId, member!);
+          await refundMinisterialAction(db, countryId, member!, spend.spentDay);
           throw error;
         }
 

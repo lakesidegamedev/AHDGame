@@ -242,6 +242,7 @@ export const STALE_PROGRESS_GAME_STATE_UNSET: Readonly<Record<string, "">> = Obj
   // Current-world outcome and turn telemetry cannot carry into the new timeline.
   singleplayerTurnMetrics: "",
   coldWarEndedTurn: "",
+  nationalAddressWebhookAt: "",
   lastResumedAt: "",
   // Electoral laws from the outgoing world must not redefine a fresh
   // electorate or registration baseline.

@@ -59,6 +59,8 @@ export interface FundedCountryMarket {
 export interface FundedBooksForTurn {
   turn: number;
   rows: readonly FundedCountryBookRow[];
+  regionalGovernmentPurchases?:
+    import("./regionalGovernmentPurchases").RegionalGovernmentPurchases | null;
 }
 
 const nonNegative = (value: number | null | undefined): number =>
@@ -175,6 +177,8 @@ type NationalFields = {
 
 export type WithNationalBalanceSource<T> = T & {
   nationalBalanceSource: NationalBalanceSource;
+  regionalGovernmentPurchases?:
+    import("./regionalGovernmentPurchases").RegionalGovernmentPurchases | null;
   /** Present only when `nationalBalanceSource` is "funded_book". */
   fundedCountryBooks?: Record<string, FundedCountryMarket>;
 };
@@ -206,6 +210,9 @@ export function overlayFundedNationalBalances<T extends NationalFields>(
     nationalSupply,
     nationalDemand,
     nationalBalanceSource: "funded_book",
+    ...(books.regionalGovernmentPurchases
+      ? { regionalGovernmentPurchases: books.regionalGovernmentPurchases }
+      : {}),
     fundedCountryBooks: markets,
   };
 }

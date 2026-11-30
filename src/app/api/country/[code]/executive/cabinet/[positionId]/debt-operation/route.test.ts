@@ -7,6 +7,7 @@ vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
 }));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
+import { getCalendarDayInTimezone } from "@/lib/time/dailyReset";
 
 const charId = new ObjectId();
 
@@ -22,6 +23,10 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 200 })) }));
 
 const updateOne = vi.fn(async () => ({ modifiedCount: 1 }));
+const findOneAndUpdate = vi.fn(async () => ({
+  ...memberDoc,
+  ministerialActions: memberDoc.ministerialActions - 1,
+}));
 const opsUpdateOne = vi.fn(async () => ({ modifiedCount: 1 }));
 
 vi.mock("@/lib/mongodb", () => ({
@@ -31,6 +36,7 @@ vi.mock("@/lib/db/collections/cabinetMembers", () => ({
   getCabinetMembersCollection: () => ({
     findOne: async () => memberDoc,
     updateOne,
+    findOneAndUpdate,
   }),
 }));
 vi.mock("@/lib/db/collections/treasuryOperations", () => ({
@@ -56,9 +62,11 @@ beforeEach(() => {
     characterId: charId,
     characterName: "Sec",
     ministerialActions: 2,
+    lastMinisterialActionResetDay: getCalendarDayInTimezone(new Date()),
   };
   opDoc = null;
   updateOne.mockClear();
+  findOneAndUpdate.mockClear();
   opsUpdateOne.mockClear();
 });
 
@@ -84,9 +92,14 @@ describe.each([true, false])("POST debt-operation (acting=%s)", (acting) => {
     const json = await res.json();
     expect(json.actionsRemaining).toBe(1);
     expect(json.expiresTurn).toBe(212); // 200 + DEBT_OP_DURATION_TURNS(12)
-    expect(updateOne).toHaveBeenCalledWith(
-      { _id: memberDoc._id, ministerialActions: { $gte: 1 } },
-      { $inc: { ministerialActions: -1 } }
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      {
+        _id: memberDoc._id,
+        lastMinisterialActionResetDay: memberDoc.lastMinisterialActionResetDay,
+        ministerialActions: { $gte: 1 },
+      },
+      { $inc: { ministerialActions: -1 } },
+      expect.any(Object)
     );
     expect(opsUpdateOne).toHaveBeenCalledWith(
       { _id: "US" },
