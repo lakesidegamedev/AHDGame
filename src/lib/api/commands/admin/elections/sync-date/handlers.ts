@@ -33,7 +33,7 @@ import {
   getCycleAnchors,
 } from "@/lib/elections/cycleAnchorContext";
 import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";
-import { US_PRESIDENT_DURATIONS } from "@/lib/constants/electionDurations";
+import { US_PRESIDENT_DURATIONS } from "@/lib/countries/us/rules/presidentialElectionDurations";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { invalidateGameTimeCache } from "@/lib/time/gameTime";
