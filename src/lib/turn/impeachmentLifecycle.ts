@@ -1,3 +1,5 @@
+import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
+import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { AnyBulkWriteOperation } from "mongodb";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Db } from "@/lib/mongodb";
@@ -17,6 +19,7 @@ import {
 import {
   removeImpeachedExecutive,
   removeImpeachedGovernor,
+  removeImpeachedCabinetMember,
 } from "@/lib/impeachment/removeImpeachedExecutive";
 import { IMPEACHMENT_SENATE_VOTING_TURNS } from "@/lib/constants/impeachment";
 import { createNotification } from "@/lib/notifications";
@@ -53,14 +56,17 @@ async function processImpeachmentLifecycleInTransaction(
     .toArray();
 
   if (open.length === 0) return { resolved: 0 };
-  const [holders, recipients] = await Promise.all([
+  const [holders, recipients, cabinetMembers, confirmedNominations] = await Promise.all([
     electedOfficialsCollection(db)
       .find(
         {
           $or: open.map((imp) =>
             imp.targetOffice === "governor" && imp.state
               ? governorOfficialFilter(imp.countryId, imp.state)
-              : getExecutiveOfficialFilter(imp.countryId, "president")
+              : getExecutiveOfficialFilter(
+                  imp.countryId,
+                  imp.targetOffice === "vicePresident" ? "vicePresident" : "president"
+                )
           ),
         },
         { projection: { countryId: 1, officeType: 1, state: 1, characterId: 1 } }
@@ -68,9 +74,34 @@ async function processImpeachmentLifecycleInTransaction(
       .toArray(),
     charactersCollection(db)
       .find(
-        { _id: { $in: open.map((imp) => imp.targetCharacterId) } },
+        {
+          _id: {
+            $in: open.flatMap((imp) => (imp.targetCharacterId ? [imp.targetCharacterId] : [])),
+          },
+        },
         { projection: { userId: 1, name: 1 } }
       )
+      .toArray(),
+    cabinetMembersCollection(db)
+      .find({
+        _id: {
+          $in: open.flatMap((imp) =>
+            imp.targetCabinetMemberId ? [imp.targetCabinetMemberId] : []
+          ),
+        },
+        countryId: "US",
+      })
+      .toArray(),
+    cabinetNominationsCollection(db)
+      .find({
+        _id: {
+          $in: open.flatMap((imp) =>
+            imp.targetCabinetNominationId ? [imp.targetCabinetNominationId] : []
+          ),
+        },
+        status: "confirmed",
+        countryId: "US",
+      })
       .toArray(),
   ]);
   const recipientById = new Map(recipients.map((c) => [c._id.toString(), c]));
@@ -93,12 +124,45 @@ async function processImpeachmentLifecycleInTransaction(
     const holder = holders.find(
       (h) =>
         (h.countryId ?? "US") === imp.countryId &&
-        h.officeType === (isGovernor ? "governor" : "president") &&
+        h.officeType ===
+          (isGovernor
+            ? "governor"
+            : imp.targetOffice === "vicePresident"
+              ? "vicePresident"
+              : "president") &&
         (!isGovernor || h.state === imp.state)
     );
+    const member =
+      imp.targetOffice === "cabinet"
+        ? cabinetMembers.find(
+            (m) =>
+              m._id.equals(imp.targetCabinetMemberId) &&
+              m.acting !== true &&
+              (!imp.targetCabinetSeatedAt ||
+                (m.confirmedAt ?? m.createdAt)?.getTime() ===
+                  imp.targetCabinetSeatedAt.getTime()) &&
+              (imp.targetCabinetHolder?.kind === "npp"
+                ? m.isNPP === true &&
+                  m.characterId == null &&
+                  m.nppId?.equals(imp.targetCabinetHolder.id) &&
+                  confirmedNominations.some(
+                    (n) =>
+                      n._id.equals(imp.targetCabinetNominationId) &&
+                      n.positionId === m.positionId &&
+                      n.nomineeNppId?.equals(m.nppId) &&
+                      n.confirmedAt?.getTime() === m.confirmedAt?.getTime()
+                  )
+                : m.isNPP !== true &&
+                  !!imp.targetCharacterId &&
+                  m.characterId?.equals(imp.targetCharacterId))
+          )
+        : null;
     const stillHolds =
-      holder?.characterId != null &&
-      holder.characterId.toString() === imp.targetCharacterId.toString();
+      imp.targetOffice === "cabinet"
+        ? !!member
+        : holder?.characterId != null &&
+          imp.targetCharacterId != null &&
+          holder.characterId.toString() === imp.targetCharacterId.toString();
     if (!stillHolds) {
       if (await claim(imp, "cancelled")) resolved++;
       continue;
@@ -121,8 +185,10 @@ async function processImpeachmentLifecycleInTransaction(
       );
       if (passesSenateConviction(tally)) {
         if (await claim(imp, "convicted")) {
-          await removeImpeachedGovernor(db, imp.countryId, imp.state!, imp.targetCharacterId, now);
-          const targetChar = recipientById.get(imp.targetCharacterId.toString());
+          await removeImpeachedGovernor(db, imp.countryId, imp.state!, imp.targetCharacterId!, now);
+          const targetChar = imp.targetCharacterId
+            ? recipientById.get(imp.targetCharacterId.toString())
+            : null;
           if (targetChar?.userId) {
             await afterCommit(db, () =>
               createNotification({
@@ -188,15 +254,32 @@ async function processImpeachmentLifecycleInTransaction(
 
     if (upperOffice && passesSenateConviction(tally)) {
       if (await claim(imp, "convicted")) {
-        await removeImpeachedExecutive(db, imp.countryId, "president", imp.targetCharacterId, now);
-        const targetChar = recipientById.get(imp.targetCharacterId.toString());
+        if (imp.targetOffice === "cabinet" && imp.targetCabinetMemberId) {
+          await removeImpeachedCabinetMember(
+            db,
+            imp.targetCabinetMemberId,
+            imp.targetCabinetHolder ?? { kind: "character", id: imp.targetCharacterId! },
+            now
+          );
+        } else {
+          await removeImpeachedExecutive(
+            db,
+            imp.countryId,
+            imp.targetOffice === "vicePresident" ? "vicePresident" : "president",
+            imp.targetCharacterId!,
+            now
+          );
+        }
+        const targetChar = imp.targetCharacterId
+          ? recipientById.get(imp.targetCharacterId.toString())
+          : null;
         if (targetChar?.userId) {
           await afterCommit(db, () =>
             createNotification({
               userId: targetChar.userId,
               type: "impeachment_convicted",
               title: "Removed from Office",
-              message: `${imp.targetName} has been convicted by the ${imp.countryId} Senate and removed from the presidency.`,
+              message: `${imp.targetName} has been convicted by the ${imp.countryId} Senate and removed from office.`,
               metadata: { impeachmentId: imp._id.toString(), countryId: imp.countryId },
             })
           );

@@ -8,12 +8,10 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import type { ElectedOfficial } from "@/lib/db/types";
 import { getGameState } from "@/lib/gameState";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
 import { governorOfficialFilter } from "@/lib/db/electedOfficialScope";
 import { loadImpeachmentFilingWindow } from "@/lib/impeachment/filingWindow";
-import type { Impeachment } from "@/lib/db/types/impeachment";
 import { resolvePartyImpeachmentSponsor } from "@/lib/impeachment/partySponsor";
 import { fileArticlesOfImpeachment } from "@/lib/impeachment/fileArticles";
 import {
@@ -35,8 +33,19 @@ export interface ImpeachmentChamberInfo {
 const fileSchema = z.object({
   countryId: z.string().min(1),
   proposeViaPartyNpp: z.boolean().optional().default(false),
-  office: z.enum(["president", "governor"]).optional().default("president"),
+  office: z
+    .enum(["president", "governor", "vicePresident", "cabinet"])
+    .optional()
+    .default("president"),
   state: z.string().optional(),
+  targetNppId: z
+    .string()
+    .refine((v) => ObjectId.isValid(v), "Invalid NPP id")
+    .optional(),
+  targetCabinetMemberId: z
+    .string()
+    .refine((v) => ObjectId.isValid(v), "Invalid cabinet appointment")
+    .optional(),
   // Required for president; optional for governor (resolved from state).
   targetCharacterId: z
     .string()
@@ -54,7 +63,9 @@ export async function GET(request: Request) {
       return errorResponse(400, "Unknown or missing countryId");
     }
     const targetCharacterId = url.searchParams.get("targetCharacterId");
+    const targetNppId = url.searchParams.get("targetNppId");
     const query: Record<string, unknown> = { countryId };
+    if (targetNppId && ObjectId.isValid(targetNppId)) query.targetNppId = new ObjectId(targetNppId);
     if (targetCharacterId && ObjectId.isValid(targetCharacterId)) {
       query.targetCharacterId = new ObjectId(targetCharacterId);
     }
@@ -62,7 +73,11 @@ export async function GET(request: Request) {
     // the sitting governor's characterId).
     const office = url.searchParams.get("office");
     const state = url.searchParams.get("state");
-    if (office === "governor") query.targetOffice = "governor";
+    if (office && ["president", "governor", "vicePresident", "cabinet"].includes(office))
+      query.targetOffice = office;
+    const targetCabinetMemberId = url.searchParams.get("targetCabinetMemberId");
+    if (office === "cabinet" && targetCabinetMemberId && ObjectId.isValid(targetCabinetMemberId))
+      query.targetCabinetMemberId = new ObjectId(targetCabinetMemberId);
     if (state) query.state = state;
 
     const db = await getDb();
@@ -125,12 +140,15 @@ export async function GET(request: Request) {
         : getExecutiveOfficialFilter(countryId as CountryId, "president"),
       { projection: { characterId: 1 } }
     );
-    const target = official?.characterId
-      ? await charactersCollection(db).findOne(
-          { _id: official.characterId },
-          { projection: { careerHistory: 1 } }
-        )
-      : null;
+    const target =
+      office === "vicePresident" || office === "cabinet"
+        ? null
+        : official?.characterId
+          ? await charactersCollection(db).findOne(
+              { _id: official.characterId },
+              { projection: { careerHistory: 1 } }
+            )
+          : null;
     const filingWindow = target
       ? await loadImpeachmentFilingWindow(
           db,
@@ -171,7 +189,15 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
-    const { countryId, office, state, targetCharacterId, proposeViaPartyNpp } = parsed.data;
+    const {
+      countryId,
+      office,
+      state,
+      targetCharacterId,
+      targetCabinetMemberId,
+      targetNppId,
+      proposeViaPartyNpp,
+    } = parsed.data;
     if (!(countryId in COUNTRY_CONFIGS)) {
       return errorResponse(400, "Unknown countryId");
     }
@@ -189,6 +215,10 @@ export async function POST(request: Request) {
       auth.user.isAdmin === true,
       {
         office,
+        targetNppId: targetNppId ? new ObjectId(targetNppId) : undefined,
+        targetCabinetMemberId: targetCabinetMemberId
+          ? new ObjectId(targetCabinetMemberId)
+          : undefined,
         state: state?.toUpperCase(),
         proposeViaPartyNpp,
         targetCharacterId: targetCharacterId ? new ObjectId(targetCharacterId) : undefined,

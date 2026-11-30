@@ -33,7 +33,7 @@ interface ImpeachmentDoc {
   myWhippedFromOriginal?: string | null;
 }
 
-type Office = "president" | "governor";
+type Office = "president" | "governor" | "vicePresident" | "cabinet";
 
 interface Props {
   countryId: CountryId;
@@ -42,6 +42,8 @@ interface Props {
   /** President: the sitting president's characterId (used to find the case). */
   targetCharacterId?: string | null;
   targetName?: string | null;
+  targetCabinetMemberId?: string;
+  targetNppId?: string;
   /** Governor: the state whose legislature tries the case. */
   state?: string;
   /** True when the viewer holds the office (hides the "File" affordance). */
@@ -62,6 +64,8 @@ export default function ImpeachmentPanel({
   office = "president",
   targetCharacterId,
   targetName,
+  targetCabinetMemberId,
+  targetNppId,
   state,
   isViewerTarget,
 }: Props) {
@@ -80,14 +84,14 @@ export default function ImpeachmentPanel({
   // state + office (the client need not know the sitting governor's id).
   const hasImpeachableTarget =
     getCountryClientConfig(countryId).governmentType === "presidential" &&
-    (isGovernor ? Boolean(state && targetName) : Boolean(targetCharacterId));
+    (isGovernor ? Boolean(state && targetName) : Boolean(targetCharacterId || targetNppId));
 
   const load = useCallback(async () => {
     if (!hasImpeachableTarget) return;
     try {
       const params = isGovernor
         ? `countryId=${countryId}&office=governor&state=${encodeURIComponent(state ?? "")}`
-        : `countryId=${countryId}&targetCharacterId=${targetCharacterId}`;
+        : `countryId=${countryId}&office=${office}${targetCharacterId ? `&targetCharacterId=${targetCharacterId}` : ""}${targetNppId ? `&targetNppId=${targetNppId}` : ""}${targetCabinetMemberId ? `&targetCabinetMemberId=${targetCabinetMemberId}` : ""}`;
       const res = await fetch(`/api/impeachments?${params}`);
       if (res.ok) {
         const data = (await res.json()) as {
@@ -104,7 +108,16 @@ export default function ImpeachmentPanel({
     } finally {
       setLoading(false);
     }
-  }, [countryId, isGovernor, state, targetCharacterId, hasImpeachableTarget]);
+  }, [
+    countryId,
+    isGovernor,
+    office,
+    state,
+    targetCharacterId,
+    targetCabinetMemberId,
+    targetNppId,
+    hasImpeachableTarget,
+  ]);
 
   useEffect(() => {
     void load();
@@ -116,7 +129,7 @@ export default function ImpeachmentPanel({
     try {
       const body = isGovernor
         ? { countryId, office: "governor", state }
-        : { countryId, targetCharacterId };
+        : { countryId, office, targetCharacterId, targetCabinetMemberId, targetNppId };
       const res = await fetch("/api/impeachments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -171,7 +184,13 @@ export default function ImpeachmentPanel({
     );
   }
 
-  const officeLabel = isGovernor ? "Governor" : "president";
+  const officeLabel = isGovernor
+    ? "Governor"
+    : office === "vicePresident"
+      ? "vice president"
+      : office === "cabinet"
+        ? "cabinet member"
+        : "president";
   // Governor cases run as a single conviction vote at the "senate" stage.
   const stageChip = active
     ? active.stage === "house"
