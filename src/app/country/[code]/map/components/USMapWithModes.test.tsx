@@ -65,22 +65,20 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 describe("US national atlas", () => {
   it("loads voter registration only when selected and shows recorded shares", async () => {
-    const request = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            CA: {
-              leadingParty: "2",
-              leadingPartyName: "Example",
-              leadColor: "#123456",
-              share: 35,
-              tooltip: ["Example: 35.0%", "Independent: 25.0%", "Unregistered: 20.0%"],
-            },
-          }),
-          { status: 200 }
-        )
-      );
+    const request = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          CA: {
+            leadingParty: "2",
+            leadingPartyName: "Example",
+            leadColor: "#123456",
+            share: 35,
+            tooltip: ["Example: 35.0%", "Independent: 25.0%", "Unregistered: 20.0%"],
+          },
+        }),
+        { status: 200 }
+      )
+    );
     vi.stubGlobal("fetch", request);
     mount();
     expect(request).not.toHaveBeenCalled();
