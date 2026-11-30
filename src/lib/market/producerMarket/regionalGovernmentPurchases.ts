@@ -29,8 +29,12 @@ function readRegionalGovernmentPurchases(
     !Array.isArray(receipt.fills)
   )
     return null;
-  const orders = new Map(receipt.orders.map((o) => [o.id, o]));
-  const offers = new Map(receipt.offers.map((o) => [o.id, o]));
+  const orders = new Map<string, ProducerTradeReceipt["orders"][number]>(
+    receipt.orders.map((order) => [order.id, order])
+  );
+  const offers = new Map<string, ProducerTradeReceipt["offers"][number]>(
+    receipt.offers.map((offer) => [offer.id, offer])
+  );
   const byState: Record<string, number> = {};
   let unlocated = 0;
   for (const fill of receipt.fills) {
