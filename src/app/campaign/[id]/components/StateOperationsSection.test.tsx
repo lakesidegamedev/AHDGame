@@ -133,6 +133,7 @@ describe("StateOperationsSection", () => {
     fireEvent.click(screen.getByRole("button", { name: /Local attack/ }));
     // The shared picker opens rather than the attack firing blind.
     expect(screen.getByText("Pick a state to attack in")).toBeTruthy();
+    expect(screen.getAllByText(/4 personal actions/).length).toBeGreaterThan(0);
   });
 
   it("passes the target, the kind and the chosen state back", () => {
@@ -214,7 +215,7 @@ describe("StateOperationsSection", () => {
     fireEvent.click(screen.getByRole("button", { name: /Rival Filer/ }));
     const btn = screen.getByRole("button", { name: /Local attack/ }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
-    expect(screen.getAllByText(/Needs 4 actions/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Needs 4 personal actions/).length).toBeGreaterThan(0);
   });
 
   it("gates each attack on its own price, not on the cheapest", () => {

@@ -339,7 +339,7 @@ export function CanvassingPanel({
   const description = SOURCE_DESCRIPTION[eligibility.source];
   const costSuffix =
     totalFundsCost !== null && activeQuote
-      ? `${totalActionsCost} action${totalActionsCost !== 1 ? "s" : ""}, ${formatCurrencyFaceAmount(totalFundsCost, activeQuote.currency)}`
+      ? `${totalActionsCost} personal action${totalActionsCost !== 1 ? "s" : ""}, ${formatCurrencyFaceAmount(totalFundsCost, activeQuote.currency)}`
       : previewError
         ? "Price unavailable"
         : "Loading price…";

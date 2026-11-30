@@ -81,7 +81,7 @@ export function TravelControls({
         <h3 className="text-body-lg font-semibold text-foreground">Where you are campaigning</h3>
         <p className="text-body-sm text-muted mt-0.5">
           Travelling earns a presence bonus in that state each turn, and is what lets you canvass
-          there. Costs actions by the state&apos;s size.
+          there. Costs personal actions based on the state&apos;s size.
         </p>
       </div>
 
@@ -105,10 +105,11 @@ export function TravelControls({
             type="button"
             disabled={busy || playerActions < focusCost}
             onClick={() => void travelTo(focusState.id)}
-            title={playerActions < focusCost ? `Needs ${focusCost} actions` : undefined}
+            title={playerActions < focusCost ? `Needs ${focusCost} personal actions` : undefined}
             className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-body-sm font-medium text-amber-300 hover:bg-amber-500/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            Travel to {focusState.name} ({focusCost} {focusCost === 1 ? "action" : "actions"})
+            Travel to {focusState.name} ({focusCost} personal{" "}
+            {focusCost === 1 ? "action" : "actions"})
           </button>
         ) : null}
         <button
