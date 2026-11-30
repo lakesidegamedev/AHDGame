@@ -111,6 +111,10 @@ export /**
  */
 const SETTLEMENT_DUST_ANCHOR = 1e-9;
 
+export function hasSellerCashDust(plan: PoliticalMediaSettlementPlan): boolean {
+  return plan.sellers.some((seller) => seller.amountAnchor <= SETTLEMENT_DUST_ANCHOR);
+}
+
 export function politicalMediaRefundAnchor(
   requestedAnchor: number,
   plan: PoliticalMediaSettlementPlan
@@ -148,7 +152,8 @@ function settlementMove(
     settlementPlan: PoliticalMediaSettlementPlan;
   },
   turn: number,
-  missing: ReadonlySet<string>
+  missing: ReadonlySet<string>,
+  omitSellerCashDust = false
 ): BuiltSettlementMove {
   const { orderId, identity } = order;
   const plan = order.settlementPlan;
@@ -157,7 +162,15 @@ function settlementMove(
   const payerId = persistedId(payer.documentId, payer.documentIdIsObjectId);
   const fallback = plan.fallbackSpend;
   const fallbackAnchor = fallback && fallback.amountAnchor > 0 ? fallback.amountAnchor : 0;
-  const refundAnchor = politicalMediaRefundAnchor(identity.requestedAnchor, plan);
+  const refundAnchor = politicalMediaRefundAnchor(
+    identity.requestedAnchor,
+    omitSellerCashDust
+      ? {
+          ...plan,
+          sellers: plan.sellers.filter((seller) => seller.amountAnchor > SETTLEMENT_DUST_ANCHOR),
+        }
+      : plan
+  );
 
   const intents: { target: string; leg: MoneyMoveLeg }[] = [];
   const sellerIntent: number[] = [];
@@ -165,6 +178,10 @@ function settlementMove(
   // currency are one transfer carrying both allocations' receipts.
   const payeeIntent = new Map<string, number>();
   for (const seller of plan.sellers) {
+    if (omitSellerCashDust && seller.amountAnchor <= SETTLEMENT_DUST_ANCHOR) {
+      sellerIntent.push(-1);
+      continue;
+    }
     const sellerId = persistedId(seller.corporationId, ObjectId.isValid(seller.corporationId));
     const payeeKey = `${seller.corporationId}\u0000${seller.sellerCurrencyCode}\u0000${seller.sellerLocalPerAnchor}`;
     const existing = payeeIntent.get(payeeKey);
@@ -313,7 +330,9 @@ function settlementMove(
   return {
     truncated: cut >= 0,
     move: {
-      key: politicalMediaSettlementKey(orderId, plan.plannedTurn),
+      key:
+        politicalMediaSettlementKey(orderId, plan.plannedTurn) +
+        (omitSellerCashDust ? ":cash-dust" : ""),
       kind: "political-media-settlement",
       turn,
       quoteIdentity,
