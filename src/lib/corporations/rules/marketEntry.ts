@@ -1,3 +1,4 @@
+import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 /**
  * Market entry: can a corporation found its first plant in a (state, lane)
  * market right now, and what does it cost?
@@ -113,6 +114,8 @@ export function evaluateMarketEntry(facts: MarketEntryFacts): MarketEntryVerdict
 /** Inputs to {@link quoteFoundingEntry}. Tech effects are lane-scoped by the caller. */
 export interface FoundingQuoteInputs {
   sectorType: OperatingSectorType;
+  /** The first plant uses this strategy; null or omitted selects the sector default. */
+  strategyId?: string | null;
   preset: string | undefined;
   currentYear: number;
   eraUnitScale: number;
@@ -147,18 +150,19 @@ export interface FoundingQuote {
 
 /**
  * What founding costs: an era-scaled entry fee plus one discounted facility.
- * The command charges exactly this and the picker quotes exactly this.
+ * The selected strategy sets both facility size and build price; an omitted
+ * strategy uses the sector default. The command and picker use the same quote.
  */
 export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
   const { sectorType } = inputs;
   const entryFeeAnchor = sectorEntryFeeAnchor(inputs.preset, inputs.techExpansionDiscount);
-  const starterUnits = foundingStarterUnits(sectorType);
+  const starterUnits = inputs.strategyId
+    ? plantSizeForSector({ sectorType, strategyId: inputs.strategyId })
+    : foundingStarterUnits(sectorType);
   const starterBuildAnchor = computeBuildCost({
     sectorType,
     units: starterUnits,
-    // A founded sector has no chosen production method yet, so it runs and is
-    // priced at the sector-type default.
-    strategyId: null,
+    strategyId: inputs.strategyId ?? null,
     year: inputs.currentYear,
     preset: inputs.preset,
     eraUnitScale: inputs.eraUnitScale,

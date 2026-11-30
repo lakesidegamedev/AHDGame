@@ -148,8 +148,17 @@ describe("ExpandMarketModal plants market finder", () => {
       .mockImplementationOnce(suggestionReply)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ sectorId: "sector-9" }),
-      } as Response);
+        json: async () => ({
+          strategies: [{ id: "special", name: "Special", description: "", locked: false }],
+          starterUnits: 60,
+          starterBuildLocal: 1100,
+          entryFeeLocal: 500,
+          totalCostLocal: 1600,
+          buildTurns: 24,
+          affordable: true,
+        }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ sectorId: "sector-9" }) });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
@@ -167,14 +176,91 @@ describe("ExpandMarketModal plants market finder", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review farm" }));
     expect(await screen.findByText("Review California")).toBeTruthy();
 
+    await screen.findByRole("option", { name: "Special" });
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Build it" }) as HTMLButtonElement).disabled).toBe(
+        false
+      )
+    );
     fireEvent.click(screen.getByRole("button", { name: "Build it" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(fetchMock.mock.calls[1][0]).toBe("/api/corporations/corp-1/sectors");
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls[2][0]).toBe("/api/corporations/corp-1/sectors");
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({
       stateId: "CA",
       sectorType: "agriculture",
+      maximumCostLocal: 1600,
     });
     expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9?build=1");
+  });
+
+  it("quotes the selected strategy and submits its price limit", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("expand-suggestions")) return suggestionReply();
+      const body = JSON.parse(String(init?.body));
+      if (body.preview)
+        return {
+          ok: true,
+          json: async () => ({
+            strategies: [
+              { id: "special", name: "Special", description: "", locked: false },
+              {
+                id: "locked",
+                name: "Locked",
+                description: "",
+                locked: true,
+                reason: "Research required",
+              },
+            ],
+            starterUnits: 1,
+            starterBuildLocal: 2000,
+            entryFeeLocal: 500,
+            totalCostLocal: 2500,
+            buildTurns: 24,
+            affordable: true,
+          }),
+        };
+      return { ok: true, json: async () => ({ sectorId: "sector-9" }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ExpandMarketModal
+        corpId="corp-1"
+        primaryType="agriculture"
+        liquidCapital={25400}
+        plantsMode
+        onClose={() => undefined}
+      />
+    );
+    await screen.findByText("Best fit");
+    fireEvent.click(screen.getByRole("button", { name: "Review farm" }));
+    const option = await screen.findByRole("option", { name: "Special" });
+    expect(option).toBeTruthy();
+    expect((screen.getByRole("option", { name: /Locked/ }) as HTMLOptionElement).disabled).toBe(
+      true
+    );
+    fireEvent.change(screen.getByLabelText("Operating strategy"), { target: { value: "special" } });
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([, init]) => init?.body && JSON.parse(String(init.body)).strategyId === "special"
+        )
+      ).toBe(true)
+    );
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Build it" }) as HTMLButtonElement).disabled).toBe(
+        false
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Build it" }));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9?build=1")
+    );
+    const finalBody = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
+    expect(finalBody).toMatchObject({
+      stateId: "CA",
+      strategyId: "special",
+      maximumCostLocal: 2500,
+    });
   });
 
   it("says do not build here for sales on a zero-room market and never calls it best fit", async () => {
@@ -415,7 +501,9 @@ describe("ExpandMarketModal plants market finder", () => {
       ).toBe("true");
       fireEvent.click(screen.getByRole("button", { name: "Review store" }));
       expect(await screen.findByText("Review California")).toBeTruthy();
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(
+        fetchMock.mock.calls.filter((call) => String(call[0]).includes("expand-suggestions"))
+      ).toHaveLength(2);
     }
   );
 
