@@ -120,10 +120,15 @@ describe("seedWikiPages", () => {
       })
     );
 
-    const result = await seedWikiPages(db as unknown as Db, ADMIN_ID, { pages: [seedPage] });
+    for (const force of [false, true]) {
+      const result = await seedWikiPages(db as unknown as Db, ADMIN_ID, {
+        pages: [seedPage],
+        force,
+      });
 
-    expect(result.updated).toEqual([]);
-    expect(result.skipped[0].reason).toMatch(/no seed creation record/);
+      expect(result.updated).toEqual([]);
+      expect(result.skipped[0].reason).toMatch(/no seed creation record/);
+    }
     expect(pages.updateOne).not.toHaveBeenCalled();
   });
 
