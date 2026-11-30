@@ -19,6 +19,7 @@ import type {
   SpeakerResponse,
   VacateMotionDisplay,
 } from "./types";
+import { SPEAKER_REJECTION_ID } from "@/lib/congress/speaker/ballotOptions";
 import { vacateThreshold } from "./resolveVacateMotion";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { computeCongressLeadershipTally } from "@/lib/congress/governmentVoteBreakdown";
@@ -196,6 +197,12 @@ export async function buildSpeakerResponse(
     }
   }
 
+  const rejectionTally = isVoting
+    ? await computeCongressLeadershipTally(db, "house", election?.rejectionVotes)
+    : { votesFor: 0, voteByParty: [] };
+  if (isVoting && myCharacterId && election?.rejectionVotes?.[myCharacterId])
+    myVoteId = SPEAKER_REJECTION_ID;
+
   const speakerPolicy = POLICY_BY_ROLE.speaker_of_the_house;
   const chamberCtx = buildChamberLeadershipContext({
     composition: house.composition,
@@ -237,9 +244,11 @@ export async function buildSpeakerResponse(
   return {
     currentSpeaker,
     activeCandidacies,
+    rejectionVotes: rejectionTally.votesFor,
     vacateMotion,
     election: {
       status: electionStatus,
+      outcome: electionStatus === "closed" ? (election?.outcome ?? null) : null,
       endsAt: election?.endsAt?.toISOString() ?? null,
       endsOnTurn: election?.endsOnTurn ?? null,
       startedAt: election?.startedAt?.toISOString() ?? null,

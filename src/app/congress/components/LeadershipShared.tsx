@@ -34,6 +34,7 @@ export function ElectionDropdown({
   onVote,
   onWithdraw,
   viewOnlyLabel,
+  rejectionOption,
 }: {
   roleLabel: string;
   candidacies: CandidacyLike[];
@@ -43,8 +44,9 @@ export function ElectionDropdown({
   onVote: (id: string) => void;
   onWithdraw: () => void;
   viewOnlyLabel?: string | null;
+  rejectionOption?: { id: string; votes: number };
 }) {
-  if (candidacies.length === 0) return null;
+  if (candidacies.length === 0 && !rejectionOption) return null;
   return (
     <div className="rounded-lg border border-card-border bg-card overflow-hidden">
       <details className="group" open>
@@ -58,6 +60,21 @@ export function ElectionDropdown({
           </span>
         </summary>
         <div className="border-t border-card-border">
+          {rejectionOption && (
+            <div className="flex items-center gap-3 px-4 py-2.5 border-b border-card-border/50">
+              <span className="min-w-0 flex-1 font-medium">No acceptable candidate</span>
+              <span className="text-body-sm tabular-nums">{rejectionOption.votes} votes</span>
+              {canVote && (
+                <button
+                  onClick={() => onVote(rejectionOption.id)}
+                  disabled={myVoteId === rejectionOption.id}
+                  className="rounded px-2 py-1 text-body-sm font-medium bg-green-500/20 text-green-400 disabled:opacity-50"
+                >
+                  {myVoteId === rejectionOption.id ? "✓ Voted" : "Vote"}
+                </button>
+              )}
+            </div>
+          )}
           {candidacies.map((c) => {
             const isMyVote = myVoteId === c.id;
             return (

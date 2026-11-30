@@ -14,7 +14,11 @@ import {
   describeLeadershipConflict,
   failNominationIfLeadershipConflict,
 } from "@/lib/congress/leadershipRaceGuard";
-import { castLeadershipVoteBallot } from "@/lib/congress/leadershipVoteBallots";
+import {
+  castLeadershipVoteBallot,
+  SpeakerElectionChangedError,
+} from "@/lib/congress/leadershipVoteBallots";
+import { SPEAKER_REJECTION_ID } from "./ballotOptions";
 import { isLeadershipElectionClosed } from "@/lib/congress/leadershipElections";
 import type {
   CongressLeader,
@@ -168,6 +172,8 @@ async function handleStartElection(ctx: ActionContext): Promise<ActionResult> {
       $set: {
         _id: "current",
         status: "voting",
+        rejectionVotes: {},
+        outcome: null,
         startedAt: now,
         endsAt,
         endsOnTurn,
@@ -234,7 +240,7 @@ async function handleResetElection(ctx: ActionContext): Promise<ActionResult> {
   );
   await speakerElectionsCollection(db).updateOne(
     { _id: "current" },
-    { $set: { status: "closed", updatedAt: now } },
+    { $set: { status: "closed", outcome: null, updatedAt: now } },
     { upsert: true }
   );
   return {
@@ -408,7 +414,8 @@ async function handleVote(
     eligibilityLabel: string;
   }
 ): Promise<ActionResult> {
-  const { db, character, nominationId, isVoting, isEligibleParty, eligibilityLabel } = ctx;
+  const { db, character, nominationId, election, isVoting, isEligibleParty, eligibilityLabel } =
+    ctx;
   if (!isVoting) return { success: false, error: "Voting is not open or has ended.", status: 409 };
   if (!isEligibleParty) {
     return {
@@ -422,32 +429,46 @@ async function handleVote(
   const nominationOid = parseObjectId(nominationId);
   if (!nominationOid) return { success: false, error: "Invalid nomination ID", status: 400 };
 
-  const nomination = await speakerNominationsCollection(db).findOne({
-    _id: nominationOid,
-    status: { $in: ["open", "voting"] },
-  });
-  if (!nomination)
+  const rejecting = nominationId === SPEAKER_REJECTION_ID;
+  const nomination = rejecting
+    ? null
+    : await speakerNominationsCollection(db).findOne({
+        _id: nominationOid,
+        status: { $in: ["open", "voting"] },
+      });
+  if (!rejecting && !nomination)
     return { success: false, error: "Candidacy not found or not active.", status: 404 };
 
   const now = new Date();
-  const { previousNominationId } = await castLeadershipVoteBallot(db, {
-    ballotCollectionName: "speakerLeadershipBallots",
-    nominationCollectionName: "speakerNominations",
-    nominationId: nomination._id,
-    voterCharacterId: character._id,
-    now,
-  });
+  let previousNominationId: ObjectId | null;
+  try {
+    ({ previousNominationId } = await castLeadershipVoteBallot(db, {
+      ballotCollectionName: "speakerLeadershipBallots",
+      nominationCollectionName: "speakerNominations",
+      nominationId: nominationOid,
+      voterCharacterId: character._id,
+      speakerElectionStartedAt: election?.startedAt,
+      now,
+    }));
+  } catch (error) {
+    if (error instanceof SpeakerElectionChangedError)
+      return { success: false, error: error.message, status: 409 };
+    throw error;
+  }
 
   // Clear the Player-Whip "Whipped" snapshot on whichever nomination
   // now carries the character's vote so the badge disappears.
-  await clearWhippedFromVote(db, "speakerNominations", nomination._id, character._id);
-  if (previousNominationId && !previousNominationId.equals(nomination._id)) {
+  if (nomination)
+    await clearWhippedFromVote(db, "speakerNominations", nomination._id, character._id);
+  if (previousNominationId && !previousNominationId.equals(nominationOid)) {
     await clearWhippedFromVote(db, "speakerNominations", previousNominationId, character._id);
   }
 
   return {
     success: true,
-    message: `Vote recorded for ${nomination.nomineeName}. Top vote-getter when the window closes wins.`,
+    message: rejecting
+      ? "Vote recorded for no acceptable candidate. If this option ties or leads, no Speaker is elected."
+      : `Vote recorded for ${nomination!.nomineeName}. Top vote-getter when the window closes wins.`,
   };
 }
 
