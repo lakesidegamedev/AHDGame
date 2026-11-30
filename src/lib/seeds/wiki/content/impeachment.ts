@@ -13,7 +13,7 @@ NPP blocs vote too. The target's own party defends them, opposition blocs from a
 
 ## Removing a US Vice President or cabinet member
 
-The United States uses the same House and Senate votes for its Vice President and for eligible cabinet members. Open the US [Legislature](/country/us/legislature) and select the official in the impeachment panel. A cabinet case is tied to the appointment. It can target a confirmed player or a Senate-confirmed NPP. Acting secretaries are outside this process.
+The United States uses the same House and Senate votes for its Vice President and for eligible cabinet members. Open the US [Legislature](/country/us/legislature) and select the official in the impeachment panel. A cabinet case is tied to the appointment. It can target a non-acting player appointee or a Senate-confirmed NPP. Acting secretaries are outside this process.
 
 Conviction of the Vice President vacates the vice presidency. Conviction of a cabinet member vacates that appointment. An elected seat the same character holds is unaffected.
 
@@ -48,7 +48,7 @@ Removing a President is meant to be hard to do by accident or on a thin turnout.
 - **If you are the target:** keep your party's blocs loyal. They defend you, and every seat that does not vote helps you.
 
 - **How do I impeach the President?** Hold a lower-chamber seat, file articles, then get 218 of 435 in the House followed by 67 of 100 in the Senate, each within 24 turns.
-- **What happens after removal?** The seat is vacated and the Vice President takes over that turn.
+- **What happens if the US President is removed?** The vice presidency is next in the succession order.
 - **How many votes do I need?** Strictly more than half of all seats for the lower chamber and two-thirds of all seats for the upper chamber or a governor.
 
 The President can also dismiss a cabinet member directly. See [Cabinet](/wiki/cabinet).

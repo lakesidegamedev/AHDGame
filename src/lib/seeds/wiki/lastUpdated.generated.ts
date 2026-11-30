@@ -101,7 +101,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "ie-overview": "2026-11-16",
   imf: "2026-10-30",
   "imf-sovereign-facility": "2026-11-16",
-  impeachment: "2026-11-16",
+  impeachment: "2026-11-30",
   "imperial-characters": "2026-11-16",
   "index-funds": "2026-11-16",
   "interbank-lending": "2026-11-16",
