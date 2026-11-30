@@ -34,6 +34,7 @@ export interface Union {
   sectorType: CorporationType;
   /** Era-appropriate seeded display name (historical where possible, generic fallback). */
   name: string;
+  logoUrl?: string | null;
   /**
    * Whoever leads this union, or null (unmanned, Phase 5's drift model runs
    * unchanged). Read `ownerType` before resolving the id: it points at
