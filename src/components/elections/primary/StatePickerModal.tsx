@@ -40,8 +40,8 @@ export function StatePickerModal({
   busy,
   onPick,
   onClose,
-  footnote = "Cost scales by state EV: 3 (small) to 10 actions (large).",
-  trailingFor = (s) => `${s.actionCost} actions`,
+  footnote = "Cost scales by state EV: 3 (small) to 10 personal actions (large).",
+  trailingFor = (s) => `${s.actionCost} personal actions`,
   unaffordable = (s) => playerActions < s.actionCost,
 }: StatePickerModalProps) {
   const [search, setSearch] = useState("");

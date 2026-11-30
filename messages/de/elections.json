@@ -183,7 +183,7 @@
       "stateSenate": "Staatssenat"
     },
     "campaignTargeting": {
-      "unitCost": "Preis: {funds} Wahlkampfmittel und {actions} Aktion pro Kauf. Wähle ein Ziel, um die Summe zu sehen."
+      "unitCost": "Preis: {funds} deiner Wahlkampfmittel und {actions} persönliche Aktion pro Kauf. Wähle ein Ziel, um die Summe zu sehen."
     },
     "campaignManager": {
       "finder": {

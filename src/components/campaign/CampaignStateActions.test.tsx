@@ -144,7 +144,7 @@ describe("CampaignStateActions", () => {
     const d = desk({ campaign: { statePresence: generalPresence } });
     show(d);
     openSection("Travel");
-    fireEvent.click(screen.getByRole("button", { name: /Travel to Ohio \(5 actions\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Travel to Ohio \(5 personal actions\)/ }));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(url).toBe("/api/elections/e1/travel");
