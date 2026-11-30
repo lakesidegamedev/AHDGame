@@ -355,6 +355,28 @@ export async function processCentralBankChairSelection(
     if (!bank) continue;
     if (isFedChairCountry(countryId) && bank._id === "US") {
       const pending = bank.chairSelectionPending;
+      const chair = bank.fomcBoard?.find((seat) => seat.isChair);
+      if (
+        chair?.occupantType === "vacant" &&
+        (bank.chairMode === "npp" || bank.vacancyAwaitingAutomaticSelection === true)
+      ) {
+        await centralBanksCollection(db).updateOne(
+          {
+            _id: bank._id,
+            fomcBoard: {
+              $elemMatch: { seatId: chair.seatId, isChair: true, occupantType: "vacant" },
+            },
+          },
+          {
+            $set: {
+              chairMode: "character",
+              chairNppId: null,
+              vacancyAwaitingAutomaticSelection: false,
+              updatedAt: gameNow,
+            },
+          }
+        );
+      }
       if (pending && !pending.fomcNominationId) {
         await centralBanksCollection(db).updateOne(
           {
@@ -388,7 +410,13 @@ export async function processCentralBankChairSelection(
           await persistVacancy(tx, bank._id, gameNow);
           await centralBanksCollection(tx).updateOne(
             { _id: bank._id },
-            { $set: { chairNppId: null } }
+            {
+              $set: {
+                chairMode: "character",
+                chairNppId: null,
+                vacancyAwaitingAutomaticSelection: false,
+              },
+            }
           );
         });
         result.vacanciesRemaining++;

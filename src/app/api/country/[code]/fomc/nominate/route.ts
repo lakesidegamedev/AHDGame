@@ -1,3 +1,4 @@
+import { eligibleFedChairNpp } from "@/lib/centralBank/fedChairNppEligibility";
 import { getExecutiveCharacterIds } from "@/lib/elections/executiveOffice";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 /**
@@ -8,7 +9,11 @@ import { getCharacterByUserId } from "@/lib/db/characterLookup";
  */
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
-import { chairAppointmentIdentity, fenceFedChairTurn } from "@/lib/centralBank/fedChairAdmission";
+import {
+  chairAppointmentIdentity,
+  fenceFedChairTurn,
+  nomineeSeatedOnBoard,
+} from "@/lib/centralBank/fedChairAdmission";
 import { isFedChairNomination } from "@/lib/centralBank/rules/fedChair";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 
@@ -119,6 +124,8 @@ export async function POST(request: Request, context: RouteContext) {
       ? new ObjectId(body.nomineeCharacterId)
       : null;
     const nomineeNppId = body.nomineeNppId ? new ObjectId(body.nomineeNppId) : null;
+    if (fedChair && nomineeSeatedOnBoard(bank.fomcBoard, nomineeCharacterId, nomineeNppId))
+      return errorResponse(400, "Nominee already holds a committee seat.");
     let occupantType: "player" | "npp";
     let nomineeName: string;
     let nomineeParty: string | undefined;
@@ -160,6 +167,8 @@ export async function POST(request: Request, context: RouteContext) {
     } else {
       const npp = await nppsCollection(db).findOne({ _id: nomineeNppId! });
       if (!npp) return NextResponse.json(notFound("Nominee not found").toJson(), { status: 404 });
+      if (fedChair && !(await eligibleFedChairNpp(db, npp._id)))
+        return errorResponse(400, "Nominee is not eligible for Fed chair.");
       occupantType = "npp";
       nomineeName = npp.name;
       nomineeParty = npp.party;
@@ -216,6 +225,7 @@ export async function POST(request: Request, context: RouteContext) {
           latest.chairCharacterId != null ||
           latest.chairNppId != null ||
           latest.chairTermExpiresAtTurn != null ||
+          nomineeSeatedOnBoard(latest.fomcBoard, nomineeCharacterId, nomineeNppId) ||
           JSON.stringify(chairAppointmentIdentity(chair)) !==
             JSON.stringify(nomination.chairAppointment)
         )

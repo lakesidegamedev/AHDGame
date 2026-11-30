@@ -1,5 +1,10 @@
+import { eligibleFedChairNpp } from "@/lib/centralBank/fedChairNppEligibility";
 import { sameChairAppointment } from "@/lib/centralBank/rules/fedChair";
-import { chairAppointmentIdentity, sameObjectId } from "@/lib/centralBank/fedChairAdmission";
+import {
+  chairAppointmentIdentity,
+  sameObjectId,
+  nomineeSeatedOnBoard,
+} from "@/lib/centralBank/fedChairAdmission";
 import { getExecutiveCharacterIds } from "@/lib/elections/executiveOffice";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { CHAIR_ACCEPTANCE_WINDOW_TURNS } from "@/lib/turn/centralBankChairSelection";
@@ -269,6 +274,7 @@ async function processFomcNominationsInTransaction(
         seat &&
         nom.chairAppointment &&
         sameObjectId(bank.chairNominationId, nom._id) &&
+        !nomineeSeatedOnBoard(bank.fomcBoard, nom.nomineeCharacterId, nom.nomineeNppId) &&
         sameChairAppointment(nom.chairAppointment, chairAppointmentIdentity(seat))
       );
       if (passed && nom.nomineeCharacterId) {
@@ -282,12 +288,7 @@ async function processFomcNominationsInTransaction(
           !executives.has(candidate._id.toString()) &&
           !cabinetHolders.has(candidate._id.toString());
       } else if (passed && nom.nomineeNppId) {
-        const candidate = await nppsCollection(db).findOne({
-          _id: nom.nomineeNppId,
-          countryId: "US",
-          retiredAt: null,
-        });
-        passed = !!candidate;
+        passed = await eligibleFedChairNpp(db, nom.nomineeNppId);
       } else if (passed) passed = false;
       if (passed && nom.occupantType === "player" && nom.nomineeCharacterId) {
         const updated = await centralBanksCollection(db).updateOne(

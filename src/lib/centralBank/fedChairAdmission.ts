@@ -30,3 +30,17 @@ export async function fenceFedChairTurn(db: Db, now: Date): Promise<boolean> {
 export function sameObjectId(a: ObjectId | null | undefined, b: ObjectId | null | undefined) {
   return a != null && b != null && a.equals(b);
 }
+
+export function nomineeSeatedOnBoard(
+  board: readonly FomcSeat[] | undefined,
+  characterId: ObjectId | null,
+  nppId: ObjectId | null
+): boolean {
+  return (board ?? []).some(
+    (seat) =>
+      (characterId != null &&
+        seat.occupantType === "player" &&
+        seat.characterId?.equals(characterId)) ||
+      (nppId != null && seat.occupantType === "npp" && seat.nppId?.equals(nppId))
+  );
+}

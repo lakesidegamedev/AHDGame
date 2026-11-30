@@ -9,7 +9,12 @@ import { getExecutiveCharacterIds } from "@/lib/elections/executiveOffice";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 import { installConfirmedSeat } from "@/lib/fomcNominationLifecycle";
 import { CHAIR_ACCEPTANCE_WINDOW_TURNS } from "@/lib/turn/centralBankChairSelection";
-import { chairAppointmentIdentity, fenceFedChairTurn, sameObjectId } from "./fedChairAdmission";
+import {
+  chairAppointmentIdentity,
+  fenceFedChairTurn,
+  sameObjectId,
+  nomineeSeatedOnBoard,
+} from "./fedChairAdmission";
 import { sameChairAppointment } from "./rules/fedChair";
 
 export async function respondFedChair(
@@ -60,6 +65,7 @@ export async function respondFedChair(
     if (
       !nom?.chairAppointment ||
       !chair ||
+      nomineeSeatedOnBoard(bank?.fomcBoard, nom.nomineeCharacterId, nom.nomineeNppId) ||
       !sameChairAppointment(nom.chairAppointment, chairAppointmentIdentity(chair))
     )
       return { ok: false, error: "The chair appointment has changed" };

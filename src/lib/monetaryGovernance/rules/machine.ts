@@ -443,7 +443,11 @@ function mirrorChair(
     transition.set.chairCharacterId = null;
     transition.set.chairNppId = null;
     transition.set.chairCharacterName = null;
-    if (chairRefreshed && !next.chairSelectionPending) {
+    if (next.committeeBank) {
+      transition.set.chairMode = "character";
+      transition.set.vacancyAwaitingAutomaticSelection = false;
+    }
+    if (chairRefreshed && !next.chairSelectionPending && !next.committeeBank) {
       transition.set.vacancyAwaitingAutomaticSelection = true;
       transition.set.chairTermExpiresAtTurn = null;
     }

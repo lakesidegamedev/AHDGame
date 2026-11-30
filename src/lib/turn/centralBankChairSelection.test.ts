@@ -290,6 +290,37 @@ describe("processCentralBankChairSelection", () => {
     });
   });
 
+  it("repairs a vacant US chair mirror without restarting automatic selection", async () => {
+    mockFind.mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue([
+          {
+            _id: "US",
+            countryId: "US",
+            chairCharacterId: null,
+            chairTermExpiresAtTurn: null,
+            chairMode: "npp",
+            chairNppId: new ObjectId(),
+            vacancyAwaitingAutomaticSelection: true,
+            fomcBoard: [{ seatId: "seat-1", isChair: true, occupantType: "vacant" }],
+            nominations: [],
+            lobbyingPool: [],
+          },
+        ]),
+    });
+    const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
+    await processCentralBankChairSelection(mockDb as any, 11, gameNow);
+    expect(mockUpdateOne).toHaveBeenCalledWith(expect.objectContaining({ _id: "US" }), {
+      $set: {
+        chairMode: "character",
+        chairNppId: null,
+        vacancyAwaitingAutomaticSelection: false,
+        updatedAt: gameNow,
+      },
+    });
+  });
+
   it("skips countries where term is not expired", async () => {
     mockFind.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([

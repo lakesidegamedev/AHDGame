@@ -9,7 +9,8 @@ vi.mock("@/lib/cabinet/officeCompatibility", () => ({
 }));
 vi.mock("@/lib/elections/executiveOffice", () => ({
   getExecutiveCharacterIds: vi.fn(async () => new Set()),
-  isExecutiveOffice: vi.fn(() => false),
+  isExecutiveOffice: vi.fn((office: { type?: string } | null) => office?.type === "president"),
+  getExecutiveOfficeKeys: vi.fn(() => new Set(["president", "vicePresident"])),
 }));
 vi.mock("@/lib/congress/governmentVoteBreakdown", () => ({
   computeCabinetNominationTally: vi.fn(),
@@ -141,4 +142,33 @@ it("installs a confirmed player on acceptance and safely replays their response"
   expect(bank.chairCharacterId).toEqual(nominee);
   expect(bank.chairNominationId).toBeNull();
   expect(f.memory.collection("fomcNominations").docs[0].status).toBe("confirmed");
+});
+it.each(["president", "cabinet"])(
+  "rejects an NPP who becomes %s before confirmation",
+  async (office) => {
+    const f = fixture();
+    const npp = new ObjectId();
+    f.memory.seed("npps", [{ _id: npp, countryId: "US", retiredAt: null, currentOffice: null }]);
+    Object.assign(f.memory.collection("fomcNominations").docs[0], {
+      nomineeCharacterId: null,
+      nomineeNppId: npp,
+      occupantType: "npp",
+      alignment: "hawk",
+    });
+    if (office === "president")
+      f.memory.seed("electedOfficials", [
+        { _id: new ObjectId(), countryId: "US", officeType: "president", nppId: npp },
+      ]);
+    else f.memory.seed("cabinetMembers", [{ _id: new ObjectId(), countryId: "US", nppId: npp }]);
+    expect((await processFomcNominationLifecycle(new Date())).rejected).toBe(1);
+    expect(f.memory.collection("centralBanks").docs[0].chairNppId).toBeUndefined();
+  }
+);
+it("rejects a nominee seated on another committee seat before confirmation", async () => {
+  const f = fixture();
+  const bank = f.memory.collection("centralBanks").docs[0];
+  const board = bank.fomcBoard as Array<Record<string, unknown>>;
+  board.push({ seatId: "seat-2", isChair: false, occupantType: "player", characterId: nominee });
+  expect((await processFomcNominationLifecycle(new Date())).rejected).toBe(1);
+  expect(bank.chairSelectionPending).toBeUndefined();
 });

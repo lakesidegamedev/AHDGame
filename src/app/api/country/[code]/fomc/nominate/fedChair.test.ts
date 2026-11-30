@@ -13,6 +13,8 @@ vi.mock("@/lib/cabinet/officeCompatibility", () => ({
 }));
 vi.mock("@/lib/elections/executiveOffice", () => ({
   getExecutiveCharacterIds: vi.fn(async () => new Set()),
+  isExecutiveOffice: vi.fn((office: { type?: string } | null) => office?.type === "president"),
+  getExecutiveOfficeKeys: vi.fn(() => new Set(["president", "vicePresident"])),
 }));
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 10 })) }));
 import { getDb } from "@/lib/mongodb";
@@ -89,5 +91,24 @@ it("refuses someone claiming the office who is not the seated president", async 
   const f = fixture();
   f.memory.collection("electedOfficials").docs.length = 0;
   expect((await POST(request(), context())).status).toBe(409);
+  expect(f.memory.collection("fomcNominations").docs).toHaveLength(0);
+});
+it.each(["president", "cabinet"])("refuses an NPP already holding %s", async (office) => {
+  const f = fixture();
+  const npp = new ObjectId();
+  f.memory.seed("npps", [
+    { _id: npp, countryId: "US", retiredAt: null, currentOffice: null, name: "Nominee" },
+  ]);
+  if (office === "president")
+    f.memory
+      .collection("electedOfficials")
+      .docs.push({ _id: new ObjectId(), countryId: "US", officeType: "president", nppId: npp });
+  else f.memory.seed("cabinetMembers", [{ _id: new ObjectId(), countryId: "US", nppId: npp }]);
+  const req = new Request("http://localhost/api/country/US/fomc/nominate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ seatId: "seat-1", alignment: "hawk", nomineeNppId: npp.toString() }),
+  });
+  expect((await POST(req, context())).status).toBe(400);
   expect(f.memory.collection("fomcNominations").docs).toHaveLength(0);
 });
