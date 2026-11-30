@@ -58,7 +58,8 @@ export function settleProducerOrders(
     });
     type Member = (typeof members)[number];
     const key = bookKey(group[0].commodity, group[0].book);
-    const routed = members.some((m) => m.eligible);
+    const pairRouted = members.some((m) => context.hasRestrictions(m.order));
+    const routed = pairRouted || members.some((m) => m.eligible);
     // Reachability depends on route classes, not the number of plants sharing
     // each class. Reuse member cohorts across every supplier and price level.
     const classes = [...new Set(members.map((m) => m.eligible))];
@@ -69,11 +70,18 @@ export function settleProducerOrders(
       let result = reachability.get(supplier.id);
       if (!result) {
         const indices = classes.flatMap((set, i) => (!set || set.has(supplier.id) ? [i] : []));
-        const key = JSON.stringify(indices);
+        const allowed = new Set(indices);
+        const eligibleMembers = pairRouted
+          ? members.filter(
+              (m) => allowed.has(classOf.get(m.eligible)!) && context.mayTrade(m.order, supplier)
+            )
+          : undefined;
+        const key = JSON.stringify(
+          eligibleMembers ? eligibleMembers.map((m) => m.order.id) : indices
+        );
         let live = cohortMembers.get(key);
         if (!live) {
-          const allowed = new Set(indices);
-          live = members.filter((m) => allowed.has(classOf.get(m.eligible)!));
+          live = eligibleMembers ?? members.filter((m) => allowed.has(classOf.get(m.eligible)!));
           cohortMembers.set(key, live);
         }
         result = { key, live };
@@ -294,7 +302,12 @@ export function settleProducerOrders(
       : (order.maximumSpend ?? Number.MAX_VALUE);
     const eligible = eligibleSetOf(order) ?? null;
     const key = bookKey(order.commodity, order.book);
-    if (!eligible && !order.supplierOfferId && order.contractUnitPrice == null) {
+    if (
+      !eligible &&
+      !order.supplierOfferId &&
+      order.contractUnitPrice == null &&
+      !context.hasRestrictions(order)
+    ) {
       const ownTake = (0, context.fillOwnStock)(order, wanted);
       wanted = Math.max(0, wanted - ownTake);
       if (quantityGroup && ownTake > 0)
@@ -357,6 +370,7 @@ export function settleProducerOrders(
         (offer.accountId === order.accountId ||
           (order.contractUnitPrice ?? offer.unitPrice) <= order.maximumUnitPrice) &&
         (!order.supplierOfferId || order.supplierOfferId === offer.id) &&
+        context.mayTrade(order, offer) &&
         (!eligible || eligible.has(offer.id))
     );
     const tiers = new Map<number, ProducerOffer[]>();
@@ -592,6 +606,17 @@ export function settleProducerOrders(
       turn: context.input.turn,
       offers: context.input.offers,
       orders: context.input.orders,
+      ...(context.input.blockedAccountPairs?.size
+        ? {
+            blockedAccountPairs: [...context.input.blockedAccountPairs].map(
+              ([account, blocked]) => [account, [...blocked]] as const
+            ),
+          }
+        : {}),
+      ...(context.input.blockedAccountPairs?.size &&
+      context.input.electricityNetwork?.mode === "enforced"
+        ? { pairRestrictionExemptCommodities: ["energy"] }
+        : {}),
       fills: context.fills,
       tradeCount: context.tradeCount,
     },
