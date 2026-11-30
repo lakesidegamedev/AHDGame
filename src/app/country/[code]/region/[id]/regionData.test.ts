@@ -8,7 +8,48 @@ vi.mock("@/lib/states/approval/getRegionalApprovalData", () => ({
 
 import { getDb } from "@/lib/mongodb";
 import { getRegionalApprovalData } from "@/lib/states/approval/getRegionalApprovalData";
-import { getRegionGovernmentApproval, getRegionPartyOrg } from "./regionData";
+import {
+  getElectorateProjectionParties,
+  getRegionGovernmentApproval,
+  getRegionPartyOrg,
+} from "./regionData";
+
+describe("getElectorateProjectionParties", () => {
+  it("includes active custom parties and excludes dissolved parties and other countries", async () => {
+    const countries = [
+      { countryId: "CA", sequentialId: 1, name: "Built-in party", isDefault: true },
+      { countryId: "CA", sequentialId: 2, name: "Custom party", isDefault: false },
+      {
+        countryId: "CA",
+        sequentialId: 3,
+        name: "Dissolved party",
+        isDefault: true,
+        isDefunct: true,
+      },
+      { countryId: "US", sequentialId: 4, name: "Foreign party", isDefault: true },
+    ];
+    const find = vi.fn(
+      (query: { countryId: string; isDefault?: boolean; isDefunct?: { $ne: boolean } }) => ({
+        project: () => ({
+          sort: () => ({
+            toArray: async () =>
+              countries.filter(
+                (party) =>
+                  party.countryId === query.countryId &&
+                  (query.isDefault === undefined || party.isDefault === query.isDefault) &&
+                  (query.isDefunct === undefined || party.isDefunct !== query.isDefunct.$ne)
+              ),
+          }),
+        }),
+      })
+    );
+    const db = { collection: vi.fn().mockReturnValue({ find }) };
+
+    const parties = await getElectorateProjectionParties(db as never, "CA");
+
+    expect(parties.map((party) => party.name)).toEqual(["Built-in party", "Custom party"]);
+  });
+});
 
 describe("getRegionPartyOrg", () => {
   beforeEach(() => {
