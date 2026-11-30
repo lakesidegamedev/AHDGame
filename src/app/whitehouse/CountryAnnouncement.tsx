@@ -27,8 +27,8 @@ export function CountryAnnouncement({ countryId }: { countryId: CountryId }) {
   if (!allowed) return null;
   return (
     <section className="my-4 rounded-lg border border-card-border p-4">
-      <h2 className="text-lg font-semibold">Country announcement</h2>
-      <p className="text-sm">
+      <h2 className="text-body-lg font-semibold">Country announcement</h2>
+      <p className="text-body-sm">
         Send a notification to players in your country. You can send one every 12 hours.
       </p>
       <form
