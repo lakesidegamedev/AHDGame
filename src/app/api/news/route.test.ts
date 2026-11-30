@@ -159,6 +159,52 @@ describe("POST /api/news", () => {
 });
 
 describe("GET /api/news", () => {
+  it("orders visible articles by net reactions with a stable timestamp tie break", async () => {
+    const authorId = new ObjectId();
+    const { GET } = await import("./route");
+    const res = await GET(
+      new Request(`http://localhost/api/news?sort=popular&authorId=${authorId}&offset=20`)
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.aggregate).toHaveBeenCalledWith([
+      {
+        $match: {
+          $and: [
+            {
+              authorId,
+              parentId: { $exists: false },
+              $or: [{ isSystem: true }, { feedType: { $ne: "advertisement" } }],
+            },
+            { $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }] },
+          ],
+        },
+      },
+      {
+        $set: {
+          popularity: {
+            $subtract: [
+              { $ifNull: ["$reactions.agree", 0] },
+              { $ifNull: ["$reactions.disagree", 0] },
+            ],
+          },
+        },
+      },
+      { $sort: { popularity: -1, createdAt: -1, _id: -1 } },
+      { $skip: 20 },
+      { $limit: 20 },
+      { $unset: "popularity" },
+    ]);
+  });
+
+  it("keeps sponsored posts chronological when an article sort is supplied", async () => {
+    const { GET } = await import("./route");
+    const res = await GET(new Request("http://localhost/api/news?feed=advertisement&sort=popular"));
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.aggregate).not.toHaveBeenCalled();
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenCalled();
+  });
+
   it("returns player-authored title and body text without replacement", async () => {
     const postId = new ObjectId();
     const authorId = new ObjectId();
