@@ -60,14 +60,14 @@ GOTV and suppression change the turnout of the voter groups described in [Demogr
 
 | Action | Who | Cost | Effect |
 | --- | --- | --- | --- |
-| Boost Favorability or Political Influence | National chair, vice chair or campaigner; state chair or vice chair | 1 NPP Action Point plus a fee (₳5,000 in the US) | Raises that stat on a same-party NPP; chance based, can fail or backfire |
-| Strengthen Loyalty or Improve Cooperation | Same | 1 NPP Action Point plus a fee (₳12,500 in the US) | Raises loyalty or lowers stubbornness; chance based, can fail or backfire |
+| Boost Favorability or Political Influence | National chair, vice chair or campaigner; state chair or vice chair | 1 NPP Action Point plus a fee (₳5,000 in the US) | Raises that stat on a same-party NPP, subject to diminishing gains and caps |
+| Strengthen Loyalty or Improve Cooperation | Same | 1 NPP Action Point plus a fee (₳12,500 in the US) | Raises loyalty or lowers stubbornness within the stat limits |
 | Relocate an NPP | National leaders | 1 NPP Action Point | Moves the NPP to another home state |
 | Recruit an NPP | Chair or vice chair, national or state | 5 NPP Action Points plus ₳50,000 (US) | Creates a new party NPP, within the party's NPP capacity |
 | Slate | National or state chair and vice chair | No cost | Assigns a same-party NPP or player to a race |
 | Whip | See [Party Leadership](/wiki/party-leadership) | Free | Directs NPPs on bills, leadership votes and other floor votes |
 
-Recruitment and management spend resources to add and steer NPPs; see [NPPs Overview](/wiki/npps-overview).
+The four stat actions apply their effect once the target and payment pass validation. Recruitment and management spend resources to add and steer NPPs; see [NPPs Overview](/wiki/npps-overview).
 
 **Slate: getting NPPs to run.** Assign a same-party NPP to a race on the Slate board ([Party Slate](/wiki/party-slate)). The NPP accepts if its loyalty is at least 40 and its stubbornness is at most 70, which is why the loyalty and cooperation actions change whether a slated NPP is likely to accept. State and regional leaders get 5 points of leeway on each. The board shows "Likely to Accept" or "Likely to Decline" before the turn, then "Accepted" or "Declined" after. NPP entry is covered in [NPP Elections](/wiki/npp-elections).
 
