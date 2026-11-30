@@ -40,16 +40,14 @@ it("submits the holder and term selected with the seat", async () => {
     senateClass: 1,
     eligible: true,
   };
-  const fetcher = vi
-    .fn()
-    .mockImplementation(async (_url, options) =>
-      options?.method === "POST"
-        ? { ok: true, json: async () => ({ success: true }) }
-        : {
-            ok: true,
-            json: async () => ({ currentTurn: 10, canAct: true, motions: [], senators: [senator] }),
-          }
-    );
+  const fetcher = vi.fn().mockImplementation(async (_url, options) =>
+    options?.method === "POST"
+      ? { ok: true, json: async () => ({ success: true }) }
+      : {
+          ok: true,
+          json: async () => ({ currentTurn: 10, canAct: true, motions: [], senators: [senator] }),
+        }
+  );
   vi.stubGlobal("fetch", fetcher);
   render(<SenateExpulsionPanel />);
   await waitFor(() => expect(screen.getByText("File motion")).toBeTruthy());
