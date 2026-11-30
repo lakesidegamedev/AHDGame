@@ -59,7 +59,7 @@ Each condition needs all of its metric tests to be true. Effects stack. Here are
 | High Corruption | -3 | Corruption index at least 58 and public trust at most 35 |
 | Fiscal Crisis | -2 | Budget balance at or below -5.0% of GDP |
 
-The other 76 cover economy, health, safety, environment, government, society, infrastructure, media and population. Most are worth 1 point either way. Fiscal Crisis is where the [National Budget](/wiki/national-budget) bites: higher debt bands also cut public trust, and a deficit worse than 5% of GDP can trigger it. Conditions moved by policy feed how people judge the government (see [Policy Effects](/wiki/policy-effects)).
+The other 76 cover economy, health, safety, environment, government, society, infrastructure, media and population. Most are worth 1 point either way. Fiscal Crisis is where the [National Budget](/wiki/national-budget) bites: higher debt bands also cut public trust, and a deficit of 5% of GDP or more can trigger it. National debt and deficits also apply separate approval penalties, and a surplus can earn approval bonuses. Conditions moved by policy feed how people judge the government (see [Policy Effects](/wiki/policy-effects)).
 
 ## The national modifiers
 

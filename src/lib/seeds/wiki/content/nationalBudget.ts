@@ -38,7 +38,7 @@ Government healthcare spending buys healthcare services and defence spending buy
 
 Surplus is revenue minus spending. A positive surplus strengthens the treasury. A negative one is a deficit. Each turn the treasury balance moves by one 48th of the yearly balance before debt interest, and then debt service is taken off. Deficits also add inflation pressure in [National Metrics](/wiki/national-metrics).
 
-When the country runs a deficit it borrows by issuing sovereign bonds every 12 turns, one quarter of the yearly deficit each time, plus a rollover of bonds maturing in the next quarter (see [Sovereign Bonds](/wiki/sovereign-bonds)). Each issue adds debt and interest to spending. The size of the debt against the economy is what matters:
+Every 12 turns, the country can issue [Sovereign Bonds](/wiki/sovereign-bonds) to cover a quarter of its annual deficit plus eligible principal coming due. Rollover can happen even when the budget is in surplus because it refinances existing debt. The amount is capped by the remaining recorded debt and excludes bonds the market pool exchanges directly for new bonds.
 
 **Debt-to-GDP = total debt principal divided by GDP** (GDP smoothed over recent turns, so one noisy turn cannot change the rating).
 
@@ -62,7 +62,7 @@ credit-rating-borrowing-ladder
 
 The rating always reads the current ratio. A country's starting position in a scenario does not soften it. The borrowing rate applies to debt not yet covered by bonds. Bonds already issued keep the coupon they were sold with, and new bonds get a coupon from the central bank's prime rate (see [Central Banks](/wiki/central-banks)). Low investor confidence adds to the rate, and an active IMF program caps it.
 
-The trust hit lands on [Government Approval](/wiki/government-approval): higher rating bands cut public trust, and a deficit worse than 5% of GDP can trigger the Fiscal Crisis modifier. At the far end, the debt-to-GDP ratio is what can push a country toward [Sovereign Default](/wiki/sovereign-default), which writes debt down, cuts the credit rating and closes the bond market for a while.
+The trust hit lands on [Government Approval](/wiki/government-approval): weaker credit ratings cut public trust, and a deficit of 5% of GDP or more can trigger the Fiscal Crisis modifier. The national budget also affects approval directly. Debt of at least 115% of GDP costs 1 point. A deficit of at least 2% costs 1 point, rising to 3 points at 5%. A surplus of at least 0.5% earns 1 point, with a second point when the surplus reaches 1% and debt is at or below 90% of GDP. At the far end, the debt-to-GDP ratio is what can push a country toward [Sovereign Default](/wiki/sovereign-default), which writes debt down, cuts the credit rating and closes the bond market for a while.
 
 ### What the books do to corporations
 
