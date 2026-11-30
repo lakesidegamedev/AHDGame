@@ -1,5 +1,5 @@
 /**
- * Political advertising (funded local media orders). Orders use only advertising
+ * Political advertising (funded media orders). Orders use only advertising
  * units left after commercial buyers clear, and each unit is sold at its quoted
  * anchor value. See allocatePoliticalAdOrders.
  */
@@ -11,9 +11,7 @@ export interface PoliticalAdOrderDemand {
   createdTurn: number;
   budgetAnchor: number;
   /**
-   * A nationwide order (a presidential campaign's media budget) may buy unsold
-   * airtime anywhere in its country once its target state has none left. Other
-   * orders, such as regional targeted ads, stay inside their target state.
+   * Presidential Media Spending can buy nationally. Character ads stay in their target state.
    */
   countryWide?: boolean;
 }
@@ -85,74 +83,77 @@ export function politicalMediaFillRatio(deliveredAnchor: number, requestedAnchor
   return Math.max(0, Math.min(1, deliveredAnchor / requestedAnchor));
 }
 
-/**
- * Allocate funded political ad orders after commercial buyers. Every order
- * first buys in its exact country and state, cheapest ordinary offer first with
- * stable ids as tie breakers. Country-wide orders then buy whatever unsold
- * airtime remains elsewhere in their country, so a national campaign is not
- * left with nothing because one state's stations are sold out. The caller
- * supplies residual units, so no output already sold commercially can be
- * offered again.
- */
-export function allocatePoliticalAdOrders(
-  orders: readonly PoliticalAdOrderDemand[],
-  sellers: readonly PoliticalAdSellerOffer[],
-  statesWithOutlets: ReadonlySet<string> = new Set(),
-  fallbackEligibleStates: ReadonlySet<string> = new Set()
-): PoliticalAdOrderAllocation[] {
-  const remainingBySector = new Map(
-    sellers.map((seller) => [
-      seller.sectorId,
-      Number.isFinite(seller.unsoldUnits) ? Math.max(0, seller.unsoldUnits) : 0,
-    ])
-  );
-  const orderedOrders = [...orders].sort(
-    (a, b) => a.createdTurn - b.createdTurn || compareText(a.orderId, b.orderId)
-  );
-  const usableSellers = sellers
-    .filter(
-      (seller) =>
-        Number.isFinite(seller.unitPriceAnchor) &&
-        seller.unitPriceAnchor > 0 &&
-        Number.isFinite(seller.sellerLocalPerAnchor) &&
-        seller.sellerLocalPerAnchor > 0
-    )
-    .sort(
-      (a, b) =>
-        a.unitPriceAnchor - b.unitPriceAnchor ||
-        compareText(a.corporationId, b.corporationId) ||
-        compareText(a.sectorId, b.sectorId)
-    );
+interface OrderBalance {
+  order: PoliticalAdOrderDemand;
+  requestedAnchor: number;
+  remainingAnchor: number;
+  deliveredAnchor: number;
+  deliveredUnits: number;
+  allocations: PoliticalAdSellerAllocation[];
+}
 
-  const states = orderedOrders.map((order) => ({
-    order,
-    remainingAnchor:
-      Number.isFinite(order.budgetAnchor) && order.budgetAnchor > 0 ? order.budgetAnchor : 0,
-    deliveredAnchor: 0,
-    deliveredUnits: 0,
-    matchedSellers: 0,
-    allocations: [] as PoliticalAdSellerAllocation[],
-  }));
+interface SellerBalance {
+  seller: PoliticalAdSellerOffer;
+  remainingUnits: number;
+}
 
-  const buy = (
-    entry: (typeof states)[number],
-    matches: (seller: PoliticalAdSellerOffer) => boolean
-  ) => {
-    for (const seller of usableSellers) {
-      if (!(entry.remainingAnchor >= POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR)) break;
-      if (!matches(seller)) continue;
-      const availableUnits = remainingBySector.get(seller.sectorId) ?? 0;
-      if (!(availableUnits * seller.unitPriceAnchor >= POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR))
+function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const id = key(item);
+    const group = groups.get(id);
+    if (group) group.push(item);
+    else groups.set(id, [item]);
+  }
+  return groups;
+}
+
+function sumRequests(orders: readonly OrderBalance[]): number {
+  return orders.reduce(
+    (sum, order) =>
+      order.remainingAnchor >= POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR
+        ? sum + order.remainingAnchor
+        : sum,
+    0
+  );
+}
+
+// Each local group is capped by its own state's supply. Remove capped groups
+// from the shared ratio so the rest of the country can still use spare airtime.
+function sharedFillRatio(
+  totalSupply: number,
+  nationalDemand: number,
+  local: readonly { supply: number; demand: number }[]
+): number {
+  let supply = totalSupply;
+  let demand = nationalDemand + local.reduce((sum, row) => sum + row.demand, 0);
+  const caps = [...local].sort((a, b) => a.supply / a.demand - b.supply / b.demand);
+  for (const cap of caps) {
+    if (cap.supply / cap.demand >= Math.min(1, supply / demand)) break;
+    supply -= cap.supply;
+    demand -= cap.demand;
+  }
+  return demand > 0 ? Math.min(1, Math.max(0, supply / demand)) : 1;
+}
+
+function payForAirtime(orders: readonly OrderBalance[], sellers: SellerBalance[], ratio: number) {
+  let sellerIndex = 0;
+  for (const order of orders) {
+    let quota = order.remainingAnchor * ratio;
+    while (quota >= POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR && sellerIndex < sellers.length) {
+      const lot = sellers[sellerIndex]!;
+      const { seller, remainingUnits } = lot;
+      const price = seller.unitPriceAnchor;
+      const supplyAnchor = remainingUnits * price;
+      const amountAnchor = Math.min(supplyAnchor, quota);
+      const units = supplyAnchor <= quota ? remainingUnits : amountAnchor / price;
+      if (!(units > 0) || amountAnchor < POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR) {
+        sellerIndex++;
         continue;
-      entry.matchedSellers += 1;
-      const units = Math.min(availableUnits, entry.remainingAnchor / seller.unitPriceAnchor);
-      const amountAnchor = units * seller.unitPriceAnchor;
-      if (!(units > 0) || !(amountAnchor >= POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR)) continue;
-      remainingBySector.set(seller.sectorId, availableUnits - units);
-      const offeredUnits =
-        Number.isFinite(seller.offeredUnits) && seller.offeredUnits > 0 ? seller.offeredUnits : 0;
-      entry.allocations.push({
-        orderId: entry.order.orderId,
+      }
+      lot.remainingUnits = Math.max(0, remainingUnits - units);
+      order.allocations.push({
+        orderId: order.order.orderId,
         sectorId: seller.sectorId,
         corporationId: seller.corporationId,
         units,
@@ -160,54 +161,112 @@ export function allocatePoliticalAdOrders(
         sellerLocalAmount: amountAnchor * seller.sellerLocalPerAnchor,
         sellerLocalPerAnchor: seller.sellerLocalPerAnchor,
         soldFractionAfterAllocation:
-          offeredUnits > 0
-            ? Math.min(1, (offeredUnits - availableUnits + units) / offeredUnits)
+          Number.isFinite(seller.offeredUnits) && seller.offeredUnits > 0
+            ? Math.min(1, (seller.offeredUnits - lot.remainingUnits) / seller.offeredUnits)
             : 0,
       });
-      entry.deliveredAnchor += amountAnchor;
-      entry.deliveredUnits += units;
-      entry.remainingAnchor = Math.max(0, entry.remainingAnchor - amountAnchor);
+      order.deliveredAnchor += amountAnchor;
+      order.deliveredUnits += units;
+      order.remainingAnchor = Math.max(0, order.remainingAnchor - amountAnchor);
+      quota = Math.max(0, quota - amountAnchor);
+      if (lot.remainingUnits * price < POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR) sellerIndex++;
     }
-  };
-
-  // Target-state airtime goes to that state's own orders before any national
-  // order may spill into it.
-  for (const entry of states) {
-    buy(
-      entry,
-      (seller) =>
-        seller.countryId === entry.order.countryId && seller.stateId === entry.order.stateId
-    );
   }
-  for (const entry of states) {
-    if (!entry.order.countryWide) continue;
-    buy(
-      entry,
-      (seller) =>
-        seller.countryId === entry.order.countryId && seller.stateId !== entry.order.stateId
+}
+
+/** Clear political orders against inventory left by business ads. At a given
+ * price, eligible buyers get the same fraction of their remaining requests,
+ * subject to state supply limits. Character ads never cross state borders.
+ */
+export function allocatePoliticalAdOrders(
+  orders: readonly PoliticalAdOrderDemand[],
+  sellers: readonly PoliticalAdSellerOffer[],
+  statesWithOutlets: ReadonlySet<string> = new Set(),
+  fallbackEligibleStates: ReadonlySet<string> = new Set()
+): PoliticalAdOrderAllocation[] {
+  const states: OrderBalance[] = [...orders]
+    .sort((a, b) => a.createdTurn - b.createdTurn || compareText(a.orderId, b.orderId))
+    .map((order) => {
+      const requestedAnchor = Number.isFinite(order.budgetAnchor)
+        ? Math.max(0, order.budgetAnchor)
+        : 0;
+      return {
+        order,
+        requestedAnchor,
+        remainingAnchor: requestedAnchor,
+        deliveredAnchor: 0,
+        deliveredUnits: 0,
+        allocations: [],
+      };
+    });
+  const offers = sellers.filter(
+    (seller) =>
+      Number.isFinite(seller.unitPriceAnchor) &&
+      seller.unitPriceAnchor > 0 &&
+      Number.isFinite(seller.sellerLocalPerAnchor) &&
+      seller.sellerLocalPerAnchor > 0 &&
+      Number.isFinite(seller.unsoldUnits * seller.unitPriceAnchor) &&
+      seller.unsoldUnits * seller.unitPriceAnchor >= POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR
+  );
+  const offersByCountry = groupBy(offers, (seller) => seller.countryId);
+
+  for (const [country, countryOrders] of groupBy(states, (entry) => entry.order.countryId)) {
+    const nationalOrders = countryOrders.filter((entry) => entry.order.countryWide);
+    const localOrders = groupBy(
+      countryOrders.filter((entry) => !entry.order.countryWide),
+      (entry) => entry.order.stateId
     );
+    const tiers = groupBy(offersByCountry.get(country) ?? [], (offer) => offer.unitPriceAnchor);
+    for (const [price, offersAtPrice] of [...tiers].sort(([a], [b]) => a - b)) {
+      const nationalDemand = sumRequests(nationalOrders);
+      const lots = offersAtPrice
+        .sort(
+          (a, b) =>
+            compareText(a.corporationId, b.corporationId) || compareText(a.sectorId, b.sectorId)
+        )
+        .map((seller) => ({ seller, remainingUnits: seller.unsoldUnits }));
+      const totalSupply = lots.reduce((sum, lot) => sum + lot.remainingUnits * price, 0);
+      const local = [...groupBy(lots, (lot) => lot.seller.stateId)].flatMap(
+        ([stateId, stateLots]) => {
+          const entries = localOrders.get(stateId) ?? [];
+          const demand = sumRequests(entries);
+          if (demand < POLITICAL_MEDIA_MIN_ALLOCATION_ANCHOR) return [];
+          return [
+            {
+              entries,
+              stateLots,
+              demand,
+              supply: stateLots.reduce((sum, lot) => sum + lot.remainingUnits * price, 0),
+            },
+          ];
+        }
+      );
+      const ratio = sharedFillRatio(totalSupply, nationalDemand, local);
+      // Reserve the state-only quotas before placing nationwide orders.
+      // The shared ratio already determines how much each order receives.
+      for (const group of local) {
+        payForAirtime(group.entries, group.stateLots, Math.min(ratio, group.supply / group.demand));
+      }
+      payForAirtime(nationalOrders, lots, ratio);
+    }
   }
 
   return states.map((entry) => {
     const { order } = entry;
     let fallbackAnchor = 0;
     if (
-      entry.matchedSellers === 0 &&
+      entry.allocations.length === 0 &&
       !statesWithOutlets.has(politicalMediaStateKey(order.countryId, order.stateId)) &&
       fallbackEligibleStates.has(politicalMediaStateKey(order.countryId, order.stateId))
     ) {
-      fallbackAnchor =
-        Math.min(
-          Number.isFinite(order.budgetAnchor) ? Math.max(0, order.budgetAnchor) : 0,
-          entry.remainingAnchor
-        ) * POLITICAL_MEDIA_NO_OUTLET_FALLBACK_SHARE;
+      fallbackAnchor = entry.remainingAnchor * POLITICAL_MEDIA_NO_OUTLET_FALLBACK_SHARE;
       entry.deliveredAnchor += fallbackAnchor;
       entry.remainingAnchor = Math.max(0, entry.remainingAnchor - fallbackAnchor);
     }
 
     return {
       orderId: order.orderId,
-      requestedAnchor: Math.max(0, Number.isFinite(order.budgetAnchor) ? order.budgetAnchor : 0),
+      requestedAnchor: entry.requestedAnchor,
       deliveredAnchor: entry.deliveredAnchor,
       fallbackAnchor,
       unfilledAnchor: entry.remainingAnchor,
