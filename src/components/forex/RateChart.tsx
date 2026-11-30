@@ -13,7 +13,7 @@ import { CURRENCY_COLORS, CURRENCY_FLAG_CODE } from "@/components/forex/currency
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import { CountryFlag } from "@/components/CountryFlag";
 import { computeStrengthVsReferencePercent } from "@/lib/forex/rateSemantics";
-import { formatRate as formatAbsolute } from "./formatters";
+import { formatInternalRate as formatAbsolute, internalPerCurrencyUnit } from "./formatters";
 
 interface Props {
   rates: ExchangeRateDisplay[];
@@ -54,7 +54,9 @@ export function RateChart({ rates, defaultCurrencyCodes }: Props) {
       rates
         .map((r) => ({
           ...r,
-          rateHistory: slicePointsByTurnWindow(r.rateHistory, timeframe),
+          rateHistory: slicePointsByTurnWindow(r.rateHistory, timeframe).filter(
+            (point) => internalPerCurrencyUnit(point.value) !== null
+          ),
         }))
         .filter((r) => r.rateHistory.length > 1),
     [rates, timeframe]
@@ -117,13 +119,12 @@ export function RateChart({ rates, defaultCurrencyCodes }: Props) {
   const seriesValues = useMemo(() => {
     if (turns.length === 0) return [] as number[][];
     const aligned = activeRates.map((r) => alignSeries(r.rateHistory, turns));
-    return aligned.map((raw) => (usePercent ? normalizeToStrengthPercent(raw) : raw));
+    return aligned.map((raw) =>
+      usePercent
+        ? normalizeToStrengthPercent(raw)
+        : raw.map((value) => internalPerCurrencyUnit(value)!)
+    );
   }, [activeRates, usePercent, turns]);
-
-  const alignedRawBySeries = useMemo(
-    () => activeRates.map((r) => alignSeries(r.rateHistory, turns)),
-    [activeRates, turns]
-  );
 
   const toggleSeries = useCallback(
     (code: CurrencyCode) => {
@@ -203,7 +204,7 @@ export function RateChart({ rates, defaultCurrencyCodes }: Props) {
             </p>
           ) : (
             <p className="text-body-sm text-muted">
-              Raw rate history in currency per ₳. Higher = weaker currency, lower = stronger.
+              Value of one currency unit in ₳. Higher = stronger currency, lower = weaker.
             </p>
           )}
         </div>
@@ -407,9 +408,7 @@ export function RateChart({ rates, defaultCurrencyCodes }: Props) {
             {activeRates.map((r, seriesIdx) => {
               const turn = turns[hoverIdx];
               const normalizedVal = seriesValues[seriesIdx]?.[hoverIdx];
-              const rawAligned = alignedRawBySeries[seriesIdx]?.[hoverIdx];
-              if (turn === undefined || normalizedVal === undefined || rawAligned === undefined)
-                return null;
+              if (turn === undefined || normalizedVal === undefined) return null;
               return (
                 <span key={r.currencyCode} className="flex items-center gap-1">
                   <span
@@ -424,7 +423,7 @@ export function RateChart({ rates, defaultCurrencyCodes }: Props) {
                       {formatPct(normalizedVal)}
                     </span>
                   ) : (
-                    <span>{formatAbsolute(rawAligned)}</span>
+                    <span>{formatAbsolute(normalizedVal)} ₳</span>
                   )}
                   <span className="text-muted/60">T{turn}</span>
                 </span>
