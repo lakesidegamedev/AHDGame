@@ -114,6 +114,7 @@ export function evaluateMarketEntry(facts: MarketEntryFacts): MarketEntryVerdict
 /** Inputs to {@link quoteFoundingEntry}. Tech effects are lane-scoped by the caller. */
 export interface FoundingQuoteInputs {
   sectorType: OperatingSectorType;
+  /** The first plant uses this strategy; null or omitted selects the sector default. */
   strategyId?: string | null;
   preset: string | undefined;
   currentYear: number;
@@ -149,7 +150,8 @@ export interface FoundingQuote {
 
 /**
  * What founding costs: an era-scaled entry fee plus one discounted facility.
- * The command charges exactly this and the picker quotes exactly this.
+ * The selected strategy sets both facility size and build price; an omitted
+ * strategy uses the sector default. The command and picker use the same quote.
  */
 export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
   const { sectorType } = inputs;
