@@ -1,8 +1,11 @@
 /**
- * Pending treasury settlement. Exactly one caller claims a ready transaction;
- * uncertain outcomes remain executing so a retry cannot pay it twice.
+ * Pending treasury settlement. Policy-backed claims, payouts, and completion
+ * commit together. Legacy uncertain claims stay executing for reconciliation.
  */
 import { NextResponse } from "next/server";
+import { boundSession } from "@/lib/db/sessionDb";
+import { withAtomicResult } from "@/lib/db/withAtomicResult";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import type { Db, ObjectId } from "mongodb";
 import type { PoliticalParty, PendingTreasuryTransaction } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
@@ -32,7 +35,47 @@ export async function settlePendingTreasuryTransaction(args: {
   releaseClaimedSlot: () => Promise<void>;
   now: Date;
 }): Promise<NextResponse> {
-  const { db, party, countryId, ready, user, releaseClaimedSlot, now } = args;
+  const { db, countryId, ready, user, releaseClaimedSlot, now } = args;
+  if (ready.fundsApprovalMethod && !boundSession(db)) {
+    try {
+      const result = await withAtomicResult(db, async (tx) => {
+        const response = await settlePendingTreasuryTransaction({
+          ...args,
+          db: tx,
+          releaseClaimedSlot: async () => {},
+        });
+        return { ok: response.ok, response };
+      });
+      if (!result.ok) await releaseClaimedSlot();
+      return result.response;
+    } catch (error) {
+      if (!isTreasuryExecutionUncertain(error)) await releaseClaimedSlot();
+      throw error;
+    }
+  }
+  let party = args.party;
+  if (ready.fundsApprovalMethod) {
+    const current = await politicalPartiesCollection(db).findOne(
+      { _id: party._id, countryId, isDefunct: { $ne: true } },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          sequentialId: 1,
+          name: 1,
+          treasury: 1,
+          chairId: 1,
+          viceChairId: 1,
+          treasurerId: 1,
+          isDefunct: 1,
+        },
+      }
+    );
+    if (!current) return errorResponse(400, "This party has been dissolved or no longer exists.");
+    party = current;
+  } else if (party.isDefunct) {
+    return errorResponse(400, "This party has been dissolved.");
+  }
   const txnOid = ready._id;
   const releaseSlot = async (response: NextResponse): Promise<NextResponse> => {
     await releaseClaimedSlot();
@@ -134,6 +177,7 @@ export async function settlePendingTreasuryTransaction(args: {
         targetCharacter,
         amount: ready.amount,
         reserveWarning,
+        requireActiveParty: true,
         initiator: { _id: user.character._id, name: user.character.name },
         initiatorUsername: user.username,
         initiatorUserId: user.userId,
@@ -155,6 +199,7 @@ export async function settlePendingTreasuryTransaction(args: {
         state,
         amount: ready.amount,
         reserveWarning,
+        requireActiveParty: true,
         initiator: { _id: user.character._id, name: user.character.name },
         initiatorUsername: user.username,
         initiatorUserId: user.userId,
@@ -173,7 +218,7 @@ export async function settlePendingTreasuryTransaction(args: {
     throw executionError;
   }
 
-  await pendingTreasuryTransactionsCollection(db).updateOne(
+  const stamped = await pendingTreasuryTransactionsCollection(db).updateOne(
     { _id: txnOid, status: "executing" },
     {
       $set: { status: "approved", resolvedAt: now, resolvedAtTurn: currentTurn },
@@ -181,5 +226,7 @@ export async function settlePendingTreasuryTransaction(args: {
     }
   );
 
+  if (ready.fundsApprovalMethod && stamped.matchedCount !== 1)
+    throw new Error("Pending transaction changed during settlement");
   return NextResponse.json({ success: true, status: "approved" });
 }

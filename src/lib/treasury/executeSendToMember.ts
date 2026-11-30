@@ -39,6 +39,7 @@ export interface ExecuteSendToMemberArgs {
   amount: number;
   /** Pre-formatted reserve warning, or null. Folded into log + response. */
   reserveWarning: string | null;
+  requireActiveParty?: boolean;
   /** The character whose action triggered the execute (proposer in single mode, approver in double mode). */
   initiator: { _id: ObjectId; name: string };
   /** Auth username, for adminLog.adminUsername field. */
@@ -116,7 +117,11 @@ async function executeSendToMemberAtomic(
 
   const applyInTransaction = async (session: ClientSession) => {
     const debitResult = await politicalPartiesCollection(db).updateOne(
-      { _id: party._id, treasury: { $gte: amount } },
+      {
+        _id: party._id,
+        treasury: { $gte: amount },
+        ...(args.requireActiveParty ? { isDefunct: { $ne: true } } : {}),
+      },
       partyDebit,
       { session }
     );

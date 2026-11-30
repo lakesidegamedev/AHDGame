@@ -73,6 +73,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
     const party = await findPartyBySequentialId(db, partyId, countryId);
     await vacateBannedOfficerSeats(db, party);
     if (!party) return errorResponse(404, "Party not found");
+    if (party.isDefunct) return errorResponse(400, "This party has been dissolved.");
 
     const pending = await pendingTreasuryTransactionsCollection(db).findOne({ _id: txnOid });
     if (!pending) {
@@ -174,30 +175,19 @@ export async function POST(_request: Request, { params }: RouteParams) {
       return errorResponse(409, "Transaction is no longer available to approve.");
     }
 
-    /**
-     * Hand the slot back on ANY failure exit below.
-     *
-     * The claim is written BEFORE the execute so two approvers racing cannot
-     * both execute. Without release, a refusal further down leaves the
-     * signature behind on a still-open row: the panel shows a transaction that
-     * looks approved, every further Approve click burns the other slot the same
-     * way, and the row sits until the expiry sweep takes it. Releasing restores
-     * the state the approver clicked from, so a refusal is a refusal and not a
-     * corrupted row.
-     */
+    // A policy settlement aborts its transaction before releasing the signature.
     const releaseClaimedSlot = async (): Promise<void> => {
       await pendingTreasuryTransactionsCollection(db).updateOne(
-        // Guarded on "executing", the state this request put the row
-        // into. A row that is no longer executing is not ours to
-        // reopen.
-        { _id: txnOid, status: "executing" },
+        pending.fundsApprovalMethod
+          ? { _id: txnOid, status: "open", [`${slotField}.characterId`]: characterId }
+          : { _id: txnOid, status: "executing" },
         {
           $unset: {
             [slotField]: "",
             executingAt: "",
             ...(fillsPolicy ? { fundsPolicyApproval: "" } : {}),
           },
-          $set: { status: "open" },
+          ...(pending.fundsApprovalMethod ? {} : { $set: { status: "open" as const } }),
         }
       );
     };

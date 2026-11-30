@@ -62,6 +62,7 @@ export async function reconcileFundsVoteSettlements(
       chairId: 1,
       viceChairId: 1,
       treasurerId: 1,
+      isDefunct: 1,
     })
     .toArray();
   const partyById = new Map(parties.map((party) => [party._id.toString(), party]));
@@ -83,7 +84,8 @@ export async function reconcileFundsVoteSettlements(
     )
       continue;
     const party = partyById.get(ready.partyId.toString());
-    if (!party || frozen.has(`${party.countryId}:${party.sequentialId}`)) continue;
+    if (!party || party.isDefunct || frozen.has(`${party.countryId}:${party.sequentialId}`))
+      continue;
     const actor = ready.fundsVoteActor;
     try {
       await settlePendingTreasuryTransaction({

@@ -25,6 +25,7 @@ export interface ExecuteTransferToStateArgs {
   state: Pick<State, "_id" | "name">;
   amount: number;
   reserveWarning: string | null;
+  requireActiveParty?: boolean;
   initiator: { _id: ObjectId; name: string };
   initiatorUsername: string;
   initiatorUserId: string;
@@ -76,7 +77,11 @@ async function executeTransferToStatePartyAtomic(
 
   const applyInTransaction = async (session: ClientSession) => {
     const debitResult = await politicalPartiesCollection(db).updateOne(
-      { _id: party._id, treasury: { $gte: amount } },
+      {
+        _id: party._id,
+        treasury: { $gte: amount },
+        ...(args.requireActiveParty ? { isDefunct: { $ne: true } } : {}),
+      },
       partyDebit,
       { session }
     );

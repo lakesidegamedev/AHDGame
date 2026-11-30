@@ -150,6 +150,43 @@ describe("POST /api/country/[code]/parties/[id]/treasury/pending/[txnId]/approve
     } as never);
   });
 
+  it("refuses a dissolved party before recording an approval", async () => {
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: partyOid,
+      isDefunct: true,
+    } as never);
+    expect((await call()).status).toBe(400);
+    expect(db.collectionMocks["pendingTreasuryTransactions"]!.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("releases only its own signature from the open row after an atomic policy refusal", async () => {
+    const first = row({ fundsApprovalMethod: "leadership", approvalModeAtPropose: "double" });
+    const signed = row({
+      fundsApprovalMethod: "leadership",
+      approvalModeAtPropose: "double",
+      treasurerApproval: { characterId: treasurerId, approvedAt: new Date() },
+      fundsPolicyApproval: { characterId: treasurerId, approvedAt: new Date() },
+    });
+    db.collectionMocks["pendingTreasuryTransactions"]!.findOne.mockReset()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValue(signed);
+    const service = await import("@/lib/parties/settlePendingTreasuryTransaction");
+    vi.spyOn(service, "settlePendingTreasuryTransaction").mockImplementationOnce(
+      async ({ releaseClaimedSlot }) => {
+        await releaseClaimedSlot();
+        return NextResponse.json({ error: "Turn is processing" }, { status: 409 });
+      }
+    );
+    const response = await call();
+    expect(response.status).toBe(409);
+    expect(updateCalls().at(-1)).toEqual([
+      { _id: txnOid, status: "open", "treasurerApproval.characterId": treasurerId },
+      { $unset: { treasurerApproval: "", executingAt: "", fundsPolicyApproval: "" } },
+    ]);
+    vi.restoreAllMocks();
+  });
+
   it("approves and executes when nothing blocks it", async () => {
     const response = await call();
     expect(response.status).toBe(200);

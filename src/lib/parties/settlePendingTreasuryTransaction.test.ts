@@ -1,3 +1,7 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  boundSession: () => ({}),
+}));
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { NextResponse } from "next/server";
@@ -47,6 +51,7 @@ function fixture() {
     fundsVoteExpiresAt: new Date(Date.now() + 60_000),
     expiresAtTurn: 20,
   } as PendingTreasuryTransaction;
+  db.seed("politicalParties", [party]);
   db.seed("pendingTreasuryTransactions", [row]);
   db.seed("characters", [{ _id: target, name: "Member" }]);
   const args = {
@@ -77,6 +82,19 @@ describe("guarded treasury settlement", () => {
     expect(
       (await f.db.collection("pendingTreasuryTransactions").findOne({ _id: f.row._id }))?.status
     ).toBe("approved");
+  });
+  it("refuses a defunct party from the current database state", async () => {
+    vi.mocked(executeSendToMember).mockClear();
+    const f = fixture();
+    await f.db
+      .collection("politicalParties")
+      .updateOne({ _id: f.args.party._id }, { $set: { isDefunct: true } });
+    const response = await settlePendingTreasuryTransaction(f.args);
+    expect(response.status).toBe(400);
+    expect(executeSendToMember).not.toHaveBeenCalled();
+    expect(
+      (await f.db.collection("pendingTreasuryTransactions").findOne({ _id: f.row._id }))?.status
+    ).toBe("open");
   });
   it("does not execute a cancelled or expired linked transaction", async () => {
     vi.mocked(executeSendToMember).mockClear();
