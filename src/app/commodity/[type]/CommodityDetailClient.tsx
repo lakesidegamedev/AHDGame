@@ -277,7 +277,7 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
             {data.politicalAdvertising
               ?.filter((row) => !marketScope.activeCountry || row._id === marketScope.activeCountry)
               .map((row) => (
-                <div key={row._id} className="mt-3 rounded-lg border p-3 text-sm">
+                <div key={row._id} className="mt-3 rounded-lg border p-3 text-body">
                   <strong>
                     {row._id} political advertising · Turn {data.turn}
                   </strong>
