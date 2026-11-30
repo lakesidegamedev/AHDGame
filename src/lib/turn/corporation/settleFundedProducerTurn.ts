@@ -1,3 +1,4 @@
+import { regionalGovernmentPurchases } from "@/lib/market/producerMarket/regionalGovernmentPurchases";
 import { logger } from "@/lib/observability/logger";
 import {
   householdSpendingPowerMinted,
@@ -757,6 +758,7 @@ export async function publishFundedProducerTurn(
       worldEpoch: context.worldEpoch,
       turn: context.turn,
       rows,
+      regionalGovernmentPurchases: regionalGovernmentPurchases(settled.result.tradeReceipt),
       buyerDemand: fundedBuyerDemandRows(settled.result.orderOutcomes ?? [], TURNS_PER_DAY),
       ...((context.input.env.clearingReferenceStage ?? 0) >= 1 ? { clearingPrices } : {}),
       laneClearingPrices,
