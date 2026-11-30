@@ -18,13 +18,23 @@ describe("automated agreement turn policy", () => {
     expect(automatedTradePolicy(edited, 10, "new-world")).toEqual(["other"]);
   });
   it("preserves policy when a failed turn releases its lock and later resumes", () => {
+    const updatedAt = new Date("2026-01-01T00:00:00Z");
     const failed = {
       currentTurn: 9,
       isProcessing: false,
       processingKind: null,
       processingTargetTurn: 10,
       processingPhase: "fundGeneration",
-      processingPhaseStatuses: { fundGeneration: { status: "completed" as const } },
+      processingPhaseStatuses: {
+        fundGeneration: {
+          status: "completed" as const,
+          startedAt: updatedAt,
+          completedAt: updatedAt,
+          updatedAt,
+          reason: null,
+          message: null,
+        },
+      },
       worldEpochId: "world",
     };
     const snapshot = policyBeforeEdit({ blockedTradeCorporationIds: [] }, failed);
