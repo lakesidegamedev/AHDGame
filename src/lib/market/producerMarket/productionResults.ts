@@ -44,6 +44,7 @@ export function buildProducerOperatingResults({
   plans,
   internalAccountingAccounts,
   physicalMaximum,
+  storeResale,
   orderIdsForInput,
   payments,
   salesAdvance,
@@ -76,6 +77,7 @@ export function buildProducerOperatingResults({
   plans: ProductionPlan[];
   internalAccountingAccounts: Set<string>;
   physicalMaximum: Map<string, number>;
+  storeResale: ReadonlyMap<string, number>;
   orderIdsForInput: (producerId: string, commodity: string) => string[];
   payments: Map<string, { labour: number; operating: number; arrears: number }>;
   salesAdvance: Map<string, number>;
@@ -221,8 +223,12 @@ export function buildProducerOperatingResults({
     const soldTo = soldToByOffer.get(offerId);
     return soldTo ? { soldTo } : {};
   };
-  const inputReceiptsOf = (p: ProductionPlan): InputReceipt[] => {
+  const inputRunMaximum = (p: ProductionPlan): number => {
     const maximum = physicalMaximum.get(p.id)!;
+    return Math.min(maximum, storeResale.get(p.id) ?? maximum);
+  };
+  const inputReceiptsOf = (p: ProductionPlan): InputReceipt[] => {
+    const maximum = inputRunMaximum(p);
     const minor = minorInputs(
       p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
     );
@@ -291,7 +297,7 @@ export function buildProducerOperatingResults({
    * of its physical maximum run. Undefined when every input could have covered it.
    */
   const bindingInputOf = (p: ProductionPlan): string | undefined => {
-    const maximum = physicalMaximum.get(p.id)!;
+    const maximum = inputRunMaximum(p);
     const minor = minorInputs(
       p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
     );
@@ -413,6 +419,10 @@ export function buildProducerOperatingResults({
     // Make do: the plant produces its settled plan and uses up to what it has
     // of each input; a short input is used up rather than limiting output.
     const produced = plannedById.get(p.id)!;
+    const inputMaximum = inputRunMaximum(p);
+    const inputCut =
+      billedRunShare.has(p.id) &&
+      (!storeResale.has(p.id) || produced < inputMaximum - 1e-9 * Math.max(1, inputMaximum));
     let consumed = 0;
     // A minor input the plant ran without is improvised at a premium, paid to
     // the site's operating payee (makeDoRules.ts). Unpaid premium is owed.
@@ -647,7 +657,7 @@ export function buildProducerOperatingResults({
         return inputReceipts.length > 0 ? { inputReceipts } : {};
       })(),
       ...(() => {
-        const binding = billedRunShare.has(p.id) ? bindingInputOf(p) : undefined;
+        const binding = inputCut ? bindingInputOf(p) : undefined;
         return binding ? { bindingInput: binding } : {};
       })(),
       ...(() => {
@@ -659,7 +669,7 @@ export function buildProducerOperatingResults({
             (funding.get(p.accountId) ?? 1) < 1 - 1e-12)
         )
           reasons.push("cash");
-        if (billedRunShare.has(p.id)) reasons.push("inputs");
+        if (inputCut) reasons.push("inputs");
         return reasons.length > 0 ? { runCutBy: reasons } : {};
       })(),
       ...(p.idleOperatingCost != null

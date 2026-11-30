@@ -185,6 +185,8 @@ describe("stores pay only for the capacity their sales need", () => {
       labourCost: 400,
       otherOperatingCost: 300,
       idleOperatingCost: 20,
+      inputs: [{ commodity: "software", unitsPerOutput: 1, book: "world", maximumUnitPrice: 1 }],
+      inputStock: [{ commodity: "software", units: 10, value: 10 }],
     };
     const result = advanceProducerEconomy({
       turn: 1,
@@ -201,12 +203,18 @@ describe("stores pay only for the capacity their sales need", () => {
     expect(usedShare).toBeGreaterThan(0);
     expect(usedShare).toBeLessThan(0.01);
     expect(s.producedUnits).toBeCloseTo(row.goodsBoughtWholesale / 100, 6);
+    expect(s.inputReceipts?.[0]?.neededUnits).toBeCloseTo(s.producedUnits, 6);
+    expect(s.runCutBy).toBeUndefined();
+    expect(s.bindingInput).toBeUndefined();
     // Wages follow the run; idle capacity keeps only its upkeep.
     expect(s.labourPaid).toBeCloseTo(400 * usedShare, 6);
     expect(s.otherOperatingPaid).toBeCloseTo(20 + (300 - 20) * usedShare, 6);
     expect(cashOf(result, "storeWages")).toBeCloseTo(400 * usedShare, 6);
     // What it did not need it kept: the markup less the share of its bills.
-    expect(s.profit).toBeCloseTo(row.markupEarned - s.labourPaid - s.otherOperatingPaid, 6);
+    expect(s.profit).toBeCloseTo(
+      row.markupEarned - s.labourPaid - s.otherOperatingPaid - s.inputsConsumed,
+      6
+    );
     // Throttles still see an oversized store: it offered its full run.
     expect(s.offeredUnits).toBeCloseTo(1000, 6);
   });

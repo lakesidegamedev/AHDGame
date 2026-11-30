@@ -1005,6 +1005,7 @@ export function advanceProducerEconomy(
     plans,
     internalAccountingAccounts,
     physicalMaximum,
+    storeResale: storeResaleRunUnits(market),
     orderIdsForInput,
     payments,
     salesAdvance,
