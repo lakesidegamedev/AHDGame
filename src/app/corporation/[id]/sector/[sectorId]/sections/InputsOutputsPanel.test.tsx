@@ -438,6 +438,7 @@ describe("sold share beside own-site use", () => {
               unit: "kWh",
               units: 999,
               marketPrice: 12,
+              settledLanePrices: [{ book: "state:CA", price: 8 }],
               settledSales: {
                 produced: 2,
                 offered: 3,
@@ -457,6 +458,17 @@ describe("sold share beside own-site use", () => {
       />
     );
     const row = container.querySelector("#io-outputs")?.closest("section");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "0% of offers sold externally"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain("48 kWh/day made");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain("72 kWh/day offered");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "72 kWh/day sent to own sites"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "Clearing price (state:CA lane average): $8/kWh"
+    );
     expect(row?.textContent).toContain("48 kWh/day");
     expect(row?.textContent).toContain("Market $12/unit");
     fireEvent.click(screen.getByText("Supplied your own sites"));

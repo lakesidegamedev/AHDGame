@@ -200,6 +200,56 @@ export default function InputsOutputsPanel({
         {hasPerOutput && "Each thing you make sells at its own rate, the rows are not one number."}
       </p>
 
+      <section
+        aria-label="Last settled sales"
+        className="mb-5 rounded-lg border border-card-border bg-card-muted p-4"
+      >
+        <h3 className="font-semibold text-foreground">Last settled sales</h3>
+        <p className="text-body-sm text-muted">
+          External sales as a share of all units offered, including stock carried forward. Amounts
+          are per day.
+        </p>
+        {commodities.supplies.length === 0 ? (
+          <p className="text-body-sm text-muted">No tracked outputs.</p>
+        ) : (
+          commodities.supplies.map((flow) => {
+            const sale = flow.settledSales;
+            return (
+              <div key={flow.commodity} className="mt-3 text-body-sm">
+                <p className="font-semibold text-foreground">
+                  {flow.label}:{" "}
+                  {sale && sale.offered > 0
+                    ? `${fmtPct(sale.sold / sale.offered)} of offers sold externally`
+                    : "Sales share unavailable"}
+                </p>
+                {sale ? (
+                  <p className="text-muted">
+                    {fmtUnits(sale.produced * TURNS_PER_DAY)} {flow.unit}/day made ·{" "}
+                    {fmtUnits(sale.offered * TURNS_PER_DAY)} {flow.unit}/day offered ·{" "}
+                    {fmtUnits(sale.sold * TURNS_PER_DAY)} {flow.unit}/day sold externally ·{" "}
+                    {fmtUnits(sale.ownSites * TURNS_PER_DAY)} {flow.unit}/day sent to own sites
+                  </p>
+                ) : (
+                  <p className="text-muted">Settled figures unavailable.</p>
+                )}
+                {sale && (
+                  <p className="text-muted">
+                    {flow.settledLanePrices?.length
+                      ? flow.settledLanePrices
+                          .map(
+                            (lane) =>
+                              `Clearing price (${lane.book} lane average): ${flowPrice(lane.price)}/${flow.unit}`
+                          )
+                          .join(" · ")
+                      : "Local clearing price unavailable."}
+                  </p>
+                )}
+              </div>
+            );
+          })
+        )}
+      </section>
+
       {/*
         Grid items default to min-width:auto, so a buy-row that cannot shrink
         (icon + label + price + "66% on the world market") overflows into the

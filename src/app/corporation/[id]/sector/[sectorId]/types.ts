@@ -174,6 +174,7 @@ export interface CommodityFlow {
   soldFractionBasis?: "settlement" | "estimate";
   /** CEO-only physical settlement, per turn. */
   settledSales?: SettledProductSales;
+  settledLanePrices?: { book: string; price: number }[];
   /** CEO-only: who bought outside sales (market-wide) and why the price sat where it did. */
   outsideBuyers?: import("@/lib/corporations/rules/outsideBuyerReading").OutsideBuyerReading;
   /**

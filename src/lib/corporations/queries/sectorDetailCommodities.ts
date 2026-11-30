@@ -364,7 +364,9 @@ export async function buildSectorCommoditySections(args: {
         fundedRecord?.turn ?? args.currentTurn ?? 0
       )?.products ?? [])
     : [];
-  const receiptSales = fundedRecord ? settledProductSales(fundedRecord, fundedRecord.turn) : null;
+  const receiptSales = fundedRecord
+    ? settledProductSales(fundedRecord, args.currentTurn ?? fundedRecord.turn)
+    : null;
   const ownSiteByCommodity = new Map(ownSiteProducts.map((p) => [p.commodity, p] as const));
 
   // Why an output went unsold last turn: its ask against what buyers in its
@@ -478,7 +480,23 @@ export async function buildSectorCommoditySections(args: {
             soldFractionBasis: receiptSales ? ("settlement" as const) : ("estimate" as const),
           }
         : {}),
-      ...(isCeo && sale ? { settledSales: sale } : {}),
+      ...(isCeo && sale
+        ? {
+            settledSales: sale,
+            settledLanePrices: [
+              ...new Set(
+                (fundedRecord?.products ?? [])
+                  .filter((product) => product.commodity === f.commodity)
+                  .map((product) => product.book)
+              ),
+            ].flatMap((book) => {
+              const price = args.laneClearingPrices?.[laneKeyOf(f.commodity, book)];
+              return typeof price === "number" && Number.isFinite(price) && price > 0
+                ? [{ book, price }]
+                : [];
+            }),
+          }
+        : {}),
       ...(isCeo && sale && sale.sold > 0
         ? (() => {
             const ask = outsideAsks.find((a) => a.commodity === f.commodity);

@@ -104,7 +104,7 @@ describe("OverviewSimple", () => {
       "Cash",
       "Debt",
       "Share price",
-      "Output sold",
+      "Offers sold",
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }

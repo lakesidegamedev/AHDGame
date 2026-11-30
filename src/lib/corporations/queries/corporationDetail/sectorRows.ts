@@ -261,6 +261,9 @@ export interface PhysicalRollups {
   /** Sum of each sector's shown sold share times its offered units, and those units. */
   soldShareWeighted?: number;
   soldShareWeight?: number;
+  settledSold?: number;
+  settledOffered?: number;
+  missingSettledSales?: boolean;
   /** Units handed to the company's own sites, summed over sectors. */
   totalOwnSiteUnits: number;
   totalConstructionInProgressAnchor: number;
@@ -340,6 +343,9 @@ export function buildSectorDetails(ctx: SectorRowContext) {
   let totalSoldUnits = 0;
   let soldShareWeighted = 0;
   let soldShareWeight = 0;
+  let settledSold = 0;
+  let settledOffered = 0;
+  let missingSettledSales = false;
   let totalOwnSiteUnits = 0;
   let totalConstructionInProgressAnchor = 0;
   let mothballedSectorCount = 0;
@@ -880,6 +886,23 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       sectorNetMargin == null ? null : Math.round(sectorNetMargin * 10) / 10;
 
     if (plantsMode) {
+      const receipt = fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn);
+      if (
+        receipt &&
+        receipt.turn >= currentTurn - 1 &&
+        receipt.turn <= currentTurn &&
+        typeof receipt.offeredUnits === "number" &&
+        Number.isFinite(receipt.offeredUnits) &&
+        receipt.offeredUnits >= 0 &&
+        typeof receipt.soldUnits === "number" &&
+        Number.isFinite(receipt.soldUnits) &&
+        receipt.soldUnits >= 0
+      ) {
+        settledOffered += receipt.offeredUnits;
+        settledSold += receipt.soldUnits;
+      } else {
+        missingSettledSales = true;
+      }
       totalCapacityUnits += capacityUnits ?? 0;
       totalProducedUnits += producedUnits ?? 0;
       totalSoldUnits += soldUnits ?? 0;
@@ -1046,6 +1069,9 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       totalSoldUnits,
       soldShareWeighted,
       soldShareWeight,
+      settledSold,
+      settledOffered,
+      missingSettledSales,
       totalOwnSiteUnits,
       totalConstructionInProgressAnchor,
       mothballedSectorCount,
