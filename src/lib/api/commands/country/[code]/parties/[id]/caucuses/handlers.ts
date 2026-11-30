@@ -81,6 +81,8 @@ export async function GET(
           name: c.name,
           description: c.description,
           color: c.color,
+          logoUrl: c.logoUrl ?? null,
+          ideology: c.ideology ?? null,
           discordInviteUrl: c.discordInviteUrl ?? null,
           chairId: c.chairId?.toString() ?? null,
           chairName: c.chairId ? (chairNameById.get(c.chairId.toString()) ?? "Unknown") : null,

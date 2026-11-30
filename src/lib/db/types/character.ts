@@ -369,6 +369,8 @@ export interface Character {
   policies: PolicyPositions;
   party: string;
   currentOffice: OfficeType | null;
+  /** Serializes concurrent impeachment filings against this character. */
+  impeachmentFilingRevision?: number;
   careerHistory?: CareerEvent[];
   /** Posts and offices held at the last career sync (see lib/careerPosts). */
   careerPosts?: CareerPostHolding[];

@@ -1,6 +1,11 @@
+import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
-import type { Character, ElectedOfficial } from "@/lib/db/types";
+import type { Character } from "@/lib/db/types";
 import type { Impeachment, ImpeachmentStage } from "@/lib/db/types/impeachment";
 import {
   COUNTRY_CONFIGS,
@@ -26,7 +31,9 @@ import { impeachmentsCollection } from "@/lib/db/repositories/impeachments";
 
 export interface FileImpeachmentOpts {
   /** "president" = national two-chamber; "governor" = single state-legislature vote. */
-  office: "president" | "governor";
+  office: "president" | "governor" | "vicePresident" | "cabinet";
+  targetCabinetMemberId?: ObjectId;
+  targetNppId?: ObjectId;
   proposeViaPartyNpp?: boolean;
   /** Required for "governor": the state whose legislature tries the case. */
   state?: string;
@@ -51,6 +58,16 @@ export async function fileArticlesOfImpeachment(
   isAdmin: boolean,
   opts: FileImpeachmentOpts
 ): Promise<{ impeachmentId: string }> {
+  return withSessionDb(db, (tx) => fileArticlesInTransaction(tx, countryId, filer, isAdmin, opts));
+}
+
+async function fileArticlesInTransaction(
+  db: Db,
+  countryId: CountryId,
+  filer: Pick<Character, "_id" | "name" | "party" | "countryId">,
+  isAdmin: boolean,
+  opts: FileImpeachmentOpts
+): Promise<{ impeachmentId: string }> {
   const config = COUNTRY_CONFIGS[countryId];
   if (!config) throw badRequest("Unknown country");
   if (config.governmentType !== "presidential") {
@@ -59,11 +76,23 @@ export async function fileArticlesOfImpeachment(
     );
   }
 
+  if (
+    !countryHasFeature("impeachmentVicePresidentAndCabinet", countryId) &&
+    (opts.office === "vicePresident" || opts.office === "cabinet")
+  ) {
+    throw badRequest("This office can only be impeached in the United States.");
+  }
   const currentTurn = (await getGameState(db))?.currentTurn ?? 0;
   const officials = electedOfficialsCollection(db);
 
   const partyAccess = opts.proposeViaPartyNpp
-    ? await resolvePartyImpeachmentSponsor(db, countryId, filer, opts.office, opts.state)
+    ? await resolvePartyImpeachmentSponsor(
+        db,
+        countryId,
+        filer,
+        opts.office === "governor" ? "governor" : "president",
+        opts.state
+      )
     : null;
   if (partyAccess && !partyAccess.authorized) {
     throw forbidden(
@@ -75,7 +104,10 @@ export async function fileArticlesOfImpeachment(
   }
   const sponsor = partyAccess?.npp;
 
-  let targetCharacterId: ObjectId;
+  let targetCharacterId: ObjectId | undefined;
+  let targetNppId: ObjectId | undefined;
+  let targetCabinetNominationId: ObjectId | undefined;
+  let targetCabinetSeatedAt: Date | undefined;
   let initialStage: ImpeachmentStage;
   let state: string | undefined;
 
@@ -105,6 +137,11 @@ export async function fileArticlesOfImpeachment(
     if (!governor || !governor.characterId) {
       throw badRequest(`There is no sitting governor of ${state} to impeach.`);
     }
+    const fence = await officials.updateOne(
+      { _id: governor._id, characterId: governor.characterId },
+      { $inc: { impeachmentFilingRevision: 1 } }
+    );
+    if (!fence.matchedCount) throw badRequest("The governor changed.");
     targetCharacterId = governor.characterId;
     if (
       opts.targetCharacterId &&
@@ -114,14 +151,64 @@ export async function fileArticlesOfImpeachment(
     }
     initialStage = "senate"; // single-chamber conviction vote
   } else {
-    if (!opts.targetCharacterId) throw badRequest("A target is required.");
+    if (!opts.targetCharacterId && !opts.targetNppId) throw badRequest("A target is required.");
+    if (opts.targetNppId && (opts.office !== "cabinet" || opts.targetCharacterId))
+      throw badRequest("Invalid target identity.");
 
-    const president = await officials.findOne(getExecutiveOfficialFilter(countryId, "president"));
-    if (!president || !president.characterId) {
-      throw badRequest("There is no sitting president to impeach.");
-    }
-    if (president.characterId.toString() !== opts.targetCharacterId.toString()) {
-      throw badRequest("That character is not the sitting president.");
+    if (opts.office === "cabinet") {
+      if (!opts.targetCabinetMemberId) throw badRequest("A cabinet appointment is required.");
+      const member = await cabinetMembersCollection(db).findOne({
+        _id: opts.targetCabinetMemberId,
+        countryId: "US",
+        ...(opts.targetNppId
+          ? { nppId: opts.targetNppId, isNPP: true, characterId: null }
+          : { characterId: opts.targetCharacterId, isNPP: { $ne: true } }),
+        acting: { $ne: true },
+      });
+      if (!member)
+        throw badRequest(
+          "That confirmed cabinet appointment is no longer occupied by this character."
+        );
+      targetCabinetSeatedAt = member.confirmedAt ?? member.createdAt;
+      if (opts.targetNppId) {
+        const nomination =
+          member.confirmedAt instanceof Date
+            ? await cabinetNominationsCollection(db).findOne({
+                countryId: "US",
+                positionId: member.positionId,
+                status: "confirmed",
+                nomineeMode: "npp",
+                nomineeNppId: opts.targetNppId,
+                confirmedAt: member.confirmedAt,
+              })
+            : null;
+        if (!nomination)
+          throw badRequest("This NPP appointment has no matching Senate confirmation.");
+        targetCabinetNominationId = nomination._id;
+      }
+      const fence = await cabinetMembersCollection(db).updateOne(
+        {
+          _id: member._id,
+          ...(opts.targetNppId
+            ? { nppId: opts.targetNppId, isNPP: true, characterId: null }
+            : { characterId: opts.targetCharacterId, isNPP: { $ne: true } }),
+          acting: { $ne: true },
+        },
+        { $inc: { impeachmentFilingRevision: 1 } }
+      );
+      if (!fence.matchedCount) throw badRequest("That cabinet appointment changed.");
+    } else {
+      const office = opts.office === "vicePresident" ? "vicePresident" : "president";
+      const holder = await officials.findOne(getExecutiveOfficialFilter(countryId, office));
+      if (!holder?.characterId || !holder.characterId.equals(opts.targetCharacterId))
+        throw badRequest(
+          `That character is not the sitting ${office === "president" ? "president" : "vice president"}.`
+        );
+      const fence = await officials.updateOne(
+        { _id: holder._id, characterId: holder.characterId },
+        { $inc: { impeachmentFilingRevision: 1 } }
+      );
+      if (!fence.matchedCount) throw badRequest("The office holder changed.");
     }
 
     if (sponsor || !isAdmin) {
@@ -139,34 +226,50 @@ export async function fileArticlesOfImpeachment(
         );
       }
     }
-    targetCharacterId = president.characterId;
+    targetCharacterId = opts.targetCharacterId;
+    targetNppId = opts.targetNppId;
     initialStage = "house";
   }
 
-  const targetChar = await charactersCollection(db).findOne(
-    { _id: targetCharacterId },
-    { projection: { _id: 1, name: 1, careerHistory: 1 } }
-  );
-  if (!targetChar) throw badRequest("Target character not found.");
-
-  const filingWindow = await loadImpeachmentFilingWindow(
-    db,
-    targetChar,
-    countryId,
-    opts.office,
-    state,
-    currentTurn
-  );
-  if (filingWindow.remainingTurns > 0) {
-    throw forbidden(
-      `Articles cannot be filed within ${IMPEACHMENT_POST_ELECTION_PROTECTION_TURNS} turns of this official's most recent election. Filing opens on turn ${filingWindow.eligibleOnTurn}, in ${filingWindow.remainingTurns} turns.`
+  const targetChar = targetCharacterId
+    ? await charactersCollection(db).findOne(
+        { _id: targetCharacterId },
+        { projection: { _id: 1, name: 1, careerHistory: 1 } }
+      )
+    : null;
+  const targetNpp = targetNppId
+    ? await nppsCollection(db).findOne({ _id: targetNppId }, { projection: { _id: 1, name: 1 } })
+    : null;
+  if (!targetChar && !targetNpp) throw badRequest("Target not found.");
+  if (targetCharacterId) {
+    await charactersCollection(db).updateOne(
+      { _id: targetCharacterId },
+      { $inc: { impeachmentFilingRevision: 1 } }
+    );
+    const filingWindow = await loadImpeachmentFilingWindow(
+      db,
+      targetChar!,
+      countryId,
+      opts.office === "governor" ? "governor" : opts.office === "president" ? "president" : "none",
+      state,
+      currentTurn
+    );
+    if (filingWindow.remainingTurns > 0)
+      throw forbidden(
+        `Articles cannot be filed within ${IMPEACHMENT_POST_ELECTION_PROTECTION_TURNS} turns of this official's most recent election. Filing opens on turn ${filingWindow.eligibleOnTurn}, in ${filingWindow.remainingTurns} turns.`
+      );
+  } else if (targetNppId) {
+    await nppsCollection(db).updateOne(
+      { _id: targetNppId },
+      { $inc: { impeachmentFilingRevision: 1 } }
     );
   }
+  const targetFilter = targetCharacterId ? { targetCharacterId } : { targetNppId };
 
   // One active impeachment per target.
   const active = await impeachmentsCollection(db).findOne({
     countryId,
-    targetCharacterId,
+    ...targetFilter,
     stage: { $in: ["house", "senate"] },
   });
   if (active) {
@@ -175,7 +278,7 @@ export async function fileArticlesOfImpeachment(
 
   // Per-target cooldown against re-filing.
   const lastAttempt = await impeachmentsCollection(db)
-    .find({ countryId, targetCharacterId })
+    .find({ countryId, ...targetFilter })
     .sort({ turnFiled: -1 })
     .limit(1)
     .toArray();
@@ -196,9 +299,23 @@ export async function fileArticlesOfImpeachment(
   const doc: Impeachment = {
     _id: new ObjectId(),
     countryId,
-    targetCharacterId,
-    targetName: targetChar.name ?? "Unknown",
+    ...targetFilter,
+    targetName: targetChar?.name ?? targetNpp?.name ?? "Unknown",
+    ...(opts.office === "cabinet"
+      ? {
+          targetCabinetHolder: targetNppId
+            ? { kind: "npp" as const, id: targetNppId }
+            : { kind: "character" as const, id: targetCharacterId! },
+        }
+      : {}),
     targetOffice: opts.office,
+    ...(opts.office === "cabinet"
+      ? {
+          targetCabinetMemberId: opts.targetCabinetMemberId,
+          ...(targetCabinetNominationId ? { targetCabinetNominationId } : {}),
+          ...(targetCabinetSeatedAt ? { targetCabinetSeatedAt } : {}),
+        }
+      : {}),
     ...(state ? { state } : {}),
     ...(sponsor
       ? {

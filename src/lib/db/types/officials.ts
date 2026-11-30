@@ -5,6 +5,7 @@ export type SenateClass = 1 | 2 | 3;
 
 export interface ElectedOfficial {
   _id: ObjectId;
+  impeachmentFilingRevision?: number;
   countryId?: CountryId;
   officeType:
     | "senate"
