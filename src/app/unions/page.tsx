@@ -18,6 +18,7 @@ interface LeaderboardRow {
   unionId: string;
   name: string;
   countryName: string;
+  logoUrl?: string | null;
   sectorType: string;
   sectorLabel: string;
   leaderName: string | null;
@@ -384,6 +385,7 @@ export default function UnionsPage() {
                       <div className="flex items-center gap-3">
                         <UnionEmblem
                           name={r.name}
+                          logoUrl={r.logoUrl}
                           sectorType={r.sectorType}
                           suspended={r.suspended}
                         />
