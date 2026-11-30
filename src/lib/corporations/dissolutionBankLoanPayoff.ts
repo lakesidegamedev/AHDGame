@@ -5,6 +5,7 @@ import { ensureFund } from "@/lib/banking/insurance";
 import { loanRepaymentTxEntry } from "@/lib/banking/loanServiceBatch";
 import { loanServiceTransition } from "@/lib/banking/rules/loanServicing";
 import { settleTransition } from "@/lib/banking/settlementJournal";
+import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -34,11 +35,21 @@ export async function quoteDissolutionBankLoanPayoff(db: Db, corporation: Corpor
     throw badRequest("Outstanding bank loans must be payable in the corporation's currency.");
 
   const total = dissolutionLoanPayoffTotal(loans);
-  if (!Number.isFinite(total) || (total > 0 && !(corporation.liquidCapital >= total)))
-    throw badRequest(
-      "The corporation needs enough liquid capital to repay all bank loans in full."
-    );
-  return { loans, total };
+  if (!Number.isFinite(total) || (total > 0 && !Number.isFinite(corporation.liquidCapital)))
+    throw badRequest("The corporation’s bank loan payoff could not be calculated.");
+  return { loans, total, currency };
+}
+
+export function dissolutionBankLoanShortfall(
+  total: number,
+  cash: number,
+  proceeds: number,
+  currency: BankLoan["currency"] | undefined
+): string | null {
+  if (total <= 0 || cash + proceeds >= total) return null;
+  const format = (amount: number) =>
+    currency ? formatCurrencyFaceAmount(amount, currency) : String(amount);
+  return `Your bank loan payoff is ${format(total)}. You have ${format(cash)} in liquid capital, with ${format(proceeds)} in estimated proceeds. You need ${format(total - cash - proceeds)} more to dissolve.`;
 }
 
 export async function repayDissolutionBankLoans(
@@ -47,9 +58,11 @@ export async function repayDissolutionBankLoans(
   turn: number,
   confirmedPayoff?: number
 ) {
-  const { loans, total } = await quoteDissolutionBankLoanPayoff(db, corporation);
+  const { loans, total, currency } = await quoteDissolutionBankLoanPayoff(db, corporation);
   if (confirmedPayoff !== undefined && total !== confirmedPayoff)
     throw badRequest("The bank loan payoff changed. Reopen Dissolve to review the new payout.");
+  const shortfall = dissolutionBankLoanShortfall(total, corporation.liquidCapital, 0, currency);
+  if (shortfall) throw badRequest(shortfall);
   if (!loans.length) return;
   if (!boundSession(db)) throw new Error("Dissolution loan repayment requires a transaction");
   const lenders = await corporationsCollection(db)

@@ -1,6 +1,9 @@
 import { conservedAllocation } from "@/lib/corporations/rules/conservedAllocation";
 import { applySettlementPayouts } from "@/lib/corporations/applySettlementPayouts";
-import { repayDissolutionBankLoans } from "@/lib/corporations/dissolutionBankLoanPayoff";
+import {
+  quoteDissolutionBankLoanPayoff,
+  repayDissolutionBankLoans,
+} from "@/lib/corporations/dissolutionBankLoanPayoff";
 import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
@@ -22,6 +25,7 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { DISSOLUTION_SECTOR_SALVAGE_FRACTION } from "@/lib/constants/corporations";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { bondPoolCurrency, creditBondPool, debitBondPoolUpTo } from "@/lib/bonds/marketPool";
 import {
@@ -100,6 +104,7 @@ export async function executeCorporationBondDefaultDissolution(
     cooldownExempt?: boolean;
     turn?: number;
     forexEnabled?: boolean;
+    confirmedBankLoanPayoff?: number;
   }
 ): Promise<CorporationDissolutionResult> {
   return withSessionDb(db, (transactionDb) =>
@@ -116,9 +121,11 @@ async function settleInTransaction(
     cooldownExempt?: boolean;
     turn?: number;
     forexEnabled?: boolean;
+    confirmedBankLoanPayoff?: number;
   }
 ): Promise<CorporationDissolutionResult> {
-  const settleBankLoans = options.exitReason === "shareholder_vote";
+  const settleBankLoans =
+    options.exitReason === "shareholder_vote" || options.confirmedBankLoanPayoff !== undefined;
   corporation = await assertDissolutionClaimsSettled(db, corporation, { settleBankLoans });
   if (corporation.countryOwnerId) {
     throw badRequest("National corporations cannot be dissolved here");
@@ -132,9 +139,6 @@ async function settleInTransaction(
     throw badRequest("Bond default dissolution requires at least one defaulted bond");
   }
 
-  if (settleBankLoans) {
-    await repayDissolutionBankLoans(db, corporation, options.turn ?? (await getCurrentTurn(db)));
-  }
   const sectors = await corporateSectorsCollection(db)
     .find({ corporationId: corporation._id })
     .toArray();
@@ -222,13 +226,6 @@ async function settleInTransaction(
       throw new Error("Bond custody changed during dissolution");
   }
 
-  // Cross-corp equity holdings are distributed IN-KIND, pro-rata, to the
-  // dissolving corp's shareholders — NOT cashed out at market price. The old
-  // code credited `shares × issuer.sharePrice` into liquidCapital (no
-  // counterparty debit), minting pumpable value straight into the settlement
-  // pool — the dominant route the money-laundering ring used.
-  await distributeCrossEquityInKind(db, corporation, now, currentTurn);
-
   if (assetLiquidationInc > 0) {
     await applySettlementPayouts(corporationsCollection(db), [
       {
@@ -239,6 +236,8 @@ async function settleInTransaction(
       },
     ]);
   }
+
+  await distributeCrossEquityInKind(db, corporation, now, currentTurn);
 
   const refreshedCorporation =
     (await corporationsCollection(db).findOne({ _id: corporation._id })) ?? corporation;
@@ -261,9 +260,42 @@ async function settleInTransaction(
       )
     : 0;
   const corpFxRate = fxRateForCorpFromMap(refreshedCorporation, fxByCurrency);
-  // Cash and escrow offset liabilities before any salvage can reach shareholders.
+  let remainingCash = refreshedCorporation.liquidCapital;
+  let salvageUsed = 0;
+  if (settleBankLoans) {
+    const { total: bankPayoff } = await quoteDissolutionBankLoanPayoff(db, refreshedCorporation);
+    if (bankPayoff > refreshedCorporation.liquidCapital && bankPayoff > 0) {
+      const salvageAnchor =
+        DISSOLUTION_SECTOR_SALVAGE_FRACTION *
+        Math.max(0, plantsEnabled ? sectorBookAnchor : sectorNpv);
+      const salvageAvailable = anchorToCorpLiquidCapital(salvageAnchor, corporation, corpFxRate);
+      const shortfall = bankPayoff - refreshedCorporation.liquidCapital;
+      if (salvageAvailable < shortfall)
+        throw badRequest("Cash and asset proceeds are insufficient to repay bank loans in full.");
+      salvageUsed = shortfall;
+      await corporationsCollection(db).updateOne(
+        { _id: corporation._id },
+        { $set: { liquidCapital: bankPayoff, updatedAt: now } }
+      );
+    }
+    await repayDissolutionBankLoans(
+      db,
+      { ...refreshedCorporation, liquidCapital: refreshedCorporation.liquidCapital + salvageUsed },
+      currentTurn,
+      options.confirmedBankLoanPayoff
+    );
+    if (bankPayoff > 0) {
+      const estate = await corporationsCollection(db).findOne(
+        { _id: corporation._id },
+        { projection: { liquidCapital: 1 } }
+      );
+      if (!estate) throw new Error("Dissolution estate disappeared after loan payoff");
+      remainingCash = estate.liquidCapital;
+    }
+  }
+
   const liquidCapitalAnchor = corpLiquidCapitalToAnchor(
-    refreshedCorporation.liquidCapital + (refreshedCorporation.shareEscrowBalance ?? 0),
+    remainingCash + (refreshedCorporation.shareEscrowBalance ?? 0),
     refreshedCorporation,
     corpFxRate
   );
@@ -282,7 +314,11 @@ async function settleInTransaction(
     bondsNetOfSelfHeld,
     liquidCapitalAnchor,
     fxByCurrency,
-    { plantsEnabled, sectorBookAnchor }
+    {
+      plantsEnabled,
+      sectorBookAnchor,
+      sectorSalvageUsedAnchor: corpLiquidCapitalToAnchor(salvageUsed, corporation, corpFxRate),
+    }
   );
   const { bondRecoveryPool, shareholderPool, totalBondClaims } = dissolvePreview;
 
@@ -835,9 +871,9 @@ async function settleInTransaction(
     corporation: refreshedCorporation._id.toHexString(),
     currency: retiredCurrency,
     rate: requireCurrencyRate(retiredCurrency, fxByCurrency.get(retiredCurrency)),
-    liquidCapital: refreshedCorporation.liquidCapital,
+    liquidCapital: remainingCash,
     pendingOperatingCash: refreshedCorporation.pendingOperatingCash ?? 0,
-    assetLiquidationCredit: assetLiquidationInc,
+    assetLiquidationCredit: assetLiquidationInc + salvageUsed,
     turn: currentTurn,
     now,
   });

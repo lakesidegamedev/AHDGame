@@ -4,6 +4,7 @@ import type { Corporation } from "@/lib/db/types";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import {
+  dissolutionBankLoanShortfall,
   quoteDissolutionBankLoanPayoff,
   repayDissolutionBankLoans,
 } from "./dissolutionBankLoanPayoff";
@@ -78,14 +79,16 @@ describe("bank loan payoff on dissolution", () => {
     });
   });
 
-  it("blocks the preview and repayment when liquid capital is below the full principal", async () => {
+  it("quotes the payoff and blocks execution if realized cash is insufficient", async () => {
     const { db, borrower, bank } = setup(39);
-    await expect(quoteDissolutionBankLoanPayoff(db, borrower)).rejects.toThrow(
-      /enough liquid capital/
+    const { total, currency } = await quoteDissolutionBankLoanPayoff(db, borrower);
+    expect(dissolutionBankLoanShortfall(total, 39, 1, currency)).toBeNull();
+    expect(dissolutionBankLoanShortfall(total, 38, 1, currency)).toMatch(
+      /payoff is .*40\.00.*38\.00.*1\.00 in estimated proceeds.*1\.00 more to dissolve/
     );
     await expect(
       withSessionDb(db, (tx) => repayDissolutionBankLoans(tx, borrower, 3, 40))
-    ).rejects.toThrow(/enough liquid capital/);
+    ).rejects.toThrow(/payoff is .*40\.00.*39\.00.*1\.00 more to dissolve/);
     expect(await db.collection("corporations").findOne({ _id: bank._id })).toMatchObject({
       bankCharter: { cashReserves: 10, totalLoans: 40 },
     });

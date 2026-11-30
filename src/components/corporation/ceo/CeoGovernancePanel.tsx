@@ -272,8 +272,11 @@ export default function CeoGovernancePanel({
   const dissolveBlockReason: string | null = (() => {
     if (!dissolvePreview) {
       if (dissolvePreviewLoading) return "Loading the payout preview.";
-      return corporation.isPrivate ? "The payout preview could not be loaded." : null;
+      return corporation.isPrivate
+        ? dissolvePreviewError || "The payout preview could not be loaded."
+        : null;
     }
+    if (dissolvePreview.bankLoanBlockReason) return dissolvePreview.bankLoanBlockReason;
     if (dissolvePreview.dissolutionAgeTurnsRemaining > 0)
       return `Too new to dissolve: ${dissolvePreview.dissolutionAgeTurnsRemaining} turns to go.`;
     if (corporation.isPrivate && dissolvePreview.bondSettlement?.anyDefaulted)
@@ -716,7 +719,9 @@ export default function CeoGovernancePanel({
                 {dissolvePreviewLoading && (
                   <p className="text-body-sm text-muted">Loading the payout and market preview.</p>
                 )}
-                <InlineStatus message={dissolvePreviewError} tone="error" />
+                {!corporation.isPrivate && (
+                  <InlineStatus message={dissolvePreviewError} tone="error" />
+                )}
                 {dissolvePreview && !dissolvePreviewLoading && (
                   <DissolvePreview
                     preview={dissolvePreview}
@@ -807,21 +812,22 @@ function DissolvePreview({
   const parts = preview.poolParts;
   const bonds = preview.bondSettlement;
   const bankLoanPayoff = preview.bankLoanPayoffCorp ?? 0;
+  if (preview.bankLoanBlockReason) return null;
   return (
     <div className="space-y-2">
       {bankLoanPayoff > 0 && (
         <dl className="max-w-md">
           <KVRow
-            label="Bank loans repaid"
+            label="Bank loan payoff"
             value={formatFull(bankLoanPayoff, corpCode)}
-            hint="paid in full from liquid capital before other payouts"
+            hint="paid in full from liquid capital and sale proceeds before other payouts"
           />
         </dl>
       )}
       {bonds && (
         <div className="max-w-md space-y-1 rounded-md border border-warning/40 bg-warning/5 p-2">
           <p className="text-body-sm font-semibold text-foreground">
-            {bonds.bondCount} bond{bonds.bondCount === 1 ? " is" : "s are"} outstanding. Bondholders
+            {bonds.bondCount} bond{bonds.bondCount === 1 ? " is" : "s are"} outstanding. Bondholders{" "}
             {bankLoanPayoff > 0
               ? "receive their share after bank loans are repaid."
               : "are paid first."}
