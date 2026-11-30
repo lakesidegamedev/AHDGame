@@ -56,7 +56,7 @@ describe("autopilot founding approval", () => {
     expect(memory.collection("corporateSectors").docs).toHaveLength(1);
   });
   it("rejects insufficient cash, changed CEO and an uncompleted proposal turn", async () => {
-    for (const kind of ["cash", "ceo", "turn"] as const) {
+    for (const kind of ["cash", "ceo", "turn", "recovery"] as const) {
       const { db, memory, corporation, id } = fixture(kind === "cash" ? 20 : 100);
       if (kind === "ceo")
         await memory
@@ -66,6 +66,10 @@ describe("autopilot founding approval", () => {
         await memory
           .collection("gameState")
           .updateOne({ _id: "current" }, { $set: { currentTurn: 9 } });
+      if (kind === "recovery")
+        await memory
+          .collection("gameState")
+          .updateOne({ _id: "current" }, { $set: { processingTargetTurn: 11 } });
       expect(
         await commitSiteCashMutation(db, {
           corporation,

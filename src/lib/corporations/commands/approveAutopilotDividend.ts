@@ -1,3 +1,4 @@
+import { hasUnresolvedAutopilotTurn } from "@/lib/corporations/autopilotTurnGuard";
 import type { Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { withSessionDb } from "@/lib/db/sessionDb";
@@ -21,8 +22,11 @@ export async function approveAutopilotDividend(
     return await withSessionDb(db, async (tx) => {
       const state = await gameStateCollection(tx).findOne(
         { _id: "current" },
-        { projection: { currentTurn: 1, updatedAt: 1 } }
+        {
+          projection: { currentTurn: 1, updatedAt: 1, processingTargetTurn: 1 },
+        }
       );
+      if (hasUnresolvedAutopilotTurn(state)) throw new ProposalConflict();
       const idle = await gameStateCollection(tx).updateOne(
         {
           _id: "current",

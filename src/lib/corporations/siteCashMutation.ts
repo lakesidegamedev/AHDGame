@@ -1,3 +1,4 @@
+import { hasUnresolvedAutopilotTurn } from "@/lib/corporations/autopilotTurnGuard";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Db, Document } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
@@ -37,11 +38,18 @@ export async function commitSiteCashMutation(
         _id: string;
         updatedAt?: Date;
         currentTurn?: number;
-      }>(tx).findOne({ _id: "current" }, { projection: { updatedAt: 1, currentTurn: 1 } });
+        processingTargetTurn?: number | null;
+      }>(tx).findOne(
+        { _id: "current" },
+        {
+          projection: { updatedAt: 1, currentTurn: 1, processingTargetTurn: 1 },
+        }
+      );
       if (
         input.autopilotFoundProposalId &&
-        (input.corporation.autopilot?.proposals?.found?.issuedTurn ?? Number.POSITIVE_INFINITY) >
-          (state?.currentTurn ?? 0)
+        (hasUnresolvedAutopilotTurn(state) ||
+          (input.corporation.autopilot?.proposals?.found?.issuedTurn ?? Number.POSITIVE_INFINITY) >
+            (state?.currentTurn ?? 0))
       )
         throw new SiteCashConflict();
       const idle = await gameStateCollection<{ _id: string }>(tx).updateOne(

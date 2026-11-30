@@ -115,6 +115,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       strategyId,
       preview,
       maximumCostLocal,
+      quotedStarterUnits,
+      quotedBuildTurns,
       autopilotProposalId,
     } = parsed.data;
     const db = await getDb();
@@ -136,7 +138,6 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       autopilotProposalId &&
       (!proposal ||
         proposal.kind !== "found" ||
-        preview ||
         proposal.stateId !== stateId ||
         proposal.sectorType !== requestedSectorType ||
         (proposal.strategyId ?? undefined) !== strategyId)
@@ -150,7 +151,9 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // default to the corp's primary lane. A lane carries its identity: the
     // vehicles lane opens a manufacturing sector with the vehicles model.
     const corporationLane = corporation.type;
-    if (!plantsEnabled && (strategyId || preview))
+    if (!plantsEnabled && proposal && proposal.sectorType !== corporationLane)
+      return errorResponse(409, "The proposed sector is no longer available.");
+    if (!plantsEnabled && (strategyId || (preview && !proposal)))
       return errorResponse(400, "Strategy selection is unavailable in this world.");
     const lane = plantsEnabled ? (requestedSectorType ?? corporationLane) : corporationLane;
     const sectorType = lane;
@@ -362,7 +365,19 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         buildTurns: starterOnlineTurn - currentTurn,
         affordable: capitalGate.canEnter,
       });
-    const costLimit = proposal?.kind === "found" ? proposal.maxCostLocal : maximumCostLocal;
+    if (
+      proposal &&
+      !preview &&
+      (maximumCostLocal == null || quotedStarterUnits == null || quotedBuildTurns == null)
+    )
+      return errorResponse(400, "Review a current quote before approving.");
+    if (
+      proposal &&
+      !preview &&
+      (quotedStarterUnits !== starterUnits || quotedBuildTurns !== starterOnlineTurn - currentTurn)
+    )
+      return errorResponse(409, "The plant quote changed. Review it again.");
+    const costLimit = maximumCostLocal;
     if (costLimit != null && totalCostLocal > costLimit + 0.001)
       return errorResponse(409, "The price changed. Get a new quote before building.");
     if (!capitalGate.canEnter) {

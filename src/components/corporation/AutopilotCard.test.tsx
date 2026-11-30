@@ -89,16 +89,24 @@ describe("AutopilotCard", () => {
     };
     renderCard({ autopilot: { enabledTurn: 100, advisories: [], proposals: { found: proposal } } });
     expect(screen.getByText(/Open energy in NY, US/)).toBeTruthy();
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ totalCostLocal: 750, starterUnits: 1, buildTurns: 17 }),
+    } as Response);
+    fireEvent.click(screen.getByRole("button", { name: "Review quote" }));
+    await screen.findByText(/Current quote: 750/);
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(
+      expect(fetch).toHaveBeenLastCalledWith(
         "/api/corporations/446/sectors",
         expect.objectContaining({
           method: "POST",
           body: JSON.stringify({
             stateId: "NY",
             sectorType: "energy",
-            maximumCostLocal: 500,
+            maximumCostLocal: 750,
+            quotedStarterUnits: 1,
+            quotedBuildTurns: 17,
             autopilotProposalId: proposal.id,
           }),
         })

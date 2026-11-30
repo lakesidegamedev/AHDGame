@@ -30,7 +30,7 @@ const context = { params: Promise.resolve({ id: "1" }) };
 beforeEach(async () => {
   vi.clearAllMocks();
   f = createTransactionalMemoryDb();
-  f.memory.seed("gameState", [{ _id: "current", isProcessing: false }]);
+  f.memory.seed("gameState", [{ _id: "current", currentTurn: 10, isProcessing: false }]);
   f.memory.seed("corporations", [corp]);
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(f.db);
@@ -53,7 +53,11 @@ describe("reject autopilot proposal", () => {
     const { DELETE } = await import("./route");
     await f.memory
       .collection("gameState")
-      .updateOne({ _id: "current" }, { $set: { isProcessing: true } });
+      .updateOne({ _id: "current" }, { $set: { processingTargetTurn: 11 } });
+    expect((await DELETE(req(), context)).status).toBe(409);
+    await f.memory
+      .collection("gameState")
+      .updateOne({ _id: "current" }, { $set: { isProcessing: true, processingTargetTurn: null } });
     expect((await DELETE(req(), context)).status).toBe(409);
     await f.memory
       .collection("gameState")

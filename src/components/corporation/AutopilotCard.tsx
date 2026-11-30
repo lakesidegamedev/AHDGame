@@ -34,6 +34,12 @@ export function AutopilotCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [quote, setQuote] = useState<{
+    id: string;
+    totalCostLocal: number;
+    starterUnits: number;
+    buildTurns: number;
+  } | null>(null);
 
   if (corporation.ceoVacant || !corporation.ceoCharacterId) return null;
   if (corporation.countryOwnerId || corporation.isNationalized) return null;
@@ -61,7 +67,8 @@ export function AutopilotCard({
 
   async function answerProposal(
     proposal: import("@/lib/db/types/corporation").CorpAutopilotProposal,
-    approve: boolean
+    approve: boolean,
+    review = false
   ) {
     setBusy(true);
     setError("");
@@ -78,7 +85,13 @@ export function AutopilotCard({
               stateId: proposal.stateId,
               sectorType: proposal.sectorType,
               ...(proposal.strategyId ? { strategyId: proposal.strategyId } : {}),
-              maximumCostLocal: proposal.maxCostLocal,
+              ...(review
+                ? { preview: true }
+                : {
+                    maximumCostLocal: quote?.totalCostLocal,
+                    quotedStarterUnits: quote?.starterUnits,
+                    quotedBuildTurns: quote?.buildTurns,
+                  }),
               autopilotProposalId: proposal.id,
             }
           : { dividendRate: proposal.rate, autopilotProposalId: proposal.id };
@@ -87,11 +100,40 @@ export function AutopilotCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        totalCostLocal?: number;
+        starterUnits?: number;
+        buildTurns?: number;
+      };
       if (!res.ok) throw new Error(data.error ?? "Could not update proposal");
-      onRefresh?.();
+      if (review) {
+        if (
+          typeof data.totalCostLocal !== "number" ||
+          !Number.isFinite(data.totalCostLocal) ||
+          typeof data.starterUnits !== "number" ||
+          !Number.isFinite(data.starterUnits) ||
+          typeof data.buildTurns !== "number" ||
+          !Number.isFinite(data.buildTurns)
+        )
+          throw new Error("Could not load a current quote");
+        setQuote({
+          id: proposal.id,
+          totalCostLocal: data.totalCostLocal,
+          starterUnits: data.starterUnits,
+          buildTurns: data.buildTurns,
+        });
+      } else {
+        setQuote(null);
+        onRefresh?.();
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Network error");
+      setQuote(null);
+      setError(
+        cause instanceof Error
+          ? `${cause.message} You can reject this proposal and wait for another.`
+          : "Network error"
+      );
     } finally {
       setBusy(false);
     }
@@ -173,11 +215,22 @@ export function AutopilotCard({
               <li key={proposal.id} className="flex flex-wrap items-center gap-2 py-2">
                 <span className="flex-1 text-body-sm">
                   {proposal.kind === "found"
-                    ? `Open ${proposal.sectorType} in ${proposal.stateId}, ${proposal.countryId}. Maximum cost ${formatMoney(proposal.maxCostLocal, { symbol: "", cents: true })} in company currency.`
+                    ? `Open ${proposal.sectorType} in ${proposal.stateId}, ${proposal.countryId}.${quote?.id === proposal.id ? ` Current quote: ${formatMoney(quote.totalCostLocal, { symbol: "", cents: true })} in company currency; ${quote.starterUnits} units, ${quote.buildTurns} turns to build.` : " Review a current quote before approving."}`
                     : `Change dividends from ${proposal.fromRate}% to ${proposal.rate}%.`}
                 </span>
-                <SmallButton onClick={() => void answerProposal(proposal, true)} disabled={busy}>
-                  Approve
+                <SmallButton
+                  onClick={() =>
+                    void answerProposal(
+                      proposal,
+                      true,
+                      proposal.kind === "found" && quote?.id !== proposal.id
+                    )
+                  }
+                  disabled={busy}
+                >
+                  {proposal.kind === "found" && quote?.id !== proposal.id
+                    ? "Review quote"
+                    : "Approve"}
                 </SmallButton>
                 <SmallButton onClick={() => void answerProposal(proposal, false)} disabled={busy}>
                   Reject

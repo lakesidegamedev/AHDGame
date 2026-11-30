@@ -65,7 +65,13 @@ describe("autopilot dividend approval", () => {
     const { db, memory, corporation, proposal } = fixture();
     await memory
       .collection("gameState")
-      .updateOne({ _id: "current" }, { $set: { isProcessing: true } });
+      .updateOne({ _id: "current" }, { $set: { isProcessing: false, processingTargetTurn: 11 } });
+    expect(await approveAutopilotDividend(db, corporation, proposal.id, 10, now, cooldown)).toBe(
+      false
+    );
+    await memory
+      .collection("gameState")
+      .updateOne({ _id: "current" }, { $set: { isProcessing: true, processingTargetTurn: null } });
     expect(await approveAutopilotDividend(db, corporation, proposal.id, 10, now, cooldown)).toBe(
       false
     );

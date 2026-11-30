@@ -1,3 +1,4 @@
+import { hasUnresolvedAutopilotTurn } from "@/lib/corporations/autopilotTurnGuard";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
@@ -33,8 +34,16 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       await withSessionDb(db, async (tx) => {
         const state = await gameStateCollection(tx).findOne(
           { _id: "current" },
-          { projection: { updatedAt: 1 } }
+          {
+            projection: {
+              updatedAt: 1,
+              currentTurn: 1,
+              processingTargetTurn: 1,
+              lastTurnFailure: 1,
+            },
+          }
         );
+        if (hasUnresolvedAutopilotTurn(state)) throw new RejectConflict();
         const idle = await gameStateCollection(tx).updateOne(
           {
             _id: "current",
