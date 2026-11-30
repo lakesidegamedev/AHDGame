@@ -141,6 +141,28 @@ describe("decideNppSupplyAgreements", () => {
     expect(d).toContainEqual({ action: "activate", agreementId: "ag1" });
   });
 
+  it("skips blocked pending and new NPP agreements", () => {
+    const pending: ExistingNppAgreement = {
+      id: "blocked",
+      supplierCorpId: "seller1",
+      buyerCorpId: "buyer1",
+      commodity: "iron",
+      volumeCap: 100,
+      pricePremium: 0,
+      status: "pending",
+    };
+    const decisions = decideNppSupplyAgreements({
+      turn: TURN,
+      plantsEnabled: true,
+      parties: [mill(), miner()],
+      agreements: [pending],
+      priceRatioOf: prices({ iron: 1.4 }),
+      staggerEligible: always,
+      accountPairMayTrade: () => false,
+    });
+    expect(decisions.some((d) => d.action === "activate" || d.action === "propose")).toBe(false);
+  });
+
   it("refuses a gouging inbound premium", () => {
     const pending: ExistingNppAgreement = {
       id: "ag1",
