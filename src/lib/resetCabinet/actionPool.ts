@@ -15,7 +15,6 @@ import {
   refundMinisterialAction,
   resolveMinisterialRemaining,
   spendMinisterialAction,
-  type MinisterialSpendResult,
 } from "@/lib/cabinet/ministerialActionPool";
 import { resetCabinetActionStatesCollection } from "@/lib/db/repositories/resetCabinetActionStates";
 
@@ -49,10 +48,21 @@ export function officeActionPool(
   member: UnifiedCabinetMember
 ) {
   if (!gameState || !isCabinetV2(gameState, countryId)) {
+    let spentDay: string | null = null;
     return {
       remaining: () => resolveMinisterialRemaining(db, countryId, member),
-      spend: () => spendMinisterialAction(db, countryId, member),
-      refund: () => refundMinisterialAction(db, countryId, member),
+      spend: async () => {
+        const result = await spendMinisterialAction(db, countryId, member);
+        spentDay = result.ok ? result.spentDay : null;
+        return result;
+      },
+      refund: async () => {
+        if (spentDay) {
+          const day = spentDay;
+          spentDay = null;
+          await refundMinisterialAction(db, countryId, member, day);
+        }
+      },
     };
   }
   const worldId = gameState.resetWorldId!;
@@ -76,7 +86,7 @@ export function officeActionPool(
 
   return {
     remaining: async () => (await read())?.recharged.charges ?? 0,
-    spend: async (): Promise<MinisterialSpendResult> => {
+    spend: async (): Promise<{ ok: boolean; remaining: number }> => {
       const current = await read();
       if (!current || current.recharged.charges < 1) {
         return { ok: false, remaining: current?.recharged.charges ?? 0 };

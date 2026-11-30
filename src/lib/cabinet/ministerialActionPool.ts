@@ -74,7 +74,10 @@ export async function ensureUkSharedPool(
     await chars.updateOne(
       {
         _id: characterId,
-        $or: [{ sharedMinisterialActions: { $exists: false } }, { sharedMinisterialActions: null }],
+        $or: [
+          { sharedMinisterialActions: { $exists: false } },
+          { sharedMinisterialActions: { $type: "null" } },
+        ],
       },
       {
         $set: {
@@ -121,7 +124,7 @@ async function mirrorUkPool(
       $or: [
         { ministerialActionMirrorVersion: { $lt: pool.version } },
         { ministerialActionMirrorVersion: { $exists: false } },
-        { ministerialActionMirrorVersion: null },
+        { ministerialActionMirrorVersion: { $type: "null" } },
       ],
     },
     {
@@ -167,7 +170,10 @@ async function currentRowPool(db: Db, member: UnifiedCabinetMember, now: Date) {
       {
         _id: member._id,
         lastMinisterialActionResetDay: day,
-        $or: [{ ministerialActions: { $exists: false } }, { ministerialActions: null }],
+        $or: [
+          { ministerialActions: { $exists: false } },
+          { ministerialActions: { $type: "null" } },
+        ],
       },
       { $set: { ministerialActions: MINISTERIAL_ACTION_CAP } }
     );

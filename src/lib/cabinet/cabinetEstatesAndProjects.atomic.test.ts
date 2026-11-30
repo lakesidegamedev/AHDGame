@@ -4,6 +4,7 @@ import { POST as startDebt } from "@/app/api/country/[code]/executive/cabinet/[p
 import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstates";
 import { INFRA_POSITION_BY_COUNTRY } from "@/lib/constants/cabinetInfra";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
+import { getCalendarDayInTimezone } from "@/lib/time/dailyReset";
 import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
@@ -39,6 +40,7 @@ function world() {
       positionId: "minister_of_natural_resources",
       characterId: actor,
       ministerialActions: 2,
+      lastMinisterialActionResetDay: getCalendarDayInTimezone(new Date()),
       status: "confirmed",
     },
   ]);

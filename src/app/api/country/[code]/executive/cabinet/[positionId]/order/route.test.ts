@@ -28,6 +28,7 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/order", () => 
     vi.mocked(getGameState).mockResolvedValue({ currentTurn: 42 } as never);
 
     db.collection("cabinetMembers");
+    db.collectionMocks.cabinetMembers.findOneAndUpdate.mockResolvedValue({ ministerialActions: 1 });
     db.collection("ministerialOrders");
     db.collection("characters");
     db.collectionMocks.cabinetMembers.findOne.mockResolvedValue({

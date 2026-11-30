@@ -51,7 +51,11 @@ function setupStore(rows: RowDoc[], chars: CharDoc[]) {
         if ("$exists" in ops) return (actual !== undefined) === ops.$exists;
         if ("$type" in ops) return ops.$type === "null" && actual === null;
         if ("$gte" in ops) return (actual as number) >= (ops.$gte as number);
-        if ("$lt" in ops) return actual != null && (actual as string | number) < (ops.$lt as never);
+        if ("$lt" in ops) {
+          if (typeof actual === "number" && typeof ops.$lt === "number") return actual < ops.$lt;
+          if (typeof actual === "string" && typeof ops.$lt === "string") return actual < ops.$lt;
+          return false;
+        }
         if ("$in" in ops) {
           const list = ops.$in as unknown[];
           return list.some((entry) =>
