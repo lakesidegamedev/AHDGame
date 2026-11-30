@@ -177,6 +177,7 @@ export async function settleFundedProducerTurn(
         ? { salesAdvanceRevenueShare: context.input.env.salesAdvanceRevenueShare }
         : {}),
       ...(context.input.env.restartProbes ? { restartProbes: true } : {}),
+      ...(context.demand.consumerEconomyActive ? { resilientProfitability: true } : {}),
       ...((context.input.env.householdIncomeSpendStage ?? 0) >= 1
         ? {
             householdIncomeSpend: {
@@ -288,6 +289,7 @@ export type FundedPublicationContext = Pick<
 > & {
   /** Last turn's posture anchors; null or absent seeds the next ones from this turn's clearing. */
   priorPostureAnchors?: Readonly<Record<string, number>> | null;
+  hasBaselineMacroIncome?: boolean;
   zeroSalesPreviouslyPublished?: boolean;
   demand: Pick<
     RunFundedProducerTurnStageContext["demand"],
@@ -300,6 +302,11 @@ export type FundedPublicationContext = Pick<
   > & {
     funding: { countryId: string }[];
     investmentFunding: { countryId: string }[];
+    consumerMacroIncomeByState?: ReadonlyMap<string, number>;
+    publicShareByCountry?: Record<string, { share: number }>;
+    nextEquityDividendsInByCurrency?: Readonly<Record<string, number>>;
+    nextBondCouponsInByCurrency?: Readonly<Record<string, number>>;
+    nextHouseholdBankDepositByState?: Readonly<Record<string, number>>;
     /** New household income paid this turn (absent on older recovery snapshots). */
     newHouseholdIncome?: readonly NewHouseholdIncomeRow[];
   };
@@ -657,6 +664,67 @@ export async function publishFundedProducerTurn(
           worldEpoch: context.worldEpoch,
           turn: context.turn,
           shareByCountry: context.demand.householdSource.currentShares,
+          ...(context.demand.consumerMacroIncomeByState &&
+          context.demand.consumerMacroIncomeByState.size > 0
+            ? {
+                baselineMacroIncomeByState: Object.fromEntries(
+                  context.demand.consumerMacroIncomeByState
+                ),
+              }
+            : {}),
+          at: new Date(),
+        },
+      } as never,
+      { upsert: true }
+    );
+  else if (
+    context.hasBaselineMacroIncome === false &&
+    context.demand.consumerMacroIncomeByState &&
+    context.demand.consumerMacroIncomeByState.size > 0
+  )
+    await producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
+      { _id: context.worldEpoch },
+      {
+        $set: {
+          baselineMacroIncomeByState: Object.fromEntries(context.demand.consumerMacroIncomeByState),
+        },
+        $setOnInsert: {
+          worldEpoch: context.worldEpoch,
+          turn: context.turn,
+          ...(context.demand.publicShareByCountry
+            ? {
+                shareByCountry: Object.fromEntries(
+                  Object.entries(context.demand.publicShareByCountry).map(([k, v]) => [k, v.share])
+                ),
+              }
+            : {}),
+          at: new Date(),
+        },
+      } as never,
+      { upsert: true }
+    );
+  const hasFloatPoolBaselines =
+    Object.keys(context.demand.nextEquityDividendsInByCurrency ?? {}).length > 0 ||
+    Object.keys(context.demand.nextBondCouponsInByCurrency ?? {}).length > 0 ||
+    Object.keys(context.demand.nextHouseholdBankDepositByState ?? {}).length > 0;
+  if (hasFloatPoolBaselines)
+    await producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
+      { _id: context.worldEpoch },
+      {
+        $set: {
+          ...(Object.keys(context.demand.nextEquityDividendsInByCurrency ?? {}).length > 0
+            ? { floatDividendsBaselineByCurrency: context.demand.nextEquityDividendsInByCurrency }
+            : {}),
+          ...(Object.keys(context.demand.nextBondCouponsInByCurrency ?? {}).length > 0
+            ? { floatCouponsBaselineByCurrency: context.demand.nextBondCouponsInByCurrency }
+            : {}),
+          ...(Object.keys(context.demand.nextHouseholdBankDepositByState ?? {}).length > 0
+            ? { householdBankDepositByState: context.demand.nextHouseholdBankDepositByState }
+            : {}),
+        },
+        $setOnInsert: {
+          worldEpoch: context.worldEpoch,
+          turn: context.turn,
           at: new Date(),
         },
       } as never,

@@ -234,6 +234,10 @@ export async function loadCorporationLookupInputs({
         {
           projection: {
             _id: 1,
+            stateId: 1,
+            countryId: 1,
+            incomeTaxShares: 1,
+            "spending.byCategory": 1,
             "taxRates.domesticCorporateTax": 1,
             "taxRates.foreignCorporateTax": 1,
             "taxRates.incomeTaxHigh": 1,
@@ -251,6 +255,7 @@ export async function loadCorporationLookupInputs({
           projection: {
             _id: 1,
             countryId: 1,
+            population: 1,
             gdp: 1,
             sectorSpecializations: 1,
             ...(options?.mediaEditorialEnabled === true

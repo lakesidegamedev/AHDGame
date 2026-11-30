@@ -64,7 +64,14 @@ export function lineSlices(
   /** Count deliveries to the plant's own sites as sales (producerCaptiveDeliveryStage). */
   countCaptive: boolean,
   /** Give each line its unit share of the idle upkeep, so its plan reads the margin (stage 2). */
-  carryIdleUpkeep = false
+  carryIdleUpkeep = false,
+  /**
+   * Allocate joint costs by relative sales value (produced x price) instead of raw
+   * physical unit count, preventing low-unit-price co-products (like natural_gas
+   * beside timber or building_materials beside construction_services) from falsely
+   * tripping the per-line loss brake while the joint plant is profitable.
+   */
+  allocateCostsByValue = false
 ): LineSlice[] | null {
   const products = receipt?.products;
   if (!receipt || !products || products.length < 2) return null;
@@ -79,19 +86,33 @@ export function lineSlices(
   for (const p of products) totalProduced += positive(p.producedUnits);
   if (!(totalProduced > 0)) return null;
   const active = num(receipt.activeUnits);
-  const slices: LineSlice[] = [];
+  const aggregated: Array<{
+    commodity: string;
+    rows: JointReceiptLine[];
+    produced: number;
+    offered: number;
+    sold: number;
+    revenue: number;
+    unitShare: number;
+    unitPrice: number;
+    prodValue: number;
+  }> = [];
+  let totalProdValue = 0;
   for (const [commodity, rows] of [...byCommodity].sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0
   )) {
     let produced = 0,
       offered = 0,
       sold = 0,
-      revenue = 0;
+      revenue = 0,
+      askWeighted = 0;
     for (const r of rows) {
-      produced += positive(r.producedUnits);
+      const pUnits = positive(r.producedUnits);
+      produced += pUnits;
       offered += positive(r.offeredUnits);
       sold += positive(r.soldUnits);
       revenue += num(r.revenue);
+      askWeighted += pUnits * positive(r.askingUnitPrice);
       if (countCaptive) {
         const internal = positive(r.internalDeliveredUnits);
         sold += internal;
@@ -100,32 +121,51 @@ export function lineSlices(
     }
     // A line that made nothing last turn has no slice to plan from.
     if (!(produced > 0)) continue;
-    const share = produced / totalProduced;
-    slices.push({
+    const unitShare = produced / totalProduced;
+    const unitPrice = sold > 0 ? Math.max(0, revenue) / sold : 0;
+    const refPrice = unitPrice > 0 ? unitPrice : askWeighted / produced;
+    const prodValue = produced * refPrice;
+    totalProdValue += prodValue;
+    aggregated.push({
       commodity,
-      unitShare: share,
-      unitPrice: sold > 0 ? Math.max(0, revenue) / sold : 0,
+      rows,
+      produced,
+      offered,
+      sold,
+      revenue,
+      unitShare,
+      unitPrice,
+      prodValue,
+    });
+  }
+  const slices: LineSlice[] = aggregated.map((line) => {
+    const costShare =
+      allocateCostsByValue && totalProdValue > 0 ? line.prodValue / totalProdValue : line.unitShare;
+    return {
+      commodity: line.commodity,
+      unitShare: line.unitShare,
+      unitPrice: line.unitPrice,
       receipt: {
-        activeUnits: active * share,
-        producedUnits: produced,
-        offeredUnits: offered,
-        soldUnits: sold,
-        revenue,
-        inputsConsumed: num(receipt.inputsConsumed) * share,
-        labourPaid: num(receipt.labourPaid) * share,
-        labourArrears: num(receipt.labourArrears) * share,
-        otherOperatingPaid: num(receipt.otherOperatingPaid) * share,
-        otherOperatingArrears: num(receipt.otherOperatingArrears) * share,
+        activeUnits: active * line.unitShare,
+        producedUnits: line.produced,
+        offeredUnits: line.offered,
+        soldUnits: line.sold,
+        revenue: line.revenue,
+        inputsConsumed: num(receipt.inputsConsumed) * costShare,
+        labourPaid: num(receipt.labourPaid) * costShare,
+        labourArrears: num(receipt.labourArrears) * costShare,
+        otherOperatingPaid: num(receipt.otherOperatingPaid) * costShare,
+        otherOperatingArrears: num(receipt.otherOperatingArrears) * costShare,
         plannedRunShare: receipt.plannedRunShare,
         ...(receipt.priorGlutTurns != null ? { priorGlutTurns: receipt.priorGlutTurns } : {}),
         ...(receipt.runCutBy ? { runCutBy: receipt.runCutBy } : {}),
         ...(carryIdleUpkeep && receipt.idleOperatingCost != null
-          ? { idleOperatingCost: num(receipt.idleOperatingCost) * share }
+          ? { idleOperatingCost: num(receipt.idleOperatingCost) * costShare }
           : {}),
-        products: rows,
+        products: line.rows,
       },
-    });
-  }
+    };
+  });
   return slices.length >= 2 ? slices : null;
 }
 
