@@ -5,10 +5,18 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 /** Clear only a pointer that still names the office being retired. */
 export async function clearRetiredOfficePointers(
   db: Db,
-  office: { officeType: string; characterId?: ObjectId | null; nppId?: ObjectId | null },
+  office: {
+    officeType: string;
+    state?: string;
+    characterId?: ObjectId | null;
+    nppId?: ObjectId | null;
+  },
   now: Date
 ): Promise<void> {
-  const filter = { "currentOffice.type": office.officeType };
+  const filter = {
+    "currentOffice.type": office.officeType,
+    ...(office.state ? { "currentOffice.state": office.state } : {}),
+  };
   if (office.characterId)
     await charactersCollection(db).updateOne(
       { _id: office.characterId, ...filter },

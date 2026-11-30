@@ -28,3 +28,18 @@ it("clears an NPP holder's matching office", async () => {
   );
   expect(db.collection("npps").docs[0].currentOffice).toBeNull();
 });
+
+it("does not clear another region's office of the same type", async () => {
+  const db = createInMemoryDb();
+  const npp = new ObjectId();
+  db.seed("npps", [{ _id: npp, currentOffice: { type: "ministerPresident", state: "BE" } }]);
+  await clearRetiredOfficePointers(
+    db as unknown as Db,
+    { officeType: "ministerPresident", state: "BEO", nppId: npp },
+    new Date(0)
+  );
+  expect(db.collection("npps").docs[0].currentOffice).toEqual({
+    type: "ministerPresident",
+    state: "BE",
+  });
+});
