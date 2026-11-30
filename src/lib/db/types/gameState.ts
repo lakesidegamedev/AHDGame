@@ -159,6 +159,8 @@ export interface GameState {
    * is built, rather than an implicit one hanging off the date.
    */
   coldWarEndedTurn?: number | null;
+  /** Last national address event webhook by country. */
+  nationalAddressWebhookAt?: Partial<Record<CountryId, Date>>;
   currentTurn: number;
   currentYear: number;
   /** Exact operator-selected date of this iteration's reset. */
