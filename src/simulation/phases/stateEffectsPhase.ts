@@ -146,7 +146,7 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
         processNavairTurn(db, newTurn)
       );
       const ministerialOrdersResult = await runtime.runPhase("ministerialOrders", () =>
-        processMinisterialOrders(newTurn)
+        processMinisterialOrders(newTurn, gameNow)
       );
       return {
         intelligenceResult,

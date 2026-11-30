@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import {
-  MINISTERIAL_ACTION_ACCRUAL_TURNS,
-  MINISTERIAL_ACTION_CAP,
-} from "@/lib/constants/cabinetMechanicsTypes";
+import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
 import { getCalendarDayInTimezone } from "@/lib/time/dailyReset";
 import {
   ensureUkSharedPool,
@@ -12,8 +9,7 @@ import {
   refundMinisterialAction,
   resolveMinisterialRemaining,
   spendMinisterialAction,
-  accrueUkSharedPools,
-  isMinisterialAccrualTurn,
+  resetMinisterialPools,
   usesSharedMinisterialPool,
 } from "./ministerialActionPool";
 
@@ -44,6 +40,8 @@ function setupStore(rows: RowDoc[], chars: CharDoc[]) {
 
   const matches = (doc: Record<string, unknown>, filter: Record<string, unknown>): boolean =>
     Object.entries(filter).every(([key, value]) => {
+      if (key === "$nor")
+        return !(value as Record<string, unknown>[]).some((entry) => matches(doc, entry));
       if (key === "$or")
         return (value as Record<string, unknown>[]).some((entry) => matches(doc, entry));
       const actual = doc[key];
@@ -53,7 +51,7 @@ function setupStore(rows: RowDoc[], chars: CharDoc[]) {
         if ("$exists" in ops) return (actual !== undefined) === ops.$exists;
         if ("$type" in ops) return ops.$type === "null" && actual === null;
         if ("$gte" in ops) return (actual as number) >= (ops.$gte as number);
-        if ("$lt" in ops) return typeof actual === "number" && actual < (ops.$lt as number);
+        if ("$lt" in ops) return actual != null && (actual as string | number) < (ops.$lt as never);
         if ("$in" in ops) {
           const list = ops.$in as unknown[];
           return list.some((entry) =>
@@ -102,6 +100,16 @@ function setupStore(rows: RowDoc[], chars: CharDoc[]) {
       if (!found) return { modifiedCount: 0, matchedCount: 0 };
       applyUpdate(found as unknown as Record<string, unknown>, update);
       return { modifiedCount: 1, matchedCount: 1 };
+    }
+  );
+  members.findOneAndUpdate.mockImplementation(
+    async (filter: Record<string, unknown>, update: Record<string, unknown>) => {
+      const found = [...rowStore.values()].find((row) =>
+        matches(row as unknown as Record<string, unknown>, filter)
+      );
+      if (!found) return null;
+      applyUpdate(found as unknown as Record<string, unknown>, update);
+      return { ...found };
     }
   );
   members.updateMany.mockImplementation(
@@ -243,6 +251,7 @@ describe("ensureUkSharedPool", () => {
     return expect(ensureUkSharedPool(db as unknown as Db, holderId, NOW)).resolves.toEqual({
       remaining: 3,
       resetDay: TODAY,
+      version: 0,
     });
   });
 
@@ -253,6 +262,7 @@ describe("ensureUkSharedPool", () => {
     await expect(ensureUkSharedPool(db as unknown as Db, holderId, NOW)).resolves.toEqual({
       remaining: 1,
       resetDay: YESTERDAY,
+      version: 0,
     });
     expect(db.collectionMocks.characters.updateOne).not.toHaveBeenCalled();
   });
@@ -268,7 +278,7 @@ describe("spendMinisterialAction", () => {
       { ...dept!, ministerialActions: 3 } as never,
       NOW
     );
-    expect(spend).toEqual({ ok: true, remaining: 2 });
+    expect(spend).toEqual({ ok: true, remaining: 2, spentDay: TODAY });
     expect(charStore.get(holderId.toString())?.sharedMinisterialActions).toBe(2);
     for (const row of rowStore.values()) {
       expect(row.ministerialActions).toBe(2);
@@ -281,14 +291,14 @@ describe("spendMinisterialAction", () => {
       { ...central!, ministerialActions: 2 } as never,
       NOW
     );
-    expect(second).toEqual({ ok: true, remaining: 1 });
+    expect(second).toEqual({ ok: true, remaining: 1, spentDay: TODAY });
     expect(
       await resolveMinisterialRemaining(db as unknown as Db, "UK", { ...dept! } as never, NOW)
     ).toBe(1);
   });
 
   it("reports exhaustion on either office once the shared pool hits zero", async () => {
-    const { db } = setupStore(ukRows(holderId), [
+    const { db, charStore } = setupStore(ukRows(holderId), [
       { _id: holderId, sharedMinisterialActions: 0, sharedMinisterialActionResetDay: TODAY },
     ]);
     const row = {
@@ -304,7 +314,7 @@ describe("spendMinisterialAction", () => {
     await expect(
       spendMinisterialAction(db as unknown as Db, "UK", central as never, NOW)
     ).resolves.toEqual({ ok: false, remaining: 0 });
-    expect(db.collectionMocks.cabinetMembers.updateMany).not.toHaveBeenCalled();
+    expect(charStore.get(holderId.toString())?.sharedMinisterialActions).toBe(0);
   });
 
   it("keeps the legacy per-row spend outside the UK and for NPP-held UK rows", async () => {
@@ -333,10 +343,10 @@ describe("spendMinisterialAction", () => {
     const [foreign, npp] = [...rowStore.values()];
     await expect(
       spendMinisterialAction(db as unknown as Db, "DE", { ...foreign! } as never, NOW)
-    ).resolves.toEqual({ ok: true, remaining: 1 });
+    ).resolves.toEqual({ ok: true, remaining: 1, spentDay: TODAY });
     await expect(
       spendMinisterialAction(db as unknown as Db, "UK", { ...npp! } as never, NOW)
-    ).resolves.toEqual({ ok: true, remaining: 1 });
+    ).resolves.toEqual({ ok: true, remaining: 1, spentDay: TODAY });
     expect(charStore.get(foreignId.toString())?.sharedMinisterialActions).toBeUndefined();
     expect(db.collectionMocks.characters.findOneAndUpdate).not.toHaveBeenCalled();
   });
@@ -346,7 +356,7 @@ describe("spendMinisterialAction", () => {
       { _id: holderId, sharedMinisterialActions: 2, sharedMinisterialActionResetDay: TODAY },
     ]);
     const [dept] = [...rowStore.values()];
-    await refundMinisterialAction(db as unknown as Db, "UK", { ...dept! } as never, NOW);
+    await refundMinisterialAction(db as unknown as Db, "UK", { ...dept! } as never, TODAY, NOW);
     expect(charStore.get(holderId.toString())?.sharedMinisterialActions).toBe(3);
     for (const row of rowStore.values()) {
       expect(row.ministerialActions).toBe(3);
@@ -366,106 +376,162 @@ describe("reconcileUkSharedPool", () => {
   });
 });
 
-describe("accrueUkSharedPools", () => {
-  const ACCRUAL_TURN = MINISTERIAL_ACTION_ACCRUAL_TURNS * 10;
-
-  it("initializes from the surviving dual-title balance before accruing", async () => {
-    const rows = ukRows(holderId);
-    rows[0].ministerialActions = 1;
-    const { db, rowStore, charStore } = setupStore(rows, [{ _id: holderId }]);
-    expect(await accrueUkSharedPools(db as unknown as Db, rows, ACCRUAL_TURN, NOW)).toBe(1);
-    expect(charStore.get(holderId.toString())?.sharedMinisterialActions).toBe(2);
-    for (const row of rowStore.values()) expect(row.ministerialActions).toBe(2);
-  });
-
-  it("repairs a failed row mirror on retry without granting twice", async () => {
-    const { db, rowStore, charStore } = setupStore(ukRows(holderId), [
-      { _id: holderId, sharedMinisterialActions: 1 },
-    ]);
-    db.collectionMocks.cabinetMembers.bulkWrite.mockRejectedValueOnce(
-      new Error("mirror interrupted")
-    );
-    const rows = [...rowStore.values()];
-    await expect(accrueUkSharedPools(db as unknown as Db, rows, ACCRUAL_TURN, NOW)).rejects.toThrow(
-      "mirror interrupted"
-    );
-    expect(await accrueUkSharedPools(db as unknown as Db, rows, ACCRUAL_TURN, NOW)).toBe(0);
-    expect(charStore.get(holderId.toString())?.sharedMinisterialActions).toBe(2);
-    for (const row of rowStore.values()) expect(row.ministerialActions).toBe(2);
-  });
-
-  it("adds one shared action on an accrual turn and mirrors it to both rows", async () => {
-    const { db, rowStore, charStore } = setupStore(ukRows(holderId), [
-      { _id: holderId, sharedMinisterialActions: 2, sharedMinisterialActionResetDay: TODAY },
-    ]);
-    const rows = [...rowStore.values()];
-    await expect(accrueUkSharedPools(db as unknown as Db, rows, ACCRUAL_TURN, NOW)).resolves.toBe(
-      1
-    );
-    expect(charStore.get(holderId.toString())?.sharedMinisterialActions).toBe(3);
-    for (const row of rowStore.values()) {
-      expect(row.ministerialActions).toBe(3);
-    }
-  });
-
-  it("is idempotent when the same turn re-runs", async () => {
-    const { db, rowStore, charStore } = setupStore(ukRows(holderId), [
-      { _id: holderId, sharedMinisterialActions: 1, sharedMinisterialActionResetDay: TODAY },
-    ]);
-    const rows = [...rowStore.values()];
-    await accrueUkSharedPools(db as unknown as Db, rows, ACCRUAL_TURN, NOW);
-    await accrueUkSharedPools(db as unknown as Db, rows, ACCRUAL_TURN, NOW);
-    expect(charStore.get(holderId.toString())?.sharedMinisterialActions).toBe(2);
-  });
-
-  it("does nothing off an accrual turn or at cap", async () => {
-    const atCapId = new ObjectId();
-    const { db, rowStore, charStore } = setupStore(
-      [...ukRows(holderId), ...ukRows(atCapId)],
-      [
-        { _id: holderId, sharedMinisterialActions: 1, sharedMinisterialActionResetDay: TODAY },
-        {
-          _id: atCapId,
-          sharedMinisterialActions: MINISTERIAL_ACTION_CAP,
-          sharedMinisterialActionResetDay: TODAY,
-        },
-      ]
-    );
-    const rows = [...rowStore.values()];
-    await expect(
-      accrueUkSharedPools(db as unknown as Db, rows, ACCRUAL_TURN + 1, NOW)
-    ).resolves.toBe(0);
-    expect(charStore.get(holderId.toString())?.sharedMinisterialActions).toBe(1);
-    await expect(accrueUkSharedPools(db as unknown as Db, rows, ACCRUAL_TURN, NOW)).resolves.toBe(
-      1
-    );
-    expect(charStore.get(atCapId.toString())?.sharedMinisterialActions).toBe(
-      MINISTERIAL_ACTION_CAP
-    );
-  });
-
-  it("ignores non-UK rows and NPP seats", async () => {
-    const { db } = setupStore([], []);
-    await expect(
-      accrueUkSharedPools(
+describe("daily spend and refund races", () => {
+  it.each(["US", "UK"])(
+    "refills %s at the first request after midnight and rejects an old refund",
+    async (country) => {
+      const holder = new ObjectId();
+      const row: RowDoc = {
+        _id: new ObjectId(),
+        countryId: country,
+        positionId: "minister",
+        characterId: holder,
+        ministerialActions: 1,
+        lastMinisterialActionResetDay: "2026-03-07",
+      };
+      const chars =
+        country === "UK"
+          ? [
+              {
+                _id: holder,
+                sharedMinisterialActions: 1,
+                sharedMinisterialActionResetDay: "2026-03-07",
+              },
+            ]
+          : [];
+      const { db, rowStore, charStore } = setupStore([row], chars);
+      const before = new Date("2026-03-08T04:59:59Z");
+      const after = new Date("2026-03-08T05:00:00Z");
+      const old = await spendMinisterialAction(db as unknown as Db, country, row as never, before);
+      expect(old.ok).toBe(true);
+      const next = await spendMinisterialAction(db as unknown as Db, country, row as never, after);
+      expect(next).toEqual({ ok: true, remaining: 3, spentDay: "2026-03-08" });
+      if (!old.ok || !next.ok) throw new Error("expected spends");
+      await refundMinisterialAction(
         db as unknown as Db,
-        [
-          { characterId: new ObjectId(), countryId: "DE" },
-          { characterId: null, countryId: "UK" },
-        ],
-        ACCRUAL_TURN,
-        NOW
-      )
-    ).resolves.toBe(0);
-    expect(db.collectionMocks.characters.findOneAndUpdate).not.toHaveBeenCalled();
+        country,
+        row as never,
+        old.spentDay,
+        after
+      );
+      const current = () =>
+        country === "UK"
+          ? charStore.get(holder.toString())?.sharedMinisterialActions
+          : rowStore.get(row._id.toString())?.ministerialActions;
+      expect(current()).toBe(3);
+      await refundMinisterialAction(
+        db as unknown as Db,
+        country,
+        row as never,
+        next.spentDay,
+        after
+      );
+      await refundMinisterialAction(
+        db as unknown as Db,
+        country,
+        row as never,
+        next.spentDay,
+        after
+      );
+      expect(current()).toBe(4);
+    }
+  );
+
+  it("does not let a delayed UK mirror undo a newer spend", async () => {
+    const holder = new ObjectId();
+    const rows = ukRows(holder);
+    const { db, rowStore } = setupStore(rows, [
+      { _id: holder, sharedMinisterialActions: 3, sharedMinisterialActionResetDay: TODAY },
+    ]);
+    const members = db.collectionMocks.cabinetMembers!;
+    const original = members.updateMany.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reached!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let held = false;
+    members.updateMany.mockImplementation(async (filter, update) => {
+      if (
+        !held &&
+        (update as { $set?: { ministerialActions?: number } }).$set?.ministerialActions === 2
+      ) {
+        held = true;
+        reached();
+        await gate;
+      }
+      return original(filter, update);
+    });
+    const first = spendMinisterialAction(db as unknown as Db, "UK", rows[0] as never, NOW);
+    await delayed;
+    const second = await spendMinisterialAction(db as unknown as Db, "UK", rows[1] as never, NOW);
+    release();
+    await first;
+    expect(second).toEqual({ ok: true, remaining: 1, spentDay: TODAY });
+    expect([...rowStore.values()].map((r) => r.ministerialActions)).toEqual([1, 1]);
+  });
+
+  it("reconciles an additional UK office from the canonical spent balance", async () => {
+    const holder = new ObjectId();
+    const rows = ukRows(holder);
+    const { db, rowStore, charStore } = setupStore(rows, [
+      { _id: holder, sharedMinisterialActions: 1, sharedMinisterialActionResetDay: TODAY },
+    ]);
+    const result = await reconcileUkSharedPool(db as unknown as Db, holder, NOW);
+    expect(result.remaining).toBe(1);
+    expect(charStore.get(holder.toString())?.sharedMinisterialActions).toBe(1);
+    expect([...rowStore.values()].map((r) => r.ministerialActions)).toEqual([1, 1]);
   });
 });
 
-describe("isMinisterialAccrualTurn", () => {
-  it("fires on multiples of the accrual interval only", () => {
-    expect(isMinisterialAccrualTurn(MINISTERIAL_ACTION_ACCRUAL_TURNS)).toBe(true);
-    expect(isMinisterialAccrualTurn(MINISTERIAL_ACTION_ACCRUAL_TURNS * 7)).toBe(true);
-    expect(isMinisterialAccrualTurn(MINISTERIAL_ACTION_ACCRUAL_TURNS + 1)).toBe(false);
-    expect(isMinisterialAccrualTurn(0)).toBe(false);
+describe("daily ministerial refill", () => {
+  it("refills once after the Eastern boundary, sharing UK offices and preserving a spend on retry", async () => {
+    const holder = new ObjectId();
+    const rows = ukRows(holder).map((r) => ({
+      ...r,
+      ministerialActions: 1,
+      lastMinisterialActionResetDay: YESTERDAY,
+    }));
+    const nonUk: RowDoc = {
+      _id: new ObjectId(),
+      countryId: "US",
+      positionId: "energy",
+      characterId: new ObjectId(),
+      ministerialActions: 0,
+      lastMinisterialActionResetDay: YESTERDAY,
+    };
+    const { db, rowStore, charStore } = setupStore(
+      [...rows, nonUk],
+      [{ _id: holder, sharedMinisterialActions: 1, sharedMinisterialActionResetDay: YESTERDAY }]
+    );
+    await resetMinisterialPools(db as unknown as Db, NOW);
+    expect(charStore.get(holder.toString())?.sharedMinisterialActions).toBe(MINISTERIAL_ACTION_CAP);
+    expect([...rowStore.values()].map((r) => r.ministerialActions)).toEqual([4, 4, 4]);
+    await spendMinisterialAction(db as unknown as Db, "UK", rows[0] as never, NOW);
+    await resetMinisterialPools(db as unknown as Db, NOW);
+    expect(charStore.get(holder.toString())?.sharedMinisterialActions).toBe(3);
+    expect(rows.map((r) => rowStore.get(r._id.toString())?.ministerialActions)).toEqual([3, 3]);
+  });
+
+  it("does not reset before midnight, and catches a missed reset across DST", async () => {
+    const row: RowDoc = {
+      _id: new ObjectId(),
+      countryId: "US",
+      positionId: "energy",
+      characterId: new ObjectId(),
+      ministerialActions: 1,
+      lastMinisterialActionResetDay: "2026-03-07",
+    };
+    const { db, rowStore } = setupStore([row], []);
+    await resetMinisterialPools(db as unknown as Db, new Date("2026-03-08T04:59:59Z"));
+    expect(rowStore.get(row._id.toString())?.ministerialActions).toBe(1);
+    await resetMinisterialPools(db as unknown as Db, new Date("2026-03-08T05:00:00Z"));
+    expect(rowStore.get(row._id.toString())?.ministerialActions).toBe(4);
+    rowStore.get(row._id.toString())!.ministerialActions = 0;
+    await resetMinisterialPools(db as unknown as Db, new Date("2026-03-10T04:00:00Z"));
+    expect(rowStore.get(row._id.toString())?.ministerialActions).toBe(4);
   });
 });

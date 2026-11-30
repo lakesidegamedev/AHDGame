@@ -7,9 +7,6 @@
  * imports here (the constants module is import-free). Server logic lives in
  * `./ministerialActionPool`.
  */
-import {
-  MINISTERIAL_ACTION_ACCRUAL_TURNS,
-  MINISTERIAL_ACTION_CAP,
-} from "@/lib/constants/cabinetMechanicsTypes";
+import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
 
-export const MINISTERIAL_ACTION_RESET_HINT = `Regains 1 action every ${MINISTERIAL_ACTION_ACCRUAL_TURNS} turns, up to ${MINISTERIAL_ACTION_CAP}.`;
+export const MINISTERIAL_ACTION_RESET_HINT = `Refills to ${MINISTERIAL_ACTION_CAP} actions at midnight Eastern Time.`;

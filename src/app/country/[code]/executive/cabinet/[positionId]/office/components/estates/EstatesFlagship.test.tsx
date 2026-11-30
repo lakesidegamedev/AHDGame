@@ -103,7 +103,7 @@ describe("EstatesFlagship", () => {
     renderFlagship([estate({})], true, vi.fn(), 0);
     const line = screen.getByTestId("estate-ministerial-actions");
     expect(line.textContent).toContain("0/4 left.");
-    expect(line.textContent).toContain("Regains 1 action every 6 turns, up to 4.");
+    expect(line.textContent).toContain("Refills to 4 actions at midnight Eastern Time.");
   });
 
   it("omits the ministerial action line when the balance is unknown", () => {
