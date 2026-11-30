@@ -1,5 +1,3 @@
-import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";
-
 import { ObjectId, type Db } from "mongodb";
 
 import type { BankLoan } from "@/lib/db/types/bank";
@@ -9,6 +7,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 
 import { fundedNpcFlowDelta } from "@/lib/banking/rules/loans";
+import { npcBulkCashUnit, npcBulkPrincipalAndCash, truncateNpcBulkCash } from "./rules/npcBulkCash";
 
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { oid, type TransitionLeg, type TransitionProjection } from "@/lib/banking/rules/boundary";
@@ -240,21 +239,26 @@ async function serviceNpcBulkBook(
   const bookProjections: TransitionProjection[] = [];
   /** Interest the household pool owes this bank across every credit band. */
   let interestFromPool = 0;
-  let poolAvailable = Number.isFinite(state.cb?.externalBroadMoney)
+  const openingPool = Number.isFinite(state.cb?.externalBroadMoney)
     ? Math.max(0, state.cb?.externalBroadMoney ?? 0)
     : 0;
+  let poolAvailable = openingPool;
+  const cashUnit = npcBulkCashUnit(cashReserves, openingPool);
 
   for (const tranche of work) {
     const current = Math.max(0, tranche.loan?.outstanding ?? 0);
-    const adjust = fundedNpcFlowDelta(current, tranche.target, {
+    const desired = fundedNpcFlowDelta(current, tranche.target, {
       cashReserves,
       requiredReserves: state.requiredReserves,
       householdPool: poolAvailable,
     });
     // Principal changes only by what the payer can actually deliver. In
     // particular a winding-down household book cannot repay an empty pool.
-    const fee = adjust > 0 ? quoteLoanOrigination(adjust, currency).originationFee : 0;
-    const fundedCash = adjust - fee;
+    const {
+      principal: adjust,
+      fee,
+      cash: fundedCash,
+    } = npcBulkPrincipalAndCash(desired, currency, cashUnit);
     cashReserves -= fundedCash;
     creditedToPool += fundedCash;
     poolAvailable += fundedCash;
@@ -272,7 +276,7 @@ async function serviceNpcBulkBook(
     const defaults =
       (nextOutstandingBeforeYield * (tranche.defaultRatePercent / 100)) / TURNS_PER_YEAR;
 
-    const interestAffordable = Math.min(interest, poolAvailable);
+    const interestAffordable = truncateNpcBulkCash(Math.min(interest, poolAvailable), cashUnit);
     if (interestAffordable > 0) {
       // Accumulated rather than written per tranche: one move for the whole
       // book, so the household pool and the vault cannot be left disagreeing
@@ -390,7 +394,8 @@ async function serviceNpcBulkBook(
     if (settled.status === "partial" || settled.status === "rejected" || settled.error) {
       throw new Error(settled.error ?? "Household loan book could not settle");
     }
-    if (state.cb) state.cb.externalBroadMoney = poolAvailable;
+    cashReserves = state.cashReserves - netToPool;
+    if (state.cb) state.cb.externalBroadMoney = openingPool + netToPool;
   }
 
   // The book's interest belongs to ring-fenced reserves, not parent-company cash.
