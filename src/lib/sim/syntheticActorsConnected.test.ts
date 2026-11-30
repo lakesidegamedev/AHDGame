@@ -21,7 +21,7 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
  * - `isNationalIssuer` / `resolveCharacterRoles` authorize the seeded DD
  *   minister and US president.
  * - `submitCrisisDecision`, `launchGovernmentProspect`, and
- *   `acceptCentralBankChairSelection` run unmocked (only the Discord
+ *   `respondFedChair` run unmocked (only the Discord
  *   announce side effect is stubbed) and `driveSyntheticActors` threads all
  *   three through its bounded, never-throwing per-turn pass.
  */
@@ -37,7 +37,7 @@ import { processCompletedElections } from "@/lib/elections/party/statePartyElect
 import { isNationalIssuer } from "@/lib/extraction/contractIssuerAuth";
 import { resolveCharacterRoles, submitCrisisDecision } from "@/lib/crises/interactionEngine";
 import { launchGovernmentProspect } from "@/lib/extraction/commands/launchGovernmentProspect";
-import { acceptCentralBankChairSelection } from "@/lib/turn/centralBankChairSelection";
+import { respondFedChair } from "@/lib/centralBank/respondFedChair";
 import { driveSyntheticActors } from "./driveSyntheticActors";
 
 const dbHolder = vi.hoisted(() => ({ db: null as unknown as Db }));
@@ -698,11 +698,35 @@ async function plantSurveyWorld(db: Db): Promise<void> {
 async function plantPendingChair(db: Db, seed: string): Promise<void> {
   const nominee = roleIds(seed, "us-fed-nominee");
   const executive = roleIds(seed, "us-president");
+  const nominationId = new ObjectId();
+  await db
+    .collection("gameState")
+    .insertOne({ _id: "current", isProcessing: false, currentTurn: 0 });
+  await db
+    .collection("fomcNominations")
+    .insertOne({
+      _id: nominationId,
+      bankId: "US",
+      countryId: "US",
+      seatId: "seat-1",
+      status: "awaiting_choice",
+      nomineeCharacterId: nominee.characterId,
+      nomineeNppId: null,
+      nomineeName: "Sim Nominee",
+      occupantType: "player",
+      makeChair: true,
+      alignment: "neutral",
+      proposedByPresidentId: executive.characterId,
+      chairAppointment: { seatId: "seat-1", occupantId: null, appointedAtTurn: null },
+    });
   await db.collection<BankDoc>("centralBanks").insertOne({
     _id: getBankId("US"),
+    countryId: "US",
     chairCharacterId: null,
+    chairNominationId: nominationId,
     chairSelectionPending: {
       characterId: nominee.characterId,
+      fomcNominationId: nominationId,
       characterName: "Sim Nominee",
       pool: "political",
       proposedAt: NOW,
@@ -711,7 +735,16 @@ async function plantPendingChair(db: Db, seed: string): Promise<void> {
       declinedCharacterIds: [],
     },
     nominations: [],
-    fomcBoard: [],
+    fomcBoard: [
+      {
+        seatId: "seat-1",
+        isChair: true,
+        occupantType: "vacant",
+        characterId: null,
+        nppId: null,
+        appointedAtTurn: null,
+      },
+    ],
   });
 }
 
@@ -791,14 +824,14 @@ describe("connected survey seam (real launchGovernmentProspect)", () => {
   });
 });
 
-describe("connected chair seam (real acceptCentralBankChairSelection)", () => {
+describe("connected chair seam (real respondFedChair)", () => {
   it("seats the pending synthetic nominee and clears the appointment", async () => {
     const db = fakeDb();
     await materializeSyntheticActors(db, { seed: SEED, runId: "run-1", turn: 0, now: NOW });
     await plantPendingChair(db, SEED);
     const nominee = roleIds(SEED, "us-fed-nominee");
 
-    const result = await acceptCentralBankChairSelection(db, "US", nominee.characterId, NOW, 0);
+    const result = await respondFedChair(db, nominee.characterId, true, NOW, 0);
     expect(result.ok).toBe(true);
 
     const bank = await db.collection<CentralBank>("centralBanks").findOne({ _id: getBankId("US") });
@@ -813,7 +846,7 @@ describe("connected chair seam (real acceptCentralBankChairSelection)", () => {
     await db.collection<BankDoc>("centralBanks").insertOne({ _id: getBankId("US") });
     const nominee = roleIds(SEED, "us-fed-nominee");
 
-    const result = await acceptCentralBankChairSelection(db, "US", nominee.characterId, NOW, 0);
+    const result = await respondFedChair(db, nominee.characterId, true, NOW, 0);
     expect(result.ok).toBe(false);
   });
 });
@@ -842,6 +875,20 @@ describe("bounded per-turn driver (real driveSyntheticActors)", () => {
     expect(await db.collection("prospectingSurveys").countDocuments({ status: "active" })).toBe(1);
     const bank = await db.collection<CentralBank>("centralBanks").findOne({ _id: getBankId("US") });
     expect(bank?.chairSelectionPending).toBeNull();
+  });
+
+  it("does not accept a legacy offer or create a nomination", async () => {
+    const db = fakeDb();
+    await materializeSyntheticActors(db, { seed: SEED, runId: "run-1", turn: 0, now: NOW });
+    const nominee = roleIds(SEED, "us-fed-nominee");
+    await db.collection<BankDoc>("centralBanks").insertOne({
+      _id: "US",
+      chairSelectionPending: { characterId: nominee.characterId, proposedAtTurn: 0 },
+    });
+
+    const result = await driveSyntheticActors(db, { seed: SEED, turn: 0, now: NOW });
+    expect(result.chairAccepted).toBe(false);
+    expect(await db.collection("fomcNominations").countDocuments({})).toBe(0);
   });
 
   it("decides at most one crisis per turn (first success wins)", async () => {

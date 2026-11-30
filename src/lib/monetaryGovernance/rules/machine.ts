@@ -443,11 +443,11 @@ function mirrorChair(
     transition.set.chairCharacterId = null;
     transition.set.chairNppId = null;
     transition.set.chairCharacterName = null;
-    if (next.committeeBank) {
+    if (next.anchorCountryId === "US") {
       transition.set.chairMode = "character";
       transition.set.vacancyAwaitingAutomaticSelection = false;
     }
-    if (chairRefreshed && !next.chairSelectionPending && !next.committeeBank) {
+    if (chairRefreshed && !next.chairSelectionPending && next.anchorCountryId !== "US") {
       transition.set.vacancyAwaitingAutomaticSelection = true;
       transition.set.chairTermExpiresAtTurn = null;
     }
