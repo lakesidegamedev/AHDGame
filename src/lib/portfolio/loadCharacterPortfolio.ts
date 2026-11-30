@@ -35,14 +35,16 @@ import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
 import {
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,
-  loadValuationFxRates,
+  fillAuthoredEraRates,
+  loadFxRatesByCurrency,
 } from "@/lib/currency/corporationCapital";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
-import { liveDollarRate, maybeAwardDollarBillionaire } from "@/lib/achievements/dollarBillionaire";
+import { maybeAwardDollarBillionaire } from "@/lib/achievements/dollarBillionaire";
+import { logger } from "@/lib/observability/logger";
 import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHistory";
 
 type PortfolioHistoryReading = Pick<
@@ -178,9 +180,8 @@ export async function loadPortfolioForCharacter(
   // each corp's liquidCurrencyCode (v0.2.6), so raw value += shares × quote
   // would mix ¥, £, $ numbers. Per-holding totalValue stays in the held
   // corp's local currency so the UI can render it with its own code.
-  const fxByCurrency = await loadValuationFxRates(db);
-  // Read the live quote, not the authored-era fallback used by valuations.
-  const liveUsdRate = awardUserId ? await liveDollarRate(db) : undefined;
+  const liveRates = await loadFxRatesByCurrency(db);
+  const fxByCurrency = await fillAuthoredEraRates(db, liveRates);
   const holdings: Holding[] = [];
   let totalValue = 0;
 
@@ -443,10 +444,10 @@ export async function loadPortfolioForCharacter(
         new ObjectId(awardUserId),
         charId,
         netWorth,
-        liveUsdRate
+        liveRates.get("USD")
       );
     } catch (error) {
-      console.error("[portfolio] Could not award dollar billionaire achievement", error);
+      logger.error("Portfolio", "Could not award dollar billionaire achievement", error);
     }
   }
 

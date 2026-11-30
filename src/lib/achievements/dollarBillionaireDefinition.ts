@@ -1,7 +1,7 @@
 export const DOLLAR_BILLIONAIRE_ACHIEVEMENT = {
   slug: "dollar_billionaire",
   name: "Dollar Billionaire",
-  description: "Reached $1 billion in personal net worth",
+  description: "Reached US$1 billion in personal net worth",
   icon: "BadgeDollarSign",
   category: "milestone" as const,
   triggerType: "portfolio_net_worth",

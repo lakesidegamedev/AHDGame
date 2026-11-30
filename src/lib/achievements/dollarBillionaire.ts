@@ -1,13 +1,8 @@
 import type { Db, ObjectId } from "mongodb";
-import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { achievementsCollection } from "@/lib/db/repositories/achievements";
 import { invalidateDefinitionsCache } from "@/lib/achievements/cache";
 import { awardAchievement } from "@/lib/achievements";
 import { DOLLAR_BILLIONAIRE_ACHIEVEMENT } from "./dollarBillionaireDefinition";
-
-export async function liveDollarRate(db: Db): Promise<number | undefined> {
-  return (await loadFxRatesByCurrency(db)).get("USD");
-}
 
 export function isDollarBillionaire(netAnchor: number, usdPerAnchor: number | undefined): boolean {
   return (
