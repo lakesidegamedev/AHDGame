@@ -273,6 +273,23 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
               market={marketScope.fundedMarket}
               world={!marketScope.activeCountry}
             />
+            {data.politicalAdvertising
+              ?.filter((row) => !marketScope.activeCountry || row._id === marketScope.activeCountry)
+              .map((row) => (
+                <div key={row._id} className="mt-3 rounded-lg border p-3 text-sm">
+                  <strong>
+                    {row._id} political advertising · Turn {data.turn}
+                  </strong>
+                  <p>
+                    {row.orders.toLocaleString()} settled orders requested{" "}
+                    {row.requested.toLocaleString(undefined, { maximumFractionDigits: 0 })} AHD.{" "}
+                    {row.spent.toLocaleString(undefined, { maximumFractionDigits: 0 })} AHD bought
+                    airtime and{" "}
+                    {row.refunded.toLocaleString(undefined, { maximumFractionDigits: 0 })} AHD
+                    returned to buyers.
+                  </p>
+                </div>
+              ))}
             {data.flows && <FlowLedgerStrip flows={data.flows} unit={data.unit} />}
             {heavyLoaded && (
               <DislocationPanel
