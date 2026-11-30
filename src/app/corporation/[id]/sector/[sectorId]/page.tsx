@@ -621,12 +621,14 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleListForSale = async () => {
+  const handleListForSale = async (priceAnchor: number) => {
     dispatch({ type: "SET_LISTING_FOR_SALE", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
     try {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/list`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceAnchor }),
       });
       const result = await res.json();
       if (res.ok) {

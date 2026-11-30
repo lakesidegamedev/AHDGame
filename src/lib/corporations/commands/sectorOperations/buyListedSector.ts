@@ -1,3 +1,4 @@
+import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { controllerTransferBarrierError } from "../acquisitions/controllerTransferBarrier";
@@ -125,6 +126,13 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         return errorResponse(404, "Sector not found");
       }
 
+      if (!saleRetry && sector.forSale) {
+        if (!Number.isFinite(sector.forSale.priceAnchor) || sector.forSale.priceAnchor <= 0)
+          return errorResponse(400, "Listing price is invalid; ask the seller to relist.");
+        const relatedPriceError = await sectorSalePriceRefusal(db, seller, buyer, sector.forSale);
+        if (relatedPriceError) return errorResponse(403, relatedPriceError);
+      }
+
       if (!saleRetry) {
         const transferRestriction = await controllerTransferBarrierError(
           db,
@@ -241,6 +249,17 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       const priceInSellerCapital = Math.round(
         anchorToCorpLiquidCapital(priceAnchor, seller, sellerFxRate)
       );
+
+      if (
+        !Number.isSafeInteger(priceInBuyerCapital) ||
+        priceInBuyerCapital <= 0 ||
+        !Number.isSafeInteger(priceInSellerCapital) ||
+        priceInSellerCapital <= 0
+      )
+        return errorResponse(
+          400,
+          "Listing price cannot be settled in these currencies; ask the seller to relist."
+        );
 
       // Atomic balance-gated debit on the buyer's corp. Race-safe: a concurrent
       // bond purchase or share buy from the same corp cannot drain liquidCapital
