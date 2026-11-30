@@ -24,7 +24,7 @@ import {
   UK_COMMONS_CYCLE_PERIOD_HOURS,
   JP_SANGIIN_CYCLE_PERIOD_HOURS,
 } from "@/lib/constants/turnTime";
-import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
+import { electionDurationsForCountry } from "@/lib/constants/electionDurations";
 import {
   COUNTRIES_WITH_CONCURRENT_GENERAL_ELECTIONS,
   type CountryId,
@@ -280,7 +280,7 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
     countryId,
     ctx = DEFAULT_CYCLE_ANCHOR_CONTEXT,
   } = params;
-  const dur = DEFAULT_DURATIONS[electionType];
+  const dur = electionDurationsForCountry(electionType, countryId);
   if (!dur) return null;
   const anchors = getCycleAnchors(ctx);
   const regionalYear =
@@ -463,9 +463,16 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
         ? (brRules.firstYear - ctx.startingYear + 1) * 48 + (ctx.preIterationTurns ?? 0)
         : anchors.president;
       const endTurn = cycle === 1 ? anchor : anchor + (cycle - 1) * PRESIDENT_CYCLE_TURNS;
+      // A short opening calendar must retain enough time for candidates to file.
+      const generalHours =
+        countryHasFeature("usElections", countryId) &&
+        cycle === 1 &&
+        endTurn - Math.max(1, (ctx.preIterationTurns ?? 0) + 1) < 72
+          ? 24
+          : dur.generalDurationHours;
       return {
         endTurn,
-        primaryEndTurn: endTurn - dur.generalDurationHours,
+        primaryEndTurn: endTurn - generalHours,
         startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
       };
     }

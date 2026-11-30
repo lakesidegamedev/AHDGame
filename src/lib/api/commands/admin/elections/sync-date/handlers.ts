@@ -33,6 +33,7 @@ import {
   getCycleAnchors,
 } from "@/lib/elections/cycleAnchorContext";
 import { DEFAULT_DURATIONS } from "@/lib/elections/scheduling";
+import { US_PRESIDENT_DURATIONS } from "@/lib/constants/electionDurations";
 import { electionToLarpYear } from "@/lib/utils/formatters";
 import { getSeatIdFromElection } from "@/lib/seats/seatId";
 import { invalidateGameTimeCache } from "@/lib/time/gameTime";
@@ -332,7 +333,7 @@ export const POST = withAdminRoute(async (_auth) => {
     // Primary opens immediately and uses the canonical presidential general window.
     // Perpetual cycle 2+ auto-spawns each turn via ensurePerpetualElections + the
     // canonical-LARP 24h+24h gate; no separate year-guard is consulted.
-    const presDur = DEFAULT_DURATIONS.president;
+    const presDur = US_PRESIDENT_DURATIONS;
     const presEndTime = new Date(now.getTime() + anchors.president * MS_PER_TURN);
     const presPrimaryEndTime = new Date(
       presEndTime.getTime() - presDur.generalDurationHours * MS_PER_TURN

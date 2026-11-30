@@ -1,3 +1,5 @@
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+
 /**
  * Canonical per-election-type durations.
  *
@@ -129,3 +131,16 @@ export const DEFAULT_DURATIONS: Record<
   senato: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   senado: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
 };
+
+/** New regular US presidential races retain the four-year window. */
+export const US_PRESIDENT_DURATIONS = {
+  durationHours: 192,
+  primaryDurationHours: 144,
+  generalDurationHours: 48,
+} as const;
+
+export function electionDurationsForCountry(electionType: string, countryId?: string) {
+  return electionType === "president" && countryHasFeature("usElections", countryId)
+    ? US_PRESIDENT_DURATIONS
+    : DEFAULT_DURATIONS[electionType];
+}
