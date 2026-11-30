@@ -15,6 +15,7 @@ import { spinOff } from "@/lib/corporations/subsidiaries/commands/spinOff";
 
 const bodySchema = z.object({
   sectorType: z.string(),
+  sectorIds: z.array(schemas.objectId).min(1).optional(),
   name: z.string().min(1).max(80),
   tickerSymbol: z.string().max(5).optional(),
   appointedCeoType: z.enum(["character", "npp"]),
@@ -61,6 +62,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         callerUserId: new ObjectId(auth.user.userId),
         callerCharacterId: auth.user.activeCharacterId,
         sectorType: parsed.data.sectorType,
+        sectorIds: parsed.data.sectorIds,
         name: parsed.data.name,
         tickerSymbol: parsed.data.tickerSymbol,
         appointedCeoType: parsed.data.appointedCeoType,

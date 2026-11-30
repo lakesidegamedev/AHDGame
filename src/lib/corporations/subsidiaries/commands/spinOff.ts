@@ -66,6 +66,7 @@ export interface SpinOffInput {
   callerCharacterId?: string | null;
   /** Operating lane carved out (the vehicles lane moves only vehicle plants). */
   sectorType: OperatingSectorType;
+  sectorIds?: string[];
   name: string;
   tickerSymbol?: string;
   appointedCeoType: "character" | "npp";
@@ -145,11 +146,25 @@ async function spinOffInTransaction(
   if (capRejection) return fail(capRejection.error, capRejection.status);
 
   // Parent must have ≥1 sector of the requested type.
-  const sectors = await corporateSectorsCollection(db)
+  const availableSectors = await corporateSectorsCollection(db)
     .find({ corporationId: parent._id, sectorType: sectorType })
     .toArray();
-  if (sectors.length === 0) {
+  if (availableSectors.length === 0) {
     return fail("The parent does not operate any sector of that type.");
+  }
+  const requestedIds = input.sectorIds;
+  if (
+    requestedIds &&
+    (requestedIds.length === 0 || new Set(requestedIds).size !== requestedIds.length)
+  ) {
+    return fail("Choose at least one location without duplicates.");
+  }
+  const requestedIdSet = requestedIds && new Set(requestedIds);
+  const sectors = requestedIdSet
+    ? availableSectors.filter((sector) => requestedIdSet.has(sector._id.toString()))
+    : availableSectors;
+  if (requestedIds && sectors.length !== requestedIds.length) {
+    return fail("One or more selected locations are unavailable for this sector.");
   }
 
   // Resolve the CEO identity up front (before any writes).

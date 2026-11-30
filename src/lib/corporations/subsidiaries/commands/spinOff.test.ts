@@ -18,6 +18,7 @@ vi.mock("@/lib/nationalization/treasury", () => ({
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { creditTreasuryProceedsPaired } from "@/lib/nationalization/treasury";
 import { spinOff } from "./spinOff";
+import { spinOffCostAnchor } from "../constants";
 import { autoGrantedNodeIds } from "@/lib/constants/techTree";
 
 const parentId = new ObjectId();
@@ -161,6 +162,35 @@ describe("spinOff", () => {
     expect(setArg.$set).toHaveProperty("corporationId");
     // Same currency (USD→USD) ⇒ revenue is preserved through the re-denomination.
     expect(setArg.$set.revenue).toBe(5_000_000);
+  });
+
+  it("moves and charges only the selected operations", async () => {
+    const result = await spinOff(db as unknown as Db, {
+      parent: parentCorp(),
+      ...baseInput,
+      sectorIds: [sectorA.toString()],
+    });
+    expect(result.ok).toBe(true);
+    const updateOperation = db.collection("corporateSectors").updateOne as ReturnType<typeof vi.fn>;
+    const moves = updateOperation.mock.calls.filter(([, update]) => update?.$set?.corporationId);
+    expect(moves).toHaveLength(1);
+    expect(moves[0][0]._id).toEqual(sectorA);
+    const fee = vi.mocked(creditTreasuryProceedsPaired).mock.calls[0][1].amountLocal;
+    expect(fee).toBe(spinOffCostAnchor(1));
+  });
+
+  it.each([
+    { sectorIds: [] },
+    { sectorIds: [sectorA.toString(), sectorA.toString()] },
+    { sectorIds: [new ObjectId().toString()] },
+  ])("rejects invalid selection %j before writes", async ({ sectorIds }) => {
+    const result = await spinOff(db as unknown as Db, {
+      parent: parentCorp(),
+      ...baseInput,
+      sectorIds,
+    });
+    expect(result.ok).toBe(false);
+    expect(db.collection("corporations").insertOne).not.toHaveBeenCalled();
   });
 
   it("mid-build spin-off: the queue and CIP move with the sector and are NOT FX-rescaled", async () => {

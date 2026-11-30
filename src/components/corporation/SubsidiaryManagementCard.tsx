@@ -4,7 +4,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import Link from "next/link";
 import { MAX_DIVIDEND_RATE } from "@/lib/constants/corporationsClient";
-import type { CorporationDetail } from "./CorporationPageTypes";
+import type { CorporationDetail, SectorDetail } from "./CorporationPageTypes";
 import { AppointSubsidiaryCeoModal } from "./AppointSubsidiaryCeoModal";
 import { FormalizeSubsidiaryModal } from "./FormalizeSubsidiaryModal";
 import { SpinOffModal } from "./SpinOffModal";
@@ -14,7 +14,7 @@ import { GroupChart } from "./structure/GroupChart";
 interface SubsidiaryManagementCardProps {
   corporation: CorporationDetail;
   /** The corp's sector types and per-type counts (for the spin-off picker + cost). */
-  sectorOptions?: { type: string; count: number }[];
+  sectors?: SectorDetail[];
   onChanged: () => void;
 }
 
@@ -28,7 +28,7 @@ interface SubsidiaryManagementCardProps {
  */
 export function SubsidiaryManagementCard({
   corporation,
-  sectorOptions = [],
+  sectors = [],
   onChanged,
 }: SubsidiaryManagementCardProps) {
   const [showAppoint, setShowAppoint] = useState(false);
@@ -217,7 +217,7 @@ export function SubsidiaryManagementCard({
       {showSpinOff && (
         <SpinOffModal
           corporationId={corporation._id}
-          sectorOptions={sectorOptions}
+          sectors={sectors}
           cooldownTurnsRemaining={corporation.spinOffCooldownTurnsRemaining ?? 0}
           onClose={() => setShowSpinOff(false)}
           onSpunOff={() => {

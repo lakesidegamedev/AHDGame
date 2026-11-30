@@ -789,12 +789,7 @@ export function renderCorporationDetailPageView(
                     <div className="space-y-6">
                       <SubsidiaryManagementCard
                         corporation={corporation}
-                        sectorOptions={Object.entries(
-                          sectors.reduce<Record<string, number>>((acc, sec) => {
-                            acc[sec.sectorType] = (acc[sec.sectorType] ?? 0) + 1;
-                            return acc;
-                          }, {})
-                        ).map(([type, count]) => ({ type, count }))}
+                        sectors={sectors}
                         onChanged={() => fetchCorporation()}
                       />
                     </div>
