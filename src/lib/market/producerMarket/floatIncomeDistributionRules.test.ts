@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
 import {
   FLOAT_POOL_LOW_PAYOUT_SHARE,
   FLOAT_POOL_MID_PAYOUT_SHARE,
@@ -101,5 +102,39 @@ describe("floatIncomeDistributionRules", () => {
     const bd = plan.transfers.find((t) => t.poolKind === "bond")!;
     expect(eq.totalDebitLocal).toBe(500);
     expect(bd.totalDebitLocal).toBe(15_000);
+  });
+
+  it("quotes payouts on both pool types that can actually be debited from a large balance", () => {
+    const cashLocal = 100_000_000_000_000;
+    const yieldLocal = 6_437.49;
+    const plan = planFloatIncomeToHouseholds({
+      equityPools: [
+        { currencyCode: "EUR", cashLocal, targetCashLocal: 0, newDividendsLocal: yieldLocal },
+      ],
+      bondPools: [
+        {
+          currencyCode: "EUR",
+          cashLocal,
+          targetCashLocal: 0,
+          newCorporateCouponsLocal: yieldLocal,
+          newSovereignCouponsLocal: 0,
+          sovereignPlantShare: 0,
+        },
+      ],
+      recipients: [
+        { walletId: "h:a", stateId: "a", countryId: "DE", currencyCode: "EUR", weight: 3 },
+        { walletId: "h:b", stateId: "b", countryId: "DE", currencyCode: "EUR", weight: 1 },
+      ],
+    });
+    expect(plan.transfers).toHaveLength(2);
+    for (const transfer of plan.transfers) {
+      expect(transfer.totalDebitLocal).toBeGreaterThan(yieldLocal - 0.25);
+      expect(transfer.totalDebitLocal).toBeLessThanOrEqual(yieldLocal);
+      expect(cashDeltaIsRepresented(cashLocal, -transfer.totalDebitLocal)).toBe(true);
+      expect(
+        Math.round(transfer.credits.reduce((sum, credit) => sum + credit.amountLocal, 0) * 100) /
+          100
+      ).toBe(transfer.totalDebitLocal);
+    }
   });
 });

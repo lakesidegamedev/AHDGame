@@ -5,6 +5,7 @@ import { BLEND, FONT, BLEND_LABEL } from "@/components/blend/tokens";
 import { BlendScopeInline } from "@/components/blend/BlendScope";
 import { PrimaryCampaignControls } from "@/components/elections/primary/PrimaryCampaignControls";
 import { StatePickerModal } from "@/components/elections/primary/StatePickerModal";
+import { STATE_ORG_COST_ACTIONS } from "@/lib/elections/engine/constants";
 import { statePresenceNextCost } from "@/lib/campaigns/statePresenceCost";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import type { PrimaryStateActionKind } from "@/lib/db/types";
@@ -75,7 +76,7 @@ function attackAffordable(view: StateOperationsView, attack: AttackOption): bool
 
 function attackBlockedReason(view: StateOperationsView, attack: AttackOption): string | null {
   return view.positives.camp.playerActions < attack.costActions
-    ? `Needs ${attack.costActions} actions.`
+    ? `Needs ${attack.costActions} personal actions.`
     : view.campaignFunds < attack.costFunds
       ? `Needs ${money(attack.costFunds)} in the war chest.`
       : null;
@@ -269,7 +270,7 @@ export function StateOperationsSection({
       {/* ── The field ─────────────────────────────────────────────────────── */}
       <div style={{ marginTop: 20, paddingTop: 18, borderTop: `1px solid ${BLEND.hairline}` }}>
         <Eyebrow>The field</Eyebrow>
-        <Note>Open a rival to act against them in a state.</Note>
+        <Note>Attacks use your personal actions and the campaign war chest.</Note>
         {view.opponents.length === 0 ? (
           <Note>You are running unopposed.</Note>
         ) : (
@@ -436,7 +437,7 @@ export function StateOperationsSection({
           currentStateId={null}
           playerActions={camp.playerActions}
           busy={presenceBusy}
-          footnote="Paid from the campaign, not from you. Each level in a state costs more than the last."
+          footnote={`Costs ${STATE_ORG_COST_ACTIONS} campaign actions and campaign funds. Each level in a state costs more than the last.`}
           trailingFor={(s) => {
             const level = levelByState.get(s.id) ?? 0;
             const spent = presence.find((row) => row.stateId === s.id)?.spentThisTurn;
@@ -458,7 +459,7 @@ export function StateOperationsSection({
           playerActions={camp.playerActions}
           busy={busy !== null}
           footnote={attackTarget.attack.description}
-          trailingFor={() => `${attackTarget.attack.costActions} actions`}
+          trailingFor={() => `${attackTarget.attack.costActions} personal actions`}
           unaffordable={() => !canAfford(attackTarget.attack)}
           onPick={chooseState}
           onClose={() => setAttackTarget(null)}
@@ -489,6 +490,7 @@ export function StateOperationsHere({
   return (
     <div data-testid="state-operations-here">
       <Eyebrow>Operations here</Eyebrow>
+      <Note>Attacks use your personal actions and the campaign war chest.</Note>
       {againstYou.map((row) => (
         <div
           key={`${row.actorName}:${row.kind}`}
@@ -537,7 +539,9 @@ export function StateOperationsHere({
                         cursor: affordable && !pending ? "pointer" : "not-allowed",
                       }}
                     >
-                      {pending ? "Working" : attack.label}
+                      {pending
+                        ? "Working"
+                        : `${attack.label} · ${attack.costActions} personal actions`}
                     </button>
                   );
                 })}

@@ -2,6 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect, useCallback } from "react";
+import { SenateExpulsionPanel } from "./SenateExpulsionPanel";
 import { SpeakerSection } from "./SpeakerSection";
 import { AssignLeaderModal } from "./AssignLeaderModal";
 import { HouseLeadershipRoleSection, SenateLeadershipRoleSection } from "./LeadershipRoleSection";
@@ -17,6 +18,7 @@ import type {
 } from "@/lib/congress/types";
 import type { ChamberTab } from "./CongressConstants";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { CardSkeleton, ListRowSkeleton, Skeleton } from "@/components/ui";
 import { WhipTabs } from "@/components/party/WhipTabs";
 
@@ -367,6 +369,7 @@ export function CongressLeadershipTab({
         </>
       ) : (
         <>
+          {countryId === COUNTRY_CLIENT_CONFIGS.US.id && <SenateExpulsionPanel />}
           <SenateLeadershipRoleSection
             title="President pro tempore"
             electionState={senateData?.proTempore}

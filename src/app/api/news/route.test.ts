@@ -103,6 +103,39 @@ describe("POST /api/news", () => {
     );
   });
 
+  it.each([
+    ["article", 6 * 60 * 60 * 1000 - 1, 429],
+    ["article", 6 * 60 * 60 * 1000, 200],
+    ["advertisement", 30 * 60 * 1000 - 1, 429],
+    ["advertisement", 30 * 60 * 1000, 200],
+  ])("enforces the %s cooldown at %i ms", async (feedType, elapsed, status) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T12:00:00.000Z"));
+      db.collectionMocks.characters!.findOne.mockResolvedValue(minimalCharacter());
+      db.collectionMocks.newsPosts!.insertOne.mockResolvedValue({
+        acknowledged: true,
+        insertedId: new ObjectId(),
+      });
+      db.collectionMocks.newsPosts!.findOne.mockResolvedValue({
+        _id: new ObjectId(),
+        createdAt: new Date(Date.now() - elapsed),
+      });
+      const { POST } = await import("./route");
+      const res = await POST(
+        new Request("http://localhost/api/news", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: "A post", feedType }),
+        })
+      );
+      expect(res.status).toBe(status);
+      expect(db.collectionMocks.newsPosts!.insertOne).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns 429 when a recent top-level article exists", async () => {
     const char = minimalCharacter();
     db.collectionMocks.characters!.findOne.mockResolvedValue(char);

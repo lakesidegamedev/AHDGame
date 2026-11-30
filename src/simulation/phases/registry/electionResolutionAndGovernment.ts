@@ -46,6 +46,7 @@ import { isFiscalYearEnd, calculateFiscalYear, processFiscalYear } from "@/lib/b
 import { runParliamentaryGovernmentConfidencePhase } from "@/simulation/phases/parliamentaryGovernmentConfidencePhase";
 
 import { processSuccessionsAndFills } from "@/lib/elections/resolution/executiveSuccessionFill";
+import { processSenateExpulsions } from "@/lib/congress/senateExpulsion/cases";
 import { processImpeachmentLifecycle } from "@/lib/turn/impeachmentLifecycle";
 import { processByElectionsWithFill } from "@/lib/elections/resolution/byElectionFill";
 import { processCommonsByElectionWatcher } from "@/lib/turn/commonsByElections";
@@ -334,6 +335,9 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         );
         await runtime.runPhase("impeachmentLifecycle", () =>
           processImpeachmentLifecycle(db, newTurn, gameNow)
+        );
+        await runtime.runPhase("senateExpulsion", () =>
+          processSenateExpulsions(db, newTurn, gameNow)
         );
         await runtime.runPhase("presidentialSuccession", () =>
           processSuccessionsAndFills(db, newTurn, gameNow)

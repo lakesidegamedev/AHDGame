@@ -1,5 +1,8 @@
 "use client";
 
+import { formatMoney } from "@/lib/ui/numbers";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { useState } from "react";
 import { partyApiUrl } from "@/lib/urls";
 import type { ProposalView } from "@/lib/parties/dto/partyView";
@@ -63,7 +66,18 @@ const REMOVE_ROLE_LABEL: Record<
   campaigner: "Campaigner",
 };
 
-function ProposalTitle({ proposal }: { proposal: ProposalView }) {
+function ProposalTitle({
+  proposal,
+  countryCode,
+  currencyCode,
+}: {
+  proposal: ProposalView;
+  countryCode?: string;
+  currencyCode?: string;
+}) {
+  const currency =
+    currencyCode ??
+    (countryCode ? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId] : "");
   if (proposal.type === "rename" && proposal.rename) {
     return (
       <span>
@@ -127,6 +141,29 @@ function ProposalTitle({ proposal }: { proposal: ProposalView }) {
       </span>
     );
   }
+  if (proposal.type === "fundsApprovalPolicy" && proposal.fundsApprovalPolicy) {
+    const { scope, policy } = proposal.fundsApprovalPolicy;
+    const methods = {
+      committee_vote: "formal committee vote",
+      leadership: "another leadership member",
+      leadership_or_committee: "another leader or committee member",
+      leadership_or_vote: "another leader or formal committee vote",
+    };
+    return (
+      <span>
+        {policy
+          ? `Set ${scope} limit to ${formatMoney(policy.threshold, { symbol: `${currency} ` })} and require ${methods[policy.method]} above it`
+          : `Remove ${scope} limit`}
+      </span>
+    );
+  }
+  if (proposal.type === "fundsTransactionVote" && proposal.fundsTransactionVote)
+    return (
+      <span>
+        Approve {formatMoney(proposal.fundsTransactionVote.amount, { symbol: `${currency} ` })} for{" "}
+        {proposal.fundsTransactionVote.recipientName}
+      </span>
+    );
   if (proposal.type === "transactionApprovalMode" && proposal.transactionApprovalMode) {
     const label =
       proposal.transactionApprovalMode.mode === "double"
@@ -174,6 +211,8 @@ const STATUS_STYLES: Record<ProposalView["status"], string> = {
 export function ProposalCard({
   proposal,
   country,
+  countryCode,
+  currencyCode,
   partyId,
   canVote,
   votingSide,
@@ -181,6 +220,8 @@ export function ProposalCard({
 }: {
   proposal: ProposalView;
   country: string;
+  countryCode?: string;
+  currencyCode?: string;
   partyId: string;
   canVote: boolean;
   votingSide: "proposing" | "target" | null;
@@ -228,7 +269,11 @@ export function ProposalCard({
     <div className="rounded-lg border border-card-border bg-background p-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div className="text-body font-medium">
-          <ProposalTitle proposal={proposal} />
+          <ProposalTitle
+            proposal={proposal}
+            countryCode={countryCode}
+            currencyCode={currencyCode}
+          />
         </div>
         <span
           className={`text-body-sm px-2 py-0.5 rounded-full shrink-0 ${STATUS_STYLES[proposal.status]}`}

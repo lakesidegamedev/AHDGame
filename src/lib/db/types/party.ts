@@ -188,6 +188,8 @@ export interface PoliticalParty {
     electionDuration?: { lockedUntilTurn: number };
     removeOfficeHolder?: { lockedUntilTurn: number };
     transactionApprovalMode?: { lockedUntilTurn: number };
+    fundsApprovalPolicyRequest?: { lockedUntilTurn: number };
+    fundsApprovalPolicySend?: { lockedUntilTurn: number };
   };
   /**
    * Transaction approval mode for "Send to Member" and "Transfer to
@@ -203,6 +205,15 @@ export interface PoliticalParty {
    * the new default lights up retroactively on next read.
    */
   transactionApprovalMode?: "single" | "double";
+  fundsApprovalPolicies?: Partial<
+    Record<
+      "request" | "send",
+      {
+        threshold: number;
+        method: "committee_vote" | "leadership" | "leadership_or_committee" | "leadership_or_vote";
+      }
+    >
+  >;
   /**
    * Regime status when the country's governmentType is "onePartyState".
    * - "ruling": the single party allowed to form government, field executive

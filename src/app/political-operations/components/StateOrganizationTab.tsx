@@ -414,7 +414,7 @@ export function StateOrganizationTab({
                 {canBuild && !viewingOther && (
                   <div className="flex items-center justify-between">
                     <dt className="text-muted">Career investment</dt>
-                    <dd className="font-mono">{selectedRow.totalInvested} actions</dd>
+                    <dd className="font-mono">{selectedRow.totalInvested} campaign actions</dd>
                   </div>
                 )}
               </dl>

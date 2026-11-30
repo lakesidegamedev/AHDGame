@@ -7,6 +7,9 @@ import type { PartyLeadershipTitles } from "@/lib/db/types/party";
 import type { RemovalLockView } from "@/lib/parties/dto/partyView";
 import { MergerNppWarning } from "./MergerNppWarning";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { parseMoneyAmountInput } from "@/lib/utils/parseMoneyAmountInput";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { DEFAULT_PARTY_RENAME_ERROR } from "@/lib/parties/rules/defaultIdentity";
 
 type ProposalType =
@@ -16,7 +19,8 @@ type ProposalType =
   | "electionMethod"
   | "electionDuration"
   | "removeOfficeHolder"
-  | "transactionApprovalMode";
+  | "transactionApprovalMode"
+  | "fundsApprovalPolicy";
 
 type TransactionApprovalMode = "single" | "double";
 
@@ -62,6 +66,7 @@ export function CreateProposalForm({
   isChair,
   isDefaultParty = false,
   currentTransactionApprovalMode,
+  currencyCode,
   removalLocks = [],
   onCreated,
 }: {
@@ -71,6 +76,7 @@ export function CreateProposalForm({
   isChair: boolean;
   isDefaultParty?: boolean;
   currentTransactionApprovalMode: TransactionApprovalMode;
+  currencyCode?: string;
   removalLocks?: RemovalLockView[];
   onCreated: () => void;
 }) {
@@ -98,6 +104,12 @@ export function CreateProposalForm({
   const [txnMode, setTxnMode] = useState<TransactionApprovalMode>(
     currentTransactionApprovalMode === "double" ? "single" : "double"
   );
+  const [fundScope, setFundScope] = useState<"request" | "send">("request");
+  const [fundEnabled, setFundEnabled] = useState(true);
+  const [fundLimit, setFundLimit] = useState("");
+  const [fundMethod, setFundMethod] = useState<
+    "committee_vote" | "leadership" | "leadership_or_committee" | "leadership_or_vote"
+  >("leadership");
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -241,6 +253,18 @@ export function CreateProposalForm({
           return;
         }
         body = { type, role: officer.role, targetCharacterId: officer.id };
+      } else if (type === "fundsApprovalPolicy") {
+        const threshold = parseMoneyAmountInput(fundLimit);
+        if (fundEnabled && (!Number.isSafeInteger(threshold) || threshold < 0)) {
+          setMsg("Enter a non-negative whole amount for the limit.");
+          setSubmitting(false);
+          return;
+        }
+        body = {
+          type,
+          scope: fundScope,
+          policy: fundEnabled ? { threshold, method: fundMethod } : null,
+        };
       } else if (type === "transactionApprovalMode") {
         if (txnMode === currentTransactionApprovalMode) {
           setMsg(`Party is already in '${currentTransactionApprovalMode}' mode.`);
@@ -307,6 +331,7 @@ export function CreateProposalForm({
             "electionDuration",
             "removeOfficeHolder",
             "transactionApprovalMode",
+            "fundsApprovalPolicy",
             ...(isChair ? ["merge"] : []),
           ] as ProposalType[]
         ).map((t) => (
@@ -331,7 +356,9 @@ export function CreateProposalForm({
                       ? "Remove officer"
                       : t === "transactionApprovalMode"
                         ? "Approval mode"
-                        : "Merge"}
+                        : t === "fundsApprovalPolicy"
+                          ? "Funds limits"
+                          : "Merge"}
           </button>
         ))}
       </div>
@@ -501,6 +528,68 @@ export function CreateProposalForm({
             their Build Org and NPP Management rights; the chair can also fire one directly. A
             removal vote cannot be opened against someone for 24 turns after they took the seat, or
             for 24 turns after a vote to remove them failed or expired.
+          </p>
+        </div>
+      )}
+
+      {type === "fundsApprovalPolicy" && (
+        <div className="space-y-3">
+          <label className="block">
+            Transaction type
+            <select
+              className="block w-full bg-background border border-card-border rounded p-2"
+              value={fundScope}
+              onChange={(e) => setFundScope(e.target.value as "request" | "send")}
+            >
+              <option value="request">Member requests</option>
+              <option value="send">Leadership sends to members</option>
+            </select>
+          </label>
+          <label className="block">
+            Policy
+            <select
+              className="block w-full bg-background border border-card-border rounded p-2"
+              value={fundEnabled ? "set" : "remove"}
+              onChange={(e) => setFundEnabled(e.target.value === "set")}
+            >
+              <option value="set">Set a limit</option>
+              <option value="remove">Remove limit</option>
+            </select>
+          </label>
+          {fundEnabled && (
+            <>
+              <label className="block">
+                Limit (
+                {currencyCode ?? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId]})
+                <input
+                  className="block w-full bg-background border border-card-border rounded p-2"
+                  value={fundLimit}
+                  onChange={(e) => setFundLimit(e.target.value)}
+                  inputMode="decimal"
+                />
+              </label>
+              <label className="block">
+                Approval above the limit
+                <select
+                  className="block w-full bg-background border border-card-border rounded p-2"
+                  value={fundMethod}
+                  onChange={(e) => setFundMethod(e.target.value as typeof fundMethod)}
+                >
+                  <option value="committee_vote">Formal committee vote</option>
+                  <option value="leadership">Another leadership member</option>
+                  <option value="leadership_or_committee">
+                    Another leader or one committee member
+                  </option>
+                  <option value="leadership_or_vote">
+                    Another leader or a formal committee vote
+                  </option>
+                </select>
+              </label>
+            </>
+          )}
+          <p className="text-body-sm text-muted">
+            Applies only to new transactions above this limit. Existing two-officer requirements
+            still apply in double mode.
           </p>
         </div>
       )}

@@ -22,6 +22,7 @@ import { admittedStateIdsAsOf, TERRITORY_ADMISSIONS } from "@/lib/elections/stat
 import { buildUsTerritorialGovernorSeat } from "@/lib/admin/seed/seedSeats";
 import { type CountryId } from "@/lib/constants/countries";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
+import { electionDurationsForCountry } from "@/lib/elections/rules/electionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
 import {
   cycleAnchorContextFromGameState,
@@ -452,7 +453,7 @@ export function buildCanonicalSpawn(params: {
     customCycle1EndTurn,
   } = params;
 
-  const dur = DEFAULT_DURATIONS[electionType];
+  const dur = electionDurationsForCountry(electionType, countryId);
   if (!dur) return null;
 
   // Skip spawning when the prior cycle resolved within the current turn —

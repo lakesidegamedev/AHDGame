@@ -16,6 +16,64 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("NPP impeachment filing", () => {
+  it("files and loads the selected cabinet appointment", async () => {
+    const member = "000000000000000000000002",
+      target = "000000000000000000000001";
+    render(
+      <ImpeachmentPanel
+        countryId="US"
+        office="cabinet"
+        targetCharacterId={target}
+        targetCabinetMemberId={member}
+        targetName="Secretary"
+        isViewerTarget={false}
+      />
+    );
+    const button = await screen.findByRole("button", { name: "File articles of impeachment" });
+    expect(fetchMock.mock.calls[0][0]).toContain(
+      `office=cabinet&targetCharacterId=${target}&targetCabinetMemberId=${member}`
+    );
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, options]) => options?.method === "POST")).toBe(true)
+    );
+    const options = fetchMock.mock.calls.find(([, options]) => options?.method === "POST")![1];
+    expect(JSON.parse(options.body)).toMatchObject({
+      office: "cabinet",
+      targetCharacterId: target,
+      targetCabinetMemberId: member,
+    });
+  });
+
+  it("addresses an NPP cabinet holder by NPP identity", async () => {
+    const member = "000000000000000000000002",
+      npp = "000000000000000000000003";
+    render(
+      <ImpeachmentPanel
+        countryId="US"
+        office="cabinet"
+        targetNppId={npp}
+        targetCabinetMemberId={member}
+        targetName="NPP Secretary"
+        isViewerTarget={false}
+      />
+    );
+    const button = await screen.findByRole("button", { name: "File articles of impeachment" });
+    expect(fetchMock.mock.calls[0][0]).toContain(
+      `office=cabinet&targetNppId=${npp}&targetCabinetMemberId=${member}`
+    );
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, options]) => options?.method === "POST")).toBe(true)
+    );
+    const options = fetchMock.mock.calls.find(([, options]) => options?.method === "POST")![1];
+    expect(JSON.parse(options.body)).toMatchObject({
+      office: "cabinet",
+      targetNppId: npp,
+      targetCabinetMemberId: member,
+    });
+    expect(JSON.parse(options.body)).not.toHaveProperty("targetCharacterId");
+  });
   it("does not show a filing window for a Canadian premier", async () => {
     fetchMock.mockResolvedValue({
       ok: true,

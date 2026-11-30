@@ -1113,6 +1113,7 @@ export default function SectorDetailPage() {
             {commodities &&
               (plantsEnabled && plants ? (
                 <InputsOutputsPanel
+                  isCeo={isCeo}
                   commodities={commodities}
                   plants={plants}
                   countryId={sectorCountryId}

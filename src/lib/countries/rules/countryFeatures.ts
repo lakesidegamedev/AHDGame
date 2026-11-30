@@ -24,6 +24,8 @@ export const COUNTRY_FEATURES = {
   ukDevolutionAndConference: ["UK"],
   /** Commons recall petitions. */
   ukRecall: ["UK"],
+  /** National impeachment of vice presidents and confirmed cabinet members. */
+  impeachmentVicePresidentAndCabinet: ["US"],
   /** Supreme Court case docket and justice actions. */
   supremeCourtDocket: ["US"],
   /** Landesliste (state list) party management. */

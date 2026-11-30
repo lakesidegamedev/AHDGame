@@ -137,6 +137,18 @@ describe("GET /api/mobile-dock", () => {
     ]);
   });
 
+  it("uses the home-region elections link only in the matching country", async () => {
+    const links = async (query = "") => {
+      mocks.clientNav.mockResolvedValue(Response.json(navBody));
+      const body = await (await GET(request(query))).json();
+      return body.sheets.nation.sections.flatMap((section: { links: { href: string }[] }) =>
+        section.links.map((link) => link.href)
+      );
+    };
+    expect(await links()).toContain("/country/us/elections?state=NY");
+    expect(await links("?country=uk")).toContain("/country/uk/elections");
+  });
+
   it("ignores a country that is not enabled", async () => {
     const body = await (await GET(request("?country=ZZ"))).json();
     expect(body.tabs[2].label).toBe("United States");

@@ -1,3 +1,4 @@
+import { ensureFundsVoteIndexes } from "@/lib/parties/fundsVoteIndexes";
 import { ensureGovernmentContractIndexes } from "@/lib/governmentContracts/persistence";
 import { ensureProviderIdentityIndexes } from "@/lib/auth/providerIdentityIndexes";
 import type { Db } from "mongodb";
@@ -18,6 +19,31 @@ export const CORPORATE_SECTOR_IDENTITY_INDEX_KEY = {
 // These are the bare-minimum indexes the app needs to function.
 export async function seedCoreIndexes(db: Db, log: (msg: string) => void) {
   log("Core indexes:");
+  await ensureIndex(
+    db,
+    "senateExpulsions",
+    { seatId: 1, electedAt: 1 },
+    {
+      name: "senateExpulsions_open_seat_term",
+      unique: true,
+      partialFilterExpression: { status: "voting" },
+    },
+    log
+  );
+  await ensureIndex(
+    db,
+    "senateExpulsions",
+    { status: 1, endsOnTurn: 1 },
+    { name: "senateExpulsions_due" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "senateExpulsions",
+    { seatId: 1, status: 1 },
+    { name: "senateExpulsions_seat_status" },
+    log
+  );
   await ensureIndex(
     db,
     "counties",
@@ -287,6 +313,7 @@ export async function seedCoreIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
+  await ensureFundsVoteIndexes(db);
   await ensureGovernmentContractIndexes(db);
   log("Core indexes ensured");
 }

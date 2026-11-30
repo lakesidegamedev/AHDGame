@@ -14,6 +14,7 @@ export interface WorldDropdownPanelProps extends WorldNavOpts {
 export function WorldDropdownPanel({
   isUKContext: _isUKContext = false,
   countryId = "US",
+  cabinetOffice = null,
   myCorporationId = null,
   myCorporationHasGroup = false,
   myUnionId = null,
@@ -26,6 +27,7 @@ export function WorldDropdownPanel({
 
   const items = visibleWorldNavItems({
     countryId,
+    cabinetOffice,
     myCorporationId,
     myCorporationHasGroup,
     myUnionId,
@@ -33,6 +35,7 @@ export function WorldDropdownPanel({
     settlementCrisisLive,
     crisisActionCount,
   });
+  const personal = items.filter((i) => i.section === "personal");
   const corporate = items.filter((i) => i.section === "corporate");
   const leaderboard = items.filter((i) => i.section === "leaderboard");
   const main = items.filter((i) => i.section === "main");
@@ -44,6 +47,17 @@ export function WorldDropdownPanel({
 
   return (
     <div className="py-1">
+      {personal.map((item) => (
+        <Link
+          key={item.id}
+          href={item.href}
+          onClick={onClose}
+          className={linkClass}
+          role="menuitem"
+        >
+          {t(item.labelKey)}
+        </Link>
+      ))}
       {corporate.length > 0 && (
         <div className="mb-1 border-b border-card-border pb-1">
           <p className="px-4 pt-2 pb-1 text-body-sm font-medium text-muted">

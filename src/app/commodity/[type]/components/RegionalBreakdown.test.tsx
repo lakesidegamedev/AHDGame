@@ -39,9 +39,43 @@ describe("RegionalBreakdown", () => {
     expect(screen.queryAllByText("United States")).toHaveLength(1);
   });
 
+  it("shows a recorded economy-only region alongside its country-wide difference", () => {
+    render(
+      <RegionalBreakdown
+        {...base}
+        stateCountryMap={{ AT_VIE: "AT" }}
+        stateSupply={{ AT_VIE: 2 }}
+        stateDemand={{ AT_VIE: 3 }}
+        countryTotals={{ AT: { supply: 5, demand: 8 } }}
+      />
+    );
+    expect(screen.getByText("AT")).toBeTruthy();
+    expect(
+      screen.getByText("Difference from country total (includes different market bases)")
+    ).toBeTruthy();
+    expect(screen.getByText("Country total")).toBeTruthy();
+  });
+
   it("shows no other-countries section without national totals", () => {
     render(<RegionalBreakdown {...base} />);
     expect(screen.queryByText("Other countries")).toBeNull();
+  });
+});
+
+describe("government purchases", () => {
+  it("distinguishes unavailable data from settled government purchases", () => {
+    const { rerender } = render(<RegionalBreakdown {...base} showGovernmentPurchases />);
+    expect(screen.getByText(/unavailable for this turn/)).toBeTruthy();
+    rerender(
+      <RegionalBreakdown
+        {...base}
+        showGovernmentPurchases
+        governmentPurchases={{ turn: 8, byState: { CA: 3 }, unlocated: 2, otherRegional: 0 }}
+      />
+    );
+    expect(screen.getByText(/Government purchases by regional market, turn 8/)).toBeTruthy();
+    expect(screen.getByText(/Government bought 3/)).toBeTruthy();
+    expect(screen.getByText(/National or unlocated markets: 2/)).toBeTruthy();
   });
 });
 

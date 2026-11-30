@@ -208,7 +208,11 @@ export function WikiManagementTab({ isAdmin = true }: WikiManagementTabProps = {
 
   const handleReseed = async (force: boolean) => {
     if (force) {
-      if (!confirm("Force reseed will OVERWRITE any admin edits on seed-owned pages. Continue?")) {
+      if (
+        !confirm(
+          "Force reseed will replace published edits on pages created by the seeder. Continue?"
+        )
+      ) {
         return;
       }
     }

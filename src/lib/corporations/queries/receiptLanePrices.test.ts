@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
-import { loadReceiptLanePrices } from "./receiptLanePrices";
+import { loadReceiptLanePrices, receiptProductLanePrices } from "./receiptLanePrices";
 
 function fakeDb(doc: unknown) {
   const findOne = vi.fn(async () => doc);
@@ -19,7 +19,7 @@ describe("loadReceiptLanePrices", () => {
       { _id: "epoch-1:9" },
       { projection: { laneClearingPrices: 1, buyerDemand: 1 } }
     );
-    expect(out).toEqual({ laneClearingPrices: { "energy|world": 10 } });
+    expect(out).toEqual({ laneClearingPrices: { "energy|world": 10 }, laneClearingTurn: 9 });
   });
 
   it("reads nothing without an epoch, a receipt, or a fresh receipt", async () => {
@@ -40,4 +40,17 @@ describe("loadReceiptLanePrices", () => {
       await loadReceiptLanePrices(db, { worldEpochId: "epoch-1", receiptTurn: 9, currentTurn: 9 })
     ).toEqual({});
   });
+});
+
+it("only uses prices from the receipt's own turn and product lanes", () => {
+  const products = [
+    { commodity: "energy", book: "state:CA" },
+    { commodity: "steel", book: "world" },
+  ];
+  const prices = { "energy|state:CA": 7, "steel|world": 9 };
+  expect(receiptProductLanePrices(products, "energy", 10, 10, prices)).toEqual([
+    { book: "state:CA", price: 7 },
+  ]);
+  expect(receiptProductLanePrices(products, "energy", 10, 9, prices)).toEqual([]);
+  expect(receiptProductLanePrices(products, "energy", 10, undefined, prices)).toEqual([]);
 });

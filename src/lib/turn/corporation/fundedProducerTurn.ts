@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { logger } from "@/lib/observability/logger";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { LedgerEntry } from "@/lib/ledger/types";
-import { applyMoneyMove, resumeMoneyMove } from "@/lib/banking/moneyMove";
+import { applyMoneyMove, resumeMoneyMove, type MoneyMove } from "@/lib/banking/moneyMove";
 import { householdOpeningAlreadyApplied, reconcileAppliedFunding } from "./fundingRetryReconcile";
 import { producerMoveLedgerLegs } from "@/lib/market/producerMarket/liveFundingRules";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
@@ -129,6 +129,7 @@ import { producerWideEconomyBaselineCollection } from "@/lib/db/repositories/pro
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadConsumerEconomyPoolsAndBanks } from "./consumerEconomyTurnHelpers";
+import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
 import {
   WIDE_ECONOMY_BASELINE_TURNS,
   WIDE_ECONOMY_SHORT_TURNS,
@@ -401,7 +402,12 @@ async function prepareRunFundedProducerTurn(
     consumerFeaturesOn && householdSourceDoc?.baselineMacroIncomeByState
       ? new Map(Object.entries(householdSourceDoc.baselineMacroIncomeByState))
       : undefined;
-  const { equityPools, bondPools, centralBankExternalBroadMoneyByCountry } =
+  const {
+    equityPools,
+    bondPools,
+    centralBankExternalBroadMoneyByCountry,
+    centralBankCashLocalById,
+  } =
     floatIncomeOn || bankDepositsOn
       ? await loadConsumerEconomyPoolsAndBanks(db, countryCurrency, rateOf, {
           loadPools: floatIncomeOn,
@@ -411,6 +417,7 @@ async function prepareRunFundedProducerTurn(
           equityPools: [],
           bondPools: [],
           centralBankExternalBroadMoneyByCountry: new Map<string, number>(),
+          centralBankCashLocalById: new Map<string, number>(),
         };
   // Last turn's funded clearing price per reachable commodity (clearingReferenceStage),
   // per lane (automatic asks) and measured shortage per book (shortageGrowthStage),
@@ -887,25 +894,35 @@ async function prepareRunFundedProducerTurn(
 
   // Real guarded household <-> bank deposit moves (`producerEconomyAccounts` <-> `centralBanks.externalBroadMoney`).
   // Higher rates move savings into banks for fractional-reserve lending; lower rates pull savings out to spend.
-  if ((demand.householdBankTransfers?.length ?? 0) > 0) {
-    await apply(
-      householdBankDepositMoves(
+  if (bankDepositsOn) {
+    demand.nextHouseholdBankDepositByState = await settleHouseholdBankMoves(db, {
+      worldEpoch,
+      turn,
+      opening: householdSourceDoc?.householdBankDepositByState,
+      stateForWallet: (walletId) => scopeById.get(walletId)?.stateId,
+      apply,
+      planned: householdBankDepositMoves(
         worldEpoch,
         turn,
-        (demand.householdBankTransfers ?? []).map((bt) => {
+        (demand.householdBankTransfers ?? []).flatMap((bt) => {
           const rate = rateOf(bt.currencyCode);
-          return {
-            walletId: bt.walletId,
-            stateId: bt.stateId,
-            centralBankId: getBankId(bt.countryId as CountryId),
-            currencyCode: bt.currencyCode,
-            localPerAnchor: rate,
-            netDepositLocal: bt.netDepositAnchor * rate,
-          };
+          const centralBankId = getBankId(bt.countryId as CountryId);
+          const centralBankCashLocal = centralBankCashLocalById.get(centralBankId);
+          if (centralBankCashLocal === undefined) return [];
+          return [
+            {
+              walletId: bt.walletId,
+              stateId: bt.stateId,
+              centralBankId,
+              centralBankCashLocal,
+              currencyCode: bt.currencyCode,
+              localPerAnchor: rate,
+              netDepositLocal: bt.netDepositAnchor * rate,
+            },
+          ];
         })
       ),
-      { tolerateRejected: true }
-    );
+    });
   }
 
   const corpById = new Map(lookups.corporations.map((c) => [c._id.toHexString(), c]));
@@ -1417,7 +1434,7 @@ function validRevenueShare(share: number | undefined): share is number {
 export function producerMoveApplier(db: Db, turn: number) {
   return async (
     moves: ReturnType<typeof publicFundingMoves>,
-    options: { tolerateRejected?: boolean } = {}
+    options: { tolerateRejected?: boolean; onApplied?: (move: MoneyMove) => void } = {}
   ) => {
     const entries: LedgerEntry[] = [];
     for (const move of moves) {
@@ -1439,6 +1456,7 @@ export function producerMoveApplier(db: Db, turn: number) {
       }
       if (result.status !== "applied" && result.status !== "replayed")
         throw new Error(`Producer money move ${move.key} ${result.status}`);
+      options.onApplied?.(move);
       // Witness the move in the ledger, like the settlement witnesses its own
       // cash; the id derives from the move key, so a replay adds nothing.
       const legs = producerMoveLedgerLegs(move);
@@ -1460,8 +1478,11 @@ export function producerMoveApplier(db: Db, turn: number) {
         .insertMany(entries, { ordered: false })
         .catch((error: unknown) => {
           // Duplicate ids are replays already witnessed; anything else is real.
-          const writeErrors = (error as { writeErrors?: { code?: number }[] }).writeErrors;
-          if (!writeErrors || writeErrors.some((e) => e.code !== 11000)) throw error;
+          const { code, writeErrors } = error as {
+            code?: number;
+            writeErrors?: { code?: number }[];
+          };
+          if (writeErrors ? writeErrors.some((e) => e.code !== 11000) : code !== 11000) throw error;
         });
   };
 }

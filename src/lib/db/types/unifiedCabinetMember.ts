@@ -58,6 +58,7 @@ export interface UnifiedCabinetMember extends IterationStampFields {
   ministerialActions: number;
   /** YYYY-MM-DD (`America/New_York`) the pool was seeded or backfilled */
   lastMinisterialActionResetDay?: string;
+  ministerialActionMirrorVersion?: number;
   /** Turn the pool last gained its per-turn accrual (idempotency stamp). */
   lastMinisterialActionAccrualTurn?: number;
   /** Turn the holder last bought +1 action with main AP (once per turn). */

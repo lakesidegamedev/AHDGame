@@ -680,7 +680,7 @@ export default function OverviewTab({
       marketCap: canSeeMarket
         ? `${corporation.isPrivate ? "valuation" : "cap"} ${fmt(corporation.marketCapitalization)}`
         : null,
-      fillPct: physical?.fillRate != null ? physical.fillRate * 100 : null,
+      fillPct: physical?.settledSalesShare != null ? physical.settledSalesShare * 100 : null,
     };
     const attention = buildAttentionItems({
       netIncomePerTurn: basis ? perTurn(basis.netIncome) : null,
@@ -818,12 +818,8 @@ export default function OverviewTab({
           <CollapsibleSection
             title="Operations"
             summary={
-              physical?.fillRate != null
-                ? `${Math.round(physical.fillRate * 100)}% of output sold${
-                    physical.ownSiteShare
-                      ? `, ${Math.round(physical.ownSiteShare * 100)}% to your sites`
-                      : ""
-                  }`
+              physical?.settledSalesShare != null
+                ? `${Math.round(physical.settledSalesShare * 100)}% of offers sold externally`
                 : `Marketing ${formatMarketingStrength(corporation.marketingStrength)}`
             }
           >
@@ -894,15 +890,16 @@ export default function OverviewTab({
                       }
                     />
                     <KVRow
-                      label="Output sold"
+                      label="External sales, last settled turn"
+                      title="External sales divided by units offered, including carried stock. Products and sectors are weighted by offered units, which can use different units."
                       mark={
-                        physical.fillRate != null ? (
-                          <Meter pct={physical.fillRate * 100} className="w-10" />
+                        physical.settledSalesShare != null ? (
+                          <Meter pct={physical.settledSalesShare * 100} className="w-10" />
                         ) : undefined
                       }
                       value={
-                        physical.fillRate != null
-                          ? `${Math.round(physical.fillRate * 100)}%`
+                        physical.settledSalesShare != null
+                          ? `${Math.round(physical.settledSalesShare * 100)}% of offers`
                           : "n/a"
                       }
                       hint={

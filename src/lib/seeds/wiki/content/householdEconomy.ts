@@ -2,7 +2,13 @@ export const householdEconomyContent = `# Household Demand & Price Level
 
 Your retail sector has capacity and still sells poorly. Before blaming your price, look at the customers. **Households** are the end customers of the economy: every state's population buys a basket of finished goods and services, and how much it buys depends on jobs, income, confidence and prices. This is the demand that retail, food, energy, vehicles and many other sectors ultimately sell into.
 
-## What sets the size of the basket
+## What households can afford
+
+In worlds using the funded producer market, each region's households buy with cash in a regional wallet. Cash carried over from prior turns and income such as wages and public transfers help fund purchases. Deposits move cash into the banking system and withdrawals put it back in the wallet. Prices and the cash available shape what households can buy. Part of the basket goes through stores and the rest goes directly to producers. See [retail demand](/wiki/commodities#retail-demand).
+
+## How legacy demand is estimated
+
+The population-based model below applies to worlds using the legacy commodity-demand path.
 
 Each turn every state generates demand for a basket that includes food, energy, consumer goods, vehicles, electronics, medicine, housing, finance, networks, software, freight and professional services. The size of the budget is tied to **population**, not to GDP, so countries with very different currencies stay comparable. Three state signals then adjust it, and all three are on the [National Metrics](/wiki/national-metrics) page:
 
@@ -28,7 +34,9 @@ Wealth changes the **mix** of the basket, not its size (Engel's law). Richer sta
 
 Households buy less of a [commodity](/wiki/commodities) when its price rises above the era's base price and more when it falls below. Staples such as food, energy, healthcare and medicine barely respond to price. Vehicles, electronics and software respond strongly. Rising prices therefore destroy some discretionary demand while staples hold up, which stabilises the market, so keep consumer goods competitive on price.
 
-The cap exists so a tiny new market cannot be assigned impossible demand that no amount of building could satisfy. If food had 100,000 units of world supply last turn, household demand for it cannot exceed 150,000 this turn. A glut of supply against a fixed population budget lowers your fill. Household demand is the end market for [corporations](/wiki/corporations) in retail and other consumer sectors, so it sets their fill and revenue.
+In the legacy model, the cap keeps a tiny new market from being assigned impossible demand that no amount of building could satisfy. For example, if food had 100,000 units of world supply last turn, household demand for it cannot exceed 150,000 this turn.
+
+Household demand is the end market for [corporations](/wiki/corporations) in retail and other consumer sectors, so it sets their fill and revenue.
 
 ## The household price index
 
@@ -42,5 +50,5 @@ Median income in a state rises from 50,000 to 55,000 over two game years while i
 
 Command economies set prices and distribution through the plan; see [Planned / Command Economies](/wiki/planned-economies).
 
-Applies in current worlds, where it replaces the older flat demographic demand uplift; older worlds created before it may still use the flat uplift. Last checked 2026-10-29, version 1.18.0. This system has no separate design page yet.
+Demand rules depend on the world's market mode. See [Capacity Economy (design)](https://docs.lakesidegames.net/design/capacity-economy-as-shipped.html).
 `;

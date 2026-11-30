@@ -22,6 +22,11 @@ import {
 } from "./settleFundedProducerTurn";
 
 export function snapshotFundedHost(context: P) {
+  const {
+    nextEquityDividendsInByCurrency,
+    nextBondCouponsInByCurrency,
+    nextHouseholdBankDepositByState,
+  } = context.demand;
   return {
     version: 1 as const,
     openingTurn: context.openingTurn,
@@ -61,6 +66,15 @@ export function snapshotFundedHost(context: P) {
       // Absent on older snapshots and on legacy recovery: the audit then skips.
       newHouseholdIncome: (context.demand.newHouseholdIncome ?? []) as
         readonly NewHouseholdIncomeRow[] | undefined,
+      ...(Object.keys(nextEquityDividendsInByCurrency ?? {}).length > 0
+        ? { nextEquityDividendsInByCurrency }
+        : {}),
+      ...(Object.keys(nextBondCouponsInByCurrency ?? {}).length > 0
+        ? { nextBondCouponsInByCurrency }
+        : {}),
+      ...(Object.keys(nextHouseholdBankDepositByState ?? {}).length > 0
+        ? { nextHouseholdBankDepositByState }
+        : {}),
       funding: context.demand.funding.map((f) => ({ countryId: f.countryId })),
       investmentFunding: context.demand.investmentFunding.map((f) => ({ countryId: f.countryId })),
     },

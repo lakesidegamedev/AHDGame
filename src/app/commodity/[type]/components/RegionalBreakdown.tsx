@@ -31,6 +31,14 @@ interface RegionalBreakdownProps {
   /** Each country's market total (its funded book), so the regions add up to it. */
   countryTotals?: Record<string, { supply: number; demand: number }>;
   nationalPrices?: Record<string, number>;
+  governmentPurchases?: {
+    turn: number;
+    byState: Record<string, number>;
+    unlocated: number;
+    otherRegional: number;
+  } | null;
+  showGovernmentPurchases?: boolean;
+  worldView?: boolean;
 }
 
 export default function RegionalBreakdown({
@@ -46,6 +54,9 @@ export default function RegionalBreakdown({
   nationalDemand = {},
   nationalPrices = {},
   countryTotals,
+  governmentPurchases,
+  showGovernmentPurchases = false,
+  worldView = true,
 }: RegionalBreakdownProps) {
   const resolveCountryName = useCountryDisplayName();
   const [isOpen, setIsOpen] = useState(true);
@@ -136,6 +147,18 @@ export default function RegionalBreakdown({
       </button>
       {isOpen && (
         <div className="relative overflow-x-auto border-t border-card-border/50 px-6 pb-4">
+          {showGovernmentPurchases && (
+            <div className="pt-4 text-body-sm text-muted">
+              {governmentPurchases ? (
+                <>
+                  Government purchases by regional market, turn {governmentPurchases.turn} (units
+                  per turn). These are settled purchases, separate from modelled demand.
+                </>
+              ) : (
+                <>Government purchases by regional market: unavailable for this turn.</>
+              )}
+            </div>
+          )}
           <table className="w-full min-w-[640px] text-body">
             <thead>
               <tr className="border-b border-card-border text-left text-body-sm font-semibold text-muted">
@@ -183,6 +206,12 @@ export default function RegionalBreakdown({
                           title={name}
                         >
                           {name}
+                          {showGovernmentPurchases && governmentPurchases && (
+                            <span className="block text-body-sm text-muted">
+                              Government bought{" "}
+                              {formatUnits(governmentPurchases.byState[stateId] ?? 0, unit)}
+                            </span>
+                          )}
                         </td>
                         <td className="py-1.5 text-right font-mono tabular-nums text-foreground">
                           {formatCommodityPrice(
@@ -312,6 +341,27 @@ export default function RegionalBreakdown({
               </tbody>
             )}
           </table>
+          {showGovernmentPurchases &&
+            governmentPurchases &&
+            worldView &&
+            (() => {
+              const other = governmentPurchases.otherRegional;
+              return (
+                <>
+                  {governmentPurchases.unlocated > 0 && (
+                    <p className="mt-2 text-body-sm text-muted">
+                      National or unlocated markets:{" "}
+                      {formatUnits(governmentPurchases.unlocated, unit)} bought by government
+                    </p>
+                  )}
+                  {other > 0 && (
+                    <p className="mt-2 text-body-sm text-muted">
+                      Other regional markets: {formatUnits(other, unit)} bought by government
+                    </p>
+                  )}
+                </>
+              );
+            })()}
         </div>
       )}
     </div>
@@ -320,9 +370,8 @@ export default function RegionalBreakdown({
 
 /**
  * Rows under a country's listed regions so the column adds up to the
- * country's market total: regions not shown yet, buyers and sellers placed
- * in no region (national buyers, the background economy on goods traded
- * country-wide), then the total. Without a total only the hidden regions row.
+ * country's market total: regions not shown yet, the difference from the country total, then the total. The difference can
+ * also reflect different market bases, so it is not attributed to a region. Without a total only the hidden regions row.
  */
 export function regionFooterRows(input: {
   ids: readonly string[];
@@ -351,7 +400,7 @@ export function regionFooterRows(input: {
   if (Math.abs(wideSupply) > 0.005 || Math.abs(wideDemand) > 0.005)
     rows.push({
       key: "countryWide",
-      label: "Country-wide (no region, incl. background economy)",
+      label: "Difference from country total (includes different market bases)",
       supply: wideSupply,
       demand: wideDemand,
     });
