@@ -485,6 +485,7 @@ function useExperimentalNavbarContext({
   });
 
   const worldSubItems = visibleWorldNavItems({
+    cabinetOffice,
     myCorporationHasGroup,
     countryId: pageCountry,
     myCorporationId,

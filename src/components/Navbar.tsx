@@ -482,6 +482,7 @@ export const Navbar = React.memo(function Navbar({
 
             {showProfile && (
               <WorldDropdown
+                cabinetOffice={cabinetOffice}
                 isUKContext={isUKContext}
                 countryId={pageCountry}
                 myCorporationId={myCorporationId}
