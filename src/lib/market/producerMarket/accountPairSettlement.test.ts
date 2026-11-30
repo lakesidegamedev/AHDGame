@@ -38,6 +38,51 @@ describe("counterparty restrictions in producer settlement", () => {
       expect([...producerTrades(result.tradeReceipt)].map((trade) => trade.offerId)).toEqual(["b"]);
     });
   }
+  it("matches existing route restrictions on a shared book", () => {
+    const input = {
+      ...base,
+      accounts: [...base.accounts, { id: "other", cash: 100 }],
+      offers: base.offers.map((offer) => ({ ...offer, units: 5 })),
+      orders: ["buyer", "other"].map((accountId) => ({
+        id: accountId,
+        accountId,
+        commodity: "iron",
+        book: "world",
+        units: 10,
+        maximumUnitPrice: 1,
+        fairShare: true,
+      })),
+    };
+    const result = settleProducerMarket(input);
+    const routed = settleProducerMarket({
+      ...input,
+      blockedAccountPairs: undefined,
+      orders: input.orders.map((order) =>
+        order.accountId === "buyer" ? { ...order, eligibleOfferIds: ["b"] } : order
+      ),
+    });
+    const trades = [...producerTrades(result.tradeReceipt)];
+    expect(
+      trades.some(
+        (trade) => trade.buyerAccountId === "buyer" && trade.sellerAccountId === "seller-a"
+      )
+    ).toBe(false);
+    expect(result.orders).toEqual(routed.orders);
+    expect(result.offers).toEqual(routed.offers);
+    expect(
+      trades.map(({ buyerAccountId, sellerAccountId, units }) => ({
+        buyerAccountId,
+        sellerAccountId,
+        units,
+      }))
+    ).toEqual(
+      [...producerTrades(routed.tradeReceipt)].map(
+        ({ buyerAccountId, sellerAccountId, units }) => ({ buyerAccountId, sellerAccountId, units })
+      )
+    );
+    expect(trades.reduce((sum, trade) => sum + trade.units, 0)).toBeCloseTo(10);
+  });
+
   it("keeps fair-share allocation unchanged when the named pair is not on the book", () => {
     const orders = [
       {
