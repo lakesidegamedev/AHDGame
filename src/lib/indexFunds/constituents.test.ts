@@ -224,6 +224,33 @@ describe("listing standards inside the basket build", () => {
     expect(droppedIds).toEqual([slipping._id.toString()]);
   });
 
+  it("keeps a constituent at 7.5% float without admitting an applicant below 10%", () => {
+    const retained = corp({ sharePrice: 10, totalShares: 1000, publicFloat: 75 });
+    const below = corp({ sharePrice: 10, totalShares: 1000, publicFloat: 74 });
+    const applicant = corp({ sharePrice: 10, totalShares: 1000, publicFloat: 99 });
+    const admitted = corp({ sharePrice: 10, totalShares: 1000, publicFloat: 100 });
+    const retainedId = retained._id.toString();
+    const belowId = below._id.toString();
+    const { constituents, droppedIds, streaks } = buildIndexFundTargetConstituents({
+      corporations: [...pool(), retained, below, applicant, admitted],
+      definition,
+      exchangeRates: rates,
+      retention: {
+        incumbentIds: new Set([retainedId, belowId]),
+        priorStreaks: new Map([
+          [retainedId, LISTING_GRACE_TURNS - 1],
+          [belowId, LISTING_GRACE_TURNS - 1],
+        ]),
+      },
+    });
+    const included = constituents.map((row) => row.corporationId.toString());
+    expect(included).toContain(retainedId);
+    expect(included).toContain(admitted._id.toString());
+    expect(included).not.toContain(applicant._id.toString());
+    expect(droppedIds).toEqual([belowId]);
+    expect(streaks).not.toContainEqual(expect.objectContaining({ corporationId: retainedId }));
+  });
+
   it("never fails a corporation for float it has no record of", () => {
     // Reading absent float as zero would empty every index on the first
     // rebalance, since most corporations carry no publicFloat at all.
