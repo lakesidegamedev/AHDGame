@@ -856,6 +856,14 @@ export async function settleFundedSovereignCoupons(
         );
   let cashWitness = input.cashWitness;
   const witnessForPayment = async () => (cashWitness ??= await loadCouponCashWitnessContext(db));
+  const settleClaim = async (claim: FundedSovereignCouponClaim, attempt: number) => {
+    const witness = await witnessForPayment();
+    const payout = payoutTransition(claim, budgetId, attempt, input.anchorRate, witness);
+    return settleTransition(
+      db,
+      await preserveSovereignCouponPoolCash(db, payout, witness.bondPoolBalances)
+    );
+  };
   for (const claim of payable) {
     if (batched.has(claim.id)) continue;
     const attempt = Math.max(input.turn, claim.dueTurn);
@@ -884,29 +892,24 @@ export async function settleFundedSovereignCoupons(
     }
     const result = prior
       ? await resumeSettlement(db, prior._id)
-      : await settleTransition(
-          db,
-          await preserveSovereignCouponPoolCash(
-            db,
-            payoutTransition(claim, budgetId, attempt, input.anchorRate, await witnessForPayment())
-          )
-        );
+      : await settleClaim(claim, attempt);
     if (result.status === "partial")
       return prepared ? { completed: false, batchClose } : { completed: false };
     if (!prior && result.status === "applied") fundableCash -= claim.amountLocal;
     // A wholly rejected source guard has no landed cash leg. Keep the immutable claim for the next turn.
   }
   if (grouped.length) {
+    const witness = await witnessForPayment();
     const transition = batchPayoutTransition(
       grouped,
       budgetId,
       input.turn,
       input.anchorRate,
-      await witnessForPayment()
+      witness
     );
     const result = await settleTransition(
       db,
-      await preserveSovereignCouponPoolCash(db, transition)
+      await preserveSovereignCouponPoolCash(db, transition, witness.bondPoolBalances)
     );
     if (result.status === "partial")
       return prepared ? { completed: false, batchClose } : { completed: false };

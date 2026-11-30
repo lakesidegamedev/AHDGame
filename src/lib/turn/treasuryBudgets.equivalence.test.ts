@@ -376,6 +376,7 @@ describe("treasury budgets substep equivalence", () => {
   it("reads the coupon queue once for the cohort, not once per budget", async () => {
     const db = world({ cashLocal: 500, claimsPerBudget: 300 });
     const trips = countRoundTrips(db);
+    const poolReads = vi.spyOn(db.collection("bondMarketPools"), "findOne");
     await runTurn(db);
 
     // One queue read, one frozen-claim probe, one close-out write and one prune
@@ -385,6 +386,9 @@ describe("treasury budgets substep equivalence", () => {
     expect(trips.count("sovereignCouponClaims", "deleteMany")).toBe(1);
     expect(trips.count("sovereignCouponClaims", "bulkWrite")).toBe(1);
     expect(trips.count("bondMarketPools", "bulkWrite")).toBe(1);
+    expect(
+      poolReads.mock.calls.some(([, options]) => options?.projection?.cashRemainderLocal)
+    ).toBe(false);
     // The shared payee preload plus one precision check per funded cash book.
     expect(trips.count("characters", "find")).toBe(50);
     expect(trips.count("ledgerEntries", "bulkWrite")).toBe(1);
@@ -392,9 +396,9 @@ describe("treasury budgets substep equivalence", () => {
     // Grouped by budget for the payee locks, the oldest-open facts and the
     // pool currencies; none of them reads a claim document per budget.
     expect(trips.count("sovereignCouponClaims", "aggregate")).toBe(3);
-    // The 1,112-command receipt protocol adds three projected precision reads
-    // for each of its 49 funded books; it never reads each of the 7,200 claims.
-    expect(trips.total()).toBe(1259);
+    // Keep the 1,259-command receipt budget plus one shared pool balance read.
+    // A normal pool requires no extra read for each funded book.
+    expect(trips.total()).toBeLessThanOrEqual(1260);
   }, 300_000);
 
   it("resumes every journal write to the state the crash-free turn reaches", async () => {

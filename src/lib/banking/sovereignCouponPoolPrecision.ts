@@ -2,17 +2,29 @@ import type { Db } from "mongodb";
 import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
 import type { BankingTransition, TransitionLeg } from "./rules/boundary";
 import { cashDeltaIsRepresented } from "./rules/representedCashDelta";
+import type { CouponCashWitnessContext } from "./fundedCouponPayeeWitness";
 
 /** Keep the whole frozen coupon credit when the pool cannot add it as one double. */
 export async function preserveSovereignCouponPoolCash(
   db: Db,
-  transition: BankingTransition
+  transition: BankingTransition,
+  balances: CouponCashWitnessContext["bondPoolBalances"]
 ): Promise<BankingTransition> {
   const credit = transition.legs.find(
     (leg) => leg.kind === "credit" && leg.collection === "bondMarketPools"
   );
   const poolId = credit?.filter?._id;
   if (!credit || typeof poolId !== "string") return transition;
+  const opening = balances.get(poolId);
+  const openingCash = opening?.cashLocal ?? 0;
+  // Ordinary balances use the cohort read. A pool near the precision boundary
+  // may have moved in a different Treasury's lane since that read.
+  if (
+    !opening?.cashRemainderLocal &&
+    openingCash + credit.amount < 2 ** 45 &&
+    cashDeltaIsRepresented(openingCash, credit.amount)
+  )
+    return transition;
   const pool = await bondMarketPoolsCollection<{
     _id: string;
     cashLocal?: number;
