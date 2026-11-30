@@ -216,6 +216,7 @@ export interface Character {
   _id: ObjectId;
   userId: ObjectId;
   countryId: CountryId;
+  lastCountryAnnouncementAt?: Date;
   /**
    * The country THIS character was created in. Immutable per character, unlike
    * `countryId`, which moves on emigration. Profile "Starting Nationality" reads
