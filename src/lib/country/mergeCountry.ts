@@ -84,6 +84,8 @@ export interface MergeCountryArgs {
    * winner's on the scopes where both had legislated.
    */
   absorbedTariffsWin?: boolean;
+  /** Memberships the survivor should not inherit from the dissolved country. */
+  excludedOrganizationIds?: readonly string[];
 }
 
 export interface MergeCountryResult {
@@ -187,7 +189,13 @@ export async function mergeCountry(db: Db, args: MergeCountryArgs): Promise<Merg
   // idempotent (a re-run finds nothing still keyed to the source), and all run
   // BEFORE the shell retires so a failure leaves a recoverable, still-live
   // source rather than a retired country with dangling rows.
-  await transferOrRetireOrgMemberships(db, fromCountryId, toCountryId, currentTurn);
+  await transferOrRetireOrgMemberships(
+    db,
+    fromCountryId,
+    toCountryId,
+    currentTurn,
+    args.excludedOrganizationIds
+  );
   await sweepNationalStrays(db, fromCountryId, toCountryId, absorbedTariffsWin);
   const electionsCancelled = await cancelAbsorbedElections(db, fromCountryId, toCountryId);
 
@@ -257,7 +265,8 @@ async function transferOrRetireOrgMemberships(
   db: Db,
   fromCountryId: CountryId,
   toCountryId: CountryId,
-  currentTurn: number
+  currentTurn: number,
+  excludedOrganizationIds: readonly string[] = []
 ): Promise<void> {
   const memberships = await organizationMembershipsCollection<Document>(db)
     .find<{ organizationId: string }>({ countryId: fromCountryId })
@@ -273,7 +282,7 @@ async function transferOrRetireOrgMemberships(
     const orgId = membership.organizationId as InternationalOrganizationId;
     if (blocOrgs.has(orgId)) continue;
 
-    if (!(await isMember(db, orgId, toCountryId))) {
+    if (!excludedOrganizationIds.includes(orgId) && !(await isMember(db, orgId, toCountryId))) {
       await admitMember(db, orgId, toCountryId, currentTurn);
     }
     const name =
