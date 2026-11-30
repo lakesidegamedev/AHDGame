@@ -1,3 +1,4 @@
+import { sectorTransferObligationRefusal } from "../sectorTransferObligations";
 import { selectTransferSectors } from "../sectorTransferSelection";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db, ObjectId } from "mongodb";
@@ -157,6 +158,10 @@ async function spinOffInTransaction(
   if (!selected.ok) return selected;
   const sectors = selected.sectors;
   const movedTypes = [...new Set(sectors.map((sector) => sector.sectorType))];
+  if (movedTypes.length > 1) {
+    const refusal = await sectorTransferObligationRefusal(db, parent._id, sectors);
+    if (refusal) return fail(refusal, 409);
+  }
 
   // Resolve the CEO identity up front (before any writes).
   let ceoId: ObjectId;
