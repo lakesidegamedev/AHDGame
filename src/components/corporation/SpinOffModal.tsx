@@ -13,11 +13,11 @@ import {
 } from "@/lib/corporations/subsidiaries/constants";
 import { PlayerSelector } from "@/components/PlayerSelector";
 import { useDialogA11y } from "@/components/ui";
+import type { SectorDetail } from "./CorporationPageTypes";
 
 interface SpinOffModalProps {
   corporationId: string;
-  /** The parent's sector types and how many sectors of each it operates. */
-  sectorOptions: { type: string; count: number }[];
+  sectors: SectorDetail[];
   /** Turns left on the parent's spin-off cooldown; 0 when a spin-off is ready. */
   cooldownTurnsRemaining?: number;
   onClose: () => void;
@@ -30,7 +30,7 @@ interface SpinOffModalProps {
  */
 export function SpinOffModal({
   corporationId,
-  sectorOptions,
+  sectors,
   cooldownTurnsRemaining = 0,
   onClose,
   onSpunOff,
@@ -38,7 +38,10 @@ export function SpinOffModal({
   const { dialogProps, titleId } = useDialogA11y(onClose);
   const { formatAmount } = useCurrency();
 
-  const [sectorType, setSectorType] = useState<string>(sectorOptions[0]?.type ?? "");
+  const sectorOptions = Array.from(new Set(sectors.map((s) => s.sectorType)));
+  const [sectorType, setSectorType] = useState<string>(sectorOptions[0] ?? "");
+  const [scope, setScope] = useState<"all" | "selected">("all");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [tickerSymbol, setTickerSymbol] = useState("");
   const [ceoType, setCeoType] = useState<"npp" | "character">("npp");
@@ -46,7 +49,9 @@ export function SpinOffModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const selectedCount = sectorOptions.find((o) => o.type === sectorType)?.count ?? 0;
+  const available = sectors.filter((s) => s.sectorType === sectorType);
+  const chosen = scope === "all" ? available : available.filter((s) => selectedIds.includes(s._id));
+  const selectedCount = chosen.length;
   const estimatedCostAnchor = spinOffCostAnchor(selectedCount);
   const onCooldown = cooldownTurnsRemaining > 0;
 
@@ -59,6 +64,7 @@ export function SpinOffModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sectorType,
+          ...(scope === "selected" ? { sectorIds: chosen.map((s) => s._id) } : {}),
           name: name.trim(),
           tickerSymbol: tickerSymbol.trim() || undefined,
           appointedCeoType: ceoType,
@@ -83,12 +89,12 @@ export function SpinOffModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       {...dialogProps}
     >
-      <div className="w-full max-w-md rounded-xl border border-card-border bg-card p-5 space-y-4">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-card-border bg-card p-5 space-y-4">
         <h2 id={titleId} className="text-body-lg font-bold text-foreground">
           Spin off a subsidiary
         </h2>
         <p className="text-body-sm text-muted">
-          Move all sectors of one type into a new, wholly-owned private corporation run by a
+          Move operations from one sector type into a new, wholly-owned private corporation run by a
           different CEO. Estimated cost: {formatAmount(estimatedCostAnchor)}
           {selectedCount > 0 && (
             <>
@@ -117,16 +123,82 @@ export function SpinOffModal({
           <label className="text-body-sm text-muted">Sector type</label>
           <select
             value={sectorType}
-            onChange={(e) => setSectorType(e.target.value)}
+            onChange={(e) => {
+              setSectorType(e.target.value);
+              setSelectedIds([]);
+            }}
             className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body"
           >
-            {sectorOptions.map((o) => (
-              <option key={o.type} value={o.type}>
-                {OPERATING_SECTOR_TYPE_LABELS[o.type as OperatingSectorType] ?? o.type} ({o.count})
+            {sectorOptions.map((type) => (
+              <option key={type} value={type}>
+                {OPERATING_SECTOR_TYPE_LABELS[type as OperatingSectorType] ?? type} (
+                {sectors.filter((s) => s.sectorType === type).length})
               </option>
             ))}
           </select>
         </div>
+
+        <fieldset className="space-y-2">
+          <legend className="text-body-sm text-muted">Operations to move</legend>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="spinOffScope"
+              checked={scope === "all"}
+              onChange={() => setScope("all")}
+            />{" "}
+            Entire sector
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="spinOffScope"
+              checked={scope === "selected"}
+              onChange={() => setScope("selected")}
+            />{" "}
+            Choose locations
+          </label>
+          {scope === "selected" && (
+            <div className="max-h-40 overflow-y-auto space-y-2">
+              {Array.from(
+                new Set(available.map((s) => `${s.countryId ?? ""} / ${s.stateName}`))
+              ).map((location) => (
+                <fieldset key={location}>
+                  <legend className="font-semibold">{location.replace(/^ \/ /, "")}</legend>
+                  {available
+                    .filter((s) => `${s.countryId ?? ""} / ${s.stateName}` === location)
+                    .map((s, index) => (
+                      <label key={s._id} className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(s._id)}
+                          onChange={(e) =>
+                            setSelectedIds((ids) =>
+                              e.target.checked ? [...ids, s._id] : ids.filter((id) => id !== s._id)
+                            )
+                          }
+                        />{" "}
+                        {s.displayName || `${s.sectorLabel} ${index + 1}`}
+                      </label>
+                    ))}
+                </fieldset>
+              ))}
+            </div>
+          )}
+          <p className="text-body-sm text-muted">
+            Selected operations: {selectedCount}. Secured construction loans follow their sites to
+            the new corporation.
+          </p>
+          {chosen.length > 0 && (
+            <ul className="text-body-sm text-muted">
+              {chosen.map((s) => (
+                <li key={s._id}>
+                  {s.stateName}: {s.displayName || s.sectorLabel}
+                </li>
+              ))}
+            </ul>
+          )}
+        </fieldset>
 
         <div className="flex flex-col gap-1">
           <label className="text-body-sm text-muted">New corporation name</label>
@@ -204,6 +276,7 @@ export function SpinOffModal({
               busy ||
               onCooldown ||
               !sectorType ||
+              selectedCount === 0 ||
               name.trim().length === 0 ||
               (ceoType === "character" && !selected)
             }
