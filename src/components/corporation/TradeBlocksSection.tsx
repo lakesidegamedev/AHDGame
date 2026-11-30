@@ -65,11 +65,13 @@ export function TradeBlocksSection({ corpId }: { corpId: string }) {
     }
   };
   return (
-    <section className="rounded-lg border border-border p-4 space-y-3">
+    <section className="rounded-lg border border-card-border p-4 space-y-3">
       <h3 className="font-semibold">Blocked trading partners</h3>
-      <p className="text-body-sm text-muted-foreground">
+      <p className="text-body-sm text-muted">
         Block new direct purchases and sales in either direction. Existing signed agreements
-        continue. Electricity allocated by an active grid is not covered.
+        continue. Market trades use the settings when the producer market runs; automated agreements
+        use the settings when their agreement pass runs. Electricity allocated by an active grid is
+        not covered.
       </p>
       {error && (
         <p role="alert" className="text-body-sm text-danger">
@@ -79,7 +81,7 @@ export function TradeBlocksSection({ corpId }: { corpId: string }) {
       <label className="block text-body-sm">
         Find a company
         <input
-          className="mt-1 w-full rounded border border-border bg-background px-3 py-2"
+          className="mt-1 w-full rounded border border-card-border bg-background px-3 py-2"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Name or ticker"
@@ -104,7 +106,7 @@ export function TradeBlocksSection({ corpId }: { corpId: string }) {
           </div>
         ))}
       {blocked.length === 0 ? (
-        <p className="text-body-sm text-muted-foreground">No blocked companies.</p>
+        <p className="text-body-sm text-muted">No blocked companies.</p>
       ) : (
         blocked.map((company) => (
           <div key={company.id} className="flex items-center justify-between gap-3 text-body-sm">
