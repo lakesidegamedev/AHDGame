@@ -125,7 +125,7 @@ export function CaucusCompass({
         </div>
         <ul className="space-y-2 text-body-sm" aria-label="Compass legend">
           <li>
-            <strong>P · National party</strong> — Economic {party.economic}, Social {party.social}
+            <strong>P · National party</strong> · Economic {party.economic}, Social {party.social}
           </li>
           {[...groups.values()].flatMap((group) =>
             group.caucuses.map((caucus) => (
@@ -138,7 +138,7 @@ export function CaucusCompass({
                 <strong>
                   {group.number} · {caucus.name}
                 </strong>{" "}
-                — Economic {group.position.economic}, Social {group.position.social}
+                · Economic {group.position.economic}, Social {group.position.social}
               </li>
             ))
           )}
