@@ -178,6 +178,52 @@ describe("stores resell household purchases at wholesale plus a markup", () => {
 });
 
 describe("stores pay only for the capacity their sales need", () => {
+  it.each([undefined, { savingsDrawShare: 0.3 }])(
+    "resizes supply orders and wages after unused store wages leave the household budget (%j)",
+    (householdIncomeSpend) => {
+      const supplier: ProductionPlan = {
+        ...farm(),
+        id: "software",
+        outputs: [{ ...farm().outputs[0], commodity: "software" }],
+      };
+      const result = advanceProducerEconomy({
+        turn: 1,
+        accounts: accounts.map((a) => (a.id === "storeCorp" ? { ...a, cash: 10_000 } : a)),
+        producers: [
+          farm(),
+          supplier,
+          {
+            ...store(100),
+            capacityUnits: 100,
+            labourCost: 400,
+            labourRecipientAccountId: "hh",
+            inputs: [
+              { commodity: "software", unitsPerOutput: 1, book: "world", maximumUnitPrice: 2 },
+            ],
+          },
+        ],
+        households: [household],
+        storeMarkup: 0.15,
+        trackCountryBooks: true,
+        householdIncomeSpend,
+      });
+
+      const sales = result.storeSales!.stores[0];
+      const site = result.producers.find((p) => p.id === "store")!;
+      const resold = sales.goodsBoughtWholesale / 100;
+      expect(resold).toBeGreaterThan(0);
+      expect(site.producedUnits).toBeCloseTo(resold, 6);
+      expect(site.labourPaid).toBeCloseTo(resold * 4, 6);
+      expect(site.inputReceipts?.[0]?.arrivedUnits).toBeCloseTo(resold, 6);
+      expect(site.purchases).toBeCloseTo(resold * 2, 6);
+      expect(site.inputsConsumed).toBeCloseTo(resold * 2, 6);
+      expect(result.accounts.reduce((sum, account) => sum + account.cash, 0)).toBeCloseTo(
+        11_000,
+        6
+      );
+    }
+  );
+
   it("runs, staffs and bills a store for the goods it resold, and idles the rest", () => {
     const big: ProductionPlan = {
       ...store(100),

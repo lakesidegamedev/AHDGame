@@ -374,7 +374,10 @@ export async function GET() {
         myCorporation,
       ] = await Promise.all([
         character.homeState
-          ? statesCollection(db).findOne({ _id: character.homeState }, { projection: { name: 1 } })
+          ? statesCollection(db).findOne(
+              { _id: character.homeState, countryId: character.countryId },
+              { projection: { name: 1 } }
+            )
           : null,
         character.party && Number.isFinite(Number(character.party))
           ? politicalPartiesCollection(db).findOne(
@@ -637,9 +640,10 @@ export async function GET() {
       }
 
       // Override homeState with imperial character's home state when in imperial mode
+      if (isImperialMode) homeState = null;
       if (isImperialMode && imperialChar?.homeState) {
         const imperialStateDoc = await statesCollection(db).findOne(
-          { _id: imperialChar.homeState },
+          { _id: imperialChar.homeState, countryId: imperialChar.countryId },
           { projection: { name: 1 } }
         );
         if (imperialStateDoc) {
