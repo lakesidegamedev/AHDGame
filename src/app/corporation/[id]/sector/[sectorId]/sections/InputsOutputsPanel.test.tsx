@@ -425,9 +425,25 @@ describe("InputsOutputsPanel layout", () => {
 });
 
 describe("sold share beside own-site use", () => {
+  it("does not show private settlement details to other viewers", () => {
+    render(
+      <InputsOutputsPanel
+        commodities={commodities}
+        plants={plants}
+        countryId="US"
+        isExtraction={false}
+        forexEnabled={false}
+        exchangeRates={{}}
+        isCeo={false}
+      />
+    );
+    expect(screen.queryByLabelText("Last settled sales")).toBeNull();
+  });
+
   it("labels real production per day and distinguishes a market price from revenue", () => {
     const { container } = render(
       <InputsOutputsPanel
+        isCeo
         commodities={{
           ...commodities,
           supplies: [
@@ -438,6 +454,7 @@ describe("sold share beside own-site use", () => {
               unit: "kWh",
               units: 999,
               marketPrice: 12,
+              settledLanePrices: [{ book: "state:CA", price: 8 }],
               settledSales: {
                 produced: 2,
                 offered: 3,
@@ -457,6 +474,20 @@ describe("sold share beside own-site use", () => {
       />
     );
     const row = container.querySelector("#io-outputs")?.closest("section");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "0% of offers sold externally"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "Amounts are per turn"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain("2 kWh made");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain("3 kWh offered");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "3 kWh sent to own sites"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "Clearing price (state:CA lane average): $8/kWh"
+    );
     expect(row?.textContent).toContain("48 kWh/day");
     expect(row?.textContent).toContain("Market $12/unit");
     fireEvent.click(screen.getByText("Supplied your own sites"));
