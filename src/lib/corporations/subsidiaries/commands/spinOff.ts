@@ -1,3 +1,4 @@
+import { selectTransferSectors } from "../sectorTransferSelection";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db, ObjectId } from "mongodb";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
@@ -147,34 +148,14 @@ async function spinOffInTransaction(
   const capRejection = await assertSubsidiaryWithinCap(db, parent, parent.countryId);
   if (capRejection) return fail(capRejection.error, capRejection.status);
 
-  const selectedTypes = input.sectorTypes ?? [sectorType];
-  if (
-    selectedTypes.length === 0 ||
-    !selectedTypes.includes(sectorType) ||
-    new Set(selectedTypes).size !== selectedTypes.length
-  )
-    return fail("Choose distinct sector types including the primary type.");
-  // One lookup covers all selected lanes, preserving the single-lane contract.
-  const availableSectors = await corporateSectorsCollection(db)
-    .find({ corporationId: parent._id, sectorType: { $in: selectedTypes } })
-    .toArray();
-  if (availableSectors.length === 0) {
-    return fail("The parent does not operate any sector of that type.");
-  }
-  const requestedIds = input.sectorIds;
-  if (
-    requestedIds &&
-    (requestedIds.length === 0 || new Set(requestedIds).size !== requestedIds.length)
-  ) {
-    return fail("Choose at least one location without duplicates.");
-  }
-  const requestedIdSet = requestedIds && new Set(requestedIds);
-  const sectors = requestedIdSet
-    ? availableSectors.filter((sector) => requestedIdSet.has(sector._id.toString()))
-    : availableSectors;
-  if (requestedIds && sectors.length !== requestedIds.length) {
-    return fail("One or more selected locations are unavailable for this sector.");
-  }
+  const selected = await selectTransferSectors(db, {
+    parentId: parent._id,
+    sectorType,
+    sectorTypes: input.sectorTypes,
+    sectorIds: input.sectorIds,
+  });
+  if (!selected.ok) return selected;
+  const sectors = selected.sectors;
   const movedTypes = [...new Set(sectors.map((sector) => sector.sectorType))];
 
   // Resolve the CEO identity up front (before any writes).
