@@ -30,6 +30,7 @@ const SIZES = {
  */
 export function UnionEmblem({
   name,
+  logoUrl,
   sectorType,
   size = "sm",
   suspended = false,
@@ -37,22 +38,24 @@ export function UnionEmblem({
 }: {
   /** Seeded union name — the key a real emblem is looked up by. */
   name?: string | null;
+  logoUrl?: string | null;
   sectorType: string;
   size?: keyof typeof SIZES;
   /** A banned country's unions are frozen — drain the colour to say so. */
   suspended?: boolean;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const s = SIZES[size];
-  const logo = suspended ? null : unionLogoUrl(name);
+  const logo = suspended ? null : logoUrl || unionLogoUrl(name);
 
-  if (logo && !failed) {
+  if (logo && failedLogo !== logo) {
     return (
       <span
         className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-card-border bg-white ${s.box} ${className}`}
       >
         <Image
+          key={logo}
           src={logo}
           alt=""
           width={s.px}
@@ -60,7 +63,7 @@ export function UnionEmblem({
           sizes="64px"
           className="h-full w-full object-contain p-1"
           unoptimized={bypassNextImageOptimization(logo)}
-          onError={() => setFailed(true)}
+          onError={() => setFailedLogo(logo)}
         />
       </span>
     );
