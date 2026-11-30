@@ -195,6 +195,7 @@ export function buildDesktopMenus({
     const markets = new Set(["stockMarket", "banking", "forex", "trade", "imf"]);
     const industry = new Set(["sectors", "governmentContracts", "unions", "news"]);
     const desktopWorldItems = visibleWorldNavItems({
+      cabinetOffice,
       countryId: pageCountry,
       myCorporationId,
       myCorporationHasGroup,
@@ -206,7 +207,9 @@ export function buildDesktopMenus({
       desktopLink(item.id, t(item.labelKey), item.href, { parentId: item.parentId })
     );
     const personal = new Set(
-      desktopWorldItems.filter((item) => item.section === "corporate").map((item) => item.id)
+      desktopWorldItems
+        .filter((item) => item.section === "corporate" || item.section === "personal")
+        .map((item) => item.id)
     );
     desktopMenus.world = {
       title: t("common.world"),
