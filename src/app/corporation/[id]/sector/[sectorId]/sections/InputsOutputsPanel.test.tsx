@@ -425,9 +425,25 @@ describe("InputsOutputsPanel layout", () => {
 });
 
 describe("sold share beside own-site use", () => {
+  it("does not show private settlement details to other viewers", () => {
+    render(
+      <InputsOutputsPanel
+        commodities={commodities}
+        plants={plants}
+        countryId="US"
+        isExtraction={false}
+        forexEnabled={false}
+        exchangeRates={{}}
+        isCeo={false}
+      />
+    );
+    expect(screen.queryByLabelText("Last settled sales")).toBeNull();
+  });
+
   it("labels real production per day and distinguishes a market price from revenue", () => {
     const { container } = render(
       <InputsOutputsPanel
+        isCeo
         commodities={{
           ...commodities,
           supplies: [
@@ -461,10 +477,13 @@ describe("sold share beside own-site use", () => {
     expect(screen.getByLabelText("Last settled sales").textContent).toContain(
       "0% of offers sold externally"
     );
-    expect(screen.getByLabelText("Last settled sales").textContent).toContain("48 kWh/day made");
-    expect(screen.getByLabelText("Last settled sales").textContent).toContain("72 kWh/day offered");
     expect(screen.getByLabelText("Last settled sales").textContent).toContain(
-      "72 kWh/day sent to own sites"
+      "Amounts are per turn"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain("2 kWh made");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain("3 kWh offered");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "3 kWh sent to own sites"
     );
     expect(screen.getByLabelText("Last settled sales").textContent).toContain(
       "Clearing price (state:CA lane average): $8/kWh"

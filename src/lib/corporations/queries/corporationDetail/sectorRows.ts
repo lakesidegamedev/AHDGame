@@ -889,8 +889,7 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       const receipt = fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn);
       if (
         receipt &&
-        receipt.turn >= currentTurn - 1 &&
-        receipt.turn <= currentTurn &&
+        receipt.turn === currentTurn &&
         typeof receipt.offeredUnits === "number" &&
         Number.isFinite(receipt.offeredUnits) &&
         receipt.offeredUnits >= 0 &&
