@@ -111,6 +111,16 @@ export /**
  */
 const SETTLEMENT_DUST_ANCHOR = 1e-9;
 
+export function politicalMediaRefundAnchor(
+  requestedAnchor: number,
+  plan: PoliticalMediaSettlementPlan
+): number {
+  const sellerAnchor = plan.sellers.reduce((sum, seller) => sum + seller.amountAnchor, 0);
+  const fallbackAnchor = Math.max(0, plan.fallbackSpend?.amountAnchor ?? 0);
+  const residual = requestedAnchor - sellerAnchor - fallbackAnchor;
+  return residual > SETTLEMENT_DUST_ANCHOR ? residual : 0;
+}
+
 export interface BuiltSettlementMove {
   move: MoneyMove;
   /** Leg index carrying each plan seller's credit, in plan order, or -1 if it has no target. */
@@ -147,9 +157,7 @@ function settlementMove(
   const payerId = persistedId(payer.documentId, payer.documentIdIsObjectId);
   const fallback = plan.fallbackSpend;
   const fallbackAnchor = fallback && fallback.amountAnchor > 0 ? fallback.amountAnchor : 0;
-  const sellerAnchor = plan.sellers.reduce((sum, seller) => sum + seller.amountAnchor, 0);
-  const residual = identity.requestedAnchor - sellerAnchor - fallbackAnchor;
-  const refundAnchor = residual > SETTLEMENT_DUST_ANCHOR ? residual : 0;
+  const refundAnchor = politicalMediaRefundAnchor(identity.requestedAnchor, plan);
 
   const intents: { target: string; leg: MoneyMoveLeg }[] = [];
   const sellerIntent: number[] = [];

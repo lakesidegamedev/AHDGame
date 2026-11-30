@@ -4,10 +4,14 @@ import { BlendOptionPicker } from "./BlendOptionPicker";
 import { useState } from "react";
 import { BLEND, FONT, BLEND_LABEL } from "@/components/blend/tokens";
 import type { OpsRowVM, OpsBranchVM, OpsTreeVM } from "./campaignBlendViewModel";
+import type { CampaignMediaSpendingReceipt } from "@/lib/campaigns/dto/campaignView";
+import { formatCurrencyCodeAmount } from "@/lib/currency/formatCurrencyCodeAmount";
+import { formatPercent, formatPercentagePoints } from "@/lib/ui/numbers";
 import type { UpgradeCategory } from "@/lib/campaigns/upgradeCosts";
 
 export interface BlendOpsSectionProps {
   rows: OpsRowVM[];
+  mediaSpendingReceipt?: CampaignMediaSpendingReceipt;
   /** Total invested line under the heading. */
   investedLine: string;
   /** Whether the viewer may buy anything at all. */
@@ -426,8 +430,43 @@ function Tree({
  * The Blend strategic-operations board. Rows expand in place rather than
  * opening the overlay modal the current build uses.
  */
+function MediaSpendingReceipt({ receipt }: { receipt: CampaignMediaSpendingReceipt }) {
+  const money = (amount: number) => formatCurrencyCodeAmount(amount, receipt.currencyCode);
+  const entries = [
+    ["Requested", money(receipt.requested)],
+    ["Filled", formatPercent(receipt.fillRatio * 100)],
+    ["Paid", money(receipt.paid)],
+    ["Returned", money(receipt.refunded)],
+    [
+      "Favorability before caps",
+      receipt.favorabilityPoints === null
+        ? "Pending"
+        : formatPercentagePoints(receipt.favorabilityPoints, 2),
+    ],
+  ];
+  return (
+    <div style={{ padding: "12px 0", fontSize: 14 }}>
+      <p style={{ margin: 0, fontWeight: 600 }}>Latest settled order · Turn {receipt.orderTurn}</p>
+      <dl style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px", margin: "8px 0 0" }}>
+        {entries.map(([label, value]) => (
+          <div key={label}>
+            <dt style={{ color: BLEND.muted }}>{label}</dt>
+            <dd style={{ margin: 0, fontFamily: FONT.mono }}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {receipt.fallback ? (
+        <p style={{ margin: "8px 0 0", color: BLEND.muted }}>
+          No eligible outlet was available. The order used the reduced coverage option.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function BlendOpsSection({
   rows,
+  mediaSpendingReceipt,
   investedLine,
   canAct,
   pending,
@@ -631,6 +670,9 @@ export function BlendOpsSection({
             )}
           </button>
 
+          {row.expanded && row.key === "mediaSpending" && mediaSpendingReceipt ? (
+            <MediaSpendingReceipt receipt={mediaSpendingReceipt} />
+          ) : null}
           {row.expanded && row.tree ? (
             <Tree
               tree={row.tree}
