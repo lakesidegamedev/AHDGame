@@ -17,7 +17,7 @@ export interface WikiSeedResult {
 }
 
 export interface WikiSeedOptions {
-  /** When true, overwrite pages that have human edit history. */
+  /** Allow replacing seed-created pages with past human edits. */
   force?: boolean;
   /** When true, report the writes that would occur without changing the database. */
   dryRun?: boolean;
@@ -90,8 +90,8 @@ function pageDocForSeed(
 }
 
 /**
- * Upsert seed pages. By default only pages created by the seeder and free of
- * human edits can be replaced. Auto-generated pages are always skipped.
+ * Upsert seed pages. Only seed-created pages with no pending edit can be
+ * replaced. Force allows replacing past edits on those pages.
  */
 export async function seedWikiPages(
   db: Db,
@@ -125,16 +125,18 @@ export async function seedWikiPages(
       continue;
     }
 
-    if (!options.force) {
-      const [creation, ...edits] = existing.editHistory ?? [];
-      if (!creation || !isSeedCreation(creation)) {
-        skipped.push({ slug: seed.slug, reason: "Page has no seed creation record" });
-        continue;
-      }
-      if (existing.pendingEdit || edits.some((entry) => !isSeedUpdate(entry))) {
-        skipped.push({ slug: seed.slug, reason: "Page has human edits" });
-        continue;
-      }
+    const [creation, ...edits] = existing.editHistory ?? [];
+    if (!creation || !isSeedCreation(creation)) {
+      skipped.push({ slug: seed.slug, reason: "Page has no seed creation record" });
+      continue;
+    }
+    if (existing.pendingEdit) {
+      skipped.push({ slug: seed.slug, reason: "Page has an edit awaiting review" });
+      continue;
+    }
+    if (!options.force && edits.some((entry) => !isSeedUpdate(entry))) {
+      skipped.push({ slug: seed.slug, reason: "Page has human edits" });
+      continue;
     }
 
     const tags = Array.from(new Set([seed.category, ...(seed.extraTags ?? [])]));
