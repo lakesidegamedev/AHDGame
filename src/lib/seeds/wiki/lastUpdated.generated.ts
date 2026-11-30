@@ -21,7 +21,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "campaign-strategy": "2026-11-16",
   canvassing: "2026-10-30",
   caucuses: "2026-10-30",
-  "central-banks": "2026-11-16",
+  "central-banks": "2026-11-30",
   "chamber-leadership": "2026-11-16",
   "cloture-and-filibuster": "2026-11-30",
   "cn-overview": "2026-11-16",
