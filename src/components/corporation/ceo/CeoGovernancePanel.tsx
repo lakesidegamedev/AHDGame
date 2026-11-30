@@ -827,7 +827,7 @@ function DissolvePreview({
       {bonds && (
         <div className="max-w-md space-y-1 rounded-md border border-warning/40 bg-warning/5 p-2">
           <p className="text-body-sm font-semibold text-foreground">
-            {bonds.bondCount} bond{bonds.bondCount === 1 ? " is" : "s are"} outstanding. Bondholders
+            {bonds.bondCount} bond{bonds.bondCount === 1 ? " is" : "s are"} outstanding. Bondholders{" "}
             {bankLoanPayoff > 0
               ? "receive their share after bank loans are repaid."
               : "are paid first."}
