@@ -23,6 +23,8 @@ const senator = (id: ObjectId, overrides: Partial<ElectedOfficial> = {}): Electe
   state: "CA",
   senateClass: 1,
   electedAt: new Date("2026-01-01"),
+  createdAt: new Date("2026-01-01"),
+  updatedAt: new Date("2026-01-01"),
   ...overrides,
 });
 
