@@ -1,5 +1,6 @@
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { ObjectId } from "mongodb";
@@ -75,7 +76,10 @@ async function fileArticlesInTransaction(
     );
   }
 
-  if (countryId !== "US" && (opts.office === "vicePresident" || opts.office === "cabinet")) {
+  if (
+    !countryHasFeature("impeachmentVicePresidentAndCabinet", countryId) &&
+    (opts.office === "vicePresident" || opts.office === "cabinet")
+  ) {
     throw badRequest("This office can only be impeached in the United States.");
   }
   const currentTurn = (await getGameState(db))?.currentTurn ?? 0;

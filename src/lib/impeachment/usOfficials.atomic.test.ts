@@ -43,7 +43,7 @@ function fixture() {
   f.memory.seed("gameState", [{ _id: "current", currentTurn: 100 }]);
   return {
     ...f,
-    filer: { _id: filer, name: "Representative", countryId: "US" as const },
+    filer: { _id: filer, name: "Representative", countryId: "US" as const, party: "1" },
     vp,
     minister,
     member,
