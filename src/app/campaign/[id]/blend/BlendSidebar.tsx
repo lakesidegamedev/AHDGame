@@ -252,7 +252,7 @@ export function SupportBlock({
                 cursor: vm.support.canRally ? "pointer" : "not-allowed",
               }}
             >
-              RALLY · {vm.support.rallyActionCost}
+              RALLY · {vm.support.rallyActionCost} campaign actions
             </button>
             <button
               type="button"
@@ -274,6 +274,9 @@ export function SupportBlock({
               {vm.support.tourActive ? "STOP TOUR" : "START TOUR"}
             </button>
           </div>
+          <p style={{ fontFamily: FONT.sans, fontSize: 12, color: BLEND.mutedDim }}>
+            The tour spends campaign actions each turn.
+          </p>
           {vm.support.rallyBlockedReason ? (
             <div
               style={{

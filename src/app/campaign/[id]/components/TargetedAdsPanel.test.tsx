@@ -64,7 +64,9 @@ describe("targeted ad campaign controls", () => {
     fireEvent.change(await screen.findByLabelText("Audience"), { target: { value: "race:white" } });
     fireEvent.change(screen.getByLabelText("Number of actions"), { target: { value: "3" } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(screen.getByText(/Personal cost: ₳600 campaign funds and 3 actions/)).toBeDefined();
+    expect(
+      screen.getByText(/Personal cost: ₳600 from your campaign funds and 3 personal actions/)
+    ).toBeDefined();
     fetchMock.mockResolvedValueOnce(response({ scheduledThrough: 12 }));
     const purchase = screen.getByRole("button", { name: "Run targeted ads" });
     await waitFor(() => expect((purchase as HTMLButtonElement).disabled).toBe(false));
