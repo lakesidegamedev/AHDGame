@@ -17,8 +17,8 @@ export function CountryAnnouncement({ countryId }: { countryId: CountryId }) {
       .then((data) => {
         if (active) setAllowed(data?.allowed === true);
       })
-      .catch((error: unknown) => {
-        console.error("Could not load announcement access", error);
+      .catch(() => {
+        if (active) setAllowed(false);
       });
     return () => {
       active = false;
