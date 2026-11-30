@@ -320,9 +320,8 @@ export default function RegionalBreakdown({
 
 /**
  * Rows under a country's listed regions so the column adds up to the
- * country's market total: regions not shown yet, buyers and sellers placed
- * in no region (national buyers, the background economy on goods traded
- * country-wide), then the total. Without a total only the hidden regions row.
+ * country's market total: regions not shown yet, the difference from the country total, then the total. The difference can
+ * also reflect different market bases, so it is not attributed to a region. Without a total only the hidden regions row.
  */
 export function regionFooterRows(input: {
   ids: readonly string[];
@@ -351,7 +350,7 @@ export function regionFooterRows(input: {
   if (Math.abs(wideSupply) > 0.005 || Math.abs(wideDemand) > 0.005)
     rows.push({
       key: "countryWide",
-      label: "Country-wide (no region, incl. background economy)",
+      label: "Difference from country total (includes different market bases)",
       supply: wideSupply,
       demand: wideDemand,
     });
