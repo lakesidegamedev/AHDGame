@@ -1,4 +1,7 @@
-import { quoteDissolutionBankLoanPayoff } from "./dissolutionBankLoanPayoff";
+import {
+  dissolutionBankLoanShortfall,
+  quoteDissolutionBankLoanPayoff,
+} from "./dissolutionBankLoanPayoff";
 import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
 /**
  * Preview for the corporation CEO’s quick dissolve (`POST /api/corporations/[id]/dissolve`) —
@@ -75,6 +78,7 @@ export type CommodityGlobalDeltaPreview = {
 export type QuickDissolvePreview = {
   outstandingBonds: number;
   bankLoanPayoffCorp: number;
+  bankLoanBlockReason?: string;
   canQuickDissolve: boolean;
   /**
    * The company owes bonds, none in default, and may dissolve by paying
@@ -163,7 +167,8 @@ export async function previewQuickDissolve(
   corporation: Corporation
 ): Promise<QuickDissolvePreview> {
   corporation = await assertDissolutionClaimsSettled(db, corporation, { settleBankLoans: true });
-  const { total: bankLoanPayoffCorp } = await quoteDissolutionBankLoanPayoff(db, corporation);
+  const { total: bankLoanPayoffCorp, currency: loanCurrency } =
+    await quoteDissolutionBankLoanPayoff(db, corporation);
   const corpIdStr = corporation._id.toString();
   const forexEnabled = await isForexEnabled();
 
@@ -227,6 +232,13 @@ export async function previewQuickDissolve(
     sectorSalvageAnchor > 0
       ? anchorToCorpLiquidCapital(sectorSalvageAnchor, corporation, corpFxRateForAssets)
       : 0;
+
+  const bankLoanBlockReason = dissolutionBankLoanShortfall(
+    bankLoanPayoffCorp,
+    corporation.liquidCapital,
+    assetValueInCorpCapital + sectorSalvageInCorpCapital,
+    loanCurrency
+  );
 
   // Mirror the dissolve route: share-buyback escrow nets into the payout pool
   // (positive reserve adds, negative debt subtracts), floored at 0.
@@ -523,8 +535,10 @@ export async function previewQuickDissolve(
   return {
     outstandingBonds,
     bankLoanPayoffCorp,
-    canQuickDissolve: outstandingBonds === 0 && !ageBlock.blocked,
-    canDissolveSettlingBonds: !!bondSettlement && !bondSettlement.anyDefaulted && !ageBlock.blocked,
+    bankLoanBlockReason: bankLoanBlockReason ?? undefined,
+    canQuickDissolve: outstandingBonds === 0 && !ageBlock.blocked && !bankLoanBlockReason,
+    canDissolveSettlingBonds:
+      !!bondSettlement && !bondSettlement.anyDefaulted && !ageBlock.blocked && !bankLoanBlockReason,
     bondSettlement: bondSettlement
       ? {
           bondCount: bondSettlement.bondCount,

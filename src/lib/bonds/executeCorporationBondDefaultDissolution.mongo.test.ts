@@ -256,6 +256,44 @@ describe.runIf(REAL_MONGO_ENABLED)("liquidation on an isolated Mongo replica set
     ).toBe(70);
     expect(await db.collection("corporations").findOne({ _id: corp._id })).toBeNull();
   });
+  it("uses held bond proceeds to cover the bank payoff before shareholders", async () => {
+    const { bank, loan } = await prepareBankLoan();
+    await db
+      .collection("corporations")
+      .updateOne({ _id: corp._id }, { $set: { liquidCapital: 30 } });
+    await db.collection("bondMarketPools").insertOne({
+      _id: "CAD" as unknown as ObjectId,
+      cashLocal: 10000,
+    });
+    await db.collection("bonds").insertOne({
+      _id: new ObjectId(),
+      corporationId: new ObjectId(),
+      currencyCode: "CAD",
+      matured: false,
+      totalIssued: 1000,
+      publicFloat: 0,
+      holders: [{ corporationId: corp._id, units: 1 }],
+      marketPrice: 1,
+    });
+
+    const result = await executeCorporationBondDefaultDissolution(db, corp, {
+      requireDefaultedBonds: false,
+      exitReason: "voluntary_closure",
+      confirmedBankLoanPayoff: 60,
+      turn: 13,
+    });
+
+    const market = await db
+      .collection("bondMarketPools")
+      .findOne({ _id: "CAD" as unknown as ObjectId });
+    const proceeds = 10000 - market?.cashLocal;
+    expect(proceeds).toBeGreaterThan(30);
+    expect(result.shareholderPool).toBeCloseTo((30 + proceeds - 60) / 3);
+    expect((await db.collection("bankLoans").findOne({ _id: loan }))?.status).toBe("repaid");
+    expect(
+      (await db.collection("corporations").findOne({ _id: bank }))?.bankCharter.cashReserves
+    ).toBe(70);
+  });
   const prepareReorganization = async () => {
     const successor = new ObjectId(),
       site = new ObjectId();

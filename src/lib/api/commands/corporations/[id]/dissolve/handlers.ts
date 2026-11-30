@@ -1,4 +1,3 @@
-import { repayDissolutionBankLoans } from "@/lib/corporations/dissolutionBankLoanPayoff";
 import { z } from "zod";
 import { parseJsonBody } from "@/lib/api/validate";
 import { assertDissolutionClaimsSettled } from "@/lib/corporations/assertDissolutionClaimsSettled";
@@ -157,12 +156,12 @@ export async function POST(request: Request, { params }: RouteParams) {
         "dissolutionInProgressAt",
         new Date(),
         async (db) => {
-          await repayDissolutionBankLoans(db, corporation, currentTurn, body.bankLoanPayoff);
           return executeCorporationBondDefaultDissolution(db, corporation, {
             requireDefaultedBonds: false,
             exitReason: "voluntary_closure",
             turn: currentTurn,
             forexEnabled: forex,
+            confirmedBankLoanPayoff: body.bankLoanPayoff,
           });
         }
       );
