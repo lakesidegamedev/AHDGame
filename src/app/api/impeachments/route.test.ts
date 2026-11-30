@@ -68,6 +68,25 @@ describe("impeachment party sponsorship API", () => {
     expect((await POST(request({ countryId: "US", proposeViaPartyNpp: "true" }))).status).toBe(400);
     expect(fileArticlesOfImpeachment).not.toHaveBeenCalled();
   });
+  it("reads NPP cabinet cases by exact target and appointment", async () => {
+    const db = createMockDb();
+    vi.mocked(getDb).mockResolvedValue(db as never);
+    vi.mocked(getAuthUser).mockResolvedValue(null);
+    const npp = new ObjectId(),
+      seat = new ObjectId();
+    const result = await GET(
+      new Request(
+        `http://localhost/api/impeachments?countryId=US&office=cabinet&targetNppId=${npp}&targetCabinetMemberId=${seat}`
+      )
+    );
+    expect(result.status).toBe(200);
+    expect(db.collectionMocks.impeachments.find).toHaveBeenCalledWith({
+      countryId: "US",
+      targetOffice: "cabinet",
+      targetNppId: npp,
+      targetCabinetMemberId: seat,
+    });
+  });
   it("requires authentication", async () => {
     vi.mocked(requireBasicAuth).mockResolvedValue({
       ok: false,

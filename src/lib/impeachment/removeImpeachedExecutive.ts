@@ -1,9 +1,13 @@
+import { nppsCollection } from "@/lib/db/repositories/npps";
+import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
+import { preserveSurvivingCabinetRow } from "@/lib/countries/uk/dualMinistry/survivor";
+import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { conflict } from "@/lib/api/errors";
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { ObjectId } from "mongodb";
 import type { Db } from "@/lib/mongodb";
 import type { CareerEvent, OfficeType } from "@/lib/db/types";
-import { type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import {
   getExecutiveOfficialFilter,
   type ExecutiveOfficeType,
@@ -26,7 +30,7 @@ async function recordRemovalOnCharacter(
 ): Promise<void> {
   const character = await charactersCollection(db).findOne(
     { _id: targetCharacterId },
-    { projection: { _id: 1, party: 1, careerHistory: 1 } }
+    { projection: { _id: 1, party: 1, careerHistory: 1, currentOffice: 1 } }
   );
 
   const careerEvent: CareerEvent = {
@@ -37,10 +41,37 @@ async function recordRemovalOnCharacter(
     ...(character?.party ? { party: character.party, partyCountryId: countryId } : {}),
   };
 
+  let replacementOffice: OfficeType | null = null;
+  if (character?.currentOffice?.type === office.type) {
+    const cabinet = await cabinetMembersCollection(db).findOne({
+      countryId,
+      characterId: targetCharacterId,
+    });
+    if (cabinet && countryId === COUNTRY_CONFIGS.US.id)
+      replacementOffice = { type: "usCabinet", positionId: cabinet.positionId };
+    else {
+      const other = await electedOfficialsCollection(db).findOne({
+        ...officialsCountryScope(countryId),
+        characterId: targetCharacterId,
+      });
+      if (other)
+        replacementOffice = {
+          type: other.officeType,
+          ...(other.state ? { state: other.state } : {}),
+          ...(other.senateClass ? { senateClass: other.senateClass } : {}),
+          ...(other.seatsHeld ? { seatsHeld: other.seatsHeld } : {}),
+        };
+    }
+  }
   await charactersCollection(db).updateOne(
     { _id: targetCharacterId },
     {
-      $set: { currentOffice: null, updatedAt: now },
+      $set: {
+        ...(character?.currentOffice?.type === office.type
+          ? { currentOffice: replacementOffice }
+          : {}),
+        updatedAt: now,
+      },
       $push: { careerHistory: careerEvent },
     }
   );
@@ -137,4 +168,106 @@ async function removeImpeachedGovernorInTransaction(
   if (removed.matchedCount !== 1)
     throw conflict("The impeachment target no longer holds this office");
   await recordRemovalOnCharacter(db, countryId, { type: "governor" }, targetCharacterId, now);
+}
+
+/** Vacate only the confirmed appointment named by the case. */
+export async function removeImpeachedCabinetMember(
+  db: Db,
+  memberId: ObjectId,
+  target: { kind: "character" | "npp"; id: ObjectId },
+  now: Date
+): Promise<void> {
+  const members = cabinetMembersCollection(db);
+  const member = await members.findOne({
+    _id: memberId,
+    countryId: "US",
+    ...(target.kind === "npp"
+      ? { characterId: null, isNPP: true, nppId: target.id }
+      : { characterId: target.id, isNPP: { $ne: true } }),
+    acting: { $ne: true },
+  });
+  if (!member)
+    throw conflict("The impeachment target no longer holds this confirmed cabinet appointment");
+  const removed = await members.deleteOne({
+    _id: memberId,
+    countryId: "US",
+    ...(target.kind === "npp"
+      ? { characterId: null, isNPP: true, nppId: target.id }
+      : { characterId: target.id, isNPP: { $ne: true } }),
+    acting: { $ne: true },
+  });
+  if (removed.deletedCount !== 1) throw conflict("The cabinet appointment changed");
+  if (target.kind === "npp") {
+    const otherCabinet = await members.findOne({ countryId: "US", nppId: target.id, isNPP: true });
+    const otherOffice = await electedOfficialsCollection(db).findOne({
+      ...officialsCountryScope("US"),
+      nppId: target.id,
+    });
+    const restored = otherCabinet
+      ? { type: "usCabinet", positionId: otherCabinet.positionId }
+      : otherOffice
+        ? {
+            type: otherOffice.officeType,
+            ...(otherOffice.state ? { state: otherOffice.state } : {}),
+          }
+        : null;
+    await nppsCollection(db).updateOne(
+      {
+        _id: target.id,
+        "currentOffice.type": "usCabinet",
+        "currentOffice.positionId": member.positionId,
+      },
+      { $set: { currentOffice: restored, updatedAt: now } }
+    );
+    return;
+  }
+  const characterId = target.id;
+  const character = await charactersCollection(db).findOne(
+    { _id: characterId },
+    { projection: { currentOffice: 1, party: 1 } }
+  );
+  const removedOffice: OfficeType = { type: "usCabinet", positionId: member.positionId };
+  await charactersCollection(db).updateOne(
+    { _id: characterId },
+    {
+      $push: {
+        careerHistory: {
+          type: "removed",
+          office: removedOffice,
+          officeLabel: getOfficeLabel(removedOffice, "US"),
+          date: now,
+          ...(character?.party ? { party: character.party, partyCountryId: "US" } : {}),
+        },
+      },
+    }
+  );
+  const office = character?.currentOffice;
+  if (
+    office?.type === "usCabinet" &&
+    "positionId" in office &&
+    office.positionId === member.positionId
+  ) {
+    if (!(await preserveSurvivingCabinetRow(db, "US", characterId, now))) {
+      const other = await electedOfficialsCollection(db).findOne({
+        ...officialsCountryScope("US"),
+        characterId,
+      });
+      const restored = other
+        ? {
+            type: other.officeType,
+            ...(other.state ? { state: other.state } : {}),
+            ...(other.senateClass ? { senateClass: other.senateClass } : {}),
+            ...(other.seatsHeld ? { seatsHeld: other.seatsHeld } : {}),
+          }
+        : null;
+      await charactersCollection(db).updateOne(
+        {
+          _id: characterId,
+          "currentOffice.type": "usCabinet",
+          "currentOffice.positionId": member.positionId,
+        },
+        { $set: { currentOffice: restored, updatedAt: now } }
+      );
+    }
+  }
 }

@@ -15,6 +15,7 @@ export type CabinetNominationRejectionReason = "senate_vote" | "incompatible_ban
 
 export interface CabinetMember extends IterationStampFields {
   _id: ObjectId;
+  impeachmentFilingRevision?: number;
   countryId: CountryId;
   positionId: string;
   /**
