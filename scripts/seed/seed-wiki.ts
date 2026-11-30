@@ -1,14 +1,10 @@
 /**
  * Seed wiki pages from src/lib/seeds/wiki into the `wikiPages` collection.
  *
- * Non-destructive by default: pages with human edits are preserved. Pass --force
- * to overwrite edited pages. Pages absent from the seed list are NOT deleted
- * (removal is handled by admins through the wiki UI / API).
- *
  * Usage:
- *   npx tsx scripts/seed-wiki.ts                         # Upsert; skip human-edited pages
- *   npx tsx scripts/seed-wiki.ts --force                 # Overwrite everything seed-owned
- *   npx tsx scripts/seed-wiki.ts --slug=getting-started  # Only this slug
+ *   npm run seed:wiki -- --dry-run --slug=getting-started
+ *   npm run seed:wiki -- --slug=getting-started
+ *   npm run seed:wiki -- --force --slug=getting-started
  */
 
 import { ObjectId } from "mongodb";
@@ -16,6 +12,7 @@ import { connectDb, closeDb } from "../utils/db";
 import { seedWikiPages } from "../../src/lib/seeds/wiki";
 
 const FORCE = process.argv.includes("--force");
+const DRY_RUN = process.argv.includes("--dry-run");
 const SLUG_ARGS = process.argv
   .filter((a) => a.startsWith("--slug="))
   .map((a) => a.slice("--slug=".length));
@@ -28,23 +25,24 @@ const SLUG_ARGS = process.argv
 const CLI_SEED_USER_ID = new ObjectId("000000000000000000000000");
 
 async function main() {
-  console.log(`Seed: Wiki Pages${FORCE ? " (force)" : ""}\n`);
+  console.log(`${DRY_RUN ? "Preview" : "Reseed"}: Wiki Pages${FORCE ? " (force)" : ""}\n`);
 
   const db = await connectDb();
 
   try {
     const result = await seedWikiPages(db, CLI_SEED_USER_ID, {
       force: FORCE,
+      dryRun: DRY_RUN,
       slugs: SLUG_ARGS.length ? SLUG_ARGS : undefined,
     });
 
-    console.log(`Inserted: ${result.inserted.length}`);
+    console.log(`${DRY_RUN ? "Would insert" : "Inserted"}: ${result.inserted.length}`);
     for (const slug of result.inserted) console.log(`  + ${slug}`);
-    console.log(`Updated:  ${result.updated.length}`);
+    console.log(`${DRY_RUN ? "Would update" : "Updated"}: ${result.updated.length}`);
     for (const slug of result.updated) console.log(`  ~ ${slug}`);
     console.log(`Skipped:  ${result.skipped.length}`);
     for (const { slug, reason } of result.skipped) console.log(`  - ${slug}: ${reason}`);
-    console.log("\nDone.");
+    console.log(DRY_RUN ? "\nNo writes performed." : "\nDone.");
   } finally {
     await closeDb();
   }
