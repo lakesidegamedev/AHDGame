@@ -49,14 +49,13 @@ Effective rates are floored at small positive minima so a zero or negative quote
 
 ## Taking deposits
 
-Banks attract NPC household deposits from the central bank's external broad money pool, competing on deposit rate versus the central bank savings APY (private banks compete with the central bank savings rate; see [Savings & Interest](/wiki/savings-interest)). Players can move their savings pointer to a private bank (one holder per currency). Moving savings to a private bank earns its rate but carries the bank's counterparty risk, not a loss of principal.
+Banks attract NPC household deposits from the central bank's external broad money pool by competing with the central bank savings rate. Players can choose one savings holder per currency on the [Savings](/wiki/savings-interest) tab.
 
-The two kinds of deposit are not the same thing, and this distinction drives almost every number in the console:
+- **Household deposits** move cash into the bank's vault. They count as liabilities for reserves, capital and lending.
+- **Cash-backed player savings** move cash into the vault too. They also count as liabilities for reserves, capital and lending. USD, GBP, EUR and JPY use this model in the live world.
+- **Player savings in currencies still on the older model** use the private bank as the account's rate provider. Cash stays with the central bank, and the balance sits outside these bank liability calculations.
 
-- **Household (NPC) deposits are cash.** Taking them moves real money out of the central bank's pool and into your vault. They are a liability you owe, they sit in your reserve requirement, and returning them moves cash back.
-- **Player savings are a pointer.** The balance never leaves the player's account; only the label saying who holds it changes. No cash arrived, so player savings are not in your reserve requirement, not in your equity, and not something your bank can lose.
-
-The deposit ceiling is the smaller of the branch capacity ceiling and 12 times book equity. The branch half is financial-sector capacity allocated to branches. The equity half is the leverage limit: a bank may anchor at most twelve times its book equity in household deposits, so a bank with no capital cannot anchor a deposit base it does not stand behind. The console names which half is binding. If equity binds, building more branches will not move the ceiling; posting capital will.
+The deposit ceiling is the smaller of the branch capacity ceiling and 12 times book equity. The branch half is financial-sector capacity allocated to branches. The equity half is the leverage limit: a bank may anchor at most twelve times its book equity in cash-backed deposits, so a bank with no capital cannot anchor a deposit base it does not stand behind. The console names which half is binding. If equity binds, building more branches will not move the ceiling; posting capital will.
 
 NPC inflow stops at the ceiling; outflow is always allowed. Player balances already above the ceiling are grandfathered, but the bank cannot accept new player deposits that would push further over.
 
@@ -66,7 +65,7 @@ A retail bank holds ₳50,000,000 of household deposits. The reserve ratio is 10
 bank-deposit-ceiling-vs-equity
 \`\`\`
 
-Each currency has a deposit insurance fund with an insured cap (era and FX anchored). Chartered banks pay a per turn premium on insured deposits, risk weighted by how thin their reserves are versus the required ratio. Premiums fund the national insurance pool. The fund stands behind the household book: if a failed bank cannot return the household deposits it holds, the fund covers the gap and the Treasury covers what the fund cannot, landing in the federal budget. Player savings are not haircut on a failure, because the bank never held that cash. So a player who banks with a bank that fails loses the yield and the counterparty, not the principal.
+Each currency has a deposit insurance fund, financed by risk-weighted premiums on insured deposits. During failure resolution, the estate pays secured central bank claims first, then returns cash-backed deposits. The insurance fund covers the deposit shortfall and the Treasury covers any remainder. Cash-backed player accounts can freeze during settlement and reopen at the central bank once the backing and liability have transferred. For currencies still on the older model, resolution simply switches the player's savings holder back to the central bank.
 
 ## Lending
 
@@ -112,7 +111,7 @@ The warning badge and the run mechanic are the **market** disciplining a bank af
 
 **Recapitalizing** moves cash from the corporation into the bank's posted capital. It is the same balance sheet, but a different claim: posted capital absorbs losses before depositors do, and cannot be spent on anything else. The interface tells you the exact amount that cures the breach.
 
-**Missing the deadline revokes the charter: it does not fail the bank.** Those are different outcomes and the difference matters to your depositors. A failure means the bank ran out of money; household deposits it cannot return are covered by the insurance fund and then the Treasury, and player savings were never held by the bank. A revocation means the regulator pulled the licence of a bank that would not recapitalize; the book is unwound in an orderly way through the same wind-up, and whatever is left over, capped at book equity, goes to the owner. Depositors should not be punished because an owner ignored a deadline.
+**Missing the deadline revokes the charter.** Revocation and failure use the same deposit settlement process. A revocation can return the remaining cash to the owner after creditors are paid, up to book equity. A failure pays the owner no residual.
 
 A bank that cures a breach and later breaches again gets a fresh 12 turns. The clock tracks the current breach, not your history.
 
