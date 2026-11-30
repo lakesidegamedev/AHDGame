@@ -10,7 +10,7 @@ From any country's stock exchange page, you can browse available sovereign bonds
 - **Corporations:** Purchase as an investment, coupons flow into liquid capital.
 - **Imperial characters:** Can also hold bonds and receive coupon income.
 
-You lend to the government and receive the coupon every turn, then your face value at maturity. Hold to maturity for predictable income, or sell early if you expect rates to fall.
+You lend to the government and receive the coupon every turn, then your face value at maturity. Hold to maturity for scheduled payments, or sell early at the current market price. When rates fall, existing fixed-rate bonds generally rise in price.
 
 Each sovereign bond is denominated in the issuing country's currency. A US Treasury bond pays coupons in USD; a UK gilt pays in GBP; a Japanese government bond pays in JPY. Bond coupon payments and maturity returns are paid in that currency. For character holders, the system auto-converts foreign-currency bond income to the holder's home currency at the market-maker rate, which includes a spread, and [Currency Exchange](/wiki/currency-exchange) moves change what a foreign bond is worth to you. Corporate holders receive coupons in their own liquid capital currency. If you expect JPY to strengthen against your home currency, buying Japanese government bonds gives you both coupon income and FX appreciation.
 

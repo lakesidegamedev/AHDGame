@@ -68,7 +68,7 @@ Regions seeded with **ranked choice voting** (several European countries, such a
 
 US House, State Senate, UK Commons regions and Shugiin seats use proportional allocation by the largest remainder method; Bundestag Land lists and the national list seats use Sainte-Lague above a 5% threshold. The minimum party share to win a seat in a US House race is 1 divided by (seats + 1), kept between 10% and 20%, so small delegations need 20% and delegations of 9 or more need 10%. State Senate and UK Commons regions use a flat 10%. In a 2-seat House race the winner takes both unless the runner-up reaches the threshold. The seat estimate updates every turn.
 
-If you run in a 4-seat region and your party projects to 42% of the vote, expect about 2 seats. A UK Commons party below 10% gets no seat unless no party clears the gate.
+If you run in a 4-seat region and your party projects to 42% of the vote, expect about 2 seats. A UK Commons party below 10% can still enter the allocation if qualifying parties hold less than half the vote combined. The strongest excluded groups enter first. If nobody qualifies, the highest-polling candidates enter the fallback allocation.
 
 ### When the window closes
 
