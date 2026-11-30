@@ -158,6 +158,8 @@ async function spinOffInTransaction(
   if (!selected.ok) return selected;
   const sectors = selected.sectors;
   const movedTypes = [...new Set(sectors.map((sector) => sector.sectorType))];
+  if ((input.sectorTypes?.length ?? 0) > 1 && !movedTypes.includes(sectorType))
+    return fail("The selected sites must include the primary sector type.");
   if (movedTypes.length > 1) {
     const refusal = await sectorTransferObligationRefusal(db, parent._id, sectors);
     if (refusal) return fail(refusal, 409);

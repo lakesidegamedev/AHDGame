@@ -50,7 +50,7 @@ export async function whollyOwnedBy(
     shareOrdersCollection(db)
       .find(
         { corporationId: child._id, type: "sell", status: "open" },
-        { projection: { placerCorporationId: 1, sharesRemaining: 1 } }
+        { projection: { placerCorporationId: 1, sharesRemaining: 1, sharesDebitedAtCreation: 1 } }
       )
       .toArray(),
     shareListingsCollection(db)
@@ -69,7 +69,18 @@ export async function whollyOwnedBy(
     return Number.isSafeInteger(held);
   };
   for (const row of child.shareholders ?? []) if (!add(row.shares, row.corporationId)) return false;
-  for (const row of orders) if (!add(row.sharesRemaining, row.placerCorporationId)) return false;
+  const tableHeld = held;
+  let legacyReserved = 0;
+  for (const row of orders) {
+    if (!Number.isSafeInteger(row.sharesRemaining) || row.sharesRemaining < 0) return false;
+    if (row.sharesRemaining && !row.placerCorporationId?.equals(parentId)) return false;
+    if (row.sharesDebitedAtCreation) {
+      if (!add(row.sharesRemaining, row.placerCorporationId)) return false;
+    } else {
+      legacyReserved += row.sharesRemaining;
+      if (!Number.isSafeInteger(legacyReserved) || legacyReserved > tableHeld) return false;
+    }
+  }
   for (const row of listings) if (!add(row.sharesRemaining, row.sellerCorporationId)) return false;
   return held === total;
 }

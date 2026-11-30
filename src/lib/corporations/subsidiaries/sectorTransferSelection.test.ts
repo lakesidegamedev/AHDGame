@@ -28,6 +28,7 @@ it("accepts whole direct ownership, including shares escrowed in a parent sell o
       status: "open",
       placerCorporationId: f.parent,
       sharesRemaining: 30,
+      sharesDebitedAtCreation: true,
     },
   ]);
   expect(await whollyOwnedBy(f.db, f.child, f.parent)).toBe(true);
@@ -58,5 +59,21 @@ it("rejects reserved shares belonging to another holder even if the table claims
       sharesRemaining: 1,
     },
   ]);
+  expect(await whollyOwnedBy(f.db, f.child, f.parent)).toBe(false);
+});
+
+it("does not double-count legacy corporate orders whose shares remain on the cap table", async () => {
+  const f = fixture();
+  f.memory.seed("shareOrders", [
+    {
+      corporationId: f.child._id,
+      type: "sell",
+      status: "open",
+      placerCorporationId: f.parent,
+      sharesRemaining: 30,
+    },
+  ]);
+  expect(await whollyOwnedBy(f.db, f.child, f.parent)).toBe(true);
+  f.memory.collection("shareOrders").docs[0].sharesRemaining = 101;
   expect(await whollyOwnedBy(f.db, f.child, f.parent)).toBe(false);
 });

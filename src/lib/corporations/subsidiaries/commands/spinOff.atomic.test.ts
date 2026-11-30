@@ -137,29 +137,27 @@ it("moves selected operations across types into one subsidiary and preserves uns
   const f = world();
   const selected = new ObjectId();
   const untouched = new ObjectId();
-  f.memory
-    .collection("corporateSectors")
-    .docs.push(
-      {
-        _id: selected,
-        corporationId: f.parentId,
-        countryId: "US",
-        stateId: "NY",
-        sectorType: "energy",
-        revenue: 200,
-        currentGrowthCost: 0,
-        capitalStock: 300,
-      },
-      {
-        _id: untouched,
-        corporationId: f.parentId,
-        countryId: "US",
-        stateId: "WA",
-        sectorType: "energy",
-        revenue: 100,
-        currentGrowthCost: 0,
-      }
-    );
+  f.memory.collection("corporateSectors").docs.push(
+    {
+      _id: selected,
+      corporationId: f.parentId,
+      countryId: "US",
+      stateId: "NY",
+      sectorType: "energy",
+      revenue: 200,
+      currentGrowthCost: 0,
+      capitalStock: 300,
+    },
+    {
+      _id: untouched,
+      corporationId: f.parentId,
+      countryId: "US",
+      stateId: "WA",
+      sectorType: "energy",
+      revenue: 100,
+      currentGrowthCost: 0,
+    }
+  );
   const result = await spinOff(f.db, {
     ...f.input,
     sectorTypes: ["technology", "energy"],
@@ -177,16 +175,14 @@ it("moves selected operations across types into one subsidiary and preserves uns
 it("rolls back a multi-type spin-off if a selected site fails to move", async () => {
   const f = world();
   const second = new ObjectId();
-  f.memory
-    .collection("corporateSectors")
-    .docs.push({
-      _id: second,
-      corporationId: f.parentId,
-      countryId: "US",
-      stateId: "NY",
-      sectorType: "energy",
-      revenue: 200,
-    });
+  f.memory.collection("corporateSectors").docs.push({
+    _id: second,
+    corporationId: f.parentId,
+    countryId: "US",
+    stateId: "NY",
+    sectorType: "energy",
+    revenue: 200,
+  });
   const fault = withInjectedCrash(f.memory, {
     collection: "corporateSectors",
     op: "updateOne",
@@ -203,4 +199,26 @@ it("rolls back a multi-type spin-off if a selected site fails to move", async ()
     (await f.db.collection("corporateSectors").findOne({ _id: second }))?.corporationId
   ).toEqual(f.parentId);
   expect(await f.db.collection("corporations").countDocuments({})).toBe(1);
+});
+it("refuses a multi-type selection that omits its primary type", async () => {
+  const f = world();
+  const energySite = new ObjectId();
+  f.memory
+    .collection("corporateSectors")
+    .docs.push({
+      _id: energySite,
+      corporationId: f.parentId,
+      countryId: "US",
+      stateId: "NY",
+      sectorType: "energy",
+    });
+  const result = await spinOff(f.db, {
+    ...f.input,
+    sectorTypes: ["technology", "energy"],
+    sectorIds: [energySite.toString()],
+  });
+  expect(result).toMatchObject({ ok: false, error: expect.stringContaining("primary sector") });
+  expect(
+    (await f.db.collection("corporateSectors").findOne({ _id: energySite }))?.corporationId
+  ).toEqual(f.parentId);
 });
