@@ -516,6 +516,7 @@ export function NavbarMobileMenu({
 
                 <MobileNationalDetails
                   countryId={pageCountry}
+                  homeState={homeState}
                   onNavigate={onClose}
                   activePresidentElection={
                     activePresidentElectionId

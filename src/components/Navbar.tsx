@@ -476,6 +476,7 @@ export const Navbar = React.memo(function Navbar({
                 isUKContext={isUKContext}
                 countryId={pageCountry}
                 userCountry={userCountry}
+                homeState={homeState}
                 unionsEnabled={unionsEnabled}
               />
             )}

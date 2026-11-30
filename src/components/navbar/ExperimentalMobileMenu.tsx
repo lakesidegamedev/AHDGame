@@ -614,6 +614,7 @@ export function ExperimentalMobileMenu({
                         )}
                         <MobileNationalDetails
                           countryId={pageCountry as CountryId}
+                          homeState={homeState}
                           charters={charterEntry}
                           hasActiveReferendumCampaign={hasActiveReferendumCampaign}
                           unionsEnabled={unionsEnabled}
