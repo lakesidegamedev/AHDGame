@@ -1,3 +1,4 @@
+import { withNoStore } from "@/lib/api/withNoStore";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -18,7 +19,7 @@ const schema = z
   .strict();
 type Params = { params: Promise<{ id: string }> };
 
-export async function GET(_request: Request, { params }: Params) {
+const getBlocks = withNoStore(async (_request: Request, { params }: Params) => {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -47,6 +48,12 @@ export async function GET(_request: Request, { params }: Params) {
   } catch (error) {
     return handleRouteError(error);
   }
+});
+
+export async function GET(request: Request, params: Params) {
+  const response = await getBlocks(request, params);
+  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  return response;
 }
 
 export async function POST(request: Request, { params }: Params) {

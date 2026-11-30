@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { POST } from "./route";
+import { createAsyncIterableCursor, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { GET, POST } from "./route";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
@@ -42,6 +42,11 @@ beforeEach(async () => {
 });
 
 describe("trade blocks", () => {
+  it("keeps the CEO list private and uncached", async () => {
+    db.collection("corporations").find.mockReturnValue(createAsyncIterableCursor([]));
+    const response = await GET(new Request("http://localhost"), params);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store, no-transform");
+  });
   it("uses idempotent writes and advances the signing fence", async () => {
     expect((await POST(request(target.toHexString(), "block"), params)).status).toBe(200);
     expect(db.collection("corporations").updateOne).toHaveBeenCalledWith(

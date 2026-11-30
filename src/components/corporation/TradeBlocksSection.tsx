@@ -67,16 +67,16 @@ export function TradeBlocksSection({ corpId }: { corpId: string }) {
   return (
     <section className="rounded-lg border border-border p-4 space-y-3">
       <h3 className="font-semibold">Blocked trading partners</h3>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-body-sm text-muted-foreground">
         Block new direct purchases and sales in either direction. Existing signed agreements
         continue. Electricity allocated by an active grid is not covered.
       </p>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-body-sm text-danger">
           {error}
         </p>
       )}
-      <label className="block text-sm">
+      <label className="block text-body-sm">
         Find a company
         <input
           className="mt-1 w-full rounded border border-border bg-background px-3 py-2"
@@ -88,7 +88,7 @@ export function TradeBlocksSection({ corpId }: { corpId: string }) {
       {(query.trim().length >= 2 ? matches : [])
         .filter((company) => company.id !== corpId && !blocked.some((row) => row.id === company.id))
         .map((company) => (
-          <div key={company.id} className="flex items-center justify-between gap-3 text-sm">
+          <div key={company.id} className="flex items-center justify-between gap-3 text-body-sm">
             <span>
               {company.name}
               {company.ticker ? ` (${company.ticker})` : ""}
@@ -104,10 +104,10 @@ export function TradeBlocksSection({ corpId }: { corpId: string }) {
           </div>
         ))}
       {blocked.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No blocked companies.</p>
+        <p className="text-body-sm text-muted-foreground">No blocked companies.</p>
       ) : (
         blocked.map((company) => (
-          <div key={company.id} className="flex items-center justify-between gap-3 text-sm">
+          <div key={company.id} className="flex items-center justify-between gap-3 text-body-sm">
             <span>
               {company.name}
               {company.ticker ? ` (${company.ticker})` : ""}
