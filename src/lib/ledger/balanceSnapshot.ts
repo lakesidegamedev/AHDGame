@@ -114,10 +114,8 @@ async function collectBalanceState(
     cashLocal?: number;
     cashRemainderLocal?: number;
   }>(db);
-  for await (const pool of pools.find(
-    {},
-    { projection: { cashLocal: 1, cashRemainderLocal: 1 } }
-  )) {
+  const poolBalances = pools.find({}, { projection: { cashLocal: 1, cashRemainderLocal: 1 } });
+  for await (const pool of poolBalances) {
     add(
       balances,
       accountId("bond_pool", pool._id, pool._id),
