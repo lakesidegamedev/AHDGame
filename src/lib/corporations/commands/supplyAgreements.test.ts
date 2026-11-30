@@ -1,4 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/lib/db/sessionDb", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/db/sessionDb")>();
+  return {
+    ...original,
+    withSessionDb: async (db: unknown, work: (db: unknown) => Promise<unknown>) => work(db),
+    boundSession: () => ({}),
+  };
+});
 import { ObjectId, type Db } from "mongodb";
 import { createAsyncIterableCursor, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
