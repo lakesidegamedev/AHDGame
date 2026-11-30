@@ -401,7 +401,11 @@ describe("briefing shared balance", () => {
     const holder = new ObjectId();
     const now = new Date("2026-09-17T14:00:00Z");
     db.collection("characters");
-    db.collectionMocks.characters!.findOne.mockResolvedValue(null);
+    db.collectionMocks.characters!.findOne.mockResolvedValue({
+      sharedMinisterialActions: 1,
+      sharedMinisterialActionResetDay: "2026-09-16",
+      sharedMinisterialActionVersion: 0,
+    });
     db.collection("cabinetMembers");
     const rows = [
       { ministerialActions: 3, lastMinisterialActionResetDay: "2026-09-17" },

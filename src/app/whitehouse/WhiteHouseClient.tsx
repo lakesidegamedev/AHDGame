@@ -1,4 +1,6 @@
-﻿"use client";
+"use client";
+
+import { CountryAnnouncement } from "./CountryAnnouncement";
 
 import { useHasSession } from "@/contexts/AuthDataContext";
 import { InlineError } from "@/components/ui/InlineError";
@@ -556,6 +558,8 @@ export default function WhiteHouseClient({
             isViewerTarget={data.isPresident}
           />
         )}
+
+        <CountryAnnouncement countryId={countryId as CountryId} />
 
         {/* Tabs — Address + Orders tabs only visible to President + admin */}
         <nav

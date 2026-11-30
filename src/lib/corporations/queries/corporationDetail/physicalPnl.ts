@@ -9,6 +9,7 @@ export interface PhysicalPnlView {
    * plain mean of the per-sector ratios: a mean lets one tiny plant running at 5% drag the headline
    * for a corporation that is selling everything it makes. */
   fillRate: number | null;
+  settledSalesShare: number | null;
   /** Share of everything produced that went to the company's own sites (0-1); null when none. */
   ownSiteShare: number | null;
   constructionInProgressAnchor: number;
@@ -48,6 +49,12 @@ export function buildPhysicalPnl(
             Math.min(1, (rollups.soldShareWeighted ?? 0) / (rollups.soldShareWeight ?? 1))
           )
         : computeFillRate(rollups.totalProducedUnits, rollups.totalSoldUnits),
+    settledSalesShare:
+      !rollups.missingSettledSales &&
+      (rollups.settledOffered ?? 0) > 0 &&
+      rollups.settledSold != null
+        ? Math.max(0, Math.min(1, rollups.settledSold / rollups.settledOffered!))
+        : null,
     ownSiteShare:
       rollups.totalProducedUnits > 0 && rollups.totalOwnSiteUnits > 0
         ? Math.min(1, rollups.totalOwnSiteUnits / rollups.totalProducedUnits)

@@ -1,3 +1,4 @@
+import { receiptProductLanePrices } from "./receiptLanePrices";
 /**
  * Commodity supply/demand rows and market-system panel sections for the
  * sector detail query. Extracted verbatim from sectorDetail.ts (pure code
@@ -266,6 +267,7 @@ export async function buildSectorCommoditySections(args: {
    * for saying why an output went unsold. Absent: no reason shown.
    */
   laneClearingPrices?: Readonly<Record<string, number | undefined>>;
+  laneClearingTurn?: number;
   /** Last settled turn's market-wide orders by buyer kind, for naming who bought. */
   buyerDemand?: readonly FundedBuyerDemandRow[];
 }) {
@@ -364,7 +366,10 @@ export async function buildSectorCommoditySections(args: {
         fundedRecord?.turn ?? args.currentTurn ?? 0
       )?.products ?? [])
     : [];
-  const receiptSales = fundedRecord ? settledProductSales(fundedRecord, fundedRecord.turn) : null;
+  const receiptSales =
+    fundedRecord && fundedRecord.turn === args.currentTurn
+      ? settledProductSales(fundedRecord, args.currentTurn ?? fundedRecord.turn)
+      : null;
   const ownSiteByCommodity = new Map(ownSiteProducts.map((p) => [p.commodity, p] as const));
 
   // Why an output went unsold last turn: its ask against what buyers in its
@@ -478,7 +483,18 @@ export async function buildSectorCommoditySections(args: {
             soldFractionBasis: receiptSales ? ("settlement" as const) : ("estimate" as const),
           }
         : {}),
-      ...(isCeo && sale ? { settledSales: sale } : {}),
+      ...(isCeo && sale
+        ? {
+            settledSales: sale,
+            settledLanePrices: receiptProductLanePrices(
+              fundedRecord?.products ?? [],
+              f.commodity,
+              fundedRecord!.turn,
+              args.laneClearingTurn,
+              args.laneClearingPrices
+            ),
+          }
+        : {}),
       ...(isCeo && sale && sale.sold > 0
         ? (() => {
             const ask = outsideAsks.find((a) => a.commodity === f.commodity);

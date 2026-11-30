@@ -33,8 +33,15 @@ export async function loadFundedCountryBooks(
   const doc = await producerMarketOutcomesCollection<{
     _id: string;
     books?: FundedCountryBookRow[];
-  }>(db).findOne({ _id: `${epoch}:${turn}` }, { projection: { books: 1 } });
-  return doc?.books && doc.books.length > 0 ? { turn, rows: doc.books } : null;
+    regionalGovernmentPurchases?:
+      import("./regionalGovernmentPurchases").RegionalGovernmentPurchases | null;
+  }>(db).findOne(
+    { _id: `${epoch}:${turn}` },
+    { projection: { books: 1, regionalGovernmentPurchases: 1 } }
+  );
+  return doc?.books && doc.books.length > 0
+    ? { turn, rows: doc.books, regionalGovernmentPurchases: doc.regionalGovernmentPurchases }
+    : null;
 }
 
 /**
