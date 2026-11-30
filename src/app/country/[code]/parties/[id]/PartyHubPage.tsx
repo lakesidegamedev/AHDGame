@@ -1042,7 +1042,13 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
         </div>
       )}
 
-      {activeTab === "members" && <MembersPanel party={party} />}
+      {activeTab === "members" && (
+        <MembersPanel
+          party={party}
+          isAuthenticated={!!user}
+          canViewCaucus={!!(isInParty || user?.isAdmin)}
+        />
+      )}
 
       {activeTab === "discussion" && (
         <DiscussionTab
