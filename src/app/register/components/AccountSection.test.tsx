@@ -44,6 +44,18 @@ describe("registration Discord linking", () => {
     fireEvent.click(checkbox);
     expect(change).toHaveBeenCalledWith(true);
   });
+  it("withholds the optional label when the server requirement is unknown", () => {
+    render(
+      <AccountSection
+        formData={formData}
+        onChange={() => {}}
+        onSocialRegister={() => {}}
+        discordLinkRequired={null}
+      />
+    );
+    expect(screen.queryByRole("checkbox", { name: /Link Discord/ })).toBeNull();
+    expect(screen.queryByText("Optional Discord linking")).toBeNull();
+  });
   it("labels mandatory linking and cannot opt out while enabled", () => {
     render(
       <AccountSection

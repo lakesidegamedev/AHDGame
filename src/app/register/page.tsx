@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isMissingRequiredEnvError } from "@/lib/config/validatedEnv";
 import { getDb } from "@/lib/mongodb";
-import type { GameConfig } from "@/lib/db/types";
 import { computeIntakeStatus, type IntakeStatus } from "@/lib/auth/intakeStatus";
 import { getEraConfig } from "@/components/landing/eraThemes";
 import { getLoginImage } from "@/lib/images/staticCdnAssets";
@@ -17,6 +16,7 @@ export default async function RegisterPage() {
   // client. Falls back to the Lincoln memorial via `getLoginImage` when the
   // seed year is unknown (worlds seeded before the era system).
   let heroImageUrl: string | undefined;
+  let discordLinkRequired: boolean | null = null;
   let intake: IntakeStatus | null = null;
 
   try {
@@ -29,11 +29,13 @@ export default async function RegisterPage() {
           registrationEnabled: 1,
           maintenanceExpectedEnd: 1,
           seedYear: 1,
+          discordLinkRequiredForCharacter: 1,
         },
       }
     );
     heroImageUrl = getLoginImage(getEraConfig(config?.seedYear ?? 1979).year);
     intake = computeIntakeStatus(config);
+    discordLinkRequired = config?.discordLinkRequiredForCharacter === true;
   } catch (error) {
     if (!isMissingRequiredEnvError(error)) {
       console.error("Failed to load register intake state:", error);
@@ -78,5 +80,10 @@ export default async function RegisterPage() {
     );
   }
 
-  return <RegisterPageClient heroImageUrl={heroImageUrl} />;
+  return (
+    <RegisterPageClient
+      heroImageUrl={heroImageUrl}
+      initialDiscordLinkRequired={discordLinkRequired}
+    />
+  );
 }
