@@ -9,14 +9,14 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 
-const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 interface TurnstileRenderOptions {
   sitekey: string;
   callback: (token: string) => void;
   "expired-callback"?: () => void;
-  "error-callback"?: () => void;
+  "error-callback"?: (code?: string) => void;
   theme?: "light" | "dark" | "auto";
 }
 
@@ -33,16 +33,30 @@ declare global {
 
 let scriptLoadPromise: Promise<void> | null = null;
 function loadTurnstileScript(): Promise<void> {
-  if (window.turnstile) return Promise.resolve();
+  if (window.turnstile?.render) return Promise.resolve();
   if (!scriptLoadPromise) {
-    scriptLoadPromise = new Promise((resolve, reject) => {
+    scriptLoadPromise = new Promise<void>((resolve, reject) => {
       const script = document.createElement("script");
       script.src = SCRIPT_SRC;
       script.async = true;
       script.defer = true;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error("Failed to load Turnstile"));
+      const fail = () => {
+        window.clearTimeout(timer);
+        script.onload = script.onerror = null;
+        script.remove();
+        reject(new Error("Failed to load verification"));
+      };
+      const timer = window.setTimeout(fail, 20000);
+      script.onload = () => {
+        if (!window.turnstile?.render) return fail();
+        window.clearTimeout(timer);
+        resolve();
+      };
+      script.onerror = fail;
       document.head.appendChild(script);
+    }).catch((error: unknown) => {
+      scriptLoadPromise = null;
+      throw error;
     });
   }
   return scriptLoadPromise;
@@ -56,8 +70,13 @@ interface TurnstileWidgetProps {
 export function TurnstileWidget({ onVerify, onExpire }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const reactId = useId();
+  const [attempt, setAttempt] = useState(0);
+  const callbacks = useRef({ onVerify, onExpire });
+  useEffect(() => {
+    callbacks.current = { onVerify, onExpire };
+  }, [onVerify, onExpire]);
 
   useEffect(() => {
     if (!SITE_KEY || !containerRef.current) return;
@@ -68,32 +87,59 @@ export function TurnstileWidget({ onVerify, onExpire }: TurnstileWidgetProps) {
         if (cancelled || !containerRef.current || !window.turnstile) return;
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: SITE_KEY,
-          callback: onVerify,
-          "expired-callback": onExpire,
-          "error-callback": () => setFailed(true),
+          callback: (token) => {
+            if (cancelled) return;
+            setFailure(null);
+            callbacks.current.onVerify(token);
+          },
+          "expired-callback": () => {
+            if (!cancelled) callbacks.current.onExpire?.();
+          },
+          "error-callback": (code) => {
+            if (cancelled) return;
+            callbacks.current.onExpire?.();
+            setFailure(
+              code && /^\d{6}$/.test(code)
+                ? `Verification couldn’t finish (Cloudflare code ${code}).`
+                : "Verification couldn’t finish."
+            );
+          },
           theme: "auto",
         });
       })
-      .catch(() => setFailed(true));
+      .catch(() => {
+        if (!cancelled) setFailure("The verification widget couldn’t load.");
+      });
 
     return () => {
       cancelled = true;
       if (widgetIdRef.current && window.turnstile) {
         window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- onVerify/onExpire are stable from the parent's useState setters
-  }, []);
+  }, [attempt]);
 
   if (!SITE_KEY) return null;
 
   return (
     <div className="flex flex-col items-center gap-1">
       <div ref={containerRef} id={`turnstile-${reactId}`} />
-      {failed && (
-        <p className="text-body-sm text-error">
-          Verification failed to load. Please refresh and try again.
-        </p>
+      {failure && (
+        <div className="text-body-sm">
+          <p role="status">{failure} You can retry without losing your entries.</p>
+          <button
+            type="button"
+            className="text-primary underline"
+            onClick={() => {
+              onExpire?.();
+              setFailure(null);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Retry verification
+          </button>
+        </div>
       )}
     </div>
   );
