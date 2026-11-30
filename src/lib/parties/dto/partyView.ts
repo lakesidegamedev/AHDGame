@@ -352,6 +352,8 @@ export interface ProposalView {
     | "electionDuration"
     | "removeOfficeHolder"
     | "transactionApprovalMode"
+    | "fundsApprovalPolicy"
+    | "fundsTransactionVote"
     | "campaignerAppointment";
   status: "open" | "passed" | "rejected" | "expired";
   proposedBy: string;
@@ -380,6 +382,8 @@ export interface ProposalView {
   canPassNow?: boolean;
   campaignerAppointment?: { targetCharacterId: string; targetCharacterName: string };
   transactionApprovalMode?: { mode: "single" | "double" };
+  fundsApprovalPolicy?: import("@/lib/db/types/committeeProposal").CommitteeProposal["fundsApprovalPolicy"];
+  fundsTransactionVote?: { transactionId: string; amount: number; recipientName: string };
 
   proposingVoteSummary: ProposalVoteSummary;
   targetVoteSummary?: ProposalVoteSummary;
@@ -408,6 +412,8 @@ export interface ProposalsResponse {
    * active option (the server also rejects no-op proposals defensively).
    */
   currentTransactionApprovalMode: "single" | "double";
+  fundsApprovalPolicies?: import("@/lib/db/types/party").PoliticalParty["fundsApprovalPolicies"];
+  fundsApprovalCurrency?: string;
   /** Office holders a removal vote cannot be opened against yet, with why and until when. */
   removalLocks?: RemovalLockView[];
 }

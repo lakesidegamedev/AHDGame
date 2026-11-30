@@ -15,6 +15,7 @@ export interface CommitteeProposalVote {
   voterId: ObjectId;
   vote: "yes" | "no";
   votedAt: Date;
+  audit?: { userId: string; username: string; characterName: string };
 }
 
 export interface CommitteeProposal {
@@ -27,6 +28,8 @@ export interface CommitteeProposal {
     | "electionDuration"
     | "removeOfficeHolder"
     | "transactionApprovalMode"
+    | "fundsApprovalPolicy"
+    | "fundsTransactionVote"
     | "campaignerAppointment";
   status: "open" | "passed" | "rejected" | "expired";
   /** Always the proposing party's ObjectId */
@@ -117,6 +120,14 @@ export interface CommitteeProposal {
    * selectable.
    */
   transactionApprovalMode?: { mode: "single" | "double" };
+  fundsApprovalPolicy?: {
+    scope: "request" | "send";
+    policy: {
+      threshold: number;
+      method: "committee_vote" | "leadership" | "leadership_or_committee" | "leadership_or_vote";
+    } | null;
+  };
+  fundsTransactionVote?: { transactionId: ObjectId; amount: number; targetCharacterId: ObjectId };
 
   /** Proposing committee votes — used by all proposal types */
   proposingVotes: CommitteeProposalVote[];

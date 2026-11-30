@@ -228,6 +228,7 @@ export async function finalizeResetGameWorld(
           customElectionDurationTurns: "",
           leadershipElectionMethod: "",
           transactionApprovalMode: "",
+          fundsApprovalPolicies: "",
         },
       }
     );

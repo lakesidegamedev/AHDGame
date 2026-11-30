@@ -135,8 +135,8 @@ export function RequestFundsCard({
         </div>
         <p className="text-body-sm text-muted mb-3">
           Request campaign funds from the party treasury. Your request goes to Pending Transactions
-          and waits for approval by an officer other than yourself: any of the Treasurer, Chair or
-          Vice-Chair. You can receive up to {partySymbol}
+          and waits for approval from other party officials under party rules. You can receive up to{" "}
+          {partySymbol}
           {cap.toLocaleString()} per turn from party funds in total, counting the national treasury,
           state parties and caucuses together, and nothing at all in the last two turns before a
           leadership election closes.{" "}
