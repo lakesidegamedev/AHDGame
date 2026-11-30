@@ -62,6 +62,7 @@ describe("sector sale related price", () => {
         status: "open",
         placerCorporationId: buyer._id,
         sharesRemaining: 5,
+        sharesDebitedAtCreation: true,
       },
     ]);
     expect(
@@ -70,6 +71,25 @@ describe("sector sale related price", () => {
         suggestedPriceAnchor: 100,
       })
     ).toContain("suggested");
+  });
+  it("does not double-count old sale reservations still held in the cap table", async () => {
+    const { db, memory, seller, buyer } = fixture();
+    seller.shareholders = [{ corporationId: buyer._id, shares: 3 }];
+    memory.seed("shareOrders", [
+      {
+        corporationId: seller._id,
+        type: "sell",
+        status: "open",
+        placerCorporationId: buyer._id,
+        sharesRemaining: 3,
+      },
+    ]);
+    expect(
+      await sectorSalePriceRefusal(db, seller, buyer, {
+        priceAnchor: 80,
+        suggestedPriceAnchor: 100,
+      })
+    ).toBeNull();
   });
   it("detects sibling corporations with a common controller", async () => {
     const { db, parent, seller, buyer } = fixture();

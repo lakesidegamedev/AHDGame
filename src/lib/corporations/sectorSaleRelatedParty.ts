@@ -1,10 +1,10 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, ShareOrder } from "@/lib/db/types";
+import type { Corporation, ShareListing, ShareOrder } from "@/lib/db/types";
 import { resolveRelatedParty } from "@/lib/corporations/supplyExchange/relatedParty";
 import { getControllingCorporateParent } from "./corporateOwnership";
 import { shareholderVotingPower, totalVotingPower } from "./superShares";
 import {
-  loadReservedCorporatePositions,
+  reservedCorporatePositions,
   corporationWithReservedHoldings,
 } from "./reservedCorporateHoldings";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -12,17 +12,29 @@ import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
 
 async function withOpenSellPositions(db: Db, corporation: Corporation): Promise<Corporation> {
-  const [reserved, orders, listings] = await Promise.all([
-    loadReservedCorporatePositions(db, corporation._id),
+  const [orders, listings] = await Promise.all([
     shareOrdersCollection(db)
       .find({
         corporationId: corporation._id,
         type: "sell",
         status: "open",
-        placerCorporationId: { $exists: false },
         sharesDebitedAtCreation: true,
       })
-      .project<Pick<ShareOrder, "characterId" | "sharesRemaining">>({
+      .project<
+        Pick<
+          ShareOrder,
+          | "corporationId"
+          | "type"
+          | "status"
+          | "placerCorporationId"
+          | "characterId"
+          | "sharesRemaining"
+        >
+      >({
+        corporationId: 1,
+        type: 1,
+        status: 1,
+        placerCorporationId: 1,
         characterId: 1,
         sharesRemaining: 1,
       })
@@ -31,15 +43,29 @@ async function withOpenSellPositions(db: Db, corporation: Corporation): Promise<
       .find({
         corporationId: corporation._id,
         status: "open",
-        sellerCorporationId: { $exists: false },
       })
-      .project<{ sellerCharacterId: ObjectId; sharesRemaining: number }>({
+      .project<
+        Pick<
+          ShareListing,
+          | "corporationId"
+          | "status"
+          | "sellerCorporationId"
+          | "sellerCharacterId"
+          | "sharesRemaining"
+        >
+      >({
+        corporationId: 1,
+        status: 1,
+        sellerCorporationId: 1,
         sellerCharacterId: 1,
         sharesRemaining: 1,
       })
       .toArray(),
   ]);
-  const restored = corporationWithReservedHoldings(corporation, reserved);
+  const restored = corporationWithReservedHoldings(
+    corporation,
+    reservedCorporatePositions(orders, listings, corporation._id)
+  );
   const shareholders = [...(restored.shareholders ?? [])];
   const add = (characterId: ObjectId | undefined, shares: number) => {
     if (!characterId || !(shares > 0)) return;
@@ -51,8 +77,12 @@ async function withOpenSellPositions(db: Db, corporation: Corporation): Promise<
       shareholders[index] = { ...holder, shares: holder.shares + shares };
     }
   };
-  for (const order of orders) add(order.characterId, order.sharesRemaining);
-  for (const listing of listings) add(listing.sellerCharacterId, listing.sharesRemaining);
+  for (const order of orders) {
+    if (!order.placerCorporationId) add(order.characterId, order.sharesRemaining);
+  }
+  for (const listing of listings) {
+    if (!listing.sellerCorporationId) add(listing.sellerCharacterId, listing.sharesRemaining);
+  }
   return { ...restored, shareholders };
 }
 
