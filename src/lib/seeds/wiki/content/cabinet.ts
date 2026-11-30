@@ -73,7 +73,7 @@ Once seated you can issue ministerial orders (1 action each) that change metrics
 | Item | Value |
 | --- | --- |
 | Senate vote window | 24 hours |
-| Cabinet actions (ministerial actions) | Cap 4, regain 1 every 6 turns |
+| Cabinet actions (ministerial actions) | Refills to 4 at midnight Eastern Time |
 | Buy one extra action | 10 action points, once per turn, never above the cap |
 | Ministerial order | Costs 1 action; lasts 24 turns by default |
 | Acting secretary | 24 turns, once per seat per presidency |
