@@ -151,7 +151,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // default to the corp's primary lane. A lane carries its identity: the
     // vehicles lane opens a manufacturing sector with the vehicles model.
     const corporationLane = corporation.type;
-    if (!plantsEnabled && proposal && proposal.sectorType !== corporationLane)
+    if (!plantsEnabled && proposal?.kind === "found" && proposal.sectorType !== corporationLane)
       return errorResponse(409, "The proposed sector is no longer available.");
     if (!plantsEnabled && (strategyId || (preview && !proposal)))
       return errorResponse(400, "Strategy selection is unavailable in this world.");

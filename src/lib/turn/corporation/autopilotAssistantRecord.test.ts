@@ -22,11 +22,40 @@ function setup() {
     revenue: 10,
     profitMargin: 20,
   } as CorporateSector;
-  db.seed("corporations", [corp]);
+  db.seed("corporations", [{ ...corp }]);
   return { db, id, ceoId, corp, sector };
 }
 
 describe("autopilot assistant experience", () => {
+  it("accepts explicit null owner and caretaker fields while still excluding a real caretaker", async () => {
+    const { db, id, corp, sector } = setup();
+    const collection = db.collection("corporations");
+    await collection.updateOne({ _id: id }, { $set: { countryOwnerId: null, caretakerCeo: null } });
+    await recordAutopilotAssistants(
+      db as unknown as Db,
+      { corporations: [corp], sectorsByCorp: new Map([[id.toString(), [sector]]]) },
+      1
+    );
+    expect((await collection.findOne({ _id: id }))?.autopilotAssistant).toBeTruthy();
+    const other = setup();
+    await other.db
+      .collection("corporations")
+      .updateOne(
+        { _id: other.id },
+        { $set: { caretakerCeo: { underlyingUserId: new ObjectId(), appointedTurn: 1 } } }
+      );
+    await recordAutopilotAssistants(
+      other.db as unknown as Db,
+      {
+        corporations: [other.corp],
+        sectorsByCorp: new Map([[other.id.toString(), [other.sector]]]),
+      },
+      1
+    );
+    expect(
+      (await other.db.collection("corporations").findOne({ _id: other.id }))?.autopilotAssistant
+    ).toBeUndefined();
+  });
   it("assigns legacy autopilot staff without changing the CEO and credits once on the normal record cadence", async () => {
     const { db, id, ceoId, corp, sector } = setup();
     const lookups = { corporations: [corp], sectorsByCorp: new Map([[id.toString(), [sector]]]) };

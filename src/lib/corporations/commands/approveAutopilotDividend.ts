@@ -71,9 +71,21 @@ export async function approveAutopilotDividend(
           ceoVacant: { $ne: true },
           ceoType: current.ceoType ?? { $exists: false },
           suspended: { $ne: true },
-          countryOwnerId: null,
+          $and: [
+            {
+              $or: [
+                { countryOwnerId: { $exists: false } },
+                { countryOwnerId: { $type: "null" as const } },
+              ],
+            },
+            {
+              $or: [
+                { caretakerCeo: { $exists: false } },
+                { caretakerCeo: { $type: "null" as const } },
+              ],
+            },
+          ],
           isNationalized: { $ne: true },
-          caretakerCeo: null,
           "autopilot.enabledTurn": current.autopilot!.enabledTurn,
           "autopilot.sessionId": current.autopilot!.sessionId ?? { $exists: false },
           "autopilot.proposals.dividends.id": proposalId,

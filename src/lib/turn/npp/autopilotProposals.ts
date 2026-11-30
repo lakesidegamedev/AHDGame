@@ -19,9 +19,16 @@ export function buildAutopilotProposalOps(
     ceoVacant: { $ne: true },
     ceoType: { $ne: "npp" },
     suspended: { $ne: true },
-    countryOwnerId: null,
+    $and: [
+      {
+        $or: [
+          { countryOwnerId: { $exists: false } },
+          { countryOwnerId: { $type: "null" as const } },
+        ],
+      },
+      { $or: [{ caretakerCeo: { $exists: false } }, { caretakerCeo: { $type: "null" as const } }] },
+    ],
     isNationalized: { $ne: true },
-    caretakerCeo: null,
     operatorPolicy: corp.operatorPolicy ?? { $exists: false },
     "autopilot.enabledTurn": corp.autopilot.enabledTurn,
     "autopilot.sessionId": corp.autopilot.sessionId ?? { $exists: false },

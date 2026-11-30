@@ -31,7 +31,7 @@ function fixture(cash = 100) {
     operatorPolicy: { setTurn: 1, actions: { found: "ask" } },
   } as unknown as Corporation;
   f.memory.seed("gameState", [{ _id: "current", currentTurn: 10, isProcessing: false }]);
-  f.memory.seed("corporations", [corporation]);
+  f.memory.seed("corporations", [{ ...corporation }]);
   f.memory.seed("corporateSectors", []);
   return { ...f, corporation, id };
 }

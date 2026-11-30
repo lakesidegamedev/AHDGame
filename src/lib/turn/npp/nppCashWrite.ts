@@ -20,12 +20,11 @@
  * movement.
  */
 
-import type { Filter, ObjectId } from "mongodb";
-import type { Corporation } from "@/lib/db/types";
+import type { ObjectId } from "mongodb";
 import type { NppCorpDecision } from "./corpDecisionTypes";
 
 export type NppCorpUpdateOp = {
-  filter: Filter<Corporation> & { _id: ObjectId };
+  filter: { _id: ObjectId; unlockedTechNodeIds?: { $ne: string }; [key: string]: unknown };
   update: {
     /** Omitted entirely when there is nothing to set — Mongo rejects `$set: {}`. */
     $set?: Record<string, unknown>;

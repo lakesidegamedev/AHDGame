@@ -29,7 +29,7 @@ function fixture() {
     operatorPolicy: { setTurn: 1, actions: { dividends: "ask" } },
   } as unknown as Corporation;
   f.memory.seed("gameState", [{ _id: "current", currentTurn: 10, isProcessing: false }]);
-  f.memory.seed("corporations", [corporation]);
+  f.memory.seed("corporations", [{ ...corporation }]);
   f.memory.seed("corporationPrivatizationVotes", []);
   return { ...f, corporation, proposal };
 }
