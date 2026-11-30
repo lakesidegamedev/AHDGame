@@ -456,11 +456,49 @@ export function settleProducerOrders(
           .map((offer) => offer.accountId)
       : []
   );
+  const deferredFreightByPriority = new Map<number, PurchaseOrder[]>();
+  for (const order of context.orders) {
+    if (
+      order.stateFirstAfterHigherPriority &&
+      order.commodity === "freight" &&
+      order.stateId &&
+      !order.afterMarket
+    ) {
+      const p = order.priority ?? 0;
+      const list = deferredFreightByPriority.get(p) ?? [];
+      list.push(order);
+      deferredFreightByPriority.set(p, list);
+    }
+  }
+  const ranDeferredFreightPriority = new Set<number>();
   const deferred: PurchaseOrder[] = [];
   const afterMarket: PurchaseOrder[] = [];
   for (const order of context.orders) {
-    if (order.afterMarket) afterMarket.push(order);
-    else if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId))
+    if (order.afterMarket) {
+      afterMarket.push(order);
+      continue;
+    }
+    const p = order.priority ?? 0;
+    if (deferredFreightByPriority.has(p) && !ranDeferredFreightPriority.has(p)) {
+      ranDeferredFreightPriority.add(p);
+      for (const freightOrder of deferredFreightByPriority.get(p)!) {
+        const quantityGroup =
+          freightOrder.quantityGroup && context.quantityGroups.get(freightOrder.quantityGroup.id);
+        const prior = context.carried.get(freightOrder.id);
+        const wanted = prior
+          ? prior.wanted
+          : Math.min(freightOrder.units, quantityGroup?.remaining ?? freightOrder.units);
+        context.carried.set(
+          freightOrder.id,
+          context.fillStateFreight(
+            freightOrder,
+            wanted,
+            prior?.orderBudget ?? freightOrder.maximumSpend ?? Number.MAX_VALUE
+          )
+        );
+      }
+    }
+    if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId))
       deferred.push(order);
     else clearOrder(order);
   }

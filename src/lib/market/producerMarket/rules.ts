@@ -723,8 +723,11 @@ function prepareSettleProducerMarket(input: {
   }
   // Phase 1: every freight order with a state clears its own state's offers
   // first, carrying its residual target and budget into the ordinary pass.
+  // Orders marked `stateFirstAfterHigherPriority` defer their state-first pass
+  // until higher-priority tiers (such as factory inputs) have cleared.
   for (const order of orders) {
-    if (order.commodity !== "freight" || !order.stateId) continue;
+    if (order.commodity !== "freight" || !order.stateId || order.stateFirstAfterHigherPriority)
+      continue;
     const quantityGroup = order.quantityGroup && quantityGroups.get(order.quantityGroup.id);
     const prior = carried.get(order.id);
     const wanted = prior
@@ -928,6 +931,7 @@ function prepareSettleProducerMarket(input: {
       filledByCountry,
       fillOwnStock,
       fillLocalOffers,
+      fillStateFreight,
       fills,
       fillsWithCountries,
       groupBudget,

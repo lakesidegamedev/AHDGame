@@ -125,6 +125,8 @@ export interface CorporationLookups {
   stateHealthcareSpendingByState?: Map<string, number>;
   /** Annual state welfare / social / direct-payment spending (native currency), keyed by stateId. */
   stateWelfareSpendingByState?: Map<string, number>;
+  /** Annual state transportation / infrastructure spending (native currency), keyed by stateId. */
+  stateTransportSpendingByState?: Map<string, number>;
   /** State low/middle/high population income shares (from StateBudget.incomeTaxShares), keyed by stateId. */
   stateIncomeSharesByState?: Map<string, import("@/lib/budget/rules/incomeTaxTiers").IncomeShares>;
   /** State population (people), keyed by stateId. */

@@ -984,9 +984,9 @@ async function prepareRunFundedProducerTurn(
     // before transition support and grants so the pool they draw on excludes it.
     const carryTargetByCountry: Record<string, LineCarry> = {};
     if (carryShare > 0) {
-      // Settled outcomes name account, commodity and book, not the order id.
+      // Settled outcomes name account, commodity, book, and optional public stateId.
       const outcomes = (market.orderOutcomes ?? []).map((o) => ({
-        id: publicOrderId(o.accountId, o.commodity, o.book),
+        id: publicOrderId(o.accountId, o.commodity, o.book, o.stateId),
         requestedUnits: o.requestedUnits,
         deliveredUnits: o.deliveredUnits,
       }));
@@ -996,7 +996,7 @@ async function prepareRunFundedProducerTurn(
         const wanted = withHeldCarry(
           nextLineCarry(orders, outcomes, carryShare),
           demand.publicCarryHeld.get(f.countryId),
-          new Map(orders.map((o) => [carryLineKey(o.commodity, o.book), o.fresh]))
+          new Map(orders.map((o) => [carryLineKey(o.commodity, o.book, o.stateId), o.fresh]))
         );
         const target = capCarry(wanted, closingCash.get(publicWallet(f.countryId)) ?? 0);
         if (carryTotal(target) > 0) carryTargetByCountry[f.countryId] = target;

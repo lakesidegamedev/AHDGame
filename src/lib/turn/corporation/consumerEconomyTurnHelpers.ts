@@ -12,13 +12,19 @@ import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketPools";
 import { incomeIndexByState } from "@/lib/market/rules/demandCurve";
-import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
+import {
+  householdDemandSpecs,
+  type HouseholdSpec,
+} from "@/lib/market/producerMarket/householdDemandRules";
+import type { MobilityHouseholdWeights } from "@/lib/market/producerMarket/mobilityDemandRules";
 import type { PurchaseOrder } from "@/lib/market/producerMarket/producerQuotes";
+import { shadowBook } from "@/lib/market/producerMarket/shadowCarryRules";
 import {
   buildTieredHouseholdOverlay,
   type ConsumerDemandOverlay,
   type MarketPoolSnapshot,
 } from "./consumerEconomyDemand";
+import { applyMobilityWeightsToProducts } from "./publicTransitDemand";
 import type { CorporationLookups } from "./types";
 
 /** Reads only the collections required by the active opt-in stages. */
@@ -102,6 +108,7 @@ export function applyConsumerEconomyHouseholdFlows(input: {
   incomeIndexByState?: ReadonlyMap<string, number>;
   tagCountry: (countryId: string | undefined) => { countryId?: string };
   basket: Readonly<Partial<Record<CommodityType, number>>>;
+  mobilityWeightsByState?: ReadonlyMap<string, MobilityHouseholdWeights>;
   consumerOverlay: ConsumerDemandOverlay | null;
   federalHouseholdTransfers: readonly { walletId: string; countryId: string; amount: number }[];
   newIncomeByWallet?: ReadonlyMap<string, number>;
@@ -167,6 +174,7 @@ export function applyConsumerEconomyHouseholdFlows(input: {
           welfareIncomeByWallet: welfareByWallet,
           capitalIncomeByWallet: capitalAndTopUpByWallet,
           privateHealthcareAccessByState: consumerOverlay?.privateHealthcareAccessByState,
+          mobilityWeightsByState: input.mobilityWeightsByState,
           priorHouseholdBankDepositByState: input.priorHouseholdBankDepositByState,
           centralBankExternalBroadMoneyByCountry: input.centralBankExternalBroadMoneyByCountry,
           referencePrice: input.refPrice,
@@ -249,4 +257,65 @@ export function blendConsumerWideEconomyOrders(
       : []),
     ...externalConsumerOrders,
   ];
+}
+
+/** Builds standard non-tiered `HouseholdSpec` rows with climate, healthcare, and opt-in mobility weights. */
+export function buildStandardHouseholdSpecs(input: {
+  wallets: readonly { accountId: string; stateId: string; countryId: string }[];
+  walletCountry: ReadonlyMap<string, string>;
+  lookups: CorporationLookups;
+  privateHealthcareAccessByState?: ReadonlyMap<string, number>;
+  mobilityWeightsByState?: ReadonlyMap<string, MobilityHouseholdWeights>;
+  activeBasket?: Readonly<Partial<Record<CommodityType, number>>>;
+  demandCurve?: Parameters<typeof householdDemandSpecs>[0]["demandCurve"];
+  tagCountry: (countryId: string | undefined) => { countryId?: string };
+  wholeUnits: boolean;
+  refPrice: (commodity: CommodityType, stateId: string) => number | null;
+  priceHeadroom: number;
+}): HouseholdSpec[] {
+  return householdDemandSpecs({
+    wallets: input.wallets,
+    referencePrice: input.refPrice,
+    priceHeadroom: input.priceHeadroom,
+    ...(input.activeBasket ? { basket: input.activeBasket } : {}),
+    ...(input.demandCurve ? { demandCurve: input.demandCurve } : {}),
+  }).map((h) => {
+    const energyDemand =
+      (h.stateId ? input.lookups.climateEnergyDemandByState?.get(h.stateId) : undefined) || 1;
+    const healthcareAccess =
+      (h.stateId ? input.privateHealthcareAccessByState?.get(h.stateId) : undefined) ?? 1;
+    const mobilityWeights = h.stateId ? input.mobilityWeightsByState?.get(h.stateId) : undefined;
+    const countryId = input.walletCountry.get(h.accountId) ?? "";
+    const baseProducts = h.products.map((p) => {
+      const weightFactor =
+        p.commodity === "energy"
+          ? energyDemand
+          : p.commodity === "healthcare_services"
+            ? healthcareAccess
+            : 1;
+      return {
+        ...p,
+        ...(weightFactor !== 1 && typeof p.weight === "number"
+          ? { weight: p.weight * weightFactor }
+          : {}),
+        book: shadowBook(p.book, p.commodity, countryId),
+      };
+    });
+    return {
+      ...h,
+      ...input.tagCountry(input.walletCountry.get(h.accountId)),
+      ...(input.wholeUnits ? { wholeUnits: true } : {}),
+      products:
+        mobilityWeights && h.stateId
+          ? applyMobilityWeightsToProducts({
+              products: baseProducts,
+              mobilityWeights,
+              stateId: h.stateId,
+              countryId,
+              referencePrice: input.refPrice,
+              priceHeadroom: input.priceHeadroom,
+            })
+          : baseProducts,
+    };
+  });
 }

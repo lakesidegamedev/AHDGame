@@ -106,6 +106,15 @@ export interface ProducerGameConfig {
   producerWholeUnitOrdersStage?: number;
 
   /**
+   * >= 1 (opt-in, off by default) models public transit (`freight`) vs. private
+   * automobiles (`vehicles`) and highways: splits household mobility by transit
+   * vs. highway scores/laws, routes state transport budgets to local transit and
+   * road mixes, and reallocates a slice of federal infrastructure without
+   * double-counting.
+   */
+  producerPublicTransitStage?: number;
+
+  /**
    * Funded producer market: > 0 makes a seller mark its ask down as carried stock
    * exceeds this many turns of its recent sales (down to the market floor) and
    * write off a small share of the excess each turn. 0 or absent = off.

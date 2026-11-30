@@ -17,6 +17,7 @@ export function productionOrderOutcomes(
         commodity: o.commodity,
         book: o.book,
         accountId: o.accountId,
+        ...(o.stateId && o.id.startsWith("public:") ? { stateId: o.stateId } : {}),
         lowerStep: !!(o.demandStep && o.demandStep > 0),
       },
     ])

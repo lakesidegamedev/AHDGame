@@ -9,6 +9,7 @@ import { advanceProducerEconomy, type ProductionPlan } from "./production";
 import { producerFillSpend, type MarketAccount, type PurchaseOrder } from "./rules";
 import type { HouseholdSpec } from "./householdDemandRules";
 import type { PublicPurchaseLine } from "./publicBuyerRules";
+import { publicOrderId } from "./publicCarryRules";
 import { nextReferencePrice } from "./referencePriceRules";
 import type { ProducerPayable } from "./payablesRules";
 
@@ -75,9 +76,9 @@ export function publicOrders(
     for (const l of b.lines) {
       const price = referencePrice(l.commodity, l.book);
       if (price == null || !(price > 0) || !(l.amountLocal > 0)) continue;
-      const id = `public:${b.accountId}:${l.commodity}:${l.book}`;
+      const id = publicOrderId(b.accountId, l.commodity, l.book, l.stateId);
       // State lines of a country-scoped commodity (freight, construction
-      // services) land on one country book: they are one order there.
+      // services) land on one country book unless tagged with a stateId.
       const same = byId.get(id);
       if (same) {
         same.units += l.amountLocal / price;
@@ -94,6 +95,8 @@ export function publicOrders(
         maximumUnitPrice: max,
         maximumSpend: l.amountLocal,
         ...(b.countryId ? { countryId: b.countryId } : {}),
+        ...(l.stateId ? { stateId: l.stateId } : {}),
+        ...(l.stateId && l.commodity === "freight" ? { stateFirstAfterHigherPriority: true } : {}),
       };
       byId.set(id, order);
       orders.push(order);

@@ -17,7 +17,6 @@ import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { eraScaledBasePrices } from "@/lib/constants/commodities";
 import { TURNS_PER_DAY, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
-import { householdDemandSpecs } from "@/lib/market/producerMarket/householdDemandRules";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
 import { heldShares, incomeFloorShares } from "@/lib/market/producerMarket/householdSourceRules";
 import { resolveSupplyPolicies } from "@/lib/market/internalSupply/rules";
@@ -57,7 +56,9 @@ import {
   applyConsumerEconomyHouseholdFlows,
   blendConsumerWideEconomyOrders,
   buildHouseholdDemandCurveInput,
+  buildStandardHouseholdSpecs,
 } from "./consumerEconomyTurnHelpers";
+import { buildPublicTransitOverlay, loadEnactedTransportPolicyLevels } from "./publicTransitDemand";
 import { marketingBuyerLines } from "@/lib/market/producerMarket/marketingBuyerRules";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { publicOrders, type ShadowProducer } from "@/lib/market/producerMarket/shadowRules";
@@ -214,6 +215,7 @@ export async function buildProducerTurnDemand(
   const floatIncomeOn = (env.floatIncomeStage ?? 0) >= 1;
   const externalConsumerOn = (env.externalConsumerStage ?? 0) >= 1;
   const wholeUnitsOn = (env.wholeUnitOrdersStage ?? 0) >= 1;
+  const publicTransitOn = (env.publicTransitStage ?? 0) >= 1;
   // Country tags exist only for the funded book (see fundedBookRules); with the
   // stage off they are omitted so a receipt is byte-identical to before.
   const tagCountry = (countryId: string | undefined) =>
@@ -570,6 +572,11 @@ export async function buildProducerTurnDemand(
           referencePrice: refPrice,
         })
       : null;
+  const activeBasket =
+    consumerShare > 0
+      ? blendWeights(HOUSEHOLD_CONSUMER_BASKET, CONSUMER_ECONOMY_BASKET, consumerShare)
+      : HOUSEHOLD_CONSUMER_BASKET;
+  const effectivePublicPlantShareByCountry = new Map<string, number>();
   const baseFunding = publicBuyerFunding(
     lookups.federalBudgets.map((b) => {
       const countryId = String(b.countryId);
@@ -579,6 +586,7 @@ export async function buildProducerTurnDemand(
       const plantShare = consumerOverlay
         ? Math.max(baseShare, consumerOverlay.effectiveShareByCountry.get(countryId) ?? 0)
         : baseShare;
+      effectivePublicPlantShareByCountry.set(countryId, plantShare);
       const byCategory = Object.fromEntries(
         Object.entries(b.spending?.byCategory ?? {}).map(([k, v]) => [k, (v as number) / rate])
       );
@@ -602,15 +610,26 @@ export async function buildProducerTurnDemand(
     ...f,
     lines: f.lines.map((l) => ({ ...l, book: shadowBook(l.book, l.commodity, f.countryId) })),
   }));
+  const publicTransitOverlay = publicTransitOn
+    ? buildPublicTransitOverlay({
+        funding: baseFunding,
+        lookups,
+        states,
+        plantShareByCountry: effectivePublicPlantShareByCountry,
+        enactedPolicies: await loadEnactedTransportPolicyLevels(db),
+        basket: activeBasket,
+      })
+    : null;
+  const mobilityFunding = publicTransitOverlay ? publicTransitOverlay.funding : baseFunding;
   const funding = consumerOverlay
-    ? mergePublicFundingLines(baseFunding, consumerOverlay.healthcarePublicLinesByCountry)
-    : baseFunding;
+    ? mergePublicFundingLines(mobilityFunding, consumerOverlay.healthcarePublicLinesByCountry)
+    : mobilityFunding;
   // Carry-forward: money a short line left unspent last turn joins that line's
   // budget (the wallet already holds it). Fresh outlay stays what is minted.
   const publicFreshByCountry = new Map(
     funding.map((f) => [
       f.countryId,
-      new Map(f.lines.map((l) => [carryLineKey(l.commodity, l.book), l.amountLocal])),
+      new Map(f.lines.map((l) => [carryLineKey(l.commodity, l.book, l.stateId), l.amountLocal])),
     ])
   );
   const publicCarriedIn = new Map<string, number>();
@@ -764,10 +783,6 @@ export async function buildProducerTurnDemand(
     lookups,
     householdWallets
   );
-  const activeBasket =
-    consumerShare > 0
-      ? blendWeights(HOUSEHOLD_CONSUMER_BASKET, CONSUMER_ECONOMY_BASKET, consumerShare)
-      : HOUSEHOLD_CONSUMER_BASKET;
   const {
     householdTransfers,
     householdTransferTotal,
@@ -787,6 +802,7 @@ export async function buildProducerTurnDemand(
     incomeIndexByState: demandCurve?.incomeIndexByState,
     tagCountry,
     basket: activeBasket,
+    mobilityWeightsByState: publicTransitOverlay?.householdWeightsByState,
     consumerOverlay,
     federalHouseholdTransfers,
     newIncomeByWallet,
@@ -956,39 +972,18 @@ export async function buildProducerTurnDemand(
   const useTieredHouseholds = (bankDepositsOn || incomeTiersOn) && tieredHouseholdSpecs.length > 0;
   const households = useTieredHouseholds
     ? tieredHouseholdSpecs
-    : householdDemandSpecs({
+    : buildStandardHouseholdSpecs({
         wallets: [...householdWallets.values()],
-        referencePrice: refPrice,
+        walletCountry,
+        lookups,
+        privateHealthcareAccessByState: consumerOverlay?.privateHealthcareAccessByState,
+        mobilityWeightsByState: publicTransitOverlay?.householdWeightsByState,
+        activeBasket: consumerShare > 0 ? activeBasket : undefined,
+        demandCurve,
+        tagCountry,
+        wholeUnits: wholeUnitsOn,
+        refPrice,
         priceHeadroom: PRICE_HEADROOM,
-        ...(consumerShare > 0 ? { basket: activeBasket } : {}),
-        ...(demandCurve ? { demandCurve } : {}),
-      }).map((h) => {
-        const energyDemand =
-          (h.stateId ? lookups.climateEnergyDemandByState?.get(h.stateId) : undefined) || 1;
-        const healthcareAccess =
-          (h.stateId
-            ? consumerOverlay?.privateHealthcareAccessByState.get(h.stateId)
-            : undefined) ?? 1;
-        return {
-          ...h,
-          ...tagCountry(walletCountry.get(h.accountId)),
-          ...(wholeUnitsOn ? { wholeUnits: true } : {}),
-          products: h.products.map((p) => {
-            const weightFactor =
-              p.commodity === "energy"
-                ? energyDemand
-                : p.commodity === "healthcare_services"
-                  ? healthcareAccess
-                  : 1;
-            return {
-              ...p,
-              ...(weightFactor !== 1 && typeof p.weight === "number"
-                ? { weight: p.weight * weightFactor }
-                : {}),
-              book: shadowBook(p.book, p.commodity, walletCountry.get(h.accountId) ?? ""),
-            };
-          }),
-        };
       });
   const publicBuyerOrders = publicOrders(
     carriedFunding.map((f) => ({
@@ -1199,11 +1194,15 @@ export async function buildProducerTurnDemand(
     publicCarryOrders: carriedFunding.map((f) => ({
       countryId: f.countryId,
       orders: f.lines.map((l) => ({
-        id: publicOrderId(publicAccountId(f.countryId), l.commodity, l.book),
+        id: publicOrderId(publicAccountId(f.countryId), l.commodity, l.book, l.stateId),
         commodity: l.commodity,
         book: l.book,
+        ...(l.stateId ? { stateId: l.stateId } : {}),
         budget: l.amountLocal,
-        fresh: publicFreshByCountry.get(f.countryId)?.get(carryLineKey(l.commodity, l.book)) ?? 0,
+        fresh:
+          publicFreshByCountry
+            .get(f.countryId)
+            ?.get(carryLineKey(l.commodity, l.book, l.stateId)) ?? 0,
       })),
     })),
     /** Carry each country held back this turn under the release stage. */

@@ -1,0 +1,524 @@
+/**
+ * Public transit (`freight`) vs. private automobile (`vehicles`) & highway
+ * mobility demand rules. Pure: plain data in, weights and purchase lines out.
+ */
+import type { CommodityType } from "@/lib/constants/commodities";
+import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
+import { HOUSEHOLD_CONSUMER_BASKET } from "./householdRules";
+import type { PublicBudgetLinePurchase, PublicPurchaseLine } from "./publicBuyerRules";
+import { carryLineKey } from "./publicCarryRules";
+import { shadowBook } from "./shadowCarryRules";
+
+export const STATE_TRANSPORT_BUDGET_KEYS = [
+  "transportation",
+  "transport",
+  "infrastructure",
+  "Infrastructure",
+  "publicTransit",
+  "highways",
+] as const;
+
+/** Neutral score (0-100) when a state has no transit or highway metric reading. */
+export const DEFAULT_MOBILITY_SCORE = 50;
+
+/** Weight of built infrastructure metrics vs. current enacted law funding (0.6 / 0.4). */
+export const BUILT_NETWORK_WEIGHT = 0.6;
+export const ACTIVE_FUNDING_WEIGHT = 0.4;
+
+/** Share of federal `infrastructure` budget dynamically routed between transit & highways. */
+export const FEDERAL_INFRA_MOBILITY_SLICE = 0.25;
+
+/** Default baseline transit share of the household mobility pool when transit === highways. */
+const BASE_FREIGHT_WEIGHT = HOUSEHOLD_CONSUMER_BASKET.freight ?? 0.03;
+const BASE_VEHICLES_WEIGHT = HOUSEHOLD_CONSUMER_BASKET.vehicles ?? 0.06;
+export const BASE_MOBILITY_POOL = BASE_FREIGHT_WEIGHT + BASE_VEHICLES_WEIGHT;
+export const BASE_HOUSEHOLD_TRANSIT_SHARE = BASE_FREIGHT_WEIGHT / BASE_MOBILITY_POOL;
+
+/**
+ * Public transit operating procurement mix (sums to 1.0).
+ * Logistics already buys `vehicles` (0.158) as its main fleet input, so transit
+ * budgets fund local `freight` ops plus electrified rail/metro `energy` rather
+ * than double-buying buses.
+ */
+export const TRANSIT_PUBLIC_MIX: Readonly<Partial<Record<CommodityType, number>>> = {
+  freight: 0.85,
+  energy: 0.15,
+};
+
+/**
+ * Highway & road procurement mix (sums to 1.0): road/bridge construction,
+ * aggregate/asphalt materials, DOT/highway patrol/maintenance vehicles, steel, and oil.
+ */
+export const HIGHWAY_PUBLIC_MIX: Readonly<Partial<Record<CommodityType, number>>> = {
+  construction_services: 0.4,
+  building_materials: 0.25,
+  vehicles: 0.15,
+  steel: 0.1,
+  oil: 0.1,
+};
+
+/** Sums distinct enacted transport/infrastructure spending lines on a state budget (native/yr). */
+export function sumStateTransportSpending(
+  byCategory: Record<string, number> | undefined | null
+): number {
+  if (!byCategory) return 0;
+  let total = 0;
+  for (const key of STATE_TRANSPORT_BUDGET_KEYS) {
+    const val = byCategory[key];
+    if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+      total += val;
+    }
+  }
+  return total;
+}
+
+export interface StateMobilityInput {
+  stateId: string;
+  countryId: string;
+  population: number;
+  /** Relative state GDP weight (positive) for localizing base federal freight. */
+  gdpWeight: number;
+  /** Built public transit score (0-100): `infrastructure.transit` or `publicTransit`. */
+  transitScore?: number;
+  /** Built highway/road score (0-100): `infrastructure.highways`/condition or `roadCondition`. */
+  highwayScore?: number;
+  /** Optional enacted transit funding index (0-100) from primary transit laws for immediate response. */
+  transitFundingIndex?: number;
+  /** Optional enacted highway funding index (0-100) from primary highway laws for immediate response. */
+  highwayFundingIndex?: number;
+  /** Enacted state annual transport/infrastructure budget in anchor currency. */
+  stateTransportAnnualAnchor: number;
+}
+
+export interface MobilityHouseholdWeights {
+  freightWeight: number;
+  vehiclesWeight: number;
+}
+
+export interface StateMobilityProfile {
+  stateId: string;
+  countryId: string;
+  effectiveTransit: number;
+  effectiveHighways: number;
+  /** Share of household mobility pool spent on public transit (`freight`) before induced scaling. */
+  transitShare: number;
+  /** Share of state transport budget routed to public transit vs. highways (0.05..0.65). */
+  stateTransitBudgetShare: number;
+  /** Induced-demand multiplier on private vehicles from highway quality/spending (0.75..1.30). */
+  highwayAutoFactor: number;
+  /** Induced-demand multiplier on passenger transit from transit quality/spending (0.75..1.25). */
+  transitRidershipFactor: number;
+  /** Baseline-scaled household weights for `HOUSEHOLD_CONSUMER_BASKET` (pool = 0.09). */
+  freightWeight: number;
+  vehiclesWeight: number;
+}
+
+export interface EnactedTransportPolicyRow {
+  scope?: "national" | "state";
+  stateId?: string;
+  countryId?: string;
+  legislationTypeId: string;
+  policyOptionIndex?: number;
+}
+
+const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+
+function finitePositive(x: number | undefined): number {
+  return typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0;
+}
+
+function resolveScore(raw: number | undefined): number {
+  return typeof raw === "number" && Number.isFinite(raw)
+    ? clamp(raw, 0, 100)
+    : DEFAULT_MOBILITY_SCORE;
+}
+
+/**
+ * Extracts per-country and per-state transit/highway funding indexes (0-100)
+ * from enacted `*.infrastructure.transit.primary` and `*.infrastructure.highways.primary`
+ * law levels (0-4). Regional enactments supplement national levels at 0.5x,
+ * matching `politicalLegislation/dynamics.ts`.
+ */
+export function extractTransportFundingIndexes(rows: readonly EnactedTransportPolicyRow[]): {
+  nationalByCountry: Map<string, { transit?: number; highways?: number }>;
+  regionalByState: Map<string, { transit?: number; highways?: number }>;
+} {
+  const nationalByCountry = new Map<string, { transit?: number; highways?: number }>();
+  const regionalByState = new Map<string, { transit?: number; highways?: number }>();
+
+  for (const row of rows) {
+    const id = row.legislationTypeId;
+    const axis = id.endsWith(".infrastructure.transit.primary")
+      ? "transit"
+      : id.endsWith(".infrastructure.highways.primary")
+        ? "highways"
+        : null;
+    if (!axis) continue;
+    const rawLevel = row.policyOptionIndex;
+    if (typeof rawLevel !== "number" || !Number.isFinite(rawLevel)) continue;
+    const index = clamp(rawLevel, 0, 4) * 25;
+
+    const isStateScope =
+      row.scope === "state" ||
+      (row.scope == null &&
+        typeof row.stateId === "string" &&
+        row.stateId.length > 0 &&
+        !row.stateId.includes("national") &&
+        row.stateId !== "federal");
+
+    if (isStateScope && row.stateId) {
+      const entry = regionalByState.get(row.stateId) ?? {};
+      entry[axis] = index;
+      regionalByState.set(row.stateId, entry);
+    } else {
+      const countryId = (row.countryId ?? id.split(".")[0] ?? "").toUpperCase();
+      if (!countryId) continue;
+      const entry = nationalByCountry.get(countryId) ?? {};
+      entry[axis] = index;
+      nationalByCountry.set(countryId, entry);
+    }
+  }
+
+  return { nationalByCountry, regionalByState };
+}
+
+/** Resolves a state's combined national + regional enacted funding index (0-100) or undefined if unseeded. */
+export function resolveStateTransportFundingIndexes(
+  countryId: string,
+  stateId: string,
+  extracted: ReturnType<typeof extractTransportFundingIndexes>
+): { transitFundingIndex?: number; highwayFundingIndex?: number } {
+  const nat = extracted.nationalByCountry.get(countryId);
+  const reg = extracted.regionalByState.get(stateId);
+  const combine = (n: number | undefined, r: number | undefined): number | undefined => {
+    if (n == null && r == null) return undefined;
+    return clamp((n ?? 0) + 0.5 * (r ?? 0), 0, 100);
+  };
+  return {
+    transitFundingIndex: combine(nat?.transit, reg?.transit),
+    highwayFundingIndex: combine(nat?.highways, reg?.highways),
+  };
+}
+
+/** Computes one state's public transit vs. automobile/highway profile. */
+export function computeStateMobilityProfile(input: StateMobilityInput): StateMobilityProfile {
+  const builtTransit = resolveScore(input.transitScore);
+  const builtHighways = resolveScore(input.highwayScore);
+
+  const effectiveTransit =
+    typeof input.transitFundingIndex === "number" && Number.isFinite(input.transitFundingIndex)
+      ? clamp(
+          BUILT_NETWORK_WEIGHT * builtTransit +
+            ACTIVE_FUNDING_WEIGHT * clamp(input.transitFundingIndex, 0, 100),
+          0,
+          100
+        )
+      : builtTransit;
+  const effectiveHighways =
+    typeof input.highwayFundingIndex === "number" && Number.isFinite(input.highwayFundingIndex)
+      ? clamp(
+          BUILT_NETWORK_WEIGHT * builtHighways +
+            ACTIVE_FUNDING_WEIGHT * clamp(input.highwayFundingIndex, 0, 100),
+          0,
+          100
+        )
+      : builtHighways;
+
+  const contrast = (effectiveTransit - effectiveHighways) / 100;
+  // Parity (T === H) preserves exact baseline 1/3 freight, 2/3 vehicles.
+  const transitShare = clamp(BASE_HOUSEHOLD_TRANSIT_SHARE + 0.42 * contrast, 0.08, 0.68);
+  const highwayAutoFactor = clamp(1 + 0.3 * ((effectiveHighways - 50) / 50), 0.75, 1.3);
+  const transitRidershipFactor = clamp(1 + 0.25 * ((effectiveTransit - 50) / 50), 0.75, 1.25);
+
+  const freightWeight = BASE_MOBILITY_POOL * transitShare * transitRidershipFactor;
+  const vehiclesWeight = BASE_MOBILITY_POOL * (1 - transitShare) * highwayAutoFactor;
+  // Real-world DOT calibration: neutral (T=H) -> 25% transit / 75% highways.
+  const stateTransitBudgetShare = clamp(0.25 + 0.55 * contrast, 0.05, 0.65);
+
+  return {
+    stateId: input.stateId,
+    countryId: input.countryId,
+    effectiveTransit,
+    effectiveHighways,
+    transitShare,
+    stateTransitBudgetShare,
+    highwayAutoFactor,
+    transitRidershipFactor,
+    freightWeight,
+    vehiclesWeight,
+  };
+}
+
+/**
+ * Computes basket-scaled household `freight` and `vehicles` weights for any
+ * active household basket (preserving `HOUSEHOLD_CONSUMER_BASKET`'s 0.09 pool
+ * or `CONSUMER_ECONOMY_BASKET`'s 0.08 pool without inventing spending).
+ */
+export function householdMobilityWeightsForBasket(
+  basket: Readonly<Partial<Record<CommodityType, number>>>,
+  profile: StateMobilityProfile
+): MobilityHouseholdWeights {
+  const pool = finitePositive(basket.freight) + finitePositive(basket.vehicles);
+  const activePool = pool > 0 ? pool : BASE_MOBILITY_POOL;
+  return {
+    freightWeight: activePool * profile.transitShare * profile.transitRidershipFactor,
+    vehiclesWeight: activePool * (1 - profile.transitShare) * profile.highwayAutoFactor,
+  };
+}
+
+export interface FundingEntryWithBudgetLines {
+  countryId: string;
+  fundingLocal: number;
+  lines: PublicPurchaseLine[];
+  byBudgetLine: PublicBudgetLinePurchase[];
+}
+
+function bookForPublicCommodity(
+  commodity: CommodityType,
+  countryId: string,
+  stateId?: string
+): string {
+  const rawBook = isStateScopedCommodity(commodity) && stateId ? `state:${stateId}` : "world";
+  return shadowBook(rawBook, commodity, countryId);
+}
+
+/**
+ * Reallocates `FEDERAL_INFRA_MOBILITY_SLICE` (25%) of each country's existing
+ * federal `infrastructure` budget between state-tagged Public Transit and
+ * Highways (zero federal double-counting), localizes base federal `freight`
+ * with `stateId`, and adds enacted state transport budgets split per state.
+ */
+export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines>(input: {
+  funding: readonly T[];
+  states: readonly StateMobilityInput[];
+  plantShareByCountry: ReadonlyMap<string, number>;
+  turnsPerYear: number;
+  basket?: Readonly<Partial<Record<CommodityType, number>>>;
+}): {
+  funding: T[];
+  profilesByState: Map<string, StateMobilityProfile>;
+  householdWeightsByState: Map<string, MobilityHouseholdWeights>;
+} {
+  if (!Number.isFinite(input.turnsPerYear) || input.turnsPerYear <= 0) {
+    throw new Error("Invalid turns per year");
+  }
+  const activeBasket = input.basket ?? HOUSEHOLD_CONSUMER_BASKET;
+  const profilesByState = new Map<string, StateMobilityProfile>();
+  const householdWeightsByState = new Map<string, MobilityHouseholdWeights>();
+  const statesByCountry = new Map<
+    string,
+    Array<{ state: StateMobilityInput; profile: StateMobilityProfile }>
+  >();
+
+  for (const state of [...input.states].sort((a, b) => (a.stateId < b.stateId ? -1 : 1))) {
+    const profile = computeStateMobilityProfile(state);
+    profilesByState.set(state.stateId, profile);
+    householdWeightsByState.set(
+      state.stateId,
+      householdMobilityWeightsForBasket(activeBasket, profile)
+    );
+    const list = statesByCountry.get(state.countryId) ?? [];
+    list.push({ state, profile });
+    statesByCountry.set(state.countryId, list);
+  }
+
+  const nextFunding = input.funding.map((entry) => {
+    const countryStates = statesByCountry.get(entry.countryId) ?? [];
+    if (countryStates.length === 0) return entry;
+
+    const nextByBudgetLine: PublicBudgetLinePurchase[] = [];
+    let fedInfraTotal = 0;
+
+    // 1. Preserve all non-infrastructure budget lines untouched; collect federal infra total.
+    for (const row of entry.byBudgetLine) {
+      if (row.category === "infrastructure") {
+        fedInfraTotal += finitePositive(row.amountLocal);
+      } else {
+        nextByBudgetLine.push({
+          ...row,
+          book: shadowBook(row.book, row.commodity, entry.countryId),
+        });
+      }
+    }
+
+    const totalGdpWeight = countryStates.reduce(
+      (sum, s) => sum + Math.max(0, finitePositive(s.state.gdpWeight)),
+      0
+    );
+    const gdpShareOf = (s: StateMobilityInput) =>
+      totalGdpWeight > 0
+        ? Math.max(0, finitePositive(s.gdpWeight)) / totalGdpWeight
+        : 1 / countryStates.length;
+
+    // 2. Reallocate federal `infrastructure`: 75% stays in base civil/materials (with freight localized),
+    //    25% shifts dynamically between state-tagged Public Transit & Highways (exact sum preserved!).
+    if (fedInfraTotal > 0) {
+      const coreScale = 1 - FEDERAL_INFRA_MOBILITY_SLICE;
+      let unlocalizedFedFreight = 0;
+      for (const row of entry.byBudgetLine) {
+        if (row.category !== "infrastructure") continue;
+        const scaled = finitePositive(row.amountLocal) * coreScale;
+        if (!(scaled > 0)) continue;
+        if (row.commodity === "freight") {
+          const rowStateId =
+            row.stateId ?? (row.book.startsWith("state:") ? row.book.slice(6) : undefined);
+          if (rowStateId) {
+            nextByBudgetLine.push({
+              category: "infrastructure",
+              commodity: "freight",
+              book: shadowBook(`state:${rowStateId}`, "freight", entry.countryId),
+              stateId: rowStateId,
+              amountLocal: scaled,
+            });
+          } else {
+            unlocalizedFedFreight += scaled;
+          }
+        } else {
+          nextByBudgetLine.push({
+            ...row,
+            book: shadowBook(row.book, row.commodity, entry.countryId),
+            amountLocal: scaled,
+          });
+        }
+      }
+      if (unlocalizedFedFreight > 0) {
+        for (const { state } of countryStates) {
+          const amountLocal = unlocalizedFedFreight * gdpShareOf(state);
+          if (amountLocal > 0) {
+            nextByBudgetLine.push({
+              category: "infrastructure",
+              commodity: "freight",
+              book: shadowBook(`state:${state.stateId}`, "freight", entry.countryId),
+              stateId: state.stateId,
+              amountLocal,
+            });
+          }
+        }
+      }
+
+      const mobilityFedPool = fedInfraTotal * FEDERAL_INFRA_MOBILITY_SLICE;
+      const weighted = countryStates.map(({ state, profile }) => {
+        const pop = Math.max(1, finitePositive(state.population));
+        return {
+          state,
+          profile,
+          transitW: pop * Math.max(5, profile.effectiveTransit),
+          highwayW: pop * Math.max(5, profile.effectiveHighways),
+        };
+      });
+      const totTransitW = weighted.reduce((sum, w) => sum + w.transitW, 0);
+      const totHighwayW = weighted.reduce((sum, w) => sum + w.highwayW, 0);
+      const natContrast = (totTransitW - totHighwayW) / Math.max(1, totTransitW + totHighwayW);
+      const natTransitShare = clamp(0.25 + 0.55 * natContrast, 0.05, 0.65);
+
+      const fedTransitPool = mobilityFedPool * natTransitShare;
+      const fedHighwayPool = mobilityFedPool * (1 - natTransitShare);
+
+      for (const { state, transitW } of weighted) {
+        const stateFedTransit = totTransitW > 0 ? (fedTransitPool * transitW) / totTransitW : 0;
+        if (!(stateFedTransit > 0)) continue;
+        for (const [commodity, weight] of Object.entries(TRANSIT_PUBLIC_MIX) as [
+          CommodityType,
+          number,
+        ][]) {
+          const amountLocal = stateFedTransit * weight;
+          if (!(amountLocal > 0)) continue;
+          nextByBudgetLine.push({
+            category: "infrastructure",
+            commodity,
+            book: bookForPublicCommodity(commodity, entry.countryId, state.stateId),
+            ...(commodity === "freight" ? { stateId: state.stateId } : {}),
+            amountLocal,
+          });
+        }
+      }
+      if (fedHighwayPool > 0) {
+        for (const [commodity, weight] of Object.entries(HIGHWAY_PUBLIC_MIX) as [
+          CommodityType,
+          number,
+        ][]) {
+          const amountLocal = fedHighwayPool * weight;
+          if (!(amountLocal > 0)) continue;
+          nextByBudgetLine.push({
+            category: "infrastructure",
+            commodity,
+            book: bookForPublicCommodity(
+              commodity,
+              entry.countryId,
+              countryStates[0]?.state.stateId
+            ),
+            amountLocal,
+          });
+        }
+      }
+    }
+
+    // 3. Route enacted state transport budgets per state across transit and highway mixes.
+    const rawPlantShare = input.plantShareByCountry.get(entry.countryId) ?? 0;
+    const plantShare = Number.isFinite(rawPlantShare) ? clamp(rawPlantShare, 0, 1) : 0;
+    if (plantShare > 0) {
+      for (const { state, profile } of countryStates) {
+        const annual = finitePositive(state.stateTransportAnnualAnchor);
+        const perTurn = (annual / input.turnsPerYear) * plantShare;
+        if (!(perTurn > 0)) continue;
+        const transitSpend = perTurn * profile.stateTransitBudgetShare;
+        const highwaySpend = perTurn * (1 - profile.stateTransitBudgetShare);
+
+        for (const [commodity, weight] of Object.entries(TRANSIT_PUBLIC_MIX) as [
+          CommodityType,
+          number,
+        ][]) {
+          const amountLocal = transitSpend * weight;
+          if (!(amountLocal > 0)) continue;
+          nextByBudgetLine.push({
+            category: "state_transit",
+            commodity,
+            book: bookForPublicCommodity(commodity, entry.countryId, state.stateId),
+            ...(commodity === "freight" ? { stateId: state.stateId } : {}),
+            amountLocal,
+          });
+        }
+        for (const [commodity, weight] of Object.entries(HIGHWAY_PUBLIC_MIX) as [
+          CommodityType,
+          number,
+        ][]) {
+          const amountLocal = highwaySpend * weight;
+          if (!(amountLocal > 0)) continue;
+          nextByBudgetLine.push({
+            category: "state_highways",
+            commodity,
+            book: bookForPublicCommodity(commodity, entry.countryId, state.stateId),
+            amountLocal,
+          });
+        }
+      }
+    }
+
+    // 4. Merge lines by (commodity, book, stateId) so state-tagged freight orders stay distinct.
+    const merged = new Map<string, PublicPurchaseLine>();
+    for (const row of nextByBudgetLine) {
+      if (!(row.amountLocal > 0)) continue;
+      const key = carryLineKey(row.commodity, row.book, row.stateId);
+      const existing = merged.get(key);
+      if (existing) {
+        existing.amountLocal += row.amountLocal;
+      } else {
+        merged.set(key, {
+          commodity: row.commodity,
+          book: row.book,
+          ...(row.stateId ? { stateId: row.stateId } : {}),
+          amountLocal: row.amountLocal,
+        });
+      }
+    }
+    const lines = [...merged.values()];
+    return {
+      ...entry,
+      lines,
+      byBudgetLine: nextByBudgetLine,
+      fundingLocal: lines.reduce((sum, l) => sum + l.amountLocal, 0),
+    };
+  });
+
+  return { funding: nextFunding, profilesByState, householdWeightsByState };
+}

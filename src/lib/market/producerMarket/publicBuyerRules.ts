@@ -32,8 +32,10 @@ export interface PublicBuyerBudget {
 
 export interface PublicPurchaseLine {
   commodity: CommodityType;
-  /** "world" or "state:<id>". */
+  /** "world", "state:<id>", or "country:<id>". */
   book: string;
+  /** Optional state tag so country-book freight orders clear local state sellers first. */
+  stateId?: string;
   amountLocal: number;
 }
 
@@ -43,6 +45,7 @@ export interface PublicBudgetLinePurchase {
   category: string;
   commodity: CommodityType;
   book: string;
+  stateId?: string;
   amountLocal: number;
 }
 
