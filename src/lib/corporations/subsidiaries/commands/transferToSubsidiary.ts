@@ -94,7 +94,10 @@ async function snapshotSites(
     rows.push({
       id: site._id,
       name: `${site.displayName?.trim() || site.sectorType} (${site.stateId}, ${site.countryId})`,
-      updatedAt: site.updatedAt ?? null,
+      sectorType: site.sectorType,
+      stateId: site.stateId,
+      countryId: site.countryId,
+      ...(claim ? { claimId: claim.claimId } : {}),
       ...(loan
         ? {
             loanId: loan._id.toString(),
@@ -106,8 +109,53 @@ async function snapshotSites(
   }
   return rows.sort((a, b) => a.id.toString().localeCompare(b.id.toString()));
 }
-function snapshotMatches(a: Offer["sites"], b: Offer["sites"]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+async function snapshotMatches(
+  db: Db,
+  current: Offer["sites"],
+  agreed: Offer["sites"],
+  parentId: ObjectId
+): Promise<boolean> {
+  if (current.length !== agreed.length) return false;
+  for (let i = 0; i < agreed.length; i++) {
+    const before = agreed[i],
+      now = current[i];
+    if (
+      !before.id.equals(now.id) ||
+      before.sectorType !== now.sectorType ||
+      before.stateId !== now.stateId ||
+      before.countryId !== now.countryId
+    )
+      return false;
+    if (before.loanId && !now.loanId && !now.claimId) {
+      const closed = await bankLoansCollection(db).findOne({ _id: new ObjectId(before.loanId) });
+      if (
+        !closed ||
+        closed.status !== "repaid" ||
+        closed.outstanding !== 0 ||
+        !closed.borrowerId?.equals(parentId) ||
+        !closed.constructionCollateral?.sectorId.equals(before.id) ||
+        closed.constructionCollateral.claimId !== before.claimId ||
+        closed.currency !== before.loanCurrency
+      )
+        return false;
+      continue;
+    }
+    if (
+      before.claimId !== now.claimId ||
+      before.loanId !== now.loanId ||
+      before.loanCurrency !== now.loanCurrency
+    )
+      return false;
+    if (
+      before.loanId &&
+      (before.loanOutstanding == null ||
+        now.loanOutstanding == null ||
+        now.loanOutstanding < 0 ||
+        now.loanOutstanding > before.loanOutstanding)
+    )
+      return false;
+  }
+  return true;
 }
 
 async function executeTransfer(
@@ -117,7 +165,8 @@ async function executeTransfer(
   sites: CorporateSector[],
   turn: number,
   now: Date,
-  transferId: ObjectId
+  transferId: ObjectId,
+  agreedSites?: Offer["sites"]
 ): Promise<SubsidiaryCommandResult<{ corporationId: string }>> {
   const obligation = await sectorTransferObligationRefusal(db, parent._id, sites);
   if (obligation) return fail(obligation, 409);
@@ -150,6 +199,21 @@ async function executeTransfer(
     turn,
   });
   if (!prepared.ok) return fail(prepared.error, 409);
+  if (
+    agreedSites &&
+    prepared.plan.transfers.some((loan) => {
+      const agreed = agreedSites.find((site) => site.id.equals(loan.sectorId));
+      return (
+        !agreed ||
+        agreed.loanId !== loan.loanId.toString() ||
+        agreed.claimId !== loan.claimId ||
+        agreed.loanCurrency !== loan.currency ||
+        agreed.loanOutstanding == null ||
+        loan.outstandingLocal > agreed.loanOutstanding
+      );
+    })
+  )
+    return fail("A construction loan changed; request a new offer.", 409);
   const markers = await reserveSectorsForTransition(
     db,
     sites,
@@ -296,6 +360,7 @@ export async function proposeSubsidiarySectorTransfer(
       $or: [
         { subsidiarySectorTransfer: null },
         { "subsidiarySectorTransfer.parentId": input.parent._id },
+        { "subsidiarySectorTransfer.expiresTurn": { $lte: input.turn } },
       ],
     },
     { $set: { subsidiarySectorTransfer: offer } }
@@ -345,7 +410,7 @@ export async function respondSubsidiarySectorTransfer(
     return { ok: true, corporationId: input.target._id.toString() };
   }
   if (
-    input.turn > offer.expiresTurn ||
+    input.turn >= offer.expiresTurn ||
     input.target.ceoType !== "character" ||
     !!input.target.caretakerCeo ||
     !input.target.ceoId?.equals(offer.recipientCeoId) ||
@@ -374,7 +439,7 @@ export async function respondSubsidiarySectorTransfer(
   });
   if (!selected.ok) return selected;
   const current = await snapshotSites(db, selected.sectors);
-  if (!current || !snapshotMatches(current, offer.sites))
+  if (!current || !(await snapshotMatches(db, current, offer.sites, parent._id)))
     return fail("The selected sites or their loans changed; request a new offer.", 409);
   const result = await executeTransfer(
     db,
@@ -383,7 +448,8 @@ export async function respondSubsidiarySectorTransfer(
     selected.sectors,
     input.turn,
     input.now,
-    offer.id
+    offer.id,
+    offer.sites
   );
   if (!result.ok) return result;
   const done = await corporationsCollection(db).updateOne(

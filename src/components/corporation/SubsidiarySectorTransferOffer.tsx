@@ -63,7 +63,7 @@ export default function SubsidiarySectorTransferOffer({ corpId }: { corpId: stri
               <li key={site.id}>
                 {site.name}
                 {site.loanOutstanding != null &&
-                  ` — construction loan: ${formatMoney(site.loanOutstanding, { symbol: "" })} ${site.loanCurrency ?? ""}`}
+                  ` — construction loan up to ${formatMoney(site.loanOutstanding, { symbol: "" })} ${site.loanCurrency ?? ""}`}
               </li>
             ))}
           </ul>

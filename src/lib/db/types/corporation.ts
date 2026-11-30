@@ -1089,7 +1089,10 @@ export interface Corporation {
     sites: Array<{
       id: ObjectId;
       name: string;
-      updatedAt: Date | null;
+      sectorType: OperatingSectorType;
+      stateId: string;
+      countryId: string;
+      claimId?: string;
       loanId?: string;
       loanOutstanding?: number;
       loanCurrency?: string;

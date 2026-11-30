@@ -102,13 +102,11 @@ it("requires receiving CEO consent and is idempotent on acceptance", async () =>
     ).ok
   ).toBe(true);
 });
-it("refuses an offer after the site changes", async () => {
+it("refuses an offer after the site location changes", async () => {
   const f = fixture();
   await withAtomicResult(f.db, (db) => proposeSubsidiarySectorTransfer(db, f.proposal));
   const target = await f.db.collection<Corporation>("corporations").findOne({ _id: f.targetId });
-  await f.db
-    .collection("corporateSectors")
-    .updateOne({ _id: f.site }, { $set: { updatedAt: new Date(5000) } });
+  await f.db.collection("corporateSectors").updateOne({ _id: f.site }, { $set: { stateId: "NY" } });
   const result = await withAtomicResult(f.db, (db) =>
     respondSubsidiarySectorTransfer(db, {
       target: target!,
@@ -189,4 +187,184 @@ it("rolls back a failure after site ownership changes", async () => {
   expect((await f.db.collection("corporations").findOne({ _id: f.parentId }))?.liquidCapital).toBe(
     1e8
   );
+});
+
+function fundSite(f: ReturnType<typeof fixture>) {
+  const loanId = new ObjectId(),
+    bankId = new ObjectId();
+  const claim = {
+    claimId: "pledge",
+    loanId: String(loanId),
+    bankId: String(bankId),
+    charteredTurn: 2,
+    borrowerId: String(f.parentId),
+    currency: "USD",
+    constructionCostLocal: 100000,
+    collateralCostLocal: 100000,
+    borrowerContributionLocal: 25750,
+    principal: 75000,
+    proceedsLocal: 74250,
+    termTurns: 48,
+    ratePercent: 5,
+    order: {
+      unitsOrdered: 100,
+      costPaidAnchor: 100000,
+      startTurn: 10,
+      onlineTurn: 14,
+      smooth: true,
+      constructionClaimId: "pledge",
+      constructionLoanId: String(loanId),
+    },
+    status: "building",
+    escrowLocal: 0,
+    borrowerContributionPaid: true,
+    loanFunded: true,
+    fundingCleanupCompleted: true,
+  };
+  f.memory.collection("corporateSectors").docs[0].constructionFinancing = claim;
+  f.memory.seed("bankLoans", [
+    {
+      _id: loanId,
+      bankCorporationId: bankId,
+      charteredTurn: 2,
+      currency: "USD",
+      borrowerType: "corporation",
+      borrowerId: f.parentId,
+      principal: 75000,
+      outstanding: 75000,
+      ratePercent: 5,
+      originatedTurn: 10,
+      termTurns: 48,
+      status: "current",
+      constructionCollateral: {
+        claimId: "pledge",
+        sectorId: f.site,
+        quotedCostLocal: 100000,
+        constructionCostLocal: 100000,
+      },
+    },
+  ]);
+  return loanId;
+}
+it("accepts after a normal site tick and repayment, transferring the reduced loan", async () => {
+  const f = fixture(),
+    loanId = fundSite(f);
+  await withAtomicResult(f.db, (db) => proposeSubsidiarySectorTransfer(db, f.proposal));
+  await f.db
+    .collection("corporateSectors")
+    .updateOne({ _id: f.site }, { $set: { updatedAt: new Date(5000), revenue: 12345 } });
+  await f.db.collection("bankLoans").updateOne({ _id: loanId }, { $set: { outstanding: 70000 } });
+  const target = await f.db.collection<Corporation>("corporations").findOne({ _id: f.targetId });
+  const result = await withAtomicResult(f.db, (db) =>
+    respondSubsidiarySectorTransfer(db, {
+      target: target!,
+      actor: f.recipient,
+      offerId: target!.subsidiarySectorTransfer!.id,
+      accept: true,
+      turn: 101,
+      now: new Date(5000),
+    })
+  );
+  expect(result).toMatchObject({ ok: true });
+  expect(await f.db.collection("bankLoans").findOne({ _id: loanId })).toMatchObject({
+    borrowerId: f.targetId,
+    outstanding: 70000,
+  });
+});
+it("refuses increased principal", async () => {
+  const f = fixture(),
+    loanId = fundSite(f);
+  await withAtomicResult(f.db, (db) => proposeSubsidiarySectorTransfer(db, f.proposal));
+  await f.db.collection("bankLoans").updateOne({ _id: loanId }, { $set: { outstanding: 76000 } });
+  const target = await f.db.collection<Corporation>("corporations").findOne({ _id: f.targetId });
+  const result = await withAtomicResult(f.db, (db) =>
+    respondSubsidiarySectorTransfer(db, {
+      target: target!,
+      actor: f.recipient,
+      offerId: target!.subsidiarySectorTransfer!.id,
+      accept: true,
+      turn: 101,
+      now: new Date(5000),
+    })
+  );
+  expect(result).toMatchObject({ ok: false });
+});
+
+it("accepts a removed claim only when the original collateral loan is verified repaid", async () => {
+  const f = fixture(),
+    loanId = fundSite(f);
+  await withAtomicResult(f.db, (db) => proposeSubsidiarySectorTransfer(db, f.proposal));
+  await f.db
+    .collection("corporateSectors")
+    .updateOne({ _id: f.site }, { $unset: { constructionFinancing: "" } });
+  await f.db
+    .collection("bankLoans")
+    .updateOne({ _id: loanId }, { $set: { status: "repaid", outstanding: 0 } });
+  const target = await f.db.collection<Corporation>("corporations").findOne({ _id: f.targetId });
+  const result = await withAtomicResult(f.db, (db) =>
+    respondSubsidiarySectorTransfer(db, {
+      target: target!,
+      actor: f.recipient,
+      offerId: target!.subsidiarySectorTransfer!.id,
+      accept: true,
+      turn: 101,
+      now: new Date(5000),
+    })
+  );
+  expect(result).toMatchObject({ ok: true });
+});
+it("refuses an expired offer at its expiry turn and allows a different current parent to replace it", async () => {
+  const f = fixture();
+  await withAtomicResult(f.db, (db) => proposeSubsidiarySectorTransfer(db, f.proposal));
+  const target = await f.db.collection<Corporation>("corporations").findOne({ _id: f.targetId });
+  const result = await withAtomicResult(f.db, (db) =>
+    respondSubsidiarySectorTransfer(db, {
+      target: target!,
+      actor: f.recipient,
+      offerId: target!.subsidiarySectorTransfer!.id,
+      accept: true,
+      turn: 124,
+      now: new Date(5000),
+    })
+  );
+  expect(result).toMatchObject({ ok: false });
+  await f.db
+    .collection("corporations")
+    .updateOne(
+      { _id: f.targetId },
+      { $set: { "subsidiarySectorTransfer.parentId": new ObjectId() } }
+    );
+  const early = await withAtomicResult(f.db, (db) =>
+    proposeSubsidiarySectorTransfer(db, { ...f.proposal, turn: 123 })
+  );
+  expect(early).toMatchObject({ ok: false });
+  const next = await withAtomicResult(f.db, (db) =>
+    proposeSubsidiarySectorTransfer(db, { ...f.proposal, turn: 124 })
+  );
+  expect(next).toMatchObject({ ok: true, pending: true });
+});
+
+it("refuses a replacement construction loan", async () => {
+  const f = fixture();
+  fundSite(f);
+  await withAtomicResult(f.db, (db) => proposeSubsidiarySectorTransfer(db, f.proposal));
+  const replacement = new ObjectId();
+  await f.db
+    .collection("corporateSectors")
+    .updateOne({ _id: f.site }, { $set: { "constructionFinancing.loanId": String(replacement) } });
+  f.memory
+    .collection("bankLoans")
+    .docs.push({ _id: replacement, currency: "USD", outstanding: 100 });
+  const target = await f.db.collection<Corporation>("corporations").findOne({ _id: f.targetId });
+  const result = await withAtomicResult(f.db, (db) =>
+    respondSubsidiarySectorTransfer(db, {
+      target: target!,
+      actor: f.recipient,
+      offerId: target!.subsidiarySectorTransfer!.id,
+      accept: true,
+      turn: 101,
+      now: new Date(5000),
+    })
+  );
+  expect(result).toMatchObject({ ok: false });
 });
