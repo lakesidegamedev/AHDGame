@@ -1,3 +1,5 @@
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { policyBeforeEdit } from "@/lib/corporations/supplyExchange/turnTradePolicy";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
@@ -76,6 +78,8 @@ export async function POST(request: Request, { params }: Params) {
       if (denied) return denied;
       if (corp._id.equals(targetId))
         return errorResponse(400, "You cannot block your own company.");
+      const exists = (corp.blockedTradeCorporationIds ?? []).includes(target);
+      if ((parsed.data.action === "block") === exists) return NextResponse.json({ success: true });
       if (parsed.data.action === "block") {
         if (
           !(await corporationsCollection(transactionDb).findOne(
@@ -85,12 +89,34 @@ export async function POST(request: Request, { params }: Params) {
         )
           return errorResponse(404, "Company not found.");
       }
+      // Turn acquisition writes this same document. The transaction retries if
+      // acquisition races our read, so the turn cutoff has one ordering.
+      const clock = await gameStateCollection(transactionDb).findOneAndUpdate(
+        { _id: "current" },
+        { $inc: { tradePolicyFence: 1 } },
+        {
+          projection: {
+            currentTurn: 1,
+            worldEpochId: 1,
+            isProcessing: 1,
+            processingKind: 1,
+            processingTargetTurn: 1,
+            processingPhase: 1,
+            processingPhaseStatuses: 1,
+          },
+        }
+      );
+      if (!clock) return errorResponse(503, "Game state is unavailable.");
+      const snapshot = policyBeforeEdit(corp, clock);
       await corporationsCollection(transactionDb).updateOne(
         { _id: corp._id },
         {
           ...(parsed.data.action === "block"
             ? { $addToSet: { blockedTradeCorporationIds: target } }
             : { $pull: { blockedTradeCorporationIds: target } }),
+          ...(snapshot
+            ? { $set: { inFlightTradePolicy: snapshot } }
+            : { $unset: { inFlightTradePolicy: "" } }),
           $inc: { tradePolicyRevision: 1 },
         }
       );

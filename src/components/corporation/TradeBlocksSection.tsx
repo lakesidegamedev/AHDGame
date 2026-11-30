@@ -70,8 +70,8 @@ export function TradeBlocksSection({ corpId }: { corpId: string }) {
       <p className="text-body-sm text-muted">
         Block new direct purchases and sales in either direction. Existing signed agreements
         continue. Market trades use the settings when the producer market runs; automated agreements
-        use the settings when their agreement pass runs. Electricity allocated by an active grid is
-        not covered.
+        use changes starting with the next turn. Electricity allocated by an active grid is not
+        covered.
       </p>
       {error && (
         <p role="alert" className="text-body-sm text-danger">

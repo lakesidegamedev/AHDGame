@@ -32,6 +32,10 @@ beforeEach(async () => {
   vi.clearAllMocks();
   db = createMockDb();
   db.collection("corporations").findOne.mockResolvedValue({ _id: target });
+  db.collection("gameState").findOneAndUpdate.mockResolvedValue({
+    currentTurn: 9,
+    isProcessing: false,
+  });
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
   const { requireBasicAuth } = await import("@/lib/api/requireAuth");
@@ -53,14 +57,21 @@ describe("trade blocks", () => {
       { _id: own },
       {
         $addToSet: { blockedTradeCorporationIds: target.toHexString() },
+        $unset: { inFlightTradePolicy: "" },
         $inc: { tradePolicyRevision: 1 },
       }
     );
+    const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: { _id: own, blockedTradeCorporationIds: [target.toHexString()] },
+    } as never);
     expect((await POST(request(target.toHexString(), "unblock"), params)).status).toBe(200);
     expect(db.collection("corporations").updateOne).toHaveBeenLastCalledWith(
       { _id: own },
       {
         $pull: { blockedTradeCorporationIds: target.toHexString() },
+        $unset: { inFlightTradePolicy: "" },
         $inc: { tradePolicyRevision: 1 },
       }
     );

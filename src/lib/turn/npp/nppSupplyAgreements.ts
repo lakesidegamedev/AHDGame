@@ -1,3 +1,4 @@
+import { automatedTradePolicy } from "@/lib/corporations/supplyExchange/turnTradePolicy";
 import { accountPairMayTrade } from "@/lib/market/producerMarket/accountPairRules";
 import { observedSupplyOffer } from "@/lib/corporations/supplyExchange/observedOffer";
 import type {
@@ -702,6 +703,7 @@ export async function processNppSupplyAgreements(
           ownershipState: 1,
           ceoType: 1,
           blockedTradeCorporationIds: 1,
+          inFlightTradePolicy: 1,
         },
       }
     )
@@ -770,9 +772,10 @@ export async function processNppSupplyAgreements(
     ),
   ];
   const blockedAccountPairs = new Map<string, Set<string>>();
+  // Resolve the immutable policy for this turn after gameState has been loaded.
   for (const corp of nppCorps) {
-    if (corp.blockedTradeCorporationIds?.length)
-      blockedAccountPairs.set(corp._id.toString(), new Set(corp.blockedTradeCorporationIds));
+    const blocked = automatedTradePolicy(corp, turn, gameState?.worldEpochId);
+    if (blocked.length) blockedAccountPairs.set(corp._id.toString(), new Set(blocked));
   }
   const externalBuyers = new Map<string, ExternalBuyer>();
   const externalBuyerUsers = new Map<string, Corporation["userId"]>();
@@ -780,12 +783,19 @@ export async function processNppSupplyAgreements(
     const docs = await corporationsCollection(db)
       .find(
         { _id: { $in: externalBuyerIds.map((id) => new ObjectId(id)) } },
-        { projection: { countryId: 1, userId: 1, blockedTradeCorporationIds: 1 } }
+        {
+          projection: {
+            countryId: 1,
+            userId: 1,
+            blockedTradeCorporationIds: 1,
+            inFlightTradePolicy: 1,
+          },
+        }
       )
       .toArray();
     for (const d of docs) {
-      if (d.blockedTradeCorporationIds?.length)
-        blockedAccountPairs.set(d._id.toString(), new Set(d.blockedTradeCorporationIds));
+      const blocked = automatedTradePolicy(d, turn, gameState?.worldEpochId);
+      if (blocked.length) blockedAccountPairs.set(d._id.toString(), new Set(blocked));
       externalBuyers.set(d._id.toString(), { countryId: d.countryId });
       externalBuyerUsers.set(d._id.toString(), d.userId);
     }

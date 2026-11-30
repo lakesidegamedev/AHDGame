@@ -286,6 +286,8 @@ export interface CorporationCeoPay {
 export interface Corporation {
   /** Explicit direct counterparties this company will not newly trade with. */
   blockedTradeCorporationIds?: string[];
+  /** Policy frozen before the first edit during this in-flight turn. */
+  inFlightTradePolicy?: { turn: number; worldEpoch: string | null; blockedIds: string[] };
   /** Shared write fence for policy changes and newly signed supply agreements. */
   tradePolicyRevision?: number;
   /** Revision fencing quoted share orders against treasury redenomination. */
