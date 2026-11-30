@@ -63,4 +63,33 @@ describe("presidential request UI", () => {
       "/congress/bills/123"
     );
   });
+  it("keeps earlier requests visible when loading older open requests", async () => {
+    const request = (id: string, title: string) => ({
+      id,
+      title,
+      summary: "Summary",
+      status: "open",
+      presidentName: "President",
+      billId: null,
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ requests: [request("2", "Newest")], nextOpen: "2" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ requests: [request("1", "Earlier")], nextOpen: null }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PresidentialBillRequests />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show more open requests" }));
+    expect(await screen.findByText("Earlier")).toBeTruthy();
+    expect(screen.getByText("Newest")).toBeTruthy();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/congress/presidential-bill-requests?before=2",
+      { cache: "no-store" }
+    );
+  });
 });

@@ -4,14 +4,18 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { proposeBillSchema } from "@/lib/api/schemas/congress";
-import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
+import { checkRateLimit, CONGRESS_LIMITS, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getDb } from "@/lib/mongodb";
 import { sponsorPresidentialRequest } from "@/lib/congress/presidentialRequests/service";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
-    const limit = checkRateLimit(`congress:${auth.user.userId}`, 30, 60000);
+    const limit = checkRateLimit(
+      `congress:${auth.user.userId}`,
+      CONGRESS_LIMITS.maxRequests,
+      CONGRESS_LIMITS.windowMs
+    );
     if (!limit.ok) return rateLimitResponse(limit.retryAfter);
     const { id } = await params;
     if (!ObjectId.isValid(id)) return errorResponse(400, "Invalid request");

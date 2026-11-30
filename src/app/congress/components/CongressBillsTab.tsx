@@ -217,7 +217,7 @@ export function CongressBillsTab({
           <PresidentialBillRequests
             revision={requestRevision}
             onSponsor={
-              canPropose
+              canPropose && myChamber && !hasActiveBill
                 ? (request) => {
                     setPresidentialRequest(request);
                     setShowPropose(true);

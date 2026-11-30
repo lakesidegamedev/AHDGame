@@ -21,17 +21,32 @@ export function PresidentialBillRequests({
   revision?: number;
 }) {
   const [requests, setRequests] = useState<PresidentialRequest[]>([]);
+  const [nextOpen, setNextOpen] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const load = useCallback(async () => {
+  const load = useCallback(async (before?: string) => {
     try {
-      const res = await fetch("/api/congress/presidential-bill-requests", { cache: "no-store" });
+      const cursor = before ? `?before=${encodeURIComponent(before)}` : "";
+      const res = await fetch(`/api/congress/presidential-bill-requests${cursor}`, {
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error("Could not load requests.");
       const data = await res.json();
       if (!Array.isArray(data.requests)) throw new Error("Invalid request list.");
-      setRequests(data.requests);
+      const page: PresidentialRequest[] = data.requests;
+      setRequests((current) =>
+        before
+          ? [
+              ...current.filter((r) => r.status === "open"),
+              ...page,
+              ...current.filter((r) => r.status === "sponsored"),
+            ]
+          : page
+      );
+      setNextOpen(typeof data.nextOpen === "string" ? data.nextOpen : null);
     } catch {
       setError("Could not load requests.");
     }
@@ -138,6 +153,20 @@ export function PresidentialBillRequests({
             </li>
           ))}
         </ul>
+      )}
+      {nextOpen && (
+        <button
+          type="button"
+          disabled={loadingMore}
+          className="rounded border border-card-border px-3 py-1 text-body-sm"
+          onClick={async () => {
+            setLoadingMore(true);
+            await load(nextOpen);
+            setLoadingMore(false);
+          }}
+        >
+          {loadingMore ? "Loading…" : "Show more open requests"}
+        </button>
       )}
     </section>
   );

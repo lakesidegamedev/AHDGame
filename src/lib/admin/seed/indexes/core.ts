@@ -22,8 +22,8 @@ export async function seedCoreIndexes(db: Db, log: (msg: string) => void) {
   await ensureIndex(
     db,
     "presidentialBillRequests",
-    { status: 1, createdAt: -1 },
-    { name: "presidentialBillRequests_status_created" },
+    { status: 1, _id: -1 },
+    { name: "presidentialBillRequests_status_id" },
     log
   );
   await ensureIndex(

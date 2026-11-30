@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ObjectId } from "mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -9,16 +10,26 @@ import { presidentialBillRequestsCollection } from "@/lib/db/repositories/presid
 import { createPresidentialRequest } from "@/lib/congress/presidentialRequests/service";
 import { z } from "zod";
 
-export async function GET() {
+const OPEN_PAGE_SIZE = 30;
+
+export async function GET(request: Request) {
   try {
+    const before = new URL(request.url).searchParams.get("before");
+    if (before && !ObjectId.isValid(before)) return errorResponse(400, "Invalid request cursor.");
     const db = await getDb();
     const collection = presidentialBillRequestsCollection(db);
     const [open, sponsored] = await Promise.all([
-      collection.find({ status: "open" }).sort({ createdAt: -1 }).toArray(),
-      collection.find({ status: "sponsored" }).sort({ createdAt: -1 }).limit(50).toArray(),
+      collection
+        .find({ status: "open", ...(before ? { _id: { $lt: new ObjectId(before) } } : {}) })
+        .sort({ _id: -1 })
+        .limit(OPEN_PAGE_SIZE + 1)
+        .toArray(),
+      before ? [] : collection.find({ status: "sponsored" }).sort({ _id: -1 }).limit(50).toArray(),
     ]);
-    const requests = [...open, ...sponsored];
+    const openPage = open.slice(0, OPEN_PAGE_SIZE);
+    const requests = [...openPage, ...sponsored];
     return NextResponse.json({
+      nextOpen: open.length > OPEN_PAGE_SIZE ? String(openPage[openPage.length - 1]._id) : null,
       requests: requests.map((r) => ({
         id: String(r._id),
         title: r.title,
