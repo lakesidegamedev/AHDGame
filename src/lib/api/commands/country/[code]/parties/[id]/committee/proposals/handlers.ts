@@ -9,6 +9,9 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getGameTime } from "@/lib/time/gameTime";
+import { getGameState } from "@/lib/gameState";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { createProposalSchema } from "@/lib/api/schemas/parties";
 import {
@@ -121,6 +124,15 @@ async function toProposalView(
     };
   }
 
+  let fundingRecipientName = "Unavailable";
+  if (proposal.fundsTransactionVote) {
+    const recipient = await charactersCollection(db).findOne(
+      { _id: proposal.fundsTransactionVote.targetCharacterId },
+      { projection: { name: 1 } }
+    );
+    fundingRecipientName = recipient?.name ?? "Unavailable";
+  }
+
   const myStr = myCharacterId.toString();
   const myProposingVote = proposal.proposingVotes.find((v) => v.voterId.toString() === myStr)?.vote;
   const myTargetVote =
@@ -146,6 +158,14 @@ async function toProposalView(
     ...openWindowFields(proposal, now),
     campaignerAppointment: campaignerAppointmentField,
     transactionApprovalMode: proposal.transactionApprovalMode,
+    fundsApprovalPolicy: proposal.fundsApprovalPolicy,
+    fundsTransactionVote: proposal.fundsTransactionVote
+      ? {
+          transactionId: proposal.fundsTransactionVote.transactionId.toString(),
+          amount: proposal.fundsTransactionVote.amount,
+          recipientName: fundingRecipientName,
+        }
+      : undefined,
     proposingVoteSummary: buildVoteSummary(proposal.proposingVotes, proposingVoters),
     targetVoteSummary:
       proposal.type === "merge" && targetVoters !== undefined
@@ -218,6 +238,7 @@ function proposingVoterSet(
   if (proposal.type === "campaignerAppointment" && proposal.campaignerAppointment) {
     voters.delete(proposal.campaignerAppointment.targetCharacterId.toString());
   }
+  if (proposal.type === "fundsTransactionVote") voters.delete(proposal.proposedBy.toString());
   return voters;
 }
 
@@ -358,6 +379,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
       // Surface the current mode so the modal can grey out the active option.
       // No-op proposals are server-side rejected anyway.
       currentTransactionApprovalMode: party.transactionApprovalMode ?? "double",
+      fundsApprovalPolicies: party.fundsApprovalPolicies,
+      fundsApprovalCurrency: getSeedCurrencyCode(
+        countryId,
+        (await getGameState(db))?.preset ?? DEFAULT_SEED_PRESET
+      ),
       removalLocks,
     };
 
@@ -467,6 +493,17 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
     }
 
+    if (body.type === "fundsApprovalPolicy") {
+      const key =
+        body.scope === "request" ? "fundsApprovalPolicyRequest" : "fundsApprovalPolicySend";
+      if (isProposalTypeLocked(party, key, nowTurn)) {
+        return errorResponse(
+          409,
+          `This funds policy is locked until turn ${party.proposalCooldowns?.[key]?.lockedUntilTurn}.`
+        );
+      }
+    }
+
     // Duplicate-open guard: don't allow a second open proposal of the same
     // type/axis on the same party while the first is still pending. Prevents
     // racing the cooldown via two concurrent proposals.
@@ -475,6 +512,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       status: "open",
       type: body.type,
       ...(body.type === "positionShift" ? { "positionShift.axis": body.axis } : {}),
+      ...(body.type === "fundsApprovalPolicy" ? { "fundsApprovalPolicy.scope": body.scope } : {}),
     });
     if (duplicateOpen) {
       return errorResponse(
@@ -602,6 +640,10 @@ export async function POST(request: Request, { params }: RouteParams) {
           : undefined,
       transactionApprovalMode:
         body.type === "transactionApprovalMode" ? { mode: body.mode } : undefined,
+      fundsApprovalPolicy:
+        body.type === "fundsApprovalPolicy"
+          ? { scope: body.scope, policy: body.policy }
+          : undefined,
     };
 
     const result = await committeeProposalsCollection(db).insertOne(

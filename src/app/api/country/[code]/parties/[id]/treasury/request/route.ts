@@ -20,8 +20,9 @@ import {
   formatPayoutCap,
   getEffectivePlayerPayoutCap,
 } from "@/lib/treasury/payoutCapValues";
+import { exceedsRequestFundsThreshold } from "@/lib/parties/rules/requestFundsThreshold";
 import {
-  canRequestFunds,
+  canUseFundsPolicy,
   createPendingTransaction,
   resolveTransactionApprovalMode,
 } from "@/lib/parties/pendingTreasuryTransactions";
@@ -132,7 +133,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     // With too few officers seated, double collapses to single so a single
     // officer (Chair/VC acting Treasurer) can approve the request.
     const mode = resolveTransactionApprovalMode(party);
-    const eligibility = canRequestFunds(party, mode, user.character._id);
+    const policy = party.fundsApprovalPolicies?.request;
+    const method =
+      policy && exceedsRequestFundsThreshold(amount, policy.threshold) ? policy.method : undefined;
+    const eligibility = canUseFundsPolicy(party, mode, "request", user.character._id, method);
     if (!eligibility.ok) {
       return errorResponse(400, eligibility.reason);
     }
@@ -156,8 +160,9 @@ export async function POST(request: Request, { params }: RouteParams) {
       success: true,
       pending: true,
       transactionId: row._id.toString(),
-      message:
-        mode === "single"
+      message: method
+        ? `Requested ${amount.toLocaleString()}. Awaiting the configured approvals.`
+        : mode === "single"
           ? `Requested $${amount.toLocaleString()}. Awaiting one officer approval.`
           : `Requested $${amount.toLocaleString()}. Awaiting Treasurer + Chair/VC approvals.`,
     });
