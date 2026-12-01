@@ -4,37 +4,40 @@ import { getStrategy } from "@/lib/corporations/rules/sectorStrategies";
 import { GOVERNMENT_COMMODITY_DEMAND } from "@/lib/market/governmentCommodityDemand";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { releaseCarriedLines, withHeldCarry } from "@/lib/market/rules/publicCarryRelease";
-import { CONSUMER_ECONOMY_BASKET } from "./consumerEconomyRules";
-import { fundedFreightDispatchMultiplier } from "./fundedFreightDispatchRules";
+import { CONSUMER_ECONOMY_BASKET } from "../consumerEconomyRules";
+import { fundedFreightDispatchMultiplier } from "../fundedFreightDispatchRules";
 import { incomeBaseShares } from "@/lib/budget/rules/incomeTaxTiers";
-import { HOUSEHOLD_CONSUMER_BASKET, householdPurchaseOrders } from "./householdRules";
+import { HOUSEHOLD_CONSUMER_BASKET, householdPurchaseOrders } from "../householdRules";
 import {
   BASE_MOBILITY_POOL,
   HIGHWAY_PUBLIC_MIX,
   INFRA_MOBILITY_SLICE,
   TRANSIT_PUBLIC_MIX,
+  applyMobilityWeightsToProducts,
   applyPublicMobilityFunding,
+  clampStateTransportFunding,
   computeStateMobilityProfile,
   extractTransportFundingIndexes,
   householdMobilityWeightsForBasket,
+  resolveBuiltMobilityScoresFromMetrics,
   resolveStateTransportFundingIndexes,
   sumStateTransportSpending,
   type StateMobilityInput,
-} from "./mobilityDemandRules";
-import { publicBuyerFunding } from "./publicBuyerRules";
-import { carryLineKey, nextLineCarry, publicOrderId, withCarriedLines } from "./publicCarryRules";
-import { markPublicFairShare } from "./publicFairShareRules";
-import { advanceProducerEconomy, type ProductionPlan } from "./production";
-import { producerRecipe } from "./recipeRules";
-import { producerFillSpend, producerTrades, settleProducerMarket } from "./rules";
+} from "./mobilityDemand";
+import { publicBuyerFunding } from "../publicBuyerRules";
+import { carryLineKey, nextLineCarry, publicOrderId, withCarriedLines } from "../publicCarryRules";
+import { markPublicFairShare } from "../publicFairShareRules";
+import { advanceProducerEconomy, type ProductionPlan } from "../production";
+import { producerRecipe } from "../recipeRules";
+import { producerFillSpend, producerTrades, settleProducerMarket } from "../rules";
 import {
   checkConservation,
   closeShadowTurn,
   shadowBook,
   type ShadowAccountRole,
-} from "./shadowCarryRules";
-import { publicOrders } from "./shadowRules";
-import { planTieredHouseholdDemand } from "./tieredHouseholdDemandRules";
+} from "../shadowCarryRules";
+import { publicOrders } from "../shadowRules";
+import { planTieredHouseholdDemand } from "../tieredHouseholdDemandRules";
 
 const TURNS_PER_YEAR = 48;
 
@@ -260,6 +263,7 @@ describe("mobilityDemandRules", () => {
 
     // Total federal funding must be conserved to machine precision (zero double-counting).
     expect(out.funding[0].fundingLocal).toBeCloseTo(base[0].fundingLocal, 6);
+    expect(out.stateTransportFunding).toEqual([]);
     // Freight lines must be state-tagged on country:US for fillStateFreight.
     const freightLines = out.funding[0].lines.filter((l) => l.commodity === "freight");
     expect(freightLines.map((l) => l.stateId).sort()).toEqual(["US_NY", "US_TX"]);
@@ -267,6 +271,105 @@ describe("mobilityDemandRules", () => {
     const nyFreight = freightLines.find((l) => l.stateId === "US_NY")!.amountLocal;
     const txFreight = freightLines.find((l) => l.stateId === "US_TX")!.amountLocal;
     expect(nyFreight).toBeGreaterThan(txFreight);
+  });
+
+  it("isolates state transport procurement from federal funding and caps each state to available cash", () => {
+    const base = publicBuyerFunding(
+      [
+        {
+          countryId: "US",
+          byCategory: { infrastructure: 120_000_000_000 },
+          plannedEconomy: false,
+          stateWeights: new Map([
+            ["US_NY", 2_000_000],
+            ["US_TX", 2_000_000],
+            ["US_CA", 2_000_000],
+          ]),
+          plantShare: 0.01,
+        },
+      ],
+      TURNS_PER_YEAR,
+      GOVERNMENT_COMMODITY_DEMAND
+    ).map((f) => ({
+      ...f,
+      lines: f.lines.map((l) => ({ ...l, book: shadowBook(l.book, l.commodity, f.countryId) })),
+    }));
+
+    const out = applyPublicMobilityFunding({
+      funding: base,
+      states: [
+        {
+          stateId: "US_NY",
+          countryId: "US",
+          population: 20_000_000,
+          gdpWeight: 2_000_000,
+          transitScore: 85,
+          highwayScore: 30,
+          stateTransportAnnualAnchor: 48_000_000_000, // perTurn * 0.01 = 10_000_000
+          stateTransportCashAnchor: 50_000_000,
+        },
+        {
+          stateId: "US_TX",
+          countryId: "US",
+          population: 20_000_000,
+          gdpWeight: 2_000_000,
+          transitScore: 15,
+          highwayScore: 85,
+          stateTransportAnnualAnchor: 48_000_000_000, // perTurn * 0.01 = 10_000_000
+          stateTransportCashAnchor: 3_000_000, // capped to cash
+        },
+        {
+          stateId: "US_CA",
+          countryId: "US",
+          population: 20_000_000,
+          gdpWeight: 2_000_000,
+          transitScore: 60,
+          highwayScore: 60,
+          stateTransportAnnualAnchor: 48_000_000_000,
+          stateTransportCashAnchor: 0, // broke -> omitted
+        },
+      ],
+      plantShareByCountry: new Map([["US", 0.01]]),
+      turnsPerYear: TURNS_PER_YEAR,
+    });
+
+    // Federal funding stays strictly zero-sum with zero state lines mixed in.
+    expect(out.funding[0].fundingLocal).toBeCloseTo(base[0].fundingLocal, 6);
+    expect(out.funding[0].byBudgetLine.some((row) => row.category.startsWith("state_"))).toBe(
+      false
+    );
+
+    // State transport entries are emitted separately per state and capped to cash.
+    expect(out.stateTransportFunding.map((s) => s.stateId)).toEqual(["US_NY", "US_TX"]);
+    const ny = out.stateTransportFunding.find((s) => s.stateId === "US_NY")!;
+    const tx = out.stateTransportFunding.find((s) => s.stateId === "US_TX")!;
+    expect(ny.fundingAnchor).toBeCloseTo(10_000_000, 4);
+    expect(tx.fundingAnchor).toBeCloseTo(3_000_000, 4);
+    expect(clampStateTransportFunding(100, 40)).toBe(40);
+    expect(clampStateTransportFunding(100, -5)).toBe(0);
+    expect(clampStateTransportFunding(NaN, 100)).toBe(0);
+    expect(
+      resolveBuiltMobilityScoresFromMetrics({
+        politicalBoard: {
+          "infrastructure.transit": 80,
+          "infrastructure.highways": 40,
+          "infrastructure.condition": 60,
+        },
+      })
+    ).toEqual({ transitScore: 80, highwayScore: 46 });
+    expect(
+      applyMobilityWeightsToProducts({
+        products: [{ commodity: "vehicles", book: "world", maximumUnitPrice: 100, weight: 0.06 }],
+        mobilityWeights: { freightWeight: 0.05, vehiclesWeight: 0.04 },
+        stateId: "US_NY",
+        countryId: "US",
+        referencePrice: () => 50,
+        priceHeadroom: 1.25,
+      })
+    ).toEqual([
+      { commodity: "vehicles", book: "world", maximumUnitPrice: 100, weight: 0.04 },
+      { commodity: "freight", book: "country:US", maximumUnitPrice: 62.5, weight: 0.05 },
+    ]);
   });
 
   it("round-trips state-tagged freight lines cleanly through publicOrders, fairShare, and publicCarryRules", () => {
@@ -678,8 +781,19 @@ describe("mobilityDemandRules", () => {
           turnsPerYear: TURNS_PER_YEAR,
         });
         const pubFunding = mobility.funding[0].fundingLocal;
+        const statePubFunding = mobility.stateTransportFunding.reduce(
+          (sum, s) => sum + s.fundingAnchor,
+          0
+        );
         const pubOrdersList = publicOrders(
-          [{ accountId: "public:US", countryId: "US", lines: mobility.funding[0].lines }],
+          [
+            { accountId: "public:US", countryId: "US", lines: mobility.funding[0].lines },
+            ...mobility.stateTransportFunding.map((s) => ({
+              accountId: `public:${s.countryId}:${s.stateId}`,
+              countryId: s.countryId,
+              lines: s.lines,
+            })),
+          ],
           (c) => COMMODITY_BASE_PRICES[c as CommodityType],
           1.25
         );
@@ -734,6 +848,10 @@ describe("mobilityDemandRules", () => {
           { id: `op:${s0.stateId}`, cash: 0 },
           { id: `op:${s1.stateId}`, cash: 0 },
           { id: "public:US", cash: pubFunding },
+          ...mobility.stateTransportFunding.map((s) => ({
+            id: `public:${s.countryId}:${s.stateId}`,
+            cash: s.fundingAnchor,
+          })),
           { id: "ext:mkt", cash: 500_000_000 },
         ];
         const roles: ShadowAccountRole[] = [
@@ -742,10 +860,15 @@ describe("mobilityDemandRules", () => {
           { id: `op:${s0.stateId}`, kind: "operatingPayee" as const, countryId: "US" },
           { id: `op:${s1.stateId}`, kind: "operatingPayee" as const, countryId: "US" },
           { id: "public:US", kind: "public" as const, countryId: "US" },
+          ...mobility.stateTransportFunding.map((s) => ({
+            id: `public:${s.countryId}:${s.stateId}`,
+            kind: "public" as const,
+            countryId: s.countryId,
+          })),
           { id: "ext:mkt", kind: "company" as const, countryId: "US" },
         ];
         const openingNonPublic = openingAccounts
-          .filter((a) => a.id !== "public:US")
+          .filter((a) => !a.id.startsWith("public:"))
           .reduce((s, a) => s + a.cash, 0);
 
         const result = advanceProducerEconomy({
@@ -814,7 +937,7 @@ describe("mobilityDemandRules", () => {
         const cons = checkConservation({
           openingTotal: openingNonPublic,
           closingTotal: Object.values(close.accounts).reduce((s, v) => s + v, 0),
-          sources: { publicFunding: pubFunding },
+          sources: { publicFunding: pubFunding + statePubFunding },
           sinks: { publicReturned: close.publicReturned, stateRemitted: close.stateRemitted },
         });
         expect(cons.pass).toBe(true);

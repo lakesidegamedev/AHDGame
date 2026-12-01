@@ -34,7 +34,7 @@ import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandR
 import { HOUSEHOLD_CONSUMER_BASKET } from "@/lib/market/producerMarket/householdRules";
 import type { PublicPurchaseLine } from "@/lib/market/producerMarket/publicBuyerRules";
 import { carryLineKey } from "@/lib/market/producerMarket/publicCarryRules";
-import type { MobilityHouseholdWeights } from "@/lib/market/producerMarket/mobilityDemandRules";
+import type { MobilityHouseholdWeights } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import { shadowBook } from "@/lib/market/producerMarket/shadowCarryRules";
 import {
   DEFAULT_HOUSEHOLD_PRICE_HEADROOM,

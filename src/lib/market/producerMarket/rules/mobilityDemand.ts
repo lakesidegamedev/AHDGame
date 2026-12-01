@@ -1,6 +1,7 @@
 /**
  * Public transit (`freight`) vs. private automobile (`vehicles`) & highway
- * mobility demand rules. Pure: plain data in, weights and purchase lines out.
+ * mobility demand rules. Portable rules module: plain data in, weights and
+ * purchase lines out.
  */
 import type { CommodityType } from "@/lib/constants/commodities";
 import {
@@ -9,10 +10,11 @@ import {
   type IncomeShares,
 } from "@/lib/budget/rules/incomeTaxTiers";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
-import { HOUSEHOLD_CONSUMER_BASKET } from "./householdRules";
-import type { PublicBudgetLinePurchase, PublicPurchaseLine } from "./publicBuyerRules";
-import { carryLineKey } from "./publicCarryRules";
-import { shadowBook } from "./shadowCarryRules";
+import type { HouseholdSpec } from "../householdDemandRules";
+import { HOUSEHOLD_CONSUMER_BASKET } from "../householdRules";
+import type { PublicBudgetLinePurchase, PublicPurchaseLine } from "../publicBuyerRules";
+import { carryLineKey } from "../publicCarryRules";
+import { shadowBook } from "../shadowCarryRules";
 
 /**
  * State budget keys for a whole infrastructure line. Infrastructure-category
@@ -86,6 +88,55 @@ export function sumStateTransportSpending(
   return total;
 }
 
+/**
+ * Caps a state transport purchase outlay to the state/regional budget's real
+ * available cash so state orders never overdraw, pull federal cash, or mint
+ * money.
+ */
+export function clampStateTransportFunding(requestedAmount: number, availableCash: number): number {
+  const req = finitePositive(requestedAmount);
+  const avail = finitePositive(availableCash);
+  return Math.min(req, avail);
+}
+
+/**
+ * Resolves built transit and highway scores (0-100) from v2 political-board
+ * readings (preferring a 70/30 blend of `infrastructure.highways` and
+ * `infrastructure.condition`) with fallback to legacy `stateMetrics`.
+ */
+export function resolveBuiltMobilityScoresFromMetrics(input: {
+  politicalBoard?: Readonly<Record<string, number | undefined>> | null;
+  legacyInfrastructure?: {
+    publicTransit?: { value?: number };
+    roadCondition?: { value?: number };
+    transportEfficiency?: { value?: number };
+  } | null;
+}): { transitScore?: number; highwayScore?: number } {
+  const board = input.politicalBoard;
+  if (board) {
+    const transit = board["infrastructure.transit"];
+    const hw = board["infrastructure.highways"];
+    const cond = board["infrastructure.condition"];
+    const highwayScore =
+      typeof hw === "number" && typeof cond === "number"
+        ? 0.7 * hw + 0.3 * cond
+        : typeof hw === "number"
+          ? hw
+          : typeof cond === "number"
+            ? cond
+            : undefined;
+    return {
+      transitScore: typeof transit === "number" ? transit : undefined,
+      highwayScore,
+    };
+  }
+  const infra = input.legacyInfrastructure;
+  return {
+    transitScore: infra?.publicTransit?.value,
+    highwayScore: infra?.roadCondition?.value ?? infra?.transportEfficiency?.value,
+  };
+}
+
 /** Baseline poverty rate (%) where income-based transit-vs-auto tilt is neutral (0). */
 export const NEUTRAL_POVERTY_RATE_PCT = 12;
 
@@ -120,6 +171,12 @@ export interface StateMobilityInput {
   povertyRatePct?: number;
   /** Enacted state annual transport/infrastructure budget in anchor currency. */
   stateTransportAnnualAnchor: number;
+  /**
+   * Optional real cash currently held by this state/regional budget in anchor
+   * currency. When supplied, per-turn state transport procurement is capped to
+   * this balance so broke states never emit unfunded phantom orders.
+   */
+  stateTransportCashAnchor?: number;
 }
 
 export interface MobilityHouseholdWeights {
@@ -143,6 +200,15 @@ export interface StateMobilityProfile {
   /** Baseline-scaled household weights for `HOUSEHOLD_CONSUMER_BASKET` (pool = 0.09). */
   freightWeight: number;
   vehiclesWeight: number;
+}
+
+export interface StateTransportFundingEntry {
+  stateId: string;
+  countryId: string;
+  /** Per-turn state transport procurement total in anchor currency. */
+  fundingAnchor: number;
+  lines: PublicPurchaseLine[];
+  byBudgetLine: PublicBudgetLinePurchase[];
 }
 
 export interface EnactedTransportPolicyRow {
@@ -333,6 +399,45 @@ export function householdMobilityWeightsForBasket(
   };
 }
 
+/**
+ * Applies per-state public transit (`freight`) vs. automobile (`vehicles`)
+ * weights onto a standard `HouseholdSpec`'s products, adding `freight` cleanly
+ * if the active basket omitted it (e.g. `CONSUMER_ECONOMY_BASKET`).
+ */
+export function applyMobilityWeightsToProducts(input: {
+  products: readonly HouseholdSpec["products"][number][];
+  mobilityWeights: MobilityHouseholdWeights;
+  stateId: string;
+  countryId: string;
+  referencePrice: (commodity: CommodityType, stateId: string) => number | null;
+  priceHeadroom: number;
+}): HouseholdSpec["products"][number][] {
+  const { mobilityWeights, stateId, countryId } = input;
+  let hasFreight = false;
+  const next = input.products.map((p) => {
+    if (p.commodity === "freight") {
+      hasFreight = true;
+      return { ...p, weight: mobilityWeights.freightWeight };
+    }
+    if (p.commodity === "vehicles") {
+      return { ...p, weight: mobilityWeights.vehiclesWeight };
+    }
+    return p;
+  });
+  if (!hasFreight && mobilityWeights.freightWeight > 0) {
+    const px = input.referencePrice("freight", stateId);
+    if (px != null && Number.isFinite(px) && px > 0) {
+      next.push({
+        commodity: "freight",
+        book: shadowBook(`state:${stateId}`, "freight", countryId),
+        maximumUnitPrice: px * input.priceHeadroom,
+        weight: mobilityWeights.freightWeight,
+      });
+    }
+  }
+  return next;
+}
+
 export interface FundingEntryWithBudgetLines {
   countryId: string;
   fundingLocal: number;
@@ -349,11 +454,34 @@ function bookForPublicCommodity(
   return shadowBook(rawBook, commodity, countryId);
 }
 
+function mergePurchaseLines(
+  byBudgetLine: readonly PublicBudgetLinePurchase[]
+): PublicPurchaseLine[] {
+  const merged = new Map<string, PublicPurchaseLine>();
+  for (const row of byBudgetLine) {
+    if (!(row.amountLocal > 0)) continue;
+    const key = carryLineKey(row.commodity, row.book, row.stateId);
+    const existing = merged.get(key);
+    if (existing) {
+      existing.amountLocal += row.amountLocal;
+    } else {
+      merged.set(key, {
+        commodity: row.commodity,
+        book: row.book,
+        ...(row.stateId ? { stateId: row.stateId } : {}),
+        amountLocal: row.amountLocal,
+      });
+    }
+  }
+  return [...merged.values()];
+}
+
 /**
- * Reallocates `INFRA_MOBILITY_SLICE` (25%) of each country's existing
- * federal `infrastructure` budget between state-tagged Public Transit and
- * Highways (zero federal double-counting), localizes base federal `freight`
- * with `stateId`, and adds enacted state transport budgets split per state.
+ * Reallocates `INFRA_MOBILITY_SLICE` (25%) of each country's existing federal
+ * `infrastructure` budget between state-tagged Public Transit and Highways
+ * (exact zero-sum on federal funding) and returns enacted state transport
+ * procurement separately per state so state orders are funded strictly from
+ * each state/regional budget — never from federal cash and never by minting.
  */
 export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines>(input: {
   funding: readonly T[];
@@ -361,14 +489,9 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
   plantShareByCountry: ReadonlyMap<string, number>;
   turnsPerYear: number;
   basket?: Readonly<Partial<Record<CommodityType, number>>>;
-  /**
-   * Whether state transport budgets join the country's public buyer (default
-   * true). Pass false when public purchases are paid from Treasury cash: state
-   * budgets hold no cash there, so the federal Treasury would pay their lines.
-   */
-  includeStateBudgets?: boolean;
 }): {
   funding: T[];
+  stateTransportFunding: StateTransportFundingEntry[];
   profilesByState: Map<string, StateMobilityProfile>;
   householdWeightsByState: Map<string, MobilityHouseholdWeights>;
 } {
@@ -383,7 +506,17 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
     Array<{ state: StateMobilityInput; profile: StateMobilityProfile }>
   >();
 
-  for (const state of [...input.states].sort((a, b) => (a.stateId < b.stateId ? -1 : 1))) {
+  for (const state of [...input.states].sort((a, b) =>
+    a.countryId === b.countryId
+      ? a.stateId < b.stateId
+        ? -1
+        : a.stateId > b.stateId
+          ? 1
+          : 0
+      : a.countryId < b.countryId
+        ? -1
+        : 1
+  )) {
     const profile = computeStateMobilityProfile(state);
     profilesByState.set(state.stateId, profile);
     householdWeightsByState.set(
@@ -402,7 +535,7 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
     const nextByBudgetLine: PublicBudgetLinePurchase[] = [];
     let fedInfraTotal = 0;
 
-    // 1. Preserve all non-infrastructure budget lines untouched; collect federal infra total.
+    // 1. Preserve all non-infrastructure federal budget lines untouched; collect federal infra total.
     for (const row of entry.byBudgetLine) {
       if (row.category === "infrastructure") {
         fedInfraTotal += finitePositive(row.amountLocal);
@@ -526,65 +659,7 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
       }
     }
 
-    // 3. Route enacted state transport budgets per state across transit and highway mixes.
-    const rawPlantShare = input.plantShareByCountry.get(entry.countryId) ?? 0;
-    const plantShare = Number.isFinite(rawPlantShare) ? clamp(rawPlantShare, 0, 1) : 0;
-    if (plantShare > 0 && input.includeStateBudgets !== false) {
-      for (const { state, profile } of countryStates) {
-        const annual = finitePositive(state.stateTransportAnnualAnchor);
-        const perTurn = (annual / input.turnsPerYear) * plantShare;
-        if (!(perTurn > 0)) continue;
-        const transitSpend = perTurn * profile.stateTransitBudgetShare;
-        const highwaySpend = perTurn * (1 - profile.stateTransitBudgetShare);
-
-        for (const [commodity, weight] of Object.entries(TRANSIT_PUBLIC_MIX) as [
-          CommodityType,
-          number,
-        ][]) {
-          const amountLocal = transitSpend * weight;
-          if (!(amountLocal > 0)) continue;
-          nextByBudgetLine.push({
-            category: "state_transit",
-            commodity,
-            book: bookForPublicCommodity(commodity, entry.countryId, state.stateId),
-            ...(commodity === "freight" ? { stateId: state.stateId } : {}),
-            amountLocal,
-          });
-        }
-        for (const [commodity, weight] of Object.entries(HIGHWAY_PUBLIC_MIX) as [
-          CommodityType,
-          number,
-        ][]) {
-          const amountLocal = highwaySpend * weight;
-          if (!(amountLocal > 0)) continue;
-          nextByBudgetLine.push({
-            category: "state_highways",
-            commodity,
-            book: bookForPublicCommodity(commodity, entry.countryId, state.stateId),
-            amountLocal,
-          });
-        }
-      }
-    }
-
-    // 4. Merge lines by (commodity, book, stateId) so state-tagged freight orders stay distinct.
-    const merged = new Map<string, PublicPurchaseLine>();
-    for (const row of nextByBudgetLine) {
-      if (!(row.amountLocal > 0)) continue;
-      const key = carryLineKey(row.commodity, row.book, row.stateId);
-      const existing = merged.get(key);
-      if (existing) {
-        existing.amountLocal += row.amountLocal;
-      } else {
-        merged.set(key, {
-          commodity: row.commodity,
-          book: row.book,
-          ...(row.stateId ? { stateId: row.stateId } : {}),
-          amountLocal: row.amountLocal,
-        });
-      }
-    }
-    const lines = [...merged.values()];
+    const lines = mergePurchaseLines(nextByBudgetLine);
     return {
       ...entry,
       lines,
@@ -593,5 +668,69 @@ export function applyPublicMobilityFunding<T extends FundingEntryWithBudgetLines
     };
   });
 
-  return { funding: nextFunding, profilesByState, householdWeightsByState };
+  // 3. Build separate per-state transport procurement entries funded strictly
+  //    from each state/regional budget (never mixed into the federal wallet).
+  const stateTransportFunding: StateTransportFundingEntry[] = [];
+  for (const [countryId, countryStates] of statesByCountry) {
+    const rawPlantShare = input.plantShareByCountry.get(countryId) ?? 0;
+    const plantShare = Number.isFinite(rawPlantShare) ? clamp(rawPlantShare, 0, 1) : 0;
+    if (!(plantShare > 0)) continue;
+    for (const { state, profile } of countryStates) {
+      const annual = finitePositive(state.stateTransportAnnualAnchor);
+      const requested = (annual / input.turnsPerYear) * plantShare;
+      const perTurn =
+        state.stateTransportCashAnchor !== undefined
+          ? clampStateTransportFunding(requested, state.stateTransportCashAnchor)
+          : requested;
+      if (!(perTurn > 0)) continue;
+      const transitSpend = perTurn * profile.stateTransitBudgetShare;
+      const highwaySpend = perTurn * (1 - profile.stateTransitBudgetShare);
+      const stateByBudgetLine: PublicBudgetLinePurchase[] = [];
+
+      for (const [commodity, weight] of Object.entries(TRANSIT_PUBLIC_MIX) as [
+        CommodityType,
+        number,
+      ][]) {
+        const amountLocal = transitSpend * weight;
+        if (!(amountLocal > 0)) continue;
+        stateByBudgetLine.push({
+          category: "state_transit",
+          commodity,
+          book: bookForPublicCommodity(commodity, countryId, state.stateId),
+          ...(commodity === "freight" ? { stateId: state.stateId } : {}),
+          amountLocal,
+        });
+      }
+      for (const [commodity, weight] of Object.entries(HIGHWAY_PUBLIC_MIX) as [
+        CommodityType,
+        number,
+      ][]) {
+        const amountLocal = highwaySpend * weight;
+        if (!(amountLocal > 0)) continue;
+        stateByBudgetLine.push({
+          category: "state_highways",
+          commodity,
+          book: bookForPublicCommodity(commodity, countryId, state.stateId),
+          amountLocal,
+        });
+      }
+      const lines = mergePurchaseLines(stateByBudgetLine);
+      const fundingAnchor = lines.reduce((sum, l) => sum + l.amountLocal, 0);
+      if (!(fundingAnchor > 0)) continue;
+      stateTransportFunding.push({
+        stateId: state.stateId,
+        countryId,
+        fundingAnchor,
+        lines,
+        byBudgetLine: stateByBudgetLine,
+      });
+    }
+  }
+
+  return {
+    funding: nextFunding,
+    stateTransportFunding,
+    profilesByState,
+    householdWeightsByState,
+  };
 }

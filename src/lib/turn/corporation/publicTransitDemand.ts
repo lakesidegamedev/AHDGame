@@ -1,30 +1,44 @@
 /**
- * Turn-side builder for the opt-in Public Transit vs. Automobiles & Highways
+ * Turn-side shell for the opt-in Public Transit vs. Automobiles & Highways
  * mobility demand stage (`gameConfig.producerPublicTransitStage >= 1`).
  *
- * Bridges regional politicalMetrics / stateMetrics, enacted primary transit &
- * highway laws (`statePolicies`), and enacted state transport budgets into the
- * pure rules in `mobilityDemandRules.ts`. Never runs when the switch is off.
+ * Loads enacted primary transit & highway laws (`statePolicies`) and canonical
+ * state/regional budget cash (`regionalBudgets` -> `financing.cash`, else
+ * `stateBudgets` -> `balance`), then delegates all formulas to the portable
+ * rules module `src/lib/market/producerMarket/rules/mobilityDemand.ts`.
+ * Never runs when the switch is off.
  */
 import type { Db } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { currencyForCountry } from "@/lib/currency/sectorFxSpread";
+import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
-import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
 import {
+  statePublicFundingMoves,
+  type StateBudgetCashSource,
+} from "@/lib/market/producerMarket/liveFundingRules";
+import {
+  applyMobilityWeightsToProducts,
   applyPublicMobilityFunding,
+  clampStateTransportFunding,
   extractTransportFundingIndexes,
+  resolveBuiltMobilityScoresFromMetrics,
   resolveStateTransportFundingIndexes,
   type EnactedTransportPolicyRow,
   type FundingEntryWithBudgetLines,
   type MobilityHouseholdWeights,
   type StateMobilityInput,
   type StateMobilityProfile,
-} from "@/lib/market/producerMarket/mobilityDemandRules";
-import { shadowBook } from "@/lib/market/producerMarket/shadowCarryRules";
+  type StateTransportFundingEntry,
+} from "@/lib/market/producerMarket/rules/mobilityDemand";
+import { publicOrders } from "@/lib/market/producerMarket/shadowRules";
 import type { CorporationLookups } from "./types";
+
+export { applyMobilityWeightsToProducts };
 
 const LAW_COUNTRY_PREFIXES = ["us", "uk", "ca", "de", "jp", "cn", "ru", "dd"] as const;
 
@@ -32,6 +46,10 @@ export const PRIMARY_TRANSPORT_LAW_IDS: readonly string[] = LAW_COUNTRY_PREFIXES
   `${cc}.infrastructure.transit.primary`,
   `${cc}.infrastructure.highways.primary`,
 ]);
+
+export function stateBudgetKey(countryId: string, stateId: string): string {
+  return `${countryId}:${stateId}`;
+}
 
 /**
  * Loads enacted primary transit and highway law levels in one filtered read.
@@ -57,6 +75,118 @@ export async function loadEnactedTransportPolicyLevels(
   return extractTransportFundingIndexes(rows);
 }
 
+/**
+ * Loads each state's canonical cash budget (`regionalBudgets.financing.cash`
+ * when a regional budget document exists for the region, otherwise
+ * `stateBudgets.balance`), matching `src/lib/budget/regionalCash.ts` and
+ * `src/lib/budget/regionalDebtTurn.ts`.
+ *
+ * Only called when `producerPublicTransitStage >= 1` and at least one state
+ * has enacted transport spending.
+ */
+export async function loadStatePublicFundingBudgets(
+  db: Db,
+  states: ReadonlyArray<{ stateId: string; countryId: string }>
+): Promise<Map<string, StateBudgetCashSource>> {
+  const out = new Map<string, StateBudgetCashSource>();
+  const uniqueIds = [...new Set(states.map((s) => s.stateId).filter(Boolean))];
+  if (uniqueIds.length === 0) return out;
+
+  const [regionalDocs, stateDocs] = await Promise.all([
+    regionalBudgetsCollection<{
+      _id: string;
+      countryId?: string;
+      financing?: { cash?: number };
+    }>(db)
+      .find(
+        { _id: { $in: uniqueIds } },
+        { projection: { _id: 1, countryId: 1, "financing.cash": 1 } }
+      )
+      .toArray(),
+    stateBudgetsCollection<{
+      _id: string;
+      stateId?: string;
+      countryId?: string;
+      balance?: number;
+    }>(db)
+      .find(
+        { $or: [{ stateId: { $in: uniqueIds } }, { _id: { $in: uniqueIds } }] },
+        { projection: { _id: 1, stateId: 1, countryId: 1, balance: 1 } }
+      )
+      .toArray(),
+  ]);
+
+  const regionalByKey = new Map<
+    string,
+    { budgetId: string; countryId: string; stateId: string; cashLocal: number }
+  >();
+  for (const r of regionalDocs) {
+    const stateId = String(r._id);
+    const countryId = String(r.countryId ?? "");
+    if (!countryId) continue;
+    const raw = r.financing?.cash;
+    const cashLocal = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
+    regionalByKey.set(stateBudgetKey(countryId, stateId), {
+      budgetId: stateId,
+      countryId,
+      stateId,
+      cashLocal,
+    });
+  }
+
+  const stateByKey = new Map<
+    string,
+    { budgetId: string; countryId: string; stateId: string; cashLocal: number }
+  >();
+  const stateByBareId = new Map<string, { budgetId: string; stateId: string; cashLocal: number }>();
+  for (const sb of stateDocs) {
+    const stateId = String(sb.stateId ?? sb._id);
+    const raw = sb.balance;
+    const cashLocal = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : 0;
+    const budgetId = String(sb._id);
+    if (sb.countryId) {
+      stateByKey.set(stateBudgetKey(String(sb.countryId), stateId), {
+        budgetId,
+        countryId: String(sb.countryId),
+        stateId,
+        cashLocal,
+      });
+    } else {
+      stateByBareId.set(stateId, { budgetId, stateId, cashLocal });
+    }
+  }
+
+  for (const { stateId, countryId } of states) {
+    if (!stateId || !countryId) continue;
+    const key = stateBudgetKey(countryId, stateId);
+    if (out.has(key)) continue;
+    const regional = regionalByKey.get(key);
+    if (regional) {
+      out.set(key, {
+        collection: "regionalBudgets",
+        budgetId: regional.budgetId,
+        path: "financing.cash",
+        countryId,
+        stateId,
+        cashLocal: regional.cashLocal,
+      });
+      continue;
+    }
+    const stateDoc = stateByKey.get(key) ?? stateByBareId.get(stateId);
+    if (stateDoc) {
+      out.set(key, {
+        collection: "stateBudgets",
+        budgetId: stateDoc.budgetId,
+        path: "balance",
+        countryId,
+        stateId,
+        cashLocal: stateDoc.cashLocal,
+      });
+    }
+  }
+  return out;
+}
+
 function fxRateForCountry(lookups: CorporationLookups, countryId: string): number {
   const budget = lookups.federalBudgets.find((b) => String(b.countryId) === countryId);
   const code = (budget && resolveCountryCurrencyCode(budget)) || currencyForCountry(countryId);
@@ -64,39 +194,11 @@ function fxRateForCountry(lookups: CorporationLookups, countryId: string): numbe
   return rate != null && Number.isFinite(rate) && rate > 0 ? rate : 1;
 }
 
-function resolveBuiltMobilityScores(
-  lookups: CorporationLookups,
-  stateId: string
-): { transitScore?: number; highwayScore?: number } {
-  const board = lookups.politicalBoardByState?.get(stateId);
-  if (board) {
-    const transit = board["infrastructure.transit"];
-    const hw = board["infrastructure.highways"];
-    const cond = board["infrastructure.condition"];
-    const highwayScore =
-      typeof hw === "number" && typeof cond === "number"
-        ? 0.7 * hw + 0.3 * cond
-        : typeof hw === "number"
-          ? hw
-          : typeof cond === "number"
-            ? cond
-            : undefined;
-    return {
-      transitScore: typeof transit === "number" ? transit : undefined,
-      highwayScore,
-    };
-  }
-  const infra = lookups.stateMetricsByState?.get(stateId)?.infrastructure;
-  return {
-    transitScore: infra?.publicTransit?.value,
-    highwayScore: infra?.roadCondition?.value ?? infra?.transportEfficiency?.value,
-  };
-}
-
 /**
  * Builds the opt-in mobility overlay: reallocates federal infrastructure
- * without double-counting, adds state transport budgets split by state
- * transit/highway balance, and returns per-state household mobility weights.
+ * without double-counting, produces separate per-state transport procurement
+ * capped to each state/regional budget's real cash when provided, and returns
+ * per-state household mobility weights.
  */
 export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>(input: {
   funding: readonly T[];
@@ -110,10 +212,15 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
   plantShareByCountry: ReadonlyMap<string, number>;
   enactedPolicies?: ReturnType<typeof extractTransportFundingIndexes>;
   basket?: Readonly<Partial<Record<CommodityType, number>>>;
-  /** False when public purchases are paid from Treasury cash (see applyPublicMobilityFunding). */
-  includeStateBudgets: boolean;
+  /**
+   * Canonical state/regional budget cash balances keyed by `${countryId}:${stateId}`.
+   * When provided, every state's transport outlay is capped to its real available
+   * cash (missing budget docs default to 0 cash).
+   */
+  statePublicBudgets?: ReadonlyMap<string, StateBudgetCashSource>;
 }): {
   funding: T[];
+  stateTransportFunding: StateTransportFundingEntry[];
   profilesByState: Map<string, StateMobilityProfile>;
   householdWeightsByState: Map<string, MobilityHouseholdWeights>;
 } {
@@ -125,10 +232,14 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
     const stateId = String(s._id);
     const rate = fxRateForCountry(lookups, countryId);
     const rawStateTransport = lookups.stateTransportSpendingByState?.get(stateId) ?? 0;
-    const built = resolveBuiltMobilityScores(lookups, stateId);
+    const built = resolveBuiltMobilityScoresFromMetrics({
+      politicalBoard: lookups.politicalBoardByState?.get(stateId),
+      legacyInfrastructure: lookups.stateMetricsByState?.get(stateId)?.infrastructure,
+    });
     const enacted = input.enactedPolicies
       ? resolveStateTransportFundingIndexes(countryId, stateId, input.enactedPolicies)
       : {};
+    const stateBudget = input.statePublicBudgets?.get(stateBudgetKey(countryId, stateId));
     mobilityStates.push({
       stateId,
       countryId,
@@ -141,6 +252,12 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
       incomeShares: lookups.stateIncomeSharesByState?.get(stateId),
       povertyRatePct: lookups.stateMetricsByState?.get(stateId)?.economic?.povertyRate?.value,
       stateTransportAnnualAnchor: rawStateTransport > 0 ? rawStateTransport / rate : 0,
+      ...(input.statePublicBudgets
+        ? {
+            stateTransportCashAnchor:
+              stateBudget && stateBudget.cashLocal > 0 ? stateBudget.cashLocal / rate : 0,
+          }
+        : {}),
     });
   }
   return applyPublicMobilityFunding({
@@ -149,45 +266,101 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
     plantShareByCountry: input.plantShareByCountry,
     turnsPerYear: TURNS_PER_YEAR,
     basket: input.basket,
-    includeStateBudgets: input.includeStateBudgets,
   });
 }
 
-/**
- * Applies per-state public transit (`freight`) vs. automobile (`vehicles`)
- * weights onto a standard `HouseholdSpec`'s products, adding `freight` cleanly
- * if the active basket omitted it (e.g. `CONSUMER_ECONOMY_BASKET`).
- */
-export function applyMobilityWeightsToProducts(input: {
-  products: readonly HouseholdSpec["products"][number][];
-  mobilityWeights: MobilityHouseholdWeights;
-  stateId: string;
-  countryId: string;
+/** Loads enacted transport laws and canonical state/regional cash in parallel and builds the mobility overlay. */
+export async function loadPublicTransitOverlay<T extends FundingEntryWithBudgetLines>(
+  db: Db,
+  input: {
+    funding: readonly T[];
+    lookups: CorporationLookups;
+    states: ReadonlyArray<{ _id: unknown; countryId?: string; gdp?: number; population?: number }>;
+    plantShareByCountry: ReadonlyMap<string, number>;
+    basket?: Readonly<Partial<Record<CommodityType, number>>>;
+  }
+) {
+  const transportStates = input.states
+    .filter(
+      (s) =>
+        Boolean(s.countryId) &&
+        (input.lookups.stateTransportSpendingByState?.get(String(s._id)) ?? 0) > 0
+    )
+    .map((s) => ({ stateId: String(s._id), countryId: String(s.countryId) }));
+  const [enactedPolicies, statePublicBudgets] = await Promise.all([
+    loadEnactedTransportPolicyLevels(db),
+    transportStates.length > 0
+      ? loadStatePublicFundingBudgets(db, transportStates)
+      : Promise.resolve(new Map<string, StateBudgetCashSource>()),
+  ]);
+  const overlay = buildPublicTransitOverlay({
+    ...input,
+    enactedPolicies,
+    statePublicBudgets,
+  });
+  return { ...overlay, statePublicBudgets };
+}
+
+/** Builds per-state public transport purchase orders from funded state transport entries. */
+export function buildStatePublicBuyerOrders(input: {
+  stateTransportFunding: readonly StateTransportFundingEntry[];
+  statePublicAccountId: (countryId: string, stateId: string) => string;
+  tagCountry: (countryId: string | undefined) => { countryId?: string };
   referencePrice: (commodity: CommodityType, stateId: string) => number | null;
   priceHeadroom: number;
-}): HouseholdSpec["products"][number][] {
-  const { mobilityWeights, stateId, countryId } = input;
-  let hasFreight = false;
-  const next = input.products.map((p) => {
-    if (p.commodity === "freight") {
-      hasFreight = true;
-      return { ...p, weight: mobilityWeights.freightWeight };
-    }
-    if (p.commodity === "vehicles") {
-      return { ...p, weight: mobilityWeights.vehiclesWeight };
-    }
-    return p;
+}) {
+  return publicOrders(
+    input.stateTransportFunding.map((s) => ({
+      accountId: input.statePublicAccountId(s.countryId, s.stateId),
+      ...input.tagCountry(s.countryId),
+      lines: s.lines,
+    })),
+    (c, book) =>
+      input.referencePrice(c as CommodityType, book.startsWith("state:") ? book.slice(6) : ""),
+    input.priceHeadroom
+  );
+}
+
+/**
+ * Plans guarded state/regional budget funding moves for state transport buyers
+ * on every fiscal setting (never draws federal cash and never mints money).
+ */
+export function planStatePublicFundingMoves(input: {
+  worldEpoch: string;
+  turn: number;
+  stateTransportFunding: readonly StateTransportFundingEntry[] | undefined;
+  statePublicBudgets: ReadonlyMap<string, StateBudgetCashSource> | null | undefined;
+  countryCurrency: ReadonlyMap<string, CurrencyCode>;
+  rateOf: (code: string | null | undefined) => number;
+  statePublicWallet: (countryId: string, stateId: string) => string;
+}) {
+  const statePublicFunded = new Map<string, StateBudgetCashSource>();
+  const rows = (input.stateTransportFunding ?? []).flatMap((s) => {
+    const key = stateBudgetKey(s.countryId, s.stateId);
+    const budget = input.statePublicBudgets?.get(key);
+    if (!budget || !(budget.cashLocal > 0)) return [];
+    const currency = input.countryCurrency.get(s.countryId);
+    if (!currency) return [];
+    const rate = input.rateOf(currency);
+    const amountLocal = clampStateTransportFunding(s.fundingAnchor * rate, budget.cashLocal);
+    if (!(amountLocal > 0)) return [];
+    statePublicFunded.set(key, budget);
+    return [
+      {
+        countryId: s.countryId,
+        stateId: s.stateId,
+        walletId: input.statePublicWallet(s.countryId, s.stateId),
+        collection: budget.collection,
+        budgetId: budget.budgetId,
+        path: budget.path,
+        amountLocal,
+        currencyCode: currency,
+        localPerAnchor: rate,
+      },
+    ];
   });
-  if (!hasFreight && mobilityWeights.freightWeight > 0) {
-    const px = input.referencePrice("freight", stateId);
-    if (px != null && Number.isFinite(px) && px > 0) {
-      next.push({
-        commodity: "freight",
-        book: shadowBook(`state:${stateId}`, "freight", countryId),
-        maximumUnitPrice: px * input.priceHeadroom,
-        weight: mobilityWeights.freightWeight,
-      });
-    }
-  }
-  return next;
+  return {
+    statePublicFunded: statePublicFunded.size > 0 ? statePublicFunded : null,
+    moves: rows.length > 0 ? statePublicFundingMoves(input.worldEpoch, input.turn, rows) : [],
+  };
 }

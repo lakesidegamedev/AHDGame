@@ -77,7 +77,7 @@ import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { isCorporateBond } from "@/lib/bonds/sovereign";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
-import { sumStateTransportSpending } from "@/lib/market/producerMarket/mobilityDemandRules";
+import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 
 export async function buildCorporationLookups(

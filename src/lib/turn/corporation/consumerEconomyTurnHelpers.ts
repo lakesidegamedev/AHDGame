@@ -16,7 +16,10 @@ import {
   householdDemandSpecs,
   type HouseholdSpec,
 } from "@/lib/market/producerMarket/householdDemandRules";
-import type { MobilityHouseholdWeights } from "@/lib/market/producerMarket/mobilityDemandRules";
+import {
+  applyMobilityWeightsToProducts,
+  type MobilityHouseholdWeights,
+} from "@/lib/market/producerMarket/rules/mobilityDemand";
 import type { PurchaseOrder } from "@/lib/market/producerMarket/producerQuotes";
 import { shadowBook } from "@/lib/market/producerMarket/shadowCarryRules";
 import {
@@ -24,7 +27,6 @@ import {
   type ConsumerDemandOverlay,
   type MarketPoolSnapshot,
 } from "./consumerEconomyDemand";
-import { applyMobilityWeightsToProducts } from "./publicTransitDemand";
 import type { CorporationLookups } from "./types";
 
 /** Reads only the collections required by the active opt-in stages. */

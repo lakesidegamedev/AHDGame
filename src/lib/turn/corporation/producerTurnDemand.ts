@@ -16,7 +16,6 @@ import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { eraScaledBasePrices } from "@/lib/constants/commodities";
 import { TURNS_PER_DAY, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
 import { heldShares, incomeFloorShares } from "@/lib/market/producerMarket/householdSourceRules";
@@ -59,7 +58,7 @@ import {
   buildHouseholdDemandCurveInput,
   buildStandardHouseholdSpecs,
 } from "./consumerEconomyTurnHelpers";
-import { buildPublicTransitOverlay, loadEnactedTransportPolicyLevels } from "./publicTransitDemand";
+import { buildStatePublicBuyerOrders, loadPublicTransitOverlay } from "./publicTransitDemand";
 import { marketingBuyerLines } from "@/lib/market/producerMarket/marketingBuyerRules";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { publicOrders, type ShadowProducer } from "@/lib/market/producerMarket/shadowRules";
@@ -74,13 +73,9 @@ import { type ProfitOwnerKind } from "@/lib/market/producerMarket/profitDistribu
 import { type MarketAccount } from "@/lib/market/producerMarket/rules";
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import { fundedFreightDispatchMultiplier } from "@/lib/market/producerMarket/fundedFreightDispatchRules";
-import {
-  OVERSUPPLY_CUT_COMMODITIES,
-  buyerPressureOf,
-  cashCoverShare,
-  oversupplyScale,
-} from "@/lib/market/producerMarket/oversupplyCutRules";
-import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
+import { OVERSUPPLY_CUT_COMMODITIES } from "@/lib/market/producerMarket/oversupplyCutRules";
+import { applyOversupplyCut } from "./producerOversupplyCut";
+export { applyOversupplyCut } from "./producerOversupplyCut";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
@@ -150,6 +145,8 @@ export async function buildProducerTurnDemand(
     carry: ShadowCarryState | null;
     /** Public buyer account per country; the shadow uses `public:<country>`. */
     publicAccountId?: (countryId: string) => string;
+    /** State public buyer account per state; the shadow uses `public:<country>:<state>`. */
+    statePublicAccountId?: (countryId: string, stateId: string) => string;
     /** Construction buyer account per country; the shadow uses `investment:<country>`. */
     investmentAccountId?: (countryId: string) => string;
     /** Wider-economy buyer account per country; the shadow uses `wide:<country>`. */
@@ -194,6 +191,9 @@ export async function buildProducerTurnDemand(
 ) {
   const { worldEpoch, carry } = input;
   const publicAccountId = input.publicAccountId ?? ((countryId: string) => `public:${countryId}`);
+  const statePublicAccountId =
+    input.statePublicAccountId ??
+    ((countryId: string, stateId: string) => `public:${countryId}:${stateId}`);
   const investmentAccountId =
     input.investmentAccountId ?? ((countryId: string) => `investment:${countryId}`);
   const wideEconomyAccountId =
@@ -612,17 +612,17 @@ export async function buildProducerTurnDemand(
     lines: f.lines.map((l) => ({ ...l, book: shadowBook(l.book, l.commodity, f.countryId) })),
   }));
   const publicTransitOverlay = publicTransitOn
-    ? buildPublicTransitOverlay({
+    ? await loadPublicTransitOverlay(db, {
         funding: baseFunding,
         lookups,
         states,
         plantShareByCountry: effectivePublicPlantShareByCountry,
-        enactedPolicies: await loadEnactedTransportPolicyLevels(db),
         basket: activeBasket,
-        includeStateBudgets: (env.fiscalScaleStage ?? 0) < FISCAL_SCALE_STAGE.TAX_AND_SPEND,
       })
     : null;
+  const statePublicBudgets = publicTransitOverlay?.statePublicBudgets ?? null;
   const mobilityFunding = publicTransitOverlay ? publicTransitOverlay.funding : baseFunding;
+  const stateTransportFunding = publicTransitOverlay?.stateTransportFunding ?? [];
   const funding = consumerOverlay
     ? mergePublicFundingLines(mobilityFunding, consumerOverlay.healthcarePublicLinesByCountry)
     : mobilityFunding;
@@ -953,6 +953,11 @@ export async function buildProducerTurnDemand(
     });
     roles.push({ id: publicAccountId(f.countryId), kind: "public", countryId: f.countryId });
   }
+  for (const s of stateTransportFunding) {
+    const id = statePublicAccountId(s.countryId, s.stateId);
+    accounts.push({ id, cash: s.fundingAnchor });
+    roles.push({ id, kind: "public", countryId: s.countryId });
+  }
   // Construction buyers close like public buyers: unspent work returns to its sink.
   for (const f of investmentFunding) {
     accounts.push({ id: investmentAccountId(f.countryId), cash: f.fundingLocal });
@@ -1001,10 +1006,23 @@ export async function buildProducerTurnDemand(
     (c, book) => refPrice(c as CommodityType, book.startsWith("state:") ? book.slice(6) : ""),
     PRICE_HEADROOM
   );
+  const statePublicBuyerOrders = buildStatePublicBuyerOrders({
+    stateTransportFunding,
+    statePublicAccountId,
+    tagCountry,
+    referencePrice: refPrice,
+    priceHeadroom: PRICE_HEADROOM,
+  });
   // Public buyers clear their own country's sellers first (publicHomeFirstRules).
-  if (publicHomeFirstOn(env.publicHomeFirstStage)) markHomeCountryFirst(publicBuyerOrders);
+  if (publicHomeFirstOn(env.publicHomeFirstStage)) {
+    markHomeCountryFirst(publicBuyerOrders);
+    markHomeCountryFirst(statePublicBuyerOrders);
+  }
   // What is left on the world book is shared pro rata (publicFairShareRules).
-  if (publicFairShareOn(env.publicFairShareStage)) markPublicFairShare(publicBuyerOrders);
+  if (publicFairShareOn(env.publicFairShareStage)) {
+    markPublicFairShare(publicBuyerOrders);
+    markPublicFairShare(statePublicBuyerOrders);
+  }
   const investmentBuyerOrders = publicOrders(
     investmentFunding.map((f) => ({
       accountId: investmentAccountId(f.countryId),
@@ -1123,6 +1141,12 @@ export async function buildProducerTurnDemand(
     for (const o of publicBuyerOrders)
       if (o.book === "world")
         restrict(o, listFor(o.commodity, publicCountry.get(o.accountId) ?? ""));
+    const statePublicCountry = new Map(
+      stateTransportFunding.map((s) => [statePublicAccountId(s.countryId, s.stateId), s.countryId])
+    );
+    for (const o of statePublicBuyerOrders)
+      if (o.book === "world")
+        restrict(o, listFor(o.commodity, statePublicCountry.get(o.accountId) ?? ""));
     const investmentCountry = new Map(
       investmentFunding.map((f) => [investmentAccountId(f.countryId), f.countryId])
     );
@@ -1160,6 +1184,7 @@ export async function buildProducerTurnDemand(
         ...planCountry.values(),
         ...walletCountry.values(),
         ...funding.map((f) => f.countryId),
+        ...stateTransportFunding.map((s) => s.countryId),
         ...investmentFunding.map((f) => f.countryId),
         ...wideEconomyOrders.flatMap((o) => (o.countryId ? [o.countryId] : [])),
         ...backgroundOffers.flatMap((o) => (o.countryId ? [o.countryId] : [])),
@@ -1253,6 +1278,9 @@ export async function buildProducerTurnDemand(
     planSector,
     producers,
     publicBuyerOrders,
+    statePublicBuyerOrders,
+    stateTransportFunding,
+    statePublicBudgets,
     publicFunding,
     publicShareByCountry,
     references,
@@ -1429,66 +1457,4 @@ export function shadowOpeningSector(
     producerCapacity: opening.producerCapacity,
     producerInventory: { ...opening.producerInventory, outputStock },
   });
-}
-
-/**
- * Trim planned output of glutted goods (oversupplyCutRules). Single-good plants
- * run less; joint plants keep their run and make less of that good only.
- * Returns the scale applied per good (1 = none).
- */
-export function applyOversupplyCut(
-  plans: readonly ProductionPlan[],
-  last: ReadonlyMap<string, { offered: number; taken: number }>,
-  cashByAccount: ReadonlyMap<string, number>,
-  lastBookPressure?: Readonly<Record<string, number>>
-): Map<string, number> {
-  const scales = new Map<string, number>();
-  if (plans.length === 0) return scales;
-  const { fixedBills, variableNeed } = producerRunBudget(plans);
-  const cover = new Map<string, number>();
-  const coverOf = (accountId: string) => {
-    let c = cover.get(accountId);
-    if (c == null) {
-      c = cashCoverShare(
-        cashByAccount.get(accountId) ?? 0,
-        fixedBills.get(accountId) ?? 0,
-        variableNeed.get(accountId) ?? 0
-      );
-      cover.set(accountId, c);
-    }
-    return c;
-  };
-  for (const commodity of OVERSUPPLY_CUT_COMMODITIES) {
-    const seen = last.get(commodity);
-    if (!seen) continue;
-    let planned = 0;
-    for (const p of plans)
-      for (const o of p.outputs)
-        if (o.commodity === commodity)
-          planned +=
-            p.capacityUnits *
-            p.activeFraction *
-            p.outputMultiplier *
-            o.unitsPerOutput *
-            coverOf(p.accountId);
-    const lastBuyerPressure = buyerPressureOf(lastBookPressure, commodity);
-    const scale = oversupplyScale({
-      lastOffered: seen.offered,
-      lastTaken: seen.taken,
-      plannedSupply: planned,
-      ...(lastBuyerPressure != null ? { lastBuyerPressure } : {}),
-    });
-    scales.set(commodity, scale);
-    if (!(scale < 1)) continue;
-    for (const p of plans) {
-      if (!p.outputs.some((o) => o.commodity === commodity && o.unitsPerOutput > 0)) continue;
-      const only = p.outputs.every((o) => o.commodity === commodity || !(o.unitsPerOutput > 0));
-      if (only) p.outputMultiplier *= scale;
-      else
-        p.outputs = p.outputs.map((o) =>
-          o.commodity === commodity ? { ...o, unitsPerOutput: o.unitsPerOutput * scale } : o
-        );
-    }
-  }
-  return scales;
 }

@@ -27,11 +27,8 @@ import { settleFundedProducerTurn } from "@/lib/turn/corporation/settleFundedPro
  * margin from it, and the producer profit per corporation the settlement paid.
  */
 
-import {
-  FISCAL_SCALE_STAGE,
-  bookPrimarySpendingPerTurn,
-  treasuryPublicFunding,
-} from "@/lib/budget/rules/fiscalScale";
+import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
+import { loadTreasuryFundingBudgets } from "./fundedTreasuryBudgets";
 import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
@@ -58,6 +55,7 @@ import {
   type CloseParty,
   type CloseTransfer,
 } from "@/lib/market/producerMarket/liveFundingRules";
+import { planStatePublicFundingMoves } from "./publicTransitDemand";
 import type { ProducerSectorSettlement } from "@/lib/db/types/producerEconomy";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
@@ -115,7 +113,6 @@ import {
   producerWalletId,
   type ProducerWalletScope,
 } from "./producerMarketPhase";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -338,6 +335,12 @@ async function prepareRunFundedProducerTurn(
     return { kind: "publicBuyer", countryId, currency };
   };
   const publicWallet = (countryId: string) => producerWalletId(worldEpoch, publicScope(countryId));
+  const statePublicScope = (countryId: string, stateId: string): ProducerWalletScope => ({
+    ...publicScope(countryId),
+    stateId,
+  });
+  const statePublicWallet = (countryId: string, stateId: string) =>
+    producerWalletId(worldEpoch, statePublicScope(countryId, stateId));
   // Construction buyer wallet per country, same currency as its public buyer.
   const investmentScope = (countryId: string): ProducerWalletScope => ({
     ...publicScope(countryId),
@@ -596,6 +599,7 @@ async function prepareRunFundedProducerTurn(
     ...(lastOutcome?.bookPressure ? { lastBookPressure: lastOutcome.bookPressure } : {}),
     carry: liveCarry(lookups, worldEpoch, openingTurn),
     publicAccountId: publicWallet,
+    statePublicAccountId: statePublicWallet,
     investmentAccountId: investmentWallet,
     wideEconomyAccountId: wideEconomyWallet,
     wideEconomyBaseline,
@@ -629,6 +633,9 @@ async function prepareRunFundedProducerTurn(
       `Funded producer turn could not prepare ${failed.length} sector(s): ${[...new Set(failed.map((f) => f.reason))].slice(0, 5).join("; ")}`
     );
   const publicScopes = demand.funding.map((f) => publicScope(f.countryId));
+  const statePublicScopes = (demand.stateTransportFunding ?? []).map((s) =>
+    statePublicScope(s.countryId, s.stateId)
+  );
   const investmentScopes = demand.investmentFunding.map((f) => investmentScope(f.countryId));
   // First turn on: keep the baseline so the buyer never re-fits to later demand.
   if (demand.wideEconomyBaselineCreated)
@@ -673,6 +680,7 @@ async function prepareRunFundedProducerTurn(
   const walletScopes = [
     ...demand.walletScopes,
     ...publicScopes,
+    ...statePublicScopes,
     ...investmentScopes,
     ...wideEconomyScopes,
     ...traders.map((t) => t.scope),
@@ -729,6 +737,16 @@ async function prepareRunFundedProducerTurn(
     await apply(
       batchProducerMoves(worldEpoch, turn, publicFundingMoves(worldEpoch, turn, publicFundingRows))
     );
+  const { statePublicFunded, moves: statePublicMoves } = planStatePublicFundingMoves({
+    worldEpoch,
+    turn,
+    stateTransportFunding: demand.stateTransportFunding,
+    statePublicBudgets: demand.statePublicBudgets,
+    countryCurrency,
+    rateOf,
+    statePublicWallet,
+  });
+  if (statePublicMoves.length > 0) await apply(statePublicMoves, { tolerateRejected: true });
   await apply(
     batchProducerMoves(
       worldEpoch,
@@ -1223,6 +1241,8 @@ async function prepareRunFundedProducerTurn(
     hasBaselineMacroIncome: baselineMacroIncomeByState != null,
     openingTurn,
     publicWallet,
+    statePublicWallet,
+    statePublicFunded,
     rateOf,
     scopeById,
     shortageOn,
@@ -1388,43 +1408,6 @@ async function admitNewProducerEntrants(
   if (corpOps.length > 0) await corporationsCollection(db).bulkWrite(corpOps, { ordered: false });
   if (sectorOps.length > 0)
     await corporateSectorsCollection(db).bulkWrite(sectorOps, { ordered: false });
-}
-
-/** Treasury cash, book primary spending and fiscal scale per country, for stage 2 public funding. */
-async function loadTreasuryFundingBudgets(
-  db: Db
-): Promise<
-  Map<string, { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }>
-> {
-  const rows = await federalBudgetCollection(db)
-    .find(
-      {},
-      {
-        projection: {
-          countryId: 1,
-          treasuryCashLocal: 1,
-          "fiscalScale.scale": 1,
-          "spending.total": 1,
-          "spending.debtInterest": 1,
-        },
-      }
-    )
-    .toArray();
-  const out = new Map<
-    string,
-    { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }
-  >();
-  for (const b of rows) {
-    const scale = b.fiscalScale?.scale;
-    if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) continue;
-    out.set(String(b.countryId ?? b._id), {
-      budgetId: String(b._id),
-      cashLocal: b.treasuryCashLocal ?? 0,
-      scale,
-      bookPrimaryPerTurn: bookPrimarySpendingPerTurn(b.spending),
-    });
-  }
-  return out;
 }
 
 /** A configured sales-advance revenue share is used only inside (0, 1]. */
