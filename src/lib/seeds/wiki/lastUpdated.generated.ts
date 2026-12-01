@@ -59,7 +59,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "commodity-vehicles": "2026-11-26",
   "confirmation-process": "2026-11-19",
   "conflicts-overview": "2026-11-16",
-  "congress-leadership": "2026-11-19",
+  "congress-leadership": "2026-11-30",
   "contingent-election": "2026-11-16",
   "core-systems": "2026-11-30",
   "corporate-bonds": "2026-11-16",

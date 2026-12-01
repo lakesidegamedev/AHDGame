@@ -59,6 +59,14 @@ Party A holds 230 seats, Party B holds 205. A is the single largest party, so A 
 
 Any House member can file a motion to vacate, and any House member can vote For or Against. If it passes, the Speaker is removed immediately and a fresh Speaker election opens. If it fails, the Speaker stays. NPP blocs are given a vote when the window closes, and a seat that does not vote counts the same as a vote to keep the Speaker.
 
+## Expelling a US senator
+
+Open **Congress**, switch to **Senate**, and look for **Senate expulsion motions** in the leadership view. A sitting player senator can select a single seated senator and give a reason. The target may be a player or an NPP. Each seat can have one motion open at a time. A multi-seat NPP bloc cannot be targeted as one senator.
+
+Senators have 24 turns to vote. The motion needs ayes from at least two-thirds of the currently occupied Senate seats, rounded up. With 90 occupied seats it takes 60 ayes, even if fewer senators vote. Abstentions do not help the motion, and NPP senators cast their votes at resolution.
+
+If it passes, the seat becomes vacant. The state governor can appoint a replacement for the remainder of the term. The motion applies to the selected senator's term, so a replacement who takes office while the vote is open cannot be removed by that motion. Executive removal follows the separate [Impeachment](/wiki/impeachment) process.
+
 ## When a chamber flips
 
 When the largest party changes, the majority offices (Majority Leader, Majority Whip and, in the Senate, Pro Tempore) reopen for the new largest party. After every House or Senate election, each office is checked the same way: majority offices against the largest party, minority offices against the largest party in the minority bloc, and only an office that is vacant or held by the wrong party reopens. Senate election classes make no difference.
