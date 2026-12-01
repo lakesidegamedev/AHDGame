@@ -16,7 +16,7 @@ describe("destination page alerts", () => {
   it("puts the president's decision on the executive page", () => {
     expect(
       pageAlertDestination(
-        { type: "bill_enrolled", metadata: { billId: "desk" } },
+        { type: "bill_enrolled", metadata: { billId: "desk", action: "sign_or_veto" } },
         { country: "US" }
       )
     ).toEqual({ page: "/country/us/executive", href: "/congress/bills/desk" });

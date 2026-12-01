@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 // POST /api/country/[code]/executive/declare-war
 // The executive introduces a declaration of war; the chambers then ratify it at a
@@ -186,7 +187,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       // that now does not exist, and nothing downstream would ever refund them.
       let result;
       try {
-        result = await billsCollection(db).insertOne(bill as Bill);
+        result = await insertOpenBill(db, bill as Bill);
       } catch (error) {
         if (!auth.user.isAdmin) {
           await charactersCollection(db).updateOne(

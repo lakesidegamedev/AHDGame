@@ -57,7 +57,7 @@ function segment(value: unknown): string | undefined {
 }
 
 export function pageAlertDestination(
-  { type, metadata }: Pick<Notification, "type" | "metadata">,
+  { type, metadata, title }: Pick<Notification, "type" | "metadata"> & { title?: string },
   context: AlertContext
 ): Pick<PageAlert, "page" | "href"> | null {
   if (!PAGE_ALERT_TYPES.has(type)) return null;
@@ -79,7 +79,9 @@ export function pageAlertDestination(
     case "party_whip_issued":
       return target(legislature);
     case "bill_enrolled":
-      return target(executiveUrl(country));
+      return m.action === "sign_or_veto" || title === "Bill Awaiting Your Signature"
+        ? target(executiveUrl(country))
+        : null;
     case "crisis":
       return target("/world/crises");
     case "running_mate_invite":
@@ -98,7 +100,7 @@ export function pageAlertDestination(
     case "party_join_request": {
       const party = segment(m.partyId) ?? context.party;
       const page = source ?? (party ? partyUrl(country, party) : partiesUrl(country));
-      return target(page);
+      return target(page.split(/[?#]/)[0], page);
     }
     case "bargaining_ratification_open":
     case "union_leader_offer": {

@@ -1,3 +1,4 @@
+import { insertOpenStateBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 /**
  * Regional bills use seated human or chair-directed party NPP sponsors.
@@ -288,7 +289,7 @@ async function proposeStateBillInTransaction(
 
   let result;
   try {
-    result = await stateBillsCollection(db).insertOne(bill as StateBill);
+    result = await insertOpenStateBill(db, bill);
   } catch (error) {
     if (!(adminOverride && user.isAdmin)) {
       await charactersCollection(db).updateOne(

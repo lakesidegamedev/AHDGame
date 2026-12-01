@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 /**
@@ -416,7 +417,9 @@ async function proposeNationalBillInTransaction(
       updatedAt: now,
     };
     try {
-      const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(natBill);
+      const result = await insertOpenBill(db, natBill, {
+        immediatelyEnacted: usingSovereignOverride,
+      });
       if (!partySponsor && !usingAdminOverride)
         await afterCommit(db, () => awardBillSponsored(authUser.userId, character._id));
       if (usingSovereignOverride) {
@@ -742,7 +745,7 @@ async function proposeNationalBillInTransaction(
   };
 
   try {
-    const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    const result = await insertOpenBill(db, bill, { immediatelyEnacted: usingSovereignOverride });
     if (!partySponsor && !usingAdminOverride)
       await afterCommit(db, () => awardBillSponsored(authUser.userId, character._id));
     if (usingSovereignOverride) {
