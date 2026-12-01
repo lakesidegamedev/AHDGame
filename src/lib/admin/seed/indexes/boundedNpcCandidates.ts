@@ -35,6 +35,36 @@ export const BOUNDED_NPC_CANDIDATE_GUARDS: IndexSpecTuple[] = [
     },
   ],
 ];
+
+/** Additional fences staged while the original player guard remains in force. */
+export const DUAL_CANDIDACY_GUARDS: IndexSpecTuple[] = [
+  [
+    "electionCandidates",
+    { characterId: 1 },
+    {
+      name: "unique_active_candidate_except_presidential_primary",
+      unique: true,
+      partialFilterExpression: {
+        status: "active",
+        candidacyException: { $in: [null, "us_senate"] },
+        $or: [{ isNPP: { $in: [false, null] } }, { boundedNpcNomineeId: null }],
+      },
+    },
+  ],
+  [
+    "electionCandidates",
+    { characterId: 1 },
+    {
+      name: "unique_active_candidate_except_us_senate",
+      unique: true,
+      partialFilterExpression: {
+        status: "active",
+        candidacyException: { $in: [null, "us_presidential_primary"] },
+        $or: [{ isNPP: { $in: [false, null] } }, { boundedNpcNomineeId: null }],
+      },
+    },
+  ],
+];
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (value && typeof value === "object")
