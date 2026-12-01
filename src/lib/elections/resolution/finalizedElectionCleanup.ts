@@ -1,3 +1,4 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 /**
  * A finalized result still needs candidate and campaign cleanup after a retry.
  * The stored seat allocation identifies winners without allocating seats again.
@@ -34,7 +35,8 @@ export async function finishFinalizedElectionCleanup(
       {
         electionId: { $ne: election._id },
         status: "active",
-        ...((election.countryId ?? "US") === "US" && election.electionType === "senate"
+        ...((election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+        election.electionType === "senate"
           ? { candidacyException: { $ne: "us_presidential_primary" } }
           : {}),
         $or: [{ characterId: { $in: characterIds } }, { nppId: { $in: nppIds } }],

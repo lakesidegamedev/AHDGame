@@ -1,10 +1,47 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
-import { removeWithdrawnCandidateFromTally } from "@/lib/elections/engine/tallyCleaner";
+import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import type { NominationResolutionResult } from "@/lib/elections/resolution/conventionResolution";
+
+/** Fail closed when an admin-triggered sweep did not finish nomination. */
+export async function hasUnfinishedUsNominations(db: Db, ids: ObjectId[]): Promise<boolean> {
+  if (!ids.length) return false;
+  const [elections, candidates, tallies] = await Promise.all([
+    electionsCollection(db)
+      .find({ _id: { $in: ids } })
+      .toArray(),
+    electionCandidatesCollection(db)
+      .find({ electionId: { $in: ids }, status: "active" })
+      .toArray(),
+    electionVoteTalliesCollection(db)
+      .find({ electionId: { $in: ids } })
+      .toArray(),
+  ]);
+  return elections.some((election) => {
+    const active = candidates.filter((candidate) => candidate.electionId.equals(election._id));
+    const tally = tallies.find((row) => row.electionId.equals(election._id));
+    if (tally?.primaryResults) return false;
+    if (!active.length) return election.usPrimaryNomination != null;
+    const pin = election.usPrimaryNomination;
+    const hasGeneralVotes =
+      tally &&
+      (Object.values(tally.totalVotes ?? {}).some((votes) => votes > 0) ||
+        (tally.turnSnapshots?.length ?? 0) > 0);
+    return !(
+      pin &&
+      hasGeneralVotes &&
+      active.every(
+        (candidate) =>
+          pin.winnerIds.includes(candidate._id.toString()) &&
+          (candidate.isNPP || candidate.presidentialNomineeAt)
+      )
+    );
+  });
+}
 
 /** Retire concurrent Senate campaigns before making presidential nominations final. */
 export async function finalizeUsPresidentialNominees(
@@ -14,7 +51,8 @@ export async function finalizeUsPresidentialNominees(
   winnerIds: string[],
   boundary: string,
   resolutionByParty: Record<string, NominationResolutionResult>,
-  now: Date
+  now: Date,
+  currentTurn: number
 ): Promise<ObjectId[]> {
   if (nomineeIds.length === 0) return [];
   return withSessionDb(db, async (tx) => {
@@ -25,7 +63,7 @@ export async function finalizeUsPresidentialNominees(
         ? `turn:${presidential.primaryEndTurn}`
         : `time:${new Date(presidential.primaryEndTime ?? 0).toISOString()}`;
     if (
-      (presidential.countryId ?? "US") !== "US" ||
+      (presidential.countryId ?? COUNTRY_CONFIGS.US.id) !== COUNTRY_CONFIGS.US.id ||
       presidential.electionType !== "president" ||
       !["active", "upcoming"].includes(presidential.status) ||
       currentBoundary !== boundary
@@ -66,10 +104,23 @@ export async function finalizeUsPresidentialNominees(
     const raceIds = otherRows.map((row) => row.electionId);
     const races = raceIds.length
       ? await electionsCollection<Document>(tx)
-          .find({ _id: { $in: raceIds }, electionType: "senate", countryId: { $in: ["US", null] } })
+          .find({
+            _id: { $in: raceIds },
+            electionType: "senate",
+            countryId: { $in: [COUNTRY_CONFIGS.US.id, null] },
+          })
           .toArray()
       : [];
-    if (races.some((race) => race.status === "completed"))
+    if (
+      races.some(
+        (race) =>
+          race.status === "completed" ||
+          ((race.status === "active" || race.status === "upcoming") &&
+            (typeof race.endTurn === "number"
+              ? currentTurn >= race.endTurn
+              : race.endTime != null && now >= new Date(race.endTime)))
+      )
+    )
       throw new Error("Senate election awaiting certification");
     const open = races.filter((race) => race.status === "upcoming" || race.status === "active");
     if (open.length) {
@@ -93,9 +144,40 @@ export async function finalizeUsPresidentialNominees(
           },
         }
       );
-      for (const row of senate) {
-        await removeWithdrawnCandidateFromTally(tx, row.electionId, row._id.toString());
-      }
+      const tallies = await electionVoteTalliesCollection<Document>(tx)
+        .find({ electionId: { $in: senate.map((row) => row.electionId) } })
+        .toArray();
+      const tallyWrites = tallies.map((tally) => {
+        const unset: Record<string, ""> = {};
+        for (const row of senate.filter((candidate) =>
+          candidate.electionId.equals(tally.electionId)
+        )) {
+          const id = row._id.toString();
+          for (const field of ["totalVotes", "candidateNames", "candidateParties", "seatsEstimate"])
+            unset[`${field}.${id}`] = "";
+          for (const unit of Object.keys(tally.totalVotesByUnit ?? {}))
+            unset[`totalVotesByUnit.${unit}.${id}`] = "";
+        }
+        return {
+          updateOne: {
+            filter: { _id: tally._id },
+            update: { $unset: unset, $set: { updatedAt: now } },
+          },
+        };
+      });
+      if (tallyWrites.length)
+        await electionVoteTalliesCollection<Document>(tx).bulkWrite(tallyWrites);
+      await candidates.updateMany(
+        {
+          status: "active",
+          campaignSuspended: true,
+          $or: senate.map((row) => ({
+            electionId: row.electionId,
+            endorsedElectionCandidateId: row._id,
+          })),
+        },
+        { $set: { endorsementTargetWithdrawnAt: now }, $unset: { endorsedElectionCandidateId: "" } }
+      );
       await campaignsCollection<Document>(tx).bulkWrite(
         senate.map((row) => ({
           updateMany: {

@@ -203,6 +203,15 @@ describe("resolvePrimariesIfNeeded", () => {
       const retried = vi.mocked(finalizeUsPresidentialNominees).mock.calls[1];
       expect(retried[3]).toEqual(winnerIds);
       expect(retried[5]).toEqual(resolutions);
+      candidates.splice(
+        candidates.findIndex((candidate) => candidate._id.toString() === winnerIds[0]),
+        1
+      );
+      await resolvePrimariesIfNeeded(NOW, 100);
+      const { initPresidentVoteTally } =
+        await import("@/lib/elections/presidential/presidentialElectionEngine");
+      const results = vi.mocked(initPresidentVoteTally).mock.calls.at(-1)?.[2];
+      expect(results?.byParty["1"].every((candidate) => !candidate.won)).toBe(true);
     }
   );
 
@@ -247,11 +256,45 @@ describe("resolvePrimariesIfNeeded", () => {
       [candidateId.toString()],
       "turn:99",
       {},
-      NOW
+      NOW,
+      100
     );
     const { initPresidentVoteTally } =
       await import("@/lib/elections/presidential/presidentialElectionEngine");
     expect(initPresidentVoteTally).not.toHaveBeenCalled();
+  });
+
+  it("finalizes an empty ballot when every pinned nominee withdrew", async () => {
+    const electionId = new ObjectId();
+    const election = {
+      _id: electionId,
+      electionType: "president",
+      countryId: "US",
+      state: "US",
+      status: "active",
+      primaryEndTurn: 99,
+      endTurn: 110,
+      usPrimaryNomination: {
+        boundary: "turn:99",
+        winnerIds: [new ObjectId().toString()],
+        resolutionByParty: {},
+      },
+    };
+    db.collection("elections");
+    db.collectionMocks.elections.find.mockReturnValue(makeCursor([election]));
+    db.collection("politicalParties");
+    db.collectionMocks.politicalParties.find.mockReturnValue(makeCursor([]));
+    db.collection("electionCandidates");
+    db.collectionMocks.electionCandidates.find.mockReturnValue(makeCursor([]));
+    db.collection("electionVoteTallies");
+    db.collectionMocks.electionVoteTallies.find.mockReturnValue(makeCursor([]));
+    await resolvePrimariesIfNeeded(NOW, 100);
+    const { initPresidentVoteTally } =
+      await import("@/lib/elections/presidential/presidentialElectionEngine");
+    expect(initPresidentVoteTally).toHaveBeenCalledWith(electionId, [], {
+      byParty: {},
+      recordedAt: NOW,
+    });
   });
 
   it.each(["regional", "Russian presidency", "Duma list", "Council subject", "Bulgarian founding"])(
@@ -1857,6 +1900,49 @@ describe("accumulateGeneralElectionVotes", () => {
       undefined
     );
   });
+
+  it.each(["deferred", "pinned"])(
+    "does not start presidential general voting while nomination is %s",
+    async (phase) => {
+      const electionId = new ObjectId();
+      db.collection("elections");
+      db.collectionMocks.elections.find.mockReturnValue(
+        makeCursor([
+          {
+            _id: electionId,
+            electionType: "president",
+            countryId: "US",
+            state: "US",
+            status: "active",
+            ...(phase === "pinned"
+              ? {
+                  usPrimaryNomination: { boundary: "turn:9", winnerIds: [], resolutionByParty: {} },
+                }
+              : {}),
+          },
+        ])
+      );
+      db.collection("electionVoteTallies");
+      db.collectionMocks.electionVoteTallies.find.mockReturnValue(makeCursor([]));
+      db.collection("electionCandidates");
+      db.collectionMocks.electionCandidates.find.mockReturnValue(
+        makeCursor([
+          {
+            _id: new ObjectId(),
+            electionId,
+            characterId: new ObjectId(),
+            status: "active",
+            ...(phase === "deferred" ? { candidacyException: "us_presidential_primary" } : {}),
+          },
+        ])
+      );
+      await accumulateGeneralElectionVotes(NOW, 10);
+      const { accumulatePresidentVoteTurn, initPresidentVoteTally } =
+        await import("@/lib/elections/presidential/presidentialElectionEngine");
+      expect(initPresidentVoteTally).not.toHaveBeenCalled();
+      expect(accumulatePresidentVoteTurn).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ["does not bank an early half before the general has a turn", [], false],

@@ -1,8 +1,10 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { AnyBulkWriteOperation, Db, Document, ObjectId } from "mongodb";
 import type { Election, ElectionCandidate } from "@/lib/db/types";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 /**
  * While an election is `completed`, general resolution may not have run yet — candidates
@@ -21,7 +23,11 @@ export function canShareUsSenateAndPresidentialPrimary(
   b: Election,
   clock: { currentTurn: number; now: Date }
 ): boolean {
-  if ((a.countryId ?? "US") !== "US" || (b.countryId ?? "US") !== "US") return false;
+  if (
+    (a.countryId ?? COUNTRY_CONFIGS.US.id) !== COUNTRY_CONFIGS.US.id ||
+    (b.countryId ?? COUNTRY_CONFIGS.US.id) !== COUNTRY_CONFIGS.US.id
+  )
+    return false;
   const president = a.electionType === "president" ? a : b.electionType === "president" ? b : null;
   const senate = a.electionType === "senate" ? a : b.electionType === "senate" ? b : null;
   if (!president || !senate || president === senate) return false;
@@ -81,13 +87,27 @@ export async function findBlockingActiveCandidacy(
     .toArray();
   const electionById = new Map(elections.map((e) => [e._id.toHexString(), e]));
   const nominated = await nominatedPresidents(db, elections, entry);
+  const compatible =
+    entry &&
+    elections.some((election) =>
+      canShareUsSenateAndPresidentialPrimary(election, entry.election, entry)
+    );
+  const enabled =
+    compatible &&
+    (
+      await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { usDualCandidacyEnabled: 1 } }
+      )
+    )?.usDualCandidacyEnabled === true;
 
   for (const cand of relevant) {
     const election = electionById.get(cand.electionId.toHexString());
     if (!election || !electionStatusBlocksFurtherEntry(election.status)) continue;
     if (entry && canShareUsSenateAndPresidentialPrimary(election, entry.election, entry)) {
       const president = election.electionType === "president" ? election : entry.election;
-      if (!nominated.has(president._id.toString()) && !cand.presidentialNomineeAt) continue;
+      if (enabled && !nominated.has(president._id.toString()) && !cand.presidentialNomineeAt)
+        continue;
     }
     return { candidate: cand, election };
   }
@@ -109,11 +129,19 @@ export async function prepareCompatibleLegacyCandidacy(
     .toArray();
   const byId = new Map(elections.map((election) => [election._id.toString(), election]));
   const nominated = await nominatedPresidents(db, elections, entry);
+  const enabled =
+    (
+      await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { usDualCandidacyEnabled: 1 } }
+      )
+    )?.usDualCandidacyEnabled === true;
   const writes: AnyBulkWriteOperation<Document>[] = [];
   for (const row of rows) {
     const election = byId.get(row.electionId.toString());
     if (!election || !electionStatusBlocksFurtherEntry(election.status)) continue;
-    if (!canShareUsSenateAndPresidentialPrimary(election, entry.election, entry)) return false;
+    if (!enabled || !canShareUsSenateAndPresidentialPrimary(election, entry.election, entry))
+      return false;
     const president = election.electionType === "president" ? election : entry.election;
     if (nominated.has(president._id.toString())) return false;
     const kind = election.electionType === "senate" ? "us_senate" : "us_presidential_primary";

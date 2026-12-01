@@ -62,7 +62,11 @@ import {
 import { parseSeatId } from "@/lib/seats/seatId";
 import { getAllStateApprovalsForElection } from "@/lib/utils/getStateApprovalForElection";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
-import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
+import {
+  COUNTRY_CONFIGS,
+  getPrimaryWinnersForElection,
+  type CountryId,
+} from "@/lib/constants/countries";
 import { createVoteTurnMemo } from "@/lib/elections/engine/tallyManagement";
 import { writeVoteTallies } from "@/lib/elections/resolution/writeVoteTallies";
 import { loadFundsByPartyForElections } from "@/lib/elections/engine/fundsByParty";
@@ -238,7 +242,21 @@ export async function resolvePrimariesIfNeeded(
   for (const election of pastPrimary) {
     const eid = (election._id as ObjectId).toString();
     const candidates = candidatesByElection.get(eid) ?? [];
-    if (candidates.length === 0) continue;
+    if (candidates.length === 0) {
+      const boundary =
+        typeof election.primaryEndTurn === "number"
+          ? `turn:${election.primaryEndTurn}`
+          : `time:${new Date(election.primaryEndTime ?? 0).toISOString()}`;
+      if (
+        (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+        election.electionType === "president" &&
+        election.usPrimaryNomination?.boundary === boundary &&
+        !tallyByElection.get(eid)?.primaryResults
+      ) {
+        await initPresidentVoteTally(election._id, [], { byParty: {}, recordedAt: now });
+      }
+      continue;
+    }
     const partyCounts = new Map<string, number>();
     for (const c of candidates) partyCounts.set(c.party, (partyCounts.get(c.party) ?? 0) + 1);
     const maxAdvancing =
@@ -263,7 +281,10 @@ export async function resolvePrimariesIfNeeded(
       (Object.values(tally.totalVotes ?? {}).some((v) => v > 0) ||
         (tally.turnSnapshots?.length ?? 0) > 0);
     if (!needsElimination && hasGeneralVotes) {
-      if ((election.countryId ?? "US") === "US" && election.electionType === "president") {
+      if (
+        (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+        election.electionType === "president"
+      ) {
         const nominees = candidates.filter((candidate) => !candidate.isNPP);
         if (nominees.some((candidate) => !candidate.presidentialNomineeAt)) {
           const boundary =
@@ -279,7 +300,8 @@ export async function resolvePrimariesIfNeeded(
                 candidates.map((candidate) => candidate._id.toString()),
                 boundary,
                 {},
-                now
+                now,
+                currentTurn
               )
             );
           } catch (error) {
@@ -400,17 +422,11 @@ export async function resolvePrimariesIfNeeded(
           ? `turn:${election.primaryEndTurn}`
           : `time:${new Date(election.primaryEndTime ?? 0).toISOString()}`;
       const pinnedNomination =
-        (election.countryId ?? "US") === "US" &&
+        (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
         election.electionType === "president" &&
         election.usPrimaryNomination?.boundary === nominationBoundary
           ? election.usPrimaryNomination
           : null;
-      if (pinnedNomination) {
-        const activeIds = new Set(candidates.map((candidate) => candidate._id.toString()));
-        if (pinnedNomination.winnerIds.some((id) => !activeIds.has(id))) {
-          throw new Error("Pinned presidential nominee is unavailable");
-        }
-      }
 
       // Resolve state lean for state-level alignment (skip president — national).
       let raceStateEconLean: number | null | undefined;
@@ -604,11 +620,11 @@ export async function resolvePrimariesIfNeeded(
             .sort((a, b) => b.score - a.score);
         }
 
+        let advancing = maxAdvancing;
         if (pinnedNomination) {
           const pinned = new Set(pinnedNomination.winnerIds);
           const partyWinners = scored.filter((candidate) => pinned.has(candidate.candidateId));
-          if (partyWinners.length !== 1)
-            throw new Error("Pinned presidential nominee is unavailable");
+          advancing = partyWinners.length;
           scored.sort(
             (a, b) => Number(pinned.has(b.candidateId)) - Number(pinned.has(a.candidateId))
           );
@@ -635,11 +651,11 @@ export async function resolvePrimariesIfNeeded(
           party: partyId,
           primaryScore: Math.round(s.score * 10) / 10,
           sharePct: shares[i],
-          won: i < maxAdvancing,
+          won: i < advancing,
         }));
 
-        if (count > maxAdvancing) {
-          for (const s of scored.slice(maxAdvancing)) loserIds.push(s.candidateId);
+        if (count > advancing) {
+          for (const s of scored.slice(advancing)) loserIds.push(s.candidateId);
         }
       }
 
@@ -654,7 +670,10 @@ export async function resolvePrimariesIfNeeded(
         recordedAt: now,
       };
 
-      if ((election.countryId ?? "US") === "US" && election.electionType === "president") {
+      if (
+        (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+        election.electionType === "president"
+      ) {
         const eliminated = new Set(loserIds);
         const nominees = candidates.filter(
           (candidate) => !candidate.isNPP && !eliminated.has(candidate._id.toString())
@@ -665,13 +684,15 @@ export async function resolvePrimariesIfNeeded(
               db,
               electionId,
               nominees.map((c) => c._id),
-              Object.values(primaryResultsByParty)
-                .flat()
-                .filter((row) => row.won)
-                .map((row) => row.candidateId),
+              pinnedNomination?.winnerIds ??
+                Object.values(primaryResultsByParty)
+                  .flat()
+                  .filter((row) => row.won)
+                  .map((row) => row.candidateId),
               nominationBoundary,
               nominationResolutionByParty,
-              now
+              now,
+              currentTurn
             )
           );
         }
@@ -1095,6 +1116,29 @@ export async function accumulateGeneralElectionVotes(
       if (isBrazilIndirectPresidentialElection(election, preload?.preset)) return;
       const existing = tallyByElection.get(election._id.toString());
       const activeCandidates = candidatesByElection.get(election._id.toString()) ?? [];
+      const pin = election.usPrimaryNomination;
+      const legacyGeneralReady =
+        !!pin &&
+        activeCandidates.length > 0 &&
+        !!existing &&
+        (Object.values(existing.totalVotes ?? {}).some((votes) => votes > 0) ||
+          (existing.turnSnapshots?.length ?? 0) > 0) &&
+        activeCandidates.every(
+          (candidate) =>
+            pin.winnerIds.includes(candidate._id.toString()) &&
+            (candidate.isNPP || candidate.presidentialNomineeAt)
+        );
+      if (
+        (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+        election.electionType === "president" &&
+        !existing?.primaryResults &&
+        !legacyGeneralReady &&
+        (pin != null ||
+          activeCandidates.some(
+            (candidate) => candidate.candidacyException === "us_presidential_primary"
+          ))
+      )
+        return;
 
       // The early half only extends a race already counting general turns:
       // a tally holding just primary ballots still has its primary to

@@ -1,4 +1,5 @@
 import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
+import { migration as dualCandidacyGuards } from "./entries/2026-12-01-dual-candidacy-guards";
 import { migration as cnWikiPurgeAvailability } from "./entries/2026-11-26-cn-wiki-purge-availability";
 import { migration as supplyAgreementPlanIndex } from "./entries/2026-11-26-supply-agreement-plan-index";
 import { migration as wartimeCrisisDescription } from "./entries/wartime-crisis-description";
@@ -68,6 +69,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
  * safely separated during a deploy.
  */
 export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
+  dualCandidacyGuards,
   nationalizationSiteIdentity,
   // The Competition, Subsidiary Limits and Foreign Investment Acts must exist
   // before the merger gate reads them, or every new country fails open.
@@ -147,6 +149,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
 
 /** Index metadata can disappear on reset even when migration markers survive. */
 export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
+  dualCandidacyGuards,
   politicalMediaOrderIndexes,
   bankTreasuryTradeIndexes,
   bankPropForexFeeIndex,

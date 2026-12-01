@@ -1,3 +1,4 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { CanadianRidingResult } from "@/lib/countries/ca/rules/ridingResults";
 /** Follow-on effects once a general election's winners are seated. */
 import { type Db, ObjectId } from "mongodb";
@@ -266,7 +267,8 @@ export async function applyGeneralElectionAftermath({
         electionId: { $ne: election._id },
         status: "active",
         $or: seatedIdentityOr,
-        ...((election.countryId ?? "US") === "US" && election.electionType === "senate"
+        ...((election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+        election.electionType === "senate"
           ? { candidacyException: { $ne: "us_presidential_primary" } }
           : {}),
       },

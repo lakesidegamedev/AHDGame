@@ -1,3 +1,4 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { ObjectId, type Db, type Document } from "mongodb";
 import type { ElectionCandidate } from "@/lib/db/types";
 import { withSessionDb } from "@/lib/db/sessionDb";
@@ -6,6 +7,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { findBlockingActiveCandidacy, prepareCompatibleLegacyCandidacy } from "./activeCandidacy";
+import { isPrimaryClosed } from "./electionDeadlineFilters";
 
 export class UsCandidacyAdmissionError extends Error {}
 
@@ -34,7 +36,7 @@ export async function fileUsDualCandidacy(
     const election = await electionsCollection(tx).findOne({ _id: candidate.electionId });
     if (
       !election ||
-      (election.countryId ?? "US") !== "US" ||
+      (election.countryId ?? COUNTRY_CONFIGS.US.id) !== COUNTRY_CONFIGS.US.id ||
       !["senate", "president"].includes(election.electionType) ||
       !["active", "upcoming"].includes(election.status)
     )
@@ -44,6 +46,11 @@ export async function fileUsDualCandidacy(
     if (candidate.candidacyException !== expectedKind) throw new UsCandidacyAdmissionError();
     const now = state.pausedAt ? new Date(state.pausedAt) : new Date();
     const currentTurn = Math.max(state.currentTurn, observedTurn);
+    const ended =
+      typeof election.endTurn === "number"
+        ? currentTurn >= election.endTurn
+        : !!election.endTime && now >= new Date(election.endTime);
+    if (ended || isPrimaryClosed(election, currentTurn, now)) throw new UsCandidacyAdmissionError();
     if (election.electionType === "president") {
       const primaryOpen =
         typeof election.primaryEndTurn === "number"

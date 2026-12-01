@@ -104,6 +104,11 @@ export async function ensureBoundedNpcCandidateGuards(db: Db): Promise<void> {
   }
   for (const { name } of older) {
     if (!indexes.some((row) => row.name === name)) continue;
-    await collection.dropIndex(name);
+    try {
+      await collection.dropIndex(name);
+    } catch (error) {
+      if (!(typeof error === "object" && error !== null && "code" in error && error.code === 27))
+        throw error;
+    }
   }
 }

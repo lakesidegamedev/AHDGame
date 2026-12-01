@@ -156,4 +156,13 @@ describe.skipIf(!uri)("Bounded NPC candidacy guards on isolated Mongo", () => {
     await expect(migrate(db)).rejects.toThrow();
     expect((await candidates.indexes()).some((index) => index.name === legacyName)).toBe(true);
   });
+  it("allows concurrent startup repairs to drop the same old guard", async () => {
+    const db = client.db(databaseName);
+    await Promise.all([migrate(db), migrate(db)]);
+    const indexes = await db.collection("electionCandidates").indexes();
+    expect(indexes.some((index) => index.name === legacyName)).toBe(false);
+    for (const [, , options] of DUAL_CANDIDACY_GUARDS) {
+      expect(indexes.some((index) => index.name === options.name && index.unique)).toBe(true);
+    }
+  });
 });
