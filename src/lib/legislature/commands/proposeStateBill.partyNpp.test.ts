@@ -59,6 +59,7 @@ describe("Chair-directed regional proposal command", () => {
       effectiveCost: 4,
       newPoliticalStrength: 16,
       newPressure: 1,
+      statePartyOrgId: "SCO_1",
     });
     vi.mocked(validateStateBillProvisions).mockResolvedValue({
       ok: true,
@@ -78,6 +79,13 @@ describe("Chair-directed regional proposal command", () => {
         sponsorParty: "1",
         proposalPayerId: chair,
         proposalActionCost: 0,
+        proposalPartyStrength: {
+          statePartyOrgId: "SCO_1",
+          countryId: "UK",
+          stateId: "SCO",
+          partyId: "1",
+          amount: 4,
+        },
         proposalNpiCost: 5,
         votingEndsOnTurn: 124,
       })

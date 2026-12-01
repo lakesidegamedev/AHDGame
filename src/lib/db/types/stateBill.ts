@@ -147,6 +147,14 @@ export interface StateBill {
   proposalNpiCost?: number;
   /** Action points spent to propose — refunded if bill passes */
   proposalActionCost?: number;
+  proposalPartyStrength?: {
+    statePartyOrgId: string;
+    countryId: CountryId;
+    stateId: string;
+    partyId: string;
+    amount: number;
+    refunded?: boolean;
+  };
   /** Requesting chair pays for an NPP-sponsored bill; absent on legacy bills. */
   proposalPayerId?: ObjectId;
 

@@ -201,6 +201,7 @@ async function proposeStateBillInTransaction(
     };
   }
   const currentNational = character.nationalInfluence ?? 0;
+  let proposalPartyStrength: StateBill["proposalPartyStrength"];
 
   // Freeze the proposed and current option labels. Without this the bill detail
   // page re-reads the live law on every render, so once the bill enacts the
@@ -264,6 +265,15 @@ async function proposeStateBillInTransaction(
           },
         };
       }
+      if (typeof spend.statePartyOrgId !== "string" || !spend.statePartyOrgId)
+        throw new Error("State party strength debit lacks its payer identity");
+      proposalPartyStrength = {
+        statePartyOrgId: spend.statePartyOrgId,
+        countryId,
+        stateId,
+        partyId: character.party!,
+        amount: spend.effectiveCost,
+      };
     }
     {
       const spendResult = await charactersCollection(db).updateOne(
@@ -319,6 +329,7 @@ async function proposeStateBillInTransaction(
     effectDirection,
     provisions: sanitizedProvisions,
     ...(npiCost > 0 ? { proposalNpiCost: npiCost } : {}),
+    ...(proposalPartyStrength ? { proposalPartyStrength } : {}),
     ...(!(adminOverride && user.isAdmin)
       ? { proposalActionCost: paysPartyStrength ? 0 : actionCost }
       : {}),

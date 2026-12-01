@@ -16,4 +16,6 @@ areas: [fullstack]
 ## What changed
 
 - The state party pays 4 to 8 Political Strength according to recent party
-  actions. National influence costs remain in place.
+  actions. National influence costs remain in place. If a bill with provisions
+  is enacted, the Political Strength is returned to the state party up to its
+  current cap.

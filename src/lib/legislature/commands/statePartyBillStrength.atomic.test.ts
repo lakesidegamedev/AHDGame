@@ -41,7 +41,7 @@ describe("state party bill payment", () => {
     f.memory.seed("characters", [character]);
     f.memory.seed("statePartyOrg", [
       {
-        _id: new ObjectId(),
+        _id: "CA_1",
         countryId: "US",
         stateId: "CA",
         partyId: "1",

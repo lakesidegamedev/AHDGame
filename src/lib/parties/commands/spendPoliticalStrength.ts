@@ -72,6 +72,7 @@ export type SpendPoliticalStrengthResult =
       effectiveCost: number;
       newPoliticalStrength: number;
       newPressure: number;
+      statePartyOrgId?: string;
     }
   | {
       ok: false;
@@ -123,6 +124,7 @@ async function applyPoliticalStrengthSpend(
   // national-targeted scope writes to politicalParties.
   let updatedPS: number | null = null;
   let currentPS = 0;
+  let statePartyOrgId: string | undefined;
   if (input.scope === "state") {
     const spoCol = statePartyOrgCollection(db);
     const spoFilter = {
@@ -159,6 +161,7 @@ async function applyPoliticalStrengthSpend(
       };
     }
     updatedPS = updated.politicalStrength;
+    statePartyOrgId = updated._id;
     currentPS = updatedPS;
   } else {
     const partyCol = politicalPartiesCollection(db);
@@ -238,5 +241,6 @@ async function applyPoliticalStrengthSpend(
     effectiveCost: cost,
     newPoliticalStrength: currentPS,
     newPressure: newPressureValue,
+    ...(statePartyOrgId ? { statePartyOrgId } : {}),
   };
 }
