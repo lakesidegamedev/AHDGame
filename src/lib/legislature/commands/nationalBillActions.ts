@@ -53,6 +53,7 @@ import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 
 export type NationalBillActionInput =
+  | { action: "designate_confidence" }
   | { action: "open_floor_vote" }
   | { action: "decline_floor_vote" }
   | { action: "vote"; vote: "for" | "against" | "abstain" }
@@ -106,6 +107,11 @@ async function performNationalBillActionInTransaction(
     getOfficeTypeForChamber(countryId, key, preset, config)
   );
   const action = input.action;
+  if (action === "designate_confidence") {
+    const { designateConfidenceBill } =
+      await import("@/lib/countries/uk/confidence/billConfidence");
+    return designateConfidenceBill(db, bill, character._id, currentTurn, now);
+  }
   if (action === "open_floor_vote" || action === "decline_floor_vote") {
     const chamber = pendingFloorChamber(bill);
     if (!isUsFloorLeadershipCountry(countryId) || !chamber)
