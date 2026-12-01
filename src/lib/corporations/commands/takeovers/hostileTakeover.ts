@@ -1,3 +1,4 @@
+import { foreignAcquisitionBlocked } from "@/lib/corporations/foreignOperations/admission";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { assumeExtractionContracts } from "@/lib/extraction/assumeExtractionContracts";
 import {
@@ -457,6 +458,29 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
           .find({ corporationId: target._id })
           .toArray();
         const takeoverTurn = await getCurrentTurn(db);
+        if (targetSectors.length) {
+          const ids = [...new Set(targetSectors.map((sector) => sector.stateId))];
+          const regions = await statesCollection(db)
+            .find({ _id: { $in: ids } }, { projection: { _id: 1, countryId: 1 } })
+            .toArray();
+          const countries = buildSectorStateCountryMap(regions);
+          if (ids.some((id) => !countries.has(id)))
+            return errorResponse(409, "An operating region is unavailable.");
+          if (
+            await foreignAcquisitionBlocked(db, {
+              corporationId: parent._id,
+              markets: targetSectors.map((sector) => ({
+                hostCountryId: countries.get(sector.stateId)!,
+                sectorType: sector.sectorType,
+              })),
+              currentTurn: takeoverTurn,
+            })
+          )
+            return errorResponse(
+              403,
+              "A country restricts your company from acquiring operations in this industry."
+            );
+        }
         const withholdingContexts = await loadStockWithholdingContexts(
           db,
           minority.flatMap<StockSeller>((sh) =>

@@ -2,12 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { boundSession } from "@/lib/db/sessionDb";
 import { loadForeignOperationsControllers } from "../foreignOperationsControlLoader";
-import { activeForeignOperationsRestrictions } from "./store";
-import { foreignOperationBlocked } from "./admission";
+import {
+  activeForeignOperationsRestrictions,
+  activeForeignOperationsRestrictionsForMarkets,
+} from "./store";
+import { foreignOperationBlocked, foreignAcquisitionBlocked } from "./admission";
 
 vi.mock("@/lib/db/sessionDb", () => ({ boundSession: vi.fn() }));
 vi.mock("../foreignOperationsControlLoader", () => ({ loadForeignOperationsControllers: vi.fn() }));
-vi.mock("./store", () => ({ activeForeignOperationsRestrictions: vi.fn() }));
+vi.mock("./store", () => ({
+  activeForeignOperationsRestrictions: vi.fn(),
+  activeForeignOperationsRestrictionsForMarkets: vi.fn(),
+}));
 
 const db = {} as Db;
 const corp = new ObjectId();
@@ -56,5 +62,29 @@ describe("foreign operation admission", () => {
     vi.mocked(boundSession).mockReturnValue(undefined);
     await expect(foreignOperationBlocked(db, input)).rejects.toThrow(/fenced transaction/);
     expect(activeForeignOperationsRestrictions).not.toHaveBeenCalled();
+  });
+  it("checks an acquisition's markets in one policy and control read", async () => {
+    vi.mocked(activeForeignOperationsRestrictionsForMarkets).mockResolvedValue([
+      {
+        _id: "r",
+        hostCountryId: "US",
+        sectorType: "energy",
+        corporationId: parent,
+        createdBy: corp,
+        createdTurn: 1,
+      },
+    ]);
+    vi.mocked(loadForeignOperationsControllers).mockResolvedValue(
+      new Map([[corp.toString(), [corp.toString(), parent.toString()]]])
+    );
+    const markets = [
+      { hostCountryId: "US" as const, sectorType: "energy" as const },
+      { hostCountryId: "UK" as const, sectorType: "retail" as const },
+    ];
+    expect(
+      await foreignAcquisitionBlocked(db, { corporationId: corp, markets, currentTurn: 5 })
+    ).toBe(true);
+    expect(activeForeignOperationsRestrictionsForMarkets).toHaveBeenCalledOnce();
+    expect(loadForeignOperationsControllers).toHaveBeenCalledOnce();
   });
 });

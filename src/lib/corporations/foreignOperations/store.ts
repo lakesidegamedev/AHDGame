@@ -56,3 +56,27 @@ export function activeForeignOperationsRestrictionsForHosts(
     })
     .toArray();
 }
+
+/** Read only the host/industry pairs touched by an acquisition. */
+export function activeForeignOperationsRestrictionsForMarkets(
+  db: Db,
+  input: {
+    markets: readonly { hostCountryId: CountryId; sectorType: OperatingSectorType }[];
+    currentTurn: number;
+  }
+) {
+  const prefixes = [
+    ...new Set(
+      input.markets.map((market) => restrictionPrefix(market.hostCountryId, market.sectorType))
+    ),
+  ];
+  if (!prefixes.length) return Promise.resolve([]);
+  return foreignOperationsRestrictionsCollection(db)
+    .find({
+      $and: [
+        { $or: prefixes.map((prefix) => ({ _id: { $gte: prefix, $lt: `${prefix}\uffff` } })) },
+        { $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: input.currentTurn } }] },
+      ],
+    })
+    .toArray();
+}

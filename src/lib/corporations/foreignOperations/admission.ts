@@ -7,7 +7,10 @@ import {
   blocksForeignOperation,
   type ForeignOperationChange,
 } from "../rules/foreignOperationsRestrictions";
-import { activeForeignOperationsRestrictions } from "./store";
+import {
+  activeForeignOperationsRestrictions,
+  activeForeignOperationsRestrictionsForMarkets,
+} from "./store";
 
 /** Call after acquiring the economic turn fence, in the mutation's transaction. */
 export async function foreignOperationBlocked(
@@ -37,4 +40,23 @@ export async function foreignOperationBlocked(
       corporationId: row.corporationId.toString(),
     })),
   });
+}
+
+/** Check a multi-site acquisition against one policy and control snapshot. */
+export async function foreignAcquisitionBlocked(
+  db: Db,
+  input: {
+    corporationId: ObjectId;
+    markets: readonly { hostCountryId: CountryId; sectorType: OperatingSectorType }[];
+    currentTurn: number;
+  }
+): Promise<boolean> {
+  if (!input.markets.length) return false;
+  if (!boundSession(db))
+    throw new Error("Foreign operation admission requires a fenced transaction");
+  const rows = await activeForeignOperationsRestrictionsForMarkets(db, input);
+  if (!rows.length) return false;
+  const controllers = await loadForeignOperationsControllers(db, [input.corporationId]);
+  const ids = new Set(controllers.get(input.corporationId.toString()));
+  return rows.some((row) => ids.has(row.corporationId.toString()));
 }

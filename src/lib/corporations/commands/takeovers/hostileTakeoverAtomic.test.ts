@@ -121,3 +121,39 @@ it.each([false, true])(
     expect(f.memory.collection("corporations").docs).toHaveLength(1);
   }
 );
+
+it("refuses a restricted host site before the takeover transfers money or property", async () => {
+  const f = fixture();
+  f.memory.seed("states", [{ _id: "CA", countryId: "US" }]);
+  const siteId = new ObjectId();
+  f.memory.seed("corporateSectors", [
+    {
+      _id: siteId,
+      corporationId: f.targetId,
+      stateId: "CA",
+      countryId: "US",
+      sectorType: "energy",
+    },
+  ]);
+  const { foreignOperationsRestrictionId } =
+    await import("@/lib/corporations/foreignOperations/store");
+  f.memory.seed("foreignOperationsRestrictions", [
+    {
+      _id: foreignOperationsRestrictionId("US", "energy", f.parentId),
+      hostCountryId: "US",
+      corporationId: f.parentId,
+      sectorType: "energy",
+      createdBy: new ObjectId(),
+      createdTurn: 1,
+    },
+  ]);
+  vi.mocked(getDb).mockResolvedValue(f.db);
+  const response = await runHostileTakeover(f.request(), { params: Promise.resolve({ id: "1" }) });
+  expect(response.status, JSON.stringify(await response.clone().json())).toBe(403);
+  expect((await f.db.collection("corporations").findOne({ _id: f.parentId }))!.liquidCapital).toBe(
+    10000
+  );
+  expect(
+    (await f.db.collection("corporateSectors").findOne({ _id: siteId }))!.corporationId
+  ).toEqual(f.targetId);
+});
