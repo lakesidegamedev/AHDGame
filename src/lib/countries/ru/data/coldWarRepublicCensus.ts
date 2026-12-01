@@ -12,10 +12,12 @@ import { balRegions } from "@/lib/countries/bal/data/balRegions";
 import { COLD_WAR_REPUBLIC_SOURCES } from "./coldWarRepublicAggregation";
 import type { ColdWarRepublicPreset } from "./coldWarRepublicPresets";
 
+type RepublicCensus = Record<keyof IntlRegionCensus, Record<string, number>>;
+
 /** Weight the source census by population, mapping ethnicity into Union buckets. */
 export function buildColdWarRepublicCensus(
   preset: ColdWarRepublicPreset
-): Record<string, IntlRegionCensus> {
+): Record<string, RepublicCensus> {
   const era = preset === "1953-default" ? "1953" : "1979";
   const states: State[] =
     era === "1953"
@@ -23,7 +25,7 @@ export function buildColdWarRepublicCensus(
       : [...uaRegions, ...blrRegions, ...balRegions];
   const byId = new Map(states.map((row) => [row._id, row]));
   const models = { UKR: getUaModel(era), BLR: getBlrModel(era), BAL: getBalModel(era) };
-  const result: Record<string, IntlRegionCensus> = {};
+  const result: Record<string, RepublicCensus> = {};
   for (const republic of COLD_WAR_REPUBLIC_SOURCES) {
     const weighted: Record<string, Record<string, number>> = {
       ethnicity: { russian: 0, ukrainian: 0, central_asian: 0, caucasian: 0, other: 0 },

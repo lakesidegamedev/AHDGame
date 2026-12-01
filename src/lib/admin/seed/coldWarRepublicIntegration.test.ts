@@ -27,11 +27,12 @@ describe.each(["1953-default", "1979-default"] as const)("%s Union seed integrat
     const db = createMockDb();
     await seedRUStateMetrics(db as unknown as Db, false, () => {}, preset, true);
     await seedRUBaselines(db as unknown as Db, false, () => {}, preset, true);
-    const baselineIds = db
-      .collection("stateBaselines")
-      .updateOne.mock.calls.map((call) => call[0]._id);
-    for (const id of ["SU_UKR", "SU_BLR", "SU_EE", "SU_LV", "SU_LT"])
-      expect(baselineIds).toContain(id);
+    const updateBaseline = db.collectionMocks.stateBaselines.updateOne;
+    for (const id of ["SU_UKR", "SU_BLR", "SU_EE", "SU_LV", "SU_LT"]) {
+      expect(updateBaseline).toHaveBeenCalledWith({ _id: id }, expect.any(Object), {
+        upsert: true,
+      });
+    }
     expect(db.collection("macroMetrics").bulkWrite).toHaveBeenCalledTimes(19);
   });
   it("does not re-scale the combined regions back to the old RU GDP", async () => {
