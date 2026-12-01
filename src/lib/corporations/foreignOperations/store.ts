@@ -31,3 +31,28 @@ export function activeForeignOperationsRestrictions(
     })
     .toArray();
 }
+
+/** Load a bounded set of host markets in one indexed query. */
+export function activeForeignOperationsRestrictionsForHosts(
+  db: Db,
+  input: {
+    hostCountryIds: readonly CountryId[];
+    sectorType: OperatingSectorType;
+    currentTurn: number;
+  }
+) {
+  const prefixes = [...new Set(input.hostCountryIds)].map((id) =>
+    restrictionPrefix(id, input.sectorType)
+  );
+  if (prefixes.length === 0) return Promise.resolve([]);
+  return foreignOperationsRestrictionsCollection(db)
+    .find({
+      $and: [
+        { $or: prefixes.map((prefix) => ({ _id: { $gte: prefix, $lt: `${prefix}\uffff` } })) },
+        { $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: input.currentTurn } }] },
+      ],
+      sectorType: input.sectorType,
+      hostCountryId: { $in: [...new Set(input.hostCountryIds)] },
+    })
+    .toArray();
+}

@@ -79,6 +79,7 @@ const MARKET_ENTRY_STATUS: Record<MarketEntryBlockReason, number> = {
   actions_paused: 403,
   player_control_required: 403,
   command_economy: 403,
+  foreign_restricted: 403,
   already_operating: 400,
   retail_paused: 409,
   insufficient_capital: 400,

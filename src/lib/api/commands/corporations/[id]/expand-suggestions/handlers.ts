@@ -1,3 +1,5 @@
+import { activeForeignOperationsRestrictionsForHosts } from "@/lib/corporations/foreignOperations/store";
+import { loadForeignOperationsControllers } from "@/lib/corporations/foreignOperationsControl";
 import { buildAdviceOutputMultiplier } from "@/lib/corporations/rules/buildDemandProducers";
 import { fullMixBuildRoom } from "@/lib/corporations/rules/buildDemandCapacity";
 import { corpToSectorCountrySpread } from "@/lib/currency/sectorFxSpread";
@@ -332,6 +334,18 @@ export async function GET(request: Request, { params }: RouteParams) {
       ...new Set(eligibleStates.map((s) => s.countryId).filter(Boolean)),
     ].sort();
     const ownedStateMap = new Map(ownedSectors.map((s) => [s.stateId, s._id.toString()]));
+    const restrictions = await activeForeignOperationsRestrictionsForHosts(db, {
+      hostCountryIds: availableCountries as CountryId[],
+      sectorType,
+      currentTurn,
+    });
+    const restrictedHosts = new Set<string>();
+    if (restrictions.length) {
+      const controllers = await loadForeignOperationsControllers(db, [corporation._id]);
+      const ids = new Set(controllers.get(corporation._id.toString()));
+      for (const row of restrictions)
+        if (ids.has(row.corporationId.toString())) restrictedHosts.add(row.hostCountryId);
+    }
 
     // ─── Plants: what entering this market actually costs and delivers ───────
     //
@@ -478,6 +492,7 @@ export async function GET(request: Request, { params }: RouteParams) {
           actionsPausedMessage: actionsPause?.message ?? null,
           nppControlled: corporation.ceoType === "npp",
           commandEconomy: commandEconomyBlockedCountries.has(state.countryId as CountryId),
+          foreignRestricted: restrictedHosts.has(state.countryId),
           alreadyOperating: ownedSectorId != null,
           retailPauseTurnsRemaining,
           liquidCapitalAnchor: liquidCapitalAnchorExact,

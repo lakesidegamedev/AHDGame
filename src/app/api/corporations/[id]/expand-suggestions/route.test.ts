@@ -680,6 +680,35 @@ describe("GET /api/corporations/[id]/expand-suggestions entry verdict (plants)",
     return { row: (data.suggestions as Row[])[0], data };
   }
 
+  it("explains a restriction inherited from the current controlling parent", async () => {
+    seedPlantsMarket();
+    const child = new ObjectId();
+    const parent = new ObjectId();
+    await corpOverride({ _id: child });
+    db.collection("foreignOperationsRestrictions");
+    db.collectionMocks.foreignOperationsRestrictions.find.mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue([
+          { hostCountryId: "US", corporationId: parent, sectorType: "real_estate" },
+        ]),
+    });
+    const control = await import("@/lib/corporations/foreignOperationsControl");
+    const spy = vi
+      .spyOn(control, "loadForeignOperationsControllers")
+      .mockResolvedValue(new Map([[child.toString(), [child.toString(), parent.toString()]]]));
+    try {
+      const { row } = await firstRow();
+      expect(row.entry).toMatchObject({
+        canEnter: false,
+        reason: "foreign_restricted",
+        message: expect.stringMatching(/restricts your company/i),
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("marks an affordable market enterable and reports room to build", async () => {
     seedPlantsMarket();
     const { row, data } = await firstRow();

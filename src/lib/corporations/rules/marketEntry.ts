@@ -26,6 +26,7 @@ export type MarketEntryBlockReason =
   | "actions_paused"
   | "player_control_required"
   | "command_economy"
+  | "foreign_restricted"
   | "already_operating"
   | "retail_paused"
   | "insufficient_capital";
@@ -37,6 +38,8 @@ export interface MarketEntryFacts {
   nppControlled: boolean;
   /** The host country runs production through the state. */
   commandEconomy: boolean;
+  /** The host restricts this company or a controlling parent in this industry. */
+  foreignRestricted?: boolean;
   /** The corporation already has a sector in this (state, lane) market. */
   alreadyOperating: boolean;
   /** Turns left on the Retail pause; null when not paused (or not Retail). */
@@ -76,6 +79,8 @@ export function marketEntryMessage(
       return "Resume player control of this corporation in its settings, then try again.";
     case "command_economy":
       return "This market is state-controlled under a command economy and is closed to private companies. Pick a state with a market economy.";
+    case "foreign_restricted":
+      return "This country restricts your company from starting operations in this industry.";
     case "already_operating":
       return "You already operate in this state. Open that sector and order more capacity there.";
     case "retail_paused":
@@ -94,6 +99,7 @@ export function evaluateMarketEntry(facts: MarketEntryFacts): MarketEntryVerdict
     [facts.actionsPausedMessage != null, "actions_paused"],
     [facts.nppControlled, "player_control_required"],
     [facts.commandEconomy, "command_economy"],
+    [facts.foreignRestricted === true, "foreign_restricted"],
     [facts.alreadyOperating, "already_operating"],
     [facts.retailPauseTurnsRemaining != null, "retail_paused"],
     [
