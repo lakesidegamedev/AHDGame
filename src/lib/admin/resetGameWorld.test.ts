@@ -210,6 +210,7 @@ describe("resetGameWorld", () => {
       $set?: Record<string, unknown>;
       $unset?: Record<string, unknown>;
     };
+    expect(update.$set?.tradePolicyFence).toBe(0);
     const resetFields = new Set([
       ...Object.keys(update.$set ?? {}),
       ...Object.keys(update.$unset ?? {}),

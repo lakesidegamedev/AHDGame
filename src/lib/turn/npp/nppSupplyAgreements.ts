@@ -1,3 +1,5 @@
+import { automatedTradePolicy } from "@/lib/corporations/supplyExchange/turnTradePolicy";
+import { accountPairMayTrade } from "@/lib/market/producerMarket/accountPairRules";
 import { observedSupplyOffer } from "@/lib/corporations/supplyExchange/observedOffer";
 import type {
   NppAgreementParty,
@@ -694,7 +696,15 @@ export async function processNppSupplyAgreements(
     .find(
       { ceoType: "npp", suspended: { $ne: true } },
       {
-        projection: { name: 1, countryId: 1, countryOwnerId: 1, ownershipState: 1, ceoType: 1 },
+        projection: {
+          name: 1,
+          countryId: 1,
+          countryOwnerId: 1,
+          ownershipState: 1,
+          ceoType: 1,
+          blockedTradeCorporationIds: 1,
+          inFlightTradePolicy: 1,
+        },
       }
     )
     .toArray();
@@ -752,28 +762,40 @@ export async function processNppSupplyAgreements(
   step.mark("nppSupply.load");
 
   // Player buyers with a pending proposal at an AI supplier: one batched read.
+  const nppIdStrings = new Set(corpIds.map((id) => id.toString()));
   const externalBuyerIds = [
     ...new Set(
       rawAgreements
-        .filter(
-          (a) =>
-            a.status === "pending" &&
-            !corpIds.some((id) => id.equals(a.buyerCorpId)) &&
-            a.proposedByCorpId?.equals(a.buyerCorpId)
-        )
-        .map((a) => a.buyerCorpId.toString())
+        .filter((a) => a.status === "pending")
+        .flatMap((a) => [a.buyerCorpId.toString(), a.supplierCorpId.toString()])
+        .filter((id) => !nppIdStrings.has(id))
     ),
   ];
+  const blockedAccountPairs = new Map<string, Set<string>>();
+  // Resolve the immutable policy for this turn after gameState has been loaded.
+  for (const corp of nppCorps) {
+    const blocked = automatedTradePolicy(corp, turn, gameState?.worldEpochId);
+    if (blocked.length) blockedAccountPairs.set(corp._id.toString(), new Set(blocked));
+  }
   const externalBuyers = new Map<string, ExternalBuyer>();
   const externalBuyerUsers = new Map<string, Corporation["userId"]>();
   if (externalBuyerIds.length > 0) {
     const docs = await corporationsCollection(db)
       .find(
         { _id: { $in: externalBuyerIds.map((id) => new ObjectId(id)) } },
-        { projection: { countryId: 1, userId: 1 } }
+        {
+          projection: {
+            countryId: 1,
+            userId: 1,
+            blockedTradeCorporationIds: 1,
+            inFlightTradePolicy: 1,
+          },
+        }
       )
       .toArray();
     for (const d of docs) {
+      const blocked = automatedTradePolicy(d, turn, gameState?.worldEpochId);
+      if (blocked.length) blockedAccountPairs.set(d._id.toString(), new Set(blocked));
       externalBuyers.set(d._id.toString(), { countryId: d.countryId });
       externalBuyerUsers.set(d._id.toString(), d.userId);
     }
@@ -834,6 +856,8 @@ export async function processNppSupplyAgreements(
     currentYear,
     commandEconomyEnabled: cfg?.commandEconomyEnabled === true,
     externalBuyers,
+    accountPairMayTrade: (supplier, buyer) =>
+      accountPairMayTrade(blockedAccountPairs, buyer, supplier),
     tradeBlocked: buildTradeBlocked({
       embargoes,
       turn,
