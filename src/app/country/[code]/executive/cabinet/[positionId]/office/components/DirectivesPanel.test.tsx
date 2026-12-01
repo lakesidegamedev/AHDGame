@@ -27,12 +27,10 @@ describe("DirectivesPanel", () => {
   it("offers the head the portfolio options", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue({
-          ok: true,
-          json: async () => ({ directives: [], isHead: true, isMinister: false }),
-        })
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ directives: [], isHead: true, isMinister: false }),
+      })
     );
     render(<DirectivesPanel {...props} />);
     expect(await screen.findByText("issue")).toBeTruthy();
@@ -41,16 +39,14 @@ describe("DirectivesPanel", () => {
   it("lets the holder accept a proposed action", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue({
-          ok: true,
-          json: async () => ({
-            directives: [{ _id: "1", status: "proposed", action: { kind: "tier", value: "high" } }],
-            isHead: false,
-            isMinister: true,
-          }),
-        })
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          directives: [{ _id: "1", status: "proposed", action: { kind: "tier", value: "high" } }],
+          isHead: false,
+          isMinister: true,
+        }),
+      })
     );
     render(<DirectivesPanel {...props} />);
     expect(await screen.findByText("Policy: High (proposed)")).toBeTruthy();

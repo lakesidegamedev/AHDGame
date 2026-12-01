@@ -52,23 +52,19 @@ suite("cabinet setting appointment race", () => {
     const newHolder = new ObjectId();
     const memberId = new ObjectId();
     mocks.holder = oldHolder;
-    await fixture.db
-      .collection("cabinetMembers")
-      .insertOne({
-        _id: memberId,
-        countryId: "US",
-        positionId: "secretary_of_treasury",
-        characterId: oldHolder,
-      });
-    await fixture.db
-      .collection("cabinetDirectives")
-      .insertOne({
-        countryId: "US",
-        positionId: "secretary_of_treasury",
-        memberId,
-        ministerCharacterId: oldHolder,
-        status: "accepted",
-      });
+    await fixture.db.collection("cabinetMembers").insertOne({
+      _id: memberId,
+      countryId: "US",
+      positionId: "secretary_of_treasury",
+      characterId: oldHolder,
+    });
+    await fixture.db.collection("cabinetDirectives").insertOne({
+      countryId: "US",
+      positionId: "secretary_of_treasury",
+      memberId,
+      ministerCharacterId: oldHolder,
+      status: "accepted",
+    });
     let release!: () => void;
     let reached!: () => void;
     const held = new Promise<void>((resolve) => {
