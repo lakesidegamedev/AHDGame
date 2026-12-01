@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatCount, formatMoney } from "@/lib/ui/numbers";
 import { Skeleton } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -273,6 +274,21 @@ export default function CommodityDetailClient({ initialData }: CommodityDetailCl
               market={marketScope.fundedMarket}
               world={!marketScope.activeCountry}
             />
+            {data.politicalAdvertising
+              ?.filter((row) => !marketScope.activeCountry || row._id === marketScope.activeCountry)
+              .map((row) => (
+                <div key={row._id} className="mt-3 rounded-lg border p-3 text-body">
+                  <strong>
+                    {row._id} political advertising · Turn {data.turn}
+                  </strong>
+                  <p>
+                    {formatCount(row.orders)} settled {row.orders === 1 ? "order" : "orders"}.
+                    Requested {formatMoney(row.requested, { symbol: "AHD ", cents: true })}, spent{" "}
+                    {formatMoney(row.spent, { symbol: "AHD ", cents: true })} and refunded{" "}
+                    {formatMoney(row.refunded, { symbol: "AHD ", cents: true })}.
+                  </p>
+                </div>
+              ))}
             {data.flows && <FlowLedgerStrip flows={data.flows} unit={data.unit} />}
             {heavyLoaded && (
               <DislocationPanel

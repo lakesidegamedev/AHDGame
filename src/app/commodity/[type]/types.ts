@@ -56,6 +56,13 @@ export interface SyntheticDemandSource {
 }
 
 export interface CommodityDetail {
+  politicalAdvertising?: {
+    _id: string;
+    orders: number;
+    requested: number;
+    spent: number;
+    refunded: number;
+  }[];
   commodity: string;
   label: string;
   icon: string;

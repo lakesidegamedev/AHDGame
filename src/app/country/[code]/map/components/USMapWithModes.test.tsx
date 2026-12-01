@@ -64,6 +64,40 @@ function mount() {
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 describe("US national atlas", () => {
+  it("loads voter registration only when selected and shows recorded shares", async () => {
+    const request = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          CA: {
+            leadingParty: "2",
+            leadingPartyName: "Example",
+            leadColor: "#123456",
+            share: 35,
+            tooltip: ["Example: 35.0%", "Independent: 25.0%", "Unregistered: 20.0%"],
+          },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal("fetch", request);
+    mount();
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Layer" }), {
+      target: { value: "voterRegistration" },
+    });
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        "/api/map/voter-registration?countryId=US",
+        expect.anything()
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Select California on map" }));
+    await waitFor(() =>
+      expect(screen.getAllByText("Independent: 25.0%").length).toBeGreaterThan(0)
+    );
+    expect(screen.getAllByText("Example: 35.0%").length).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
   it("inspects a state in place and only navigates on the explicit state-page action", () => {
     const open = mount();
     fireEvent.change(screen.getByRole("combobox", { name: "Layer" }), {

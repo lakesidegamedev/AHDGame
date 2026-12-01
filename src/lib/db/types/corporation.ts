@@ -222,8 +222,35 @@ export interface CorpAutopilotAdvisory {
   subject?: string;
 }
 
+export type CorpAutopilotProposal =
+  | {
+      id: string;
+      kind: "found";
+      issuedTurn: number;
+      ceoId: string;
+      userId: string;
+      stateId: string;
+      countryId: string;
+      sectorType: string;
+      strategyId?: string;
+      maxCostLocal: number;
+    }
+  | {
+      id: string;
+      kind: "dividends";
+      issuedTurn: number;
+      ceoId: string;
+      userId: string;
+      fromRate: number;
+      lastChangeMs: number | null;
+      rate: number;
+    };
+
 interface CorporationAutopilot {
   enabledTurn: number;
+  /** Distinguishes two sessions opened in the same turn; absent on legacy sessions. */
+  sessionId?: string;
+  proposals?: Partial<Record<"found" | "dividends", CorpAutopilotProposal>>;
   /** Latest budget change autopilot made per lever. */
   budgetChanges?: import("@/lib/corporations/rules/autopilotBudgetRule").AutopilotBudgetChanges;
   advisories?: CorpAutopilotAdvisory[];
@@ -284,6 +311,12 @@ export interface CorporationCeoPay {
 }
 
 export interface Corporation {
+  /** Explicit direct counterparties this company will not newly trade with. */
+  blockedTradeCorporationIds?: string[];
+  /** Policy frozen before the first edit during this in-flight turn. */
+  inFlightTradePolicy?: { turn: number; worldEpoch: string | null; blockedIds: string[] };
+  /** Shared write fence for policy changes and newly signed supply agreements. */
+  tradePolicyRevision?: number;
   /** Revision fencing quoted share orders against treasury redenomination. */
   shareMarketRevision?: number;
   /** Unified producer market: creditor claims, written only once the new market settles. */
@@ -746,6 +779,14 @@ export interface Corporation {
    * Owner-enabled autopilot. The player stays CEO: `ceoType:"character"` and manual commands still work. Each turn the cautious NPP brain runs budgets, dividends, capacity and divestment, and records moves it judged worthwhile but will not make as `advisories`. Absent means the player runs the corp.
    */
   autopilot?: CorporationAutopilot;
+  /** Dedicated staff identity; retained when autopilot is switched off. */
+  autopilotAssistant?: {
+    id: string;
+    name: string;
+    hiredTurn: number;
+    trackRecord: import("./npp").NppCeoTrackRecord;
+    lastSampleTurn?: number;
+  };
   /** Owner limits on the NPP operator running this corporation. */
   operatorPolicy?: CorporationOperatorPolicy;
   /** Banked tax losses offsetting up to 80% of later taxable profit (anchor). */

@@ -148,7 +148,14 @@ export interface ClearingPrePassInput {
 export const FUNDED_TURN_INTERNAL_SUPPLY_COMMODITIES: ReadonlySet<CommodityType> =
   new Set<CommodityType>(["advertising"]);
 
+type FundedAdProducts = ReadonlyMap<
+  string,
+  import("@/lib/politicalMedia/market").FundedAdvertisingProduct
+>;
 export interface ClearingPrePassResult {
+  settleFundedAds?: (
+    products: FundedAdProducts
+  ) => ClearingPrePassResult["politicalMediaSettlementPlans"];
   clearingInvariantBreaches: string[];
   brandLoyaltyUpdates: CorpLoyaltyUpdate[];
   contractedByCorpCommodity: Map<string, Map<string, number>> | undefined;
@@ -193,6 +200,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
       (c) => c.internalSupplyPolicy && c.internalSupplyPolicy.priority !== "market"
     );
   let buyerDemandByCorpCommodity: Map<string, Map<string, number>> | undefined;
+  let settleFundedAds: ClearingPrePassResult["settleFundedAds"];
   let politicalMediaSettlementPlans: ClearingPrePassResult["politicalMediaSettlementPlans"] = [];
   // Brand loyalty (A2, shadow-safe): per-sector meta captured during the
   // clearing-input build, joined to clearing results after the pass.
@@ -896,7 +904,8 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
               plantsEnabled: market.plantsEnabled,
               clearingBasePrices: eraBasePrices,
             });
-        if (!(raw > 0)) continue;
+        if (!(raw > 0) && !(fundedProducerTurn && (input.supplyRates.advertising ?? 0) > 0))
+          continue;
         const real =
           hasExactUnits || (market.plantsEnabled && typeof input.producedUnits === "number");
         rawOffers.set(input.sectorId, { input, raw, group, real });
@@ -972,36 +981,41 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
         });
       }
 
-      const political = settlePoliticalAdMarket({
-        orders: politicalMediaOrders
-          .filter((order) => !order.settlementPlan)
-          .map((order) => ({
-            orderId: order.orderId,
-            countryId: order.identity.countryId,
-            stateId: order.identity.targetStateId,
-            createdTurn: order.identity.createdTurn,
-            budgetAnchor: order.identity.requestedAnchor,
-            // A presidential campaign's media budget buys national airtime;
-            // player targeted ads stay regional.
-            countryWide: order.identity.source === "campaign_maintenance",
-          })),
-        fallbackTreasuryByCountry,
-        persistedPlans: politicalMediaOrders
-          .filter(
-            (order) => order.settlementPlan && order.settlementPlan.plannedTurn === (turn ?? 0)
-          )
-          .map((order) => ({ orderId: order.orderId, plan: order.settlementPlan! })),
-        offers: adOffers,
-        mediaOwnership,
-        clearingBySectorId: market.clearingBySectorId ?? new Map(),
-        clearingEnabled: market.clearingEnabled,
-        qualityPremiumEnabled: qualityPremiumPricingEnabled,
-        turn: turn ?? 0,
-      });
-      market.clearingBySectorId = political.clearingBySectorId;
-      market.politicalAdSellerPayoutLocalByCorpId = political.sellerPayoutLocalByCorpId;
-      market.politicalAdSellerPayoutLocalBySectorId = political.sellerPayoutLocalBySectorId;
-      politicalMediaSettlementPlans = political.settlementPlans;
+      const settleAds = (fundedProducts?: FundedAdProducts) => {
+        const political = settlePoliticalAdMarket({
+          fundedProducts,
+          orders: politicalMediaOrders
+            .filter((order) => !order.settlementPlan)
+            .map((order) => ({
+              orderId: order.orderId,
+              countryId: order.identity.countryId,
+              stateId: order.identity.targetStateId,
+              createdTurn: order.identity.createdTurn,
+              budgetAnchor: order.identity.requestedAnchor,
+              // A presidential campaign's media budget buys national airtime;
+              // player targeted ads stay regional.
+              countryWide: order.identity.source === "campaign_maintenance",
+            })),
+          fallbackTreasuryByCountry,
+          persistedPlans: politicalMediaOrders
+            .filter(
+              (order) => order.settlementPlan && order.settlementPlan.plannedTurn === (turn ?? 0)
+            )
+            .map((order) => ({ orderId: order.orderId, plan: order.settlementPlan! })),
+          offers: adOffers,
+          mediaOwnership,
+          clearingBySectorId: market.clearingBySectorId ?? new Map(),
+          clearingEnabled: market.clearingEnabled,
+          qualityPremiumEnabled: qualityPremiumPricingEnabled,
+          turn: turn ?? 0,
+        });
+        market.clearingBySectorId = political.clearingBySectorId;
+        market.politicalAdSellerPayoutLocalByCorpId = political.sellerPayoutLocalByCorpId;
+        market.politicalAdSellerPayoutLocalBySectorId = political.sellerPayoutLocalBySectorId;
+        return political.settlementPlans;
+      };
+      if (fundedProducerTurn) settleFundedAds = settleAds;
+      else politicalMediaSettlementPlans = settleAds();
     }
 
     if (lookups.editorialAudienceLeanByState) {
@@ -1145,6 +1159,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     contractedByCorpCommodity,
     buyerDemandByCorpCommodity,
     politicalMediaSettlementPlans,
+    settleFundedAds,
   };
 }
 

@@ -6,6 +6,7 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { buyListedSector } from "./buyListedSector";
 import { getDb } from "@/lib/mongodb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/banking/constructionSale", () => ({ buySecuredConstructionProperty: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({
   requireBasicAuth: async () => ({ ok: true, user: { userId: "buyer" } }),
 }));
@@ -115,12 +116,12 @@ function fixture(merge: boolean) {
       : []),
   ]);
   memory.seed("states", [{ _id: "TX", countryId: "US", name: "Texas" }]);
-  const buy = () =>
+  const buy = (expectedPriceAnchor?: number) =>
     buyListedSector(
       new Request("http://localhost/sector/buy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buyerCorporationId: String(buyerId) }),
+        body: JSON.stringify({ buyerCorporationId: String(buyerId), expectedPriceAnchor }),
       }),
       { params: Promise.resolve({ id: String(sellerId), sectorId: String(sourceId) }) }
     );
@@ -128,6 +129,117 @@ function fixture(merge: boolean) {
 }
 describe("atomic acquisition of settled property", () => {
   beforeEach(() => vi.clearAllMocks());
+  it.each([false, true])(
+    "blocks related custom %s secured sales before value moves",
+    async (secured) => {
+      const f = fixture(false);
+      await f.memory
+        .collection("corporations")
+        .updateOne({ _id: f.sellerId }, { $set: { userId: "buyer" } });
+      await f.memory.collection("corporateSectors").updateOne(
+        { _id: f.sourceId },
+        {
+          $set: {
+            forSale: { priceAnchor: 500, suggestedPriceAnchor: 1000 },
+            ...(secured ? { constructionFinancing: { loanFunded: true, status: "building" } } : {}),
+          },
+        }
+      );
+      expect((await f.buy(1000)).status).toBe(409);
+      expect((await f.buy(500)).status).toBe(403);
+      expect(
+        (await f.memory.collection("corporations").findOne({ _id: f.buyerId }))?.liquidCapital
+      ).toBe(5000);
+      const { buySecuredConstructionProperty } = await import("@/lib/banking/constructionSale");
+      expect(buySecuredConstructionProperty).not.toHaveBeenCalled();
+    }
+  );
+  it.each([false, true])(
+    "allows related sales at the suggested price, secured=%s",
+    async (secured) => {
+      const f = fixture(false);
+      await f.memory
+        .collection("corporations")
+        .updateOne({ _id: f.sellerId }, { $set: { userId: "buyer" } });
+      await f.memory.collection("corporateSectors").updateOne(
+        { _id: f.sourceId },
+        {
+          $set: {
+            forSale: { priceAnchor: 1000, suggestedPriceAnchor: 1000 },
+            ...(secured
+              ? { constructionFinancing: { loanFunded: true, status: "building", currency: "USD" } }
+              : {}),
+          },
+        }
+      );
+      const { buySecuredConstructionProperty } = await import("@/lib/banking/constructionSale");
+      if (secured)
+        vi.mocked(buySecuredConstructionProperty).mockResolvedValueOnce({
+          ok: true,
+          quote: {
+            priceAnchor: 1000,
+            buyerCostLocal: 1000,
+            ownerProceeds: 0,
+            buyerCurrency: "USD",
+            principalRepaid: 1000,
+          },
+        } as never);
+      expect((await f.buy(1000)).status).toBe(200);
+      if (secured) expect(buySecuredConstructionProperty).toHaveBeenCalledOnce();
+    }
+  );
+  it("allows unrelated discounted purchase", async () => {
+    const f = fixture(false);
+    await f.memory
+      .collection("corporateSectors")
+      .updateOne(
+        { _id: f.sourceId },
+        { $set: { forSale: { priceAnchor: 500, suggestedPriceAnchor: 1000 } } }
+      );
+    expect((await f.buy()).status).toBe(409);
+    expect((await f.buy(1000)).status).toBe(409);
+    expect(
+      (await f.memory.collection("corporations").findOne({ _id: f.buyerId }))?.liquidCapital
+    ).toBe(5000);
+    expect((await f.buy(500)).status).toBe(200);
+    expect(
+      (await f.memory.collection("corporations").findOne({ _id: f.buyerId }))?.liquidCapital
+    ).toBe(4500);
+  });
+  it("allows an authorized secured retry even if the parties are now related", async () => {
+    const f = fixture(false);
+    await f.memory
+      .collection("corporations")
+      .updateOne({ _id: f.sellerId }, { $set: { userId: "buyer" } });
+    await f.memory.collection("corporateSectors").updateOne(
+      { _id: f.sourceId },
+      {
+        $set: {
+          forSale: { priceAnchor: 500, suggestedPriceAnchor: 1000 },
+          constructionFinancing: {
+            loanFunded: true,
+            status: "building",
+            currency: "USD",
+            borrowerId: String(f.sellerId),
+            sale: { buyerId: String(f.buyerId) },
+          },
+        },
+      }
+    );
+    const { buySecuredConstructionProperty } = await import("@/lib/banking/constructionSale");
+    vi.mocked(buySecuredConstructionProperty).mockResolvedValueOnce({
+      ok: true,
+      quote: {
+        priceAnchor: 500,
+        buyerCostLocal: 500,
+        ownerProceeds: 0,
+        buyerCurrency: "USD",
+        principalRepaid: 500,
+      },
+    } as never);
+    expect((await f.buy()).status).toBe(200);
+    expect(buySecuredConstructionProperty).toHaveBeenCalledOnce();
+  });
   it("restores cash, inventory and paid construction when source deletion fails after merge", async () => {
     const f = fixture(true);
     const sectors = f.memory.collection("corporateSectors");

@@ -559,6 +559,7 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
       viewerCorporation,
       isCeo,
       viewerCorpFxRate,
+      seller: corporation,
       sellerCurrency: resolveCorpLiquidCurrencyCode(corporation),
       sellerFxRate: corporationFxRate,
     });

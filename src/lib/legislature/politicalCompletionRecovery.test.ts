@@ -479,7 +479,7 @@ describe("remaining political interruption recovery", () => {
       {
         _id: "USD",
         countryId: "US",
-        fomcBoard: [{ seatId: "seat-1", isChair: true, termExpiresAtTurn: 1 }],
+        fomcBoard: [{ seatId: "seat-1", isChair: false, termExpiresAtTurn: 1 }],
       },
     ]);
     memory.seed("fomcNominations", [
@@ -493,7 +493,7 @@ describe("remaining political interruption recovery", () => {
         occupantType: "player",
         nomineeCharacterId: winner,
         nomineeName: "Winner",
-        makeChair: true,
+        makeChair: false,
         proposedByPresidentId: holder,
         votes: {},
       },
@@ -516,6 +516,106 @@ describe("remaining political interruption recovery", () => {
     await processFomcNominationLifecycle(now);
     expect(snapshot().centralBanks).toEqual(board);
     expect(memory.collection("fomcNominations").docs[0].status).toBe("confirmed");
+  });
+  it("rolls back a confirmed Fed chair offer and retries it once", async () => {
+    const user = new ObjectId();
+    memory.seed("users", [{ _id: user, activeCharacterId: winner }]);
+    memory.seed("characters", [
+      { _id: winner, userId: user, countryId: "US", currentOffice: null },
+    ]);
+    memory.seed("centralBanks", [
+      {
+        _id: "US",
+        countryId: "US",
+        chairNominationId: electionId,
+        fomcBoard: [{ seatId: "seat-1", isChair: true, occupantType: "vacant" }],
+      },
+    ]);
+    memory.seed("fomcNominations", [
+      {
+        _id: electionId,
+        countryId: "US",
+        bankId: "US",
+        seatId: "seat-1",
+        status: "active",
+        votingEndsOnTurn: 100,
+        occupantType: "player",
+        nomineeCharacterId: winner,
+        nomineeName: "Winner",
+        makeChair: true,
+        proposedByPresidentId: holder,
+        chairAppointment: { seatId: "seat-1", occupantId: null, appointedAtTurn: null },
+        votes: {},
+      },
+    ]);
+    const saved = snapshot();
+    fault = "centralBanks.bulkWrite";
+    await expect(processFomcNominationLifecycle(now)).rejects.toThrow("interrupted resolution");
+    assertRestored(saved);
+    retryCallback = true;
+    await processFomcNominationLifecycle(now);
+    expect(memory.collection("fomcNominations").docs[0].status).toBe("awaiting_choice");
+    expect(memory.collection("centralBanks").docs[0].chairSelectionPending).toMatchObject({
+      characterId: winner,
+      fomcNominationId: electionId,
+    });
+    expect(memory.collection("centralBanks").docs[0]).toMatchObject({
+      fomcBoard: [expect.objectContaining({ occupantType: "vacant" })],
+    });
+    const bank = snapshot().centralBanks;
+    await processFomcNominationLifecycle(now);
+    expect(snapshot().centralBanks).toEqual(bank);
+  });
+  it("rejects a chair nominee who was seated in another FOMC seat earlier in the batch", async () => {
+    const user = new ObjectId(),
+      ordinaryNomination = new ObjectId();
+    memory.seed("users", [{ _id: user, activeCharacterId: winner }]);
+    memory.seed("characters", [
+      { _id: winner, userId: user, countryId: "US", currentOffice: null },
+    ]);
+    memory.seed("centralBanks", [
+      {
+        _id: "US",
+        countryId: "US",
+        chairNominationId: electionId,
+        fomcBoard: [
+          { seatId: "chair", isChair: true, occupantType: "vacant" },
+          { seatId: "member", isChair: false, occupantType: "vacant" },
+        ],
+      },
+    ]);
+    const nominee = {
+      countryId: "US",
+      bankId: "US",
+      status: "active",
+      votingEndsOnTurn: 100,
+      occupantType: "player",
+      nomineeCharacterId: winner,
+      nomineeName: "Winner",
+      proposedByPresidentId: holder,
+      votes: {},
+    };
+    memory.seed("fomcNominations", [
+      { ...nominee, _id: ordinaryNomination, seatId: "member", makeChair: false },
+      {
+        ...nominee,
+        _id: electionId,
+        seatId: "chair",
+        makeChair: true,
+        chairAppointment: { seatId: "chair", occupantId: null, appointedAtTurn: null },
+      },
+    ]);
+    await processFomcNominationLifecycle(now);
+    expect(memory.collection("fomcNominations").docs.map((row) => row.status)).toEqual([
+      "confirmed",
+      "rejected",
+    ]);
+    expect(memory.collection("centralBanks").docs[0]).toMatchObject({
+      fomcBoard: [
+        expect.objectContaining({ occupantType: "vacant" }),
+        expect.objectContaining({ characterId: winner }),
+      ],
+    });
   });
   it("keeps court confirmation and career history retryable together", async () => {
     memory.seed("scotusNominations", [

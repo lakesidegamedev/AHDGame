@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 /**
  * Pure monetary governance state machine.
  *
@@ -443,7 +444,11 @@ function mirrorChair(
     transition.set.chairCharacterId = null;
     transition.set.chairNppId = null;
     transition.set.chairCharacterName = null;
-    if (chairRefreshed && !next.chairSelectionPending) {
+    if (isFedChairCountry(next.anchorCountryId)) {
+      transition.set.chairMode = "character";
+      transition.set.vacancyAwaitingAutomaticSelection = false;
+    }
+    if (chairRefreshed && !next.chairSelectionPending && !isFedChairCountry(next.anchorCountryId)) {
       transition.set.vacancyAwaitingAutomaticSelection = true;
       transition.set.chairTermExpiresAtTurn = null;
     }

@@ -775,6 +775,13 @@ export function StatusBar({
                   valueClass="text-amber-400"
                 />
               )}
+              {(stats?.garnishmentLastTurn ?? 0) > 0 && (
+                <BreakdownRow
+                  label="Loan garnishment (last turn)"
+                  value={`−${compactInternal(stats!.garnishmentLastTurn!)}`}
+                  valueClass="text-red-400"
+                />
+              )}
             </div>
             <TooltipLink href="/portfolio">View portfolio</TooltipLink>
           </StatusChip>

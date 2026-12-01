@@ -12,8 +12,11 @@
  * churn the position every turn and charge holders the spread each way.
  */
 
-/** Minimum share of a corporation's stock that must be in public hands. */
-export const MIN_FREE_FLOAT_RATIO = 0.15;
+/** Minimum public float for a new index constituent. */
+export const MIN_FREE_FLOAT_RATIO = 0.1;
+
+/** Minimum public float for companies that are already in the index. */
+export const MIN_INCUMBENT_FREE_FLOAT_RATIO = 0.075;
 
 /** Minimum market cap as a multiple of the candidate pool's MEDIAN cap. */
 export const MIN_RELATIVE_SIZE = 0.05;
@@ -74,20 +77,23 @@ export function medianMarketCap(candidates: ListingCandidate[]): number {
  * over survivors only would be circular, dropping the small half raises the
  * median, which drops more, which raises it again.
  */
-export function applyListingStandards(candidates: ListingCandidate[]): ListingVerdict[] {
+export function applyListingStandards(
+  candidates: ListingCandidate[],
+  incumbentIds: ReadonlySet<string> = new Set()
+): ListingVerdict[] {
   const median = medianMarketCap(candidates);
   const sizeFloor = median * MIN_RELATIVE_SIZE;
 
   return candidates.map((candidate) => {
     const failures: ListingFailure[] = [];
+    const minFloat = incumbentIds.has(candidate.corporationId)
+      ? MIN_INCUMBENT_FREE_FLOAT_RATIO
+      : MIN_FREE_FLOAT_RATIO;
 
     // Fail OPEN on unknown float, see the field doc. A malformed number is a
     // different thing from an absent one and does fail.
     if (candidate.freeFloatRatio !== undefined) {
-      if (
-        !Number.isFinite(candidate.freeFloatRatio) ||
-        candidate.freeFloatRatio < MIN_FREE_FLOAT_RATIO
-      ) {
+      if (!Number.isFinite(candidate.freeFloatRatio) || candidate.freeFloatRatio < minFloat) {
         failures.push("free_float");
       }
     }
@@ -99,7 +105,7 @@ export function applyListingStandards(candidates: ListingCandidate[]): ListingVe
 
     const ratios: number[] = [];
     if (failures.includes("free_float") && Number.isFinite(candidate.freeFloatRatio)) {
-      ratios.push((candidate.freeFloatRatio as number) / MIN_FREE_FLOAT_RATIO);
+      ratios.push((candidate.freeFloatRatio as number) / minFloat);
     }
     if (failures.includes("size") && sizeFloor > 0) {
       ratios.push(candidate.marketCapAnchor / sizeFloor);
@@ -221,7 +227,7 @@ export function isMateriallyInsolvent(
 export function describeFailure(failure: ListingFailure): string {
   switch (failure) {
     case "free_float":
-      return `Less than ${Math.round(MIN_FREE_FLOAT_RATIO * 100)}% of shares are in public hands.`;
+      return `Public float is below the index requirement of ${MIN_FREE_FLOAT_RATIO * 100}% for entry or ${MIN_INCUMBENT_FREE_FLOAT_RATIO * 100}% for retention.`;
     case "size":
       return "Too small relative to the rest of the index.";
     case "insolvent":

@@ -1,3 +1,5 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { fenceNewSupplyAgreement } from "@/lib/corporations/supplyExchange/tradePolicyFence";
 import { observedSupplyOffer } from "@/lib/corporations/supplyExchange/observedOffer";
 import { controllerTransferBarrierError } from "./acquisitions/controllerTransferBarrier";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
@@ -555,24 +557,38 @@ export async function updateSupplyAgreement(request: Request, corpId: string, ag
         exclusive: currentOffer.exclusive,
         ...(durationTurns !== undefined ? { durationTurns } : {}),
       };
-      const accepted = await supplyAgreementsCollection(db).updateOne(
-        {
-          _id: agreement._id,
-          status: "pending",
-          proposedByCorpId: currentOfferAuthor,
-          ...observedSupplyOffer(agreement),
-        },
-        {
-          $set: {
-            ...acceptedTerms,
-            status: "active",
-            startsAtTurn: currentTurn,
-            ...(durationTurns !== undefined ? { expiresAtTurn: currentTurn + durationTurns } : {}),
-            updatedAt: now,
+      const accepted = await withSessionDb(db, async (transactionDb) => {
+        if (
+          !(await fenceNewSupplyAgreement(
+            transactionDb,
+            agreement.supplierCorpId,
+            agreement.buyerCorpId
+          ))
+        )
+          return null;
+        return supplyAgreementsCollection(transactionDb).updateOne(
+          {
+            _id: agreement._id,
+            status: "pending",
+            proposedByCorpId: currentOfferAuthor,
+            ...observedSupplyOffer(agreement),
           },
-          ...(durationTurns === undefined ? { $unset: { expiresAtTurn: "" } } : {}),
-        }
-      );
+          {
+            $set: {
+              ...acceptedTerms,
+              status: "active",
+              startsAtTurn: currentTurn,
+              ...(durationTurns !== undefined
+                ? { expiresAtTurn: currentTurn + durationTurns }
+                : {}),
+              updatedAt: now,
+            },
+            ...(durationTurns === undefined ? { $unset: { expiresAtTurn: "" } } : {}),
+          }
+        );
+      });
+      if (!accepted)
+        return errorResponse(403, "One of these companies has blocked trade with the other.");
       if (accepted.matchedCount === 0) {
         return errorResponse(409, "This offer is no longer current");
       }

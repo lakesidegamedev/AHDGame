@@ -1,3 +1,5 @@
+import { getProfileArticles } from "@/lib/news/queries/profileArticles";
+import { PublishedArticles } from "@/app/profile/components/PublishedArticles";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { countImplementedSuggestions } from "@/lib/suggestions/completionAnnouncement";
@@ -169,6 +171,7 @@ export default async function CharacterPage({ params }: PageProps) {
     electedSeat,
     nationalGdpPerCapita,
     affiliation,
+    articles,
   ] = await Promise.all([
     getFinancialData(earlyCharacter._id),
     unionContributionIncomePerTurn(pageDb, earlyCharacter._id),
@@ -236,6 +239,7 @@ export default async function CharacterPage({ params }: PageProps) {
       ? Promise.resolve(undefined)
       : loadNationalGdpPerCapita(pageDb, earlyCharacter.countryId ?? "US"),
     loadProfileCaucusAffiliation(pageDb, !!userData, earlyCharacter, !!data.party),
+    getProfileArticles(pageDb, earlyCharacter._id),
   ]);
 
   const {
@@ -624,13 +628,7 @@ export default async function CharacterPage({ params }: PageProps) {
                   affiliation={affiliation}
                   countryId={character.countryId}
                   partyId={String(party.sequentialId)}
-                  canViewCaucus={
-                    !!(
-                      userData?.isAdmin ||
-                      (userData?.character?.countryId === character.countryId &&
-                        userData.character.party === character.party)
-                    )
-                  }
+                  canViewCaucus
                 />
               </div>
             )}
@@ -758,6 +756,8 @@ export default async function CharacterPage({ params }: PageProps) {
 
             {character.stats && <CharacterStatsPanel stats={character.stats} />}
             {isOwnProfile && forexEnabled ? <LocWalletStrip countryId={countryIdResolved} /> : null}
+
+            <PublishedArticles authorId={character._id.toHexString()} articles={articles} />
 
             <ProfileAchievements
               characterId={character._id.toString()}

@@ -47,7 +47,8 @@ vi.mock("@/lib/currency/corporationCapital", async (importActual) => ({
   anchorToCorpLiquidCapital: vi.fn((value: number) => value),
   resolveCorpLiquidCurrencyCode: vi.fn(() => "USD"),
 }));
-vi.mock("@/lib/currency/corpEconomyFields", () => ({
+vi.mock("@/lib/currency/corpEconomyFields", async (original) => ({
+  ...(await original<typeof import("@/lib/currency/corpEconomyFields")>()),
   writeCorpEconomicLocal: vi.fn((value: number) => value),
 }));
 
@@ -62,6 +63,213 @@ beforeEach(() => {
 });
 
 describe("POST /api/corporations/[id]/sectors", () => {
+  it("rejects approval if the submitted plant differs from the proposed target", async () => {
+    const corpId = new ObjectId(),
+      ceoId = new ObjectId(),
+      userId = new ObjectId(),
+      proposalId = new ObjectId().toHexString();
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as import("mongodb").Db);
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: userId.toString() },
+    } as never);
+    const { requireCorporationActionsEnabled } =
+      await import("@/lib/api/requireCorporationActions");
+    vi.mocked(requireCorporationActionsEnabled).mockResolvedValue(null);
+    const { checkRateLimit } = await import("@/lib/api/rateLimit");
+    vi.mocked(checkRateLimit).mockReturnValue({ ok: true } as never);
+    const { resolveCorporation, requireCeo } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: {
+        _id: corpId,
+        ceoId,
+        userId,
+        ceoType: "character",
+        countryId: "US",
+        type: "energy",
+        liquidCapital: 1000,
+        autopilot: {
+          enabledTurn: 1,
+          proposals: {
+            found: {
+              id: proposalId,
+              kind: "found",
+              issuedTurn: 1,
+              ceoId: ceoId.toString(),
+              userId: userId.toString(),
+              stateId: "NY",
+              countryId: "US",
+              sectorType: "energy",
+              maxCostLocal: 500,
+            },
+          },
+        },
+        operatorPolicy: { setTurn: 1, actions: { found: "ask" } },
+      },
+    } as never);
+    vi.mocked(requireCeo).mockReturnValue(null);
+    const { POST } = await import("./route");
+    const response = await POST(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stateId: "TX",
+          sectorType: "energy",
+          autopilotProposalId: proposalId,
+        }),
+      }),
+      { params: Promise.resolve({ id: "1" }) }
+    );
+    expect(response.status).toBe(409);
+    expect(db.collectionMocks.corporateSectors.insertOne).not.toHaveBeenCalled();
+  });
+
+  it("quotes and approves an AI-generated founding proposal at the reviewed price", async () => {
+    const { makeNppCorpDecision } = await import("@/lib/turn/npp/makeCorpDecision");
+    const { candidate, candidatesByCountry, uniformDemandSignals } =
+      await import("@/lib/turn/npp/__fixtures__/marketCandidates");
+    const { ceoArchetypeModifiers } = await import("@/lib/turn/ceoArchetype");
+    const { buildAutopilotProposalOps } = await import("@/lib/turn/npp/autopilotProposals");
+    const { resolveOperatorPermissions } = await import("@/lib/corporations/rules/operatorPolicy");
+    const corp = {
+      _id: new ObjectId(),
+      ceoId: new ObjectId(),
+      userId: new ObjectId(),
+      ceoType: "character",
+      countryId: "US",
+      type: "manufacturing",
+      headquartersState: "NY",
+      liquidCurrencyCode: "USD",
+      liquidCapital: 1_000_000_000_000,
+      logisticsStrength: 0,
+      autopilot: { enabledTurn: 1 },
+      operatorPolicy: { setTurn: 1, actions: { found: "ask" } },
+    } as unknown as import("@/lib/db/types/corporation").Corporation;
+    const sectors = ["technology", "energy", "agriculture"].map((sectorType) => ({
+      _id: new ObjectId(),
+      corporationId: corp._id,
+      sectorType,
+      countryId: "US",
+      stateId: "NY",
+      revenue: 2_000_000,
+      realizedRevenue: 2_000_000,
+      profitMargin: 30,
+      effectiveProfitMargin: 30,
+    })) as unknown as import("@/lib/db/types").CorporateSector[];
+    const decision = makeNppCorpDecision(
+      {
+        corp,
+        sectors,
+        turn: 400,
+        now: new Date(),
+        modifiers: ceoArchetypeModifiers("cautious"),
+        shortageEntryEligible: true,
+        ordinaryEntryEligible: true,
+        operator: {
+          ...resolveOperatorPermissions(
+            { autopilot: true, caretaker: false, ownedByParent: false },
+            corp.operatorPolicy
+          ),
+          actions: {
+            ...resolveOperatorPermissions(
+              { autopilot: true, caretaker: false, ownedByParent: false },
+              corp.operatorPolicy
+            ).actions,
+            found: "allow",
+          },
+        },
+      },
+      candidatesByCountry([candidate({ stateId: "CA", sectorType: "manufacturing" })]),
+      new Set(),
+      () => 1,
+      {
+        enabled: true,
+        eraUnitScale: 1,
+        year: 2019,
+        preset: "2019-default",
+        primeRateOf: () => 0,
+        costOfLivingOf: () => null,
+      },
+      uniformDemandSignals(1_000_000)
+    );
+    expect(decision.newSectors).toHaveLength(1);
+    const ops = buildAutopilotProposalOps(
+      corp,
+      resolveOperatorPermissions(
+        { autopilot: true, caretaker: false, ownedByParent: false },
+        corp.operatorPolicy
+      ),
+      decision,
+      400
+    );
+    const proposal = ops[0].update.$set![
+      "autopilot.proposals.found"
+    ] as import("@/lib/db/types/corporation").CorpAutopilotProposal;
+    expect(proposal.kind).toBe("found");
+    if (proposal.kind !== "found") throw new Error("expected founding");
+    corp.autopilot!.proposals = { found: proposal };
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as import("mongodb").Db);
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: corp.userId!.toString() },
+    } as never);
+    const { requireCorporationActionsEnabled } =
+      await import("@/lib/api/requireCorporationActions");
+    vi.mocked(requireCorporationActionsEnabled).mockResolvedValue(null);
+    const { checkRateLimit } = await import("@/lib/api/rateLimit");
+    vi.mocked(checkRateLimit).mockReturnValue({ ok: true } as never);
+    const { resolveCorporation, requireCeo } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: corp } as never);
+    vi.mocked(requireCeo).mockReturnValue(null);
+    db.collectionMocks.states.findOne.mockResolvedValue({
+      _id: proposal.stateId,
+      countryId: proposal.countryId,
+    });
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue(null);
+    db.collection("gameState");
+    db.collectionMocks.gameState.findOne.mockResolvedValue({ _id: "current", currentTurn: 400 });
+    const { POST } = await import("./route");
+    const body = {
+      stateId: proposal.stateId,
+      sectorType: proposal.sectorType,
+      autopilotProposalId: proposal.id,
+    };
+    const call = (data: object) =>
+      POST(
+        new Request("http://localhost", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }),
+        { params: Promise.resolve({ id: "1" }) }
+      );
+    const preview = await call({ ...body, preview: true });
+    expect(preview.status).toBe(200);
+    const quote = await preview.json();
+    const stale = await call({
+      ...body,
+      maximumCostLocal: quote.totalCostLocal,
+      quotedStarterUnits: quote.starterUnits + 1,
+      quotedBuildTurns: quote.buildTurns,
+    });
+    expect(stale.status).toBe(409);
+    expect(db.collectionMocks.corporateSectors.insertOne).not.toHaveBeenCalled();
+    const approved = await call({
+      ...body,
+      maximumCostLocal: quote.totalCostLocal,
+      quotedStarterUnits: quote.starterUnits,
+      quotedBuildTurns: quote.buildTurns,
+    });
+    expect(approved.status).toBe(201);
+    expect(db.collectionMocks.corporateSectors.insertOne).toHaveBeenCalledOnce();
+  });
+
   it("uses the destination state's country for cross-border expansion rows", async () => {
     const corpId = new ObjectId();
 

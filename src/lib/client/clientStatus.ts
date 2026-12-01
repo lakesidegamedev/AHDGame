@@ -10,7 +10,9 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
 import { fundraiseYieldAnchor } from "@/lib/actions";
 import { calculateFullFundDistribution, getPopulationTier } from "@/lib/utils/fundGeneration";
-import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/db/collections/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { loadSettledGarnishment } from "@/lib/lineOfCredit/statusGarnishment";
 import { campaignAnchorToLocal } from "@/lib/campaigns/campaignCurrency";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getTotalPersonalLiquidWealth, getHomeCurrency } from "@/lib/currency/characterFunds";
@@ -439,7 +441,7 @@ export async function handleClientStatus(request: Request) {
       dividendCorps,
       holderBonds,
       unionContribution,
-      preset,
+      gameState,
       campaignRates,
       chairBank,
       gameConfigDoc,
@@ -531,7 +533,10 @@ export async function handleClientStatus(request: Request) {
       unionContributionIncomePerTurn(db, character._id),
       // GDP-baseline era for income math: the world's reset preset, so
       // historical worlds project in their own denomination (issue #798).
-      getGameStatePresetOrDefault(db),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { preset: 1, currentTurn: 1 } }
+      ),
       loadCampaignCurrencyRates(db),
       centralBanksCollection(db).findOne(
         { chairCharacterId: character._id },
@@ -569,6 +574,7 @@ export async function handleClientStatus(request: Request) {
     const statePopulation = homeState?.population ?? 0;
     const stateTaxRate = statePartyOrg?.stateTaxRate ?? 0;
     const nationalTaxRate = partyDoc?.nationalTaxRate ?? 0;
+    const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
     const fundDistribution = calculateFullFundDistribution(
       statePopulation,
       character.donorBaseLevel ?? 0,
@@ -604,7 +610,12 @@ export async function handleClientStatus(request: Request) {
       netPerTurn: toCampaignLocal(fundDistribution.characterReceives) + unionContribution,
     };
 
-    const dividendsReceived = await loadDividendsReceived(db, character._id);
+    const [dividendsReceived, garnishmentLastTurn] = await Promise.all([
+      loadDividendsReceived(db, character._id),
+      character.lineOfCredit && typeof gameState?.currentTurn === "number"
+        ? loadSettledGarnishment(db, character._id, gameState.currentTurn)
+        : Promise.resolve(0),
+    ]);
     const dividendIncomePerTurn = dividendsReceived?.amountAnchor ?? 0;
 
     // Cross-bond coupon accumulator. Each bond contributes LOCAL in
@@ -929,6 +940,7 @@ export async function handleClientStatus(request: Request) {
       bonusActionsFromParty,
       dividendIncome: Math.round(dividendIncomePerTurn),
       bondIncome: Math.round(bondIncomePerTurn),
+      garnishmentLastTurn,
       corpNav,
       electionStats,
       turnBriefing: buildTurnBriefing(corpNav, electionStats),

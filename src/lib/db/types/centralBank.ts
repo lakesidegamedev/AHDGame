@@ -231,6 +231,8 @@ export interface FomcNomination extends IterationStampFields {
   seatId: string;
   /** Nominate into the chair role (also flips the seat's isChair on confirmation). */
   makeChair?: boolean;
+  /** Incumbent pinned when a US chair nomination is submitted. */
+  chairAppointment?: { seatId: string; occupantId: string | null; appointedAtTurn: number | null };
   /** Player / NPP-politician nominee (has a character/NPP politician id). */
   nomineeCharacterId: ObjectId | null;
   /** Technocrat NPP nominee. */
@@ -285,6 +287,8 @@ export interface ChairSelectionPending {
   appointedByExecutiveId: ObjectId | null;
   /** Nominees who declined this cycle (used to skip them on re-selection) */
   declinedCharacterIds: ObjectId[];
+  /** Confirmed Senate nomination authorizing a US chair offer. */
+  fomcNominationId?: ObjectId;
 }
 
 /** Individual lobbying contribution (aggregated for public display) */
@@ -401,6 +405,8 @@ export interface CentralBank {
   fomcMeetingHistory?: FomcMeeting[];
   /** When set, the next chair must accept before the appointment is finalized */
   chairSelectionPending?: ChairSelectionPending | null;
+  /** Serializes one US chair nomination or confirmed offer at a time. */
+  chairNominationId?: ObjectId | null;
   /** Executive nominations for the next chair selection */
   nominations: CentralBankNomination[];
   /** Lobbying contributions — individual entries, aggregated for display */
