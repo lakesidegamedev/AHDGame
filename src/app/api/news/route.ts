@@ -40,6 +40,7 @@ async function handleGET(request: Request) {
         authorId,
         feed: feedParam,
         userId: user?.userId ?? null,
+        sort: searchParams.get("sort") === "popular" ? "popular" : "newest",
       })
     );
   } catch (error) {

@@ -364,6 +364,10 @@ export async function publishFundedProducerTurn(
       { ordered: false }
     );
   const receiptsBySectorId = new Map<string, FundedReceipt>();
+  const advertisingProducts = new Map<
+    string,
+    import("@/lib/politicalMedia/market").FundedAdvertisingProduct
+  >();
   // AI saturation reads `demandThrottleFactor`; funded turns write it here.
   const throttleBySectorId = new Map<string, number>();
   // The input gauge the sector page, trace tools and NPP supply deals read.
@@ -394,6 +398,8 @@ export async function publishFundedProducerTurn(
         offtakeUnits(r as { soldUnits?: number; products?: CaptiveProduct[] })
       );
     if (r && r.worldEpoch === context.worldEpoch && r.turn === context.turn) {
+      const ad = r.products?.find((p) => p.commodity === "advertising");
+      if (ad) advertisingProducts.set(sector._id.toHexString(), ad);
       receiptsBySectorId.set(
         sector._id.toHexString(),
         (0, context.fundedReceiptOf)(r, supportBySector[sector._id.toHexString()] ?? 0)
@@ -1135,6 +1141,7 @@ export async function publishFundedProducerTurn(
     ]);
   }
   return {
+    advertisingProducts,
     receiptsBySectorId,
     settledProfitByCorp,
     headcountBySectorId,
