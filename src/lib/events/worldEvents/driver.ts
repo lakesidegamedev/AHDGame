@@ -358,9 +358,15 @@ export async function processWorldEventsTurn(
   }
 
   const scheduled = await loadScheduledDefinitions(db);
-  const definitions = preloaded?.pauseCrisisOpenings
-    ? scheduled.filter((definition) => !isHighTensionSocietyEvent(definition.kind))
-    : scheduled;
+  const definitions = scheduled.filter((definition) => {
+    if (preloaded?.pauseCrisisOpenings && isHighTensionSocietyEvent(definition.kind)) {
+      return false;
+    }
+    return (
+      definition.kind !== "worldEvents.civilDefenseFever" ||
+      isWithinYearWindow({ maxYear: 1990 }, currentYear)
+    );
+  });
   if (definitions.length === 0) {
     return { offered: 0, skipped: 0, globalHostEventsOffered };
   }
