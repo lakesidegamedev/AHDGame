@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { operatingReserveEvidence } from "./operatingReserveEvidence";
 import { producerPayableId } from "./payablesRules";
 import { producerTrades } from "./rules";
 import { describe, expect, it } from "vitest";
@@ -61,6 +62,52 @@ describe("plant opening checks", () => {
         outputStock: [{ commodity: first.outputs[0].commodity, book: "world", units: 1 }],
       })
     ).toThrow("Unrecognized produced stock or market book");
+  });
+});
+
+describe("reserve payment evidence", () => {
+  it("excludes a company order outside the plant input book", () => {
+    const producer = plant({ inputs: [] });
+    const request = {
+      turn: 1,
+      accounts,
+      producers: [producer],
+      externalOffers: [
+        {
+          id: "supply",
+          accountId: "supplier",
+          commodity: "energy",
+          book: "world",
+          units: 10,
+          unitPrice: 1,
+        },
+      ],
+      externalOrders: [
+        {
+          id: "discretionary",
+          accountId: "corp",
+          commodity: "energy",
+          book: "world",
+          units: 10,
+          maximumUnitPrice: 1,
+        },
+      ],
+    };
+    const result = advanceProducerEconomy(request);
+    expect(result.tradeReceipt.fills.length).toBeGreaterThan(0);
+    expect(
+      operatingReserveEvidence({
+        worldEpoch: "world",
+        turn: request.turn,
+        sites: request.producers,
+        results: result.producers,
+      }).sites[0]
+    ).toEqual({
+      producerId: "plant",
+      accountId: "corp",
+      wagesPaid: 20,
+      inputPurchasesPaid: 0,
+    });
   });
 });
 
