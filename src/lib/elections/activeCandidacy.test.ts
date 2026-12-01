@@ -142,4 +142,43 @@ describe("findBlockingActiveCandidacy", () => {
     expect(db.collectionMocks["elections"].find).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks["elections"].findOne).not.toHaveBeenCalled();
   });
+
+  it("blocks a presidential nominee even if a primary clock is reopened", async () => {
+    const characterId = new ObjectId(),
+      presidentialId = new ObjectId();
+    const candidate = {
+      _id: new ObjectId(),
+      electionId: presidentialId,
+      characterId,
+      status: "active",
+      presidentialNomineeAt: new Date(),
+    };
+    const president = {
+      _id: presidentialId,
+      electionType: "president",
+      countryId: "US",
+      status: "active",
+      primaryEndTurn: 10,
+    };
+    const senate = {
+      _id: new ObjectId(),
+      electionType: "senate",
+      countryId: "US",
+      status: "active",
+    } as Election;
+    db.collectionMocks.electionCandidates.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([candidate]),
+    });
+    db.collectionMocks.elections.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([president]),
+    });
+    db.collection("electionVoteTallies");
+    db.collectionMocks.electionVoteTallies.findOne.mockResolvedValue(null);
+    const result = await findBlockingActiveCandidacy(db as unknown as Db, characterId, senate._id, {
+      election: senate,
+      currentTurn: 9,
+      now: new Date(),
+    });
+    expect(result?.candidate).toBe(candidate);
+  });
 });

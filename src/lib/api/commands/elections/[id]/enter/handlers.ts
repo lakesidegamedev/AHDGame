@@ -27,6 +27,10 @@ import {
 import { getCountryState } from "@/lib/countryState";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
+import {
+  fileUsDualCandidacy,
+  UsCandidacyAdmissionError,
+} from "@/lib/elections/usDualCandidacyFiling";
 import { findVoluntaryWithdrawals } from "@/lib/elections/voluntaryWithdrawal";
 import { DEFAULT_CANDIDATE_SUPPORT } from "@/lib/elections/engine/electionFormulaFactors";
 import { removeWithdrawnCandidateFromTally } from "@/lib/elections/engine/tallyCleaner";
@@ -288,7 +292,13 @@ export async function POST(request: Request, { params }: RouteParams) {
         : null;
 
     // All candidates must declare during the primary phase
-    if (election.primaryEndTime && primaryEnded) {
+    if (
+      primaryEnded &&
+      (election.primaryEndTime ||
+        (electionCountry === "US" &&
+          election.electionType === "president" &&
+          typeof election.primaryEndTurn === "number"))
+    ) {
       logRequest("POST", path, 400, Date.now() - start);
       return errorResponse(400, "The primary entry period has ended. You cannot join the race.");
     }
@@ -506,7 +516,8 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     // Block double entry while any non-terminal election still has this character as an active
     // candidate — including `completed` elections awaiting resolution (see activeCandidacy.ts).
-    const blocking = await findBlockingActiveCandidacy(db, character._id, electionObjectId);
+    const entry = { election, currentTurn, now };
+    const blocking = await findBlockingActiveCandidacy(db, character._id, electionObjectId, entry);
     if (blocking) {
       const { election: conflictElection } = blocking;
       const desc = `${conflictElection.electionType} race in ${conflictElection.state}`;
@@ -536,6 +547,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       status: "active",
       support: DEFAULT_CANDIDATE_SUPPORT,
       enteredAt: now,
+      ...(electionCountry === "US" && election.electionType === "senate"
+        ? { candidacyException: "us_senate" as const }
+        : electionCountry === "US" && election.electionType === "president"
+          ? { candidacyException: "us_presidential_primary" as const }
+          : {}),
       ...(dumaFiling?.allowed ? { russianDumaNomination: dumaFiling.nomination } : {}),
       ...(councilFiling?.allowed ? { russianCouncilNomination: councilFiling.nomination } : {}),
       ...(hu2014 && huDistrictId ? { constituencyId: huDistrictId } : {}),
@@ -616,10 +632,18 @@ export async function POST(request: Request, { params }: RouteParams) {
           return errorResponse(409, "Your party already has a candidate in this constituency.");
         }
         result = await electionCandidatesCollection<Document>(db).insertOne(candidateDoc);
+      } else if (
+        electionCountry === "US" &&
+        (election.electionType === "senate" || election.electionType === "president")
+      ) {
+        result = await fileUsDualCandidacy(db, candidateDoc, currentTurn);
       } else {
         result = await electionCandidatesCollection<Document>(db).insertOne(candidateDoc);
       }
     } catch (error) {
+      if (error instanceof UsCandidacyAdmissionError) {
+        return errorResponse(409, "The election or turn changed. Please try again.");
+      }
       if (isActiveJapanShugiinNominationDuplicateKey(error)) {
         logRequest("POST", path, 409, Date.now() - start);
         return errorResponse(
@@ -641,7 +665,8 @@ export async function POST(request: Request, { params }: RouteParams) {
         const blockingAfterRace = await findBlockingActiveCandidacy(
           db,
           character._id,
-          electionObjectId
+          electionObjectId,
+          entry
         );
         if (blockingAfterRace) {
           const { election: conflictElection } = blockingAfterRace;
@@ -652,6 +677,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             `You are already running in the ${desc}. Withdraw first before entering a new race.`
           );
         }
+        return errorResponse(409, "Your candidacy could not be filed. Please try again.");
       }
 
       throw error;

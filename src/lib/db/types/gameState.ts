@@ -383,6 +383,8 @@ export interface GameState {
   /** Serializes turn acquisition with a counterparty policy edit. */
   tradePolicyFence?: number;
   billConfidenceFence?: number;
+  /** Serializes US candidacy admission with turn acquisition. */
+  candidacyAdmissionRevision?: number;
   /** Which workflow currently owns the processing lock */
   processingKind?: "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | null;
   /** When the active turn lock was acquired; used to recover stale locks after crashed runs */

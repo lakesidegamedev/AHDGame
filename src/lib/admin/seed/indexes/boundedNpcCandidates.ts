@@ -1,5 +1,5 @@
 /**
- * Bounded NPC nominees share a profile while players keep one active candidacy.
+ * Bounded NPC nominees share a profile and player candidacies keep guarded limits.
  * ensureBoundedNpcCandidateGuards creates and verifies replacement guards before
  * removing the legacy guard, so a failed migration keeps existing protection.
  */

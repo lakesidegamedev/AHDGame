@@ -16,6 +16,9 @@ import {
 } from "./primaryResolution";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/elections/usPresidentialNomination", () => ({
+  finalizeUsPresidentialNominees: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("@/lib/notifications", () => ({
   createNotifications: vi.fn().mockResolvedValue(undefined),
 }));
@@ -102,6 +105,153 @@ describe("resolvePrimariesIfNeeded", () => {
     await resolvePrimariesIfNeeded(NOW, 100);
 
     expect(db.collectionMocks["electionCandidates"]!.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 3])(
+    "hands the ruleset %s presidential winner to the withdrawal transaction",
+    async (rulesetVersion) => {
+      const electionId = new ObjectId();
+      const election = {
+        _id: electionId,
+        electionType: "president",
+        countryId: "US",
+        state: "US",
+        status: "active",
+        rulesetVersion,
+        primaryEndTurn: 99,
+        endTurn: 110,
+      };
+      const candidates = [0, 1, 2].map((i) => ({
+        _id: new ObjectId(),
+        electionId,
+        party: "1",
+        characterName: `Candidate ${i}`,
+        characterId: new ObjectId(),
+        status: "active",
+        isNPP: false,
+      }));
+      db.collection("elections");
+      db.collectionMocks.elections.find.mockReturnValue(makeCursor([election]));
+      db.collection("politicalParties");
+      db.collectionMocks.politicalParties.find.mockReturnValue(
+        makeCursor([{ countryId: "US", sequentialId: 1, economicPosition: 0 }])
+      );
+      db.collection("electionCandidates");
+      db.collectionMocks.electionCandidates.find.mockImplementation(
+        (query?: { _id?: { $in?: ObjectId[] } }) => {
+          const selected = query?._id?.$in;
+          return makeCursor(
+            selected
+              ? candidates.filter((candidate) => selected.some((id) => id.equals(candidate._id)))
+              : candidates
+          );
+        }
+      );
+      db.collection("characters");
+      db.collectionMocks.characters.find.mockReturnValue(
+        makeCursor(
+          candidates.map((candidate) => ({ _id: candidate.characterId, userId: new ObjectId() }))
+        )
+      );
+      db.collection("electionVoteTallies");
+      db.collectionMocks.electionVoteTallies.find.mockReturnValue(
+        makeCursor([
+          {
+            electionId,
+            primaryDelegates: {
+              "1": Object.fromEntries(
+                candidates.map((candidate, i) => [candidate._id.toString(), 900 - i * 50])
+              ),
+            },
+            primaryStaggerWavesRun: 100,
+          },
+        ])
+      );
+      const { fetchEnrichedCandidates } = await import("@/lib/elections/engine");
+      vi.mocked(fetchEnrichedCandidates).mockResolvedValue(
+        candidates.map((candidate, i) => ({
+          candidateId: candidate._id.toString(),
+          charEP: i ? -5 : 5,
+          charSP: i ? -5 : 5,
+          party: "1",
+          favorability: 50,
+          politicalInfluence: 50,
+        })) as never
+      );
+      await resolvePrimariesIfNeeded(NOW, 100);
+      const { finalizeUsPresidentialNominees } =
+        await import("@/lib/elections/usPresidentialNomination");
+      expect(finalizeUsPresidentialNominees).toHaveBeenCalledOnce();
+      const [, , nomineeIds, winnerIds, , resolutions] = vi.mocked(finalizeUsPresidentialNominees)
+        .mock.calls[0];
+      expect(nomineeIds.map((id) => id.toString())).toEqual(winnerIds);
+      if (rulesetVersion === 3) expect(resolutions["1"]?.winnerCandidateId).toBe(winnerIds[0]);
+      Object.assign(election, {
+        usPrimaryNomination: { boundary: "turn:99", winnerIds, resolutionByParty: resolutions },
+      });
+      const alternate = candidates.find((candidate) => candidate._id.toString() !== winnerIds[0])!;
+      db.collectionMocks.electionVoteTallies.find.mockReturnValue(
+        makeCursor([
+          {
+            electionId,
+            primaryDelegates: { "1": { [alternate._id.toString()]: 5000 } },
+            primaryStaggerWavesRun: 100,
+          },
+        ])
+      );
+      await resolvePrimariesIfNeeded(NOW, 100);
+      const retried = vi.mocked(finalizeUsPresidentialNominees).mock.calls[1];
+      expect(retried[3]).toEqual(winnerIds);
+      expect(retried[5]).toEqual(resolutions);
+    }
+  );
+
+  it("finalizes a legacy uncontested presidential nominee without resetting general votes", async () => {
+    const electionId = new ObjectId(),
+      candidateId = new ObjectId();
+    const election = {
+      _id: electionId,
+      electionType: "president",
+      countryId: "US",
+      state: "US",
+      status: "active",
+      primaryEndTurn: 99,
+      endTurn: 110,
+    };
+    const candidate = {
+      _id: candidateId,
+      electionId,
+      party: "1",
+      characterId: new ObjectId(),
+      characterName: "Candidate",
+      status: "active",
+      isNPP: false,
+    };
+    db.collection("elections");
+    db.collectionMocks.elections.find.mockReturnValue(makeCursor([election]));
+    db.collection("politicalParties");
+    db.collectionMocks.politicalParties.find.mockReturnValue(makeCursor([]));
+    db.collection("electionCandidates");
+    db.collectionMocks.electionCandidates.find.mockReturnValue(makeCursor([candidate]));
+    db.collection("electionVoteTallies");
+    db.collectionMocks.electionVoteTallies.find.mockReturnValue(
+      makeCursor([{ electionId, totalVotes: { [candidateId.toString()]: 100 } }])
+    );
+    await resolvePrimariesIfNeeded(NOW, 100);
+    const { finalizeUsPresidentialNominees } =
+      await import("@/lib/elections/usPresidentialNomination");
+    expect(finalizeUsPresidentialNominees).toHaveBeenCalledWith(
+      db,
+      electionId,
+      [candidateId],
+      [candidateId.toString()],
+      "turn:99",
+      {},
+      NOW
+    );
+    const { initPresidentVoteTally } =
+      await import("@/lib/elections/presidential/presidentialElectionEngine");
+    expect(initPresidentVoteTally).not.toHaveBeenCalled();
   });
 
   it.each(["regional", "Russian presidency", "Duma list", "Council subject", "Bulgarian founding"])(

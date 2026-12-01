@@ -8,7 +8,7 @@
  * heavier integration tests.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type Db, type Document } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { RUSSIAN_COUNCIL_SUBJECTS_1993 } from "@/lib/countries/ru/data/councilSubjects1993";
 import { BG_1990_CONSTITUENCIES } from "@/lib/countries/bg/data/foundingDistricts1990";
@@ -36,6 +36,12 @@ vi.mock("@/lib/elections/electionParamResolution", () => ({
 }));
 vi.mock("@/lib/elections/activeCandidacy", () => ({
   findBlockingActiveCandidacy: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("@/lib/elections/usDualCandidacyFiling", () => ({
+  UsCandidacyAdmissionError: class extends Error {},
+  fileUsDualCandidacy: vi.fn((db: Db, candidate: Document) =>
+    db.collection<Document>("electionCandidates").insertOne(candidate)
+  ),
 }));
 vi.mock("@/lib/elections/executiveTermLimits", () => ({
   hasReachedExecutiveTermLimit: vi.fn().mockReturnValue(false),

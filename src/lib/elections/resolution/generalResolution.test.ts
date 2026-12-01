@@ -810,6 +810,7 @@ describe("resolveOneGeneralElection", () => {
       expect.objectContaining({
         electionId: { $ne: election._id },
         status: "active",
+        candidacyException: { $ne: "us_presidential_primary" },
         $or: [{ characterId: { $in: [winner.characterId] } }, { nppId: { $in: [] } }],
       }),
       { $set: { status: "withdrawn", withdrawnAt: NOW } }

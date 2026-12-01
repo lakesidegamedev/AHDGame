@@ -61,6 +61,8 @@ describe("bounded NPC player guard error compatibility", () => {
   it.each([
     "unique_active_election_candidate_per_character",
     "unique_active_player_or_unbounded_npc_candidate",
+    "unique_active_candidate_except_presidential_primary",
+    "unique_active_candidate_except_us_senate",
   ])("recognizes name-only %s collisions", (name) => {
     expect(
       isActiveElectionCandidateDuplicateKey(new Error(`E11000 duplicate key index: ${name}`))

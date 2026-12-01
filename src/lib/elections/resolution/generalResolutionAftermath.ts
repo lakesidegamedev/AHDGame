@@ -261,8 +261,15 @@ export async function applyGeneralElectionAftermath({
   if (seatedCharIds.length > 0) seatedIdentityOr.push({ characterId: { $in: seatedCharIds } });
   if (seatedNppIds.length > 0) seatedIdentityOr.push({ nppId: { $in: seatedNppIds } });
   if (seatedIdentityOr.length > 0) {
-    await electionCandidatesCollection(db).updateMany(
-      { electionId: { $ne: election._id }, status: "active", $or: seatedIdentityOr },
+    await electionCandidatesCollection<Document>(db).updateMany(
+      {
+        electionId: { $ne: election._id },
+        status: "active",
+        $or: seatedIdentityOr,
+        ...((election.countryId ?? "US") === "US" && election.electionType === "senate"
+          ? { candidacyException: { $ne: "us_presidential_primary" } }
+          : {}),
+      },
       { $set: { status: "withdrawn", withdrawnAt: now } }
     );
   }

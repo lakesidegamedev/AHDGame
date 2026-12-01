@@ -19,6 +19,7 @@ import { getSlateAcceptanceStatBonus, resolveSlateAuthority } from "@/lib/slateA
 import { getPartyNppControlStatus } from "@/lib/parties/antiAbuseGuards";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { getGameTime } from "@/lib/time/gameTime";
 import { isPrimaryClosed } from "@/lib/elections/electionDeadlineFilters";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -187,6 +188,12 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(409, "This candidate is already on the slate.");
     }
 
+    const candidacyClock =
+      parsed.data.candidateType === "character" &&
+      countryId === COUNTRY_CONFIGS.US.id &&
+      election.electionType === "senate"
+        ? await getGameTime()
+        : { currentTurn, effectiveNow: now };
     const candidate =
       parsed.data.candidateType === "npp"
         ? await buildNppSlateCandidate({
@@ -212,6 +219,8 @@ export async function POST(request: Request, { params }: RouteParams) {
             slateId: slate._id,
             note: parsed.data.invitationNote,
             now,
+            currentTurn: candidacyClock.currentTurn,
+            candidacyNow: candidacyClock.effectiveNow,
             assignedById: auth.user.character._id,
             assignedByName: auth.user.character.name,
             assignedByRole: authority.assignerRole,
@@ -404,6 +413,8 @@ async function buildCharacterSlateCandidate(args: {
   slateId: ObjectId;
   note?: string;
   now: Date;
+  currentTurn: number;
+  candidacyNow: Date;
   assignedById: ObjectId;
   assignedByName: string;
   assignedByRole: SlateCandidate["assignedByRole"];
@@ -428,7 +439,8 @@ async function buildCharacterSlateCandidate(args: {
   const blocking = await findBlockingActiveCandidacy(
     args.db,
     args.candidateObjId,
-    args.election._id
+    args.election._id,
+    { election: args.election, currentTurn: args.currentTurn, now: args.candidacyNow }
   );
   if (blocking) {
     return { error: "Character is already filed in another race this cycle.", status: 409 };

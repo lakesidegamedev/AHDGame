@@ -30,10 +30,13 @@ export async function finishFinalizedElectionCleanup(
   const characterIds = winners.flatMap((c) => (!c.isNPP && c.characterId ? [c.characterId] : []));
   const nppIds = winners.flatMap((c) => (c.isNPP && c.nppId ? [c.nppId] : []));
   if (characterIds.length || nppIds.length)
-    await electionCandidatesCollection(db).updateMany(
+    await electionCandidatesCollection<Document>(db).updateMany(
       {
         electionId: { $ne: election._id },
         status: "active",
+        ...((election.countryId ?? "US") === "US" && election.electionType === "senate"
+          ? { candidacyException: { $ne: "us_presidential_primary" } }
+          : {}),
         $or: [{ characterId: { $in: characterIds } }, { nppId: { $in: nppIds } }],
       },
       { $set: { status: "withdrawn", withdrawnAt: now } }
