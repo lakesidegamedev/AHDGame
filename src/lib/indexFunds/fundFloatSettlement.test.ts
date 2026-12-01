@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { DEFAULT_TX_THRESHOLDS } from "@/lib/db/types/financialTxLog";
-import { prepareFundFloatTrade } from "./fundFloatTradePlan";
+import { openFundFloatBatch, prepareFundFloatTrade } from "./fundFloatTradePlan";
+import type { EquityMarketPool } from "@/lib/db/types";
 import { collectBalances } from "@/lib/ledger/balanceSnapshot";
 import { reconcileLedger } from "@/lib/ledger/reconcile";
 import type { LedgerEntry } from "@/lib/ledger/types";
@@ -136,6 +137,131 @@ async function assertCompleted(f: ReturnType<typeof fixture>) {
   expect(await f.db.collection("indexFundTransactions").countDocuments()).toBe(1);
 }
 describe("fund float settlement", () => {
+  it.each([
+    ["sell", 0],
+    ["batch buy", 0],
+    ["sell", 0.0125],
+    ["batch buy", 0.0125],
+  ] as const)(
+    "settles a %s at the frozen quote with %f EUR carried on a large pool",
+    async (direction, remainder) => {
+      const f = fixture();
+      const selling = direction === "sell";
+      const pool: EquityMarketPool = {
+        _id: "EUR",
+        cashLocal: 93_669_125_760_025.125,
+        cashRemainderLocal: remainder,
+        targetCashLocal: 0,
+        lifetime: {},
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      };
+      f.memory.seed("equityMarketPools", [{ ...pool }]);
+      const shares = 2;
+      const priceLocal = selling ? 577.8 : 91_157.675;
+      const amountAnchor = selling ? 963 : 800;
+      if (selling)
+        await f.db.collection("indexFunds").updateOne(
+          { _id: f.fundId },
+          {
+            $set: {
+              holdings: [
+                {
+                  corporationId: f.corporationId,
+                  shares,
+                  avgCostPerShareAnchor: amountAnchor / shares,
+                },
+              ],
+            },
+          }
+        );
+      await f.db.collection("corporations").updateOne(
+        { _id: f.corporationId },
+        {
+          $set: {
+            shareholders: selling
+              ? [{ fundId: f.fundId, shares, avgCostPerShare: priceLocal }]
+              : [],
+          },
+        }
+      );
+      const corp = {
+        _id: f.corporationId,
+        countryId: "DE",
+        liquidCurrencyCode: "EUR",
+        publicFloat: 100,
+        totalShares: 1000,
+      } satisfies Parameters<typeof prepareFundFloatTrade>[1]["corp"];
+      const audit = {
+        thresholds: DEFAULT_TX_THRESHOLDS,
+        turnLength: 60,
+        shadow: false,
+        auditEnabled: false,
+        ledgerTurn: null,
+      };
+      const trade = {
+        corp,
+        shares,
+        priceLocal,
+        priceAnchor: amountAnchor / shares,
+        amountAnchor,
+        holdingsAfter: () => (selling ? [] : f.plan.holdingsAfter),
+      };
+      const pools = new Map([["EUR" as const, pool]]);
+      const batch = selling
+        ? undefined
+        : await openFundFloatBatch(f.db, {
+            fund: f.fund,
+            corps: [corp],
+            pools,
+            audit,
+            turn: 7,
+          });
+      if (batch) expect(batch.add(trade).status).toBe("accepted");
+      const prepared = selling
+        ? await prepareFundFloatTrade(f.db, {
+            ...trade,
+            fund: f.fund,
+            direction,
+            turn: 7,
+            pools,
+            audit,
+          })
+        : batch?.seal();
+      expect(prepared).toBeDefined();
+      expect(await claimFundFloatPlan(f.db, prepared!.fund, prepared!.plan)).toBe(true);
+      expect(await settleFundFloatPlan(f.db, f.fundId, prepared!.plan)).toBe(true);
+      expect(await settleFundFloatPlan(f.db, f.fundId, prepared!.plan)).toBe(true);
+
+      const closing = await f.db
+        .collection<EquityMarketPool>("equityMarketPools")
+        .findOne({ _id: "EUR" });
+      const poolDelta =
+        closing!.cashLocal - pool.cashLocal + (closing!.cashRemainderLocal ?? 0) - remainder;
+      expect(poolDelta).toBeCloseTo((selling ? -1 : 1) * shares * priceLocal, 8);
+      expect(
+        await f.db.collection<SettlementFund>("indexFunds").findOne({ _id: f.fundId })
+      ).toMatchObject({
+        cashAnchor: 1000 + (selling ? amountAnchor : -amountAnchor),
+        floatSettlementPlan: { state: "completed" },
+      });
+      expect(await f.db.collection("corporations").findOne({ _id: f.corporationId })).toMatchObject(
+        { publicFloat: selling ? 102 : 98 }
+      );
+      if (selling) {
+        await reverseCompletedFundFloatPlan(f.db, f.fundId, prepared!.plan);
+        const restored = await f.db
+          .collection<EquityMarketPool>("equityMarketPools")
+          .findOne({ _id: "EUR" });
+        expect(restored?.cashLocal).toBe(pool.cashLocal);
+        expect(restored?.cashRemainderLocal).toBeCloseTo(remainder, 10);
+        expect(
+          await f.db.collection("corporations").findOne({ _id: f.corporationId })
+        ).toMatchObject({ publicFloat: 100 });
+      }
+    }
+  );
+
   it("releases a frozen quote rejected for cash precision before any leg applied", async () => {
     const f = fixture();
     const balance = 100_000_000_000_000_000_000;
