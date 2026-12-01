@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { claimNppPartyAdmission } from "@/lib/npp/party/admission";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -437,60 +439,84 @@ export async function POST(
       }
     }
 
-    // Reactivate or insert the membership row.
-    const now = new Date();
-    const currentTurn = await getCurrentTurn(db);
-    const existing = await caucusMembershipsCollection(db).findOne({
-      caucusId: caucus._id,
-      memberId: memberOid,
-    });
-    if (existing && existing.status === "active") {
-      return errorResponse(409, "Already a member of this caucus.", {
-        extra: { membershipId: existing._id.toString() },
-      });
-    }
-    if (existing) {
-      await caucusMembershipsCollection(db).updateOne(
-        { _id: existing._id },
-        {
-          $set: {
-            status: "active",
-            joinedAt: now,
-            joinedAtTurn: currentTurn,
-            leftAt: null,
-            role: "member",
-            updatedAt: now,
-          },
-        }
-      );
-    } else {
-      await caucusMembershipsCollection(db).insertOne({
-        _id: new ObjectId(),
+    const membershipNow = new Date();
+    const membershipTurn = await getCurrentTurn(db);
+    const newMembershipId = new ObjectId();
+
+    // The party admission write serializes this membership against a concurrent
+    // NPP party change; both writes must share this transaction.
+    const writeMembership = async (writeDb: Db) => {
+      if (memberType === "npp") {
+        const claimed = await claimNppPartyAdmission(writeDb, {
+          nppId: memberOid,
+          countryId,
+          partyId,
+          caucusId: caucus._id,
+        });
+        if (!claimed)
+          return errorResponse(
+            409,
+            "NPP party or caucus membership changed. Refresh and try again."
+          );
+      }
+      // Reactivate or insert the membership row.
+      const now = membershipNow;
+      const currentTurn = membershipTurn;
+      const existing = await caucusMembershipsCollection(writeDb).findOne({
         caucusId: caucus._id,
-        countryId,
-        partyId,
-        memberType,
         memberId: memberOid,
-        role: "member",
-        status: "active",
-        invitedAt: isChair && !memberOid.equals(callerId) ? now : null,
-        joinedAt: now,
-        joinedAtTurn: currentTurn,
-        leftAt: null,
-        complianceScore: -1,
-        createdAt: now,
-        updatedAt: now,
       });
-    }
+      if (existing && existing.status === "active") {
+        return errorResponse(409, "Already a member of this caucus.", {
+          extra: { membershipId: existing._id.toString() },
+        });
+      }
+      if (existing) {
+        await caucusMembershipsCollection(writeDb).updateOne(
+          { _id: existing._id },
+          {
+            $set: {
+              status: "active",
+              joinedAt: now,
+              joinedAtTurn: currentTurn,
+              leftAt: null,
+              role: "member",
+              updatedAt: now,
+            },
+          }
+        );
+      } else {
+        await caucusMembershipsCollection(writeDb).insertOne({
+          _id: newMembershipId,
+          caucusId: caucus._id,
+          countryId,
+          partyId,
+          memberType,
+          memberId: memberOid,
+          role: "member",
+          status: "active",
+          invitedAt: isChair && !memberOid.equals(callerId) ? now : null,
+          joinedAt: now,
+          joinedAtTurn: currentTurn,
+          leftAt: null,
+          complianceScore: -1,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
 
-    // Stamp factionId on the appropriate collection so roster filters and the
-    // by-faction prediction view can index without a join.
-    const collectionName = memberType === "character" ? "characters" : "npps";
-    await db
-      .collection(collectionName)
-      .updateOne({ _id: memberOid }, { $set: { factionId: caucus._id, updatedAt: now } });
+      // Stamp factionId on the appropriate collection so roster filters and the
+      // by-faction prediction view can index without a join.
+      const collectionName = memberType === "character" ? "characters" : "npps";
+      await writeDb
+        .collection(collectionName)
+        .updateOne({ _id: memberOid }, { $set: { factionId: caucus._id, updatedAt: now } });
 
-    return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true });
+    };
+    return memberType === "npp"
+      ? await withSessionDb(db, writeMembership)
+      : await writeMembership(db);
   } catch (error) {
     return handleRouteError(error);
   }

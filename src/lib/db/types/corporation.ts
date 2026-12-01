@@ -1115,6 +1115,33 @@ export interface Corporation {
   parentDividendFloorSetByCorpId?: ObjectId;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
   lastSpinOffTurn?: number;
+  /** Pending parent proposal to move specified sites into this subsidiary. */
+  subsidiarySectorTransfer?: {
+    id: ObjectId;
+    parentId: ObjectId;
+    parentUserId: ObjectId;
+    parentCharacterId?: string | null;
+    recipientUserId: ObjectId;
+    recipientCeoId: ObjectId;
+    recipientCeoHistoryLength: number;
+    parentCeoHistoryLength: number;
+    sectorType: import("@/lib/constants/corporationsClient").OperatingSectorType;
+    sectorTypes: import("@/lib/constants/corporationsClient").OperatingSectorType[];
+    sites: Array<{
+      id: ObjectId;
+      name: string;
+      sectorType: OperatingSectorType;
+      stateId: string;
+      countryId: string;
+      claimId?: string;
+      loanId?: string;
+      loanOutstanding?: number;
+      loanCurrency?: string;
+    }>;
+    createdTurn: number;
+    expiresTurn: number;
+  } | null;
+  lastSubsidiarySectorTransferId?: ObjectId | null;
   /** Per-subsidiary cooldown anchor for parent capital injections into this corp. */
   lastCapitalInjectionTurn?: number;
   /** Frozen capital-transfer quote retained for interruption recovery and same-turn retries. */

@@ -30,7 +30,8 @@ export interface CommitteeProposal {
     | "transactionApprovalMode"
     | "fundsApprovalPolicy"
     | "fundsTransactionVote"
-    | "campaignerAppointment";
+    | "campaignerAppointment"
+    | "interimChairAppointment";
   status: "open" | "passed" | "rejected" | "expired";
   /** Always the proposing party's ObjectId */
   partyId: ObjectId;
@@ -109,6 +110,11 @@ export interface CommitteeProposal {
    * has to be able to fill vacated slots immediately.
    */
   campaignerAppointment?: { targetCharacterId: ObjectId };
+  interimChairAppointment?: {
+    targetCharacterId: ObjectId;
+    vacancyId: ObjectId;
+    electionId: ObjectId;
+  };
   /**
    * Populated for type === "transactionApprovalMode".
    *

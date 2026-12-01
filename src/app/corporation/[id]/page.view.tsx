@@ -1,5 +1,6 @@
 "use client";
 
+import SubsidiarySectorTransferOffer from "@/components/corporation/SubsidiarySectorTransferOffer";
 import { TradeBlocksSection } from "@/components/corporation/TradeBlocksSection";
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
@@ -791,6 +792,9 @@ export function renderCorporationDetailPageView(
 
                   {tab === "structure" && (
                     <div className="space-y-6">
+                      {isCeo && corporation.isFormalizedSubsidiary && (
+                        <SubsidiarySectorTransferOffer corpId={id} />
+                      )}
                       <SubsidiaryManagementCard
                         corporation={corporation}
                         sectors={sectors}

@@ -190,9 +190,12 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
     const bill = insertedBill();
     expect(bill.originChamber).toBe("house");
     expect(bill.currentChamber).toBe("house");
+    expect(bill.status).toBe("proposed");
+    expect(bill.floorLeadershipGate).toBe(true);
+    expect(bill.votingEndsOnTurn).toBeUndefined();
   });
 
-  it("preserves the US joint-bill lane when using the shared national command", async () => {
+  it("rejects ordinary joint bills that would skip the Senate", async () => {
     const { authUser } = seatDelegate({ countryId: "US", officeType: "senate" });
 
     const result = await proposeNationalBill(db as unknown as Db, "US", authUser, {
@@ -203,8 +206,8 @@ describe("proposeNationalBill — origin/current chamber storage", () => {
       provisions: [],
     });
 
-    expect(result.status).toBe(201);
-    expect(insertedBill()).toMatchObject({ originChamber: "joint", currentChamber: "house" });
+    expect(result.status).toBe(400);
+    expect(db.collectionMocks.bills!.insertOne).not.toHaveBeenCalled();
   });
 
   it("does not let a US member originate a bill in the other chamber", async () => {

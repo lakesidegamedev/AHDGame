@@ -84,6 +84,10 @@ const REGISTRY: Record<string, Registered> = {
     writers: ["creditTreasuryProceedsPaired"],
     witness: [{ kind: "own-row", txTypes: ["gov_tax_revenue"] }],
   },
+  "src/lib/corporations/subsidiaries/commands/transferToSubsidiary.ts": {
+    writers: ["creditTreasuryProceedsPaired"],
+    witness: [{ kind: "own-row", txTypes: ["gov_tax_revenue"] }],
+  },
   "src/lib/indexFunds/sponsorship/charterFund.ts": {
     writers: ["creditTreasuryProceedsPaired"],
     witness: [{ kind: "own-row", txTypes: ["gov_tax_revenue"] }],

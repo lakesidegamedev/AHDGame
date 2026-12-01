@@ -1,3 +1,4 @@
+import { pendingFloorChamber, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
 import { v2VotePosition } from "@/lib/resetLegislation/rules/politicalPositions";
 import { billVotePositions } from "@/lib/legislature/votePositions";
 /**
@@ -1131,5 +1132,16 @@ export async function getNationalBillDetail(
       : undefined,
     canVote: previewChamberOpen && (detail.canVoteOrigin || detail.canVoteOther),
   });
-  return { ...detail, whipCounts, voteShiftPreview };
+  const floorChamber = pendingFloorChamber(bill);
+  const floorLeader =
+    floorChamber && viewerCharacterObjectId
+      ? await seatedPlayerFloorLeader(db, floorChamber)
+      : null;
+  return {
+    ...detail,
+    whipCounts,
+    voteShiftPreview,
+    awaitingFloorLeadership: !!floorChamber,
+    canOpenFloorVote: !!floorLeader && floorLeader.equals(viewerCharacterObjectId),
+  };
 }

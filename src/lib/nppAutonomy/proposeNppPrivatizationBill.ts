@@ -10,7 +10,7 @@ import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
  * clamps every carve to the anti-monopoly cap once more at enactment.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { PrivatizeProvision } from "@/lib/db/types/legislation";
 import type {
   Bill,
@@ -57,7 +57,13 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 const PRIVATIZATION_BILL_CATEGORY = "state ownership";
 
 /** Same terminal set the NPP active-bill cap uses. */
-const TERMINAL_STATUSES: BillStatus[] = ["failed", "withdrawn", "signed", "override_failed"];
+const TERMINAL_STATUSES: BillStatus[] = [
+  "failed",
+  "withdrawn",
+  "signed",
+  "override_failed",
+  "floor_denied",
+];
 
 type SectorRow = Pick<
   CorporateSector,
@@ -327,16 +333,21 @@ export async function proposeNppPrivatizationBill(
     sponsorName: npp.name,
     sponsorParty: npp.party ?? undefined,
     nppSponsored: true,
-    status: "active",
+    status: countryId === COUNTRY_CONFIGS.US.id ? "proposed" : "active",
+    ...(countryId === COUNTRY_CONFIGS.US.id ? { floorLeadershipGate: true } : {}),
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
     votes: {},
     proposedAt: now,
     proposedTurn: currentTurn,
-    votingStartedAt: now,
-    votingEndsAt: new Date(now.getTime() + duration * 60 * 60 * 1000),
-    votingEndsOnTurn: currentTurn + duration,
+    ...(countryId !== COUNTRY_CONFIGS.US.id
+      ? {
+          votingStartedAt: now,
+          votingEndsAt: new Date(now.getTime() + duration * 60 * 60 * 1000),
+          votingEndsOnTurn: currentTurn + duration,
+        }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };

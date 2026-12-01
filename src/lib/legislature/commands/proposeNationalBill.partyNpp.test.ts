@@ -58,6 +58,8 @@ describe("National chair proposal command", () => {
         sponsorId: npp,
         sponsorName: "Senator",
         nppSponsored: true,
+        status: "proposed",
+        floorLeadershipGate: true,
         proposalPayerId: chair,
         proposalActionCost: 10,
       })

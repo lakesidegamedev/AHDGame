@@ -41,6 +41,10 @@ export interface PoliticalParty {
   economicPosition: number;
   socialPosition: number;
   chairId: ObjectId | null;
+  /** Open only following a successful committee vote removing the chair. */
+  interimChairVacancy?: { removalId: ObjectId; openedAtTurn: number } | null;
+  /** Committee choice for the remainder of the current chair-election cycle. */
+  interimChair?: { characterId: ObjectId; vacancyId: ObjectId; electionId: ObjectId } | null;
   viceChairId: ObjectId | null;
   treasurerId: ObjectId | null;
   /** Optional display-only titles; absent or null values use the country default. */
