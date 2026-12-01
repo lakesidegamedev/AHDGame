@@ -85,6 +85,8 @@ You can also buy ads aimed at one voter group in one state. Each targeted ad tak
 targeted-ad-decay
 \`\`\`
 
+Open **Actions**, then **Targeted Ads**. By default, the purchase uses your character's actions and Campaign Funds, not Cash on Hand. If you have an eligible active campaign, **Pay with** also offers its campaign actions and treasury. The campaign must be yours, open and unsuspended, and have enough of both resources. If it becomes unavailable or cannot pay, choose another payer or reduce the purchase; the game does not automatically charge your character. You can target your home region without a race; an active presidential candidacy lets you target other regions in your country. Targeted ads bought from the Campaign Manager page still use the buyer's own actions and Campaign Funds.
+
 ### Influence and the Campaign action
 
 A Campaign action costs 1 to 5 actions by influence tier and adds +1 political influence, reduced by 1/75 for every point above 50 (never below +0.1), scaled by your stats. Influence decays by 0.75% of its value each turn, and if your party holds the national executive that rate is multiplied by 2 minus approval over 100 (2.0x at 0% approval, 1.5x at 50%, 1.0x at 100%). At influence 80, decay is 0.6 a turn and a Campaign action adds about 0.6, so about one Campaign action a turn just holds your ground. Higher up, decay grows and each action adds less, so influence near 100 slides back toward 80 even if you campaign every turn, and keeps falling if you stop.
@@ -119,5 +121,5 @@ Tips:
 
 Common question, "Why am I always out of funds?": the sinks are ads (₳100,000 to ₳180,000 each), polls and Campaign Presence, against an income of only base + donor + office per turn. Fundraising and a higher donor level are the fix. If you are new, the income and ad rules behind the day-one ledger are in the [first campaign walkthrough](/wiki/first-campaign-walkthrough).
 
-Live in every world and country with campaigns. Office bonus tiers differ by country, and money amounts are shown in your chosen display currency. Last checked 2026-10-30, version 1.18.0. Exact rules: [Fundraising and Ads (design)](https://docs.lakesidegames.net/design/fundraising-ads.html)
+Live in every world and country with campaigns. Office bonus tiers differ by country, and money amounts are shown in your chosen display currency. Last checked 2026-12-01, version 1.18.0. Exact rules: [Fundraising and Ads (design)](https://docs.lakesidegames.net/design/fundraising-ads.html)
 `;

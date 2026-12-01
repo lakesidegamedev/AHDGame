@@ -87,7 +87,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "fighting-a-battle": "2026-11-16",
   "first-campaign-walkthrough": "2026-11-30",
   fomc: "2026-11-16",
-  "fundraising-ads": "2026-11-22",
+  "fundraising-ads": "2026-12-01",
   "game-starting-state": "2026-11-30",
   "general-elections": "2026-11-30",
   generals: "2026-11-16",
