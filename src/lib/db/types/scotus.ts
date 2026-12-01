@@ -38,6 +38,7 @@ export interface SupremeCourtSeat extends IterationStampFields {
   _id: ObjectId;
   countryId: CountryId; // "US" only, per #3581 scope
   seatNumber: number; // 1-9
+  antitrustVoteRevision?: number;
 
   // ── Current occupant (never mirrored onto character.currentOffice) ─────────
   /**

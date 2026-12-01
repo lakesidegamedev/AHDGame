@@ -144,6 +144,24 @@ export async function seedSettlementIndexes(db: Db, log: (msg: string) => void) 
   // grow over a long iteration.
   await ensureIndex(
     db,
+    "antitrustCourtCases",
+    { respondentId: 1, targetId: 1 },
+    {
+      name: "antitrustCourtCases_pending_pair",
+      unique: true,
+      partialFilterExpression: { status: "pending" },
+    },
+    log
+  );
+  await ensureIndex(
+    db,
+    "antitrustCourtCases",
+    { status: 1, decideByTurn: 1 },
+    { name: "antitrustCourtCases_status_deadline" },
+    log
+  );
+  await ensureIndex(
+    db,
     "mergerReviews",
     { acquirerCorporationId: 1, targetCorporationId: 1, status: 1 },
     { name: "mergerReviews_pair_status" },

@@ -24,6 +24,7 @@ export const ECONOMY_RESET_WIPE_COLLECTIONS = Object.freeze([
   "acquisitionOffers",
   "acquisitionSettlements",
   "mergerReviews",
+  "antitrustCourtCases",
   "indexListingPetitions",
   "manufacturingProductProjectsV2",
   "mediaProductProjectsV1",
