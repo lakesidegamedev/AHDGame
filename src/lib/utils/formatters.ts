@@ -18,6 +18,7 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { usRegionalElectionYearForWorld } from "@/lib/countries/us/rules/regionalElectionCalendar";
 import { provincialElectionYearForWorld } from "@/lib/countries/ca/rules/provincialElectionCalendar";
 import { CA_PROVINCIAL_LEGISLATURES } from "@/lib/countries/ca/data/caProvincialLegislatures";
+import { yearOfTurn } from "@/lib/utils/gameDate";
 
 export * from "./formattersCore";
 
@@ -47,10 +48,20 @@ export function resolveElectionYear(
     chamberClass?: number | null;
     countryId?: string;
     state?: string;
+    endTurn?: number | null;
   },
   ctx: CycleAnchorContext = DEFAULT_CYCLE_ANCHOR_CONTEXT
 ): number {
   if (election.electionYear != null) return election.electionYear;
+  if (
+    (election.electionType === "commons" || election.electionType === "snap_commons") &&
+    typeof election.endTurn === "number"
+  ) {
+    return yearOfTurn(election.endTurn, ctx.startingYear, {
+      preIterationActive: ctx.preIterationActive,
+      preIterationTurns: ctx.preIterationTurns,
+    });
+  }
   return electionToLarpYear(
     election.electionType,
     election.cycle,
@@ -168,8 +179,9 @@ export function electionToLarpYear(
     case "commons":
     case "snap_commons":
     case "special_commons":
+      return years.ukCommons + (cycle - 1) * 4;
     case "regionalCouncil":
-      // 5-year UK Commons cycle
+      // Five-year regional council cycle.
       return years.ukCommons + (cycle - 1) * 5;
     case "shugiin":
     case "snap_shugiin":

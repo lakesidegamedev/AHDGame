@@ -207,6 +207,7 @@ export async function loadChamberResult(
             cycle: 1,
             chamberClass: 1,
             endTime: 1,
+            endTurn: 1,
             electionYear: 1,
           },
         }
@@ -258,6 +259,7 @@ interface HistoryElectionRow {
   chamberClass?: Election["chamberClass"];
   totalSeats?: number;
   endTime?: Date;
+  endTurn?: number;
   electionYear?: number | null;
 }
 
@@ -342,6 +344,7 @@ export async function loadPartySeatHistory(
           chamberClass: 1,
           totalSeats: 1,
           endTime: 1,
+          endTurn: 1,
           electionYear: 1,
           countryId: 1,
         },
@@ -363,7 +366,13 @@ export async function loadPartySeatHistory(
 
   return buildPartySeatHistory(partyId, elections, tallies, partyInfo, (e) =>
     resolveElectionYear(
-      { electionType: e.electionType, cycle: e.cycle, electionYear: e.electionYear, countryId },
+      {
+        electionType: e.electionType,
+        cycle: e.cycle,
+        electionYear: e.electionYear,
+        endTurn: e.endTurn,
+        countryId,
+      },
       anchor
     )
   );

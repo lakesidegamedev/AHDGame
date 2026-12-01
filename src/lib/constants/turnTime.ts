@@ -141,7 +141,8 @@ export const UK_COMMONS_CYCLE1_END_TURN = (2024 - STARTING_YEAR) * TURNS_PER_YEA
  * Each election lasts 48h (24h primary + 24h general); the remaining 192h
  * is a gap before the next election spawns.
  */
-export const UK_COMMONS_CYCLE_PERIOD_HOURS = TURNS_PER_YEAR * 5; // 240
+export const UK_COMMONS_CYCLE_PERIOD_HOURS = TURNS_PER_YEAR * 4; // 192
+export const UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS = TURNS_PER_YEAR * 5; // 240
 
 /**
  * Senate class stagger in turns from game start (2020).

@@ -22,6 +22,7 @@ import { usRegionalElectionYearForWorld } from "@/lib/countries/us/rules/regiona
 
 import {
   UK_COMMONS_CYCLE_PERIOD_HOURS,
+  UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS,
   JP_SANGIIN_CYCLE_PERIOD_HOURS,
 } from "@/lib/constants/turnTime";
 import { electionDurationsForCountry } from "@/lib/elections/rules/electionDurations";
@@ -477,9 +478,9 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
       };
     }
     case "commons": {
-      // UK Commons: 5-year cycle (240 turns). Cycle 1 is anchored to the UK
+      // UK Commons: 4-year cycle (192 turns). Cycle 1 is anchored to the UK
       // GE year (July, week 27). A snap shifts the anchor:
-      // `priorEndTurn + 240` replaces the bootstrap formula.
+      // `priorEndTurn + 192` replaces the bootstrap formula.
       const endTurn =
         priorEndTurn != null
           ? priorEndTurn + UK_COMMONS_CYCLE_PERIOD_HOURS
@@ -497,7 +498,7 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
       // term. The caller supplies that region's cycle-1 anchor. Callers for
       // countries without UK cohorts retain the legacy Commons-aligned anchor.
       const cycle1End = customCycle1EndTurn ?? anchors.ukCommons;
-      const endTurn = cycle1End + (cycle - 1) * UK_COMMONS_CYCLE_PERIOD_HOURS;
+      const endTurn = cycle1End + (cycle - 1) * UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS;
       return {
         endTurn,
         primaryEndTurn: endTurn - dur.generalDurationHours,

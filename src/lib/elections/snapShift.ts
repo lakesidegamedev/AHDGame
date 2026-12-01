@@ -4,6 +4,11 @@ import { pickNextCanonicalCycle, type PickedCanonicalCycle } from "@/lib/electio
 import type { CycleAnchorContext } from "@/lib/elections/cycleAnchorContext";
 import { snapElectionResolutionYear } from "@/lib/turn/rules/snapElection";
 import { electionToLarpYear } from "@/lib/utils/formatters";
+import { getCycleAnchors } from "@/lib/elections/cycleAnchorContext";
+import {
+  UK_COMMONS_CYCLE_PERIOD_HOURS,
+  UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS,
+} from "@/lib/constants/turnTime";
 
 /**
  * The end time a snap election lends to the NEXT regular race, or null when it
@@ -96,7 +101,7 @@ export function planNextLowerChamberCycle(params: {
   prev:
     | Pick<
         Election,
-        "electionType" | "endTime" | "imposedSnap" | "cycle" | "shiftedScheduleEndTurn"
+        "electionType" | "endTime" | "endTurn" | "imposedSnap" | "cycle" | "shiftedScheduleEndTurn"
       >
     | null
     | undefined;
@@ -113,6 +118,39 @@ export function planNextLowerChamberCycle(params: {
     ctx,
     ...(countryId ? { countryId } : {}),
   };
+  if (electionType === "commons" && prev && !(prev.electionType === snapType && prev.imposedSnap)) {
+    let anchor: number | null = null;
+    if (prev.electionType === electionType) {
+      anchor =
+        prev.shiftedScheduleEndTurn ??
+        prev.endTurn ??
+        (prev.endTime ? endTimeToTurn(prev.endTime) : null);
+      if (anchor == null && prev.cycle > 0) {
+        anchor =
+          getCycleAnchors(ctx).ukCommons +
+          (prev.cycle - 1) * UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS;
+      }
+    } else if (prev.electionType === snapType) {
+      anchor = prev.endTurn ?? (prev.endTime ? endTimeToTurn(prev.endTime) : null);
+    }
+    if (anchor != null) {
+      for (let skipped = 0; skipped < 20; skipped++) {
+        const spawn = pickNextCanonicalCycle({
+          ...base,
+          prevCycle: base.prevCycle + skipped,
+          priorEndTurn: anchor + skipped * UK_COMMONS_CYCLE_PERIOD_HOURS,
+          maxSkip: 1,
+        });
+        if (spawn)
+          return {
+            spawn,
+            electionYear: snapElectionResolutionYear(spawn.endTurn, ctx),
+            shiftedScheduleEndTurn: spawn.endTurn,
+          };
+      }
+      return null;
+    }
+  }
   const priorEndTurn = shiftedAnchorTurn(prev, electionType, snapType, endTimeToTurn);
   if (priorEndTurn != null) {
     const shifted = pickNextCanonicalCycle({ ...base, priorEndTurn });

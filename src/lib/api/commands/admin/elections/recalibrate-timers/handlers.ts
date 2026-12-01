@@ -49,6 +49,7 @@ import {
   MS_PER_TURN,
   SENATE_STAGGER_TURNS,
   UK_COMMONS_CYCLE_PERIOD_HOURS,
+  UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS,
   JP_SANGIIN_CYCLE_PERIOD_HOURS,
 } from "@/lib/constants/turnTime";
 import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
@@ -464,7 +465,12 @@ export const POST = withAdminRoute(async (_auth) => {
       return (
         Math.max(
           1,
-          Math.ceil((currentTurn - anchors.ukCommons) / UK_COMMONS_CYCLE_PERIOD_HOURS) + 1
+          Math.ceil(
+            (currentTurn - anchors.ukCommons) /
+              (electionType === "commons"
+                ? UK_COMMONS_CYCLE_PERIOD_HOURS
+                : UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS)
+          ) + 1
         ) + 1
       );
     }
