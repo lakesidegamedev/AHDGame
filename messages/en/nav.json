@@ -1,18 +1,11 @@
 {
   "nav": {
     "pageAlerts": {
-      "place": "{place} inbox",
-      "later": "Later",
-      "title": "Page inbox",
-      "clear": "Clear {count, plural, one {# alert} other {# alerts}}",
-      "error": "Could not clear these alerts. Try again.",
-      "company": "Company",
-      "selected": "{count} selected",
+      "title": "Notifications",
       "unread": "{count} unread",
-      "selectAll": "Select all",
-      "deselect": "Deselect all",
-      "select": "Select {title}",
-      "clearSelected": "Clear selected ({count})"
+      "delete": "Delete {title}",
+      "clear": "Clear all",
+      "error": "Could not update your notifications. Try again."
     },
     "common": {
       "profile": "Profile",

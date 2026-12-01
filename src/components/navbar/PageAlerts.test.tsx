@@ -4,74 +4,103 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
 import settings from "../../../messages/en/settings.json";
 import messages from "../../../messages/en/nav.json";
-import { PageAlerts, PageAlertBadge, PageAlertList } from "./PageAlerts";
+import { PageAlerts, PageAlertBadge } from "./PageAlerts";
 
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  navigation.push.mockClear();
 });
 
-it("keeps closed alerts and clears only the destination the player opened", async () => {
-  const legislature = "/country/us/legislature";
-  const company = "/corporation/8";
-  let alerts = [legislature, company].map((page, i) => ({
-    type: "bill_vote_open",
-    page,
-    href: page,
-    title: i ? "Sector attack" : "Floor vote",
-    message: "",
-    id: String(i),
-  }));
-  const request = vi.fn(async (_url: string, init?: RequestInit) => {
-    if (init?.method === "PATCH") {
-      expect(_url).toBe("/api/notifications/page-alerts");
-      const { ids, page } = JSON.parse(String(init.body));
-      expect(page).toBe(legislature);
-      expect(ids).toEqual(["0"]);
-      alerts = alerts.filter((row) => !ids.includes(row.id));
-    }
-    return { ok: true, json: async () => ({ alerts }) };
-  });
-  vi.stubGlobal("fetch", request);
-  const view = (pathname: string) => (
+const legislature = "/country/us/legislature";
+const company = "/corporation/8";
+
+function mount(rejectWrite = false) {
+  let alerts = [
+    {
+      id: "company",
+      type: "corp_sector_attacked",
+      title: "Sector attack",
+      href: company + "/sector/9",
+      page: company,
+      message: "Review the attack",
+    },
+    {
+      id: "bill",
+      type: "bill_vote_open",
+      title: "Floor vote",
+      href: "/congress/bills/7",
+      page: legislature,
+      message: "Cast your vote",
+    },
+  ];
+  const writes: { method: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe("/api/notifications/page-alerts");
+      if (init?.method) {
+        const body = JSON.parse(String(init.body));
+        writes.push({ method: init.method, body });
+        if (rejectWrite) return { ok: false };
+        const removed = new Set(body.ids ?? [body.id]);
+        alerts = alerts.filter((row) => !removed.has(row.id));
+      }
+      return { ok: true, json: async () => ({ alerts }) };
+    })
+  );
+  render(
     <NextIntlClientProvider locale="en" messages={{ ...messages, ...settings }}>
-      <PageAlerts pathname={pathname} enabled corporationId={8}>
+      <PageAlerts pathname={legislature} enabled corporationId={8}>
         <PageAlertBadge hrefs={[legislature]} />
         <PageAlertBadge hrefs={["/api/corporations/mine"]} />
       </PageAlerts>
     </NextIntlClientProvider>
   );
-  const { rerender } = render(view(legislature));
-  await screen.findByRole("link", { name: /Floor vote/ });
-  expect(screen.queryByText("Sector attack")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /^Close$/ }));
-  expect(screen.getAllByLabelText("1 need your response")).toHaveLength(2);
-  rerender(view("/profile"));
-  rerender(view(legislature));
-  fireEvent.click(screen.getByRole("button", { name: "Clear 1 alert" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  return writes;
+}
+
+it("starts collapsed, prioritizes this page and opens only the chosen notification", async () => {
+  const writes = mount();
+  const banner = await screen.findByRole("button", { name: /Notifications.*2 unread/ });
+  expect(banner.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("link")).toBeNull();
+  fireEvent.click(banner);
+  expect(screen.getAllByRole("link")[0].textContent).toContain("Floor vote");
+  fireEvent.click(screen.getByRole("link", { name: /Floor vote/ }));
+  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/congress/bills/7"));
+  expect(writes).toEqual([{ method: "PATCH", body: { ids: ["bill"], page: legislature } }]);
   expect(screen.getAllByLabelText("1 need your response")).toHaveLength(1);
 });
 
-it("clears only checked alerts and leaves the rest available", async () => {
-  const alerts = ["Transit bill", "Housing bill"].map((title, i) => ({
-    id: String(i),
-    type: "bill_vote_open" as const,
-    title,
-    page: "/country/us/legislature",
-    href: "/congress/bills/" + i,
-    message: "Voting open",
-  }));
-  const request = vi.fn().mockResolvedValue({ ok: true });
-  vi.stubGlobal("fetch", request);
-  const onCleared = vi.fn();
-  render(
-    <NextIntlClientProvider locale="en" messages={{ ...messages, ...settings }}>
-      <PageAlertList alerts={alerts} onCleared={onCleared} />
-    </NextIntlClientProvider>
-  );
-  fireEvent.click(screen.getByRole("checkbox", { name: "Select Housing bill" }));
-  fireEvent.click(screen.getByRole("button", { name: "Clear selected (1)" }));
-  await waitFor(() => expect(onCleared).toHaveBeenCalledWith(["1"]));
-  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ ids: ["1"], page: alerts[1].page });
+it("can close the drawer without changing unread status, or delete one without navigating", async () => {
+  const writes = mount();
+  const banner = await screen.findByRole("button", { name: /Notifications.*2 unread/ });
+  fireEvent.click(banner);
+  fireEvent.click(banner);
+  expect(writes).toEqual([]);
+  fireEvent.click(banner);
+  fireEvent.click(screen.getByRole("button", { name: "Delete Sector attack" }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: /Sector attack/ })).toBeNull());
+  expect(screen.getByRole("link", { name: /Floor vote/ })).toBeTruthy();
+  expect(writes).toEqual([{ method: "DELETE", body: { id: "company", page: company } }]);
+  expect(navigation.push).not.toHaveBeenCalled();
+});
+
+it("clears every displayed destination together", async () => {
+  const writes = mount();
+  fireEvent.click(await screen.findByRole("button", { name: /Notifications.*2 unread/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull());
+  expect(writes).toEqual([{ method: "PATCH", body: { ids: ["bill", "company"] } }]);
+});
+
+it("retains the row and offers retry after a failed delete", async () => {
+  mount(true);
+  fireEvent.click(await screen.findByRole("button", { name: /Notifications.*2 unread/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete Floor vote" }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Delete Floor vote" })).toBeTruthy();
 });

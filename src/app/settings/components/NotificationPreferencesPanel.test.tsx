@@ -24,7 +24,7 @@ async function openAllGroups() {
 }
 
 describe("notification controls", () => {
-  it("can turn off destination badges and popups together", async () => {
+  it("can turn off destination badges and the inbox banner together", async () => {
     const preferences = { mutedTypes: [], snoozedTypes: [], mutePageAlerts: false };
     const fetch = vi
       .fn()
