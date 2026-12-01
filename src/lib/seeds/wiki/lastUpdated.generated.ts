@@ -172,7 +172,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "ru-overview": "2026-11-16",
   "running-mate-surrogate": "2026-10-30",
   "savings-interest": "2026-11-30",
-  scotus: "2026-11-07",
+  scotus: "2026-12-01",
   "snap-elections": "2026-10-30",
   "sovereign-bonds": "2026-11-30",
   "sovereign-default": "2026-10-30",
