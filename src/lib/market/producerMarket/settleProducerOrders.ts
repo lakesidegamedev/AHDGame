@@ -1,9 +1,15 @@
+import { directSupplyShares } from "./wholePurchaseReservations";
 import { electricityMarketAdapter } from "@/lib/electricityNetwork/rules/marketAdapter";
 import type { ProducerMarketResult } from "@/lib/market/producerMarket/rules";
-import type { ProducerOffer, PurchaseOrder } from "@/lib/market/producerMarket/producerQuotes";
+import type {
+  ProducerOffer,
+  ProducerTradeReceipt,
+  PurchaseOrder,
+} from "@/lib/market/producerMarket/producerQuotes";
 import { eligibleSetOf, compareId } from "@/lib/market/producerMarket/producerQuotes";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
 import { bookKey } from "@/lib/market/producerMarket/bookKey";
+import { reconcileWholeHouseholdPurchases } from "./wholeHouseholdPurchases";
 import { curveSegments, type CurveSegment } from "@/lib/market/producerMarket/curveSegments";
 
 import { sortFundedCountryBookRows } from "@/lib/market/producerMarket/fundedBookRules";
@@ -395,18 +401,22 @@ export function settleProducerOrders(
         );
         const take = Math.min(wanted, total, internal || price === 0 ? wanted : budget / price);
         if (!(take > 0) || !(total > 0)) continue;
-        context.fills.push(
-          (0, context.fillsWithCountries)(
-            order,
-            {
-              orderId: order.id,
-              kind: internal ? "internalTransfer" : "sale",
-              unitPrice: internal ? 0 : price,
-              units: take,
-            },
-            group
-          )
+        const fill = context.fillsWithCountries(
+          order,
+          {
+            orderId: order.id,
+            kind: internal ? "internalTransfer" : "sale",
+            unitPrice: internal ? 0 : price,
+            units: take,
+          },
+          group
         );
+        context.fills.push(fill);
+        if (!internal && order.wholeUnits) {
+          context.wholePurchases.record(order, fill, () =>
+            directSupplyShares(group, context.remaining.get, total)
+          );
+        }
         for (const offer of group) {
           const available = context.remaining.get(offer.id)!;
           const units = Math.min(available, (take / total) * available);
@@ -572,6 +582,26 @@ export function settleProducerOrders(
     seller.revenue += amount;
     context.cash.set(offer.accountId, (0, context.credited)(offer.accountId, amount));
   }
+  const tradeReceipt: ProducerTradeReceipt = {
+    turn: context.input.turn,
+    offers: context.input.offers,
+    orders: context.input.orders,
+    ...(context.input.blockedAccountPairs?.size
+      ? {
+          blockedAccountPairs: [...context.input.blockedAccountPairs].map(
+            ([account, blocked]) => [account, [...blocked]] as const
+          ),
+        }
+      : {}),
+    ...(context.input.blockedAccountPairs?.size &&
+    context.input.electricityNetwork?.mode === "enforced"
+      ? { pairRestrictionExemptCommodities: ["energy"] }
+      : {}),
+    fills: context.fills,
+    tradeCount: context.tradeCount,
+  };
+  const electricitySummary = electricity?.summary();
+  reconcileWholeHouseholdPurchases(context, tradeReceipt, electricitySummary);
   if (context.tracked) {
     for (const order of context.input.orders) {
       const row = (0, context.regionalBookRow)(order);
@@ -598,28 +628,11 @@ export function settleProducerOrders(
     }
   }
   return {
-    ...(electricity ? { electricity: electricity.summary() } : {}),
+    ...(electricitySummary ? { electricity: electricitySummary } : {}),
     accounts: [...context.cash]
       .sort(([a], [b]) => compareId(a, b))
       .map(([id, value]) => ({ id, cash: value })),
-    tradeReceipt: {
-      turn: context.input.turn,
-      offers: context.input.offers,
-      orders: context.input.orders,
-      ...(context.input.blockedAccountPairs?.size
-        ? {
-            blockedAccountPairs: [...context.input.blockedAccountPairs].map(
-              ([account, blocked]) => [account, [...blocked]] as const
-            ),
-          }
-        : {}),
-      ...(context.input.blockedAccountPairs?.size &&
-      context.input.electricityNetwork?.mode === "enforced"
-        ? { pairRestrictionExemptCommodities: ["energy"] }
-        : {}),
-      fills: context.fills,
-      tradeCount: context.tradeCount,
-    },
+    tradeReceipt,
     offers: [...context.offerResults.values()].sort((a, b) => compareId(a.id, b.id)),
     orders: [...context.orderResults.values()].sort((a, b) => compareId(a.id, b.id)),
     ...(context.internalDeliveries
