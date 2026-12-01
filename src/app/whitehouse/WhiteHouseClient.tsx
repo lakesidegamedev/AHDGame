@@ -1,5 +1,7 @@
 "use client";
 
+import { PresidentialBillRequests } from "@/app/congress/components/PresidentialBillRequests";
+import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { CountryAnnouncement } from "./CountryAnnouncement";
 
 import { useHasSession } from "@/contexts/AuthDataContext";
@@ -663,6 +665,9 @@ export default function WhiteHouseClient({
 
         {activeTab === "overview" && (
           <>
+            {countryId === COUNTRY_CLIENT_CONFIGS.US.id && data.isPresident && (
+              <PresidentialBillRequests canCreate />
+            )}
             <section className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
               <div className="mb-3">
                 <h2 className="text-body font-semibold text-foreground">

@@ -3,8 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("./ProposeBillModal", () => ({
-  ProposeBillModal: (props: { hasActiveBill?: boolean }) => (
-    <div data-testid="propose-modal" data-active-bill={String(Boolean(props.hasActiveBill))} />
+  ProposeBillModal: (props: {
+    hasActiveBill?: boolean;
+    presidentialRequest?: { id: string; title: string; summary: string };
+  }) => (
+    <div
+      data-testid="propose-modal"
+      data-active-bill={String(Boolean(props.hasActiveBill))}
+      data-request={JSON.stringify(props.presidentialRequest ?? null)}
+    />
   ),
 }));
 vi.mock("./NominationCard", () => ({
@@ -69,6 +76,38 @@ describe("CongressBillsTab proposal browsing", () => {
     await waitFor(() =>
       expect(screen.getByTestId("propose-modal").dataset.activeBill).toBe("true")
     );
+  });
+
+  it("opens the normal introduction modal with the presidential request", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          url.includes("presidential-bill-requests")
+            ? {
+                requests: [
+                  {
+                    id: "request1",
+                    title: "Clean Water",
+                    summary: "Protect water",
+                    status: "open",
+                    presidentName: "President",
+                    billId: null,
+                  },
+                ],
+              }
+            : { bills: [] },
+      }))
+    );
+    render(<CongressBillsTab activeTab="house" canPropose myChamber="house" countryId="US" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sponsor request" }));
+    const modal = screen.getByTestId("propose-modal");
+    expect(JSON.parse(modal.dataset.request!)).toMatchObject({
+      id: "request1",
+      title: "Clean Water",
+      summary: "Protect water",
+    });
   });
 
   it("keeps the proposal menu unavailable to an ineligible player without an active bill", async () => {

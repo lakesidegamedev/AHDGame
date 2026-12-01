@@ -148,6 +148,7 @@ function renderModal(
     scope?: "national" | "regional";
     proposeViaPartyNpp?: boolean;
     offerTrade?: boolean;
+    initialRequest?: { title: string; summary: string };
   } = {}
 ) {
   render(
@@ -170,6 +171,7 @@ function renderModal(
         proposeViaPartyNpp={options.proposeViaPartyNpp}
         offerTrade={options.offerTrade}
         hasActiveBill={options.hasActiveBill}
+        initialRequest={options.initialRequest}
         onClose={onClose}
         onSuccess={onSuccess}
       />
@@ -428,6 +430,18 @@ describe("GuidedLegislationModal", () => {
     expect(mocks.postBill.mock.calls[0][0].body.provisions).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("Loading the reviewed catalog...")).toBeNull();
+  });
+
+  it("prefills a presidential request in the normal custom bill draft", async () => {
+    stubCatalog();
+    renderModal(vi.fn(), "US", vi.fn(), {
+      initialRequest: { title: "Clean Water", summary: "Protect our water" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Custom Bill" }));
+    expect((screen.getByLabelText("Bill title") as HTMLInputElement).value).toBe("Clean Water");
+    expect((screen.getByLabelText("Message body") as HTMLTextAreaElement).value).toBe(
+      "Protect our water"
+    );
   });
 
   it("keeps long custom messages separate from policy summaries across path changes", async () => {
