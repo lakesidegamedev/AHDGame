@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 /**
  * proposeNppNationalBill — slimmed bill-proposal command for autonomous NPP sponsorship (SP2).
  *
@@ -38,7 +39,6 @@ import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
-import { billsCollection } from "@/lib/db/repositories/bills";
 
 const VOTING_DURATION_HOURS = NPP_BILL_VOTING_DURATION_HOURS;
 
@@ -260,7 +260,7 @@ export async function proposeNppNationalBill(
   };
 
   try {
-    const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    const result = await insertOpenBill(db, bill);
     return { ok: true, billId: result.insertedId.toString() };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

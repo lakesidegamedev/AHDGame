@@ -68,6 +68,22 @@ describe("UniversalSearch", () => {
     expect(push).toHaveBeenCalledWith("/search?q=steel");
   });
 
+  it("opens all matches from the touch action inside the mobile drawer", async () => {
+    const { input, onNavigate } = renderSearch(true);
+    fireEvent.change(input, { target: { value: "steel & iron" } });
+    await screen.findByRole("option", { name: /Steel/ });
+    fireEvent.click(screen.getByRole("button", { name: "See all results for “steel & iron”" }));
+    expect(push).toHaveBeenCalledWith("/search?q=steel%20%26%20iron");
+    expect(onNavigate).toHaveBeenCalledOnce();
+  });
+
+  it("explains the minimum before requesting results", () => {
+    const { input } = renderSearch();
+    fireEvent.change(input, { target: { value: "s" } });
+    expect(screen.getByRole("status").textContent).toBe("Enter at least two characters to search.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("opens an explicitly selected keyboard match directly", async () => {
     const { input } = renderSearch();
     fireEvent.change(input, { target: { value: "steel" } });
