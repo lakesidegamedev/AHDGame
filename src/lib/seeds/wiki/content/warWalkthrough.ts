@@ -33,7 +33,7 @@ This is the part players skip and then lose wars over.
 **Turn 1,000.** Brennan opens the defence office → **Military** tab (recruiting and postures are covered in [Units, Recruitment & Procurement](/wiki/military-units)). The US roster is its seeded order of battle. Brennan checks three things:
 
 - **Manpower pool**: say 2.1 million against a ceiling of 3.4 million. The US sits on **Selective Service** (reserve law level 2).
-- **Ministerial actions**: up to 4, regaining 1 every 6 turns.
+- **Ministerial actions**: refill to 4 at midnight Eastern Time.
 - **Defence appropriation**: enough to cover each order. Units are paid from it, and an order it cannot cover is refused.
 
 He recruits. Each order costs one ministerial action and the bank refills at one every six turns, so the steady pace is **about four formations a day**. Spending 10 AP buys one extra action, once a turn, and that is the only way to go faster. This takes real time:
