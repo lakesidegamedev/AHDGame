@@ -17,7 +17,7 @@ If the world enables automatic chair appointments, joining an open built-in part
 
 ## The 24 hour delay
 
-Every join starts a **24 hour** delay before you can join another party. The delay is counted from your last join, not from when you leave. Leaving to become an independent does not start a new delay, but it also does not clear the one you already have: if you joined A ten minutes ago and quit, you still wait about 24 hours to join B. If you have been in A for a week and quit, you can join B immediately. During an enabled free-move window, you can bypass the delay once when joining an open party. An application to an approval-only party cannot use this bypass.
+Every join starts a **24 hour** delay before you can join another party. The delay is counted from your latest join or switch. Leaving to become an independent does not start a new delay, but it also does not clear the one you already have: if you joined A ten minutes ago and quit, you still wait about 24 hours to join B. If you have been in A for a week and quit, you can join B immediately. During an enabled free-move window, you can bypass the delay once when joining an open party. An application to an approval-only party cannot use this bypass.
 
 If you want to test a party, join from independent early, since the delay and the tenure clock both start at that moment.
 
@@ -62,5 +62,5 @@ A member in a state gives the party the presence it needs to build Org there ([P
 
 Leaders can tell you how to vote on bills and leadership races. A whip never forces your vote, and there is no automatic penalty, but leaders see who follows it. See [Voting & Whips](/wiki/voting-and-whips).
 
-Last checked 2026-12-01, version 1.18.0. Exact rules: [Parties design page](https://docs.lakesidegames.net/design/parties.html)
+Last checked 2026-12-01. Exact rules: [Parties design page](https://docs.lakesidegames.net/design/parties.html)
 `;
