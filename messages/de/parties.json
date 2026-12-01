@@ -1,5 +1,24 @@
 {
   "parties": {
+    "memberRoster": {
+      "economic": "Wirtschaft",
+      "social": "Gesellschaft",
+      "sortLabel": "Sortieren nach",
+      "sortDefault": "Standardreihenfolge",
+      "sortEconomic": "Wirtschaft: aufsteigend",
+      "sortSocial": "Gesellschaft: aufsteigend",
+      "sortCaucus": "Flügel: A bis Z"
+    },
+    "publicCaucus": {
+      "description": "Beschreibung",
+      "membership": "Mitgliedschaft",
+      "membershipCount": "{count, plural, one {# Mitglied} other {# Mitglieder}} ({players, plural, one {# Spieler} other {# Spieler}}, {npps, plural, one {# NPP} other {# NPPs}})",
+      "share": "{percent} von {total} sichtbaren Parteimitgliedern in Flügeln",
+      "noAligned": "Keine sichtbaren Parteimitglieder in Flügeln.",
+      "members": "Mitglieder",
+      "signIn": "Melde dich an, um die Mitgliederliste zu sehen.",
+      "empty": "Keine sichtbaren Mitglieder."
+    },
     "leave": {
       "button": "Partei verlassen",
       "pending": "Wird verlassen…",
