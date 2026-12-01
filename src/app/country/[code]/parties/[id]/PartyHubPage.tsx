@@ -148,6 +148,10 @@ const CaucusesTab = dynamic(
   () => import("./components/CaucusesTab").then((m) => ({ default: m.CaucusesTab })),
   { loading: PanelFallback }
 );
+const PublicCaucusesTab = dynamic(
+  () => import("./components/PublicCaucusesTab").then((m) => ({ default: m.PublicCaucusesTab })),
+  { loading: PanelFallback }
+);
 const WhipRoomTab = dynamic(
   () => import("./components/WhipRoomTab").then((m) => ({ default: m.WhipRoomTab })),
   { loading: PanelFallback }
@@ -397,7 +401,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
         "members",
         "discussion",
       ])
-    : new Set<NationalMainTab>(["overview", "members"]);
+    : new Set<NationalMainTab>(["overview", "caucuses", "members"]);
   if (canViewExtendedTabsEarly && canManageNppsEarly) allowed.add("actions");
   if (canViewExtendedTabsEarly && canActAsChairEarly) allowed.add("chair-office");
   // UK party leadership removal and conferences: national hub, UK parties only.
@@ -618,6 +622,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
       ]
     : [
         { id: "overview", label: "Overview" },
+        { id: "caucuses", label: "Caucuses" },
         { id: "members", label: `Members (${party.memberCount})` },
       ];
 
@@ -805,19 +810,26 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
         />
       )}
 
-      {activeTab === "caucuses" && (
-        <CaucusesTab
-          countryCode={backCountry}
-          partyId={String(party.id)}
-          partyIdeology={{ economic: party.economicPosition, social: party.socialPosition }}
-          viewerCharacterId={user?.character?.id ?? null}
-          currentTurn={currentTurn}
-          isNationalParty={true}
-          viewerInParty={isInParty}
-          eligibleStates={eligibleStates}
-          initialSelectedSlug={searchParams.get("caucus")}
-        />
-      )}
+      {activeTab === "caucuses" &&
+        (isInParty || user?.isAdmin ? (
+          <CaucusesTab
+            countryCode={backCountry}
+            partyId={String(party.id)}
+            partyIdeology={{ economic: party.economicPosition, social: party.socialPosition }}
+            viewerCharacterId={user?.character?.id ?? null}
+            currentTurn={currentTurn}
+            isNationalParty={true}
+            viewerInParty={isInParty}
+            eligibleStates={eligibleStates}
+            initialSelectedSlug={searchParams.get("caucus")}
+          />
+        ) : (
+          <PublicCaucusesTab
+            countryCode={backCountry}
+            partyId={String(party.id)}
+            selectedSlug={searchParams.get("caucus")}
+          />
+        ))}
 
       {activeTab === "whip-room" && (
         <WhipRoomTab
