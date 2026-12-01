@@ -1,3 +1,4 @@
+import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { notifyBillsVoteOpen } from "@/lib/turn/billLifecycle/lifecycleHelpers";
 import {
@@ -107,7 +108,7 @@ async function performNationalBillActionInTransaction(
   const action = input.action;
   if (action === "open_floor_vote" || action === "decline_floor_vote") {
     const chamber = pendingFloorChamber(bill);
-    if (countryId !== "US" || !chamber)
+    if (!isUsFloorLeadershipCountry(countryId) || !chamber)
       return { status: 409, body: { error: "This bill is not awaiting a floor vote." } };
     const leader = await seatedPlayerFloorLeader(db, chamber);
     if (!leader?.equals(character._id))

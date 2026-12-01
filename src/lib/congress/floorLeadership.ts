@@ -1,3 +1,4 @@
+import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
 import type { Db, ObjectId } from "mongodb";
 import type { Bill } from "@/lib/db/types";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
@@ -7,11 +8,11 @@ export type FloorChamber = "house" | "senate";
 
 /** A gate is attached only to ordinary US legislation created with this feature. */
 export function pendingFloorChamber(bill: Bill): FloorChamber | null {
-  if (bill.countryId !== "US" || !bill.floorLeadershipGate) return null;
+  if (!isUsFloorLeadershipCountry(bill.countryId) || !bill.floorLeadershipGate) return null;
   if (bill.status !== "proposed" && bill.status !== "passed_origin") return null;
-  return bill.currentChamber === "house" || bill.currentChamber === "senate"
-    ? bill.currentChamber
-    : null;
+  if (bill.currentChamber === "house") return "house";
+  if (bill.currentChamber === "senate") return "senate";
+  return null;
 }
 
 /** A player leader must still hold a seat in the chamber to exercise the gate. */

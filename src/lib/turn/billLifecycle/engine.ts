@@ -1,3 +1,4 @@
+import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import type { Document } from "mongodb";
 import { floorOpeningFields, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
@@ -324,7 +325,7 @@ export async function runBillLifecycle(
 
   // A bounded batch per chamber gives a player leader the final decision;
   // vacant or NPP-led chambers retain automatic progression.
-  if (config.country === "US" && config.level === "national") {
+  if (isUsFloorLeadershipCountry(config.country) && config.level === "national") {
     const processFloorChamber = async (chamber: "house" | "senate") => {
       const pending = await billsCollection(db)
         .find({
@@ -920,7 +921,7 @@ async function enterChamberVoteStage(
   const hours = targetStage.votingDurationHours;
   const carry = passingStage.voteField !== targetStage.voteField ? fields : {};
   if (
-    config.country === "US" &&
+    isUsFloorLeadershipCountry(config.country) &&
     config.level === "national" &&
     bill.floorLeadershipGate &&
     targetStage.status === "active_other"

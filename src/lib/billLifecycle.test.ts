@@ -32,6 +32,15 @@ vi.mock("@/lib/achievements", () => ({
 
 const NOW = new Date("2025-06-15T12:00:00Z");
 
+// The floor queue is a separate query and must not consume a phase fixture.
+function emptyFloorQueue() {
+  return {
+    toArray: vi.fn().mockResolvedValue([]),
+    sort: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+  };
+}
+
 function makeBill(overrides: Record<string, unknown> = {}) {
   return {
     _id: new ObjectId(),
@@ -70,7 +79,8 @@ describe("processBillLifecycle", () => {
 
       // First find returns proposed bills, subsequent finds return []
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 1 ? [bill] : [];
         return {
@@ -105,7 +115,8 @@ describe("processBillLifecycle", () => {
 
       // proposed find returns [], active expired find returns [bill], rest []
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 2 ? [bill] : [];
         return {
@@ -145,7 +156,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 2 ? [bill] : [];
         return {
@@ -198,7 +210,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 2 ? [bill] : [];
         return {
@@ -263,7 +276,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 2 ? [bill] : [];
         return {
@@ -308,7 +322,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 2 ? [bill] : [];
         return {
@@ -376,7 +391,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         // Phase A (proposed)=1, Phase D (active expired)=2, Phase E (active_other expired)=3
         const docs = callCount === 3 ? [bill] : [];
@@ -423,7 +439,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 3 ? [bill] : [];
         return {
@@ -490,7 +507,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 3 ? [bill] : [];
         return {
@@ -536,7 +554,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 3 ? [bill] : [];
         return {
@@ -597,7 +616,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         // Phase F (enrolled expired) = call 4
         const docs = callCount === 4 ? [bill] : [];
@@ -686,7 +706,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 5 ? [bill] : [];
         return {
@@ -739,7 +760,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 5 ? [bill] : [];
         return {
@@ -797,7 +819,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 5 ? [bill] : [];
         return {
@@ -851,7 +874,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         // Phase G (veto_override expired) = call 5
         const docs = callCount === 5 ? [bill] : [];
@@ -897,7 +921,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 5 ? [bill] : [];
         return {
@@ -943,7 +968,8 @@ describe("processBillLifecycle", () => {
       });
 
       let callCount = 0;
-      db.collectionMocks["bills"]!.find.mockImplementation(() => {
+      db.collectionMocks["bills"]!.find.mockImplementation((query) => {
+        if (query.floorLeadershipGate === true) return emptyFloorQueue();
         callCount++;
         const docs = callCount === 5 ? [bill] : [];
         return {

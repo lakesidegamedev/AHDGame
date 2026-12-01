@@ -434,6 +434,9 @@ async function proposeNationalBillInTransaction(
         body: {
           success: true,
           billId: result.insertedId.toString(),
+          ...(isUsCongress && !usingSovereignOverride
+            ? { message: "Bill proposed; awaiting a floor vote." }
+            : {}),
           ...(usingSovereignOverride
             ? { enacted: true, message: "Law enacted by head-of-state authority." }
             : {}),
@@ -761,6 +764,9 @@ async function proposeNationalBillInTransaction(
       body: {
         success: true,
         billId: result.insertedId.toString(),
+        ...(isUsCongress && !usingSovereignOverride
+          ? { message: "Bill proposed; awaiting a floor vote." }
+          : {}),
         ...(usingSovereignOverride
           ? { enacted: true, message: "Law enacted by head-of-state authority." }
           : {}),

@@ -33,7 +33,7 @@ describe("atomic floor decisions", () => {
     } as Bill;
     const character = { _id: leader, countryId: "US" } as Character;
     const authUser = { userId: new ObjectId().toString(), isAdmin: false } as AuthUser;
-    memory.seed("bills", [bill]);
+    memory.seed("bills", [{ ...bill }]);
     memory.seed("congressLeaders", [
       { _id: new ObjectId(), role: "majority_leader_house", characterId: leader },
     ]);

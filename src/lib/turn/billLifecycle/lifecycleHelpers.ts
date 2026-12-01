@@ -289,6 +289,11 @@ export async function notifySponsor(
           ? `"${bill.title}" failed. A bill before both chambers has to clear both, and at least one voted it down.`
           : `"${bill.title}" failed to pass the ${bill.currentChamber === "house" ? "House" : "Senate"}.`,
     },
+    floor_denied: {
+      nType: "bill_failed_chamber",
+      title: "Floor Vote Declined",
+      message: `The majority leader declined a floor vote on "${bill.title}".`,
+    },
     proposed: { nType: "bill_passed_chamber", title: "", message: "" },
     active: { nType: "bill_passed_chamber", title: "", message: "" },
     withdrawn: { nType: "bill_passed_chamber", title: "", message: "" },
