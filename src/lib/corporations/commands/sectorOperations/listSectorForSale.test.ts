@@ -72,14 +72,12 @@ describe("custom sector listing", () => {
     }
   );
   it("preserves pending-loan restrictions and allows an eligible secured listing", async () => {
-    await db
-      .collection("corporateSectors")
-      .updateOne(
-        { _id: sector },
-        {
-          $set: { constructionFinancing: { status: "building", loanFunded: true, escrowLocal: 1 } },
-        }
-      );
+    await db.collection("corporateSectors").updateOne(
+      { _id: sector },
+      {
+        $set: { constructionFinancing: { status: "building", loanFunded: true, escrowLocal: 1 } },
+      }
+    );
     expect((await call(JSON.stringify({ priceAnchor: 750 }))).status).toBe(409);
     await db
       .collection("corporateSectors")

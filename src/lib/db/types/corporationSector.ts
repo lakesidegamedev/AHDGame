@@ -961,7 +961,7 @@ export interface CorporateSector {
      * Asking price in ₳ (anchor), fixed when the seller lists the sector.
      */
     priceAnchor: number;
-    /** System quote at creation, used to guard related-party custom sales. */
+    /** Reference price for related-party sales. */
     suggestedPriceAnchor?: number;
     /** NPV in ₳ at listing time, recorded for transparency / display */
     npvAnchor: number;
