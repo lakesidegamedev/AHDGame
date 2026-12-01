@@ -261,12 +261,6 @@ export async function finalizeStateBillEnactment(
     (bill.provisions?.length ?? 0) > 0 ||
     (bill.legislationTypeId != null && bill.effectDirection != null)
   ) {
-    if (
-      bill.proposalPartyStrength &&
-      refundCaps &&
-      !refundCaps.has(bill.proposalPartyStrength.statePartyOrgId)
-    )
-      throw new Error("State party refund cap was not preloaded");
     await refundStatePartyStrength(
       db,
       bill,

@@ -1,3 +1,4 @@
+import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
@@ -97,9 +98,9 @@ describe("state party bill payment", () => {
       action: "propose-state-bill-npp",
       delta: -6,
     });
-    expect(
-      (await f.db.collection("partyStrengthPressure").findOne({ _id: "US_1_CA" }))?.value
-    ).toBe(3);
+    expect((await partyStrengthPressureCollection(f.db).findOne({ _id: "US_1_CA" }))?.value).toBe(
+      3
+    );
     expect((await f.db.collection("characters").findOne({ _id: characterId }))?.actions).toBe(0);
     expect(
       (await f.db.collection("characters").findOne({ _id: characterId }))?.nationalInfluence

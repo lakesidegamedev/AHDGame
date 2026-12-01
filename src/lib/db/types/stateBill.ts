@@ -154,6 +154,9 @@ export interface StateBill {
     partyId: string;
     amount: number;
     refunded?: boolean;
+    refundDisposition?: "credited" | "pool_missing";
+    refundCredited?: number;
+    refundSettledAt?: Date;
   };
   /** Requesting chair pays for an NPP-sponsored bill; absent on legacy bills. */
   proposalPayerId?: ObjectId;
