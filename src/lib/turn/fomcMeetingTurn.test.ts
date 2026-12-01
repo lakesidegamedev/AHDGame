@@ -180,7 +180,7 @@ describe("processFomcMeetings — chair seat rollover", () => {
     await processFomcMeetings(db as unknown as Db, 219, 1956, new Date());
 
     const $set = setOf(db);
-    expect($set.vacancyAwaitingAutomaticSelection).toBeUndefined();
+    expect($set.vacancyAwaitingAutomaticSelection).toBe(false);
     expect($set.chairSelectionPending).toBeUndefined();
   });
 

@@ -40,17 +40,18 @@ function cabinetInserts(db: MockDb) {
   return cabinetWrites(db).flatMap((op) => (op.insertOne ? [op.insertOne.document] : []));
 }
 function mockParticipantRead(db: MockDb) {
-  db.collectionMocks.characters.find.mockImplementation(
-    (query: { _id?: { $in?: ObjectId[] } }) =>
-      ({
-        toArray: async () =>
-          (
-            await Promise.all(
-              (query._id?.$in ?? []).map((_id) => db.collectionMocks.characters.findOne({ _id }))
-            )
-          ).filter(Boolean),
-      }) as never
-  );
+  db.collectionMocks.characters.find.mockImplementation((query: { _id?: { $in?: ObjectId[] } }) => {
+    const cursor = {
+      project: () => cursor,
+      toArray: async () =>
+        (
+          await Promise.all(
+            (query._id?.$in ?? []).map((_id) => db.collectionMocks.characters.findOne({ _id }))
+          )
+        ).filter(Boolean),
+    };
+    return cursor as never;
+  });
 }
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));

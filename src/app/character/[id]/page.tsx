@@ -628,13 +628,7 @@ export default async function CharacterPage({ params }: PageProps) {
                   affiliation={affiliation}
                   countryId={character.countryId}
                   partyId={String(party.sequentialId)}
-                  canViewCaucus={
-                    !!(
-                      userData?.isAdmin ||
-                      (userData?.character?.countryId === character.countryId &&
-                        userData.character.party === character.party)
-                    )
-                  }
+                  canViewCaucus
                 />
               </div>
             )}

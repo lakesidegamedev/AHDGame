@@ -1,3 +1,6 @@
+import { FEDERAL_RESERVE_COUNTRY } from "@/lib/constants/federalReserve";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
 /**
@@ -23,7 +26,7 @@ import {
   notifyCbChairAcceptedDiscord,
   notifyCbChairDeclinedDiscord,
 } from "@/lib/centralBankChairEvents";
-import { getBankId, getCentralBankScope } from "@/lib/centralBank/helpers";
+import { getBankId, getCentralBankScope, vacateFomcChairSeat } from "@/lib/centralBank/helpers";
 import { getExecutiveCharacterIds, isExecutiveOffice } from "@/lib/elections/executiveOffice";
 import { isNppAutonomyEnabled } from "@/lib/nppAutonomy/featureFlag";
 import { appointNppChair } from "@/lib/nppAutonomy/appointNppChair";
@@ -33,6 +36,7 @@ import { logger } from "../observability/logger";
 import { CHAIR_CHANGE_SCRUTINY_RETAINED } from "@/lib/centralBank/credibility";
 import { workerConfig } from "@/lib/config/worker";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
+import { fomcNominationsCollection } from "@/lib/db/repositories/fomcNominations";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
@@ -313,6 +317,83 @@ async function persistPendingProposal(
 
 // ─── Main Phase ───────────────────────────────────────────────────────────────
 
+/** The Federal Reserve has one canonical chair, so its recovery runs once per turn. */
+async function processFedChairSelection(
+  db: Db,
+  bank: CentralBank,
+  currentTurn: number,
+  gameNow: Date,
+  result: CentralBankChairSelectionResult
+): Promise<void> {
+  const pending = bank.chairSelectionPending;
+  const chair = bank.fomcBoard?.find((seat) => seat.isChair);
+  if (
+    chair?.occupantType === "vacant" &&
+    (bank.chairMode === "npp" || bank.vacancyAwaitingAutomaticSelection === true)
+  ) {
+    await centralBanksCollection(db).updateOne(
+      {
+        _id: bank._id,
+        fomcBoard: {
+          $elemMatch: { seatId: chair.seatId, isChair: true, occupantType: "vacant" },
+        },
+      },
+      {
+        $set: {
+          chairMode: "character",
+          chairNppId: null,
+          vacancyAwaitingAutomaticSelection: false,
+          updatedAt: gameNow,
+        },
+      }
+    );
+  }
+  if (pending && !pending.fomcNominationId) {
+    await centralBanksCollection(db).updateOne(
+      {
+        _id: bank._id,
+        "chairSelectionPending.characterId": pending.characterId,
+        "chairSelectionPending.fomcNominationId": { $exists: false },
+      },
+      { $set: { chairSelectionPending: null, updatedAt: gameNow } }
+    );
+  } else if (
+    pending?.fomcNominationId &&
+    currentTurn >= pending.proposedAtTurn + CHAIR_ACCEPTANCE_WINDOW_TURNS
+  ) {
+    await withSessionDb(db, async (tx) => {
+      const expired = await fomcNominationsCollection(tx).updateOne(
+        { _id: pending.fomcNominationId, status: "awaiting_choice" },
+        { $set: { status: "withdrawn", updatedAt: gameNow } }
+      );
+      if (expired.matchedCount !== 1) throw new Error("Fed chair offer changed during expiry");
+      const cleared = await centralBanksCollection(tx).updateOne(
+        { _id: bank._id, chairNominationId: pending.fomcNominationId },
+        { $set: { chairSelectionPending: null, chairNominationId: null, updatedAt: gameNow } }
+      );
+      if (cleared.matchedCount !== 1) throw new Error("Fed chair bank changed during expiry");
+    });
+  }
+  if (bank.chairTermExpiresAtTurn != null && currentTurn >= bank.chairTermExpiresAtTurn) {
+    await withSessionDb(db, async (tx) => {
+      await vacateCentralBankChairCharacter(tx, bank.chairCharacterId ?? undefined);
+      await vacateFomcChairSeat(tx, bank._id);
+      await persistVacancy(tx, bank._id, gameNow);
+      await centralBanksCollection(tx).updateOne(
+        { _id: bank._id },
+        {
+          $set: {
+            chairMode: "character",
+            chairNppId: null,
+            vacancyAwaitingAutomaticSelection: false,
+          },
+        }
+      );
+    });
+    result.vacanciesRemaining++;
+  }
+}
+
 export async function processCentralBankChairSelection(
   db: Db,
   currentTurn: number,
@@ -350,6 +431,10 @@ export async function processCentralBankChairSelection(
     const bank =
       banks.find((b) => b._id === bankId) ?? banks.find((b) => b.countryId === countryId);
     if (!bank) continue;
+    if (isFedChairCountry(countryId) && bank._id === FEDERAL_RESERVE_COUNTRY) {
+      await processFedChairSelection(db, bank, currentTurn, gameNow, result);
+      continue;
+    }
     const scope = await getCentralBankScope(db, countryId);
 
     // A pending pick that the nominee never answers must not freeze the seat
@@ -472,6 +557,8 @@ export async function acceptCentralBankChairSelection(
   gameNow: Date,
   currentTurn: number
 ): Promise<ChairAppointmentResult> {
+  if (isFedChairCountry(countryId))
+    return { ok: false, error: "A confirmed Fed chair appointment is required" };
   const bank = await centralBanksCollection(db).findOne({
     _id: getBankId(countryId),
   });
@@ -793,6 +880,8 @@ export async function lapsePendingCentralBankChairSelection(
   gameNow: Date,
   currentTurn: number
 ): Promise<RefusalReselectionOutcome> {
+  if (isFedChairCountry(countryId))
+    return { ok: false, vacancy: false, error: "A confirmed Fed chair appointment is required" };
   const bank = await centralBanksCollection(db).findOne({
     _id: getBankId(countryId),
   });
@@ -817,6 +906,8 @@ export async function declineCentralBankChairSelection(
   gameNow: Date,
   currentTurn: number
 ): Promise<ChairDeclineResult> {
+  if (isFedChairCountry(countryId))
+    return { ok: false, error: "A confirmed Fed chair appointment is required" };
   const bank = await centralBanksCollection(db).findOne({
     _id: getBankId(countryId),
   });

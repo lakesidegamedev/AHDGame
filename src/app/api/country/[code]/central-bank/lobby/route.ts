@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 import {
   withRecordedEconomicCommand,
   economicRequestId,
@@ -65,6 +66,11 @@ export async function POST(request: Request, context: RouteContext) {
       economicRequestId(request),
       { countryId, ...parsed.data },
       async (db) => {
+        if (isFedChairCountry(countryId))
+          return errorResponse(
+            400,
+            "The Federal Reserve chair is appointed by nomination and Senate confirmation."
+          );
         const { bankId, memberCountries } = await getCentralBankScope(db, countryId);
         // Caller must be in this bank's member countries.
         if (!memberCountries.includes(auth.character.countryId as CountryId))
