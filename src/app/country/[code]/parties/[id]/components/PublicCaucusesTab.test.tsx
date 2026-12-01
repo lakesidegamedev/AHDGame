@@ -40,12 +40,10 @@ it("shows description and accurately labeled aggregate to guests without member 
 it("links visible authenticated members to their public profiles", async () => {
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        json: async () => view([{ id: "abc", name: "Player", sequentialId: 17, isNPP: false }]),
-      })
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => view([{ id: "abc", name: "Player", sequentialId: 17, isNPP: false }]),
+    })
   );
   render(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">

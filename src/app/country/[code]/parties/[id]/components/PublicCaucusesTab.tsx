@@ -138,7 +138,12 @@ export function PublicCaucusesTab({
                     >
                       {member.name}
                     </Link>
-                    {member.isNPP && <> (<NppAbbr />)</>}
+                    {member.isNPP && (
+                      <>
+                        {" "}
+                        (<NppAbbr />)
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
