@@ -207,6 +207,7 @@
       "pageDescription": "Find people, offices, laws, companies, markets, and wiki pages across the game.",
       "submit": "Search",
       "resultsRegion": "Search results",
+      "searchAll": "See all results for “{query}”",
       "topMatches": "Top matches",
       "readyTitle": "What are you looking for?",
       "emptyQueryDescription": "Search names, places, offices, legislation, companies, and markets.",
