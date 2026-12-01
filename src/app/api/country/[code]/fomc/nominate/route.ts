@@ -14,7 +14,7 @@ import {
   fenceFedChairTurn,
   nomineeSeatedOnBoard,
 } from "@/lib/centralBank/fedChairAdmission";
-import { isFedChairNomination } from "@/lib/centralBank/rules/fedChair";
+import { isFedChairCountry, isFedChairNomination } from "@/lib/centralBank/rules/fedChair";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 
 import { requiresCabinetIndependence } from "@/lib/cabinet/rules/officeCompatibility";
@@ -214,7 +214,7 @@ export async function POST(request: Request, context: RouteContext) {
           officeType: "president",
           characterId: auth.character._id,
         });
-        if (!president || auth.character.countryId !== "US") return false;
+        if (!president || !isFedChairCountry(auth.character.countryId)) return false;
         const banks = centralBanksCollection(tx);
         const latest = await banks.findOne({ _id: bankId });
         const chair = latest?.fomcBoard?.find((seat) => seat.isChair);

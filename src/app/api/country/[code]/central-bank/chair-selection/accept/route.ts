@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 import { respondFedChair } from "@/lib/centralBank/respondFedChair";
 import { NextResponse } from "next/server";
 import { handleRouteError } from "@/lib/api/errors";
@@ -20,16 +21,15 @@ export async function POST(_request: Request, context: RouteContext) {
     const ctx = await loadChairSelectionContext("accept", context.params);
     if (!ctx.ok) return ctx.response;
 
-    const result =
-      ctx.countryId === "US"
-        ? await respondFedChair(ctx.db, ctx.character._id, true, new Date(), ctx.currentTurn)
-        : await acceptCentralBankChairSelection(
-            ctx.db,
-            ctx.countryId,
-            ctx.character._id,
-            new Date(),
-            ctx.currentTurn
-          );
+    const result = isFedChairCountry(ctx.countryId)
+      ? await respondFedChair(ctx.db, ctx.character._id, true, new Date(), ctx.currentTurn)
+      : await acceptCentralBankChairSelection(
+          ctx.db,
+          ctx.countryId,
+          ctx.character._id,
+          new Date(),
+          ctx.currentTurn
+        );
 
     if (!result.ok) {
       return chairSelectionError(result.error ?? "Cannot accept");

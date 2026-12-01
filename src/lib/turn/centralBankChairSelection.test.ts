@@ -292,22 +292,20 @@ describe("processCentralBankChairSelection", () => {
 
   it("repairs a vacant US chair mirror without restarting automatic selection", async () => {
     mockFind.mockReturnValue({
-      toArray: vi
-        .fn()
-        .mockResolvedValue([
-          {
-            _id: "US",
-            countryId: "US",
-            chairCharacterId: null,
-            chairTermExpiresAtTurn: null,
-            chairMode: "npp",
-            chairNppId: new ObjectId(),
-            vacancyAwaitingAutomaticSelection: true,
-            fomcBoard: [{ seatId: "seat-1", isChair: true, occupantType: "vacant" }],
-            nominations: [],
-            lobbyingPool: [],
-          },
-        ]),
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "US",
+          countryId: "US",
+          chairCharacterId: null,
+          chairTermExpiresAtTurn: null,
+          chairMode: "npp",
+          chairNppId: new ObjectId(),
+          vacancyAwaitingAutomaticSelection: true,
+          fomcBoard: [{ seatId: "seat-1", isChair: true, occupantType: "vacant" }],
+          nominations: [],
+          lobbyingPool: [],
+        },
+      ]),
     });
     const { processCentralBankChairSelection } = await import("./centralBankChairSelection");
     await processCentralBankChairSelection(mockDb as any, 11, gameNow);

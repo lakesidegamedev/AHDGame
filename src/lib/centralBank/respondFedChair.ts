@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { type Db, type ObjectId } from "mongodb";
 import { withSessionDb } from "@/lib/db/sessionDb";
@@ -76,7 +77,7 @@ export async function respondFedChair(
       const incompatible = await getIncompatibleOfficeHolders(tx, "bank", [characterId]);
       if (
         !character?.userId ||
-        character.countryId !== "US" ||
+        !isFedChairCountry(character.countryId) ||
         !active?._id.equals(characterId) ||
         executives.has(characterId.toString()) ||
         incompatible.has(characterId.toString())

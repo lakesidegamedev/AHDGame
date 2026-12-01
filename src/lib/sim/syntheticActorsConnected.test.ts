@@ -702,23 +702,21 @@ async function plantPendingChair(db: Db, seed: string): Promise<void> {
   await db
     .collection("gameState")
     .insertOne({ _id: "current", isProcessing: false, currentTurn: 0 });
-  await db
-    .collection("fomcNominations")
-    .insertOne({
-      _id: nominationId,
-      bankId: "US",
-      countryId: "US",
-      seatId: "seat-1",
-      status: "awaiting_choice",
-      nomineeCharacterId: nominee.characterId,
-      nomineeNppId: null,
-      nomineeName: "Sim Nominee",
-      occupantType: "player",
-      makeChair: true,
-      alignment: "neutral",
-      proposedByPresidentId: executive.characterId,
-      chairAppointment: { seatId: "seat-1", occupantId: null, appointedAtTurn: null },
-    });
+  await db.collection("fomcNominations").insertOne({
+    _id: nominationId,
+    bankId: "US",
+    countryId: "US",
+    seatId: "seat-1",
+    status: "awaiting_choice",
+    nomineeCharacterId: nominee.characterId,
+    nomineeNppId: null,
+    nomineeName: "Sim Nominee",
+    occupantType: "player",
+    makeChair: true,
+    alignment: "neutral",
+    proposedByPresidentId: executive.characterId,
+    chairAppointment: { seatId: "seat-1", occupantId: null, appointedAtTurn: null },
+  });
   await db.collection<BankDoc>("centralBanks").insertOne({
     _id: getBankId("US"),
     countryId: "US",
