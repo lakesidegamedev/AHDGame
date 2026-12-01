@@ -28,6 +28,20 @@ export function validDirectiveAction(
   return !!tier?.options.some((option) => option.id === action.value);
 }
 
+export function isDirectiveActionEffective(
+  action: DirectiveAction,
+  current: DirectiveSettings | null,
+  mechanics: CabinetPositionMechanics
+): boolean {
+  if (action.kind === "region") return (current?.targetRegionId ?? null) === action.value;
+  if (action.kind === "tier")
+    return (current?.tierSetting ?? mechanics.tierSetting?.defaultTier) === action.value;
+  const fallback = mechanics.tierSettings?.find(
+    (setting) => setting.key === action.key
+  )?.defaultTier;
+  return (current?.tierSettings?.[action.key] ?? fallback) === action.value;
+}
+
 export function directiveActionChanged(
   action: DirectiveAction,
   before: DirectiveSettings | null,

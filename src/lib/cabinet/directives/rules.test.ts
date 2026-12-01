@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
-import { directiveActionChanged, validDirectiveAction } from "./rules";
+import { directiveActionChanged, isDirectiveActionEffective, validDirectiveAction } from "./rules";
 
 const option = (id: string) => ({ id, label: id, description: "", effects: {} });
 const tier = {
@@ -68,5 +68,12 @@ describe("cabinet directive actions", () => {
         mechanics
       )
     ).toBe(false);
+  });
+  it("recognizes effective defaults and an unset regional focus", () => {
+    expect(isDirectiveActionEffective({ kind: "tier", value: "low" }, null, mechanics)).toBe(true);
+    expect(
+      isDirectiveActionEffective({ kind: "keyedTier", key: "other", value: "low" }, null, mechanics)
+    ).toBe(true);
+    expect(isDirectiveActionEffective({ kind: "region", value: null }, null, mechanics)).toBe(true);
   });
 });

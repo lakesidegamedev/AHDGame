@@ -23,6 +23,7 @@ import { withSessionDb } from "@/lib/db/sessionDb";
 import { cabinetDirectives } from "@/lib/cabinet/directives/store";
 import { fenceDirectiveHead } from "@/lib/cabinet/directives/headFence";
 import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
+import { statesCollection } from "@/lib/db/repositories/states";
 import { directiveActionChanged } from "@/lib/cabinet/directives/rules";
 
 const settingSchema = z.object({
@@ -130,6 +131,17 @@ export async function POST(request: Request, { params }: RouteParams) {
             "Target country must be player-enabled and different from the home country"
           );
         }
+      }
+
+      if (parsed.data.targetRegionId) {
+        if (!mechanics.regionalTarget)
+          return errorResponse(400, "This office has no regional focus");
+        const region = await statesCollection(db).updateOne(
+          { _id: parsed.data.targetRegionId, countryId },
+          { $inc: { cabinetFocusRevision: 1 } }
+        );
+        if (!region.matchedCount)
+          return errorResponse(400, "Target region must belong to this country");
       }
 
       const update: Record<string, unknown> = {

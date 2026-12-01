@@ -319,4 +319,24 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
     expect(response.status).toBe(200);
     expect(db.collectionMocks.cabinetDirectives.updateOne).not.toHaveBeenCalled();
   });
+  it("rejects a focus region that has left the country before changing settings", async () => {
+    db.collection("states");
+    db.collectionMocks.states.updateOne.mockResolvedValue({ matchedCount: 0 });
+    const { POST } =
+      await import("@/app/api/country/[code]/executive/cabinet/[positionId]/setting/route");
+    const response = await POST(
+      new Request("http://localhost/setting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetRegionId: "CA" }),
+      }),
+      { params: Promise.resolve({ code: "us", positionId: "secretary_of_health" }) }
+    );
+    expect(response.status).toBe(400);
+    expect(db.collectionMocks.states.updateOne).toHaveBeenCalledWith(
+      { _id: "CA", countryId: "US" },
+      { $inc: { cabinetFocusRevision: 1 } }
+    );
+    expect(db.collectionMocks.cabinetSettings.updateOne).not.toHaveBeenCalled();
+  });
 });

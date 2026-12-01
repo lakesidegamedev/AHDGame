@@ -13,7 +13,8 @@ vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
 import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { fenceDirectiveHead } from "@/lib/cabinet/directives/headFence";
-import { POST } from "./route";
+import { GET, POST } from "./route";
+import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
 
 const memberId = new ObjectId();
 const minister = new ObjectId();
@@ -34,6 +35,7 @@ describe("cabinet directives", () => {
     db = createMockDb();
     db.collection("cabinetMembers");
     db.collection("cabinetDirectives");
+    db.collection("cabinetSettings");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
     vi.mocked(requireAuth).mockResolvedValue({
       ok: true,
@@ -109,5 +111,49 @@ describe("cabinet directives", () => {
     );
     expect(response.status).toBe(200);
     expect(db.collectionMocks.cabinetDirectives.updateOne).not.toHaveBeenCalled();
+  });
+  it("rejects acceptance if the requested setting became active", async () => {
+    vi.mocked(requireAuth).mockResolvedValue({
+      ok: true,
+      user: { character: { _id: minister }, isAdmin: false },
+    } as never);
+    db.collectionMocks.cabinetDirectives.findOne.mockResolvedValue({
+      status: "proposed",
+      headCharacterId: head,
+      headOffice: office,
+      action: { kind: "tier", value: "expansionary" },
+    });
+    db.collectionMocks.cabinetSettings.findOne.mockResolvedValue({ tierSetting: "expansionary" });
+    const response = await POST(
+      request({ operation: "accept", id: new ObjectId().toString() }),
+      params
+    );
+    expect(response.status).toBe(409);
+    expect(db.collectionMocks.cabinetDirectives.updateOne).not.toHaveBeenCalled();
+  });
+  it("rejects creation when the requested setting is already active", async () => {
+    db.collectionMocks.cabinetSettings.findOne.mockResolvedValue({ tierSetting: "expansionary" });
+    const response = await POST(
+      request({
+        operation: "create",
+        requestId: "be7a7abc-e5ad-4452-bd75-41d9914554c8",
+        action: { kind: "tier", value: "expansionary" },
+      }),
+      params
+    );
+    expect(response.status).toBe(409);
+    expect(db.collectionMocks.cabinetDirectives.insertOne).not.toHaveBeenCalled();
+  });
+  it("lists only directives pinned to the current term", async () => {
+    vi.mocked(getHeadOfGovernmentCharacterId).mockResolvedValue(head);
+    db.collectionMocks.cabinetDirectives.find.mockReturnValue({
+      sort: () => ({ limit: () => ({ toArray: async () => [] }) }),
+    });
+    const response = await GET(new Request("http://localhost/directives"), params);
+    expect(response.status).toBe(200);
+    expect(db.collectionMocks.cabinetDirectives.find).toHaveBeenCalledWith(
+      expect.objectContaining({ headCharacterId: head, headOffice: office, memberId })
+    );
+    expect(vi.mocked(fenceDirectiveHead)).toHaveBeenCalledWith(db, "US", head, false);
   });
 });

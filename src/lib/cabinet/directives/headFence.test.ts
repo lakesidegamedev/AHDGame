@@ -66,4 +66,12 @@ describe("directive head fence", () => {
       cycle: 3,
     });
   });
+  it("reads the current term without changing it for the private list", async () => {
+    mocks.session.mockReturnValue(undefined);
+    expect(await fenceDirectiveHead(db, "US", head, false)).toMatchObject({
+      source: "president",
+      officeId: seat.toString(),
+    });
+    expect(updateOne).not.toHaveBeenCalled();
+  });
 });

@@ -9,11 +9,12 @@ import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
 import { getCabinetMechanics } from "@/lib/constants/cabinetMechanics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
+import { getCabinetSettingsCollection } from "@/lib/db/collections/cabinetSettings";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { getDb } from "@/lib/mongodb";
 import { cabinetDirectives } from "@/lib/cabinet/directives/store";
 import { fenceDirectiveHead } from "@/lib/cabinet/directives/headFence";
-import { validDirectiveAction } from "@/lib/cabinet/directives/rules";
+import { isDirectiveActionEffective, validDirectiveAction } from "@/lib/cabinet/directives/rules";
 
 const actionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("tier"), value: z.string().min(1) }),
@@ -44,11 +45,21 @@ export async function GET(_request: Request, { params }: Params) {
     const isMinister = !!member?.characterId?.equals(character._id);
     if (!isHead && !isMinister)
       return errorResponse(403, "Only the head of government or minister can view directives");
-    const directives = await cabinetDirectives(db)
-      .find({ countryId, positionId, memberId: member?._id, headCharacterId: headId })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .toArray();
+    const currentHead = headId ? await fenceDirectiveHead(db, countryId, headId, false) : null;
+    const directives =
+      currentHead && member
+        ? await cabinetDirectives(db)
+            .find({
+              countryId,
+              positionId,
+              memberId: member._id,
+              headCharacterId: headId,
+              headOffice: currentHead,
+            })
+            .sort({ createdAt: -1 })
+            .limit(50)
+            .toArray()
+        : [];
     return NextResponse.json(
       { directives, isHead, isMinister },
       { headers: { "Cache-Control": "private, no-store" } }
@@ -111,6 +122,11 @@ export async function POST(request: Request, { params }: Params) {
         }
         if (!validDirectiveAction(action, mechanics, regionIds))
           return errorResponse(400, "Invalid directive action");
+        const settings = await getCabinetSettingsCollection(tx).findOne({
+          _id: `${countryId}_${positionId}`,
+        });
+        if (isDirectiveActionEffective(action, settings, mechanics))
+          return errorResponse(409, "This setting already has the requested value");
         if (
           (await col.countDocuments({
             countryId,
@@ -171,6 +187,19 @@ export async function POST(request: Request, { params }: Params) {
         const head = await fenceDirectiveHead(tx, countryId, directive.headCharacterId);
         if (!head || JSON.stringify(head) !== JSON.stringify(directive.headOffice))
           return errorResponse(409, "The issuing government has changed");
+        const settings = await getCabinetSettingsCollection(tx).findOne({
+          _id: `${countryId}_${positionId}`,
+        });
+        if (isDirectiveActionEffective(directive.action, settings, mechanics))
+          return errorResponse(409, "This setting already has the requested value");
+        if (directive.action.kind === "region" && directive.action.value !== null) {
+          const region = await statesCollection(tx).findOne(
+            { _id: directive.action.value, countryId },
+            { projection: { _id: 1 } }
+          );
+          if (!region)
+            return errorResponse(409, "The target region no longer belongs to this country");
+        }
         const accepted = await col.updateOne(
           { _id: directive._id, status: "proposed" },
           { $set: { status: "accepted", acceptedAt: new Date() } }

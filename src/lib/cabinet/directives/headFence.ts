@@ -25,9 +25,11 @@ export interface DirectiveHeadIdentity {
 export async function fenceDirectiveHead(
   db: Db,
   countryId: CountryId,
-  characterId: ObjectId
+  characterId: ObjectId,
+  writeFence = true
 ): Promise<DirectiveHeadIdentity | null> {
-  if (!boundSession(db)) throw new Error("Directive head fence requires a transaction");
+  if (writeFence && !boundSession(db))
+    throw new Error("Directive head fence requires a transaction");
   const headId = await getHeadOfGovernmentCharacterId(db, countryId);
   if (!headId?.equals(characterId)) return null;
   const runtime = await getCountryState(db, countryId);
@@ -40,6 +42,8 @@ export async function fenceDirectiveHead(
     const col = electedOfficialsCollection(db);
     const row = await col.findOne({ countryId, officeType: "president", characterId });
     if (!row) return null;
+    if (!writeFence)
+      return { source: "president", officeId: row._id.toString(), seatedAt: row.electedAt ?? null };
     const result = await col.updateOne(
       { _id: row._id, characterId },
       { $inc: { directiveRevision: 1 } }
@@ -52,6 +56,13 @@ export async function fenceDirectiveHead(
   const formation = await formations.findOne({ _id: countryId });
   if (formation) {
     if (!formation.pmCharacterId?.equals(characterId)) return null;
+    if (!writeFence)
+      return {
+        source: "formation",
+        officeId: countryId,
+        cycle: formation.cycle,
+        seatedAt: formation.formedAt ?? null,
+      };
     const result = await formations.updateOne(
       { _id: countryId, pmCharacterId: characterId, cycle: formation.cycle },
       { $inc: { directiveRevision: 1 } }
@@ -61,7 +72,7 @@ export async function fenceDirectiveHead(
           source: "formation",
           officeId: countryId,
           cycle: formation.cycle,
-          seatedAt: formation.formedAt,
+          seatedAt: formation.formedAt ?? null,
         }
       : null;
   }
@@ -69,6 +80,13 @@ export async function fenceDirectiveHead(
   const legacy = parliamentaryGovernmentsCollection(db);
   const row = await legacy.findOne({ _id: countryId, pmCharacterId: characterId });
   if (!row) return null;
+  if (!writeFence)
+    return {
+      source: "legacy",
+      officeId: countryId,
+      cycle: row.cycle,
+      seatedAt: row.formedAt ?? null,
+    };
   const result = await legacy.updateOne(
     { _id: countryId, pmCharacterId: characterId, cycle: row.cycle },
     { $inc: { directiveRevision: 1 } }
