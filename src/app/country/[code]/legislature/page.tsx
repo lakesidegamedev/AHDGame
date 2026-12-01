@@ -47,6 +47,7 @@ async function ruLegislaturePresentation(): Promise<{
   name: string;
   seats: number;
   generic: boolean;
+  ruColdWarRepublicRegions: boolean;
 }> {
   const db = await getDb();
   const [preset, country] = await Promise.all([
@@ -66,7 +67,14 @@ async function ruLegislaturePresentation(): Promise<{
   const seats = generic
     ? await getLiveLowerChamberSeats(db, "RU")
     : config.legislature.lowerChamber.seats;
-  return { name: config.legislature.name, seats, generic };
+  return {
+    name: config.legislature.name,
+    seats,
+    generic,
+    ruColdWarRepublicRegions:
+      country?.ruColdWarRepublicRegions === true &&
+      (preset === "1953-default" || preset === "1979-default"),
+  };
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -119,6 +127,7 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
         <LegislatureClient
           countryId={id}
           legislatureName={ru?.name ?? bgName}
+          ruColdWarSeats={ru?.ruColdWarRepublicRegions ? ru.seats : undefined}
           generic={ru?.generic}
           hungarianElectoralDecisions={hungarianElectoralDecisions}
           bulgarianConstitutionalDecision={
