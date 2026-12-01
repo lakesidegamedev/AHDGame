@@ -332,6 +332,7 @@ export interface Character {
   /** When true, insufficient foreign currency auto-converts from home currency */
   autoConvertEnabled?: boolean;
   actions: number;
+  stateBillProposalRevision?: number;
   /** Admin-granted credits that waive all costs for one policy-position shift. */
   positionUpdateVouchers?: number;
   /** Last turn this character ran any underground union drive, across all unions. */

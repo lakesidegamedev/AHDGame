@@ -265,7 +265,7 @@ async function proposeStateBillInTransaction(
         };
       }
     }
-    if (!paysPartyStrength || npiCost > 0) {
+    {
       const spendResult = await charactersCollection(db).updateOne(
         {
           _id: character._id,
@@ -277,6 +277,7 @@ async function proposeStateBillInTransaction(
             updatedAt: now,
           },
           $inc: {
+            ...(paysPartyStrength ? { stateBillProposalRevision: 1 } : {}),
             ...(!paysPartyStrength ? { actions: -actionCost } : {}),
             ...(npiCost > 0 ? { nationalInfluence: -npiCost } : {}),
           },

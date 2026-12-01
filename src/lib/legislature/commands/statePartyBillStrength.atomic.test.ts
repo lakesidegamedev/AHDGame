@@ -4,7 +4,7 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { proposeStateBill } from "./proposeStateBill";
 
-const sponsor = vi.hoisted(() => ({ id: "000000000000000000000123" }));
+const sponsor = vi.hoisted(() => ({ id: "000000000000000000000123", influenceCount: 1 }));
 vi.mock("../queries/partyNppProposalAccess", () => ({
   resolvePartyNppProposalAccess: async () => ({
     authorized: true,
@@ -20,12 +20,13 @@ vi.mock("./validateStateBillProvisions", () => ({
   validateStateBillProvisions: async () => ({
     ok: true,
     provisions: [],
-    influenceProvisionCount: 1,
+    influenceProvisionCount: sponsor.influenceCount,
   }),
 }));
 
 describe("state party bill payment", () => {
   it("rolls back strength, pressure and ledger after a failed insert and charges one parallel winner", async () => {
+    sponsor.influenceCount = 1;
     const f = createTransactionalMemoryDb();
     const characterId = new ObjectId();
     const character = {
@@ -103,5 +104,57 @@ describe("state party bill payment", () => {
     expect(
       (await f.db.collection("characters").findOne({ _id: characterId }))?.nationalInfluence
     ).toBe(5);
+  });
+  it("serializes an ordinary bill with a zero-NPI party bill from the same character", async () => {
+    sponsor.influenceCount = 0;
+    const f = createTransactionalMemoryDb();
+    const characterId = new ObjectId();
+    const character = {
+      _id: characterId,
+      name: "Chair",
+      countryId: "US",
+      party: "1",
+      actions: 20,
+      nationalInfluence: 0,
+    };
+    const auth = { userId: new ObjectId().toString(), isAdmin: false, character };
+    f.memory.seed("characters", [character]);
+    f.memory.seed("statePartyOrg", [
+      {
+        _id: "CA_1",
+        countryId: "US",
+        stateId: "CA",
+        partyId: "1",
+        chairId: characterId,
+        politicalStrength: 20,
+      },
+    ]);
+    f.memory.seed("electedOfficials", [
+      { _id: new ObjectId(), countryId: "US", state: "CA", officeType: "stateSenate", characterId },
+    ]);
+    const input = { title: "Bill", summary: "Summary" };
+    expect(
+      (
+        await proposeStateBill(
+          f.db,
+          "US",
+          "CA",
+          auth as Parameters<typeof proposeStateBill>[3],
+          input
+        )
+      ).status
+    ).toBe(200);
+    await f.db.collection("stateBills").deleteMany({});
+    await f.db.collection("characters").updateOne({ _id: characterId }, { $set: { actions: 20 } });
+    const results = await Promise.all([
+      proposeStateBill(f.db, "US", "CA", auth as Parameters<typeof proposeStateBill>[3], input),
+      proposeStateBill(f.db, "US", "CA", auth as Parameters<typeof proposeStateBill>[3], {
+        ...input,
+        proposeViaPartyNpp: true,
+        expectStatePartyStrength: true,
+      }),
+    ]);
+    expect(results.filter((result) => result.status === 200)).toHaveLength(1);
+    expect(await f.db.collection("stateBills").countDocuments({})).toBe(1);
   });
 });

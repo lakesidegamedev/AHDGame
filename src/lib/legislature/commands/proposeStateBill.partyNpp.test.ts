@@ -84,7 +84,7 @@ describe("Chair-directed regional proposal command", () => {
     );
     expect(db.collection("characters").updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ _id: chair }),
-      expect.objectContaining({ $inc: { nationalInfluence: -5 } })
+      expect.objectContaining({ $inc: { stateBillProposalRevision: 1, nationalInfluence: -5 } })
     );
     expect(spendPoliticalStrength).toHaveBeenCalledWith(
       expect.objectContaining({

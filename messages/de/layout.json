@@ -3,7 +3,8 @@
     "skipToMainContent": "Zum Hauptinhalt springen",
     "guidedLegislation": {
       "statePartyBillCost": "Die Einbringung kostet je nach jüngsten Parteiaktionen 4 bis 8 politische Stärke der Regionalpartei. Gegebenenfalls fallen weiterhin Kosten für nationalen Einfluss an.",
-      "statePartyStrengthRange": "4 bis 8 politische Stärke der Regionalpartei"
+      "statePartyStrengthCostLine": "Kosten: 4 bis 8 politische Stärke der Regionalpartei + {npi} nationaler Einfluss · Abstimmung: 48 Stunden",
+      "statePartyStrengthCostHeader": "Kostet 4 bis 8 politische Stärke der Regionalpartei und {npi} nationalen Einfluss für den aktuellen Entwurf."
     }
   }
 }

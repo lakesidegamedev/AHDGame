@@ -939,6 +939,8 @@ describe("GuidedLegislationModal", () => {
       target: { value: "Expand regional clinics." },
     });
     expect(screen.getByText(/Filing costs 4 to 8 state party Political Strength/)).toBeTruthy();
+    expect(screen.getByText(/Costs 4 to 8 state party Political Strength and/)).toBeTruthy();
+    expect(screen.queryByText(/Costs 10 action points/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Propose bill" }));
     await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
     const request = mocks.postBill.mock.calls[0][0];

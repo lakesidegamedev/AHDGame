@@ -698,11 +698,9 @@ function LegacyProposeStateBillModal({
             ) : (
               <>
                 <span>
-                  Cost:{" "}
                   {partyNppUsesStateStrength
-                    ? t("statePartyStrengthRange")
-                    : `${actionCost} actions`}{" "}
-                  + {npiCost} national influence · Voting: 48 hours
+                    ? t("statePartyStrengthCostLine", { npi: npiCost })
+                    : `Cost: ${actionCost} actions + ${npiCost} national influence · Voting: 48 hours`}
                 </span>
                 <span className="block mt-0.5 text-muted/80">
                   1st provision: 5 NPI; 2nd: 10; 3rd: 15. Refunded if bill passes.
