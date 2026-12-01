@@ -74,6 +74,12 @@ Each exchange displays values in that country's currency. If you hold shares in 
 
 Share prices also mark the prop desk book of investment banks (see [Private Banking](/wiki/private-banking)). Computer-run politicians trade on value: they buy where the price sits below a company's fundamental value, and are more likely to sell shares priced far above it. Overall trading volume stays about the same.
 
+## Tax when you sell
+
+Tax is withheld from the gain above the cost of the shares sold. Shares held for fewer than 48 turns are short-term, so their gains use your income tax rates. Shares held for at least 48 turns are long-term, so their gains use your capital gains tax rates. The calculation uses your applicable national and regional rates.
+
+If you own both short- and long-term shares, choose which group to sell. Check the tax and net proceeds in the sale preview before confirming.
+
 ## Dividends and the CEO's share levers
 
 The CEO sets a **dividend rate** (0 to 25% of after-tax income). Dividends are paid to all shareholders each turn in proportion to their share count. Higher dividend rates attract income-focused investors but reduce the corporation's reinvestment capacity. Dividend rate changes have a **24-hour cooldown** before another change can be made. High-dividend companies suit income investors; low or zero dividend companies reinvest, and their price rises with tangible book value and earnings power.

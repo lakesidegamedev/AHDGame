@@ -114,7 +114,7 @@ Your phase plan decides when you spend; the longer version is in [Campaign Strat
 - Sit on influence and hope decay is slow. At 0.75% per turn you lose about 14% over 20 turns, more if your party holds the national executive.
 - Attack everyone. Attacks add 2 infamy to you and lower the target's favorability by 1.
 - Forget out-of-state costs: Support and Attack on a player in another state cost 1.25x (neighbour) or 1.5x (other) more actions. Barnstorm has no distance cost.
-- Withdraw to save resources unless you are pivoting. Withdrawn candidacies cannot be re-entered.
+- Withdraw to save resources unless you are pivoting. Withdrawal usually bars re-entry. Hungary’s 1991 district races and Bulgarian founding district races allow it.
 
 ## What surrounds the general
 
