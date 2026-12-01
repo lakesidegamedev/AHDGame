@@ -564,11 +564,13 @@ export async function onBillEnacted(
     if (sponsor) {
       const refundNpi = bill.proposalNpiCost ?? 0;
       const refundActions = bill.proposalActionCost ?? 0;
-      // Cap the refund at the sponsor's Energy-scaled action cap (matches actionRefresh).
-      const energyCap = energyActionLimits(sponsor.stats?.energy ?? STAT_MIN).cap;
-      const newActions = Math.min(energyCap, (sponsor.actions ?? 0) + refundActions);
+      const updatedFields: { updatedAt: Date; actions?: number } = { updatedAt: new Date() };
+      if (refundActions > 0) {
+        const energyCap = energyActionLimits(sponsor.stats?.energy ?? STAT_MIN).cap;
+        updatedFields.actions = Math.min(energyCap, (sponsor.actions ?? 0) + refundActions);
+      }
       const updateOp: Record<string, unknown> = {
-        $set: { actions: newActions, updatedAt: new Date() },
+        $set: updatedFields,
       };
       if (refundNpi > 0) {
         updateOp.$inc = { nationalInfluence: refundNpi };
