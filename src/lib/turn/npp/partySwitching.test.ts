@@ -95,7 +95,7 @@ describe("autonomous party switch", () => {
     });
     expect(w.memory.collection("caucusMemberships").docs[0].status).toBe("left");
     expect(w.person.factionId).toBeNull();
-    expect(await processNppPartySwitches(w.ctx)).toBe(1);
+    expect(await processNppPartySwitches(w.ctx)).toBe(0);
     expect(w.memory.collection("npps").docs[0].partyAdmissionRevision).toBe(1);
   });
   it.each(["office", "candidate", "slate"])(
@@ -160,6 +160,14 @@ describe("autonomous party switch", () => {
     party.territoryMutation = { token: "other", startedAt: new Date() };
     expect(await processNppPartySwitches(w.ctx)).toBe(0);
     expect(w.memory.collection("npps").docs[0].party).toBe("1");
+    expect(
+      w.memory.collection("politicalParties").docs.find((row) => row.sequentialId === 1)
+        ?.territoryMutation
+    ).toBeUndefined();
+    expect(
+      w.memory.collection("politicalParties").docs.find((row) => row.sequentialId === 2)
+        ?.territoryMutation
+    ).toMatchObject({ token: "other" });
   });
   it("does not switch when no turn holder is registered", async () => {
     const w = world();
@@ -172,6 +180,45 @@ describe("autonomous party switch", () => {
     w.memory.collection("gameState").docs[0].isProcessing = false;
     await expect(processNppPartySwitches(w.ctx)).rejects.toThrow("lost its turn lock");
     expect(w.memory.collection("npps").docs[0].party).toBe("1");
+  });
+  it.each(["homeState", "countryId"])(
+    "does not switch after a stale %s snapshot",
+    async (field) => {
+      const w = world();
+      const snapshot = { ...w.person };
+      w.ctx.allNPPs = [snapshot] as typeof w.ctx.allNPPs;
+      w.ctx.nppMap = new Map([[w.id.toString(), snapshot]]) as typeof w.ctx.nppMap;
+      w.memory.collection("npps").docs[0][field] = field === "homeState" ? "NY" : "UK";
+      expect(await processNppPartySwitches(w.ctx)).toBe(0);
+      expect(w.memory.collection("npps").docs[0].party).toBe("1");
+    }
+  );
+  it("does not create a receipt or touch the turn when no candidates are planned", async () => {
+    const w = world();
+    w.ctx.allNPPs = [];
+    expect(await processNppPartySwitches(w.ctx)).toBe(0);
+    expect(w.memory.collection("bankMoneyMoves").docs).toHaveLength(0);
+    expect(w.memory.collection("gameState").docs[0].nppPartySwitchRevision).toBeUndefined();
+    expect(
+      w.memory
+        .collection("politicalParties")
+        .docs.every((row) => row.territoryMutation === undefined)
+    ).toBe(true);
+  });
+  it("uses the in-flight turn when context still carries the preceding turn", async () => {
+    const w = world();
+    w.ctx.currentTurn = turn - 1;
+    expect(await processNppPartySwitches(w.ctx, turn)).toBe(1);
+  });
+  it("replays a committed receipt into a stale context without a second change", async () => {
+    const w = world();
+    const stale = { ...w.person };
+    expect(await processNppPartySwitches(w.ctx)).toBe(1);
+    w.ctx.allNPPs = [stale] as typeof w.ctx.allNPPs;
+    w.ctx.nppMap = new Map([[w.id.toString(), stale]]) as typeof w.ctx.nppMap;
+    expect(await processNppPartySwitches(w.ctx)).toBe(1);
+    expect(w.memory.collection("npps").docs[0].partyAdmissionRevision).toBe(1);
+    expect(stale.party).toBe("2");
   });
   it("does not switch into a full destination", async () => {
     const w = world();

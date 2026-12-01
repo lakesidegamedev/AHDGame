@@ -21,8 +21,11 @@ import type { NPPContext } from "./context";
 import type { NPP } from "@/lib/db/types";
 
 /** Runs under the turn lock before slate response and election entry. */
-export async function processNppPartySwitches(ctx: NPPContext): Promise<number> {
-  const { db, now, currentTurn } = ctx;
+export async function processNppPartySwitches(
+  ctx: NPPContext,
+  currentTurn = ctx.currentTurn
+): Promise<number> {
+  const { db, now } = ctx;
   if (!turnLockFenceActive()) return 0;
   const parties = [...ctx.partyByCompositeKey.values()]
     .filter(
@@ -63,6 +66,9 @@ export async function processNppPartySwitches(ctx: NPPContext): Promise<number> 
     (country, party, state) => orgs.has(`${country}:${party}:${state}`),
     currentTurn
   );
+  // A replay reloads the committed NPP state into the context, so an empty
+  // plan needs neither a turn write nor a completion receipt.
+  if (plan.length === 0) return 0;
   const lockParties = plan.flatMap(({ person, destination }) => [
     { countryId: person.countryId as CountryId, partyId: person.partyId },
     { countryId: person.countryId as CountryId, partyId: destination.id },
@@ -153,6 +159,8 @@ export async function processNppPartySwitches(ctx: NPPContext): Promise<number> 
             npp.currentOffice ||
             npp.retiredAt ||
             npp.party !== person.partyId ||
+            (npp.countryId ?? COUNTRY_CONFIGS.US.id) !== person.countryId ||
+            npp.homeState !== person.homeState ||
             npp.personality?.loyalty !== person.loyalty ||
             npp.policies?.economic !== person.economic ||
             npp.policies?.social !== person.social ||
@@ -208,6 +216,15 @@ export async function processNppPartySwitches(ctx: NPPContext): Promise<number> 
               filter: {
                 _id: npp._id,
                 party: person.partyId,
+                ...(npp.countryId == null
+                  ? {
+                      $or: [
+                        { countryId: { $exists: false } },
+                        { countryId: { $type: "null" as const } },
+                      ],
+                    }
+                  : { countryId: npp.countryId }),
+                homeState: person.homeState,
                 retiredAt: null,
                 currentOffice: null,
                 "personality.loyalty": person.loyalty,
