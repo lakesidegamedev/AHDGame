@@ -2,6 +2,7 @@
 
 import { quoteOrganizationBatch } from "@/lib/parties/rules/repeatedOrganization";
 import { useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { useToast } from "@/contexts/ToastContext";
 import { Tooltip } from "@/components/ui";
@@ -99,6 +100,8 @@ export function BuildOrgPanel({
   effectiveCap = STATE_PS_CAP_DEFAULT,
 }: BuildOrgPanelProps) {
   const { showToast } = useToast();
+  const translate = useTranslations("parties.buildOrganization");
+  const format = useFormatter();
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(1);
   const [bumpKey, setBumpKey] = useState(0);
@@ -190,7 +193,7 @@ export function BuildOrgPanel({
   const headerCapLabel = paysFromNationalPool ? null : String(effectiveCap);
   const headerPoolLabel = paysFromNationalPool ? "National party PS" : "State party PS";
   const headerPoolTooltip = paysFromNationalPool
-    ? "The national party's Political Strength (PS). Building organization from a national officer role spends this reserve, not the state party's."
+    ? translate(eligibleScopes?.state ? "nationalPoolWithState" : "nationalPoolDefault")
     : "This state party's Political Strength (PS), out of its maximum. Building organization spends it (or the national party's PS if you hold a national role).";
 
   /**
@@ -309,10 +312,17 @@ export function BuildOrgPanel({
       {eligibleScopes?.state && eligibleScopes?.national && statePreview && (
         <p className="text-body-sm text-muted">
           {statePreview.ok && statePreview.cashPrice != null
-            ? `State pool: ${statePreview.effectiveCost} PS and ${CURRENCY_SYMBOLS[currencyCode as keyof typeof CURRENCY_SYMBOLS] ?? "$"}${Math.round(statePreview.cashPrice).toLocaleString("en-US")} from the state treasury.`
+            ? translate("stateQuote", {
+                strength: statePreview.effectiveCost,
+                cash: format.number(Math.round(statePreview.cashPrice), {
+                  style: "currency",
+                  currency: currencyCode,
+                  maximumFractionDigits: 0,
+                }),
+              })
             : statePreview.ok
-              ? "State pool quote unavailable."
-              : `State pool: ${statePreview.message}`}
+              ? translate("stateQuoteUnavailable")
+              : translate("stateQuoteError", { error: statePreview.message })}
         </p>
       )}
     </div>
