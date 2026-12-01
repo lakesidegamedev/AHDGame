@@ -752,6 +752,8 @@
         "crisis_resolved": "A crisis in your state ended"
       },
       "mail": "Direct-message alerts",
+      "pageAlerts": "Page alerts",
+      "pageAlertsHint": "Show counts in navigation and open the list when you visit a page. Choose the alerts you want below.",
       "mailHint": "Show unread message badges. Messages are still delivered and available in your inbox when muted.",
       "pushTag": "Phone and desktop",
       "groups": {

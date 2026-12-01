@@ -1,5 +1,12 @@
 {
   "nav": {
+    "pageAlerts": {
+      "place": "Neu: {place}",
+      "later": "Später",
+      "title": "Neu auf dieser Seite",
+      "clear": "{count, plural, one {# Meldung} other {# Meldungen}} ausblenden",
+      "error": "Meldungen konnten nicht ausgeblendet werden. Bitte erneut versuchen."
+    },
     "common": {
       "profile": "Profil",
       "actions": "Aktionen",

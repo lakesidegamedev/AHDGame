@@ -19,7 +19,7 @@ export async function loadPageAlerts(db: Db, userId: ObjectId): Promise<PageAler
       .toArray(),
   ]);
   const active = characters.find((c) => user?.activeCharacterId?.equals(c._id)) ?? characters[0];
-  if (!user || !active) return [];
+  if (!user || !active || user.notificationPreferences?.mutePageAlerts) return [];
   const companies = await corporationsCollection(db)
     .find(
       { ceoId: active._id, ceoType: { $ne: "imperial" }, ceoVacant: { $ne: true } },

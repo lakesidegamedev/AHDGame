@@ -1,5 +1,12 @@
 {
   "nav": {
+    "pageAlerts": {
+      "place": "New in {place}",
+      "later": "Later",
+      "title": "New on this page",
+      "clear": "Clear {count, plural, one {# alert} other {# alerts}}",
+      "error": "Could not clear these alerts. Try again."
+    },
     "common": {
       "profile": "Profile",
       "actions": "Actions",

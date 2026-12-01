@@ -24,6 +24,22 @@ async function openAllGroups() {
 }
 
 describe("notification controls", () => {
+  it("can turn off destination badges and popups together", async () => {
+    const preferences = { mutedTypes: [], snoozedTypes: [], mutePageAlerts: false };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => preferences })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ...preferences, mutePageAlerts: true }),
+      });
+    vi.stubGlobal("fetch", fetch);
+    mount();
+    const control = await screen.findByRole("switch", { name: "Page alerts" });
+    fireEvent.click(control);
+    await waitFor(() => expect(control.getAttribute("aria-checked")).toBe("false"));
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ action: "pageAlerts", muted: true });
+  });
   it("has a readable label for every notification type", () => {
     for (const type of NOTIFICATION_TYPES)
       expect(messages.settings.notifications.types).toHaveProperty(type);
