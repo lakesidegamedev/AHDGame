@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui";
 interface PMCandidate {
   _id: string;
   name: string;
-  partyName: string;
+  partyName: string | null;
   /** Present on the HoS endpoint for NPP-backed candidates. Absent means character. */
   nomineeMode?: "character" | "npp";
 }
@@ -118,7 +118,7 @@ export default function AppointPMModal({
             <option value="">Select a candidate…</option>
             {candidates.map((c) => (
               <option key={c._id} value={c._id}>
-                {c.name} — {c.partyName}
+                {c.name} — {c.partyName ?? "Independent"}
                 {c.nomineeMode === "npp" ? " (NPP)" : ""}
               </option>
             ))}
