@@ -156,7 +156,7 @@ describe("fund float settlement", () => {
         createdAt: new Date(0),
         updatedAt: new Date(0),
       };
-      f.memory.seed("equityMarketPools", [pool]);
+      f.memory.seed("equityMarketPools", [{ ...pool }]);
       const shares = 2;
       const priceLocal = selling ? 577.8 : 91_157.675;
       const amountAnchor = selling ? 963 : 800;
@@ -191,7 +191,7 @@ describe("fund float settlement", () => {
         liquidCurrencyCode: "EUR",
         publicFloat: 100,
         totalShares: 1000,
-      };
+      } satisfies Parameters<typeof prepareFundFloatTrade>[1]["corp"];
       const audit = {
         thresholds: DEFAULT_TX_THRESHOLDS,
         turnLength: 60,
