@@ -45,7 +45,9 @@ function makeDb(
         corporations: [],
         crisisLeverUses: opts.pulls ?? [],
         congressLeaders: [],
-        crisisInteractions: [{ crisisId, decisionTree: [opts.aidNode ?? { type: "aid" }] }],
+        crisisInteractions: [
+          { crisisId, currentNodeId: "aid", decisionTree: [{ nodeId: "aid", ...opts.aidNode }] },
+        ],
       };
       return {
         findOne: async () =>
