@@ -21,6 +21,7 @@ vi.mock("./adQuote", () => ({
     currentTurn: 10,
     revision,
     forex: false,
+    rate: 1,
     maxCount: 10,
     targets: [{ dimension: "race", bucket: "white", cost: 100, maxCount: 10 }],
   }),
@@ -65,4 +66,24 @@ it("rolls back a landed manager-funded ad and rejects a competing stale quote wi
   const effect = await f.db.collection("characters").findOne({ _id: owner._id });
   expect(effect?.targetedAdsRevision).toBe(1);
   expect(effect?.targetedAds).toHaveLength(1);
+});
+
+it("funds an order from current actions when the signed-in snapshot is stale", async () => {
+  const f = createTransactionalMemoryDb();
+  const payer = { _id: new ObjectId(), countryId: "US", actions: 0, funds: 1000 } as Character;
+  f.memory.seed("characters", [{ ...payer, actions: 1 }]);
+  f.memory.seed("gameConfig", [{ _id: "default", politicalMediaMarketEnabled: true }]);
+  const request = {
+    stateId: "CA",
+    dimension: "race" as const,
+    bucket: "white",
+    count: 1,
+    quote: { turn: 10, cost: 100, revision: 0 },
+  };
+  expect(await purchaseStandingAds(f.db, payer, payer, request)).toMatchObject({ pending: true });
+  await expect(purchaseStandingAds(f.db, payer, payer, request)).rejects.toThrow("needs 1 action.");
+  expect(await f.db.collection("characters").findOne({ _id: payer._id })).toMatchObject({
+    actions: 0,
+    funds: 900,
+  });
 });

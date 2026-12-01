@@ -128,7 +128,8 @@ export function screenListingStandards(
       // Material insolvency, not a rounding error into the red: negative net
       // cash beyond a small fraction of market value.
       insolvent: isMateriallyInsolvent(c.liquidCapital, (c.sharePrice ?? 0) * (c.totalShares ?? 0)),
-    }))
+    })),
+    retention?.incumbentIds
   );
   const waived = retention?.waivedIds;
   const verdicts = waived

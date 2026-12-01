@@ -671,6 +671,7 @@ async function resetGameWorldInScope(
     worldEpochId: new ObjectId().toHexString(),
     worldEpochStartedAt: now,
     economicCommandRevision: 0,
+    tradePolicyFence: 0,
     resetWorldId: randomUUID(),
     currentTurn: resetDate.currentTurn,
     hardwareInputReliefStartTurn: resetDate.currentTurn,

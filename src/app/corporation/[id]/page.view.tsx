@@ -1,4 +1,6 @@
 "use client";
+
+import { TradeBlocksSection } from "@/components/corporation/TradeBlocksSection";
 import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
 import type { CorporationDetailPageViewContext } from "./page";
@@ -225,6 +227,7 @@ export function renderCorporationDetailPageView(
 
           {corporation.canDirectAsParent && corporation.parentCorporation && (
             <ParentDirectionNote
+              corporation={corporation}
               corpId={id}
               parent={corporation.parentCorporation}
               onRefresh={fetchCorporation}
@@ -662,6 +665,7 @@ export function renderCorporationDetailPageView(
                   {tab === "commodities" && (
                     <div className="space-y-6">
                       <CommoditiesTab corpId={id} isCeo={isCeo} modViewEnabled={modViewEnabled} />
+                      {isCeo && <TradeBlocksSection corpId={corporation._id} />}
                       {showSupplyAgreements && (
                         <SupplyAgreementsSection
                           corpId={corporation._id}

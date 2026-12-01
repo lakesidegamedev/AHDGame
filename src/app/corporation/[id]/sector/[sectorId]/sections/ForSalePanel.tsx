@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { SECTOR_FOR_SALE_PRICE_FRACTION } from "@/lib/constants/corporations";
 import type { SectorData, CorporationRef, ForSaleInfo } from "../types";
 
 interface ForSalePanelProps {
@@ -15,23 +14,21 @@ interface ForSalePanelProps {
   unlisting: boolean;
   buying: boolean;
   message: { type: "error" | "success"; text: string } | null;
-  onList: () => void;
+  onList: (priceAnchor?: number) => void;
   onUnlist: () => void;
-  onBuy: () => void;
+  onBuy: (expectedPriceAnchor: number) => void;
   /** Quote for the listing confirmation, loaded by the page when it opens. */
   listQuote?: { priceAnchor: number; npvAnchor: number } | null;
   listQuoteError?: string | null;
   onRequestListQuote?: () => void;
 }
 
-const DISCOUNT_PCT = Math.round((1 - SECTOR_FOR_SALE_PRICE_FRACTION) * 100);
-const PRICE_PCT = Math.round(SECTOR_FOR_SALE_PRICE_FRACTION * 100);
-
 const BLOCK_REASON_TEXT: Record<NonNullable<ForSaleInfo["blockReason"]>, string> = {
   invalid_price: "The listing price is invalid. Ask the seller to relist it.",
   insufficient_funds: "Your corporation does not have enough liquid capital for this price.",
   merge_blocked:
     "You already run this sector here, and your site there has an unfinished secured construction loan or is mid-change, so the two cannot be merged yet.",
+  related_price: "Related companies can buy only at the suggested listing price.",
   strategy_mismatch:
     "Your site in this market runs a different strategy, so the two cannot be merged yet.",
   construction:
@@ -59,9 +56,12 @@ export default function ForSalePanel({
 }: ForSalePanelProps) {
   const { formatAmount, toInternalFrom } = useCurrency();
   const [confirmList, setConfirmList] = useState(false);
+  const [askingPrice, setAskingPrice] = useState("");
   const [confirmBuy, setConfirmBuy] = useState(false);
   const sellerCurrency = (corporation.liquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
   const isListed = !!sector.forSale;
+  const price = askingPrice.trim() ? Number(askingPrice) : undefined;
+  const priceValid = price === undefined || (Number.isSafeInteger(price) && price > 0);
 
   // ── Buyer view ────────────────────────────────────────────────────────────
   if (!isCeo && isListed && forSaleInfo?.eligible && forSaleInfo.hasFunds) {
@@ -77,9 +77,8 @@ export default function ForSalePanel({
           <h3 className="text-body-lg font-semibold text-foreground">Buy this sector</h3>
         </div>
         <p className="mt-2 text-body-sm text-muted">
-          The seller is offering this sector at {PRICE_PCT}% of its estimated worth, which is what
-          its future profits are worth today. That is {DISCOUNT_PCT}% off. The asking price was
-          fixed when the listing went up.
+          The seller set the asking price when this sector was listed. Related corporations may
+          purchase only at the suggested listing price.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-3 text-body-sm">
           <div>
@@ -123,7 +122,7 @@ export default function ForSalePanel({
         {forSaleInfo.conflict && (
           <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-body-sm text-primary">
             {sector.forSale?.pledged
-              ? `You already operate this market in ${sector.stateName}. Purchasing will pay off the lender and merge this site into yours.`
+              ? `You already operate this market in ${sector.stateName}. Your purchase price goes to the lender first, and this site merges into yours.`
               : `You already operate this market in ${sector.stateName}. Purchasing will merge its revenue and workers into your existing site.`}
           </div>
         )}
@@ -151,7 +150,7 @@ export default function ForSalePanel({
                   type="button"
                   onClick={() => {
                     setConfirmBuy(false);
-                    onBuy();
+                    onBuy(sector.forSale!.priceAnchor);
                   }}
                   disabled={buying}
                   className="flex-1 rounded-lg border border-success/40 bg-success px-3 py-2 text-body font-semibold text-white transition-colors hover:bg-success/90 disabled:cursor-not-allowed disabled:opacity-50"
@@ -291,9 +290,8 @@ export default function ForSalePanel({
         <div>
           <h3 className="text-body-lg font-semibold text-foreground">List sector for sale</h3>
           <p className="mt-1 text-body-sm text-muted">
-            Sell this sector to another CEO at {PRICE_PCT}% of its estimated worth, which is what
-            its future profits are worth today. The money goes straight to your corporation
-            treasury.
+            Set an asking price for another CEO. The suggested price considers profits and plant
+            value.
           </p>
         </div>
         {!confirmList && (
@@ -324,8 +322,7 @@ export default function ForSalePanel({
       {confirmList && (
         <div className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-4 space-y-3">
           <p className="text-body text-foreground">
-            List this sector at <strong>{PRICE_PCT}%</strong> of its estimated worth, a{" "}
-            {DISCOUNT_PCT}% discount?
+            Choose an asking price. Related corporations may purchase only at the suggested price.
           </p>
           {listQuote ? (
             <div className="grid grid-cols-2 gap-3 text-body-sm">
@@ -336,7 +333,7 @@ export default function ForSalePanel({
                 </div>
               </div>
               <div>
-                <div className="text-muted">You would receive</div>
+                <div className="text-muted">Suggested price</div>
                 <div className="text-body-lg font-bold tabular-nums text-foreground">
                   {formatAmount(listQuote.priceAnchor, sellerCurrency)}
                 </div>
@@ -347,19 +344,36 @@ export default function ForSalePanel({
           ) : (
             <p className="text-body-sm text-muted">Working out the price…</p>
           )}
+          {listQuote && (
+            <label className="block text-body-sm text-foreground">
+              Asking price (₳)
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={askingPrice}
+                placeholder={String(listQuote.priceAnchor)}
+                onChange={(event) => setAskingPrice(event.target.value)}
+                className="mt-1 block w-full rounded border border-card-border bg-background px-3 py-2"
+              />
+              <span className="text-muted">
+                Leave blank to use the suggested price. Enter a whole number in ₳.
+              </span>
+            </label>
+          )}
           <p className="text-body-sm text-muted">
-            No fee comes out of the price, and the buyer pays any acquisition costs on top. The
-            price is fixed when you list. The sale completes when another CEO buys it, and the money
-            goes straight to your corporation treasury. You can unlist at any time until then.
+            The buyer pays any acquisition costs on top. For a secured site, the lender is paid
+            first from the sale price; any remainder goes to your corporation. The price is fixed
+            when you list. You can unlist at any time until then.
           </p>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => {
                 setConfirmList(false);
-                onList();
+                if (priceValid) onList(price);
               }}
-              disabled={listing || !listQuote}
+              disabled={listing || !listQuote || !priceValid}
               className="flex-1 rounded-lg border border-primary/40 bg-primary px-3 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
             >
               {listing ? "Listing…" : "Confirm listing"}

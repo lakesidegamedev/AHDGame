@@ -1,27 +1,34 @@
 export const impeachmentContent = `# Impeachment
 
-Impeaching a President takes 218 of 435 House seats and then 67 of 100 Senate seats, and a silent seat counts against removal. Impeachment removes a sitting executive in **presidential** systems: the President (or equivalent) through two chambers, or a state governor through that state's legislature. Parliamentary countries use a [Vote of No Confidence](/wiki/no-confidence-votes) instead. The bars are counted against all seats, so abstentions and empty seats work in the target's favour.
+In a US House with 435 seats on record, articles require 218 ayes. In a US Senate with 100 seats on record, conviction requires 67. The game counts the seats on record at the end of each vote, including any vacant seats still recorded for the chamber. National impeachment in presidential systems uses two chambers, while a governor's case goes to the state legislature. Parliamentary countries use a [Vote of No Confidence](/wiki/no-confidence-votes).
 
 ## Removing a President
 
 1. **Filing.** A sitting member of the lower chamber (the US House) files articles. Only one case per target can be active at a time.
-2. **Lower chamber vote, 24 turns.** Needs a strict majority of **all seats** in the chamber, not of votes cast: 218 of 435 in the US House. Abstentions and seats that never vote count against.
-3. **Upper chamber vote, 24 turns.** Needs **two-thirds of all seats**: 67 of 100 in the US Senate. Same rule: abstentions and empty seats count against conviction.
+2. **Lower chamber vote, 24 turns.** Needs a strict majority of **seats on record**. With 435 seats on record, 218 ayes are required. A seat can count toward the threshold without casting a vote.
+3. **Upper chamber vote, 24 turns.** Needs **two-thirds of seats on record**, rounded up. If the Senate has 90 occupied seats and 10 recorded vacancies, the threshold is still 67.
 4. **Conviction.** The President is removed and the seat is vacated. In the US the Vice President takes over that turn (unless the Vice President has already reached the presidential term limit). The sitting cabinet stays in place; it is only cleared when a President is next seated by election (see [Cabinet](/wiki/cabinet)). If the lower chamber does not impeach, the case ends there.
 
 NPP blocs vote too. The target's own party defends them, opposition blocs from another major party vote to remove unless they sit close to the target ideologically (then it is a coin flip between removing and abstaining), and other blocs only back removal, half the time, when they are ideologically far from the target. A bloc with no usable signal abstains, which counts against passage. Whips decide how NPP blocs and party members vote on each stage (see [Voting & Whips](/wiki/voting-and-whips)).
 
+## Removing a US Vice President or cabinet member
+
+The United States uses the same House and Senate votes for its Vice President and for eligible cabinet members. Open the US [Legislature](/country/us/legislature) and select the official in the impeachment panel. A cabinet case is tied to the appointment. It can target a non-acting player appointee or a Senate-confirmed NPP. Acting secretaries are outside this process.
+
+Conviction of the Vice President vacates the vice presidency. Conviction of a cabinet member vacates that appointment. An elected seat the same character holds is unaffected.
+
 ## Removing a governor
 
-The case starts at the conviction stage. A sitting member of that state's legislature files, and the legislature needs two-thirds of all its seats within 24 turns.
+The case starts at the conviction stage. A sitting member of that state's legislature files, and the legislature needs two-thirds of its seats on record within 24 turns.
 
 ![Impeachment paths: lower chamber then upper chamber vote for a President, and a single two-thirds vote for a governor.](/wiki-images/diagrams/impeachment-process.svg)
 
 | Item | Value |
 | --- | --- |
-| Lower chamber vote | 24 turns, strict majority of all seats (half plus one) |
-| Upper chamber vote | 24 turns, two-thirds of all seats, rounded up |
-| Governor vote | 24 turns, two-thirds of all state legislature seats |
+| Lower chamber vote | 24 turns, strict majority of seats on record |
+| Upper chamber vote | 24 turns, two-thirds of seats on record, rounded up |
+| Governor vote | 24 turns, two-thirds of state legislature seats on record |
+| Post-election filing wait | 72 turns after a recorded President or governor election |
 | Re-filing cooldown | 48 turns (1 game year, 2 real days) against the same target |
 | Active cases per target | 1 |
 
@@ -29,24 +36,24 @@ There is no action point or influence cost to file.
 
 ## When the numbers fall short
 
-The US House has 435 seats and needs 218 for articles. A party holds 230 seats but only 200 of them vote. The articles fail, even with no Nay votes, because 200 is under 218. The next filing against the same President has to wait 48 turns. In the Senate of 100 seats, conviction needs 67. If 60 vote to convict and 40 vote against, the President stays, even though 60 percent voted yes.
+A full US House has 435 seated members and needs 218 for articles. A party holds 230 seats but only 200 of them vote. The articles fail, even with no Nay votes, because 200 is under 218. The next filing against the same President has to wait 48 turns. In a full Senate of 100 seats, conviction needs 67. If 60 vote to convict and 40 vote against, the President stays, even though 60 percent voted yes.
 
-Removing a President is meant to be hard to do by accident or on a thin turnout. Counting every seat means the opposition has to turn up and vote aye, and staying away helps the target.
+Removing a President is meant to be hard to do by accident or on a thin turnout. Counting the seats on record means the opposition has to turn up and vote aye, and staying away helps the target.
 
 ## Where you fit in
 
-- **File articles** if you hold a lower-chamber seat (President) or a state legislature seat (governor).
+- **File articles** if you hold a lower-chamber seat for a national case or a state legislature seat for a governor case.
 - **Vote** in the lower or upper chamber while a case is open.
 - **Whip** your party's NPP blocs on the case before the window closes.
 - **If you are the target:** keep your party's blocs loyal. They defend you, and every seat that does not vote helps you.
 
-- **How do I impeach the President?** Hold a lower-chamber seat, file articles, then get 218 of 435 in the House followed by 67 of 100 in the Senate, each within 24 turns.
-- **What happens after removal?** The seat is vacated and the Vice President takes over that turn.
-- **How many votes do I need?** Strictly more than half of all seats for the lower chamber and two-thirds of all seats for the upper chamber or a governor.
+- **How do I impeach the President?** Hold a lower-chamber seat, file articles, then get a strict majority of recorded House seats followed by two-thirds of recorded Senate seats, each within 24 turns.
+- **What happens if the US President is removed?** The vice presidency is next in the succession order.
+- **How many votes do I need?** Strictly more than half of seats on record for the lower chamber and two-thirds of seats on record for the upper chamber or a governor.
 
-It is not a no-confidence vote and not a Supreme Court case. Cabinet secretaries are removed by the President, not through this process.
+The President can also dismiss a cabinet member directly. See [Cabinet](/wiki/cabinet).
 
 Live in presidential countries such as the US. Parliamentary countries use no-confidence votes instead. Governor impeachment applies to presidential countries with state-level legislatures and governors.
 
-Last checked 2026-10-29, version 1.18.0. Exact rules: the numbers on this page are the full rule set; the parliamentary counterpart is on the [Parliamentary government design page](https://docs.lakesidegames.net/design/parliamentary-government.html)
+Technical references: [US cabinet removal](https://docs.lakesidegames.net/design/cabinet.html#removal-by-impeachment) and [parliamentary government](https://docs.lakesidegames.net/design/parliamentary-government.html).
 `;
