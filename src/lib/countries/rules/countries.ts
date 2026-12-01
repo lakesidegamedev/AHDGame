@@ -15,6 +15,7 @@ import {
   type ExecutiveFormation,
 } from "@/lib/constants/countriesCore";
 import { bg1991OrdinaryAssemblyConfig } from "@/lib/countries/bg/runtimeInstitutions";
+import { coldWarRepublicInstitutions } from "@/lib/countries/ru/coldWarRepublicInstitutions";
 import { RU_RUSSIAN_1991 } from "@/lib/countries/ru/russian1991Config";
 import {
   ru1991PresidentialConfig,
@@ -44,6 +45,7 @@ export function getCountryConfigForRuntime(
   preset: string | undefined,
   countryState?: {
     bgOrdinaryAssemblySinceTurn?: number;
+    ruColdWarRepublicRegions?: boolean;
     ruSovietSuccessionSinceTurn?: number;
     ruProvisionalCongressSeats?: number;
     ruPresidencySinceTurn?: number;
@@ -54,6 +56,12 @@ export function getCountryConfigForRuntime(
   } | null
 ): CountryConfig {
   const config = getCountryConfig(id, preset);
+  if (
+    id === "RU" &&
+    countryState?.ruColdWarRepublicRegions &&
+    (preset === "1953-default" || preset === "1979-default")
+  )
+    return coldWarRepublicInstitutions(config, preset, true);
   if (id === "BG" && preset === "1991-default" && countryState?.bgOrdinaryAssemblySinceTurn != null)
     return bg1991OrdinaryAssemblyConfig(config);
   if (id !== "RU" || preset !== "1991-default") return config;
