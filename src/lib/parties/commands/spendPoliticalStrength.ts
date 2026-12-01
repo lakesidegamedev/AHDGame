@@ -54,6 +54,8 @@ export interface SpendPoliticalStrengthInput {
   scope: SpendScope;
   /** Required for `state` and `national-targeted`. Sentinel `"__national__"` for pure national. */
   stateId: string;
+  /** Require the state chair to remain in office when the state balance is debited. */
+  stateChairId?: ObjectId;
   /** Require elected state-party offices to remain vacant at the debit. */
   requireVacantStateOffices?: boolean;
   /** Base PS cost before pressure escalation. */
@@ -72,6 +74,7 @@ export type SpendPoliticalStrengthResult =
       effectiveCost: number;
       newPoliticalStrength: number;
       newPressure: number;
+      statePartyOrgId?: string;
     }
   | {
       ok: false;
@@ -98,7 +101,8 @@ async function applyPoliticalStrengthSpend(
 ): Promise<SpendPoliticalStrengthResult> {
   if (
     ((input.scope === "state" || input.scope === "national-targeted") && !input.stateId) ||
-    (input.requireVacantStateOffices && input.scope !== "state")
+    ((input.stateChairId != null || input.requireVacantStateOffices) && input.scope !== "state") ||
+    (input.stateChairId != null && input.requireVacantStateOffices)
   ) {
     return {
       ok: false,
@@ -123,12 +127,14 @@ async function applyPoliticalStrengthSpend(
   // national-targeted scope writes to politicalParties.
   let updatedPS: number | null = null;
   let currentPS = 0;
+  let statePartyOrgId: string | undefined;
   if (input.scope === "state") {
     const spoCol = statePartyOrgCollection(db);
     const spoFilter = {
       countryId: input.countryId,
       partyId: input.partyId,
       stateId: input.stateId,
+      ...(input.stateChairId ? { chairId: input.stateChairId } : {}),
       ...(input.requireVacantStateOffices
         ? { chairId: null, viceChairId: null, treasurerId: null }
         : {}),
@@ -172,6 +178,7 @@ async function applyPoliticalStrengthSpend(
       };
     }
     updatedPS = updated.politicalStrength;
+    statePartyOrgId = updated._id;
     currentPS = updatedPS;
   } else {
     const partyCol = politicalPartiesCollection(db);
@@ -251,5 +258,6 @@ async function applyPoliticalStrengthSpend(
     effectiveCost: cost,
     newPoliticalStrength: currentPS,
     newPressure: newPressureValue,
+    ...(statePartyOrgId ? { statePartyOrgId } : {}),
   };
 }

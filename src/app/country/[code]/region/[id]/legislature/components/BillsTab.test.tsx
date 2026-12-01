@@ -47,6 +47,13 @@ describe("Party chair regional proposal action", () => {
       })
     );
   });
+  it("passes the state party payer only for an eligible state chair", () => {
+    show({ partyNppUsesStateStrength: true });
+    fireEvent.click(screen.getByRole("button", { name: "Propose through party legislator" }));
+    expect(mocks.modal).toHaveBeenCalledWith(
+      expect.objectContaining({ proposeViaPartyNpp: true, partyNppUsesStateStrength: true })
+    );
+  });
   it("does not turn a chair action into an admin override", () => {
     show({ adminOverride: true });
     fireEvent.click(screen.getByRole("button", { name: "Propose through party legislator" }));

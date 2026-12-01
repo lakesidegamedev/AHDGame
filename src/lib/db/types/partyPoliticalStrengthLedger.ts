@@ -9,7 +9,7 @@ import type { CountryId } from "../../constants/countries";
  * - `spend` debit from `spendPoliticalStrength` when an action consumes PS.
  * - `decay` reserved slot for future PS decay rules.
  */
-export type PartyPoliticalStrengthSource = "passive" | "treasury" | "spend" | "decay";
+export type PartyPoliticalStrengthSource = "passive" | "treasury" | "spend" | "decay" | "refund";
 
 /**
  * Audit-trail row for a single PS reserve movement on a Party or

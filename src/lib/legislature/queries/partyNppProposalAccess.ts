@@ -4,15 +4,7 @@
  * and selects a sponsor; submission repeats this check against current data.
  */
 import type { Db } from "mongodb";
-import type {
-  Character,
-  ElectedOfficial,
-  GovernorQueuedBill,
-  NPP,
-  PoliticalParty,
-  StateBill,
-  StatePartyOrg,
-} from "@/lib/db/types";
+import type { Character, GovernorQueuedBill, NPP, StateBill } from "@/lib/db/types";
 import { getSubNationalLegislatureKey, type CountryId } from "@/lib/constants/countries";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { isSameCountry } from "@/lib/api/sameCountry";
@@ -35,7 +27,11 @@ export async function resolvePartyNppProposalAccess(
    * governor bill can still file them. Bill proposals leave this off.
    */
   options: { ignoreBillReservations?: boolean } = {}
-): Promise<{ authorized: boolean; npp: Pick<NPP, "_id" | "name" | "party"> | null }> {
+): Promise<{
+  authorized: boolean;
+  npp: Pick<NPP, "_id" | "name" | "party"> | null;
+  stateChair?: boolean;
+}> {
   const denied = { authorized: false, npp: null };
   if (!character?.party || !isSameCountry(character, { countryId })) return denied;
   const partyNumber = Number(character.party);
@@ -64,7 +60,8 @@ export async function resolvePartyNppProposalAccess(
   )
     return denied;
   const officeType = getSubNationalLegislatureKey(countryId);
-  if (!officeType) return { authorized: true, npp: null };
+  const stateChair = regionalParty?.chairId?.equals(character._id) ?? false;
+  if (!officeType) return { authorized: true, npp: null, stateChair };
   const seats = await electedOfficialsCollection(db)
     .find(
       { ...officialsCountryScope(countryId), state: stateId, officeType, isNPP: true },
@@ -74,7 +71,7 @@ export async function resolvePartyNppProposalAccess(
   const ids = seats.flatMap((seat) =>
     seat.nppId && hasPartyNppSeats(seat.seatsHeld) ? [seat.nppId] : []
   );
-  if (!ids.length) return { authorized: true, npp: null };
+  if (!ids.length) return { authorized: true, npp: null, stateChair };
   const skipReservations = options.ignoreBillReservations === true;
   const [npps, busy, queued] = await Promise.all([
     nppsCollection(db)
@@ -110,6 +107,7 @@ export async function resolvePartyNppProposalAccess(
   ]);
   return {
     authorized: true,
+    stateChair,
     npp:
       npps.find(
         (npp) => isSameCountry(npp, { countryId }) && !unavailable.has(npp._id.toString())
