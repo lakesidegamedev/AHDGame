@@ -195,7 +195,7 @@ describe("gameConfig write ordering", () => {
       "utf8"
     );
     const seedCall = src.indexOf(
-      "await seedAllCountryData(db, resetReference, log, preset, options.run);"
+      "await seedAllCountryData(db, resetReference, log, preset, options.run, includeColdWarRepublics);"
     );
     const gateWrite = src.indexOf('commandEconomyEnabledBy: "system:bootstrap"');
     expect(seedCall).toBeGreaterThan(-1);
@@ -436,15 +436,20 @@ describe("per-country seeder roster", () => {
     }
   });
 
-  it("seeds an Eastern-Bloc budget for exactly the countries that have regions", () => {
-    // The hazard this pins is a budget loop naming a country id with zero
-    // `states` rows, which produced orphan federalBudget + enactedLaws docs.
-    // UKR/BLR/BAL used to be that case; they now seed their own regions, so
-    // they belong in the loop and the guard is the region seeder, not the id.
-    const src = bootstrapSrc();
-    const loop = src.slice(src.indexOf('for (const cid of ["HU"'));
-    const ids = [...new Set([...loop.slice(0, 300).matchAll(/"([A-Z]{2,3})"/g)].map((m) => m[1]))];
-    expect(ids.sort()).toEqual(["BAL", "BG", "BLR", "CS", "HU", "PL", "RO", "UKR", "YU"]);
+  it("selects Eastern-Bloc budgets according to the regional topology", async () => {
+    const { easternBlocCountryIds } = await import("./seedEasternBloc");
+    expect(easternBlocCountryIds(true).sort()).toEqual(["BG", "CS", "HU", "PL", "RO", "YU"]);
+    expect(easternBlocCountryIds(false).sort()).toEqual([
+      "BAL",
+      "BG",
+      "BLR",
+      "CS",
+      "HU",
+      "PL",
+      "RO",
+      "UKR",
+      "YU",
+    ]);
   });
 
   it("keeps the reset path out of the seeding business entirely", () => {

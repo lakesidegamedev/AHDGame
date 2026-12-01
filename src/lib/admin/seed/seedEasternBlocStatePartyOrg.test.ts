@@ -66,6 +66,17 @@ function makeDb() {
 
 describe("seedEasternBlocStatePartyOrg", () => {
   it.each(["1953-default", "1979-default"])(
+    "does not seed separate republic party rows in unified %s",
+    async (preset) => {
+      const { db, upserts } = makeDb();
+      await seedEasternBlocStatePartyOrg(db, false, () => {}, preset, true);
+      expect(upserts).toHaveLength(38);
+      expect(upserts.some((row) => ["UKR", "BLR", "BAL"].includes(String(row.doc.countryId)))).toBe(
+        false
+      );
+    }
+  );
+  it.each(["1953-default", "1979-default"])(
     "%s: seeds one ruling-party row for every region of all nine one-party states",
     async (preset) => {
       const { db, upserts } = makeDb();

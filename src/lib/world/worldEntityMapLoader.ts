@@ -1,16 +1,35 @@
 import type { Db } from "mongodb";
+import { COLD_WAR_REPUBLIC_SOURCES } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
 import { getWorldEntityMapSnapshot, type WorldEntityMapSnapshot } from "./worldEntityMap";
 import { loadRuntimeWorldEntities } from "./succession/runtimeEntities";
+
+const replacedRepublics = new Set<string>(
+  COLD_WAR_REPUBLIC_SOURCES.map((republic) => republic.countryId)
+);
 
 /** Attach only active aggregate data from the same world preset. */
 export async function loadWorldEntityMapSnapshot(
   db: Db,
   presetId: string
 ): Promise<WorldEntityMapSnapshot> {
+  const [entries, union] = await Promise.all([
+    loadRuntimeWorldEntities(db, presetId),
+    presetId === "1953-default" || presetId === "1979-default"
+      ? countryGameStatesCollection(db).findOne(
+          { _id: "RU" },
+          {
+            projection: { ruColdWarRepublicRegions: 1 },
+          }
+        )
+      : null,
+  ]);
   const snapshot = getWorldEntityMapSnapshot(
     presetId,
-    await loadRuntimeWorldEntities(db, presetId)
+    union?.ruColdWarRepublicRegions
+      ? entries.filter((entry) => !replacedRepublics.has(entry.entityId))
+      : entries
   );
   const collection = await getMacroCountriesCollection(db);
   const rows = await collection
