@@ -75,9 +75,12 @@ async function pullLeverWithDecisionInTransaction(
   if (!crisis || !interaction || !character || !actor.countryId) {
     return fail("not_found", "This response is no longer open");
   }
-  if (interaction.resolvedAt || interaction.currentNodeId !== ref.nodeId) {
-    return fail("rejected", "This decision has already been made");
-  }
+  if (interaction.resolvedAt) return fail("rejected", "This crisis decision is closed.");
+  if (interaction.currentNodeId !== ref.nodeId)
+    return fail(
+      "rejected",
+      "This option is unavailable at the current decision step. Refresh to see the available responses."
+    );
   const node = interaction.decisionTree.find((candidate) => candidate.nodeId === ref.nodeId);
   if (!node) return fail("not_found", "This response is no longer open");
 

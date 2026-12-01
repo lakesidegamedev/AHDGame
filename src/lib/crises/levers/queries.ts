@@ -9,7 +9,6 @@ import type {
   Crisis,
   CrisisDecisionNode,
   CrisisEffect,
-  CrisisInteraction,
   CrisisLeverUse,
 } from "@/lib/db/types/crisis";
 import { getGameState } from "@/lib/gameState";
@@ -111,13 +110,11 @@ async function loadLegacyNodes(
   countryId: string | undefined
 ): Promise<{
   ranges: Map<string, AidPledgeRange>;
-  nodeCountries: Map<string, Map<string, readonly string[]>>;
-  nodes: Map<string, Map<string, CrisisDecisionNode>>;
+  nodes: Map<string, CrisisDecisionNode>;
 }> {
   const ranges = new Map<string, AidPledgeRange>();
-  const nodeCountries = new Map<string, Map<string, readonly string[]>>();
-  const nodes = new Map<string, Map<string, CrisisDecisionNode>>();
-  if (crisisIds.length === 0 || !countryId) return { ranges, nodeCountries, nodes };
+  const nodes = new Map<string, CrisisDecisionNode>();
+  if (crisisIds.length === 0 || !countryId) return { ranges, nodes };
   const [interactions, budget] = await Promise.all([
     crisisInteractionsCollection(db)
       .find(
@@ -125,6 +122,8 @@ async function loadLegacyNodes(
         {
           projection: {
             crisisId: 1,
+            currentNodeId: 1,
+            resolvedAt: 1,
             "decisionTree.nodeId": 1,
             "decisionTree.type": 1,
             "decisionTree.requiredCountryIds": 1,
@@ -140,16 +139,11 @@ async function loadLegacyNodes(
   const senderGdp =
     budget?.gdpSmoothed && budget.gdpSmoothed > 0 ? budget.gdpSmoothed : (budget?.gdp ?? 0);
   for (const interaction of interactions) {
-    nodes.set(
-      interaction.crisisId.toString(),
-      new Map(interaction.decisionTree.map((node) => [node.nodeId, node]))
-    );
-    const gates = new Map<string, readonly string[]>();
-    for (const n of interaction.decisionTree) {
-      if (n.requiredCountryIds?.length) gates.set(n.nodeId, n.requiredCountryIds);
-    }
-    nodeCountries.set(interaction.crisisId.toString(), gates);
-    const node = interaction.decisionTree.find((n) => n.type === "aid");
+    if (interaction.resolvedAt) continue;
+    const node = interaction.decisionTree.find((n) => n.nodeId === interaction.currentNodeId);
+    if (!node) continue;
+    nodes.set(interaction.crisisId.toString(), node);
+    if (node.type !== "aid") continue;
     const maxPctGdp = node?.aidMaxPctGdp ?? AID_MAX_PCT_GDP;
     ranges.set(interaction.crisisId.toString(), {
       defaultPctGdp: Math.min(node?.aidDefaultPctGdp ?? AID_DEFAULT_PCT_GDP, maxPctGdp),
@@ -158,7 +152,7 @@ async function loadLegacyNodes(
       currencyCode: budget?.currencyCode ?? "USD",
     });
   }
-  return { ranges, nodeCountries, nodes };
+  return { ranges, nodes };
 }
 
 export async function getAvailableLevers(
@@ -205,11 +199,7 @@ export async function getAvailableLevers(
     lastPulled.set(key, Math.max(lastPulled.get(key) ?? -Infinity, pull.submittedTurn));
   }
 
-  const {
-    ranges: aidRanges,
-    nodeCountries,
-    nodes,
-  } = await loadLegacyNodes(
+  const { ranges: aidRanges, nodes } = await loadLegacyNodes(
     db,
     crises
       .filter((c) =>
@@ -235,10 +225,11 @@ export async function getAvailableLevers(
       )
         continue;
       if (!leverInActorJurisdiction(lever, crisisCountries, actor.countryId)) continue;
-      const gate = lever.legacy
-        ? nodeCountries.get(crisis._id.toString())?.get(lever.legacy.nodeId)
-        : undefined;
-      if (gate && (!actor.countryId || !gate.includes(actor.countryId))) continue;
+      const crisisId = crisis._id.toString();
+      const node = lever.legacy ? nodes.get(crisisId) : undefined;
+      if (lever.legacy && (!node || node.nodeId !== lever.legacy.nodeId)) continue;
+      const gate = node?.requiredCountryIds;
+      if (gate?.length && (!actor.countryId || !gate.includes(actor.countryId))) continue;
       if (lever.role === "stateGovernor" && !governsAffectedState(actor, crisis)) continue;
       const block = leverBlock(
         crisis.v2,
@@ -248,8 +239,6 @@ export async function getAvailableLevers(
         lastPulled.get(`${crisis._id.toString()}:${lever.id}`)
       );
       if (block) continue;
-      const crisisId = crisis._id.toString();
-      const node = lever.legacy ? nodes.get(crisisId)?.get(lever.legacy.nodeId) : undefined;
       const option = node?.options?.find(
         (candidate) => candidate.optionId === lever.legacy?.optionId
       );
