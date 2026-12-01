@@ -16,6 +16,7 @@ export interface MobileDockIcon {
 }
 
 export interface MobileDockLink {
+  badge?: number;
   id: string;
   label: string;
   href: string;
@@ -34,6 +35,7 @@ export interface MobileDockSection {
 export interface MobileDockPayload {
   version: 1;
   tabs: {
+    badge?: number;
     id: string;
     label: string;
     /** Optional label for a narrow native tab; clients fall back to `label`. */
@@ -85,7 +87,14 @@ function sectionsFor(section: DockSectionSpec): MobileDockSection[] {
 }
 
 /** The dock spec as the JSON the phone app draws natively. */
-export function mobileDockPayload(spec: MobileDockSpec): MobileDockPayload {
+export function mobileDockPayload(
+  spec: MobileDockSpec,
+  alerts: ReadonlyArray<{ page: string }> = []
+): MobileDockPayload {
+  const counts = new Map<string, number>();
+  for (const { page } of alerts) counts.set(page, (counts.get(page) ?? 0) + 1);
+  const labelWithCount = (label: string, count: number) =>
+    count ? `${label} (${count > 99 ? "99+" : count})` : label;
   const sheets: MobileDockPayload["sheets"] = {};
   for (const key of DOCK_SHEET_KEYS) {
     const sheet = spec.sheets[key];
@@ -109,17 +118,44 @@ export function mobileDockPayload(spec: MobileDockSpec): MobileDockPayload {
       sections: [...switcher, ...sheet.sections.flatMap(sectionsFor)],
     };
   }
+  for (const sheet of Object.values(sheets)) {
+    for (const section of sheet.sections) {
+      for (const link of section.links) {
+        const count = counts.get(link.href);
+        if (count) {
+          link.badge = count;
+          link.label = labelWithCount(link.label, count);
+        }
+      }
+    }
+  }
   return {
     version: MOBILE_DOCK_PAYLOAD_VERSION,
-    tabs: spec.tabs.map((tab) => ({
-      id: tab.id,
-      label: tab.label,
-      ...(tab.shortLabel ? { shortLabel: tab.shortLabel } : {}),
-      icon: iconFor(tab.icon),
-      ...(tab.href ? { href: tab.href } : {}),
-      ...(tab.sheet ? { sheet: tab.sheet } : {}),
-      activePrefixes: tab.activePrefixes,
-    })),
+    tabs: spec.tabs.map((tab) => {
+      const destinations = new Set<string>();
+      if (tab.href) {
+        destinations.add(tab.href);
+        for (const prefix of tab.activePrefixes) destinations.add(prefix);
+      }
+      const sheet = tab.sheet ? sheets[tab.sheet] : undefined;
+      for (const section of sheet?.sections ?? []) {
+        for (const link of section.links) destinations.add(link.href);
+      }
+      const count = Array.from(destinations).reduce(
+        (sum, href) => sum + (counts.get(href) ?? 0),
+        0
+      );
+      return {
+        id: tab.id,
+        ...(count ? { badge: count } : {}),
+        label: labelWithCount(tab.label, count),
+        ...(tab.shortLabel ? { shortLabel: labelWithCount(tab.shortLabel, count) } : {}),
+        icon: iconFor(tab.icon),
+        ...(tab.href ? { href: tab.href } : {}),
+        ...(tab.sheet ? { sheet: tab.sheet } : {}),
+        activePrefixes: tab.activePrefixes,
+      };
+    }),
     sheets,
   };
 }

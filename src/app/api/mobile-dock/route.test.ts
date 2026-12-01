@@ -4,10 +4,12 @@ import en from "../../../../messages/en/nav.json";
 
 const mocks = vi.hoisted(() => ({
   clientNav: vi.fn(),
+  alerts: vi.fn(),
   president: vi.fn(),
   referendums: vi.fn(),
 }));
 
+vi.mock("@/lib/notifications/loadPageAlerts", () => ({ loadPageAlerts: mocks.alerts }));
 vi.mock("@/app/api/client-nav/route", () => ({ GET: mocks.clientNav }));
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: string) =>
@@ -26,7 +28,13 @@ vi.mock("@/lib/db/collections/referendum", () => ({
 import { GET } from "./route";
 
 const navBody = {
-  user: { id: "u1", username: "viewer", isAdmin: false, isModerator: false, singleplayer: false },
+  user: {
+    id: "000000000000000000000001",
+    username: "viewer",
+    isAdmin: false,
+    isModerator: false,
+    singleplayer: false,
+  },
   hasCharacter: true,
   characterCountryId: "US",
   characterName: "Pat Doe",
@@ -51,6 +59,7 @@ const request = (query = "") => new Request(`http://localhost/api/mobile-dock${q
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.alerts.mockResolvedValue([]);
   mocks.president.mockResolvedValue(null);
   mocks.referendums.mockResolvedValue(0);
   mocks.clientNav.mockResolvedValue(Response.json(navBody));
@@ -124,6 +133,21 @@ describe("GET /api/mobile-dock", () => {
     );
     // No staff section for a regular player.
     expect(more.sections.some((s: { id: string }) => s.id.startsWith("staff"))).toBe(false);
+  });
+
+  it("shows page counts on native tabs and sheet rows", async () => {
+    mocks.alerts.mockResolvedValue([
+      { page: "/corporation/7" },
+      { page: "/actions" },
+      { page: "/actions" },
+    ]);
+    const body = await (await GET(request())).json();
+    expect(body.tabs[0].label).toBe("Company (1)");
+    expect(body.tabs[3].label).toBe("Campaign (2)");
+    const rows = body.sheets.campaign.sections.flatMap((s: { links: unknown[] }) => s.links);
+    expect(rows).toContainEqual(
+      expect.objectContaining({ href: "/actions", label: expect.stringMatching(/\(2\)$/) })
+    );
   });
 
   it("offers a country switcher and follows ?country=", async () => {
