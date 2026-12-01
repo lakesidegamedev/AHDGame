@@ -3638,6 +3638,7 @@ const FOREST_PEST_OUTBREAK_TEMPLATE: CrisisTemplate = {
 export const PRAGUE_SPRING_TEMPLATE: CrisisTemplate = {
   name: "Reform Movement",
   fromYear: 1960,
+  untilYear: 1990,
   geo: { countries: WARSAW_PACT_BLOC_COUNTRY_IDS },
   autoTrigger: { kind: "random", cooldownTurns: 200, scope: "country", spawnChance: 0.0018 },
   heroImage:
@@ -3796,6 +3797,7 @@ export const PRAGUE_SPRING_TEMPLATE: CrisisTemplate = {
 export const HARDLINER_BACKLASH_TEMPLATE: CrisisTemplate = {
   name: "Hardliner Backlash",
   fromYear: 1960,
+  untilYear: 1990,
   geo: { countries: WARSAW_PACT_BLOC_COUNTRY_IDS },
   heroImage:
     "https://images.unsplash.com/photo-1591259622709-bdb033b4be2b?auto=format&fit=crop&w=1600&q=70",
