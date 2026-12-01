@@ -94,6 +94,21 @@ describe("runRequiredStartupMigrations", () => {
     expect(runMigrationsMock).toHaveBeenCalledTimes(2);
   });
 
+  it("recreates the public NPP statement index after reset", async () => {
+    await runRequiredStartupMigrations(db);
+    expect(REQUIRED_STARTUP_INDEX_MIGRATIONS.map((migration) => migration.id)).toContain(
+      "2026-12-01-npp-public-positions-index"
+    );
+    expect(runMigrationsMock).toHaveBeenNthCalledWith(
+      2,
+      db,
+      expect.objectContaining({
+        only: expect.arrayContaining(["2026-12-01-npp-public-positions-index"]),
+        force: true,
+      })
+    );
+  });
+
   it("recreates the ledger turn-order index on every boot, past its marker", async () => {
     await runRequiredStartupMigrations(db);
 

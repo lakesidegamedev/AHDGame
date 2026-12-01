@@ -13,6 +13,8 @@ import { getRelocationTerritory, PARTY_TERRITORY_WARNING } from "@/lib/parties/r
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { electionsCollection } from "@/lib/db/repositories/elections";
+import { isSelfEndorsementCandidate } from "@/lib/nppEndorsements";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { usersCollection } from "@/lib/db/repositories/users";
@@ -109,6 +111,43 @@ export async function validateStatePartyInfluence(
 
   const user = await usersCollection<Document>(db).findOne({ _id: actor.userId });
   const isAdmin = user?.isAdmin || false;
+  const electionRequest =
+    influenceType === "endorse_candidate" || influenceType === "oppose_candidate";
+  if (electionRequest && !isChair && !isViceChair)
+    return {
+      valid: false,
+      error: "Only the state party chair or vice chair can request an election position.",
+    };
+  if (electionRequest) {
+    if (actor.party !== statePartyOrg.partyId || actor.homeState !== statePartyOrg.stateId)
+      return { valid: false, error: "The state officer must remain a local member of this party." };
+    const countryId = statePartyOrg.countryId ?? "US";
+    if ((actor.countryId ?? "US") !== countryId || (npp.countryId ?? "US") !== countryId)
+      return { valid: false, error: "The requester and NPP must belong to this country." };
+    if (
+      !context?.electionId ||
+      !ObjectId.isValid(context.electionId) ||
+      !context.candidateId ||
+      !ObjectId.isValid(context.candidateId)
+    )
+      return { valid: false, error: "Select an election and candidate." };
+    const electionId = new ObjectId(context.electionId);
+    const election = await electionsCollection(db).findOne({
+      _id: electionId,
+      countryId,
+      state: { $in: [statePartyOrg.stateId, countryId] },
+      status: "active",
+      resolving: { $ne: true },
+    });
+    if (!election) return { valid: false, error: "Select an active election in this state." };
+    const candidate = await electionCandidatesCollection(db).findOne({
+      _id: new ObjectId(context.candidateId),
+      electionId,
+      status: "active",
+    });
+    if (!candidate || isSelfEndorsementCandidate(npp, candidate))
+      return { valid: false, error: "Select another active candidate in this election." };
+  }
 
   if (!isChair && !isViceChair && !isAdmin) {
     return {

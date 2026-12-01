@@ -5,6 +5,13 @@ import { ensureIndex } from "./helpers";
 // activityLog docs expire 30 days after their timestamp via a TTL index.
 export async function seedActivityIndexes(db: Db, log: (msg: string) => void) {
   log("Activity log indexes:");
+  await ensureIndex(
+    db,
+    "nppInfluenceAttempts",
+    { "publicElectionPosition.electionId": 1, createdAt: -1 },
+    { name: "nppInfluenceAttempts_public_election" },
+    log
+  );
 
   // 30-day TTL for rolling activity history
   await ensureIndex(

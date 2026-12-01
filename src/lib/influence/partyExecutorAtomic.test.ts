@@ -123,3 +123,216 @@ for (const scope of ["state", "national"] as const) {
     });
   });
 }
+
+it.each([
+  { sample: 0, expected: "success", publicCount: 1 },
+  { sample: 0.999, expected: "failure", publicCount: 0 },
+])(
+  "state election requests record $expected and spend once",
+  async ({ sample, expected, publicCount }) => {
+    const f = setup();
+    const electionId = new ObjectId();
+    const candidateId = new ObjectId();
+    f.memory.seed("elections", [
+      { _id: electionId, countryId: "US", state: "TX", status: "active", endTurn: 200 },
+    ]);
+    f.memory.seed("electionCandidates", [
+      {
+        _id: candidateId,
+        electionId,
+        characterId: new ObjectId(),
+        characterName: "Candidate",
+        status: "active",
+      },
+    ]);
+    await f.memory
+      .collection("characters")
+      .updateOne({ _id: f.input.actorCharacterId }, { $set: { party: "1", homeState: "TX" } });
+    const random = vi.spyOn(Math, "random").mockReturnValue(sample);
+    try {
+      const result = await executeStatePartyInfluence({
+        ...f.input,
+        influenceType: "oppose_candidate",
+        context: { electionId: electionId.toString(), candidateId: candidateId.toString() },
+      });
+      expect(result.outcome).toBe(expected);
+      expect(f.memory.collection("statePartyOrg").docs[0]).toMatchObject({
+        treasury: 5000,
+        nppActionPoints: 0,
+      });
+      const attempts = f.memory.collection("nppInfluenceAttempts").docs;
+      expect(attempts).toHaveLength(1);
+      expect(attempts.filter((attempt) => !!attempt.publicElectionPosition)).toHaveLength(
+        publicCount
+      );
+      if (publicCount)
+        expect(attempts[0]).toMatchObject({
+          publicElectionPosition: { electionId, candidateId, stance: "oppose" },
+        });
+    } finally {
+      random.mockRestore();
+    }
+  }
+);
+
+it("stores a real endorsement when a state request is accepted", async () => {
+  const f = setup();
+  const electionId = new ObjectId();
+  const candidateId = new ObjectId();
+  const candidateCharacter = new ObjectId();
+  f.memory.seed("elections", [
+    { _id: electionId, countryId: "US", state: "TX", status: "active", endTurn: 200 },
+  ]);
+  f.memory.seed("electionCandidates", [
+    {
+      _id: candidateId,
+      electionId,
+      characterId: candidateCharacter,
+      characterName: "Candidate",
+      status: "active",
+    },
+  ]);
+  await f.memory
+    .collection("characters")
+    .updateOne({ _id: f.input.actorCharacterId }, { $set: { party: "1", homeState: "TX" } });
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    const result = await executeStatePartyInfluence({
+      ...f.input,
+      influenceType: "endorse_candidate",
+      context: { electionId: electionId.toString(), candidateId: candidateId.toString() },
+    });
+    expect(result.outcome).toBe("success");
+    expect(f.memory.collection("nppEndorsements").docs).toEqual([
+      expect.objectContaining({
+        nppId: f.input.nppId,
+        electionId,
+        candidateId: candidateCharacter,
+        source: "arranged",
+        isActive: true,
+      }),
+    ]);
+  } finally {
+    random.mockRestore();
+  }
+});
+
+it("rejects a closed race without spending or recording a statement", async () => {
+  const f = setup();
+  const electionId = new ObjectId();
+  const candidateId = new ObjectId();
+  f.memory.seed("elections", [
+    { _id: electionId, countryId: "US", state: "TX", status: "active", endTurn: 100 },
+  ]);
+  f.memory.seed("electionCandidates", [
+    {
+      _id: candidateId,
+      electionId,
+      characterId: new ObjectId(),
+      characterName: "Candidate",
+      status: "active",
+    },
+  ]);
+  await f.memory
+    .collection("characters")
+    .updateOne({ _id: f.input.actorCharacterId }, { $set: { party: "1", homeState: "TX" } });
+  const result = await executeStatePartyInfluence({
+    ...f.input,
+    influenceType: "oppose_candidate",
+    context: { electionId: electionId.toString(), candidateId: candidateId.toString() },
+  });
+  expect(result.error).toMatch(/closed/i);
+  expect(f.memory.collection("statePartyOrg").docs[0]).toMatchObject({
+    treasury: 5000,
+    nppActionPoints: 1,
+  });
+  expect(f.memory.collection("nppInfluenceAttempts").docs).toHaveLength(0);
+});
+
+it("withdraws the same NPP's conflicting endorsement when opposition is accepted", async () => {
+  const f = setup();
+  const electionId = new ObjectId();
+  const candidateId = new ObjectId();
+  const candidateCharacter = new ObjectId();
+  f.memory.seed("elections", [
+    { _id: electionId, countryId: "US", state: "TX", status: "active", endTurn: 200 },
+  ]);
+  f.memory.seed("electionCandidates", [
+    {
+      _id: candidateId,
+      electionId,
+      characterId: candidateCharacter,
+      characterName: "Candidate",
+      status: "active",
+    },
+  ]);
+  f.memory.seed("nppEndorsements", [
+    {
+      _id: new ObjectId(),
+      nppId: f.input.nppId,
+      electionId,
+      candidateId: candidateCharacter,
+      isActive: true,
+    },
+  ]);
+  f.memory.seed("playerEndorsements", [
+    {
+      _id: new ObjectId(),
+      characterId: candidateCharacter,
+      electionId,
+      candidateId: candidateCharacter,
+      isActive: true,
+    },
+  ]);
+  await f.memory
+    .collection("characters")
+    .updateOne({ _id: f.input.actorCharacterId }, { $set: { party: "1", homeState: "TX" } });
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    const result = await executeStatePartyInfluence({
+      ...f.input,
+      influenceType: "oppose_candidate",
+      context: { electionId: electionId.toString(), candidateId: candidateId.toString() },
+    });
+    expect(result.outcome).toBe("success");
+    expect(f.memory.collection("nppEndorsements").docs[0]).toMatchObject({
+      isActive: false,
+      withdrawnReason: "switched",
+    });
+    expect(f.memory.collection("playerEndorsements").docs[0]).toMatchObject({ isActive: true });
+  } finally {
+    random.mockRestore();
+  }
+});
+
+it("rejects a candidate from another election without charging the party", async () => {
+  const f = setup();
+  const electionId = new ObjectId();
+  const candidateId = new ObjectId();
+  f.memory.seed("elections", [
+    { _id: electionId, countryId: "US", state: "TX", status: "active", endTurn: 200 },
+  ]);
+  f.memory.seed("electionCandidates", [
+    {
+      _id: candidateId,
+      electionId: new ObjectId(),
+      characterId: new ObjectId(),
+      characterName: "Candidate",
+      status: "active",
+    },
+  ]);
+  await f.memory
+    .collection("characters")
+    .updateOne({ _id: f.input.actorCharacterId }, { $set: { party: "1", homeState: "TX" } });
+  const result = await executeStatePartyInfluence({
+    ...f.input,
+    influenceType: "endorse_candidate",
+    context: { electionId: electionId.toString(), candidateId: candidateId.toString() },
+  });
+  expect(result.error).toMatch(/candidate/i);
+  expect(f.memory.collection("statePartyOrg").docs[0]).toMatchObject({
+    treasury: 5000,
+    nppActionPoints: 1,
+  });
+  expect(f.memory.collection("nppInfluenceAttempts").docs).toHaveLength(0);
+});

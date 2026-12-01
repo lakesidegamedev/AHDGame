@@ -39,6 +39,7 @@ import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
@@ -187,8 +188,88 @@ async function executeStatePartyInfluenceCore(
     };
   }
 
+  const electionRequest =
+    input.influenceType === "endorse_candidate" || input.influenceType === "oppose_candidate";
+  let positionCandidate: import("@/lib/db/types").ElectionCandidate | null = null;
+  if (electionRequest) {
+    const actorFence = await charactersCollection(db).updateOne(
+      {
+        _id: input.actorCharacterId,
+        ...(party.countryId === "US"
+          ? {
+              $or: [
+                { countryId: "US" as const },
+                { countryId: { $exists: false } },
+                { countryId: { $type: "null" as const } },
+              ],
+            }
+          : { countryId: party.countryId }),
+        homeState: input.stateId,
+        party: input.partyId,
+      },
+      { $inc: { partyPositionRevision: 1 } }
+    );
+    if (!actorFence.matchedCount)
+      return {
+        success: false,
+        outcome: "failure",
+        message: "The state officer is no longer eligible.",
+        calculation: {} as PartyInfluenceCalculation,
+        roll,
+        error: "The state officer is no longer eligible.",
+      };
+    const electionId = new ObjectId(input.context.electionId!);
+    const candidateId = new ObjectId(input.context.candidateId!);
+    const electionFence = await electionsCollection(db).updateOne(
+      {
+        _id: electionId,
+        countryId: party.countryId,
+        state: { $in: [input.stateId!, party.countryId] },
+        status: "active",
+        resolving: { $ne: true },
+      },
+      { $inc: { partyPositionRevision: 1 } }
+    );
+    const candidateFence = await electionCandidatesCollection(db).updateOne(
+      { _id: candidateId, electionId, status: "active" },
+      { $inc: { partyPositionRevision: 1 } }
+    );
+    if (!electionFence.matchedCount || !candidateFence.matchedCount)
+      return {
+        success: false,
+        outcome: "failure",
+        message: "The election or candidate changed.",
+        calculation: {} as PartyInfluenceCalculation,
+        roll,
+        error: "The election or candidate changed.",
+      };
+    positionCandidate = await electionCandidatesCollection(db).findOne({
+      _id: candidateId,
+      electionId,
+      status: "active",
+    });
+    if (!positionCandidate) throw new Error("Election candidate changed");
+  }
   const gameState = await gameStateCollection(db).findOne({ _id: "current" });
   const currentTurn = gameState?.currentTurn ?? 0;
+  if (electionRequest) {
+    const election = await electionsCollection(db).findOne({
+      _id: new ObjectId(input.context.electionId!),
+    });
+    const closed =
+      typeof election?.endTurn === "number"
+        ? currentTurn >= election.endTurn
+        : !!election?.endTime && Date.now() >= election.endTime.getTime();
+    if (!election || closed)
+      return {
+        success: false,
+        outcome: "failure",
+        message: "This election has closed.",
+        calculation: {} as PartyInfluenceCalculation,
+        roll,
+        error: "This election has closed.",
+      };
+  }
   const stateLeadershipBonus =
     qualifiesForStateLeadershipBonus(input.influenceType) &&
     (statePartyOrg.chairId?.equals(input.actorCharacterId) ||
@@ -206,7 +287,8 @@ async function executeStatePartyInfluenceCore(
   // NPP Management actions always succeed (this executor only ever serves the
   // route-restricted state management set). The roll is still computed for the
   // attempt record's calculation block.
-  const outcome: InfluenceOutcome = "success";
+  const outcome: InfluenceOutcome =
+    electionRequest && roll > calculation.finalChance ? "failure" : "success";
 
   // NPP Management spends a flat 1 AP plus a fixed per-action treasury cost.
   const totalActionCost = NPP_MANAGEMENT_AP_COST;
@@ -231,6 +313,9 @@ async function executeStatePartyInfluenceCore(
   const resourceDebit = await statePartyOrgCollection(db).updateOne(
     {
       _id: statePartyKey,
+      ...(electionRequest
+        ? { $or: [{ chairId: input.actorCharacterId }, { viceChairId: input.actorCharacterId }] }
+        : {}),
       nppActionPoints: { $gte: totalActionCost },
       treasury: { $gte: totalFundCost },
     },
@@ -359,6 +444,20 @@ async function executeStatePartyInfluenceCore(
     resultMessage: message,
     turn: currentTurn,
     partyInfluence: { type: "state", partyId: input.partyId, stateId: input.stateId! },
+    ...(outcome === "success" && positionCandidate
+      ? {
+          publicElectionPosition: {
+            electionId: positionCandidate.electionId,
+            candidateId: positionCandidate._id,
+            candidateName: positionCandidate.characterName,
+            nppName: npp.name,
+            stance:
+              input.influenceType === "endorse_candidate"
+                ? ("support" as const)
+                : ("oppose" as const),
+          },
+        }
+      : {}),
     createdAt: now,
   };
 
@@ -626,7 +725,12 @@ async function executePartyInfluenceAtomically(
           run
         )
       : await run();
-    return { ok: result.success, result };
+    const recordedRefusal =
+      scope === "state" &&
+      (input.influenceType === "endorse_candidate" || input.influenceType === "oppose_candidate") &&
+      result.outcome === "failure" &&
+      !result.error;
+    return { ok: result.success || recordedRefusal, result };
   });
   return wrapped.result;
 }
@@ -706,7 +810,20 @@ export async function getStatePartyInfluenceOptions(
   const db = await getDb();
 
   const npps = await nppsCollection(db)
-    .find({ homeState: statePartyOrg.stateId, party: statePartyOrg.partyId, retiredAt: null })
+    .find({
+      homeState: statePartyOrg.stateId,
+      party: statePartyOrg.partyId,
+      retiredAt: null,
+      ...(party.countryId === "US"
+        ? {
+            $or: [
+              { countryId: "US" as const },
+              { countryId: { $exists: false } },
+              { countryId: { $type: "null" as const } },
+            ],
+          }
+        : { countryId: party.countryId }),
+    })
     .toArray();
   const nppIds = npps.map((npp) => npp._id);
   const candidacies =

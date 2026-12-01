@@ -12,6 +12,7 @@ vi.mock("@/lib/db/partyLookup", async () => {
 vi.mock("@/lib/influence", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/influence")>()),
   executeStatePartyInfluence: vi.fn(),
+  getStatePartyInfluenceOptions: vi.fn(),
 }));
 
 describe("influence cross-country guard", () => {
@@ -125,5 +126,41 @@ describe("influence cross-country guard", () => {
     expect(response.status).toBe(403);
     const body = await response.json();
     expect(body.error).toMatch(/another country/i);
+  });
+  it("offers same-state and nationwide races to the seated chair", async () => {
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    const actor = new ObjectId();
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: {
+        userId: new ObjectId().toString(),
+        isAdmin: false,
+        character: { _id: actor, countryId: "US" },
+      },
+    } as never);
+    db.collectionMocks.statePartyOrg.findOne.mockResolvedValue({
+      _id: "CA_1",
+      stateId: "CA",
+      partyId: "1",
+      chairId: actor,
+      treasury: 100,
+      nppActionPoints: 1,
+    });
+    const { getStatePartyInfluenceOptions } = await import("@/lib/influence");
+    vi.mocked(getStatePartyInfluenceOptions).mockResolvedValue({ nppsInState: [] } as never);
+    db.collection("gameState");
+    db.collection("elections");
+    db.collectionMocks.gameState.findOne.mockResolvedValue({ currentTurn: 10 });
+    db.collectionMocks.elections.find.mockReturnValue({
+      limit: () => ({ toArray: async () => [] }),
+    });
+    const { GET } = await import("./route");
+    const response = await GET(new Request("http://localhost/influence"), {
+      params: Promise.resolve({ code: "us", id: "CA", partyId: "1" }),
+    });
+    expect(response.status).toBe(200);
+    expect(db.collectionMocks.elections.find).toHaveBeenCalledWith(
+      expect.objectContaining({ countryId: "US", state: { $in: ["CA", "US"] }, status: "active" })
+    );
   });
 });
