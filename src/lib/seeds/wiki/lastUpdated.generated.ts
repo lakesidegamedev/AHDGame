@@ -65,7 +65,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "corporate-bonds": "2026-11-16",
   "corporate-mergers": "2026-11-16",
   "corporate-r-and-d": "2026-11-16",
-  corporations: "2026-11-19",
+  corporations: "2026-12-01",
   "create-a-character": "2026-11-30",
   "crisis-interaction": "2026-11-16",
   "crisis-responses": "2026-11-16",
