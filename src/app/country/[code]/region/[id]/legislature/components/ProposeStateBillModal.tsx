@@ -2,6 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { ladderBounds } from "@/lib/legislature/policyLadder";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { captureProductEvent } from "@/lib/analytics/capture";
@@ -36,6 +37,7 @@ function LegacyProposeStateBillModal({
   countryId,
   adminOverride,
   proposeViaPartyNpp = false,
+  partyNppUsesStateStrength = false,
   blockedProvisions,
   onClose,
   onSuccess,
@@ -44,11 +46,13 @@ function LegacyProposeStateBillModal({
   countryId: string;
   adminOverride: boolean;
   proposeViaPartyNpp?: boolean;
+  partyNppUsesStateStrength?: boolean;
   legislationVersion: "v1" | "v2";
   blockedProvisions?: { legislationTypeId: string; policyOptionId: string }[];
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const t = useTranslations("layout.guidedLegislation");
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [category, setCategory] = useState<string>(STATE_BILL_CATEGORIES[0]);
@@ -140,7 +144,8 @@ function LegacyProposeStateBillModal({
       ? subsidyProvisions.length
       : provisions.filter((p) => p.legislationTypeId.trim()).length;
   const npiCost = adminOverride ? 0 : getProvisionCostTotal(provisionCountForNpi);
-  const canAffordActions = adminOverride || actions === null || actions >= actionCost;
+  const canAffordActions =
+    partyNppUsesStateStrength || adminOverride || actions === null || actions >= actionCost;
   const canAffordNpi =
     adminOverride || npiCost === 0 || nationalInfluence === null || nationalInfluence >= npiCost;
   const canAfford = canAffordActions && canAffordNpi;
@@ -255,6 +260,7 @@ function LegacyProposeStateBillModal({
           provisions: bodyProvisions,
           adminOverride,
           proposeViaPartyNpp,
+          ...(proposeViaPartyNpp ? { expectStatePartyStrength: partyNppUsesStateStrength } : {}),
         }),
       });
 
@@ -692,14 +698,17 @@ function LegacyProposeStateBillModal({
             ) : (
               <>
                 <span>
-                  Cost: {actionCost} actions + {npiCost} national influence · Voting: 48 hours
+                  {partyNppUsesStateStrength
+                    ? t("statePartyStrengthCostLine", { npi: npiCost })
+                    : `Cost: ${actionCost} actions + ${npiCost} national influence · Voting: 48 hours`}
                 </span>
                 <span className="block mt-0.5 text-muted/80">
                   1st provision: 5 NPI; 2nd: 10; 3rd: 15. Refunded if bill passes.
                 </span>
                 {(nationalInfluence != null || actions != null) && (
                   <span className="block mt-0.5">
-                    Balance: {actions ?? "?"} actions, {nationalInfluence?.toFixed(0) ?? "?"} NPI
+                    Balance: {partyNppUsesStateStrength ? "" : `${actions ?? "?"} actions, `}
+                    {nationalInfluence?.toFixed(0) ?? "?"} NPI
                   </span>
                 )}
                 {!canAffordActions && (
@@ -754,6 +763,7 @@ export function ProposeStateBillModal(props: Parameters<typeof LegacyProposeStat
         initialChamber="regional"
         adminOverride={props.adminOverride}
         proposeViaPartyNpp={props.proposeViaPartyNpp}
+        partyNppUsesStateStrength={props.partyNppUsesStateStrength}
         onClose={props.onClose}
         onSuccess={props.onSuccess}
       />

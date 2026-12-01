@@ -71,6 +71,7 @@ export function renderGuidedLegislationModalView(
     metrics,
     normalizedEffectChange,
     onClose,
+    partyNppUsesStateStrength,
     option,
     path,
     queue,
@@ -124,11 +125,13 @@ export function renderGuidedLegislationModalView(
             </h2>
             <p className="mt-1 text-body-sm text-muted">
               {isCustomBill ? t("noEffects") : `Build up to ${MAX_PROVISIONS} reviewed provisions.`}{" "}
-              Costs {BILL_PROPOSE_ACTION_COST} action points and{" "}
-              {getProvisionCostTotal(
-                isCustomBill ? 0 : draft.filter((p) => p.kind !== "embargo").length
-              )}{" "}
-              national influence at the current draft size.
+              {partyNppUsesStateStrength
+                ? t("statePartyStrengthCostHeader", {
+                    npi: getProvisionCostTotal(
+                      isCustomBill ? 0 : draft.filter((p) => p.kind !== "embargo").length
+                    ),
+                  })
+                : `Costs ${BILL_PROPOSE_ACTION_COST} action points and ${getProvisionCostTotal(isCustomBill ? 0 : draft.filter((p) => p.kind !== "embargo").length)} national influence at the current draft size.`}
               {queue
                 ? " The chosen NPP introduces the bill next turn. The cost is refunded if the bill is cancelled."
                 : null}
@@ -934,6 +937,9 @@ export function renderGuidedLegislationModalView(
                     <p className="text-body-sm text-muted" title={catalog?.balanceNotice}>
                       {catalog?.balanceNotice}
                     </p>
+                  )}
+                  {partyNppUsesStateStrength && (
+                    <p className="text-body-sm text-muted">{t("statePartyBillCost")}</p>
                   )}
                   <div className="flex justify-end">
                     <button
