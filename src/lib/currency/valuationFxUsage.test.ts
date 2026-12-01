@@ -23,9 +23,6 @@ const DISPLAY_PATHS = [
   "src/lib/character/financialData.ts",
   "src/lib/api/commands/discord-bot/financials/handlers.ts",
   "src/lib/api/commands/discord-bot/corporation/handlers.ts",
-  // Portfolio valuation must agree with the portfolio route above, including
-  // the history series rendered on the same page.
-  "src/lib/portfolio/loadCharacterPortfolio.ts",
   "src/lib/turn/portfolioSnapshot.ts",
   "src/lib/api/commands/corporations/[id]/portfolio/handlers.ts",
   "src/lib/world/legacyLeaderboard.ts",
@@ -99,8 +96,11 @@ it("the profile portfolio delegates valuation to the same FX-aware loader as the
   expect(route).toContain('from "@/lib/portfolio/loadCharacterPortfolio"');
   expect(route).toContain("loadPortfolioForCharacter(db, character, forexEnabled");
   expect(route).not.toContain("loadFxRatesByCurrency");
-  expect(loader).toContain("loadValuationFxRates");
-  expect(loader).not.toContain("loadFxRatesByCurrency");
+  // The award needs the live rate. Portfolio display still uses the authored
+  // fallbacks, reusing the rates already read for that evaluation.
+  expect(loader).toContain("const liveRates = await loadFxRatesByCurrency(db)");
+  expect(loader).toContain("const fxByCurrency = await fillAuthoredEraRates(db, liveRates)");
+  expect(loader).toContain("fxRateForCorpFromMap(corp, fxByCurrency)");
 });
 
 it("liquidation uses live settlement FX when enabled and authored rates only for legacy mode", () => {

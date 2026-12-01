@@ -26,6 +26,8 @@ import {
   PASSIVE_REG_DECAY_RATE,
   PASSIVE_REG_DRIFT_RATE,
   REG_DECAY_LAPSE_TO_POOL_SHARE,
+  REG_CATCH_UP_BAND_PCT,
+  REG_CATCH_UP_MAX_DRIFT,
   REG_DRIFT_CATCH_ELIGIBILITY_ORG_PCT,
   REG_LAG_BELOW_ORG_PCT_BY_COUNTRY,
 } from "./pacingConstants";
@@ -38,6 +40,12 @@ import {
   type SurplusPartyDelta,
   type SurplusPartyView,
 } from "@/lib/parties/surplusSourcing";
+import {
+  buildRegistrationPresence,
+  registrationPresenceKey,
+} from "@/lib/parties/rules/registrationPresence";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { nppsCollection } from "@/lib/db/repositories/npps";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
@@ -62,8 +70,10 @@ export { sourceFromSurplus };
  *   yet landed).
  * - Pool sum must stay 100: clamp negative buckets and renormalize, else the
  *   UI hides negatives (`value > 0` filter) and totals exceed 100%.
- * - Drift moves regPct toward orgPct by `min(PASSIVE_REG_DRIFT_RATE, delta)`,
- *   sourced from Independent+Unregistered first, then from party surplus via
+ * - Base drift moves regPct toward orgPct by `min(PASSIVE_REG_DRIFT_RATE, delta)`.
+ *   A small-party catch-up may add up to 0.01 pp for a locally present party
+ *   below 5%, bounded by its Org target and the band. Both draws are sourced
+ *   from Independent+Unregistered first, then party surplus via
  *   `sourceFromSurplus`. Drift never mints Reg.
  * - Decay loses `PASSIVE_REG_DECAY_RATE` per party, redistributed by
  *   sqrt(orgPct) to parties with `orgPct >= REG_DRIFT_CATCH_ELIGIBILITY_ORG_PCT`;
@@ -356,6 +366,8 @@ interface ProcessStateInput {
    * Absent/0 = the neutral regime, byte-identical to the pre-law behaviour.
    */
   registrationAccessBias?: number | null;
+  /** Live local roster presence; cached chapter flags may be stale. */
+  catchUpPresence?: ReadonlySet<string>;
   /**
    * Override for `REG_DECAY_LAPSE_TO_POOL_SHARE`. Production never sets this;
    * it exists so the balance harness in `scripts/sim/` can replay the
@@ -380,6 +392,53 @@ interface ProcessStateOutput {
   partyUpdates: { rowId: string; newReg: number }[];
   poolUpdate: { newIndependent: number; newUnregistered: number };
   ledgerRows: Omit<OrgRegLedger, "_id">[];
+}
+
+/** Batch the registration-drive presence rule for the parties that can receive catch-up. */
+export async function loadCatchUpPresence(
+  db: Db,
+  parties: StatePartyOrg[],
+  pools: StateRegistrationPool[]
+): Promise<Set<string>> {
+  // The existing drive uses live roster presence, not the stale hasPresence
+  // cache. Limit these projected reads to parties and regions that can use
+  // the bonus; no roster query is needed when nobody is in the band.
+  const catchUpCandidates = parties.filter(
+    (row) =>
+      Number.isFinite(row.organization) &&
+      (row.organization ?? 0) > 0 &&
+      (row.registration ?? 0) >= 0 &&
+      (row.registration ?? 0) < REG_CATCH_UP_BAND_PCT &&
+      (row.registration ?? 0) < (row.organization ?? 0)
+  );
+  let catchUpPresence = new Set<string>();
+  if (catchUpCandidates.length) {
+    const partyIds = [...new Set(catchUpCandidates.map((row) => row.partyId))];
+    const regionIds = [...new Set(catchUpCandidates.map((row) => row.stateId))];
+    const scope = { party: { $in: partyIds } };
+    const [members, npps, officials] = await Promise.all([
+      charactersCollection(db)
+        .find(
+          { ...scope, homeState: { $in: regionIds } },
+          { projection: { party: 1, homeState: 1, countryId: 1 } }
+        )
+        .toArray(),
+      nppsCollection(db)
+        .find(
+          { ...scope, homeState: { $in: regionIds }, retiredAt: null },
+          { projection: { party: 1, homeState: 1, countryId: 1, retiredAt: 1 } }
+        )
+        .toArray(),
+      electedOfficialsCollection(db)
+        .find(
+          { ...scope, state: { $in: regionIds } },
+          { projection: { party: 1, state: 1, countryId: 1 } }
+        )
+        .toArray(),
+    ]);
+    catchUpPresence = buildRegistrationPresence(pools, members, npps, officials);
+  }
+  return catchUpPresence;
 }
 
 /** Pure planner — separated from DB writes so it's easy to test. */
@@ -425,6 +484,28 @@ export function planStateRegDriftDecay(input: ProcessStateInput): ProcessStateOu
   const unregistered = repaired.unregistered;
 
   const { partyDeltas: drift } = computeDriftDeltas(viewsAfterRepair, driftRate, regLag);
+
+  // Extra catch-up applies only to a real local chapter with positive Org and
+  // live local members/officeholders. It never exceeds the remaining Org
+  // target or the 5% band, and joins the same conserved source allocation.
+  for (const party of viewsAfterRepair) {
+    if (
+      !input.catchUpPresence?.has(
+        registrationPresenceKey(input.countryId, party.partyId, input.stateId)
+      )
+    )
+      continue;
+    if (!(party.orgPct > 0) || !(party.regPct >= 0 && party.regPct < REG_CATCH_UP_BAND_PCT))
+      continue;
+    const delta = drift.find((row) => row.partyId === party.partyId);
+    if (!delta) continue;
+    const tapered = REG_CATCH_UP_MAX_DRIFT * (1 - party.regPct / REG_CATCH_UP_BAND_PCT);
+    const orgRemaining = Math.max(0, party.orgPct - regLag - delta.newReg);
+    const bandRemaining = Math.max(0, REG_CATCH_UP_BAND_PCT - delta.newReg);
+    const boost = Math.min(tapered, orgRemaining, bandRemaining);
+    delta.delta += boost;
+    delta.newReg += boost;
+  }
 
   // Governor home-field: an extra upward Reg drift for the executive's party,
   // capped via `govHomeFieldNudge`. Combined with base drift, the draw is then
@@ -651,6 +732,7 @@ export async function processRegDriftDecay(
     const allParties = await statePartyOrgCollection(db)
       .find({ countryId: { $in: countryIds } })
       .toArray();
+    const catchUpPresence = await loadCatchUpPresence(db, allParties, pools);
     const partiesByStateKey = new Map<string, StatePartyOrg[]>();
     for (const row of allParties) {
       const k = `${row.countryId}:${row.stateId}`;
@@ -727,6 +809,7 @@ export async function processRegDriftDecay(
             }
           : null,
         registrationAccessBias: accessBiasFor(pool.countryId),
+        catchUpPresence,
       });
       if (!planned) continue;
 

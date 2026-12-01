@@ -9,7 +9,7 @@
  * or diverge from, so there is no "affirms history" no-op state: when the
  * hearing turn arrives the case is decided purely by the sitting Court's
  * majority headcount at that moment on the template's tagged axis
- * (`decideCaseOutcome`; see the doc comment on `HEADCOUNT_ONLY_PLACEHOLDER_DIRECTION`).
+ * (a shared seated-judge headcount).
  *
  * Rows carry `isSurprise: true` and `hearingDueTurn`, which keeps them out of
  * `scotusDocketTurn.ts`'s pending-case query and lets the history read layer
@@ -28,9 +28,9 @@ import { getGameState } from "@/lib/gameState";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { yearOfTurn } from "@/lib/utils/gameDate";
 import { enactRulingBill } from "@/lib/scotus/enactRulingBill";
-import type { DocketCase, DocketCaseEffect, SupremeCourtSeat } from "@/lib/db/types/scotus";
+import type { DocketCase, DocketCaseEffect } from "@/lib/db/types/scotus";
 import type { PolicyProvision } from "@/lib/db/types/legislation";
-import { decideCaseOutcome, type SeatedJusticeLean } from "@/lib/scotus/divergence";
+import { tallyBench, type SeatedJusticeLean } from "@/lib/courts/benchTally";
 import {
   drawableTemplates,
   rollSurpriseCaseSpawn,
@@ -55,16 +55,6 @@ export interface ScotusSurpriseCaseTurnResult {
   decided: number;
 }
 
-/**
- * `decideCaseOutcome` requires a `historicalMajorityDirection`, because its
- * `.outcome` field (affirmed/diverged) was designed for curated Docket cases
- * that have one. A surprise case doesn't, so this fixed placeholder is passed
- * purely to reuse the function's majority HEADCOUNT tally
- * (`.majoritySide`/`.positiveCount`/`.negativeCount`). Its value is arbitrary
- * and its `.outcome` field is deliberately never read below.
- */
-const HEADCOUNT_ONLY_PLACEHOLDER_DIRECTION = 1 as const;
-
 async function loadSeatedJustices(database: Db): Promise<SeatedJusticeLean[]> {
   const seats = await supremeCourtSeatsCollection(database).find({ countryId: "US" }).toArray();
   return seats
@@ -79,11 +69,7 @@ async function decidePendingSurpriseCase(
   seatedJustices: SeatedJusticeLean[],
   currentTurn: number
 ): Promise<void> {
-  const decision = decideCaseOutcome(
-    seatedJustices,
-    template.axis,
-    HEADCOUNT_ONLY_PLACEHOLDER_DIRECTION
-  );
+  const decision = tallyBench(seatedJustices, template.axis);
 
   const chosenEffect: DocketCaseEffect | undefined =
     decision.majoritySide === 1

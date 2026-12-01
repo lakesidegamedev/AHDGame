@@ -220,12 +220,17 @@ describe("Supreme Court seed conformance", () => {
     ]);
   });
 
-  it("does not impose the court contract on an older unsupported preset", async () => {
+  it("requires the newly supported 2023 court to be seeded", async () => {
     const { db } = makeDb({});
 
     const checks = await checkScotusSeed(db, "2023-default");
 
-    expect(checks).toEqual([]);
+    expect(checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "institutions.US.scotus.roster", severity: "critical" }),
+        expect.objectContaining({ id: "institutions.US.scotus.docket", severity: "critical" }),
+      ])
+    );
   });
 
   it("accepts the explicit 2027 procedural-only docket fallback", async () => {

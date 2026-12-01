@@ -942,7 +942,10 @@ export function checkMissingScotusSeedDefinition(
       "1953-default",
       "1979-default",
       "1991-default",
+      "1999-default",
+      "2007-default",
       "2019-default",
+      "2023-default",
       "2027-default",
     ]).has(preset);
     if (!required) return [];

@@ -301,6 +301,13 @@ export interface CorporationDetail {
   /** Autopilot state, sent to the owner only; null when off or not the owner. */
   autopilot?: {
     enabledTurn: number;
+    proposals?: Partial<
+      Record<"found" | "dividends", import("@/lib/db/types/corporation").CorpAutopilotProposal>
+    >;
+    assistant?: {
+      name: string;
+      trackRecord: import("@/lib/db/types/npp").NppCeoTrackRecord;
+    } | null;
     budgetChanges?: import("@/lib/corporations/rules/autopilotBudgetRule").AutopilotBudgetChanges;
     advisories: Array<{ kind: CorpAutopilotAdvisoryKind; sinceTurn: number; subject?: string }>;
   } | null;
