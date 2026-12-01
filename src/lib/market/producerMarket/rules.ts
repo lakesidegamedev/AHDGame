@@ -139,6 +139,8 @@ function prepareSettleProducerMarket(input: {
   orders: readonly PurchaseOrder[];
   /** Build the per-country funded book from these orders and fills (see fundedBookRules). */
   trackCountryBooks?: boolean;
+  /** Defer rounding a trial that the production credit loop must clear again. */
+  deferWholePurchasesOnOverdraft?: boolean;
   /**
    * Units of each order that came from household spillover (spilloverRules).
    * Measurement only: tagged on the tracked country book as

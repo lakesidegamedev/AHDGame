@@ -672,6 +672,7 @@ export function advanceProducerEconomy(
       accounts: [...cash].map(([id, value]) => ({ id, cash: value })),
       offers: proposedOffers,
       orders: withWideFallback(buying(gateOrders([...buyerOrders, ...inputOrders()]))),
+      deferWholePurchasesOnOverdraft: true,
       ...(track ? { trackCountryBooks: true } : {}),
       ...(track && spilloverUnits.size > 0 ? { spilloverUnitsByOrder: spilloverUnits } : {}),
       ...(Object.keys(inputCredit).length > 0 ? { credit: { ...inputCredit } } : {}),

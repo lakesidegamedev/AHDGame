@@ -438,6 +438,28 @@ function* replayTrades(
       !fill.spillBook &&
       order.supplierOfferId == null &&
       order.contractUnitPrice == null;
+    const canPool =
+      !internal &&
+      !fill.sellerState &&
+      !fill.homeCountry &&
+      !fill.spillBook &&
+      !fill.supplierOfferIds &&
+      !order.eligibleOfferIds &&
+      (!restrictedAccounts.has(order.accountId) ||
+        receipt.pairRestrictionExemptCommodities?.includes(order.commodity)) &&
+      !order.supplierOfferId &&
+      order.contractUnitPrice == null;
+    // A provisional pooled fill moves all sellers by the same ratio. Earlier
+    // fills that release nothing can advance that stock without walking it.
+    if (releasedOnly && canPool && !(share > 0)) {
+      const firstOffer = priceBuckets.get(book)?.get(fill.unitPrice)?.[0];
+      const pool = firstOffer && poolByOffer.get(firstOffer.id);
+      if (pool) {
+        const used = Math.min(reserved, pool.total);
+        if (used > 0) pool.take(used);
+        continue;
+      }
+    }
     const named = fill.supplierOfferIds
       ? namedSuppliers(fill.supplierOfferIds, book, atPostedPrice ? fill.unitPrice : null)
       : null;
@@ -450,19 +472,7 @@ function* replayTrades(
         );
     // A state-first fill draws on one state's offers individually, never on
     // the shared price pool, so its sellers are replayed one by one.
-    const pooled =
-      !internal &&
-      !fill.sellerState &&
-      !fill.homeCountry &&
-      !fill.spillBook &&
-      !fill.supplierOfferIds &&
-      !order.eligibleOfferIds &&
-      (!restrictedAccounts.has(order.accountId) ||
-        receipt.pairRestrictionExemptCommodities?.includes(order.commodity)) &&
-      !order.supplierOfferId &&
-      order.contractUnitPrice == null
-        ? poolByOffer.get(group[0]?.id)
-        : undefined;
+    const pooled = canPool ? poolByOffer.get(group[0]?.id) : undefined;
     const total = pooled?.total ?? group.reduce((sum, offer) => sum + remaining.get(offer.id)!, 0);
     // A replay group can drift from the clearing pass by rounding dust; share what it holds.
     if (!(total > 0)) continue;

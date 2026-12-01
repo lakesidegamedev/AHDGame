@@ -12,6 +12,11 @@ export function reconcileWholeHouseholdPurchases(
   electricity: GridMarketSummary | undefined
 ): void {
   if (!receipt.orders.some((order) => order.wholeUnits)) return;
+  if (
+    context.input.deferWholePurchasesOnOverdraft &&
+    [...context.cash.values()].some((cash) => cash < 0)
+  )
+    return;
   const orderGroups = new Map(
     receipt.orders
       .filter((order) => order.wholeUnits)
