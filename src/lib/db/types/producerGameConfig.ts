@@ -102,7 +102,7 @@ export interface ProducerGameConfig {
   /** >= 1 (opt-in, off by default) blends the external national consumer buyer on residual wideEconomy lines. */
   producerExternalConsumerStage?: number;
 
-  /** >= 1 (opt-in, off by default) floors native household order quantities to whole integer units. */
+  /** >= 1 (opt-in, off by default) settles whole purchases per household and commodity. */
   producerWholeUnitOrdersStage?: number;
 
   /**

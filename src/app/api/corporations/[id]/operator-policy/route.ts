@@ -102,9 +102,13 @@ export async function PUT(request: Request, { params }: RouteParams): Promise<Ne
       {
         _id: corporation._id,
         userId: corporation.userId,
+        ceoId: Object.hasOwn(corporation, "ceoId") ? corporation.ceoId : { $exists: false },
         ceoVacant: corporation.ceoVacant === true ? true : { $ne: true },
       },
-      { $set: { operatorPolicy: policy, updatedAt: new Date() } }
+      {
+        $set: { operatorPolicy: policy, updatedAt: new Date() },
+        ...(corporation.autopilot ? { $unset: { "autopilot.proposals": "" } } : {}),
+      }
     );
     if (result.modifiedCount !== 1) {
       return errorResponse(409, "The corporation changed. Refresh and try again.");
@@ -120,10 +124,22 @@ export async function DELETE(_request: Request, { params }: RouteParams): Promis
     const loaded = await load(params);
     if (loaded.response) return loaded.response;
     const { db, corporation } = loaded;
-    await corporationsCollection(db).updateOne(
-      { _id: corporation._id, userId: corporation.userId },
-      { $unset: { operatorPolicy: "" }, $set: { updatedAt: new Date() } }
+    const result = await corporationsCollection(db).updateOne(
+      {
+        _id: corporation._id,
+        userId: corporation.userId,
+        ceoId: Object.hasOwn(corporation, "ceoId") ? corporation.ceoId : { $exists: false },
+      },
+      {
+        $unset: {
+          operatorPolicy: "",
+          ...(corporation.autopilot ? { "autopilot.proposals": "" } : {}),
+        },
+        $set: { updatedAt: new Date() },
+      }
     );
+    if (!result.matchedCount)
+      return errorResponse(409, "The corporation changed. Refresh and try again.");
     const { operatorPolicy: _removed, ...rest } = corporation;
     return NextResponse.json(view(rest as Corporation));
   } catch (error) {

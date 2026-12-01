@@ -202,6 +202,13 @@
       "stateSenate": "State Senate"
     },
     "campaignTargeting": {
+      "fundingSource": "Pay with",
+      "personalFunding": "Personal actions and funds",
+      "raceFunding": "{office} ({region}) · {actions} campaign actions · {funds} in treasury",
+      "campaignCost": "Campaign cost: {funds} from the race treasury and {actions} campaign actions.",
+      "campaignUnitCost": "Per purchase: {funds} from the race treasury and {actions} campaign actions.",
+      "fundingUnavailable": "This campaign cannot cover this purchase. Choose another payer or reduce the action count.",
+      "closedFunding": "Campaign unavailable",
       "title": "Targeted ads",
       "description": "Raise a bonus with matching voter groups. Alignment and cohesion determine how strongly each group responds.",
       "region": "Region",

@@ -183,7 +183,7 @@ export type ProducerPhysicalEnv = Pick<
   floatIncomeStage?: number;
   /** gameConfig.producerExternalConsumerStage: >= 1 enables the residual external national consumer buyer. */
   externalConsumerStage?: number;
-  /** gameConfig.producerWholeUnitOrdersStage: >= 1 floors household order quantities to whole units. */
+  /** gameConfig.producerWholeUnitOrdersStage: >= 1 settles whole purchases per household and commodity. */
   wholeUnitOrdersStage?: number;
   /** gameConfig.producerPublicTransitStage: >= 1 enables public transit vs. automobiles & highways mobility demand. */
   publicTransitStage?: number;

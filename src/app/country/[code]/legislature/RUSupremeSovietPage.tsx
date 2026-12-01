@@ -248,7 +248,13 @@ function LeadershipTab({
  * (population-apportioned) and the Soviet of Nationalities
  * (republic-weighted, D11) — with the shared bills/leadership machinery.
  */
-export function RUSupremeSovietPage({ countryId }: { countryId: CountryId }) {
+export function RUSupremeSovietPage({
+  countryId,
+  ruColdWarSeats,
+}: {
+  countryId: CountryId;
+  ruColdWarSeats?: number;
+}) {
   const [chamberKey, setChamberKey] = useState<RuChamberKey>("sovietOfTheUnion");
   const { members, bills, leaders, loading, error, refetch } = useLegislatureData(
     countryId,
@@ -300,8 +306,19 @@ export function RUSupremeSovietPage({ countryId }: { countryId: CountryId }) {
   const config = COUNTRY_CLIENT_CONFIGS[countryId];
   const lowerChamber = config.legislature.lowerChamber;
   const upperChamber = config.legislature.upperChamber;
-  const activeChamber =
+  const sourceChamber =
     chamberKey === "sovietOfTheUnion" ? lowerChamber : (upperChamber ?? lowerChamber);
+  const activeChamber =
+    ruColdWarSeats == null
+      ? sourceChamber
+      : {
+          ...sourceChamber,
+          seats: chamberKey === "sovietOfTheUnion" ? ruColdWarSeats : 640,
+          description:
+            chamberKey === "sovietOfTheUnion"
+              ? `${ruColdWarSeats} deputies elected by population to the Soviet of the Union.`
+              : sourceChamber.description,
+        };
 
   const majorityParty = members?.composition[0];
   const headerStats = {

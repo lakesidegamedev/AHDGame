@@ -1052,6 +1052,7 @@ function useExperimentalNavbarContext({
       imperialCharacter,
       isImperialMode,
       justiceOffice,
+      desktopMenus,
       megaPanel,
       mobileDock,
       mobileMenuOpen,

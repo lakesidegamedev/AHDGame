@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db, ObjectId } from "mongodb";
 import type { UKBudget, UKBudgetStatus } from "@/lib/db/types/ukBudget";
@@ -174,7 +175,7 @@ export async function createBudgetBill(
     createdAt: args.now,
     updatedAt: args.now,
   };
-  const res = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+  const res = await insertOpenBill(db, bill);
   return res.insertedId;
 }
 

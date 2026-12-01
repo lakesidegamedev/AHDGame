@@ -105,6 +105,15 @@ describe("seedEasternBlocCountry era gating (#3269)", () => {
       expect(upserts).toHaveLength(1);
       expect(upserts[0]).toEqual({ _id: "HU_BUD" });
     });
+    it(`seeds the five republic organizations for a unified ${preset} world`, async () => {
+      const { db, calls } = makeDb();
+      await seedRuStatePartyOrg(db, true, vi.fn(), preset, true);
+      const ids = (calls.get("statePartyOrg.updateOne") ?? []).map((row) => row._id);
+      expect(ids).toHaveLength(19);
+      expect(ids).toEqual(
+        expect.arrayContaining(["SU_UKR_1", "SU_BLR_1", "SU_EE_1", "SU_LV_1", "SU_LT_1"])
+      );
+    });
   }
 });
 

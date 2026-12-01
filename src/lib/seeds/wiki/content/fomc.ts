@@ -9,7 +9,7 @@ A new world opens with all seven seats held by technocrat NPP governors, alterna
 | What | Value |
 | --- | --- |
 | Seats | 7, chair included (seat 1 is the chair seat) |
-| Term | 192 turns (4 game years) from confirmation. The opening technocrat terms are staggered so seats do not all open together |
+| Term | 192 turns (4 game years) from confirmation or, for a player chair, acceptance. The opening technocrat terms are staggered so seats do not all open together |
 | Meeting | Every 8 turns (6 per game year) |
 | Player voting window | 24 hours, which is the same as the 24-turn deadline |
 | To pass | A strict majority of seated governors |
@@ -17,9 +17,9 @@ A new world opens with all seven seats held by technocrat NPP governors, alterna
 | Wait between rate changes | 6 turns |
 | Move size | Same limits as any chair: up to 0.75 up, 1.75 down, 3 up when inflation is 5 points over target |
 
-To get a governor seat as a player you need a nomination from the President and a Senate majority. There is no lobbying pool and no draw for governor seats. As President, you nominate a player or an NPP to any seat, optionally making them chair, and assign hawk or dove. A seat can have one nomination before the Senate at a time, and a cabinet member cannot be nominated. The nomination appears in the Senate confirmations panel with the nominee, the seat, whether they are a player or NPP, the running tally and the closing time. Sitting Senators vote For, Against or Abstain; NPP senators vote along party lines, and the vote closes after 24 turns. A confirmed nominee takes the seat, replacing anyone sitting there, with a fresh 192-turn term. A rejected one leaves the seat as it was, and the President is told they can nominate again. See [Confirmation Process](/wiki/confirmation-process).
+The President nominates governors from the FOMC page and assigns each nominee a hawk or dove alignment. A seat can have one nomination before the Senate at a time. Sitting senators vote For, Against or Abstain for 24 turns. An ordinary governor takes office after confirmation. A rejected nomination leaves the seat as it was. See [Confirmation Process](/wiki/confirmation-process).
 
-The chair seat has a second route. When it falls vacant, the chair draw on [Central Banks](/wiki/central-banks) runs over the President's chair nominations, with lobbying, and a player who accepts takes seat 1. With no one nominated the chair stays vacant; the Fed never gets an autonomous caretaker chair.
+For the chair, the sitting US President nominates directly to the vacant chair seat. The nominee cannot already be on the board. A Senate-confirmed NPP chair takes office at confirmation. A confirmed player has 24 turns to accept and starts a fresh term when they accept. Declining or missing the deadline leaves the chair seat vacant for another nomination.
 
 Vacant seats do not count toward a majority, so five seated governors need three votes. A governor without a ballot abstains, which makes the board lean toward holding when members do not show up.
 

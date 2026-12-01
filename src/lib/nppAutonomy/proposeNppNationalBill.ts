@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 /**
  * proposeNppNationalBill — slimmed bill-proposal command for autonomous NPP sponsorship (SP2).
  *
@@ -10,7 +11,7 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import { isCaretakerActive } from "@/lib/elections/rules/caretaker";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import type { Db } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { NPP } from "@/lib/db/types";
 import type { Bill, BillChamber, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
 import {
@@ -38,7 +39,6 @@ import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
-import { billsCollection } from "@/lib/db/repositories/bills";
 
 const VOTING_DURATION_HOURS = NPP_BILL_VOTING_DURATION_HOURS;
 
@@ -241,7 +241,8 @@ export async function proposeNppNationalBill(
     sponsorParty: npp.party ?? undefined,
     ...(category ? { category } : {}),
     nppSponsored: true,
-    status: "active",
+    status: countryId === COUNTRY_CONFIGS.US.id ? "proposed" : "active",
+    ...(countryId === COUNTRY_CONFIGS.US.id ? { floorLeadershipGate: true } : {}),
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
@@ -252,15 +253,15 @@ export async function proposeNppNationalBill(
       effectDirection: firstPolicy.effectDirection,
     }),
     proposedAt: now,
-    votingStartedAt: now,
-    votingEndsAt,
-    votingEndsOnTurn,
+    ...(countryId !== COUNTRY_CONFIGS.US.id
+      ? { votingStartedAt: now, votingEndsAt, votingEndsOnTurn }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };
 
   try {
-    const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    const result = await insertOpenBill(db, bill);
     return { ok: true, billId: result.insertedId.toString() };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

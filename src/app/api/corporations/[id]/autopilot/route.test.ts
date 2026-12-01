@@ -70,7 +70,13 @@ describe("POST/DELETE /api/corporations/[id]/autopilot", () => {
       autopilot: { $exists: false },
       ceoType: { $ne: "npp" },
     });
-    expect(update.$set.autopilot).toEqual({ enabledTurn: 80 });
+    expect(update.$set.autopilot).toEqual({ enabledTurn: 80, sessionId: expect.any(String) });
+    expect(update.$set.autopilotAssistant).toMatchObject({
+      id: expect.any(String),
+      name: expect.any(String),
+      hiredTurn: 80,
+      trackRecord: {},
+    });
   });
 
   it("turns autopilot off", async () => {

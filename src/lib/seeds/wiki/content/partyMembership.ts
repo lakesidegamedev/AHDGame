@@ -1,23 +1,23 @@
 export const partyMembershipContent = `# Party Membership
 
-Joining a party is cheap to do and slow to undo. You get its primaries, its whips, its state organization and its leadership races. You pay for it with a slice of your income, your party influence goes back to zero, and you cannot join another party for 24 hours. Playing as an independent is possible but gives you almost none of the party tools.
+Joining a party is cheap to do and slow to undo. You get its primaries, its whips, its state organization and its leadership races. You pay for it with a slice of your income, your party influence goes back to zero, and normally you cannot join another party for 24 hours. Playing as an independent is possible but gives you almost none of the party tools.
 
 ## Getting in
 
-You join from the party's page or your character's party settings. In an **open** party the join takes effect at once. Some parties are set to **approval only**: your join becomes a request, and the chair (or the vice chair when the chair seat is empty, see [Party Leadership & Authority](/wiki/party-leadership-authority)) accepts or declines it. Whether a party is approval only is a choice its [leaders](/wiki/party-leadership) make.
+You can choose an eligible open party at character creation, or join from the party's page or your character's party settings. To join an approval-only party, start as an independent and apply after creation. In an **open** party the join takes effect at once. Some parties are set to **approval only**: your join becomes a request, and the chair (or the vice chair when the chair seat is empty, see [Party Leadership & Authority](/wiki/party-leadership-authority)) accepts or declines it. Whether a party is approval only is a choice its [leaders](/wiki/party-leadership) make.
 
 Not every party will take you:
 
 - It must be a party in your own country.
-- It must already be present in your home region or in a region next to it. A party counts as present where it has a member, an elected official or an active NPP. This stops a party jumping to the other side of the map, and it is why the party's footprint in [Political Parties](/wiki/political-parties) decides your options. If a party is not yet near your home region, join one that already has a presence in or next to it.
+- When geographic restrictions are enabled, it usually must have a presence in or next to your home region. Presence comes from a member, an elected official or an active NPP. A party with no presence can be joined from anywhere in its country. Some regions may also be eligible through party renewal.
 - You must not have been expelled from that party in the last 24 turns.
-- You must not have joined a party within the last 24 hours.
+- Normally, you must not have joined a party within the last 24 hours; see the free-move exception below.
 
-If the party is a built-in one with no chair at all, joining makes you its chair.
+If the world enables automatic chair appointments, joining an open built-in party after character creation can fill its vacant chair. A chair election already in its voting phase decides who fills that vacancy. Approval of a join request does not appoint the applicant chair.
 
 ## The 24 hour delay
 
-Every join starts a **24 hour** delay before you can join another party. The delay is counted from your last join, not from when you leave. Leaving to become an independent does not start a new delay, but it also does not clear the one you already have: if you joined A ten minutes ago and quit, you still wait about 24 hours to join B. If you have been in A for a week and quit, you can join B immediately. After a world reset there is one free party move that ignores the delay.
+Every join starts a **24 hour** delay before you can join another party. The delay is counted from your latest join or switch. Leaving to become an independent does not start a new delay, but it also does not clear the one you already have: if you joined A ten minutes ago and quit, you still wait about 24 hours to join B. If you have been in A for a week and quit, you can join B immediately. During an enabled free-move window, you can bypass the delay once when joining an open party. An application to an approval-only party cannot use this bypass.
 
 If you want to test a party, join from independent early, since the delay and the tenure clock both start at that moment.
 
@@ -62,5 +62,5 @@ A member in a state gives the party the presence it needs to build Org there ([P
 
 Leaders can tell you how to vote on bills and leadership races. A whip never forces your vote, and there is no automatic penalty, but leaders see who follows it. See [Voting & Whips](/wiki/voting-and-whips).
 
-Last checked 2026-10-29, version 1.18.0. Exact rules: [Parties design page](https://docs.lakesidegames.net/design/parties.html)
+Last checked 2026-12-01. Exact rules: [Parties design page](https://docs.lakesidegames.net/design/parties.html)
 `;

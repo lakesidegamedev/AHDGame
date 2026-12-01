@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { RU_NATIONALITIES_SEATS } from "@/lib/constants/ruSeats";
+import { nationalitiesSeatsForRegions } from "@/lib/countries/ru/data/ruSeats";
 import {
   ensureRegionalDelegateElections,
   ensureRegionalGovernorElections,
@@ -78,7 +78,11 @@ export async function ensureRUNationalitiesElections(
     {
       countryId: "RU",
       electionType: "nationalitiesDeputy",
-      seatsForRegions: () => RU_NATIONALITIES_SEATS,
+      seatsForRegions: (regions, preset) =>
+        nationalitiesSeatsForRegions(
+          regions.map((r) => r._id),
+          preset
+        ),
       openPrimaryImmediately: true,
       statusGated: true,
       electionsLiveGate: ruElectionsLive,

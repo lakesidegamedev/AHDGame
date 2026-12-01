@@ -19,6 +19,7 @@ const ExperimentalNavbar = dynamic(() =>
   import("./ExperimentalNavbar").then((m) => m.ExperimentalNavbar)
 );
 import { Wordmark } from "./Wordmark";
+import { PageAlerts } from "./navbar/PageAlerts";
 import { NavbarTopFlair } from "./NavbarTopFlair";
 const FeedbackModal = dynamic(
   () => import("./FeedbackModal").then((module) => module.FeedbackModal),
@@ -593,12 +594,20 @@ export function NavbarWrapper({
     };
   }, [navData]);
 
-  if (displayMode === "focused") {
-    return null;
-  }
+  if (isExcludedPath) return null;
 
-  if (isExcludedPath) {
-    return null;
+  const alertProps = {
+    enabled: !!experimentUserId && !singleplayer && !useLightweightNav,
+    pathname,
+    corporationId: state.myCorporationId,
+  };
+  const alertIdentity = JSON.stringify([experimentUserId, navCharacterId]);
+  if (displayMode === "focused") {
+    return (
+      <PageAlerts key={alertIdentity} {...alertProps}>
+        {null}
+      </PageAlerts>
+    );
   }
 
   const navBootLoading = state.isLoading && !useLightweightNav;
@@ -643,7 +652,7 @@ export function NavbarWrapper({
   );
 
   return (
-    <>
+    <PageAlerts key={alertIdentity} {...alertProps}>
       <NavbarTopFlair bootLoading={navBootLoading} />
       {state.isLoading && !useLightweightNav ? (
         navPlaceholder
@@ -735,6 +744,6 @@ export function NavbarWrapper({
           )}
         </Suspense>
       )}
-    </>
+    </PageAlerts>
   );
 }

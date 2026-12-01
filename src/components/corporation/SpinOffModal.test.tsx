@@ -105,3 +105,34 @@ it("groups by country and state, selects a whole state, and keeps duplicate labe
   fireEvent.click(within(us).getByRole("button", { name: "Deselect all in California (US)" }));
   expect(screen.getByText(/No operations selected/)).toBeTruthy();
 });
+it("selects multiple sector types for one subsidiary", async () => {
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue({ ok: true, json: async () => ({ newCorporationId: "new" }) } as Response);
+  render(
+    <SpinOffModal
+      corporationId="c1"
+      sectors={[
+        ...sectors,
+        {
+          ...sectors[0],
+          _id: "c",
+          sectorType: "technology",
+          sectorLabel: "Technology",
+          displayName: "Tech site",
+        },
+      ]}
+      onClose={vi.fn()}
+      onSpunOff={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText("Technology"));
+  expect(screen.getByText(/Selected operations: 3/)).toBeTruthy();
+  fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "New company" } });
+  fireEvent.click(screen.getByRole("button", { name: "Spin off" }));
+  expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string).sectorTypes).toEqual([
+    "energy",
+    "technology",
+  ]);
+  fetchMock.mockRestore();
+});

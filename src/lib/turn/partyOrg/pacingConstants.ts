@@ -27,6 +27,10 @@ import { DE_NON_PARTY_INDEPENDENT_BIAS } from "@/lib/countries/de/geographyFacts
  */
 export const PASSIVE_REG_DRIFT_RATE = 0.075 as const;
 
+/** Extra hourly drift tapers from this maximum at 0% registration to zero at the band edge. */
+export const REG_CATCH_UP_MAX_DRIFT = 0.01 as const;
+export const REG_CATCH_UP_BAND_PCT = 5 as const;
+
 /**
  * Passive Reg% decay / erosion per turn. Independent of drift — Reg loses
  * a small amount each turn unless actively maintained, regardless of where

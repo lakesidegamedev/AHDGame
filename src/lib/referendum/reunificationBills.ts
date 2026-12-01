@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 /**
  * Create the parliamentary consent bills for a passed NI reunification
  * referendum:
@@ -16,7 +17,6 @@ import type { Referendum } from "@/lib/db/types/referendum";
 import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { CONVERSION_WINDOW_TURNS } from "@/lib/constants/referendum";
 import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
-import { billsCollection } from "@/lib/db/repositories/bills";
 import { independenceCopy } from "./rules/sovereigntyRegions";
 
 function capitalize(text: string): string {
@@ -77,7 +77,7 @@ async function createConsentBill(
     createdAt: now,
     updatedAt: now,
   } as unknown as Bill;
-  await billsCollection(db).insertOne(bill);
+  await insertOpenBill(db, bill);
   return billId;
 }
 

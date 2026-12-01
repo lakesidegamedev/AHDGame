@@ -14,7 +14,10 @@
  * Pure: plain data in, money-move descriptions out.
  */
 import type { MoneyMove } from "@/lib/banking/moneyMove";
-import { cashAmountWithinPrecision } from "@/lib/banking/rules/representedCashDelta";
+import {
+  cashAmountWithinPrecision,
+  cashDeltaIsRepresented,
+} from "@/lib/banking/rules/representedCashDelta";
 import { ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import { accountId, mintSinkAccount } from "@/lib/ledger/accounts";
 import type { LedgerLeg } from "@/lib/ledger/types";
@@ -195,6 +198,7 @@ export function householdBankDepositMoves(
     /** Positive = household deposits into banks; negative = household withdraws from banks. */
     netDepositLocal: number;
     centralBankCashLocal?: number;
+    walletCashLocal?: number;
   }[]
 ): MoneyMove[] {
   return rows
@@ -205,8 +209,20 @@ export function householdBankDepositMoves(
         positive(r.localPerAnchor) > 0
     )
     .flatMap((r) => {
-      const amount = cashAmountWithinPrecision(r.centralBankCashLocal ?? 0, r.netDepositLocal);
+      const bankCash = r.centralBankCashLocal ?? 0;
+      const limit =
+        r.netDepositLocal > 0 && r.walletCashLocal !== undefined
+          ? Math.min(r.netDepositLocal, Math.max(0, r.walletCashLocal))
+          : r.netDepositLocal;
+      const direction = Math.sign(limit);
+      const bankQuote = cashAmountWithinPrecision(bankCash, limit);
+      const amount =
+        r.walletCashLocal === undefined ||
+        cashDeltaIsRepresented(r.walletCashLocal, -direction * bankQuote)
+          ? bankQuote
+          : cashAmountWithinPrecision(r.walletCashLocal, -direction * bankQuote);
       if (!(amount > 0)) return [];
+      if (!cashDeltaIsRepresented(bankCash, direction * amount)) return [];
       const val = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
       const isDeposit = r.netDepositLocal > 0;
       return [

@@ -958,10 +958,11 @@ export interface CorporateSector {
     /** When the listing was created */
     listedAt: Date;
     /**
-     * Asking price in ₳ (anchor). Locked at listing time as
-     * SECTOR_FOR_SALE_PRICE_FRACTION × yearly profit / NPV_ANNUAL_DISCOUNT_RATE.
+     * Asking price in ₳ (anchor), fixed when the seller lists the sector.
      */
     priceAnchor: number;
+    /** Reference price for related-party sales. */
+    suggestedPriceAnchor?: number;
     /** NPV in ₳ at listing time, recorded for transparency / display */
     npvAnchor: number;
   } | null;

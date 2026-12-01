@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
@@ -135,22 +136,27 @@ export async function proposeNppForeignPolicyBill(
     sponsorName: sponsor.name,
     sponsorParty: sponsor.party,
     nppSponsored: true,
-    status: "active",
+    status: countryId === COUNTRY_CONFIGS.US.id ? "proposed" : "active",
+    ...(countryId === COUNTRY_CONFIGS.US.id ? { floorLeadershipGate: true } : {}),
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
     votes: {},
     proposedAt: now,
     proposedTurn: currentTurn,
-    votingStartedAt: now,
-    votingEndsAt,
-    votingEndsOnTurn: currentTurn + NPP_BILL_VOTING_DURATION_HOURS,
+    ...(countryId !== COUNTRY_CONFIGS.US.id
+      ? {
+          votingStartedAt: now,
+          votingEndsAt,
+          votingEndsOnTurn: currentTurn + NPP_BILL_VOTING_DURATION_HOURS,
+        }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };
 
   try {
-    const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    const result = await insertOpenBill(db, bill);
     return { ok: true, billId: result.insertedId.toString() };
   } catch (error) {
     return {

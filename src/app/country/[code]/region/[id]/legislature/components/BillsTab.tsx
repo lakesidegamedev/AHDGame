@@ -32,6 +32,7 @@ export function BillsTab({
   legislationVersion,
   canProposeViaPartyNpp = false,
   partyNppUnavailable = false,
+  partyNppUsesStateStrength = false,
   canVote,
   stateId,
   countryId,
@@ -46,6 +47,7 @@ export function BillsTab({
   legislationVersion: "v1" | "v2";
   canProposeViaPartyNpp?: boolean;
   partyNppUnavailable?: boolean;
+  partyNppUsesStateStrength?: boolean;
   canVote: boolean;
   stateId: string;
   countryId: string;
@@ -114,6 +116,7 @@ export function BillsTab({
         <ProposeStateBillModal
           legislationVersion={legislationVersion}
           proposeViaPartyNpp={partyProposal}
+          partyNppUsesStateStrength={partyProposal && partyNppUsesStateStrength}
           stateId={stateId}
           countryId={countryId}
           adminOverride={adminOverride && !canPropose && !partyProposal}

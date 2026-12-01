@@ -1,7 +1,35 @@
 import type { Db } from "mongodb";
 import type { MoneyMove, MoneyMoveLeg, MoneyMoveStatus } from "@/lib/banking/moneyMove";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
-import { PRODUCER_ACCOUNTS } from "@/lib/market/producerMarket/liveFundingRules";
+import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
+import {
+  householdBankDepositMoves,
+  PRODUCER_ACCOUNTS,
+} from "@/lib/market/producerMarket/liveFundingRules";
+
+/** Cap the planned deposit against the wallet after the actual funding has settled. */
+export async function quoteFundedHouseholdBankMoves(
+  db: Db,
+  worldEpoch: string,
+  turn: number,
+  rows: Parameters<typeof householdBankDepositMoves>[2]
+): Promise<MoneyMove[]> {
+  const deposits = rows.filter((row) => row.netDepositLocal > 0).map((row) => row.walletId);
+  if (!deposits.length) return householdBankDepositMoves(worldEpoch, turn, rows);
+  const wallets = await producerEconomyAccountsCollection<{ _id: string; cash: number }>(db)
+    .find({ _id: { $in: deposits } }, { projection: { cash: 1 } })
+    .toArray();
+  const fundedWalletCash = new Map(wallets.map((row) => [row._id, row.cash]));
+  return householdBankDepositMoves(
+    worldEpoch,
+    turn,
+    rows.map((row) =>
+      row.netDepositLocal > 0
+        ? { ...row, walletCashLocal: fundedWalletCash.get(row.walletId) ?? 0 }
+        : row
+    )
+  );
+}
 
 function householdLeg(legs: readonly MoneyMoveLeg[]): MoneyMoveLeg | undefined {
   return legs.find((leg) => leg.collection === PRODUCER_ACCOUNTS);

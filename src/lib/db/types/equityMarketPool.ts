@@ -25,6 +25,8 @@ export type EquityMarketPoolFlowKind =
 export interface EquityMarketPool {
   _id: CurrencyCode;
   cashLocal: number;
+  /** Cash carried below the main balance increment. Cleared with the world pool. */
+  cashRemainderLocal?: number;
   targetCashLocal: number;
   m2Local?: number;
   /** Accounting method of the cached M2 observation; missing means legacy v1. */

@@ -1,5 +1,7 @@
 "use client";
 
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { useGameEvents } from "@/hooks/useGameEvents";
 
@@ -675,9 +677,11 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 You have been selected as the next {data.chairTitle}
               </p>
               <p className="mt-1 text-body-sm text-muted">
-                {data.chairSelectionPending?.pool === "economic"
-                  ? "You were drawn from the market candidates pool. Accept to take office, or decline to pass to the next wealthiest eligible candidate."
-                  : "You were drawn from the executive nominations pool. Accept to take office, or decline to allow another candidate to be proposed."}
+                {isFedChairCountry(countryId)
+                  ? "The Senate confirmed your nomination. Accept to take office or decline so the President can nominate someone else."
+                  : data.chairSelectionPending?.pool === "economic"
+                    ? "You were drawn from the market candidates pool. Accept to take office, or decline to pass to the next wealthiest eligible candidate."
+                    : "You were drawn from the executive nominations pool. Accept to take office, or decline to allow another candidate to be proposed."}
               </p>
               {chairDecisionError && (
                 <p className="mt-2 text-body-sm text-error">{chairDecisionError}</p>
@@ -756,16 +760,31 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                     : undefined
                 }
               />
-              <NominationsPanel
-                nominations={data.nominations}
-                nominationWindowOpen={data.nominationWindowOpen}
-                isExecutive={data.isExecutive}
-                chairTermExpiresAtTurn={data.chairTermExpiresAtTurn}
-                currentTurn={data.currentTurn}
-                bankApiBasePath={bankApiBasePath}
-                onChanged={fetchData}
-                executiveLabel={executiveLabel}
-              />
+              {isFedChairCountry(countryId) && (
+                <p className="text-body-sm text-muted">
+                  The President nominates the Fed Chair for Senate confirmation when the chair seat
+                  is vacant.{" "}
+                  <button
+                    type="button"
+                    className="text-primary hover:underline"
+                    onClick={() => setActiveTab("committee")}
+                  >
+                    Open the FOMC
+                  </button>
+                </p>
+              )}
+              {!isFedChairCountry(countryId) && (
+                <NominationsPanel
+                  nominations={data.nominations}
+                  nominationWindowOpen={data.nominationWindowOpen}
+                  isExecutive={data.isExecutive}
+                  chairTermExpiresAtTurn={data.chairTermExpiresAtTurn}
+                  currentTurn={data.currentTurn}
+                  bankApiBasePath={bankApiBasePath}
+                  onChanged={fetchData}
+                  executiveLabel={executiveLabel}
+                />
+              )}
             </div>
 
             {/* Main column: the rate against inflation, the longer trends,
@@ -825,17 +844,19 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
                 </div>
               </CentralBankSection>
 
-              <LobbyingPanel
-                lobbyingTotals={data.lobbyingTotals}
-                nominations={data.nominations}
-                nationalCurrency={data.nationalCurrency ?? "USD"}
-                userLobbyLiquid={data.userLobbyLiquid ?? 0}
-                userHomeCurrency={data.userHomeCurrency ?? "USD"}
-                userHomeLiquid={data.userHomeLiquid ?? 0}
-                countryId={countryId}
-                bankApiBasePath={bankApiBasePath}
-                onChanged={fetchData}
-              />
+              {!isFedChairCountry(countryId) && (
+                <LobbyingPanel
+                  lobbyingTotals={data.lobbyingTotals}
+                  nominations={data.nominations}
+                  nationalCurrency={data.nationalCurrency ?? "USD"}
+                  userLobbyLiquid={data.userLobbyLiquid ?? 0}
+                  userHomeCurrency={data.userHomeCurrency ?? "USD"}
+                  userHomeLiquid={data.userHomeLiquid ?? 0}
+                  countryId={countryId}
+                  bankApiBasePath={bankApiBasePath}
+                  onChanged={fetchData}
+                />
+              )}
             </div>
           </div>
         </div>

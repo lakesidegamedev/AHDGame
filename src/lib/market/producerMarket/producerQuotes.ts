@@ -38,6 +38,8 @@ export interface PurchaseOrder {
   maximumUnitPrice: number;
   /** Reserved cash budget for this order, shared with the account's other orders. */
   maximumSpend?: number;
+  /** Settle whole household totals for this account and commodity. */
+  wholeUnits?: true;
   /** Named supplier reservations compete for the same stock and budget as public purchases. */
   supplierOfferId?: string;
   /** A validated supplier contract fixes the price while sharing the public offer's stock. */
@@ -142,11 +144,13 @@ export interface ProducerTradeReceipt {
   offers: readonly ProducerOffer[];
   orders: readonly PurchaseOrder[];
   fills: Array<{
-    grid?: GridDelivery;
+    grid?: GridDelivery & { reservedDispatchedUnits?: number };
     orderId: string;
     kind: "sale" | "internalTransfer";
     unitPrice: number;
     units: number;
+    /** Original match capacity held during clearing before the household releases a fraction. */
+    reservedUnits?: number;
     /** Set when every seller in the fill is in one country; omitted when a fill spans countries. */
     sellerCountry?: string;
     /** Country of the buying site, when known. */
@@ -308,6 +312,12 @@ function* replayTrades(
   let fillIndex = 0;
   for (const fill of receipt.fills) {
     const index = fillIndex++;
+    // Released stock was unavailable to later allocations in this clearing.
+    // Replay the original reservation while reporting only the requested side.
+    const reserved = fill.reservedUnits ?? fill.units;
+    if (!Number.isFinite(reserved) || reserved < fill.units)
+      throw new Error("Invalid producer trade reservation");
+    const share = reserved > 0 ? fill.units / reserved : 0;
     if (fill.grid) {
       const offer = offersById.get(fill.grid.offerId),
         order = orders.get(fill.orderId);
@@ -331,10 +341,18 @@ function* replayTrades(
       )
         throw Error("Invalid electricity receipt");
       const available = remaining.get(offer.id)!;
-      if (fill.grid.dispatchedUnits > available + Math.max(1e-8, available * 1e-10))
+      const reservedDispatch = fill.grid.reservedDispatchedUnits ?? fill.grid.dispatchedUnits;
+      if (
+        !Number.isFinite(reservedDispatch) ||
+        reservedDispatch < fill.grid.dispatchedUnits ||
+        reservedDispatch > available + Math.max(1e-8, available * 1e-10)
+      )
         throw Error("Electricity receipt exceeds supply");
-      remaining.set(offer.id, Math.max(0, available - fill.grid.dispatchedUnits));
-      if (!accountId || order.accountId === accountId || offer.accountId === accountId) {
+      remaining.set(offer.id, Math.max(0, available - reservedDispatch));
+      if (
+        fill.units > 0 &&
+        (!accountId || order.accountId === accountId || offer.accountId === accountId)
+      ) {
         const trade: ProducerTradeFlow = {
           kind: fill.kind,
           offerId: offer.id,
@@ -390,6 +408,17 @@ function* replayTrades(
       !fill.spillBook &&
       order.supplierOfferId == null &&
       order.contractUnitPrice == null;
+    const canPool =
+      !internal &&
+      !fill.sellerState &&
+      !fill.homeCountry &&
+      !fill.spillBook &&
+      !fill.supplierOfferIds &&
+      !order.eligibleOfferIds &&
+      (!restrictedAccounts.has(order.accountId) ||
+        receipt.pairRestrictionExemptCommodities?.includes(order.commodity)) &&
+      !order.supplierOfferId &&
+      order.contractUnitPrice == null;
     const named = fill.supplierOfferIds
       ? namedSuppliers(fill.supplierOfferIds, book, atPostedPrice ? fill.unitPrice : null)
       : null;
@@ -402,23 +431,15 @@ function* replayTrades(
         );
     // A state-first fill draws on one state's offers individually, never on
     // the shared price pool, so its sellers are replayed one by one.
-    const pooled =
-      !internal &&
-      !fill.sellerState &&
-      !fill.homeCountry &&
-      !fill.spillBook &&
-      !fill.supplierOfferIds &&
-      !order.eligibleOfferIds &&
-      (!restrictedAccounts.has(order.accountId) ||
-        receipt.pairRestrictionExemptCommodities?.includes(order.commodity)) &&
-      !order.supplierOfferId &&
-      order.contractUnitPrice == null
-        ? poolByOffer.get(group[0]?.id)
-        : undefined;
+    const pooled = canPool ? poolByOffer.get(group[0]?.id) : undefined;
     const total = pooled?.total ?? group.reduce((sum, offer) => sum + remaining.get(offer.id)!, 0);
     // A replay group can drift from the clearing pass by rounding dust; share what it holds.
     if (!(total > 0)) continue;
-    const fillUnits = Math.min(fill.units, total);
+    const fillUnits = Math.min(reserved, total);
+    if (pooled && !(share > 0)) {
+      pooled.take(fillUnits);
+      continue;
+    }
     const visible =
       pooled && accountId && order.accountId !== accountId
         ? group.filter((offer) => offer.accountId === accountId)
@@ -428,7 +449,12 @@ function* replayTrades(
       const units = Math.min(available, (fillUnits / total) * available);
       if (!(units > 0)) continue;
       if (!pooled) remaining.set(offer.id, Math.max(0, available - units));
-      if (accountId && order.accountId !== accountId && offer.accountId !== accountId) continue;
+      if (
+        !(share > 0) ||
+        (accountId && order.accountId !== accountId && offer.accountId !== accountId)
+      )
+        continue;
+      const accepted = units * share;
       const trade: ProducerTradeFlow = {
         kind: fill.kind,
         offerId: offer.id,
@@ -437,9 +463,9 @@ function* replayTrades(
         buyerAccountId: order.accountId,
         commodity: order.commodity,
         book: order.book,
-        units,
+        units: accepted,
         unitPrice: fill.unitPrice,
-        amount: units * fill.unitPrice,
+        amount: accepted * fill.unitPrice,
         sellerCountry: offer.countryId,
         buyerCountry: order.countryId,
       };

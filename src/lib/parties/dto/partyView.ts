@@ -19,6 +19,8 @@ export interface PartyMember {
   currentOffice: { type: string; state?: string; seatsHeld?: number } | null;
   isNPP?: boolean;
   partyInfluence?: number;
+  economicPosition?: number | null;
+  socialPosition?: number | null;
   /** State party offices this person holds. */
   stateRoles?: { stateId: string; role: "chair" | "viceChair" | "treasurer" }[];
 }
@@ -50,6 +52,8 @@ export interface PartyData {
    */
   seatedOfficers: number;
   chair: PartyLeader | null;
+  /** Committee choice serving for the remainder of the chair-election cycle. */
+  interimChair?: PartyLeader | null;
   viceChair: PartyLeader | null;
   treasurer: PartyLeader | null;
   leadershipTitles?: PartyLeadershipTitles;
@@ -354,7 +358,8 @@ export interface ProposalView {
     | "transactionApprovalMode"
     | "fundsApprovalPolicy"
     | "fundsTransactionVote"
-    | "campaignerAppointment";
+    | "campaignerAppointment"
+    | "interimChairAppointment";
   status: "open" | "passed" | "rejected" | "expired";
   proposedBy: string;
   proposedByName: string;
@@ -381,6 +386,7 @@ export interface ProposalView {
   /** Removal votes only: the minimum open window has elapsed. */
   canPassNow?: boolean;
   campaignerAppointment?: { targetCharacterId: string; targetCharacterName: string };
+  interimChairAppointment?: { targetCharacterId: string; targetCharacterName: string };
   transactionApprovalMode?: { mode: "single" | "double" };
   fundsApprovalPolicy?: import("@/lib/db/types/committeeProposal").CommitteeProposal["fundsApprovalPolicy"];
   fundsTransactionVote?: { transactionId: string; amount: number; recipientName: string };
@@ -395,6 +401,12 @@ export interface ProposalView {
 }
 
 export interface ProposalsResponse {
+  interimChairSelection?: { id: string; name: string } | null;
+  interimChairOpportunity?: {
+    vacancyId: string;
+    electionId: string;
+    candidates: { id: string; name: string }[];
+  } | null;
   openProposals: ProposalView[];
   /** Merge proposals from other parties targeting this party */
   incomingMergeProposals: ProposalView[];

@@ -595,14 +595,15 @@ describe("processNppBillSponsorship — happy path", () => {
     expect((bill["sponsorId"] as any).toString()).toBe(npp._id.toString());
     // Sponsor name
     expect(bill["sponsorName"]).toBe(npp.name);
-    // Status active
-    expect(bill["status"]).toBe("active");
+    // US bills wait for the majority leader or the automatic fallback.
+    expect(bill["status"]).toBe("proposed");
+    expect(bill["floorLeadershipGate"]).toBe(true);
     // Has provisions
     expect(bill["provisions"]).toBeDefined();
     expect(Array.isArray(bill["provisions"])).toBe(true);
     expect((bill["provisions"] as unknown[]).length).toBeGreaterThan(0);
-    // Voting ends in 24 turns
-    expect(bill["votingEndsOnTurn"]).toBe(100 + 24);
+    // The full voting window starts when the floor vote opens.
+    expect(bill["votingEndsOnTurn"]).toBeUndefined();
     // Country
     expect(bill["countryId"]).toBe("US");
   });

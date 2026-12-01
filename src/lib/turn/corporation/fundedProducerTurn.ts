@@ -3,7 +3,11 @@ import { logger } from "@/lib/observability/logger";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { LedgerEntry } from "@/lib/ledger/types";
 import { applyMoneyMove, resumeMoneyMove, type MoneyMove } from "@/lib/banking/moneyMove";
-import { householdOpeningAlreadyApplied, reconcileAppliedFunding } from "./fundingRetryReconcile";
+import {
+  householdOpeningAlreadyApplied,
+  reconcileAppliedFunding,
+  recoverFloatPayoutMoves,
+} from "./fundingRetryReconcile";
 import { producerMoveLedgerLegs } from "@/lib/market/producerMarket/liveFundingRules";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 
@@ -41,7 +45,6 @@ import {
 import {
   backgroundFundingMoves,
   floatPoolToHouseholdMoves,
-  householdBankDepositMoves,
   householdOpeningMoves,
   householdTransferMoves,
   newHouseholdIncomeMoves,
@@ -126,7 +129,10 @@ import { producerWideEconomyBaselineCollection } from "@/lib/db/repositories/pro
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadConsumerEconomyPoolsAndBanks } from "./consumerEconomyTurnHelpers";
-import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
+import {
+  quoteFundedHouseholdBankMoves,
+  settleHouseholdBankMoves,
+} from "./settleHouseholdBankMoves";
 import {
   WIDE_ECONOMY_BASELINE_TURNS,
   WIDE_ECONOMY_SHORT_TURNS,
@@ -837,20 +843,16 @@ async function prepareRunFundedProducerTurn(
   // from equityMarketPools (stock float dividends) and bondMarketPools
   // (corporate + sovereign bond float coupons) credited directly to state
   // household wallets. Zero money creation.
-  if ((demand.floatPoolTransfers?.length ?? 0) > 0) {
-    await apply(
-      floatPoolToHouseholdMoves(
-        worldEpoch,
-        turn,
-        (demand.floatPoolTransfers ?? []).map((t) => ({
-          poolKind: t.poolKind,
-          currencyCode: t.currencyCode,
-          localPerAnchor: rateOf(t.currencyCode),
-          totalDebitLocal: t.totalDebitLocal,
-          credits: t.credits.map((c) => ({ walletId: c.walletId, amountLocal: c.amountLocal })),
-        }))
-      )
+  if (floatIncomeOn) {
+    const planned = floatPoolToHouseholdMoves(
+      worldEpoch,
+      turn,
+      (demand.floatPoolTransfers ?? []).map((t) => ({
+        ...t,
+        localPerAnchor: rateOf(t.currencyCode),
+      }))
     );
+    await apply(await recoverFloatPayoutMoves(db, worldEpoch, turn, planned));
   }
 
   // Growth income and the spending power top-up run alongside any opt-in consumer stages.
@@ -920,7 +922,8 @@ async function prepareRunFundedProducerTurn(
       opening: householdSourceDoc?.householdBankDepositByState,
       stateForWallet: (walletId) => scopeById.get(walletId)?.stateId,
       apply,
-      planned: householdBankDepositMoves(
+      planned: await quoteFundedHouseholdBankMoves(
+        db,
         worldEpoch,
         turn,
         (demand.householdBankTransfers ?? []).flatMap((bt) => {
@@ -1439,7 +1442,9 @@ export function producerMoveApplier(db: Db, turn: number) {
         if (await householdOpeningAlreadyApplied(db, move)) continue;
       }
       if (result.status !== "applied" && result.status !== "replayed")
-        throw new Error(`Producer money move ${move.key} ${result.status}`);
+        throw new Error(
+          `Producer money move ${move.key} ${result.status}${result.error ? `: ${result.error}` : ""}`
+        );
       options.onApplied?.(move);
       // Witness the move in the ledger, like the settlement witnesses its own
       // cash; the id derives from the move key, so a replay adds nothing.

@@ -6,7 +6,11 @@ import {
 } from "@/lib/db/collections/governmentFormation";
 import { checkAppointmentEligibility, tallySeatsByParty } from "@/lib/turn/parliamentaryGovernment";
 import { getParliamentaryCountryConfig } from "@/lib/government/parliamentaryCountry";
-import { activeAppointmentVoteFilter } from "@/lib/government/appointmentVoteDedup";
+import {
+  activeAppointmentVoteFilter,
+  activeMemberPmVoteFilter,
+} from "@/lib/government/appointmentVoteDedup";
+import { pmMemberNominationSeat } from "@/lib/government/pmMemberNomination";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { ObjectId, type Db } from "mongodb";
 import type { ElectedOfficial, NPP, PoliticalParty } from "@/lib/db/types";
@@ -63,24 +67,39 @@ export async function getPmAppointmentCandidates(
   // chamber between those events. Measured in the field: BR/NG summed to 0
   // against real totals of 513/360, DE showed 630 against a real 487.
   const seatsByParty = await tallySeatsByParty(db, countryId);
-  if (!eligibility.eligible) {
+  const memberSeat = await pmMemberNominationSeat(
+    db,
+    countryId,
+    characterId,
+    offices.lowerOfficeType
+  );
+  if (!eligibility.eligible && !memberSeat) {
     throw forbidden("You are not eligible to nominate a PM candidate");
   }
 
   // PM votes only — head-of-state votes share the collection (office:
   // "headOfState") and have their own candidates query below.
   const existingVote = await getPMAppointmentVotesCollection(db).findOne(
-    activeAppointmentVoteFilter(countryId, eligibility, characterId, "primeMinister")
+    memberSeat
+      ? activeMemberPmVoteFilter(countryId, characterId)
+      : activeAppointmentVoteFilter(
+          countryId,
+          eligibility as Extract<typeof eligibility, { eligible: true }>,
+          characterId,
+          "primeMinister"
+        )
   );
 
   const lowerChamberKey = offices.lowerOfficeType;
-  const qualifyingPartyIdStrings = eligibility.qualifyingPartyIds.map(String);
+  const qualifyingPartyIdStrings = eligibility.eligible
+    ? eligibility.qualifyingPartyIds.map(String)
+    : [];
   const lowerChamberMPs = await electedOfficialsCollection(db)
     .find({
       countryId,
       officeType: lowerChamberKey,
       isNPP: { $ne: true },
-      party: { $in: qualifyingPartyIdStrings },
+      ...(memberSeat ? {} : { party: { $in: qualifyingPartyIdStrings } }),
     })
     .toArray();
 
@@ -98,7 +117,16 @@ export async function getPmAppointmentCandidates(
   const charMap = new Map(characters.map((char) => [char._id.toString(), char]));
 
   const parties = await politicalPartiesCollection(db)
-    .find({ countryId, sequentialId: { $in: eligibility.qualifyingPartyIds } })
+    .find({
+      countryId,
+      sequentialId: {
+        $in: memberSeat
+          ? lowerChamberMPs.map((mp) => Number(mp.party)).filter(Number.isSafeInteger)
+          : eligibility.eligible
+            ? eligibility.qualifyingPartyIds
+            : [],
+      },
+    })
     .toArray();
   const partyNameMap = new Map(parties.map((party) => [party.sequentialId.toString(), party.name]));
 
@@ -107,13 +135,14 @@ export async function getPmAppointmentCandidates(
       .filter((mp) => mp.characterId && charMap.has(mp.characterId.toString()))
       .map((mp) => {
         const char = charMap.get(mp.characterId!.toString())!;
+        const party = memberSeat ? (mp.party ?? null) : (mp.party ?? char.party ?? null);
         return {
           _id: char._id.toString(),
           name: char.name,
-          party: mp.party ?? char.party ?? null,
-          partyName: partyNameMap.get(mp.party ?? char.party ?? "") ?? null,
+          party,
+          partyName: partyNameMap.get(party ?? "") ?? null,
           seatsHeld: mp.seatsHeld ?? 1,
-          seatsByParty: seatsByParty[mp.party ?? char.party ?? ""] ?? 0,
+          seatsByParty: seatsByParty[party ?? ""] ?? 0,
         };
       }),
     callerHasActiveVote: existingVote != null,

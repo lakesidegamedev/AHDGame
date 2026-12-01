@@ -6,6 +6,9 @@ export type SenateClass = 1 | 2 | 3;
 export interface ElectedOfficial {
   _id: ObjectId;
   impeachmentFilingRevision?: number;
+  billConfidenceRevision?: number;
+  /** Serializes member-filed PM nominations with seat changes. */
+  pmNominationFence?: number;
   countryId?: CountryId;
   officeType:
     | "senate"

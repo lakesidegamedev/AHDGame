@@ -198,6 +198,7 @@ function categoryForDraft(
 export interface GuidedLegislationModalProps {
   countryId: CountryId;
   endpoint: string;
+  initialRequest?: { title: string; summary: string };
   chambers: readonly { value: string; label: string }[];
   initialChamber: string;
   scope?: "national" | "regional";
@@ -214,6 +215,7 @@ export interface GuidedLegislationModalProps {
   offerTrade?: boolean;
   /** Request a seated party NPP to introduce this regional bill for its chair. */
   proposeViaPartyNpp?: boolean;
+  partyNppUsesStateStrength?: boolean;
   /** Wording of the subsidy "home companies only" toggle. */
   domesticOnlyLabel?: string;
   /**
@@ -228,6 +230,7 @@ export interface GuidedLegislationModalProps {
 function useGuidedLegislationModalContext({
   countryId,
   endpoint,
+  initialRequest,
   chambers,
   initialChamber,
   scope = "national",
@@ -238,6 +241,7 @@ function useGuidedLegislationModalContext({
   offerSubsidies = true,
   offerTrade = true,
   proposeViaPartyNpp = false,
+  partyNppUsesStateStrength = false,
   domesticOnlyLabel = scope === "regional"
     ? "Companies headquartered in this region only"
     : "Domestic companies only",
@@ -270,8 +274,11 @@ function useGuidedLegislationModalContext({
   const [subsidyDomesticOnly, setSubsidyDomesticOnly] = useState(false);
   const targetNppId = queue?.eligibleNpps[0]?._id ?? "";
   const [draft, setDraft] = useState<DraftProvision[]>([]);
-  const [title, setTitle] = useState("");
-  const [messageBodies, setMessageBodies] = useState({ policy: "", custom: "" });
+  const [title, setTitle] = useState(initialRequest?.title ?? "");
+  const [messageBodies, setMessageBodies] = useState({
+    policy: initialRequest?.summary ?? "",
+    custom: initialRequest?.summary ?? "",
+  });
   const [chamber, setChamber] = useState(initialChamber);
   const [submitting, setSubmitting] = useState(false);
   const isCustomBill = path === "custom";
@@ -634,6 +641,9 @@ function useGuidedLegislationModalContext({
           provisions,
           ...(queue ? { targetNppId } : {}),
           ...(proposeViaPartyNpp ? { proposeViaPartyNpp: true } : {}),
+          ...(proposeViaPartyNpp && scope === "regional"
+            ? { expectStatePartyStrength: partyNppUsesStateStrength }
+            : {}),
           ...(adminOverride ? { adminOverride: true } : {}),
         },
       });
@@ -712,6 +722,7 @@ function useGuidedLegislationModalContext({
       metrics,
       normalizedEffectChange,
       onClose,
+      partyNppUsesStateStrength,
       option,
       path,
       queue,
