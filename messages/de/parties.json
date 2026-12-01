@@ -26,6 +26,13 @@
       "confirmMessage": "Du wirst danach parteilos.",
       "confirm": "Partei verlassen",
       "cancel": "Abbrechen"
+    },
+    "buildOrganization": {
+      "stateQuote": "Regionaler Vorrat: {strength} PS und {cash} aus der regionalen Parteikasse.",
+      "stateQuoteUnavailable": "Die Kosten für den regionalen Vorrat sind nicht verfügbar.",
+      "stateQuoteError": "Regionaler Vorrat: {error}",
+      "nationalPoolDefault": "Der Organisationsaufbau verwendet standardmäßig die politische Stärke der nationalen Partei.",
+      "nationalPoolWithState": "Der Organisationsaufbau verwendet standardmäßig nationale politische Stärke. Wähle den regionalen Vorrat, um politische Stärke und Geld der Regionalpartei einzusetzen."
     }
   }
 }

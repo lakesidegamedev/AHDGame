@@ -37,6 +37,13 @@
       "confirm": "Leave party",
       "cancel": "Cancel"
     },
+    "buildOrganization": {
+      "stateQuote": "State pool: {strength} PS and {cash} from the state treasury.",
+      "stateQuoteUnavailable": "State pool quote unavailable.",
+      "stateQuoteError": "State pool: {error}",
+      "nationalPoolDefault": "Building organization uses the national party’s Political Strength by default.",
+      "nationalPoolWithState": "Building organization uses national Political Strength by default. Choose the state pool to use state Political Strength and treasury funds."
+    },
     "whips": {
       "nominationsTab": "Nominations",
       "noActiveNominations": "No active nominations to whip.",
