@@ -73,11 +73,11 @@ The "no government" rule applies until [Government Formation](/wiki/government-f
 
 ### A presidential request for legislation
 
-The sitting US President can open **White House > Overview**, enter a title and request, and choose **Request legislation**. A request asks Congress for a bill; it does not file one or start a vote. The title can be up to 200 characters and the request up to 2,000.
+The sitting US President can open **White House > Overview**, enter a title and request, and choose **Request legislation**. This opens a request for Congress to sponsor. Voting begins after a legislator files the bill. The title can be up to 200 characters and the request up to 2,000.
 
-A sitting Representative or Senator can open **Congress > Bills**, choose **Sponsor request**, and complete the ordinary bill composer. The request's title and text are filled in as a starting point and can be edited. The sponsor chooses the bill's contents and pays the normal proposal costs; the usual limit on an active bill also applies. Filing opens the bill for the normal vote and links it from the request.
+A sitting Representative or Senator can open **Congress > Bills**, choose **Sponsor request**, and complete the ordinary bill composer. The request's title and text are filled in as a starting point and can be edited. The sponsor chooses the bill's contents and pays the normal proposal costs. The active bill limit still applies. Filing opens the bill for the normal vote and links it from the request.
 
-For example, the President asks for a healthcare bill. A Representative selects the request, chooses a healthcare provision, and files it. Congress then votes on that bill; the request alone has not changed policy.
+For example, the President asks for a healthcare bill. A Representative selects the request, chooses a healthcare provision, and files it. Congress then votes on the bill through the ordinary legislative process.
 
 ## What a bill can contain
 
