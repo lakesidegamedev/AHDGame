@@ -139,10 +139,10 @@ export function PageAlertList({
     try {
       for (let offset = 0; offset < rows.length; offset += BULK_READ_MAX_IDS) {
         const ids = rows.slice(offset, offset + BULK_READ_MAX_IDS).map((alert) => alert.id);
-        const response = await fetch("/api/notifications", {
+        const response = await fetch("/api/notifications/page-alerts", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ids }),
+          body: JSON.stringify({ ids, page }),
         });
         if (!response.ok) throw new Error();
         onCleared(ids);

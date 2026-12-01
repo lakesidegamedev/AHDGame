@@ -24,7 +24,9 @@ it("keeps closed alerts and clears only the destination the player opened", asyn
   }));
   const request = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === "PATCH") {
-      const { ids } = JSON.parse(String(init.body));
+      expect(_url).toBe("/api/notifications/page-alerts");
+      const { ids, page } = JSON.parse(String(init.body));
+      expect(page).toBe(legislature);
       expect(ids).toEqual(["0"]);
       alerts = alerts.filter((row) => !ids.includes(row.id));
     }
@@ -71,5 +73,5 @@ it("clears only checked alerts and leaves the rest available", async () => {
   fireEvent.click(screen.getByRole("checkbox", { name: "Select Housing bill" }));
   fireEvent.click(screen.getByRole("button", { name: "Clear selected (1)" }));
   await waitFor(() => expect(onCleared).toHaveBeenCalledWith(["1"]));
-  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ ids: ["1"] });
+  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ ids: ["1"], page: alerts[1].page });
 });
