@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setTurnLockFence } from "@/lib/turn/turnLockHolder";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { hashToUint32 } from "@/lib/events/substrate/rng";
@@ -39,7 +40,14 @@ function world() {
   };
   const org = { _id: "CA_2", countryId: "US", partyId: "2", stateId: "CA", organization: 10 };
   memory.seed("gameState", [
-    { _id: "current", resetWorldId: "world", isProcessing: true, processingTargetTurn: turn },
+    {
+      _id: "current",
+      resetWorldId: "world",
+      isProcessing: true,
+      processingTargetTurn: turn,
+      processingHolderId: "test-holder",
+      processingAbandonedAt: null,
+    },
   ]);
   memory.seed("npps", [person]);
   memory.seed("politicalParties", [oldParty, newParty]);
@@ -74,6 +82,8 @@ function world() {
 }
 
 describe("autonomous party switch", () => {
+  beforeEach(() => setTurnLockFence("test-holder"));
+  afterEach(() => setTurnLockFence(null));
   it("moves once, closes caucus membership and updates the turn context", async () => {
     const w = world();
     expect(await processNppPartySwitches(w.ctx)).toBe(1);
@@ -148,6 +158,12 @@ describe("autonomous party switch", () => {
       .collection("politicalParties")
       .docs.find((row) => row.sequentialId === 2)!;
     party.territoryMutation = { token: "other", startedAt: new Date() };
+    expect(await processNppPartySwitches(w.ctx)).toBe(0);
+    expect(w.memory.collection("npps").docs[0].party).toBe("1");
+  });
+  it("does not switch when no turn holder is registered", async () => {
+    const w = world();
+    setTurnLockFence(null);
     expect(await processNppPartySwitches(w.ctx)).toBe(0);
     expect(w.memory.collection("npps").docs[0].party).toBe("1");
   });

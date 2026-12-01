@@ -5,7 +5,7 @@ import { PartyTerritoryError } from "@/lib/parties/territoryErrors";
 import { calculateRelocationCapacity } from "@/lib/npp/recruitment";
 import { planPartySwitches } from "@/lib/npp/party/switchPlan";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
-import { turnLockFenceFilter } from "@/lib/turn/turnLockHolder";
+import { turnLockFenceActive, turnLockFenceFilter } from "@/lib/turn/turnLockHolder";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -23,6 +23,7 @@ import type { NPP } from "@/lib/db/types";
 /** Runs under the turn lock before slate response and election entry. */
 export async function processNppPartySwitches(ctx: NPPContext): Promise<number> {
   const { db, now, currentTurn } = ctx;
+  if (!turnLockFenceActive()) return 0;
   const parties = [...ctx.partyByCompositeKey.values()]
     .filter(
       (party) =>
