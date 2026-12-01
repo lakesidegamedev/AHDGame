@@ -910,6 +910,41 @@ describe("resolveParliamentaryAppointmentVote — confidence motion failure", ()
     } as MockDb["collectionMocks"][string];
   }
 
+  it("rejects a member-filed PM nomination when its nominee no longer has a lower-house seat", async () => {
+    setupMotionFailureMocks({ alternativePassed: false });
+    const vote = {
+      _id: voteId,
+      countryId: "JP",
+      status: "active",
+      votes: {},
+      nomineeCharacterId: pmId,
+      nomineeName: "Nominee",
+      nomineePartyId: "1",
+      nominationMode: "member",
+      formationType: "minority",
+      coalitionId: null,
+      coalitionPartyIds: null,
+    };
+    db.collectionMocks["pmAppointmentVotes"].findOne.mockResolvedValue(vote);
+    db.collectionMocks["electedOfficials"].findOneAndUpdate.mockResolvedValue(null);
+    const { computeParliamentaryGovernmentTally } =
+      await import("@/lib/congress/governmentVoteBreakdown");
+    vi.mocked(computeParliamentaryGovernmentTally).mockResolvedValueOnce({
+      votesFor: 10,
+      votesAgainst: 0,
+      voteByParty: [],
+    });
+    await resolveParliamentaryAppointmentVote(db as unknown as Db, "JP", voteId, new Date(), {
+      lowerOfficeType: "shugiin",
+      jointSittingOfficeTypes: ["shugiin"],
+      config: {},
+    } as never);
+    expect(db.collectionMocks["pmAppointmentVotes"].findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: voteId, status: "active" }),
+      expect.objectContaining({ $set: expect.objectContaining({ status: "failed" }) })
+    );
+  });
+
   it("empty confidence motion (0-0) does not vacate the incumbent", async () => {
     const { computeParliamentaryGovernmentTally } =
       await import("@/lib/congress/governmentVoteBreakdown");

@@ -1201,9 +1201,27 @@ async function resolveParliamentaryAppointmentVoteInTransaction(
   // Appointment votes need an aye majority to seat someone. A post-election
   // confidence motion is the inverse: the incumbent stays unless nays strictly
   // outnumber ayes. An empty or tied ballot must not unseat.
-  const passed = vote.isConfidenceMotion
+  const hasMajority = vote.isConfidenceMotion
     ? vote.votesFor >= vote.votesAgainst
     : vote.votesFor > vote.votesAgainst;
+  // Member-filed nominations require the nominee to retain a live lower-house seat.
+  // Writing that row in this transaction makes concurrent seat removal conflict.
+  const nomineeSeat =
+    hasMajority && vote.nominationMode === "member" && vote.nomineeCharacterId
+      ? await (
+          await getElectedOfficialsCollection(db)
+        ).findOneAndUpdate(
+          {
+            countryId,
+            officeType: offices.lowerOfficeType,
+            characterId: vote.nomineeCharacterId,
+            isNPP: { $ne: true },
+          },
+          { $inc: { pmNominationFence: 1 } },
+          { returnDocument: "after" }
+        )
+      : null;
+  const passed = hasMajority && (vote.nominationMode !== "member" || nomineeSeat != null);
 
   // Atomic claim: only the caller that flips status "active" → final runs the
   // side effects. Inline-resolve paths (see processParliamentaryGovernmentVotes
