@@ -623,6 +623,76 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
     );
   });
 
+  it("a national chair explicitly spending a vacant state pool fences membership and vacancies", async () => {
+    const nationalChair = new ObjectId();
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: {
+        userId: new ObjectId().toString(),
+        username: "chair",
+        isAdmin: false,
+        character: { _id: nationalChair, name: "Chair", party: "1", countryId: "US" },
+      },
+    } as never);
+    const { findPartyBySequentialId } = await import("@/lib/db/partyLookup");
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({
+      _id: new ObjectId(),
+      sequentialId: 1,
+      treasury: 50_000_000,
+      countryId: "US",
+      chairId: nationalChair,
+    } as never);
+    db.collectionMocks["statePartyOrg"]!.findOne.mockResolvedValue({
+      _id: spenderRowId,
+      stateId,
+      partyId,
+      countryId: "US",
+      organization: 20,
+      politicalStrength: 10,
+      treasury: 10_000_000,
+      chairId: null,
+      viceChairId: null,
+      treasurerId: null,
+      campaignerId: new ObjectId(),
+    });
+    const { POST } = await import("./route");
+    const response = await POST(makeRequestWithBody({ psPool: "state" }), {
+      params: Promise.resolve({ code: "us", id: stateId, partyId }),
+    });
+    expect(response.status).toBe(200);
+    const { spendPoliticalStrength } =
+      await import("@/lib/parties/commands/spendPoliticalStrength");
+    expect(spendPoliticalStrength).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "state", requireVacantStateOffices: true }),
+      expect.anything()
+    );
+    expect(db.collection("characters").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: nationalChair, party: "1", countryId: "US" }),
+      { $inc: { stateProxyBuildRevision: 1 } }
+    );
+    vi.mocked(spendPoliticalStrength)
+      .mockResolvedValueOnce({
+        ok: true,
+        effectiveCost: 2,
+        newPoliticalStrength: 8,
+        newPressure: 1,
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        reason: "vacancy-changed",
+        effectiveCost: 3,
+        currentPoliticalStrength: 8,
+      });
+    const batch = await POST(makeRequestWithBody({ psPool: "state", count: 2 }), {
+      params: Promise.resolve({ code: "us", id: stateId, partyId }),
+    });
+    expect(await batch.json()).toMatchObject({
+      completed: 1,
+      stopReason: expect.stringMatching(/officer has taken office/),
+    });
+  });
+
   it("state-only chair requesting psPool 'national' is rejected with 403", async () => {
     const { POST } = await import("./route");
     const response = await POST(makeRequestWithBody({ psPool: "national" }), {

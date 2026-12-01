@@ -1,12 +1,14 @@
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { PartyStrengthPressure, StatePartyOrg, PoliticalParty } from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { checkPartyPresence } from "@/lib/turn/partyOrg/presence";
 import {
   canSpendOnStateParty,
-  resolveSpenderScope,
+  resolveBuildOrgScope,
+  resolveBuildOrgScopeEligibility,
+  canProxyVacantStateBuildOrg,
   resolveSpenderScopeEligibility,
   type SpenderScopeEligibility,
 } from "@/lib/parties/access";
@@ -166,8 +168,30 @@ export async function computeBuildOrgPreview(
   if (!ownProjection) throw new Error("Build Org preview could not resolve spender bucket row");
   const partyIdByRow = new Map(previewRows.map((row) => [row._id, row.partyId]));
 
-  const scope = resolveSpenderScope(spenderParty, spenderRow, authUser, preferredScope);
-  const eligibleScopes = resolveSpenderScopeEligibility(spenderParty, spenderRow, authUser);
+  const eligibleScopes = resolveBuildOrgScopeEligibility(spenderParty, spenderRow, authUser);
+  const proxy =
+    canProxyVacantStateBuildOrg(spenderParty, spenderRow, authUser) &&
+    !resolveSpenderScopeEligibility(spenderParty, spenderRow, authUser).state;
+  if (
+    proxy &&
+    !(await checkPartyPresence(db, upperRegionId, String(spenderParty.sequentialId), countryId))
+  ) {
+    eligibleScopes.state = false;
+    if (preferredScope === "state")
+      return {
+        ok: false,
+        reason: "no-presence",
+        message: "This party has no presence in this region.",
+      };
+  }
+  if (preferredScope === "state" && !eligibleScopes.state) {
+    return {
+      ok: false,
+      reason: "auth",
+      message: "You cannot spend this state party's Political Strength.",
+    };
+  }
+  const scope = resolveBuildOrgScope(spenderParty, spenderRow, authUser, preferredScope);
 
   const pressureRow = await partyStrengthPressureCollection(db).findOne({
     _id: `${countryId}_${spenderParty.sequentialId}_${upperRegionId}`,

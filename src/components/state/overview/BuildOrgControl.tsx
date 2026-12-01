@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFormatter, useTranslations } from "next-intl";
 import type { OverviewViewModel } from "@/lib/states/overview/types";
 import { useToast } from "@/contexts/ToastContext";
 import { regionPartyApiUrl } from "@/lib/urls";
@@ -22,7 +23,7 @@ type BuildOrgPreview =
       /** Below 1 when the treasury can only part-fund the cash price. */
       fundedFraction?: number;
     }
-  | { ok: false };
+  | { ok: false; message?: string };
 
 /**
  * The Organization pool's call to action: the viewer party's standing, the
@@ -40,6 +41,8 @@ export function BuildOrgControl({
   viewerPartyId?: string | null;
 }) {
   const router = useRouter();
+  const translate = useTranslations("parties.buildOrganization");
+  const format = useFormatter();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(1);
@@ -106,6 +109,13 @@ export function BuildOrgControl({
   const { preview: buildPreview } = useActionPreview<BuildOrgPreview>(
     apiBase ? `${apiBase}/build-org/preview` : null,
     { enabled: !!apiBase, refetchKey: bumpKey }
+  );
+  const { preview: statePreview } = useActionPreview<BuildOrgPreview>(
+    apiBase ? `${apiBase}/build-org/preview?psPool=state` : null,
+    {
+      enabled: !!apiBase && !!eligibleScopes?.state && !!eligibleScopes?.national,
+      refetchKey: bumpKey,
+    }
   );
 
   // Once a fresh refetch resolves, defer to it (it reflects any cross-surface or
@@ -241,6 +251,24 @@ export function BuildOrgControl({
         )}
       </div>
 
+      {eligibleScopes?.state && eligibleScopes?.national && statePreview && (
+        <p className="text-body-sm text-muted">
+          {statePreview.ok && statePreview.cashPrice != null
+            ? translate("stateQuote", {
+                strength: statePreview.effectiveCost,
+                cash: format.number(Math.round(statePreview.cashPrice), {
+                  style: "currency",
+                  currency: buildOrgCurrency,
+                  maximumFractionDigits: 0,
+                }),
+              })
+            : statePreview.ok
+              ? translate("stateQuoteUnavailable")
+              : translate("stateQuoteError", {
+                  error: statePreview.message ?? translate("stateQuoteUnavailable"),
+                })}
+        </p>
+      )}
       {estimate?.ok ? (
         <div className="space-y-0.5">
           <p className="text-body-sm text-muted">
