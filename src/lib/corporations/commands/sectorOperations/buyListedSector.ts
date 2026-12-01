@@ -1,3 +1,4 @@
+import { foreignOperationBlocked } from "@/lib/corporations/foreignOperations/admission";
 import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { afterCommit } from "@/lib/db/sessionDb";
@@ -142,13 +143,32 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       }
 
       if (!saleRetry) {
+        const turn = await getCurrentTurn(db);
         const transferRestriction = await controllerTransferBarrierError(
           db,
           buyer,
-          await getCurrentTurn(db),
+          turn,
           new Date()
         );
         if (transferRestriction) return errorResponse(403, transferRestriction);
+        const host = await statesCollection(db).findOne(
+          { _id: sector.stateId },
+          { projection: { countryId: 1 } }
+        );
+        if (!host?.countryId) return errorResponse(409, "The operating region is unavailable.");
+        if (
+          await foreignOperationBlocked(db, {
+            corporationId: buyer._id,
+            hostCountryId: host.countryId,
+            sectorType: sector.sectorType,
+            currentTurn: turn,
+            change: "acquire_site",
+          })
+        )
+          return errorResponse(
+            403,
+            "This country restricts your company from acquiring operations in this industry."
+          );
       }
 
       if (

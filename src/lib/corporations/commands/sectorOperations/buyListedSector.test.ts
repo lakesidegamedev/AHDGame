@@ -1,3 +1,6 @@
+vi.mock("@/lib/corporations/foreignOperations/admission", () => ({
+  foreignOperationBlocked: vi.fn().mockResolvedValue(false),
+}));
 vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
   withAtomicEconomicCommand: (db: Db, work: (db: Db) => Promise<Response>) => work(db),
 }));
@@ -86,7 +89,7 @@ async function wireCommonMocks() {
   vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: seller } as never);
 
   db.collectionMocks.corporations.findOne.mockResolvedValue(buyer);
-  db.collectionMocks.states.findOne.mockResolvedValue({ name: "California" });
+  db.collectionMocks.states.findOne.mockResolvedValue({ name: "California", countryId: "US" });
 }
 
 function makeRequest() {
@@ -317,5 +320,47 @@ describe("secured sale command routing", () => {
     const { atomicallyDebitCorpLiquidCapital } =
       await import("@/lib/financialTxLog/atomicCashGuard");
     expect(atomicallyDebitCorpLiquidCapital).not.toHaveBeenCalled();
+  });
+});
+
+describe("foreign operation admission", () => {
+  it.each([false, true])("blocks a %s secured site before purchase", async (secured) => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    db.collection("corporations");
+    db.collection("corporateSectors");
+    db.collection("states");
+    await wireCommonMocks();
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValueOnce({
+      ...sectorBase,
+      ...(secured
+        ? {
+            constructionFinancing: {
+              borrowerId: String(sellerId),
+              status: "building",
+              loanFunded: true,
+            },
+          }
+        : {}),
+    });
+    const { foreignOperationBlocked } =
+      await import("@/lib/corporations/foreignOperations/admission");
+    vi.mocked(foreignOperationBlocked).mockResolvedValueOnce(true);
+    const response = await buyListedSector(makeRequest(), { params });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringMatching(/restricts your company/i),
+    });
+    expect(foreignOperationBlocked).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        corporationId: buyerId,
+        hostCountryId: "US",
+        change: "acquire_site",
+      })
+    );
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+    const { buySecuredConstructionProperty } = await import("@/lib/banking/constructionSale");
+    expect(buySecuredConstructionProperty).not.toHaveBeenCalled();
   });
 });
