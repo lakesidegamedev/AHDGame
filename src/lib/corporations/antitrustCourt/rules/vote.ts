@@ -3,6 +3,7 @@ export type CourtVote = "order" | "dismiss";
 export interface SeatedCourtVoter {
   seatNumber: number;
   characterId?: string;
+  tenureId?: string;
   economicLean?: number | null;
   automated: boolean;
 }
@@ -10,6 +11,7 @@ export interface SeatedCourtVoter {
 export interface CourtBallot {
   seatNumber: number;
   characterId: string;
+  tenureId: string;
   vote: CourtVote;
 }
 
@@ -25,9 +27,13 @@ export function tallyAntitrustCourtVote(
     if (seat.automated) {
       if ((seat.economicLean ?? 0) < 0) vote = "order";
       else if ((seat.economicLean ?? 0) > 0) vote = "dismiss";
-    } else if (seat.characterId) {
+    } else if (seat.characterId && seat.tenureId) {
       for (const ballot of ballots) {
-        if (ballot.seatNumber === seat.seatNumber && ballot.characterId === seat.characterId)
+        if (
+          ballot.seatNumber === seat.seatNumber &&
+          ballot.characterId === seat.characterId &&
+          ballot.tenureId === seat.tenureId
+        )
           vote = ballot.vote;
       }
     }
