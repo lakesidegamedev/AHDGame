@@ -21,6 +21,7 @@ type State = {
   loadingRecruitableNpps: boolean;
   selectedRecruitNppId: string;
   caucusRecruitCooldownUntil: string | null;
+  caucusRecruitTurnsRemaining: number;
   recruitingNpp: boolean;
   memberSendAmount: string;
   nationalTransferAmount: string;
@@ -50,6 +51,7 @@ type Action =
       type: "SET_RECRUITABLES";
       options: RecruitableNppOption[];
       cooldownUntil: string | null;
+      cooldownTurnsRemaining: number;
     }
   | { type: "SET_LOADING_RECRUITABLES"; value: boolean }
   | { type: "SET_SELECTED_RECRUIT_NPP"; id: string }
@@ -123,6 +125,7 @@ function reducer(state: State, action: Action): State {
         loadingRecruitableNpps: false,
         selectedRecruitNppId,
         caucusRecruitCooldownUntil: action.cooldownUntil,
+        caucusRecruitTurnsRemaining: action.cooldownTurnsRemaining,
       };
     }
     case "SET_LOADING_RECRUITABLES":
@@ -167,6 +170,7 @@ export function useChairSubtabState(caucus: CaucusListEntry) {
     loadingRecruitableNpps: true,
     selectedRecruitNppId: "",
     caucusRecruitCooldownUntil: null,
+    caucusRecruitTurnsRemaining: 0,
     recruitingNpp: false,
     memberSendAmount: "",
     nationalTransferAmount: "",

@@ -45,16 +45,13 @@ export function caucusHealthTone(statusLabel: CaucusHealthItem["statusLabel"]): 
   }
 }
 
-// Caucus NPP recruit cooldown is real-clock — see members route's recruitability
-// check, which uses new Date() against latestCaucusRecruitAt + COOLDOWN_MS.
-// Display matches by routing through formatRealTimeCountdown.
 import { formatRealTimeCountdown } from "@/lib/utils/formatters";
 
 export function formatHoursMinutes(deadlineIso: string | null): string | null {
   if (!deadlineIso) return null;
   const result = formatRealTimeCountdown(deadlineIso);
   if (result === "—") return null;
-  return result === "Ended" ? "Ready now" : result;
+  return result === "Ended" ? null : result;
 }
 
 export function formatCaucusChurnKind(kind: "join" | "leave" | "forced_exit"): string {
