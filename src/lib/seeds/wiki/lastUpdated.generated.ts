@@ -163,7 +163,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "private-banking": "2026-11-30",
   "reading-the-game": "2026-10-30",
   "reference-formulas": "2026-11-15",
-  "reference-offices": "2026-10-30",
+  "reference-offices": "2026-12-01",
   "reference-turn-order": "2026-11-15",
   referendums: "2026-11-15",
   relocation: "2026-11-30",
