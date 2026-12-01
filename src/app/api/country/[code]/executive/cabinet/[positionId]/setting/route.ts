@@ -22,6 +22,7 @@ import { z } from "zod";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { cabinetDirectives } from "@/lib/cabinet/directives/store";
 import { fenceDirectiveHead } from "@/lib/cabinet/directives/headFence";
+import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
 import { directiveActionChanged } from "@/lib/cabinet/directives/rules";
 
 const settingSchema = z.object({
@@ -170,24 +171,39 @@ export async function POST(request: Request, { params }: RouteParams) {
 
       if (isHolder && member?.characterId) {
         const col = cabinetDirectives(db);
-        const accepted = await col
-          .find({
+        const active = await col.findOne(
+          {
             countryId,
             positionId,
             memberId: member._id,
             ministerCharacterId: member.characterId,
             status: "accepted",
-          })
-          .limit(20)
-          .toArray();
-        for (const directive of accepted) {
-          if (!directiveActionChanged(directive.action, existing, parsed.data, mechanics)) continue;
-          const head = await fenceDirectiveHead(db, countryId, directive.headCharacterId);
-          if (!head || JSON.stringify(head) !== JSON.stringify(directive.headOffice)) continue;
-          await col.updateOne(
-            { _id: directive._id, status: "accepted" },
-            { $set: { status: "completed", completedAt: new Date() } }
-          );
+          },
+          { projection: { _id: 1 } }
+        );
+        const headId = active ? await getHeadOfGovernmentCharacterId(db, countryId) : null;
+        const head = headId ? await fenceDirectiveHead(db, countryId, headId) : null;
+        if (head && headId) {
+          const accepted = await col
+            .find({
+              countryId,
+              positionId,
+              memberId: member._id,
+              ministerCharacterId: member.characterId,
+              headCharacterId: headId,
+              headOffice: head,
+              status: "accepted",
+            })
+            .limit(20)
+            .toArray();
+          for (const directive of accepted) {
+            if (!directiveActionChanged(directive.action, existing, parsed.data, mechanics))
+              continue;
+            await col.updateOne(
+              { _id: directive._id, status: "accepted" },
+              { $set: { status: "completed", completedAt: new Date() } }
+            );
+          }
         }
       }
 

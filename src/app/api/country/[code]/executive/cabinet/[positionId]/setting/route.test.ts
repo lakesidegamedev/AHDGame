@@ -5,6 +5,9 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/api/headOfGovernment", () => ({
+  getHeadOfGovernmentCharacterId: vi.fn().mockResolvedValue("head"),
+}));
 vi.mock("@/lib/cabinet/directives/headFence", () => ({ fenceDirectiveHead: vi.fn() }));
 vi.mock("@/lib/countryAccess", () => ({ getEnabledCountryIds: vi.fn() }));
 vi.mock("@/lib/db/sessionDb", () => ({
@@ -34,6 +37,7 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
     db.collection("cabinetMembers");
     db.collection("cabinetSettings");
     db.collection("cabinetDirectives");
+    db.collectionMocks.cabinetDirectives.findOne.mockResolvedValue({ _id: "active" });
     db.collectionMocks.cabinetMembers.updateOne.mockResolvedValue({ matchedCount: 1 });
     db.collectionMocks.cabinetDirectives.find.mockReturnValue({
       limit: () => ({ toArray: async () => [] }),
@@ -274,6 +278,9 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/setting", () =
       });
     const params = { params: Promise.resolve({ code: "us", positionId: "secretary_of_treasury" }) };
     expect((await POST(request(), params)).status).toBe(200);
+    expect(db.collectionMocks.cabinetDirectives.find).toHaveBeenCalledWith(
+      expect.objectContaining({ headCharacterId: "head", headOffice, status: "accepted" })
+    );
     expect(db.collectionMocks.cabinetDirectives.updateOne).toHaveBeenCalledWith(
       { _id: "directive", status: "accepted" },
       { $set: expect.objectContaining({ status: "completed" }) }
