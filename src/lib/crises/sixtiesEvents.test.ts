@@ -61,10 +61,15 @@ describe("Prague Spring reform movement", () => {
     expect(PRAGUE_SPRING_TEMPLATE.geo?.countries).toEqual(WARSAW_PACT_BLOC_COUNTRY_IDS);
   });
 
-  it("era window is closed before 1960 and open after", () => {
-    expect(isTemplateAllowedInYear(PRAGUE_SPRING_TEMPLATE, 1953)).toBe(false);
-    expect(isTemplateAllowedInYear(PRAGUE_SPRING_TEMPLATE, 1968)).toBe(true);
-  });
+  it.each([PRAGUE_SPRING_TEMPLATE, HARDLINER_BACKLASH_TEMPLATE])(
+    "keeps $name within its Cold War window",
+    (template) => {
+      expect(isTemplateAllowedInYear(template, 1959)).toBe(false);
+      expect(isTemplateAllowedInYear(template, 1960)).toBe(true);
+      expect(isTemplateAllowedInYear(template, 1990)).toBe(true);
+      expect(isTemplateAllowedInYear(template, 1991)).toBe(false);
+    }
+  );
 
   it("has exactly the three canonical options: suppress, tolerate, reform", () => {
     const options = allOptions(PRAGUE_SPRING_TEMPLATE);
