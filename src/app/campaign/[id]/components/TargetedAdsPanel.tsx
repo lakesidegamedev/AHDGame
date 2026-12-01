@@ -115,9 +115,9 @@ export function TargetedAdsPanel({
   const unavailable =
     !!fundingId &&
     (!funding ||
-      !target ||
-      funding.actions < (quote?.actionCost ?? 0) * count ||
-      funding.funds < target.cost * count);
+      (!!target &&
+        (funding.actions < (quote?.actionCost ?? 0) * count ||
+          funding.funds < target.cost * count)));
   async function buy() {
     if (!quote || !target || loading || busy || unavailable) return;
     setBusy(true);
