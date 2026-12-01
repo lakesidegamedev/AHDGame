@@ -2,7 +2,7 @@
 // slug -> date of the last git commit that touched the page's content file.
 export const WIKI_LAST_UPDATED: Record<string, string> = {
   "a-war-start-to-finish": "2026-11-30",
-  achievements: "2026-11-23",
+  achievements: "2026-12-01",
   "advanced-strategy": "2026-11-16",
   "automation-levy": "2026-11-16",
   "background-countries": "2026-11-23",
