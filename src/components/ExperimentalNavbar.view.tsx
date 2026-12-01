@@ -5,6 +5,7 @@ import type { ExperimentalNavbarViewContext } from "./ExperimentalNavbar";
 
 import { createPortal } from "react-dom";
 
+import { PageAlertBadge } from "./navbar/PageAlerts";
 import Link from "@/components/navbar/NavigationLink";
 import Image from "next/image";
 
@@ -35,7 +36,7 @@ import { PixelNavIcon } from "@/components/navbar/PixelNavIcon";
 
 import { ExperimentalMobileMenu } from "@/components/navbar/ExperimentalMobileMenu";
 
-import { pixelIconForLink } from "@/components/navbar/desktopNavModel";
+import { menuDestinations, pixelIconForLink } from "@/components/navbar/desktopNavModel";
 
 import { NavMailLink } from "@/components/navbar/NavMailLink";
 import { MobileDock } from "@/components/navbar/MobileDock";
@@ -193,6 +194,8 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                     <NavIcon name={item.icon} />
                   );
                   if (item.key) {
+                    const menu =
+                      context.desktopMenus[item.key as keyof typeof context.desktopMenus];
                     const isOpen = open === item.key;
                     return (
                       <div
@@ -210,6 +213,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                         >
                           {tabIcon}
                           <NavItemLabel>{item.label}</NavItemLabel>
+                          {menu && <PageAlertBadge hrefs={menuDestinations(menu)} />}
                           <NavItemChevron open={isOpen} />
                         </button>
                         {isOpen &&

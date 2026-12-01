@@ -65,6 +65,19 @@ describe("processBillLifecycle", () => {
   });
 
   describe("Phase A: Activate proposed bills", () => {
+    it("skips a proposed bill another worker has already opened", async () => {
+      const bill = makeBill({ status: "proposed" });
+      db.collectionMocks.bills!.find.mockReturnValueOnce({ toArray: async () => [bill] });
+      db.collectionMocks.bills!.updateOne.mockResolvedValueOnce({
+        matchedCount: 0,
+        modifiedCount: 0,
+      });
+      const { processBillLifecycle } = await import("./billLifecycle");
+      const result = await processBillLifecycle(NOW);
+      expect(result.transitionedTo.active ?? 0).toBe(0);
+      expect(db.collectionMocks.electedOfficials!.find).not.toHaveBeenCalled();
+    });
+
     it("transitions proposed bills to active with voting window", async () => {
       const bill = makeBill({ status: "proposed" });
 
@@ -87,7 +100,7 @@ describe("processBillLifecycle", () => {
 
       expect(db.collectionMocks["bills"]!.updateOne).toHaveBeenCalled();
       const updateCall = db.collectionMocks["bills"]!.updateOne.mock.calls[0];
-      expect(updateCall[0]).toEqual({ _id: bill._id });
+      expect(updateCall[0]).toEqual({ _id: bill._id, status: "proposed" });
       expect(updateCall[1].$set.status).toBe("active");
       expect(updateCall[1].$set.currentChamber).toBe("house");
       expect(updateCall[1].$set.votingEndsAt).toBeInstanceOf(Date);

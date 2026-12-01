@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
+import { loadPageAlerts } from "@/lib/notifications/loadPageAlerts";
 import { createPresidentialRequest, sponsorPresidentialRequest } from "./service";
 
 vi.mock("@/lib/legislature/commands/proposeNationalBill", () => ({
@@ -70,11 +71,16 @@ describe("presidential requests", () => {
   it("atomically allows exactly one successful introduction under concurrent sponsorship", async () => {
     const request = await create();
     const id = new ObjectId(String("id" in request.body ? request.body.id : ""));
+    expect(await loadPageAlerts(f.db, memberUser)).toMatchObject([
+      { page: "/country/us/legislature", href: "/country/us/legislature?tab=bills" },
+    ]);
+    expect(await loadPageAlerts(f.db, presidentUser)).toHaveLength(0);
     const [a, b] = await Promise.all([
       sponsorPresidentialRequest(f.db, actor(memberUser), id, input),
       sponsorPresidentialRequest(f.db, actor(memberUser), id, input),
     ]);
     expect([a.status, b.status].sort()).toEqual([201, 409]);
+    expect(await loadPageAlerts(f.db, memberUser)).toHaveLength(0);
     expect(f.memory.collection("bills").docs).toHaveLength(1);
     expect(f.memory.collection("presidentialBillRequests").docs[0]).toMatchObject({
       status: "sponsored",

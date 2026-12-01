@@ -72,6 +72,7 @@ export async function sendAnnouncement(
           read: false,
           createdAt: now,
           metadata: {
+            type: "executive_announcement",
             recipientCharacterId: recipient._id.toString(),
             senderCharacterId: sender._id.toString(),
             senderName: sender.name,
