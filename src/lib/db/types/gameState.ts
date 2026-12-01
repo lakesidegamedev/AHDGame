@@ -382,6 +382,7 @@ export interface GameState {
   isProcessing?: boolean;
   /** Serializes turn acquisition with a counterparty policy edit. */
   tradePolicyFence?: number;
+  billConfidenceFence?: number;
   /** Which workflow currently owns the processing lock */
   processingKind?: "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | null;
   /** When the active turn lock was acquired; used to recover stale locks after crashed runs */

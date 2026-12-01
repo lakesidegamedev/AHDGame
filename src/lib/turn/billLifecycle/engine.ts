@@ -679,6 +679,8 @@ async function closeChamberVoteStage(
           { $set: { status: "failed", ...fields, failedAt: now, updatedAt: now } }
         );
         if (claimed) {
+          if (config.onChamberDefeat && res.totals.for + res.totals.against > 0)
+            await config.onChamberDefeat(db, bill, now);
           // Forensic audit trail (flag-gated, fire-and-forget) — mirrors the legacy
           // US resolver's bill.fail envelopes; the engine records for every country.
           await afterCommit(db, async () => {
