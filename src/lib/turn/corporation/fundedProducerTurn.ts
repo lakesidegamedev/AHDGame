@@ -44,7 +44,6 @@ import {
 import {
   backgroundFundingMoves,
   floatPoolToHouseholdMoves,
-  householdBankDepositMoves,
   householdOpeningMoves,
   householdTransferMoves,
   newHouseholdIncomeMoves,
@@ -129,7 +128,10 @@ import { producerWideEconomyBaselineCollection } from "@/lib/db/repositories/pro
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadConsumerEconomyPoolsAndBanks } from "./consumerEconomyTurnHelpers";
-import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
+import {
+  quoteFundedHouseholdBankMoves,
+  settleHouseholdBankMoves,
+} from "./settleHouseholdBankMoves";
 import {
   WIDE_ECONOMY_BASELINE_TURNS,
   WIDE_ECONOMY_SHORT_TURNS,
@@ -902,7 +904,8 @@ async function prepareRunFundedProducerTurn(
       opening: householdSourceDoc?.householdBankDepositByState,
       stateForWallet: (walletId) => scopeById.get(walletId)?.stateId,
       apply,
-      planned: householdBankDepositMoves(
+      planned: await quoteFundedHouseholdBankMoves(
+        db,
         worldEpoch,
         turn,
         (demand.householdBankTransfers ?? []).flatMap((bt) => {
