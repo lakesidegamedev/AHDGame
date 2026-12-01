@@ -280,6 +280,43 @@ describe("real lane shortage", () => {
     // 100 asked, 90 received, 20 of it from the wider economy: real unmet 30%.
     expect(shortage["advertising|world"]).toBeCloseTo(0.3, 9);
   });
+
+  it("excludes spillover units from lane shortage and surplus real-short checks", () => {
+    const shortage = wideEconomyLaneShortage({
+      outcomes: [
+        {
+          accountId: "hh",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 150,
+          deliveredUnits: 105,
+          spilloverRequestedUnits: 50,
+        },
+      ],
+      orders: [],
+      fills: [],
+      isWideAccount: (id) => id.startsWith("wide:"),
+      laneKey: laneKeyOf,
+    });
+    expect(shortage["food|world"]).toBe(0);
+
+    const surplus = wideEconomyLaneSurplus({
+      products: [{ commodity: "food", book: "world", producedUnits: 100, soldUnits: 60 }],
+      outcomes: [
+        {
+          accountId: "hh",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 120,
+          deliveredUnits: 60,
+          spilloverRequestedUnits: 60,
+        },
+      ],
+      isWideAccount: (id) => id.startsWith("wide:"),
+      laneKey: laneKeyOf,
+    });
+    expect(surplus["food|world"]).toBeCloseTo(0.4, 9);
+  });
 });
 
 describe("the buyer on oversupplied lanes", () => {

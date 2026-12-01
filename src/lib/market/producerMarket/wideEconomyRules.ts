@@ -343,6 +343,7 @@ export function wideEconomyLaneShortage(input: {
     book: string;
     requestedUnits: number;
     deliveredUnits: number;
+    spilloverRequestedUnits?: number;
   }[];
   orders: readonly Pick<PurchaseOrder, "id" | "commodity" | "book">[];
   fills: readonly { orderId: string; units: number; spillBook?: string }[];
@@ -364,14 +365,19 @@ export function wideEconomyLaneShortage(input: {
   for (const o of input.outcomes) {
     if (input.isWideAccount(o.accountId)) continue;
     const lane = input.laneKey(o.commodity, o.book);
-    asked.set(lane, (asked.get(lane) ?? 0) + finitePositive(o.requestedUnits));
+    const req = finitePositive(o.requestedUnits);
+    const firstChoice = Math.max(
+      0,
+      req - Math.min(req, finitePositive(o.spilloverRequestedUnits ?? 0))
+    );
+    asked.set(lane, (asked.get(lane) ?? 0) + firstChoice);
     got.set(lane, (got.get(lane) ?? 0) + finitePositive(o.deliveredUnits));
   }
   const out: Record<string, number> = {};
   for (const lane of [...asked.keys()].sort()) {
     const a = asked.get(lane)!;
     if (!(a > 0)) continue;
-    const real = Math.max(0, (got.get(lane) ?? 0) - (seeded.get(lane) ?? 0));
+    const real = Math.min(a, Math.max(0, (got.get(lane) ?? 0) - (seeded.get(lane) ?? 0)));
     out[lane] = Math.min(1, Math.max(0, (a - real) / a));
   }
   return out;
@@ -435,6 +441,7 @@ export function wideEconomyLaneSurplus(input: {
     book: string;
     deliveredUnits: number;
     requestedUnits?: number;
+    spilloverRequestedUnits?: number;
   }[];
   isWideAccount: (accountId: string) => boolean;
   laneKey: (commodity: string, book: string) => string;
@@ -455,7 +462,11 @@ export function wideEconomyLaneSurplus(input: {
   for (const o of input.outcomes) {
     const lane = input.laneKey(o.commodity, o.book);
     if (!input.isWideAccount(o.accountId)) {
-      const asked = finitePositive(o.requestedUnits ?? 0);
+      const req = finitePositive(o.requestedUnits ?? 0);
+      const asked = Math.max(
+        0,
+        req - Math.min(req, finitePositive(o.spilloverRequestedUnits ?? 0))
+      );
       if (asked - finitePositive(o.deliveredUnits) > 1e-6 * Math.max(1, asked)) realShort.add(lane);
       continue;
     }
