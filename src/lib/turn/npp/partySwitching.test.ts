@@ -1,0 +1,178 @@
+import { describe, expect, it } from "vitest";
+import { ObjectId } from "mongodb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+import { hashToUint32 } from "@/lib/events/substrate/rng";
+import type { NPPContext } from "./context";
+import { processNppPartySwitches } from "./partySwitching";
+
+const turn = 100;
+function world() {
+  const { db, memory } = createTransactionalMemoryDb();
+  const hex = Array.from({ length: 20000 }, (_, i) => i.toString(16).padStart(24, "0")).find(
+    (id) => hashToUint32(`${id}:${turn}:npp-party-switch`) % 2048 === 0
+  )!;
+  const id = new ObjectId(hex);
+  const person = {
+    _id: id,
+    countryId: "US",
+    party: "1",
+    homeState: "CA",
+    retiredAt: null,
+    currentOffice: null,
+    personality: { loyalty: 20, ambition: 50, stubbornness: 50 },
+    policies: { economic: -4, social: -4 },
+    factionId: new ObjectId(),
+  };
+  const oldParty = {
+    _id: new ObjectId(),
+    countryId: "US",
+    sequentialId: 1,
+    economicPosition: 4,
+    socialPosition: 4,
+  };
+  const newParty = {
+    _id: new ObjectId(),
+    countryId: "US",
+    sequentialId: 2,
+    economicPosition: -4,
+    socialPosition: -4,
+  };
+  const org = { _id: "CA_2", countryId: "US", partyId: "2", stateId: "CA", organization: 10 };
+  memory.seed("gameState", [
+    { _id: "current", resetWorldId: "world", isProcessing: true, processingTargetTurn: turn },
+  ]);
+  memory.seed("npps", [person]);
+  memory.seed("politicalParties", [oldParty, newParty]);
+  memory.seed("statePartyOrg", [org]);
+  memory.seed("states", [{ _id: "CA", countryId: "US" }]);
+  memory.seed("caucusMemberships", [
+    {
+      _id: new ObjectId(),
+      countryId: "US",
+      partyId: "1",
+      memberType: "npp",
+      memberId: id,
+      status: "active",
+    },
+  ]);
+  const ctx = {
+    db,
+    now: new Date("2026-01-01Z"),
+    currentTurn: turn,
+    allNPPs: [person],
+    nppMap: new Map([[hex, person]]),
+    officialsByNPP: new Map(),
+    nppCandidacies: new Set(),
+    statePartyOrgs: new Map([[org._id, org]]),
+    partyByCompositeKey: new Map([
+      ["US:1", oldParty],
+      ["US:2", newParty],
+    ]),
+    nppElectionEligiblePartyKeys: new Set(["US:1", "US:2"]),
+  } as unknown as NPPContext;
+  return { db, memory, id, person, ctx };
+}
+
+describe("autonomous party switch", () => {
+  it("moves once, closes caucus membership and updates the turn context", async () => {
+    const w = world();
+    expect(await processNppPartySwitches(w.ctx)).toBe(1);
+    expect(w.memory.collection("npps").docs[0]).toMatchObject({
+      party: "2",
+      factionId: null,
+      lastPartySwitchTurn: turn,
+      partyAdmissionRevision: 1,
+    });
+    expect(w.memory.collection("caucusMemberships").docs[0].status).toBe("left");
+    expect(w.person.factionId).toBeNull();
+    expect(await processNppPartySwitches(w.ctx)).toBe(1);
+    expect(w.memory.collection("npps").docs[0].partyAdmissionRevision).toBe(1);
+  });
+  it.each(["office", "candidate", "slate"])(
+    "does not switch with an authoritative %s",
+    async (kind) => {
+      const w = world();
+      const electionId = new ObjectId();
+      if (kind === "office")
+        w.memory.seed("electedOfficials", [{ _id: new ObjectId(), nppId: w.id }]);
+      if (kind === "candidate")
+        w.memory.seed("electionCandidates", [
+          { _id: new ObjectId(), nppId: w.id, status: "active", electionId },
+        ]);
+      if (kind === "slate")
+        w.memory.seed("slateCandidates", [
+          {
+            _id: new ObjectId(),
+            candidateId: w.id,
+            candidateType: "npp",
+            status: "accepted",
+            electionId,
+          },
+        ]);
+      w.memory.seed("elections", [{ _id: electionId, status: "active" }]);
+      expect(await processNppPartySwitches(w.ctx)).toBe(0);
+      expect(w.memory.collection("npps").docs[0].party).toBe("1");
+    }
+  );
+  it("ignores a stale active candidate in a resolved election", async () => {
+    const w = world();
+    const electionId = new ObjectId();
+    w.memory.seed("electionCandidates", [
+      { _id: new ObjectId(), nppId: w.id, status: "active", electionId },
+    ]);
+    w.memory.seed("elections", [{ _id: electionId, status: "resolved" }]);
+    w.ctx.nppCandidacies.add(w.id.toString());
+    expect(await processNppPartySwitches(w.ctx)).toBe(1);
+  });
+  it("releases a filed slate from a resolved election", async () => {
+    const w = world();
+    const electionId = new ObjectId();
+    w.memory.seed("slateCandidates", [
+      { _id: new ObjectId(), candidateId: w.id, candidateType: "npp", status: "filed", electionId },
+    ]);
+    w.memory.seed("elections", [{ _id: electionId, status: "resolved" }]);
+    expect(await processNppPartySwitches(w.ctx)).toBe(1);
+  });
+  it("keeps a completed but unresolved election commitment", async () => {
+    const w = world();
+    const electionId = new ObjectId();
+    w.memory.seed("slateCandidates", [
+      { _id: new ObjectId(), candidateId: w.id, candidateType: "npp", status: "filed", electionId },
+    ]);
+    w.memory.seed("elections", [{ _id: electionId, status: "completed" }]);
+    expect(await processNppPartySwitches(w.ctx)).toBe(0);
+  });
+  it("cannot enter a destination while its territory is held by another writer", async () => {
+    const w = world();
+    const party = w.memory
+      .collection("politicalParties")
+      .docs.find((row) => row.sequentialId === 2)!;
+    party.territoryMutation = { token: "other", startedAt: new Date() };
+    expect(await processNppPartySwitches(w.ctx)).toBe(0);
+    expect(w.memory.collection("npps").docs[0].party).toBe("1");
+  });
+  it("fails closed if the turn lock has been lost", async () => {
+    const w = world();
+    w.memory.collection("gameState").docs[0].isProcessing = false;
+    await expect(processNppPartySwitches(w.ctx)).rejects.toThrow("lost its turn lock");
+    expect(w.memory.collection("npps").docs[0].party).toBe("1");
+  });
+  it("does not switch into a full destination", async () => {
+    const w = world();
+    w.memory.seed(
+      "states",
+      Array.from({ length: 10 }, (_, i) => ({ _id: `S${i}`, countryId: "US" }))
+    );
+    w.memory.seed("npps", [
+      w.person,
+      ...Array.from({ length: 2 }, () => ({
+        _id: new ObjectId(),
+        countryId: "US",
+        party: "2",
+        homeState: "CA",
+        retiredAt: null,
+      })),
+    ]);
+    expect(await processNppPartySwitches(w.ctx)).toBe(0);
+  });
+});
