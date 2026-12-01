@@ -3,6 +3,8 @@ import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import type { Bill } from "@/lib/db/types";
 import { designateConfidenceBill, resolveConfidenceBillDefeat } from "./billConfidence";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 
 const vacate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/turn/parliamentaryGovernment", () => ({ unformGovernmentAndVacatePM: vacate }));
@@ -19,7 +21,7 @@ function fixture() {
     votingEndsOnTurn: 12,
     title: "Bill",
   } as Bill;
-  f.memory.seed("bills", [bill]);
+  f.memory.seed("bills", [{ ...bill }]);
   f.memory.seed("gameState", [{ _id: "current", currentTurn: 10, isProcessing: false }]);
   f.memory.seed("electedOfficials", [
     { _id: new ObjectId(), countryId: "UK", officeType: "commons", characterId: pm },
@@ -45,13 +47,12 @@ describe("Commons confidence bills", () => {
   });
   it("refuses an in-progress or resumable turn before designating", async () => {
     const f = fixture();
-    await f.db
-      .collection("gameState")
-      .updateOne({ _id: "current" }, { $set: { isProcessing: true } });
+    await gameStateCollection(f.db).updateOne({ _id: "current" }, { $set: { isProcessing: true } });
     expect((await designateConfidenceBill(f.db, f.bill, f.pm, 10, new Date())).status).toBe(409);
-    await f.db
-      .collection("gameState")
-      .updateOne({ _id: "current" }, { $set: { isProcessing: false, processingTargetTurn: 11 } });
+    await gameStateCollection(f.db).updateOne(
+      { _id: "current" },
+      { $set: { isProcessing: false, processingTargetTurn: 11 } }
+    );
     expect((await designateConfidenceBill(f.db, f.bill, f.pm, 10, new Date())).status).toBe(409);
     expect(f.memory.collection("bills").docs[0].confidenceDesignation).toBeUndefined();
   });
@@ -64,9 +65,10 @@ describe("Commons confidence bills", () => {
   it("does not remove a later government even if the same PM returned", async () => {
     const f = fixture();
     await designateConfidenceBill(f.db, f.bill, f.pm, 10, new Date());
-    await f.db
-      .collection("governmentFormations")
-      .updateOne({ _id: "UK" }, { $set: { formedAt: new Date("2021-01-01"), formedTurn: 20 } });
+    await getGovernmentFormationsCollection(f.db).updateOne(
+      { _id: "UK" },
+      { $set: { formedAt: new Date("2021-01-01"), formedTurn: 20 } }
+    );
     await resolveConfidenceBillDefeat(
       f.db,
       f.memory.collection("bills").docs[0] as unknown as Bill,
