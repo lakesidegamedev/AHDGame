@@ -38,6 +38,30 @@ describe("foreign operation restrictions", () => {
       })
     ).toBe(false);
   });
+  it("preserves a site spun off within the same restricted group", () => {
+    const spinOff = {
+      ...base,
+      change: "spin_off" as const,
+      controlledByCorporationIds: ["new-sub", "foreign"],
+    };
+    expect(
+      blocksForeignOperation({ ...spinOff, priorSiteControllerIds: ["old-sub", "foreign"] })
+    ).toBe(false);
+    expect(blocksForeignOperation({ ...spinOff, priorSiteControllerIds: ["unrelated"] })).toBe(
+      true
+    );
+    expect(
+      blocksForeignOperation({
+        ...spinOff,
+        restrictions: [
+          ...restrictions,
+          { hostCountryId: "US", corporationId: "new-sub", sectorType: "energy" },
+        ],
+        priorSiteControllerIds: ["old-sub", "foreign"],
+      })
+    ).toBe(true);
+  });
+
   it("does not extend to unrelated companies, industries or hosts", () => {
     const change = "new_site" as const;
     for (const other of [
