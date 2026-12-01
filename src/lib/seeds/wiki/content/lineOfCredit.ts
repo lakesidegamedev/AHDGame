@@ -10,6 +10,8 @@ Go to the Central Bank page for the currency you want to borrow, then the Line o
 
 The tab shows both limit caps and your limit is the lower one. With no income history yet, only the equity cap applies, and the income cap grows as income builds up over 48 turns. Assets bought with borrowed money do not raise your limit, since the equity cap counts net worth after debt. The system as a whole lends at most 70% of a currency's savings deposits and bank reserves, so the [Savings & Interest](/wiki/savings-interest) pool caps lending for everyone.
 
+Where the world applies controlled-share collateral limits, shares in a company you run as CEO or own more than 20% of count at the lower of tangible book value per share and half the quoted price. If you have drawn credit in the last 24 turns, shares you acquired in that same window at a company you control contribute zero to the borrowing limit. Check the equity cap on the Line of credit tab before you borrow.
+
 ## What your credit score decides
 
 Your **credit score** runs from 0 to 100 and sets your **spread**, the extra interest you pay over the prime rate. Your **limit** is the most you can owe at once.
@@ -25,7 +27,7 @@ line-of-credit-rate-by-score
 | Central bank adjustment | +2.0 points on every line, phased in over 8 turns |
 | Interest-only mode | +2.0 points, and 24 turns before you can switch again |
 | Income cap on your limit | Your payment may be at most 70% of your average income per turn |
-| Equity cap on your limit | 1x your net worth |
+| Equity cap on your limit | 1x your net worth after any controlled-share collateral adjustment |
 | Income measured over | The last 48 turns, after income tax |
 | Automatic payment | 0.40625% of what you owe, every turn |
 | Interest | Principal plus unpaid interest, times the annual rate, divided by 48, every turn |

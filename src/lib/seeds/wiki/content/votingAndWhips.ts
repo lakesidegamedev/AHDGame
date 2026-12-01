@@ -66,9 +66,11 @@ For hard whip rolls: an NPP with loyalty 80 and stubbornness 40 scores 55 + roun
 
 ## Votes beyond bills
 
-For votes on leadership elections, cabinet and Supreme Court nominations, prime minister appointment and confidence motions, a hard whip is binding on same-party NPPs. Under a soft whip they use the loyalty and stubbornness roll. Whips shape senators' votes on nominees for the [Supreme Court](/wiki/scotus), decide cabinet and court confirmations (see [Confirmation Process](/wiki/confirmation-process)), shape how NPP blocs vote at each [impeachment](/wiki/impeachment) stage, and on a confidence motion decide whether a government falls (see [No Confidence Votes](/wiki/no-confidence-votes)).
+For US Speaker and congressional leadership ballots, NPPs act only when whipped. A hard leadership whip records the selected candidate's vote for eligible NPPs without a roll. A soft leadership whip uses the loyalty and stubbornness roll, with a fallback candidate if the NPP resists and finds a suitable alternative.
 
-Live in every world with a national legislature and parties. Leadership whips for the US Speaker and chamber leaders apply to player votes only; NPPs do not vote in US congressional leadership elections. German chambers do not use leadership election whips and use prime minister appointment and no-confidence whips instead.
+For cabinet and Supreme Court nominations, prime minister appointment and confidence motions, a hard whip is binding on same-party NPPs. Under a soft whip they use the loyalty and stubbornness roll. Whips shape senators' votes on nominees for the [Supreme Court](/wiki/scotus), decide cabinet and court confirmations (see [Confirmation Process](/wiki/confirmation-process)), shape how NPP blocs vote at each [impeachment](/wiki/impeachment) stage, and on a confidence motion decide whether a government falls (see [No Confidence Votes](/wiki/no-confidence-votes)).
+
+Live in every world with a national legislature and parties. German chambers do not use leadership election whips and use prime minister appointment and no-confidence whips instead.
 
 Last checked 2026-10-29, version 1.18.0. Exact rules: [Party Whips design page](https://docs.lakesidegames.net/design/party-whips.html)
 `;
