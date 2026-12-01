@@ -18,12 +18,14 @@ import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers
 import { spendMinisterialAction } from "@/lib/cabinet/ministerialActionPool";
 import { setForeignOperationPolicy } from "./commands";
 
-const policySchema = z.object({
-  hostCountryId: z.enum(ZOD_COUNTRY_ENUM),
-  corporationId: z.string().refine((value) => ObjectId.isValid(value)),
-  sectorType: z.enum(OPERATING_SECTOR_TYPES),
-  enabled: z.boolean(),
-});
+const policySchema = z
+  .object({
+    hostCountryId: z.enum(ZOD_COUNTRY_ENUM),
+    corporationId: z.string().refine((value) => ObjectId.isValid(value)),
+    sectorType: z.enum(OPERATING_SECTOR_TYPES),
+    enabled: z.boolean(),
+  })
+  .strict();
 
 /** Prepared command for standing restrictions, held until all entry paths are covered. */
 export async function setForeignOperationPolicyByMinister(request: Request) {
