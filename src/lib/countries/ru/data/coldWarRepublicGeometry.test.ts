@@ -32,3 +32,54 @@ describe("Cold War republic geometry inputs", () => {
     for (const shape of blobs.values()) expect(shape.length).toBeGreaterThan(0);
   });
 });
+
+it("exposes aggregate shapes by ID without changing the selected world shards", async () => {
+  const { allRegionCodes, REGION_SHARDS, shardForRegion, shardsForRegions } =
+    await import("@/lib/maps/regionManifest");
+  const aggregateIds = COLD_WAR_REPUBLIC_SOURCES.map((row) => row.id);
+  const shard = shardForRegion("SU_UKR");
+  expect(shard?.url).toBe("/soviet-republic-regions.json");
+  expect(shardsForRegions(aggregateIds)).toEqual([shard]);
+  expect(REGION_SHARDS).not.toContain(shard);
+  for (const id of aggregateIds) expect(allRegionCodes()).not.toContain(id);
+  const geo = JSON.parse(readFileSync(`public${shard!.url}`, "utf8"));
+  expect(
+    geo.features
+      .map((feature: { properties: { regionCode: string } }) => feature.properties.regionCode)
+      .sort()
+  ).toEqual([...aggregateIds].sort());
+  expect(
+    geo.features.every(
+      (feature: { geometry: { type: string; coordinates: unknown[] } }) =>
+        feature.geometry.type === "MultiPolygon" && feature.geometry.coordinates.length > 0
+    )
+  ).toBe(true);
+});
+
+it("stores exactly the authored polygons for every aggregate", () => {
+  type Polygon = number[][][];
+  type Feature = { id: string; geometry: { coordinates: Polygon[] } };
+  const clip = ((pcMod as { default?: unknown }).default ?? pcMod) as {
+    union: (first: Polygon, ...rest: Polygon[]) => Polygon[];
+    xor: (a: Polygon[], b: Polygon[]) => Polygon[];
+  };
+  const source = ["ua", "blr", "bal"].flatMap(
+    (name) =>
+      (JSON.parse(readFileSync(`public/${name}-regions.json`, "utf8")) as { features: Feature[] })
+        .features
+  );
+  const generated = (
+    JSON.parse(readFileSync("public/soviet-republic-regions.json", "utf8")) as {
+      features: Feature[];
+    }
+  ).features;
+  for (const republic of COLD_WAR_REPUBLIC_SOURCES) {
+    const polygons = source
+      .filter((f) => (republic.regions as readonly string[]).includes(f.id))
+      .flatMap((f) => f.geometry.coordinates);
+    const expected = clip.union(polygons[0], ...polygons.slice(1));
+    const actual = generated.find((f) => f.id === republic.id);
+    expect(actual).toBeDefined();
+    expect(clip.xor(expected, actual!.geometry.coordinates)).toEqual([]);
+  }
+});

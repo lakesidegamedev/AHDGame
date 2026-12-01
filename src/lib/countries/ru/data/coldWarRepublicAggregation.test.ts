@@ -8,6 +8,9 @@ import { balRegions } from "@/lib/countries/bal/data/balRegions";
 import { getStateResourceCapacity } from "@/lib/seeds/reference/stateResourceCapacity";
 import { aggregateColdWarRepublics } from "./coldWarRepublicAggregation";
 import { buildColdWarRepublicPreset } from "./coldWarRepublicPresets";
+import { ruRegions1953 } from "./ruRegions1953";
+import { ruRegions } from "./ruRegions";
+import { RU_NATIONALITIES_SEATS } from "./ruSeats";
 
 describe.each([
   { preset: "1953-default", regions: [...uaRegions1953, ...blrRegions1953, ...balRegions1953] },
@@ -87,4 +90,47 @@ describe("authored republic totals", () => {
       ])
     ).toEqual(expected);
   });
+});
+
+describe("Cold War representation inputs", () => {
+  it.each([
+    ["1953-default", 182, [435, 360, 67, 104, 129]],
+    ["1979-default", 191, [435, 360, 61, 101, 138]],
+  ] as const)(
+    "%s separates Union and republic seats",
+    async (preset, expectedUnion, expectedRepublic) => {
+      const { buildColdWarRepublicRepresentation } = await import("./coldWarRepublicPresets");
+      const representation = buildColdWarRepublicRepresentation(preset);
+      expect(representation.reduce((sum, row) => sum + row.unionSeats, 0)).toBe(expectedUnion);
+      expect(representation.map((row) => row.republicSeats)).toEqual(expectedRepublic);
+      expect(representation.map((row) => row.nationalitiesSeats)).toEqual([25, 25, 25, 25, 25]);
+      expect(representation.every((row) => row.unionSeats > 0)).toBe(true);
+    }
+  );
+});
+
+it("restores the existing Union and Nationalities chamber baselines", async () => {
+  const { buildColdWarRepublicRepresentation } = await import("./coldWarRepublicPresets");
+  for (const [preset, regions, total] of [
+    ["1953-default", ruRegions1953, 708],
+    ["1979-default", ruRegions, 750],
+  ] as const) {
+    const republics = buildColdWarRepublicRepresentation(preset);
+    expect(
+      regions.reduce((sum, row) => sum + row.houseDistricts, 0) +
+        republics.reduce((sum, row) => sum + row.unionSeats, 0)
+    ).toBe(total);
+    expect(
+      Object.values(RU_NATIONALITIES_SEATS).reduce((sum, seats) => sum + seats, 0) +
+        republics.reduce((sum, row) => sum + row.nationalitiesSeats, 0)
+    ).toBe(640);
+  }
+});
+
+it("uses the existing 1991 succession region identities", async () => {
+  const { sovietUnionRegions1991 } = await import("./sovietUnionRegions1991");
+  const ids = new Set(sovietUnionRegions1991.map((region) => region._id));
+  for (const republic of buildColdWarRepublicPreset("1979-default")) {
+    expect(ids.has(republic.id)).toBe(true);
+  }
 });
