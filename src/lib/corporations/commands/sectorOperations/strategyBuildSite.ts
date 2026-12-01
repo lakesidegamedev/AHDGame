@@ -17,7 +17,10 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
-import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
+import {
+  commitSiteCashMutation,
+  ForeignOperationRestricted,
+} from "@/lib/corporations/siteCashMutation";
 
 export function strategyBuildSiteIdentity(corporationId: ObjectId, requestId: string) {
   const nationalizationSiteKey = STRATEGY_BUILD_SITE_PREFIX + requestId;
@@ -117,7 +120,7 @@ export async function prepareStrategyBuildSite(
   };
 }
 
-type SiteBuildResult = "created" | "existing" | "insufficient_cash";
+type SiteBuildResult = "created" | "existing" | "insufficient_cash" | "restricted";
 
 export async function placeStrategyBuildSite(
   db: Db,
@@ -145,9 +148,11 @@ export async function placeStrategyBuildSite(
         chargeLocal: chargedLocal,
         now: site.updatedAt,
         site: { insert: { ...site, buildQueue: [order] } },
+        newOperation: { stateId: site.stateId, sectorType: site.sectorType },
         record,
       });
     } catch (error) {
+      if (error instanceof ForeignOperationRestricted) return "restricted";
       if ((error as { code?: number }).code !== 11000) throw error;
       const landed = await corporateSectorsCollection(db).findOne(
         { _id, corporationId, nationalizationSiteKey },

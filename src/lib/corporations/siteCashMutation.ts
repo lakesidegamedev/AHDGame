@@ -1,3 +1,6 @@
+import { foreignOperationBlocked } from "@/lib/corporations/foreignOperations/admission";
+import { statesCollection } from "@/lib/db/repositories/states";
+import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { hasUnresolvedAutopilotTurn } from "@/lib/corporations/autopilotTurnGuard";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Db, Document } from "mongodb";
@@ -8,6 +11,7 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { corporateDiscretionaryCashGuard } from "./rules/discretionaryCash";
 
 class SiteCashConflict extends Error {}
+export class ForeignOperationRestricted extends Error {}
 
 /** The quoted denomination and operator must still own the treasury at commit. */
 export function corporateCashSnapshotGuard(corporation: Corporation): Document {
@@ -29,6 +33,7 @@ export async function commitSiteCashMutation(
     now: Date;
     record?: (transactionDb: Db) => Promise<void>;
     autopilotFoundProposalId?: string;
+    newOperation?: { stateId: string; sectorType: OperatingSectorType };
   }
 ): Promise<boolean> {
   if (!Number.isFinite(input.chargeLocal)) throw new Error("Invalid site payment");
@@ -67,6 +72,23 @@ export async function commitSiteCashMutation(
         }
       );
       if (idle.matchedCount !== 1) throw new SiteCashConflict();
+      if (input.newOperation) {
+        const host = await statesCollection(tx).findOne(
+          { _id: input.newOperation.stateId },
+          { projection: { countryId: 1 } }
+        );
+        if (!host?.countryId) throw new SiteCashConflict();
+        if (
+          await foreignOperationBlocked(tx, {
+            corporationId: input.corporation._id,
+            hostCountryId: host.countryId,
+            sectorType: input.newOperation.sectorType,
+            currentTurn: state?.currentTurn ?? 0,
+            change: "new_site",
+          })
+        )
+          throw new ForeignOperationRestricted();
+      }
       const paid = await corporationsCollection<Document>(tx).updateOne(
         {
           _id: input.corporation._id,

@@ -1,3 +1,6 @@
+vi.mock("@/lib/corporations/foreignOperations/admission", () => ({
+  foreignOperationBlocked: vi.fn().mockResolvedValue(false),
+}));
 vi.mock("./foundingStrategies", () => ({ loadFoundingStrategies: vi.fn() }));
 vi.mock("@/lib/db/sessionDb", () => ({
   boundSession: () => undefined,

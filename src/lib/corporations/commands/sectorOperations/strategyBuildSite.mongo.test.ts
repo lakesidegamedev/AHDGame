@@ -40,6 +40,7 @@ describe.skipIf(!REAL_MONGO_ENABLED)("strategy builds on an isolated replica set
     }
     vi.mocked(getMongoClient).mockResolvedValue(handle.client);
     await ensureNationalizationSiteIndex(handle.db);
+    await handle.db.collection("states").insertOne({ _id: "CA" as never, countryId: "US" });
     await handle.db
       .collection("gameState")
       .insertOne({ _id: "current" as never, isProcessing: false });

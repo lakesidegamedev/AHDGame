@@ -1133,6 +1133,12 @@ export async function placeCapacityBuild(
     if (placed === "existing") {
       return succeed(200, { success: true, newSiteId: sector._id.toHexString() });
     }
+    if (placed === "restricted")
+      return fail(
+        403,
+        "blocked",
+        "This country restricts your company from starting operations in this industry."
+      );
     if (placed === "insufficient_cash") {
       return fail(409, "insufficient_cash", "Available corporate cash changed. Get a new quote.");
     }
