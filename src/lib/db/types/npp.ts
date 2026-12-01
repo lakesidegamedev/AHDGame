@@ -39,6 +39,8 @@ export type NPPGender = "male" | "female";
 export type NPPEthnicity = "white" | "black" | "hispanic" | "asian" | "other";
 
 export interface NPP {
+  /** Serializes party-affiliated admissions against a party transfer. */
+  partyAdmissionRevision?: number;
   impeachmentFilingRevision?: number;
   /** Original turn whose stance drift is already reflected in the policy vector. */
   lastStanceDriftTurn?: number;
