@@ -93,4 +93,18 @@ describe("court antitrust commands", () => {
       await voteOnAntitrustCourtCase(db, { characterId, caseId, turn: 32, vote: "order" })
     ).toMatchObject({ status: 409 });
   });
+
+  it("refuses the ballot if the seat changes during the transaction", async () => {
+    stores.seats.findOne.mockResolvedValue({
+      _id: new ObjectId(),
+      seatNumber: 2,
+      seatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    stores.cases.findOne.mockResolvedValue({ _id: caseId, openedTurn: 20 });
+    stores.seats.updateOne.mockResolvedValue({ matchedCount: 0 });
+    expect(
+      await voteOnAntitrustCourtCase(db, { characterId, caseId, turn: 21, vote: "order" })
+    ).toMatchObject({ status: 409 });
+    expect(stores.cases.updateOne).not.toHaveBeenCalled();
+  });
 });
