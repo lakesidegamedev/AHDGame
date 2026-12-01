@@ -19,11 +19,14 @@ const NEXT_ONLY_PROPS = new Set([
 /** Account-relative destinations must resolve at click time, not during prefetch. */
 const MY_CORPORATION_REDIRECT = "/api/corporations/mine";
 
-export default function NavigationLink(props: ComponentProps<typeof NextLink>) {
+export default function NavigationLink({
+  showPageAlert = true,
+  ...props
+}: ComponentProps<typeof NextLink> & { showPageAlert?: boolean }) {
   const children = (
     <>
       {props.children}
-      {typeof props.href === "string" && <PageAlertBadge hrefs={[props.href]} />}
+      {showPageAlert && typeof props.href === "string" && <PageAlertBadge hrefs={[props.href]} />}
     </>
   );
   if (props.href === "/api/corporations/mine") {

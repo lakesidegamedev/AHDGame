@@ -5,6 +5,7 @@ import type { Bill } from "@/lib/db/types";
 import type { BillLifecycleConfig } from "@/lib/turn/billLifecycle/types";
 import { applyBudgetOutcome } from "@/lib/db/collections/ukBudgets";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { resolveConfidenceBillDefeat } from "@/lib/countries/uk/confidence/billConfidence";
 
 const VOTING_HOURS = 24;
 
@@ -85,6 +86,7 @@ export const UK_NATIONAL_CONFIG: BillLifecycleConfig = {
   skipWhenGovPending: true,
   notifySponsor: notifyUKSponsor,
   onResolution: applyUKBudgetResolution,
+  onChamberDefeat: resolveConfidenceBillDefeat,
   lordsRevisionFlavor: {
     chance: 0.28,
     delayTurnsMin: 1,

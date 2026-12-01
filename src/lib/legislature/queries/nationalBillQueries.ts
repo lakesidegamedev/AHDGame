@@ -78,6 +78,9 @@ import {
 } from "@/lib/legislature/nationalBillScope";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
+import { isUkConfidenceCountry } from "@/lib/countries/uk/confidence/billConfidenceCountry";
 import { mayRuleByDecree } from "@/lib/singleplayerHeadOfState";
 import { loadBillLegislationTypes } from "@/lib/legislature/queries/loadBillLegislationTypes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -1132,6 +1135,24 @@ export async function getNationalBillDetail(
       : undefined,
     canVote: previewChamberOpen && (detail.canVoteOrigin || detail.canVoteOther),
   });
+  const [ukGovernment, ukClock] =
+    isUkConfidenceCountry(country) && (viewerCharacterObjectId || bill.confidenceDesignation)
+      ? await Promise.all([
+          getGovernmentFormationsCollection(db).findOne({ _id: "UK", status: "formed" }),
+          gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { currentTurn: 1, isProcessing: 1, processingTargetTurn: 1 } }
+          ),
+        ])
+      : [null, null];
+  const designation = bill.confidenceDesignation;
+  const confidenceMatterActive = Boolean(
+    designation &&
+    bill.status === "active" &&
+    ukGovernment?.pmCharacterId?.equals(designation.pmCharacterId) &&
+    ukGovernment.formedAt?.getTime() === designation.formedAt.getTime() &&
+    ukGovernment.formedTurn === designation.formedTurn
+  );
   const floorChamber = pendingFloorChamber(bill);
   const floorLeader =
     floorChamber && viewerCharacterObjectId
@@ -1141,6 +1162,27 @@ export async function getNationalBillDetail(
     ...detail,
     whipCounts,
     voteShiftPreview,
+    confidenceMatter: Boolean(bill.confidenceDesignation),
+    confidenceMatterActive,
+    canDesignateConfidence: Boolean(
+      ukGovernment?.formedAt &&
+      ukGovernment.pmCharacterId?.equals(viewerCharacterObjectId) &&
+      isHouseMember &&
+      ukClock &&
+      !ukClock.isProcessing &&
+      ukClock.processingTargetTurn == null &&
+      bill.votingEndsOnTurn != null &&
+      bill.votingEndsOnTurn - ukClock.currentTurn >= 1 &&
+      !isVotingDeadlinePassed(
+        bill.votingEndsAt,
+        new Date(),
+        bill.votingEndsOnTurn,
+        ukClock.currentTurn
+      ) &&
+      bill.status === "active" &&
+      bill.currentChamber === "commons" &&
+      !bill.confidenceDesignation
+    ),
     awaitingFloorLeadership: !!floorChamber,
     canOpenFloorVote: !!floorLeader && floorLeader.equals(viewerCharacterObjectId),
   };
