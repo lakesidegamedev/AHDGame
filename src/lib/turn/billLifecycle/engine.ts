@@ -293,10 +293,8 @@ export async function runBillLifecycle(
       await withBillTransaction(db, result, async (db) => {
         const bill = { ...storedBill, countryId: storedBill.countryId ?? config.country };
         const chamberType = firstChamber.officeTypeFor(bill);
-        // Activation is a plain update (matches the legacy processor); the atomic
-        // claim guards the vote-closing transitions, not this idempotent step.
-        await billsCollection(db).updateOne(
-          { _id: bill._id },
+        const opened = await billsCollection(db).updateOne(
+          { _id: bill._id, status: "proposed" },
           {
             $set: {
               status: "active",
@@ -308,6 +306,7 @@ export async function runBillLifecycle(
             },
           }
         );
+        if (!opened.modifiedCount) return;
         await afterCommit(db, async () => {
           voteOpenings.push({ bill: { ...bill, currentChamber: chamberType }, chamberType });
         });

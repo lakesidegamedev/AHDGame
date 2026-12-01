@@ -21,6 +21,7 @@ export const notificationsPatchSchema = z.object({
 });
 
 export const notificationPreferenceActionSchema = z.union([
+  z.object({ action: z.literal("pageAlerts"), muted: z.boolean() }),
   z.object({ action: z.literal("mail"), muted: z.boolean() }),
   z.object({
     action: z.enum(["mute", "unmute", "snooze", "unsnooze"]),

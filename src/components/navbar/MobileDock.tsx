@@ -15,7 +15,13 @@ import Link from "@/components/navbar/NavigationLink";
 import { useTranslations } from "next-intl";
 import { captureProductEvent } from "@/lib/analytics/capture";
 import { PixelNavIcon } from "./PixelNavIcon";
-import { pixelIconForLink, type DesktopNavLink, type DesktopNavMenu } from "./desktopNavModel";
+import { PageAlertBadge } from "./PageAlerts";
+import {
+  menuDestinations,
+  pixelIconForLink,
+  type DesktopNavLink,
+  type DesktopNavMenu,
+} from "./desktopNavModel";
 import type { DockSheetKey } from "./mobileDockBuilder";
 
 export const MOBILE_DOCK_HEIGHT_VAR = "--mobile-dock-height";
@@ -186,7 +192,20 @@ export function MobileDock({ tabs, openSheet, onOpenSheet, sheets }: MobileDockP
                     className="absolute inset-x-[22%] top-0 h-0.5 rounded-full bg-primary"
                   />
                 )}
-                <span className="flex h-5 items-center">{tab.icon}</span>
+                <span className="relative flex h-5 items-center">
+                  {tab.icon}
+                  {tab.sheet && (
+                    <span className="absolute -top-1 left-full">
+                      <PageAlertBadge
+                        hrefs={
+                          sheets[tab.sheet]?.sections.flatMap((section) =>
+                            menuDestinations(section.menu)
+                          ) ?? []
+                        }
+                      />
+                    </span>
+                  )}
+                </span>
                 <span className="block max-w-full truncate">{tab.label}</span>
               </>
             );

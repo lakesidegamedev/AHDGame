@@ -363,6 +363,9 @@ export async function executeNppSectorAttack(
       title: "Sector Attacked",
       message: captureMessage,
       metadata: {
+        defenderCorporationId: defender._id.toString(),
+        corporationId: defender._id.toString(),
+        sectorId: targetSector._id.toString(),
         attackerCorporationName: attacker.name,
         attackerCorporationId: attacker._id.toString(),
         sectorType: targetSector.sectorType,
@@ -484,6 +487,7 @@ export async function executeNppPlantSplit(
             attackerCorporationName: attacker.name,
             attackerCorporationId: attacker._id.toString(),
             defenderCorporationId: defender._id.toString(),
+            corporationId: defender._id.toString(),
             sectorId: targetSector._id.toString(),
             sectorType: targetSector.sectorType,
             sectorLabel,

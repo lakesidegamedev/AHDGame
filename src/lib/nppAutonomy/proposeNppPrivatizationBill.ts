@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 /**
  * Autonomous privatization bills for NPP-governed planned (or formerly planned)
  * economies. The rules core (`turn/npp/rules/privatizationSponsorship`) decides
@@ -340,7 +341,7 @@ export async function proposeNppPrivatizationBill(
     updatedAt: now,
   };
   try {
-    const result = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    const result = await insertOpenBill(db, bill);
     return { ok: true, billId: result.insertedId.toString(), sectors: sectorCount };
   } catch (error) {
     if ((error as { code?: number }).code === 11000)

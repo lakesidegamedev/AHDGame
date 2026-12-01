@@ -19,6 +19,7 @@ const GROUP_ORDER: InboxCategory[] = [
 ];
 
 interface Preferences {
+  mutePageAlerts?: boolean;
   muteMail?: boolean;
   mutedTypes: NotificationType[];
   snoozedTypes: { type: NotificationType; until: string }[];
@@ -84,6 +85,7 @@ export function NotificationPreferencesPanel() {
       });
       if (!response.ok) throw new Error("preference rejected");
       setPreferences(await response.json());
+      window.dispatchEvent(new Event("ahd:page-alerts-changed"));
       setMessage("saved");
     } catch {
       setPreferences(previous);
@@ -111,6 +113,7 @@ export function NotificationPreferencesPanel() {
         latest = await response.json();
       }
       setPreferences(latest);
+      window.dispatchEvent(new Event("ahd:page-alerts-changed"));
       setMessage("saved");
     } catch {
       setPreferences(previous);
@@ -120,20 +123,24 @@ export function NotificationPreferencesPanel() {
     }
   };
 
-  const updateMail = async (enabled: boolean) => {
+  const updateChannel = async (action: "mail" | "pageAlerts", enabled: boolean) => {
     if (!preferences || saving) return;
     const previous = preferences;
     setSaving(true);
     setMessage("saving");
-    setPreferences({ ...preferences, muteMail: !enabled });
+    setPreferences({
+      ...preferences,
+      [action === "mail" ? "muteMail" : "mutePageAlerts"]: !enabled,
+    });
     try {
       const response = await fetch("/api/notifications/preferences", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "mail", muted: !enabled }),
+        body: JSON.stringify({ action, muted: !enabled }),
       });
       if (!response.ok) throw new Error("preference rejected");
       setPreferences(await response.json());
+      window.dispatchEvent(new Event("ahd:page-alerts-changed"));
       setMessage("saved");
     } catch {
       setPreferences(previous);
@@ -168,7 +175,19 @@ export function NotificationPreferencesPanel() {
               label={t("mail")}
               checked={!preferences.muteMail}
               disabled={saving}
-              onChange={(enabled) => void updateMail(enabled)}
+              onChange={(enabled) => void updateChannel("mail", enabled)}
+            />
+          </div>
+          <div className="my-3 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-body">{t("pageAlerts")}</p>
+              <p className="text-body-sm text-muted">{t("pageAlertsHint")}</p>
+            </div>
+            <SettingsSwitch
+              label={t("pageAlerts")}
+              checked={!preferences.mutePageAlerts}
+              disabled={saving}
+              onChange={(enabled) => void updateChannel("pageAlerts", enabled)}
             />
           </div>
           <input
