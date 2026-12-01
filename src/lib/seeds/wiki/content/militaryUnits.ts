@@ -12,7 +12,7 @@ Raising a unit takes four things, all at once: a ministerial action, enough manp
 
 | What | Value |
 | --- | --- |
-| Ministerial actions held | Up to 4, regain 1 every 6 turns (4 a day) |
+| Ministerial actions held | Refills to 4 at midnight Eastern Time |
 | Buy one extra action | 10 action points, once per turn, never above the cap of 4 |
 | Cost to recruit or upgrade | 1 ministerial action each |
 | Posture change, assign, disband | Free |
@@ -128,7 +128,7 @@ infantry-division-price-by-country
 
 ### 1. A ministerial action
 
-Recruiting costs one ministerial action. Your cabinet seat holds up to 4 and regains 1 every 6 turns. Once per turn you can also spend 10 action points to buy 1 extra action, up to the cap.
+Recruiting costs one ministerial action. Your ministerial action pool refills to 4 at midnight Eastern Time. Once per turn you can also spend 10 action points to buy 1 extra action, up to the cap.
 
 \`\`\`wiki-chart
 ministerial-action-bank

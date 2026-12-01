@@ -63,7 +63,7 @@ Take a region that elects 10 MPs with 100,000 votes cast, so one seat costs a qu
 uk-regional-seat-allocation
 \`\`\`
 
-A Commons election window is 48 turns, which is 48 real hours: 24 for the primary and 24 for the general election. The maximum gap between Commons elections is five years (240 turns, 10 real days). There is no fixed date: the government can call one earlier, or a successful no-confidence vote can trigger it.
+A Commons election window is 48 turns, which is 48 real hours: 24 for the primary and 24 for the general election. The maximum gap between Commons elections is five years (240 turns, 10 real days). The government can call an election earlier. A successful no-confidence vote removes the Prime Minister and starts government formation. An automatic snap election follows if the vacancy deadline expires before a replacement takes office.
 
 ## Offices
 
