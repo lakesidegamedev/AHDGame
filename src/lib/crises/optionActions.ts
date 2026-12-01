@@ -53,6 +53,7 @@ import {
 import { announceVietnamMove } from "@/lib/crises/vietnamWire";
 import { ALL_CRISIS_TEMPLATES } from "@/lib/crises/templates";
 import { createCrisisFromTemplate } from "@/lib/crises/createCrisisFromTemplate";
+import { isTemplateAllowedInYear } from "@/lib/crises/crisisEraWindow";
 import { WARSAW_PACT_SATELLITE_COUNTRY_IDS } from "@/lib/crises/warsawPactSatellites";
 import { runUnionBanStrikeResponse } from "@/lib/crises/unionBanStrike";
 import { applyWarEmergencyResponse } from "@/lib/crises/warEmergencyResponse";
@@ -687,6 +688,11 @@ async function spawnFollowUpCrisis(
   if (!template) {
     console.warn(`[crisis] spawnFollowUpCrisis: unknown template ${action.templateKey}`);
     return;
+  }
+
+  if (template.fromYear != null || template.untilYear != null) {
+    const gameState = await getGameState(db);
+    if (!isTemplateAllowedInYear(template, gameState?.currentYear)) return;
   }
 
   let targetCountryId: string;
