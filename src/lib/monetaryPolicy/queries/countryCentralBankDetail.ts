@@ -42,6 +42,8 @@ import {
 import {
   calculateInflationWithBreakdown,
   computeEffectivePrimeRate,
+  computeHousingCostPressure,
+  getCostOfLivingNeutralIndex,
   getInflationTarget,
   getNeutralPrimeRate,
   PEGGED_MONEY_GROWTH_COEFF,
@@ -428,9 +430,16 @@ export async function loadCountryCentralBankDetail(params: {
   const effectiveRate = computeEffectivePrimeRate(policyBank.primeRate, primeRateHistory);
   const gdp = budgetDoc?.gdp || 27_000_000_000_000;
   const surplusToGdp = (budgetDoc?.surplus ?? 0) / gdp;
-  const [moneyForBreakdown, gapStates] = await Promise.all([
+  const breakdownMoneyCurrency = fxCurrencyCode ?? nationalCurrency;
+  // Turn inflation reads the last settled snapshot strictly before the turn
+  // (`turn < currentTurn`); the money-supply card itself shows the latest row.
+  const [latestMoneySupply, moneyForBreakdown, gapStates] = await Promise.all([
     moneySupplySnapshotsCollection(db).findOne(
       { currencyCode: nationalCurrency },
+      { sort: { turn: -1 } }
+    ),
+    moneySupplySnapshotsCollection(db).findOne(
+      { currencyCode: breakdownMoneyCurrency, turn: { $lt: currentTurn } },
       { sort: { turn: -1 } }
     ),
     statesCollection(db)
@@ -451,6 +460,12 @@ export async function loadCountryCentralBankDetail(params: {
     typeof policyBank.chairInfamy === "number" && Number.isFinite(policyBank.chairInfamy)
       ? policyBank.chairInfamy
       : 0;
+  const nationalCostOfLiving = nationalMetrics?.economic?.costOfLiving?.value ?? 100;
+  const nationalCostOfLivingBaseline = getCostOfLivingNeutralIndex(gameState?.startingYear);
+  const breakdownHousingCostPressure = computeHousingCostPressure(
+    nationalCostOfLiving,
+    nationalCostOfLivingBaseline
+  );
 
   const { rate: computedInflationRate, breakdown: computedInflationBreakdown } =
     calculateInflationWithBreakdown({
@@ -466,6 +481,7 @@ export async function loadCountryCentralBankDetail(params: {
       commodityPressure: breakdownCommodityPressure,
       forexPressure: breakdownForexPressure,
       savingsPressure: breakdownSavingsPressure,
+      housingCostPressure: breakdownHousingCostPressure,
       previousInflation: budgetDoc?.economicFactors?.inflationRate ?? 2.5,
       policyStancePressure: bank.policyInflationPressure ?? 0,
       moneySupplyGrowthPct:
@@ -651,7 +667,7 @@ export async function loadCountryCentralBankDetail(params: {
   const locInterestAccruedLifetime = locInterestAccrualAgg[0]?.total ?? 0;
   const locInterestReceivedLifetime = locPaymentInterestAgg[0]?.total ?? 0;
   const [moneySupply, eligibleQeBonds] = await Promise.all([
-    Promise.resolve(moneyForBreakdown),
+    Promise.resolve(latestMoneySupply),
     bondsCollection(db)
       .find(
         {

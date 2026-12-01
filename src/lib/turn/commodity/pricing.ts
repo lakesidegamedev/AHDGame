@@ -14,14 +14,13 @@ import {
 } from "@/lib/constants/commodities";
 import { costPassThroughMultiplier } from "@/lib/market/costPassThrough";
 import { computeGlobalCommodityPrice } from "@/lib/market/globalCommodityPrice";
+import { clampFundedPrice, type FundedPricePace } from "@/lib/market/fundedPriceClamp";
 import {
-  clampFundedPrice,
   driftFundedPrice,
   FUNDED_NATIONAL_CALM_DRIFT_RATE,
   FUNDED_NATIONAL_SHOCK_DRIFT_RATE,
   fundedDriftRate,
-  type FundedPricePace,
-} from "@/lib/market/fundedPriceClamp";
+} from "@/lib/market/rules/fundedPriceDrift";
 import { getPriceSoftKnee } from "@/lib/constants/commodities";
 import {
   updateScarcityMultiplier,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import type { Character, CentralBank, NPP, PoliticalParty } from "@/lib/db/types";
+import { MONEY_ACCOUNTING_VERSION } from "@/lib/moneySupply/calculate";
 import {
   alignInflationBreakdownToDisplayRate,
   buildCentralBankChairData,
@@ -467,5 +468,75 @@ describe("loadCountryCentralBankDetail money supply", () => {
     expect(result.body.inflationBreakdown.commodity).toBeGreaterThanOrEqual(-2.0);
     // Flat depreciated FX must show 0.00pp, never +2.00pp from 1.40 / 1.00 - 1.
     expect(result.body.inflationBreakdown.forex).toBeCloseTo(0, 6);
+  });
+
+  it("reads the prior-turn (turn < currentTurn) money-supply snapshot for inflationBreakdown while showing the latest snapshot on the card", async () => {
+    world.currentTurn = 120;
+    const latestSnapshot = {
+      _id: "USD:120",
+      turn: 120,
+      currencyCode: "USD",
+      m1: 1_000,
+      m2: 1_500,
+      accountingVersion: MONEY_ACCOUNTING_VERSION,
+      annualizedM2GrowthPct: 25.0,
+    };
+    const priorSnapshot = {
+      _id: "USD:119",
+      turn: 119,
+      currencyCode: "USD",
+      m1: 990,
+      m2: 1_480,
+      accountingVersion: MONEY_ACCOUNTING_VERSION,
+      annualizedM2GrowthPct: 6.0,
+    };
+
+    const db = {
+      collection: (name: string) => ({
+        findOne: async (filter: Record<string, unknown>) => {
+          if (name === "gameConfig" && filter._id === "default") {
+            return { _id: "default", lineOfCreditEnabled: true, moneySupplyEnabled: true };
+          }
+          if (name === "moneySupplySnapshots" && filter.currencyCode === "USD") {
+            const turnFilter = filter.turn as { $lt?: number } | undefined;
+            if (turnFilter && typeof turnFilter.$lt === "number") {
+              return priorSnapshot.turn < turnFilter.$lt ? priorSnapshot : null;
+            }
+            return latestSnapshot;
+          }
+          if (name === "federalBudget" && filter._id === "federal") {
+            return {
+              _id: "federal",
+              countryId: "US",
+              gdp: 20_000_000_000_000,
+              surplus: 0,
+              economicFactors: { inflationRate: 2.0, wageGrowth: 2.5 },
+            };
+          }
+          return null;
+        },
+        findOneAndUpdate: async (
+          _filter: unknown,
+          update: { $setOnInsert: Record<string, unknown> }
+        ) => update.$setOnInsert,
+        find: () => ({ toArray: async () => [] }),
+        aggregate: () => ({ toArray: async () => [] }),
+      }),
+    } as unknown as Db;
+
+    const result = await loadCountryCentralBankDetail({
+      db,
+      countryId: "US",
+      viewer: null,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error);
+    // Card keeps the latest settled turn's snapshot (turn 120).
+    expect(result.body.moneySupply?.turn).toBe(120);
+    // Breakdown uses the prior-turn snapshot (turn 119, 6.0% M2 growth vs ~2.5% GDP -> +0.28pp),
+    // NOT turn 120's post-inflationRecalc 25.0% spike (+1.80pp).
+    expect(result.body.inflationBreakdown.moneySupply).toBeLessThan(0.5);
+    expect(result.body.inflationBreakdown.moneySupply).toBeGreaterThan(0.15);
   });
 });
