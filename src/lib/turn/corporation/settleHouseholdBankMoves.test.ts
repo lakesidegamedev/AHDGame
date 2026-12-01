@@ -7,6 +7,44 @@ import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
+it("settles a deposit up to the funded wallet balance after the opening quote changes", async () => {
+  const memory = createInMemoryDb();
+  const db = memory as unknown as Db;
+  const cash = 269_083.96537049965;
+  const pool = 13_618_437_682_021.879;
+  memory.seed("centralBanks", [{ _id: "SE", externalBroadMoney: pool }]);
+  memory.seed("producerEconomyAccounts", [{ _id: "household", cash }]);
+  const quote = {
+    walletId: "household",
+    stateId: "SE_STH",
+    centralBankId: "SE",
+    currencyCode: "SEK",
+    localPerAnchor: 10,
+    centralBankCashLocal: pool,
+    netDepositLocal: 370_923.53,
+    walletCashLocal: cash,
+  };
+  const closing = await settleHouseholdBankMoves(db, {
+    worldEpoch: "world",
+    turn: 3,
+    planned: householdBankDepositMoves("world", 3, [quote]),
+    opening: {},
+    stateForWallet: () => "SE_STH",
+    apply: producerMoveApplier(db, 3),
+  });
+  expect(closing.SE_STH).toBeCloseTo(26_908.396, 8);
+  expect(memory.collection("producerEconomyAccounts").docs[0].cash).toBeCloseTo(
+    cash - 269_083.96,
+    8
+  );
+  expect(memory.collection("centralBanks").docs[0].externalBroadMoney - pool).toBeCloseTo(
+    269_083.96,
+    2
+  );
+  expect(memory.collection("bankMoneyMoves").docs).toHaveLength(1);
+  expect(memory.collection("bankMoneyMoves").docs[0].status).toBe("applied");
+});
+
 it("publishes only applied transfers and preserves the original quote on replay", async () => {
   const memory = createInMemoryDb();
   const db = memory as unknown as Db;
