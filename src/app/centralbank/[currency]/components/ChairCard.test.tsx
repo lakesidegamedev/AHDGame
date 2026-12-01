@@ -28,6 +28,33 @@ const baseProps = {
 };
 
 describe("ChairCard", () => {
+  it("shows the same capped macro trend as the turn calculation", () => {
+    render(
+      <ChairCard
+        {...baseProps}
+        chair={{ characterId: "c-1", name: "Chair" }}
+        chairInfamy={20}
+        currentInflation={-5}
+        latestGdp={2}
+      />
+    );
+    // Seven points below target: 6.5 macro scrutiny, less one point decay.
+    expect(screen.getByText("Macro +5.50/turn")).toBeTruthy();
+  });
+
+  it("caps the displayed macro gain at the same turn limit", () => {
+    render(
+      <ChairCard
+        {...baseProps}
+        chair={{ characterId: "c-1", name: "Chair" }}
+        chairInfamy={20}
+        currentInflation={20}
+        latestGdp={2}
+      />
+    );
+    expect(screen.getByText("Macro +7.00/turn")).toBeTruthy();
+  });
+
   it("renders the autonomous chair (AI) label and plain-text name when chairMode === 'npp'", () => {
     render(
       <ChairCard

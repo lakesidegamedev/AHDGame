@@ -192,7 +192,7 @@ describe("processCentralBankChairTurn", () => {
       }>,
     ];
     expect(bankOps[0].updateOne.update.$set.resolveStreak).toBe(0);
-    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(13, 2);
+    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(12.783333, 2);
   });
 
   it("does not pay resolve relief for a below-neutral rate at target CPI", async () => {
@@ -215,7 +215,7 @@ describe("processCentralBankChairTurn", () => {
       }>,
     ];
     expect(bankOps[0].updateOne.update.$set.resolveStreak).toBe(0);
-    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(19, 2);
+    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(18.783333, 2);
   });
 
   it("holds shared-authority scrutiny and streak when a currency member is missing", async () => {
@@ -294,12 +294,12 @@ describe("processCentralBankChairTurn", () => {
 
     await processCentralBankChairTurn(mockDb as never, 100);
 
-    // delta = (8-2)*0.5 + (2-2)*0.5 = 3.0
+    // Six points from target gives 5.5 scrutiny outside the half-point band.
     const centralBanksMock = getCollectionMock("centralBanks");
     const [bankOps] = centralBanksMock.bulkWrite.mock.calls[0] as [
       Array<{ updateOne: { update: { $set: { chairInfamy: number } } } }>,
     ];
-    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(3.0, 1);
+    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(5.5, 2);
   });
 
   it("increases infamy with low growth", async () => {
@@ -307,12 +307,12 @@ describe("processCentralBankChairTurn", () => {
 
     await processCentralBankChairTurn(mockDb as never, 100);
 
-    // delta = (2-2)*0.5 + (2-(-1))*0.5 = 1.5
+    // Target inflation gives 0.25 relief; low growth adds 1.5.
     const centralBanksMock = getCollectionMock("centralBanks");
     const [bankOps] = centralBanksMock.bulkWrite.mock.calls[0] as [
       Array<{ updateOne: { update: { $set: { chairInfamy: number } } } }>,
     ];
-    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(1.5, 1);
+    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(1.25, 2);
   });
 
   it("debits actions when infamy > 25", async () => {
@@ -340,7 +340,7 @@ describe("processCentralBankChairTurn", () => {
     expect(charOps[0].updateOne.update.$inc.actions).toBe(-1.5);
   });
 
-  it("decreases infamy with low inflation and high growth", async () => {
+  it("decreases infamy when growth offsets below-target inflation", async () => {
     testBanks = [
       {
         _id: "US",
@@ -358,15 +358,15 @@ describe("processCentralBankChairTurn", () => {
     await processCentralBankChairTurn(mockDb as never, 100);
 
     // decay: 20 * 0.95 = 19
-    // raw delta: (1-2)*0.5 + (2-4)*0.5 = -0.5 + -1.0 = -1.5
+    // Inflation contributes +0.5; growth contributes -1.0.
     // dampener: max(0.1, 1 - 20/150) = 0.8667
-    // dampened delta: -1.5 * 0.8667 = -1.3
-    // new: 19 - 1.3 = 17.7
+    // Dampened net delta: -0.5 * 0.8667.
+    // New scrutiny is 19 - 0.4333.
     const centralBanksMock = getCollectionMock("centralBanks");
     const [bankOps] = centralBanksMock.bulkWrite.mock.calls[0] as [
       Array<{ updateOne: { update: { $set: { chairInfamy: number } } } }>,
     ];
-    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(17.7, 1);
+    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(18.566667, 2);
   });
 
   it("clamps infamy to 0-100", async () => {
@@ -381,14 +381,14 @@ describe("processCentralBankChairTurn", () => {
       },
     ];
 
-    testBudgetInflation = 0.5;
+    testBudgetInflation = 2.0;
     testGdpGrowth = 5.0;
 
     await processCentralBankChairTurn(mockDb as never, 100);
 
     // decay: 1 * 0.95 = 0.95
-    // delta: (0.5-2)*0.5 + (2-5)*0.5 = -0.75 + -1.5 = -2.25
-    // new: max(0, 0.95 - 2.25) = 0
+    // On-target inflation and strong growth both reduce scrutiny.
+    // The dampened relief exceeds 0.95, so the floor applies.
     const centralBanksMock = getCollectionMock("centralBanks");
     const [bankOps] = centralBanksMock.bulkWrite.mock.calls[0] as [
       Array<{ updateOne: { update: { $set: { chairInfamy: number } } } }>,
@@ -416,17 +416,17 @@ describe("processCentralBankChairTurn", () => {
     const [bankOps] = centralBanksMock.bulkWrite.mock.calls[0] as [
       Array<{ updateOne: { update: { $set: { chairInfamy: number } } } }>,
     ];
-    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(95.7335, 4);
+    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(95.5335, 4);
     expect(result.highScrutinyDiagnostics).toEqual([
       expect.objectContaining({
         bankId: "US",
         countryId: "US",
         previousInfamy: 100,
-        newInfamy: expect.closeTo(95.7335, 4),
+        newInfamy: expect.closeTo(95.5335, 4),
         inflationRate: 1.95,
         targetInflation: 2,
         gdpGrowth: 0.483,
-        scrutinyDelta: expect.closeTo(0.7335, 4),
+        scrutinyDelta: expect.closeTo(0.5335, 4),
       }),
     ]);
   });
@@ -451,13 +451,13 @@ describe("processCentralBankChairTurn", () => {
     const [bankOps] = centralBanksMock.bulkWrite.mock.calls[0] as [
       Array<{ updateOne: { update: { $set: { chairInfamy: number } } } }>,
     ];
-    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(95, 2);
+    expect(bankOps[0].updateOne.update.$set.chairInfamy).toBeCloseTo(94.916667, 2);
   });
 
   it("can score scrutiny against a country-specific inflation target", async () => {
     const { computeScrutinyDelta } = await import("./centralBankChairTurn");
 
-    expect(computeScrutinyDelta(6.0, 2.0, 0, 6.0)).toBeCloseTo(0, 6);
+    expect(computeScrutinyDelta(6.0, 2.0, 0, 6.0)).toBeCloseTo(-0.25, 6);
     expect(computeScrutinyDelta(22.0, 2.0, 0, 6.0)).toBeGreaterThan(0);
   });
 
@@ -558,7 +558,7 @@ describe("processCentralBankChairTurn", () => {
       const [operations] = getCollectionMock("centralBanks").bulkWrite.mock.calls[0];
       expect(operations[0].updateOne.update.$set).toMatchObject({
         resolveStreak: 0,
-        chairInfamy: expect.closeTo(14.5, 2),
+        chairInfamy: expect.closeTo(15.5, 2),
       });
       expect(getCollectionMock("characters").bulkWrite).not.toHaveBeenCalled();
     }

@@ -1,3 +1,4 @@
+import { insertOpenStateBill } from "@/lib/legislature/commands/insertOpenBill";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -202,7 +203,7 @@ export async function processGovernorLegislationQueue(
       createdAt: now,
       updatedAt: now,
     };
-    await stateBillsCollection(db).insertOne(bill);
+    await insertOpenStateBill(db, bill);
     for (const key of lawFamilyKeys) activeResetFamilies.add(key);
 
     await governorLegislationQueueCollection(db).updateOne(

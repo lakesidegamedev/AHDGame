@@ -1,3 +1,4 @@
+import { pendingFloorChamber, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
 import { v2VotePosition } from "@/lib/resetLegislation/rules/politicalPositions";
 import { billVotePositions } from "@/lib/legislature/votePositions";
 /**
@@ -1152,6 +1153,11 @@ export async function getNationalBillDetail(
     ukGovernment.formedAt?.getTime() === designation.formedAt.getTime() &&
     ukGovernment.formedTurn === designation.formedTurn
   );
+  const floorChamber = pendingFloorChamber(bill);
+  const floorLeader =
+    floorChamber && viewerCharacterObjectId
+      ? await seatedPlayerFloorLeader(db, floorChamber)
+      : null;
   return {
     ...detail,
     whipCounts,
@@ -1177,5 +1183,7 @@ export async function getNationalBillDetail(
       bill.currentChamber === "commons" &&
       !bill.confidenceDesignation
     ),
+    awaitingFloorLeadership: !!floorChamber,
+    canOpenFloorVote: !!floorLeader && floorLeader.equals(viewerCharacterObjectId),
   };
 }

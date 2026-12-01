@@ -76,6 +76,8 @@ export interface GovernmentFormation {
   activeVoteId: ObjectId | null;
   /** Short-lived route lock so duplicate PM nominations cannot race into parallel active votes. */
   pmAppointmentNominationLockId?: ObjectId | null;
+  /** Transaction fence for member-filed PM nominations. */
+  pmAppointmentNominationRevision?: number;
   /** Expiry for the PM nomination route lock; stale locks are recovered automatically. */
   pmAppointmentNominationLockExpiresAt?: Date | null;
 
@@ -227,6 +229,7 @@ export interface PMAppointmentVote {
   nomineeName: string;
   nomineePartyId: string; // party sequentialId
   nominatedByCharacterId: ObjectId | null; // null for a system-filed NPP confidence motion
+  nominationMode?: "member";
   formationType: GovernmentFormationType;
 
   // Coalition context — null for majority/minority
@@ -264,6 +267,8 @@ export interface PMAppointmentVote {
 export type NoConfidenceVoteStatus = "active" | "passed" | "failed" | "cancelled";
 
 export interface NoConfidenceVote {
+  /** Serializes alternative PM filings with resolution of this vote. */
+  pmAppointmentNominationRevision?: number;
   _id: ObjectId;
   countryId: CountryId;
 

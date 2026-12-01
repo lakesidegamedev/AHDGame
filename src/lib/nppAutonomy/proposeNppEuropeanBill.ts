@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 /**
  * National European bills use seated sponsors and ordinary chamber votes.
  * Existing sponsorship limits apply; duplicate or recently attempted decisions
@@ -105,7 +106,7 @@ export async function proposeNppEuropeanBill(
     updatedAt: now,
   };
   try {
-    await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+    await insertOpenBill(db, bill);
   } catch (error) {
     if ((error as { code?: number }).code === 11000) return false;
     throw error;

@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 /**
  * GET /api/country/[code]/fomc — committee state for the FOMC panel: the board
  * roster, the active meeting (motion + live tally), the per-term rate-change
@@ -90,7 +91,7 @@ export async function GET(_request: Request, context: RouteContext) {
     const callerCountryId = auth.character.countryId as CountryId;
     const execOffice = COUNTRY_CONFIGS[callerCountryId]?.officeTypes.find((o) => o.isExecutive);
     const callerOffice = auth.character.currentOffice;
-    const canNominate = Boolean(
+    const hasExecutiveOffice = Boolean(
       execOffice &&
       memberCountries.includes(callerCountryId) &&
       callerOffice &&
@@ -100,7 +101,7 @@ export async function GET(_request: Request, context: RouteContext) {
     // Active Senate confirmations for this bank, and whether the viewer is a
     // senator who may vote on them. This is the "Senate confirms and it actually
     // works" surface — player senators cast ballots via the vote route.
-    const [activeNoms, viewerSenator] = await Promise.all([
+    const [activeNoms, viewerSenator, viewerPresident] = await Promise.all([
       fomcNominationsCollection(db)
         .find({ countryId, status: "active" })
         .sort({ proposedAt: 1 })
@@ -110,7 +111,17 @@ export async function GET(_request: Request, context: RouteContext) {
         officeType: "senate",
         countryId,
       }),
+      isFedChairCountry(countryId)
+        ? electedOfficialsCollection(db).findOne({
+            characterId: viewerId,
+            officeType: "president",
+            countryId,
+          })
+        : Promise.resolve(null),
     ]);
+    const canNominate = isFedChairCountry(countryId)
+      ? Boolean(viewerPresident)
+      : hasExecutiveOffice;
     const viewerIsSenator = Boolean(viewerSenator);
     const seatLabelById = new Map(board.map((s) => [s.seatId, s.isChair ? "Chair" : s.seatId]));
     const nominations = activeNoms.map((n) => ({

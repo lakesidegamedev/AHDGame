@@ -646,7 +646,7 @@ export function advanceProducerEconomy(
     landedGate(unseen).forEach((o, i) => gated.set(unseen[i], o));
     return orders.map((o) => gated.get(o)!);
   };
-  const trial = (track = false) => {
+  const trial = (track = false, buyerOrders = consumerOrders) => {
     trialRuns++;
     const proposedOffers: ProducerOffer[] = [
       ...(input.externalOffers ?? []),
@@ -671,7 +671,8 @@ export function advanceProducerEconomy(
       turn: input.turn,
       accounts: [...cash].map(([id, value]) => ({ id, cash: value })),
       offers: proposedOffers,
-      orders: withWideFallback(buying(gateOrders([...consumerOrders, ...inputOrders()]))),
+      orders: withWideFallback(buying(gateOrders([...buyerOrders, ...inputOrders()]))),
+      deferWholePurchasesOnOverdraft: true,
       ...(track ? { trackCountryBooks: true } : {}),
       ...(track && spilloverUnits.size > 0 ? { spilloverUnitsByOrder: spilloverUnits } : {}),
       ...(Object.keys(inputCredit).length > 0 ? { credit: { ...inputCredit } } : {}),
@@ -774,9 +775,16 @@ export function advanceProducerEconomy(
     }
     return out;
   };
+  // Planning estimates production from provisional demand. Whole purchases
+  // are committed in the later cash-constrained market and store reconciliation.
+  const planningBuyerOrders = consumerOrders.some((order) => order.wholeUnits)
+    ? consumerOrders.map((order) =>
+        order.wholeUnits ? { ...order, wholeUnits: undefined } : order
+      )
+    : consumerOrders;
   for (let pass = 0; pass < passes; pass++) {
     const passStarted = performance.now();
-    market = trial();
+    market = trial(false, planningBuyerOrders);
     clock.lap("planningTrialMs");
     const bought = new Map(market.orders.map((o) => [o.id, o.deliveredUnits]));
     const storeResale = storeResaleRunUnits(market);
@@ -967,22 +975,6 @@ export function advanceProducerEconomy(
         spillover = { ...next.stats, recovered: spend(market.orders) - before };
       }
     }
-    // The wider economy's buyer trades after the market has cleared, on plant
-    // output nobody bought (residualWideEconomyBuyers). Real trades are unchanged.
-    const wideBuyers = residualWideEconomyBuyers({
-      buyerLines: input.residualOrders ?? [],
-      plantOffers: offers,
-      offerResults: new Map(market.offers.map((o) => [o.id, o])),
-      laneKey: laneKeyOf,
-      ...(skipWide ? { skip: skipWide } : {}),
-    });
-    if (wideBuyers.length > 0) {
-      consumerOrders = [...consumerOrders, ...wideBuyers];
-      const trialsBeforeResidual = trialRuns;
-      market = settleWithinCredit(track);
-      clock.lap("residualClearingMs");
-      addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
-    }
     return { market, spillover };
   };
   const trackCountryBooks = input.trackCountryBooks === true;
@@ -1016,6 +1008,22 @@ export function advanceProducerEconomy(
   }
   market = settlement.market;
   const { spillover } = settlement;
+  // Residual buyers use stock left by real buyers. Retail runs and wages
+  // depend on real purchases, so settle residual demand after those runs reconcile.
+  const wideBuyers = residualWideEconomyBuyers({
+    buyerLines: input.residualOrders ?? [],
+    plantOffers: offers,
+    offerResults: new Map(market.offers.map((o) => [o.id, o])),
+    laneKey: laneKeyOf,
+    ...(skipWide ? { skip: skipWide } : {}),
+  });
+  if (wideBuyers.length > 0) {
+    consumerOrders = [...consumerOrders, ...wideBuyers];
+    const trialsBeforeResidual = trialRuns;
+    market = settleWithinCredit(trackCountryBooks);
+    clock.lap("residualClearingMs");
+    addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
+  }
   market = withWideEconomyFills(market, [...wideOffers, ...wideBoostOffers]);
   const wideSales = wideEconomySales(market, [...wideOffers, ...wideBoostOffers]);
   // Who every unit of the country books came from and went to.

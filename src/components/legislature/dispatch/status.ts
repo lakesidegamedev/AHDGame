@@ -27,6 +27,7 @@ const STATUS_META: Record<string, DispatchStatusMeta> = {
   // terminal — success
   signed: { label: "Signed into Law", tone: "success", live: false },
   // terminal — failure
+  floor_denied: { label: "Floor Vote Declined", tone: "muted", live: false },
   failed: { label: "Failed", tone: "error", live: false },
   vetoed: { label: "Vetoed", tone: "neutral", live: false },
   override_failed: { label: "Override Failed", tone: "neutral", live: false },

@@ -53,6 +53,8 @@ export interface BillDetail {
   canCosponsor: boolean;
   canUncosponsor: boolean;
   canWithdraw: boolean;
+  canOpenFloorVote?: boolean;
+  awaitingFloorLeadership?: boolean;
   canPresidentialAction: boolean;
   requiresExecutiveAction: boolean;
   proposedAt: string;

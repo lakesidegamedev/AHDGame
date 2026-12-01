@@ -10,6 +10,12 @@ They are awarded automatically when a game event matches, such as winning an [el
 
 There are six categories: Special, Elections, Legislation, Actions, Social and Milestones. A few are **hidden**: they show as a blank tile until you earn them.
 
+### Wealth milestones
+
+**Dollar Billionaire** is awarded when you open your own full portfolio with personal net worth of at least US$1 billion at the current exchange rate. It counts cash and savings, shares, bonds and funds, then subtracts personal loan debt and unpaid income tax. Open your portfolio again after reaching the threshold to trigger another check. Summary and other players' profile views do not run this check.
+
+**Fat Cat** is a separate milestone for reaching one million in campaign funds, measured in the game's anchor currency when a qualifying action or transfer checks the balance.
+
 ### Rarity
 
 Each earned achievement shows what share of players have it and a rarity tier based on that share.

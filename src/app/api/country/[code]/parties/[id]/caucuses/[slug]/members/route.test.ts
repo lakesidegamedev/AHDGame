@@ -3,6 +3,9 @@ import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (db: unknown, fn: (tx: unknown) => unknown) => fn(db),
+}));
 vi.mock("@/lib/api/requireAuth", () => ({
   requireAuthWithCharacter: vi.fn(),
 }));
@@ -82,6 +85,33 @@ describe("caucus membership recruitment route", () => {
       factionId: null,
     });
   });
+
+  it.each([true, false])(
+    "fences caucus admission against a changed NPP party (claim %s)",
+    async (matched) => {
+      db.collectionMocks["nppRelationships"]!.findOne.mockResolvedValue({ relationshipScore: 80 });
+      db.collectionMocks["caucusMemberships"]!.find.mockReturnValue(cursor([]));
+      db.collectionMocks["caucusMemberships"]!.findOne.mockResolvedValue(null);
+      db.collectionMocks["npps"]!.updateOne.mockResolvedValue({ matchedCount: matched ? 1 : 0 });
+      const { POST } = await import("./route");
+      const response = await POST(
+        new Request("http://localhost/api/country/us/parties/7/caucuses/main-street/members", {
+          method: "POST",
+          body: JSON.stringify({ memberType: "npp", memberId: nppId.toString() }),
+          headers: { "Content-Type": "application/json" },
+        }),
+        { params: Promise.resolve({ code: "us", id: "7", slug: "main-street" }) }
+      );
+      expect(response.status).toBe(matched ? 200 : 409);
+      expect(db.collectionMocks["caucusMemberships"]!.insertOne).toHaveBeenCalledTimes(
+        matched ? 1 : 0
+      );
+      expect(db.collectionMocks["npps"]!.updateOne).toHaveBeenCalledWith(
+        expect.objectContaining({ _id: nppId, party: "7", retiredAt: null }),
+        { $inc: { partyAdmissionRevision: 1 } }
+      );
+    }
+  );
 
   it("rejects NPP recruitment when the chair relationship is below the minimum", async () => {
     db.collectionMocks["nppRelationships"]!.findOne.mockResolvedValue({

@@ -42,6 +42,7 @@ export type BillStatus =
   | "proposed"
   | "active"
   | "passed_origin"
+  | "floor_denied"
   | "active_other"
   /**
    * Both chambers voting AT ONCE, each into its own tally; passes only if every chamber
@@ -498,6 +499,9 @@ export interface Bill {
   nppSponsored?: boolean;
   coSponsors?: { characterId: ObjectId; characterName: string }[];
   status: BillStatus;
+  /** Ordinary US bill awaits its chamber majority leader before opening each vote. */
+  floorLeadershipGate?: boolean;
+  floorDenial?: { chamber: "house" | "senate"; leaderId: ObjectId; decidedAt: Date };
   votesFor: number;
   votesAgainst: number;
   votesAbstain: number;

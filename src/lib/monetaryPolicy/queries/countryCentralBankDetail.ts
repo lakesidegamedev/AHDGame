@@ -1,3 +1,4 @@
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 import { effectiveInterventionPolicy } from "@/lib/currency/intervention/rules";
 import { buildDefencePreviewContext } from "@/lib/currency/intervention/previewContext";
 import { currentMoneyGrowth } from "@/lib/moneySupply/rules/growthSignal";
@@ -224,6 +225,11 @@ export async function loadCountryCentralBankDetail(params: {
     return { ok: false as const, status: 500, error: "Failed to load central bank" };
   }
 
+  const visibleChairPending =
+    isFedChairCountry(bank.countryId) && !bank.chairSelectionPending?.fomcNominationId
+      ? null
+      : bank.chairSelectionPending;
+
   const financialBankId = getBankId(countryId);
   const financialBank =
     financialBankId === bankId
@@ -269,8 +275,8 @@ export async function loadCountryCentralBankDetail(params: {
   // can show it to them and to nobody else.
   const viewerIsChairNominee =
     viewer?.character != null &&
-    bank?.chairSelectionPending?.characterId != null &&
-    String(bank.chairSelectionPending.characterId) === String(viewer.character._id);
+    visibleChairPending?.characterId != null &&
+    String(visibleChairPending?.characterId) === String(viewer.character._id);
 
   const isAdmin = viewer?.isAdmin === true;
   let isChair = false;
@@ -449,30 +455,29 @@ export async function loadCountryCentralBankDetail(params: {
   });
 
   const nominationWindowOpen = isNominationWindowOpen(bank, currentTurn);
-  const chairSelectionPending = bank.chairSelectionPending
+  const chairSelectionPending = visibleChairPending
     ? {
-        characterId: bank.chairSelectionPending.characterId.toString(),
-        characterName: bank.chairSelectionPending.characterName,
-        pool: bank.chairSelectionPending.pool,
-        proposedAt: bank.chairSelectionPending.proposedAt.toISOString(),
-        proposedAtTurn: bank.chairSelectionPending.proposedAtTurn ?? null,
+        characterId: visibleChairPending.characterId.toString(),
+        characterName: visibleChairPending.characterName,
+        pool: visibleChairPending.pool,
+        proposedAt: visibleChairPending.proposedAt.toISOString(),
+        proposedAtTurn: visibleChairPending.proposedAtTurn ?? null,
         // Turns the nominee has left to accept before the pick auto-lapses and
         // re-selects. Null when proposedAtTurn is absent (legacy pending docs).
         acceptanceTurnsRemaining:
-          typeof bank.chairSelectionPending.proposedAtTurn === "number"
+          typeof visibleChairPending.proposedAtTurn === "number"
             ? Math.max(
                 0,
-                CHAIR_ACCEPTANCE_WINDOW_TURNS -
-                  (currentTurn - bank.chairSelectionPending.proposedAtTurn)
+                CHAIR_ACCEPTANCE_WINDOW_TURNS - (currentTurn - visibleChairPending.proposedAtTurn)
               )
             : null,
       }
     : null;
 
   const pendingChairRequiresMyResponse =
-    bank.chairSelectionPending != null &&
+    visibleChairPending != null &&
     viewer?.character != null &&
-    viewer.character._id.equals(bank.chairSelectionPending.characterId);
+    viewer.character._id.equals(visibleChairPending.characterId);
 
   const nominations = (bank.nominations ?? []).map((nomination) => ({
     characterId: nomination.characterId.toString(),

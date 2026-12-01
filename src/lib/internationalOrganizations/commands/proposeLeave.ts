@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -227,7 +228,7 @@ async function proposeInternationalOrganizationLeaveInTransaction(params: {
 
   const billId = new ObjectId();
   try {
-    await billsCollection(db).insertOne({
+    await insertOpenBill(db, {
       _id: billId,
       countryId,
       stateId: nationalStateId,

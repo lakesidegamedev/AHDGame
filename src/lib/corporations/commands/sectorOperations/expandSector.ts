@@ -1,3 +1,4 @@
+import { currentAutopilotProposal } from "@/lib/corporations/autopilotProposal";
 import { loadFoundingStrategies } from "./foundingStrategies";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { firstDeliveryTurn } from "@/lib/corporations/buildDelivery";
@@ -114,6 +115,9 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       strategyId,
       preview,
       maximumCostLocal,
+      quotedStarterUnits,
+      quotedBuildTurns,
+      autopilotProposalId,
     } = parsed.data;
     const db = await getDb();
     const corpGuard = await requireCorporationActionsEnabled(db);
@@ -127,6 +131,18 @@ export async function expandSector(request: Request, { params }: RouteParams) {
 
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
+    const proposal = autopilotProposalId
+      ? currentAutopilotProposal(corporation, "found", autopilotProposalId)
+      : null;
+    if (
+      autopilotProposalId &&
+      (!proposal ||
+        proposal.kind !== "found" ||
+        proposal.stateId !== stateId ||
+        proposal.sectorType !== requestedSectorType ||
+        (proposal.strategyId ?? undefined) !== strategyId)
+    )
+      return errorResponse(409, "This proposal is no longer current.");
 
     const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
     // Building is allowed in any sector type. The corp's primary and secondary
@@ -135,7 +151,9 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // default to the corp's primary lane. A lane carries its identity: the
     // vehicles lane opens a manufacturing sector with the vehicles model.
     const corporationLane = corporation.type;
-    if (!plantsEnabled && (strategyId || preview))
+    if (!plantsEnabled && proposal?.kind === "found" && proposal.sectorType !== corporationLane)
+      return errorResponse(409, "The proposed sector is no longer available.");
+    if (!plantsEnabled && (strategyId || (preview && !proposal)))
       return errorResponse(400, "Strategy selection is unavailable in this world.");
     const lane = plantsEnabled ? (requestedSectorType ?? corporationLane) : corporationLane;
     const sectorType = lane;
@@ -151,6 +169,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     if (!state) {
       return errorResponse(400, "Invalid state");
     }
+    if (proposal?.kind === "found" && state.countryId !== proposal.countryId)
+      return errorResponse(409, "The proposed region changed country.");
 
     // Every entry rule runs through `evaluateMarketEntry`, the same pure helper
     // expand-suggestions uses to label each market, so the picker and this
@@ -345,7 +365,20 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         buildTurns: starterOnlineTurn - currentTurn,
         affordable: capitalGate.canEnter,
       });
-    if (maximumCostLocal != null && totalCostLocal > maximumCostLocal + 0.001)
+    if (
+      proposal &&
+      !preview &&
+      (maximumCostLocal == null || quotedStarterUnits == null || quotedBuildTurns == null)
+    )
+      return errorResponse(400, "Review a current quote before approving.");
+    if (
+      proposal &&
+      !preview &&
+      (quotedStarterUnits !== starterUnits || quotedBuildTurns !== starterOnlineTurn - currentTurn)
+    )
+      return errorResponse(409, "The plant quote changed. Review it again.");
+    const costLimit = maximumCostLocal;
+    if (costLimit != null && totalCostLocal > costLimit + 0.001)
       return errorResponse(409, "The price changed. Get a new quote before building.");
     if (!capitalGate.canEnter) {
       return errorResponse(
@@ -480,6 +513,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         chargeLocal: costInCorpCapital,
         site: { insert: newSector },
         now,
+        ...(autopilotProposalId ? { autopilotFoundProposalId: autopilotProposalId } : {}),
         record: async (tx) => {
           if (plantsEnabled && starterUnits > 0) {
             // Shadow-ledger debit leg for the starter build — the cash → CIP reclass,

@@ -161,19 +161,21 @@ export function BillCard({
       : null
     : votingDeadlinePassed
       ? "Voting closed"
-      : bill.status === "signed"
-        ? "Measure carried"
-        : bill.status === "failed" ||
-            bill.status === "vetoed" ||
-            bill.status === "override_failed" ||
-            bill.status === "withdrawn" ||
-            bill.status === "filibustered"
-          ? "Measure rejected"
-          : cast > 0
-            ? pass
-              ? "Carried in chamber"
-              : "Rejected in chamber"
-            : undefined;
+      : bill.status === "floor_denied"
+        ? "Floor vote declined"
+        : bill.status === "signed"
+          ? "Measure carried"
+          : bill.status === "failed" ||
+              bill.status === "vetoed" ||
+              bill.status === "override_failed" ||
+              bill.status === "withdrawn" ||
+              bill.status === "filibustered"
+            ? "Measure rejected"
+            : cast > 0
+              ? pass
+                ? "Carried in chamber"
+                : "Rejected in chamber"
+              : undefined;
 
   return (
     <div className="grid grid-cols-1 gap-5 p-4 sm:grid-cols-[1fr_180px] sm:gap-8 sm:p-5">

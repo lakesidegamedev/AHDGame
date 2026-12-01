@@ -621,12 +621,14 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleListForSale = async () => {
+  const handleListForSale = async (priceAnchor?: number) => {
     dispatch({ type: "SET_LISTING_FOR_SALE", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
     try {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/list`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceAnchor }),
       });
       const result = await res.json();
       if (res.ok) {
@@ -675,7 +677,7 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleBuySector = async () => {
+  const handleBuySector = async (expectedPriceAnchor: number) => {
     if (!forSaleInfo) return;
     dispatch({ type: "SET_BUYING_SECTOR", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
@@ -684,7 +686,10 @@ export default function SectorDetailPage() {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/buy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buyerCorporationId: forSaleInfo.viewerCorporationId }),
+        body: JSON.stringify({
+          buyerCorporationId: forSaleInfo.viewerCorporationId,
+          expectedPriceAnchor,
+        }),
       });
       const result = await res.json();
       if (res.ok) {

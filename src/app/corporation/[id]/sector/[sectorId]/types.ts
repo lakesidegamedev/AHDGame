@@ -635,6 +635,7 @@ export interface ForSaleInfo {
     | "insufficient_funds"
     | "merge_blocked"
     | "strategy_mismatch"
+    | "related_price"
     | "construction"
     | "not_ceo"
     | "actions_paused"

@@ -1,3 +1,12 @@
+import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
+import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
+import { notifyBillsVoteOpen } from "@/lib/turn/billLifecycle/lifecycleHelpers";
+import {
+  floorOpeningFields,
+  pendingFloorChamber,
+  seatedPlayerFloorLeader,
+} from "@/lib/congress/floorLeadership";
+import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 import { applyV2BillVotePolicyShift } from "@/lib/legislature/v2VotePolicyShift";
 import { billVotePositions } from "@/lib/legislature/votePositions";
@@ -45,6 +54,8 @@ import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 
 export type NationalBillActionInput =
   | { action: "designate_confidence" }
+  | { action: "open_floor_vote" }
+  | { action: "decline_floor_vote" }
   | { action: "vote"; vote: "for" | "against" | "abstain" }
   | { action: "veto_override_vote"; vote: "for" | "against" }
   | { action: "cosponsor" }
@@ -100,6 +111,68 @@ async function performNationalBillActionInTransaction(
     const { designateConfidenceBill } =
       await import("@/lib/countries/uk/confidence/billConfidence");
     return designateConfidenceBill(db, bill, character._id, currentTurn, now);
+  }
+  if (action === "open_floor_vote" || action === "decline_floor_vote") {
+    const chamber = pendingFloorChamber(bill);
+    if (!isUsFloorLeadershipCountry(countryId) || !chamber)
+      return { status: 409, body: { error: "This bill is not awaiting a floor vote." } };
+    const leader = await seatedPlayerFloorLeader(db, chamber);
+    if (!leader?.equals(character._id))
+      return {
+        status: 403,
+        body: { error: "Only the seated chamber majority leader can decide this vote." },
+      };
+    // Fence a concurrent leadership replacement in the same transaction.
+    const fenced = await congressLeadersCollection<Document>(db).updateOne(
+      {
+        role: chamber === "house" ? "majority_leader_house" : "majority_leader_senate",
+        characterId: character._id,
+      },
+      { $inc: { floorVoteRevision: 1 } }
+    );
+    const seated = await electedOfficialsCollection<Document>(db).updateOne(
+      {
+        characterId: character._id,
+        officeType: chamber,
+        isNPP: { $ne: true },
+        $and: [
+          { $or: [{ countryId: "US" }, { countryId: { $exists: false } }] },
+          { $or: [{ seatsHeld: { $gt: 0 } }, { seatsHeld: { $exists: false } }] },
+        ],
+      },
+      { $inc: { floorVoteRevision: 1 } }
+    );
+    if (seated.matchedCount !== 1)
+      return { status: 409, body: { error: "Your chamber seat changed. Please refresh." } };
+    if (fenced.matchedCount !== 1)
+      return { status: 409, body: { error: "Chamber leadership changed. Please refresh." } };
+    const opened = await billsCollection(db).updateOne(
+      { _id: bill._id, status: bill.status, floorLeadershipGate: true, currentChamber: chamber },
+      {
+        $set:
+          action === "open_floor_vote"
+            ? floorOpeningFields(bill, now, currentTurn)
+            : {
+                status: "floor_denied",
+                floorDenial: { chamber, leaderId: character._id, decidedAt: now },
+                updatedAt: now,
+              },
+      }
+    );
+    if (opened.modifiedCount !== 1)
+      return { status: 409, body: { error: "The bill has changed. Please refresh." } };
+    if (action === "open_floor_vote") {
+      await afterCommit(db, () =>
+        notifyBillsVoteOpen(unboundDb(db), [{ bill, chamberType: chamber }])
+      );
+    }
+    return {
+      status: 200,
+      body: {
+        message:
+          action === "open_floor_vote" ? "Floor voting is now open." : "Floor vote declined.",
+      },
+    };
   }
   if (
     (config.legislature.lowerChamber.elected === false ||

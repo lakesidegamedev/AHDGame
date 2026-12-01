@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { applyFinancialFiscalResponse } from "./financialCrisisFiscalResponse";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
@@ -66,7 +67,6 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { billsCollection } from "@/lib/db/repositories/bills";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
@@ -365,7 +365,7 @@ async function emergencyNationalizeBill(
     updatedAt: now,
   };
 
-  await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+  await insertOpenBill(db, bill);
   await logWireEvent(
     "crisis_outcome",
     `EMERGENCY BILL: ${ctx.countryId} moves to nationalize the ${label} industry`
@@ -434,7 +434,7 @@ async function concessionBill(
     updatedAt: now,
   };
 
-  await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+  await insertOpenBill(db, bill);
   await logWireEvent("crisis_outcome", `BILL INTRODUCED: ${ctx.countryId} moves on "${title}"`);
 }
 
