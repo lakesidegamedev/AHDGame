@@ -5,7 +5,7 @@ import { SVG_W, SVG_H, WORLD_GEO_URL } from "@/app/world/worldConstants";
 import { isoNumericToCountryId } from "@/lib/constants/countryIso";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { isCountryId } from "@/lib/country/countryIds";
-import { REGION_SHARDS } from "@/lib/maps/regionManifest";
+import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs } from "@/lib/maps/regionOverlay";
 import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
 import { VIETNAM_BASE_FEATURE_ID, VIETNAM_GEO_URL } from "@/lib/maps/vietnamGeometry";
@@ -62,12 +62,19 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
         // A shard whose regions don't union cleanly keeps its base polygon, and
         // the East Berlin shard is nation-map only (the BE→BB fold covers Berlin
         // on a world map).
-        const shards = REGION_SHARDS.filter((s) => s.worldOverlay !== false);
-        const [pcMod, ownResp, shardGeos] = await Promise.all([
+        const [pcMod, ownResp] = await Promise.all([
           import("polygon-clipping"),
           fetch("/api/maps/region-ownership", { cache: "no-store" }).then((r) => r.json()),
-          Promise.all(shards.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json()))),
         ]);
+        const ownership = ownResp?.ownership ?? {};
+        const republicsPresent = SOVIET_REPUBLIC_LOOKUP_SHARD.codes.every((id) => ownership[id]);
+        const shards = [
+          ...REGION_SHARDS,
+          ...(republicsPresent ? [SOVIET_REPUBLIC_LOOKUP_SHARD] : []),
+        ].filter((s) => s.worldOverlay !== false);
+        const shardGeos = await Promise.all(
+          shards.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json()))
+        );
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const pc: any = (pcMod as any).default ?? pcMod;
         return computeRegionBlobs(

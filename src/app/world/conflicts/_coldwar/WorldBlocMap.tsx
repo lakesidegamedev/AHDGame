@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { MAP_SVG } from "./mapSvg";
 import type { BlocId } from "./blocs";
-import { REGION_SHARDS } from "@/lib/maps/regionManifest";
+import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs } from "@/lib/maps/regionOverlay";
 import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
 import { mapNameFor, blocFor, blobPathD } from "./regionOverlayBridge";
@@ -110,6 +110,28 @@ export function WorldBlocMap({
           WORLD_OVERLAY_OWNER_FOLD,
           pc
         );
+        if (SOVIET_REPUBLIC_LOOKUP_SHARD.codes.every((id) => ownership[id])) {
+          const geo = await fetch(SOVIET_REPUBLIC_LOOKUP_SHARD.url, { cache: "no-store" }).then(
+            (r) => r.json()
+          );
+          const republics = computeRegionBlobs(
+            [
+              {
+                baseCountryIds: SOVIET_REPUBLIC_LOOKUP_SHARD.baseCountryIds,
+                features: geo.features ?? [],
+              },
+            ],
+            ownership,
+            WORLD_OVERLAY_OWNER_FOLD,
+            pc,
+            true
+          );
+          for (const [owner, polygons] of republics.blobs) {
+            blobs.set(owner, [...(blobs.get(owner) ?? []), ...polygons]);
+          }
+          for (const country of republics.coveredBases) coveredBases.add(country);
+        }
+        if (cancelled || !mapRef.current) return;
         if (blobs.size === 0) return; // no splits → leave the static map as-is
         const host = mapRef.current;
         const g = host.querySelector("svg > g") ?? host.querySelector("svg");
