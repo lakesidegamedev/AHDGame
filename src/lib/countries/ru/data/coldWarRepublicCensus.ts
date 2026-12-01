@@ -25,7 +25,9 @@ export function buildColdWarRepublicCensus(
   const models = { UKR: getUaModel(era), BLR: getBlrModel(era), BAL: getBalModel(era) };
   const result: Record<string, IntlRegionCensus> = {};
   for (const republic of COLD_WAR_REPUBLIC_SOURCES) {
-    const weighted: Record<string, Record<string, number>> = {};
+    const weighted: Record<string, Record<string, number>> = {
+      ethnicity: { russian: 0, ukrainian: 0, central_asian: 0, caucasian: 0, other: 0 },
+    };
     let population = 0;
     for (const id of republic.regions) {
       const state = byId.get(id);
@@ -44,14 +46,20 @@ export function buildColdWarRepublicCensus(
         }
       }
     }
-    result[republic.id] = Object.fromEntries(
-      Object.entries(weighted).map(([dimension, buckets]) => [
-        dimension,
-        Object.fromEntries(
-          Object.entries(buckets).map(([bucket, total]) => [bucket, total / population])
-        ),
-      ])
-    ) as unknown as IntlRegionCensus;
+    const normalize = (dimension: string): Record<string, number> => {
+      const buckets = weighted[dimension];
+      if (!buckets) throw new Error(`Missing census dimension: ${dimension}`);
+      return Object.fromEntries(
+        Object.entries(buckets).map(([bucket, total]) => [bucket, total / population])
+      );
+    };
+    result[republic.id] = {
+      ethnicity: normalize("ethnicity"),
+      age: normalize("age"),
+      education: normalize("education"),
+      income: normalize("income"),
+      urbanization: normalize("urbanization"),
+    };
   }
   return result;
 }

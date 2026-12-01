@@ -43,9 +43,8 @@ export function buildColdWarRepublicMetrics(preset: ColdWarRepublicPreset): Stat
         const values = Object.fromEntries(
           fields.map((field) => {
             const sum = sources.reduce((subtotal, source) => {
-              const value = (
-                source.metrics[category] as unknown as Record<string, StateMetricValue>
-              )[field]?.value;
+              const entry = Object.entries(source.metrics[category]).find(([key]) => key === field);
+              const value = (entry?.[1] as StateMetricValue | undefined)?.value;
               if (typeof value !== "number" || !Number.isFinite(value))
                 throw new Error(`Missing metric ${category}.${field}`);
               return subtotal + source.population * value;

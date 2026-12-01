@@ -1,6 +1,7 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { CountryId } from "@/lib/constants/countries";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
   getStateResourceCapacity,
   lookupStateResourceCapacity,
@@ -77,7 +78,9 @@ export async function seedStateResourceCapacity(
     // rescopes the region, not the geology); the doc keeps the live owner.
     const entry = lookupStateResourceCapacity(capacityMap, state.countryId, state._id);
     const resources =
-      (state.countryId === "RU" ? republicCapacity.get(state._id) : undefined) ??
+      (countryHasFeature("ruAdmin", state.countryId)
+        ? republicCapacity.get(state._id)
+        : undefined) ??
       entry?.resources ??
       {};
     const countryId: CountryId = state.countryId;

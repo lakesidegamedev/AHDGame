@@ -12,9 +12,15 @@ describe.each(["1953-default", "1979-default"] as const)("%s Union census", (pre
       expect(Object.keys(row)).toEqual(["ethnicity", "age", "education", "income", "urbanization"]);
       for (const buckets of Object.values(row))
         expect(Object.values(buckets).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 5);
-      expect(
-        Object.keys(row.ethnicity).every((key) => ["russian", "ukrainian", "other"].includes(key))
-      ).toBe(true);
+      expect(Object.keys(row.ethnicity).sort()).toEqual([
+        "caucasian",
+        "central_asian",
+        "other",
+        "russian",
+        "ukrainian",
+      ]);
+      expect(row.ethnicity.central_asian).toBe(0);
+      expect(row.ethnicity.caucasian).toBe(0);
     }
     expect(rows.SU_UKR.ethnicity.ukrainian).toBeGreaterThan(50);
   });
