@@ -19,7 +19,11 @@ function fixture() {
     totalShares: 100,
     shareholders: [],
   } as unknown as Corporation;
-  db.seed("corporations", [seller, buyer, { _id: parent, totalShares: 100, shareholders: [] }]);
+  db.seed("corporations", [
+    { ...seller },
+    { ...buyer },
+    { _id: parent, totalShares: 100, shareholders: [] },
+  ]);
   db.seed("shareOrders", []);
   db.seed("shareListings", []);
   return { db: db as never, memory: db, parent, seller, buyer };
