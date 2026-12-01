@@ -15,8 +15,9 @@ import { findPartyBudgetForScope } from "@/lib/partyBudgetGuards";
 import { wouldTriggerTreasuryReserveOverride } from "@/lib/partyTreasuryPlan";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { executeSendToMember } from "@/lib/treasury/executeSendToMember";
+import { exceedsRequestFundsThreshold } from "@/lib/parties/rules/requestFundsThreshold";
 import {
-  canProposePendingTransaction,
+  canUseFundsPolicy,
   createPendingTransaction,
   getProposerSlot,
   resolveTransactionApprovalMode,
@@ -190,8 +191,13 @@ export async function POST(request: Request, { params }: RouteParams) {
     // permanently locked.
     const mode = resolveTransactionApprovalMode(party);
     const isPlayerAction = !isAdmin;
-    if (isPlayerAction && mode === "double") {
-      const eligibility = canProposePendingTransaction(party);
+    const policy = party.fundsApprovalPolicies?.send;
+    const method =
+      policy && exceedsRequestFundsThreshold(sendAmount, policy.threshold)
+        ? policy.method
+        : undefined;
+    if (isPlayerAction && (mode === "double" || method)) {
+      const eligibility = canUseFundsPolicy(party, mode, "send", authUser.character._id, method);
       if (!eligibility.ok) {
         return errorResponse(400, eligibility.reason);
       }
@@ -209,7 +215,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           party,
           proposerCharacterId: authUser.character._id,
           type: "send",
-          mode: "double",
+          mode,
           amount: sendAmount,
           targetCharacterId: targetCharacterOid,
         },
@@ -219,7 +225,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         success: true,
         pending: true,
         transactionId: row._id.toString(),
-        message: `Proposed $${sendAmount.toLocaleString()} to ${targetCharacter.name}. Awaiting second approver.`,
+        message: `Proposed ${sendAmount.toLocaleString()} to ${targetCharacter.name}. Awaiting required approvals.`,
         warning: reserveWarning,
       });
     }

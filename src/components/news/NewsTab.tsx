@@ -5,6 +5,7 @@ import type { SerializedPost } from "./NewsPost";
 import { NewsFeed } from "./NewsFeed";
 import { NewsWhoToWatch } from "./NewsWhoToWatch";
 import { useHasSession } from "@/contexts/AuthDataContext";
+import type { NewsSort } from "@/lib/news/queries/newsQueries";
 
 interface CurrentUser {
   name: string;
@@ -29,6 +30,9 @@ export function NewsTab({
   // A signed-out visitor has no character, so the per-user state starts
   // settled at null and never needs a state write from the effect below.
   const hasSession = useHasSession();
+  const [sort, setSort] = useState<NewsSort>("newest");
+  const feedSort = activeFeed === "article" ? sort : "newest";
+  const feedInitialPosts = feedSort === "newest" ? initialPosts : undefined;
   const [currentUser, setCurrentUser] = useState<CurrentUser | null | undefined>(
     hasSession ? undefined : null
   );
@@ -94,9 +98,24 @@ export function NewsTab({
               Sponsored
             </button>
           </div>
+          {activeFeed === "article" && (
+            <label className="flex items-center justify-end gap-2 text-body-sm text-muted">
+              Sort news
+              <select
+                className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm text-foreground"
+                value={sort}
+                onChange={(event) =>
+                  setSort(event.target.value === "popular" ? "popular" : "newest")
+                }
+              >
+                <option value="newest">Newest</option>
+                <option value="popular">Most popular</option>
+              </select>
+            </label>
+          )}
           {/* With server-fetched posts, render the feed immediately (SSR-visible for
               crawlers); auth-dependent affordances fill in once /api/auth/me resolves. */}
-          {currentUser === undefined && !initialPosts ? (
+          {currentUser === undefined && !feedInitialPosts ? (
             <div className="space-y-4">
               {[1, 2, 3, 4, 5].map((i) => (
                 <div
@@ -125,12 +144,13 @@ export function NewsTab({
             </div>
           ) : (
             <NewsFeed
-              key={activeFeed}
+              key={`${activeFeed}:${feedSort}`}
               feed={activeFeed}
+              sort={feedSort}
               currentUser={currentUser ?? null}
               currentCharacterId={currentCharacterId}
               authorId={authorId}
-              initialPosts={initialPosts}
+              initialPosts={feedInitialPosts}
               registerOnPost={registerOnPost}
               moderationApiBase={moderationApiBase}
             />
@@ -145,9 +165,8 @@ export function NewsTab({
             <div className="rounded-xl border border-card-border bg-card p-5">
               <h3 className="mb-2 text-body-lg font-semibold">Join the conversation</h3>
               <p className="text-body-sm text-muted">
-                Create a character and log in to post free news (12h cooldown), place sponsored
-                posts (5 AP plus 100,000 in your character&apos;s home currency), and react to the
-                feed.
+                Create a character and log in to post free news (6h cooldown), place sponsored posts
+                (5 AP plus 100,000 in your character&apos;s home currency), and react to the feed.
               </p>
             </div>
           )}

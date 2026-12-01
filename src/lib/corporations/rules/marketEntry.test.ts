@@ -115,6 +115,44 @@ describe("evaluateMarketEntry", () => {
 });
 
 describe("quoteFoundingEntry", () => {
+  it("prices and sizes the chosen plant while leaving omitted strategy on the default", () => {
+    const inputs = {
+      sectorType: "manufacturing" as const,
+      preset: "2027-default",
+      currentYear: 2027,
+      eraUnitScale: 1,
+      techExpansionDiscount: 0,
+      techGrowthCostMultiplier: 1,
+      techDominanceShield: 0,
+      nationalMarketSharePercent: 0,
+      primeRate: 5,
+      acumen: 50,
+      hostCostOfLivingIndex: 100,
+    };
+    const chosen = quoteFoundingEntry({ ...inputs, strategyId: "vehicle_assembly" });
+    const defaultQuote = quoteFoundingEntry(inputs);
+    expect(chosen.starterUnits).toBe(1);
+    expect(defaultQuote.starterUnits).toBe(foundingStarterUnits("manufacturing"));
+    expect(chosen.starterBuildAnchor).toBe(
+      computeBuildCost({
+        sectorType: inputs.sectorType,
+        units: chosen.starterUnits,
+        strategyId: "vehicle_assembly",
+        year: inputs.currentYear,
+        preset: inputs.preset,
+        eraUnitScale: inputs.eraUnitScale,
+        marketSharePercent: 0,
+        nationalMarketSharePercent: 0,
+        primeRate: 5,
+        acumen: 50,
+        hostCostOfLivingIndex: 100,
+        techGrowthCostMultiplier: 1,
+        techDominanceShield: 0,
+        founding: true,
+      }).totalAnchor
+    );
+  });
+
   it("is the entry fee plus one founding-discounted facility", () => {
     const quote = quoteFoundingEntry({
       sectorType: "manufacturing",

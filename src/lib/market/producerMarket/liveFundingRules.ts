@@ -14,6 +14,7 @@
  * Pure: plain data in, money-move descriptions out.
  */
 import type { MoneyMove } from "@/lib/banking/moneyMove";
+import { cashAmountWithinPrecision } from "@/lib/banking/rules/representedCashDelta";
 import { ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import { accountId, mintSinkAccount } from "@/lib/ledger/accounts";
 import type { LedgerLeg } from "@/lib/ledger/types";
@@ -193,6 +194,7 @@ export function householdBankDepositMoves(
     localPerAnchor: number;
     /** Positive = household deposits into banks; negative = household withdraws from banks. */
     netDepositLocal: number;
+    centralBankCashLocal?: number;
   }[]
 ): MoneyMove[] {
   return rows
@@ -202,56 +204,61 @@ export function householdBankDepositMoves(
         Math.abs(r.netDepositLocal) >= 0.01 &&
         positive(r.localPerAnchor) > 0
     )
-    .map((r) => {
-      const amount = Math.round(Math.abs(r.netDepositLocal) * 100) / 100;
+    .flatMap((r) => {
+      const amount = cashAmountWithinPrecision(r.centralBankCashLocal ?? 0, r.netDepositLocal);
+      if (!(amount > 0)) return [];
       const val = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
       const isDeposit = r.netDepositLocal > 0;
-      return {
-        key: `producer-hh-bank:${worldEpoch}:${turn}:${r.walletId}:${isDeposit ? "deposit" : "withdraw"}`,
-        kind: isDeposit ? "producer_household_bank_deposit" : "producer_household_bank_withdrawal",
-        turn,
-        legs: isDeposit
-          ? [
-              {
-                kind: "debit" as const,
-                amount,
-                valuation: val,
-                collection: PRODUCER_ACCOUNTS,
-                filter: { _id: r.walletId, cash: { $gte: amount } },
-                path: "cash",
-                note: "household savings deposited into banking system",
-              },
-              {
-                kind: "credit" as const,
-                amount,
-                valuation: val,
-                collection: "centralBanks",
-                filter: { _id: r.centralBankId },
-                path: "externalBroadMoney",
-                note: "household deposits enter currency banking pool for private bank lending",
-              },
-            ]
-          : [
-              {
-                kind: "debit" as const,
-                amount,
-                valuation: val,
-                collection: "centralBanks",
-                filter: { _id: r.centralBankId, externalBroadMoney: { $gte: amount } },
-                path: "externalBroadMoney",
-                note: "household savings withdrawn from currency banking pool",
-              },
-              {
-                kind: "credit" as const,
-                amount,
-                valuation: val,
-                collection: PRODUCER_ACCOUNTS,
-                filter: { _id: r.walletId },
-                path: "cash",
-                note: "withdrawn bank savings enter household spending wallet",
-              },
-            ],
-      };
+      return [
+        {
+          key: `producer-hh-bank:${worldEpoch}:${turn}:${r.walletId}:${isDeposit ? "deposit" : "withdraw"}`,
+          kind: isDeposit
+            ? "producer_household_bank_deposit"
+            : "producer_household_bank_withdrawal",
+          turn,
+          legs: isDeposit
+            ? [
+                {
+                  kind: "debit" as const,
+                  amount,
+                  valuation: val,
+                  collection: PRODUCER_ACCOUNTS,
+                  filter: { _id: r.walletId, cash: { $gte: amount } },
+                  path: "cash",
+                  note: "household savings deposited into banking system",
+                },
+                {
+                  kind: "credit" as const,
+                  amount,
+                  valuation: val,
+                  collection: "centralBanks",
+                  filter: { _id: r.centralBankId },
+                  path: "externalBroadMoney",
+                  note: "household deposits enter currency banking pool for private bank lending",
+                },
+              ]
+            : [
+                {
+                  kind: "debit" as const,
+                  amount,
+                  valuation: val,
+                  collection: "centralBanks",
+                  filter: { _id: r.centralBankId, externalBroadMoney: { $gte: amount } },
+                  path: "externalBroadMoney",
+                  note: "household savings withdrawn from currency banking pool",
+                },
+                {
+                  kind: "credit" as const,
+                  amount,
+                  valuation: val,
+                  collection: PRODUCER_ACCOUNTS,
+                  filter: { _id: r.walletId },
+                  path: "cash",
+                  note: "withdrawn bank savings enter household spending wallet",
+                },
+              ],
+        },
+      ];
     });
 }
 

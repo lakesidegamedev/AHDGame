@@ -168,8 +168,9 @@ export function OverviewSimple({
   if (figures.fillPct != null) {
     cells.push({
       key: "fill",
-      label: "Output sold",
-      title: "Share of what the plants produced that buyers took last turn.",
+      label: "Offers sold",
+      title:
+        "External sales divided by units offered, including carried stock, last settled turn. This weights products and sectors by offered units, which can use different units.",
       value: `${Math.round(figures.fillPct)}%`,
       meter: <TickMeter pct={figures.fillPct} tone="gold" />,
     });

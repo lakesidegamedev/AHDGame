@@ -25,6 +25,12 @@ export interface PoliticalMediaFallbackTreasuryTerms {
   balancePath: "treasuryCashLocal" | "treasuryBalance";
 }
 
+/** Same-turn operating receipt, in physical units per turn and anchor per unit. */
+export type FundedAdvertisingProduct = Pick<
+  import("@/lib/db/types/producerEconomy").ProducerSectorSettlement["products"][number],
+  "offeredUnits" | "deliveredUnits" | "lostUnits" | "askingUnitPrice"
+>;
+
 export interface PoliticalAdClearingOffer {
   input: SectorClearingInput;
   clearing?: SectorClearingResult;
@@ -67,6 +73,7 @@ export function settlePoliticalAdMarket(args: {
   mediaOwnership?: MediaOwnershipMarket;
   persistedPlans?: readonly { orderId: string; plan: PoliticalMediaSettlementPlan }[];
   offers: readonly PoliticalAdClearingOffer[];
+  fundedProducts?: ReadonlyMap<string, FundedAdvertisingProduct>;
   clearingBySectorId: ReadonlyMap<string, SectorClearingResult>;
   clearingEnabled: boolean;
   qualityPremiumEnabled: boolean;
@@ -122,6 +129,7 @@ export function settlePoliticalAdMarket(args: {
     }
   }
   const sellers: PoliticalAdSellerOffer[] = [];
+  const commercialBySector = new Map<string, number>();
   for (const offer of args.offers) {
     sellerDetails.set(offer.input.sectorId, offer);
     const rate = offer.input.supplyRates.advertising ?? 0;
@@ -135,8 +143,19 @@ export function settlePoliticalAdMarket(args: {
     )
       ? Math.max(0, Math.min(1, offer.input.offerAvailabilityByCommodity?.advertising ?? 1))
       : 1;
-    const availableUnits = offer.offeredUnits * editorialAvailability * productAvailability;
-    const commercialSoldUnits = offer.offeredUnits * Math.max(0, Math.min(1, soldFraction));
+    const product = args.fundedProducts?.get(offer.input.sectorId);
+    if (args.fundedProducts && !product) continue;
+    // The allocator and ownership law use daily-equivalent units. A funded
+    // receipt records per-turn units and includes own-site deliveries.
+    const offeredUnits = product ? product.offeredUnits * TURNS_PER_DAY : offer.offeredUnits;
+    const commercialSoldUnits = product
+      ? product.deliveredUnits * TURNS_PER_DAY
+      : offeredUnits * Math.max(0, Math.min(1, soldFraction));
+    commercialBySector.set(offer.input.sectorId, commercialSoldUnits);
+    const availableUnits = Math.min(
+      offeredUnits * editorialAvailability * productAvailability,
+      product ? commercialSoldUnits + product.lostUnits * TURNS_PER_DAY : offeredUnits
+    );
     const unsoldUnits = Math.max(
       0,
       availableUnits -
@@ -170,7 +189,8 @@ export function settlePoliticalAdMarket(args: {
             offer.input.fixedCostShare
           )
         : (1 + effectivePosture) * priceLeg);
-    const unitPriceAnchor = (offer.basePrice * commonOfferFactor) / TURNS_PER_DAY;
+    const unitPriceAnchor =
+      (product?.askingUnitPrice ?? offer.basePrice * commonOfferFactor) / TURNS_PER_DAY;
     if (!Number.isFinite(unitPriceAnchor) || !(unitPriceAnchor > 0)) continue;
 
     sellers.push({
@@ -178,7 +198,7 @@ export function settlePoliticalAdMarket(args: {
       corporationId: offer.corporationId,
       countryId: offer.countryId,
       stateId: offer.stateId,
-      offeredUnits: offer.offeredUnits,
+      offeredUnits,
       unsoldUnits,
       unitPriceAnchor,
       sellerLocalPerAnchor: offer.sellerLocalPerAnchor,
@@ -199,9 +219,7 @@ export function settlePoliticalAdMarket(args: {
     for (const offer of args.offers) {
       const owner = ownerKey(offer.input.sectorId);
       if (!owner) continue;
-      const units =
-        offer.offeredUnits *
-        Math.max(0, Math.min(1, offer.clearing?.soldByCommodity?.advertising ?? 0));
+      const units = commercialBySector.get(offer.input.sectorId) ?? 0;
       commercialByOwner.set(owner.key, (commercialByOwner.get(owner.key) ?? 0) + units);
       commercialByState.set(owner.stateId, (commercialByState.get(owner.stateId) ?? 0) + units);
       reservedByOwner.set(
@@ -328,7 +346,21 @@ export function settlePoliticalAdMarket(args: {
   for (const [sectorId, politicalUnits] of soldUnitsBySectorId) {
     const offer = sellerDetails.get(sectorId);
     const before = clearingBySectorId.get(sectorId);
-    if (!offer || !before || !(offer.offeredUnits > 0)) continue;
+    // Funded sectors already booked their operating receipt. Their political
+    // seller proceeds settle through the order journal.
+    if (!offer || !before) continue;
+    if (args.fundedProducts) {
+      if (before.deliveredUnitsByCommodity)
+        clearingBySectorId.set(sectorId, {
+          ...before,
+          deliveredUnitsByCommodity: {
+            ...before.deliveredUnitsByCommodity,
+            advertising: (before.deliveredUnitsByCommodity.advertising ?? 0) + politicalUnits,
+          },
+        });
+      continue;
+    }
+    if (!(offer.offeredUnits > 0)) continue;
     const rates = Object.values(offer.input.supplyRates).filter(
       (rate): rate is number => typeof rate === "number" && Number.isFinite(rate) && rate > 0
     );

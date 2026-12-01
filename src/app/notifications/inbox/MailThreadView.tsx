@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import type { InboxItem } from "@/lib/inbox";
 import type { MailMessage } from "@/lib/inbox/mailThreads";
@@ -139,9 +140,18 @@ export function MailThreadView({ item, onArchive, onSent }: MailThreadViewProps)
         <div className="flex items-center gap-3">
           <Avatar name={item.counterpartName ?? "?"} />
           <div>
-            <p className="text-body font-semibold text-foreground">
-              {item.counterpartName ?? "Unknown"}
-            </p>
+            {item.counterpartId ? (
+              <Link
+                href={`/character/${item.counterpartId}`}
+                className="text-body font-semibold text-foreground hover:underline focus-visible:underline"
+              >
+                {item.counterpartName ?? "Unknown"}
+              </Link>
+            ) : (
+              <p className="text-body font-semibold text-foreground">
+                {item.counterpartName ?? "Unknown"}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2">

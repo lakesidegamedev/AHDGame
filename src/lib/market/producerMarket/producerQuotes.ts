@@ -1,3 +1,4 @@
+import { accountPairMayTrade } from "./accountPairRules";
 import type { GridDelivery } from "@/lib/electricityNetwork/rules/types";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
 import { bookKey } from "@/lib/market/producerMarket/bookKey";
@@ -135,6 +136,9 @@ export interface ProducerTrade {
 /** A compact replay of exact pro-rata fills, with every supplier constraint retained. */
 export interface ProducerTradeReceipt {
   turn: number;
+  /** Restrictions captured when this receipt was settled. */
+  blockedAccountPairs?: readonly (readonly [string, readonly string[]])[];
+  pairRestrictionExemptCommodities?: readonly string[];
   offers: readonly ProducerOffer[];
   orders: readonly PurchaseOrder[];
   fills: Array<{
@@ -236,6 +240,14 @@ function* replayTrades(
   const orders = new Map(receipt.orders.map((order) => [order.id, order]));
   const poolByOffer = new Map<string, ProducerSupplyPool>();
   const pools = new Map<string, ProducerSupplyPool>();
+  const blockedPairs = new Map(
+    receipt.blockedAccountPairs?.map(([id, blocked]) => [id, new Set(blocked)])
+  );
+  const restrictedAccounts = new Set<string>();
+  for (const [account, blocked] of blockedPairs) {
+    if (blocked.size) restrictedAccounts.add(account);
+    for (const other of blocked) restrictedAccounts.add(other);
+  }
   for (const offer of receipt.offers) {
     const key = JSON.stringify([offer.commodity, offer.book, offer.unitPrice]);
     const pool = pools.get(key) ?? new ProducerSupplyPool();
@@ -353,6 +365,13 @@ function* replayTrades(
     const book = bookKey(order.commodity, fill.spillBook ?? order.book);
     const matchesOrder = (offer: ProducerOffer) =>
       (offer.accountId === order.accountId) === internal &&
+      (receipt.pairRestrictionExemptCommodities?.includes(order.commodity) ||
+        accountPairMayTrade(
+          blockedPairs,
+          order.accountId,
+          offer.accountId,
+          order.contractUnitPrice != null && order.supplierOfferId === offer.id
+        )) &&
       (!order.supplierOfferId || offer.id === order.supplierOfferId) &&
       (!suppliers || suppliers.has(offer.id)) &&
       (!eligible || eligible.has(offer.id) || !!order.fallbackOfferIds?.includes(offer.id)) &&
@@ -390,6 +409,8 @@ function* replayTrades(
       !fill.spillBook &&
       !fill.supplierOfferIds &&
       !order.eligibleOfferIds &&
+      (!restrictedAccounts.has(order.accountId) ||
+        receipt.pairRestrictionExemptCommodities?.includes(order.commodity)) &&
       !order.supplierOfferId &&
       order.contractUnitPrice == null
         ? poolByOffer.get(group[0]?.id)

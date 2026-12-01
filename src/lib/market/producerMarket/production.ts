@@ -42,6 +42,7 @@ import { addStageTiming, listStageTiming, stageClock, type StageTimings } from "
 import { landedPriceGate } from "./tariffRules";
 import { buildProducerInputOrders } from "./productionInputOrders";
 import { buildProducerOperatingResults } from "./productionResults";
+import { storeRunNeedsReduction } from "./rules/storeRunAdjustment";
 import {
   type ProductionPlan,
   idleUpkeep,
@@ -69,6 +70,9 @@ export function advanceProducerEconomy(
   execution?: ProducerPlanningExecution,
   timings?: StageTimings
 ): ProducerEconomyResult {
+  const blockedAccountPairs = new Map(
+    input.blockedAccountPairs?.map(([id, blocked]) => [id, new Set(blocked)])
+  );
   const clock = stageClock(timings);
   const carryRates: Readonly<Record<string, number>> =
     input.carryLossByCommodity ?? COMMODITY_SPOILAGE_PER_TURN;
@@ -662,6 +666,7 @@ export function advanceProducerEconomy(
       }
     return settleProducerMarket({
       checkBudget: execution?.checkBudget,
+      ...(blockedAccountPairs.size ? { blockedAccountPairs } : {}),
       ...(input.electricityNetwork ? { electricityNetwork: input.electricityNetwork } : {}),
       turn: input.turn,
       accounts: [...cash].map(([id, value]) => ({ id, cash: value })),
@@ -744,9 +749,7 @@ export function advanceProducerEconomy(
   for (const p of plans)
     if (!(plannedById.get(p.id)! > 0)) plannedById.set(p.id, physicalMaximum.get(p.id)!);
   clock.lap("economySetupMs");
-  // A store runs, staffs and buys running supplies only for the goods its
-  // households bought through it. Store-routed orders are fixed from the
-  // opening budgets, so the store's run never changes what it resells.
+  // A store sizes its run to the goods households buy through it.
   const storeSiteById = new Map(storeSites.map((s) => [s.storeId, s]));
   const storeResaleRunUnits = (
     settled: ReturnType<typeof settleProducerMarket>
@@ -844,32 +847,36 @@ export function advanceProducerEconomy(
   // household spends wages that were never earned. Cash cuts and productivity
   // are in the funded run already and are billed as before.
   const billedRunShare = new Map<string, number>();
-  for (const [i, p] of plans.entries()) {
+  const billRun = (i: number, p: ProductionPlan) => {
     const maximum = physicalMaximum.get(p.id)!;
     const share = maximum > 0 ? Math.min(1, Math.max(0, plannedById.get(p.id)! / maximum)) : 1;
-    if (!(share < 1 - 1e-12)) continue;
+    const priorShare = billedRunShare.get(p.id) ?? 1;
+    if (!(share < priorShare - 1e-12)) return;
+    const labourRatio = share / priorShare;
     billedRunShare.set(p.id, share);
     const paid = payments.get(p.id)!;
     const refund = (recipient: string, amount: number) => {
       const taken = Math.min(cash.get(recipient)!, Math.max(0, amount));
       cash.set(recipient, cash.get(recipient)! - taken);
       cash.set(p.accountId, cash.get(p.accountId)! + taken);
+      credits.set(recipient, Math.max(0, (credits.get(recipient) ?? 0) - taken));
       return taken;
     };
     const labourArrears = Math.max(0, p.labourCost - paid.labour);
-    const labour = paid.labour - refund(p.labourRecipientAccountId, paid.labour * (1 - share));
+    const labour =
+      paid.labour - refund(p.labourRecipientAccountId, paid.labour * (1 - labourRatio));
     const idle =
       p.idleOperatingCost != null
         ? Math.min(p.otherOperatingCost, Math.max(0, finite(p.idleOperatingCost, "idle upkeep")))
         : null;
     const operatingRatio =
       idle != null && p.otherOperatingCost > 0
-        ? (idle + (p.otherOperatingCost - idle) * share) / p.otherOperatingCost
+        ? (idle + (p.otherOperatingCost - idle) * labourRatio) / p.otherOperatingCost
         : 1;
     const operatingArrears = Math.max(0, p.otherOperatingCost - paid.operating);
     const operating =
       paid.operating - refund(p.operatingRecipientAccountId, paid.operating * (1 - operatingRatio));
-    const arrearsCut = labourArrears * (1 - share) + operatingArrears * (1 - operatingRatio);
+    const arrearsCut = labourArrears * (1 - labourRatio) + operatingArrears * (1 - operatingRatio);
     pendingDueByAccount.set(
       p.accountId,
       Math.max(0, (pendingDueByAccount.get(p.accountId) ?? 0) - arrearsCut)
@@ -881,96 +888,134 @@ export function advanceProducerEconomy(
     });
     plans[i] = {
       ...p,
-      labourCost: labour + labourArrears * share,
+      labourCost: labour + labourArrears * labourRatio,
       otherOperatingCost: operating + operatingArrears * operatingRatio,
     };
-  }
-  if (billedRunShare.size > 0 && householdIds.size > 0)
+  };
+  for (const [i, p] of plans.entries()) billRun(i, p);
+  const rebuildConsumerOrders = () => {
     consumerOrders = [
       ...(input.externalOrders ?? []),
       ...(input.households ?? []).flatMap((household) => householdOrdersFor(household)),
     ];
+    markStateServiceSpill(consumerOrders);
+  };
+  if (billedRunShare.size > 0 && householdIds.size > 0) rebuildConsumerOrders();
   // Clear once more at the settled plan so every sale is backed by what is
   // actually produced (the last pass may have lowered plans after clearing).
   clock.lap("billingMs");
   addStageTiming(timings, "planningTrialRuns", trialRuns);
-  const trialsBeforeFinal = trialRuns;
-  market = settleWithinCredit(input.trackCountryBooks === true);
-  clock.lap("finalClearingMs");
-  addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
-  if (!market) throw new Error("Missing producer market settlement");
-  let spillover: { strandedSpend: number; extraRequested: number; recovered: number } | undefined;
-  if ((input.spilloverShare ?? 0) > 0 && householdIds.size > 0) {
-    const offerLane = new Map(
-      [...(input.externalOffers ?? []), ...offers].map((o) => [
-        o.id,
-        laneKeyOf(o.commodity, o.book),
-      ])
-    );
-    const unsoldUnits = new Map<string, number>();
-    for (const o of market.offers) {
-      const lane = offerLane.get(o.id);
-      if (lane)
-        unsoldUnits.set(lane, (unsoldUnits.get(lane) ?? 0) + (o.offeredUnits - o.deliveredUnits));
-    }
-    // What the wider economy's seller filled still counts as stranded here,
-    // so spillover moves that spend to real stock first and the seller only
-    // gets what is left (its fallback clears after the spillover orders).
-    const seeded = wideEconomySeededFills(market.tradeReceipt.fills);
-    const first = new Map(
-      market.orders.map((o) => {
-        const s = seeded.get(o.id);
-        return [
+  const clearFinalMarket = (track: boolean) => {
+    spilloverUnits = new Map();
+    const trialsBeforeFinal = trialRuns;
+    let market = settleWithinCredit(track);
+    clock.lap("finalClearingMs");
+    addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
+    let spillover: { strandedSpend: number; extraRequested: number; recovered: number } | undefined;
+    if ((input.spilloverShare ?? 0) > 0 && householdIds.size > 0) {
+      const offerLane = new Map(
+        [...(input.externalOffers ?? []), ...offers].map((o) => [
           o.id,
-          {
-            cost: o.cost - (s?.cost ?? 0),
-            deliveredUnits: o.deliveredUnits - (s?.units ?? 0),
-          },
-        ];
-      })
-    );
-    const next = spilloverOrders({
-      orders: consumerOrders,
-      accounts: householdIds,
-      outcomes: first,
-      unsoldUnits,
+          laneKeyOf(o.commodity, o.book),
+        ])
+      );
+      const unsoldUnits = new Map<string, number>();
+      for (const o of market.offers) {
+        const lane = offerLane.get(o.id);
+        if (lane)
+          unsoldUnits.set(lane, (unsoldUnits.get(lane) ?? 0) + (o.offeredUnits - o.deliveredUnits));
+      }
+      // What the wider economy's seller filled still counts as stranded here,
+      // so spillover moves that spend to real stock first and the seller only
+      // gets what is left (its fallback clears after the spillover orders).
+      const seeded = wideEconomySeededFills(market.tradeReceipt.fills);
+      const first = new Map(
+        market.orders.map((o) => {
+          const s = seeded.get(o.id);
+          return [
+            o.id,
+            {
+              cost: o.cost - (s?.cost ?? 0),
+              deliveredUnits: o.deliveredUnits - (s?.units ?? 0),
+            },
+          ];
+        })
+      );
+      const next = spilloverOrders({
+        orders: consumerOrders,
+        accounts: householdIds,
+        outcomes: first,
+        unsoldUnits,
+        laneKey: laneKeyOf,
+        share: input.spilloverShare as number,
+      });
+      if (next.stats.extraRequested > 0) {
+        const spend = (orders: ReturnType<typeof settleProducerMarket>["orders"]) => {
+          const ids = new Set(
+            consumerOrders.filter((o) => householdIds.has(o.accountId)).map((o) => o.id)
+          );
+          return orders.filter((o) => ids.has(o.id)).reduce((sum, o) => sum + o.cost, 0);
+        };
+        const before = spend(market.orders);
+        consumerOrders = next.orders;
+        spilloverUnits = next.extraUnits;
+        const trialsBeforeSpillover = trialRuns;
+        clock.lap("spilloverPrepMs");
+        market = settleWithinCredit(track);
+        clock.lap("spilloverClearingMs");
+        addStageTiming(timings, "spilloverTrialRuns", trialRuns - trialsBeforeSpillover);
+        spillover = { ...next.stats, recovered: spend(market.orders) - before };
+      }
+    }
+    // The wider economy's buyer trades after the market has cleared, on plant
+    // output nobody bought (residualWideEconomyBuyers). Real trades are unchanged.
+    const wideBuyers = residualWideEconomyBuyers({
+      buyerLines: input.residualOrders ?? [],
+      plantOffers: offers,
+      offerResults: new Map(market.offers.map((o) => [o.id, o])),
       laneKey: laneKeyOf,
-      share: input.spilloverShare as number,
+      ...(skipWide ? { skip: skipWide } : {}),
     });
-    if (next.stats.extraRequested > 0) {
-      const spend = (orders: ReturnType<typeof settleProducerMarket>["orders"]) => {
-        const ids = new Set(
-          consumerOrders.filter((o) => householdIds.has(o.accountId)).map((o) => o.id)
-        );
-        return orders.filter((o) => ids.has(o.id)).reduce((sum, o) => sum + o.cost, 0);
-      };
-      const before = spend(market.orders);
-      consumerOrders = next.orders;
-      spilloverUnits = next.extraUnits;
-      const trialsBeforeSpillover = trialRuns;
-      clock.lap("spilloverPrepMs");
-      market = settleWithinCredit(input.trackCountryBooks === true);
-      clock.lap("spilloverClearingMs");
-      addStageTiming(timings, "spilloverTrialRuns", trialRuns - trialsBeforeSpillover);
-      spillover = { ...next.stats, recovered: spend(market.orders) - before };
+    if (wideBuyers.length > 0) {
+      consumerOrders = [...consumerOrders, ...wideBuyers];
+      const trialsBeforeResidual = trialRuns;
+      market = settleWithinCredit(track);
+      clock.lap("residualClearingMs");
+      addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
+    }
+    return { market, spillover };
+  };
+  const trackCountryBooks = input.trackCountryBooks === true;
+  const reconcileStores = billedRunShare.size > 0 && householdIds.size > 0 && storeSites.length > 0;
+  let settlement = clearFinalMarket(trackCountryBooks);
+  if (reconcileStores) {
+    // Refunding another slice of store wages can lower household sales again.
+    // Only reduce runs here so this pass cannot expand their input commitments.
+    const maximumStoreAdjustments = 12;
+    let adjustedRun = false;
+    for (let pass = 0; pass < maximumStoreAdjustments; pass++) {
+      const resale = storeResaleRunUnits(settlement.market);
+      let adjusted = false;
+      for (const [i, p] of plans.entries()) {
+        const sold = resale.get(p.id);
+        const planned = plannedById.get(p.id)!;
+        if (sold == null || !storeRunNeedsReduction(planned, sold)) continue;
+        plannedById.set(p.id, sold);
+        billRun(i, p);
+        adjusted = true;
+      }
+      if (!adjusted) break;
+      rebuildConsumerOrders();
+      settlement = clearFinalMarket(false);
+      adjustedRun = true;
+    }
+    if (adjustedRun && trackCountryBooks) {
+      rebuildConsumerOrders();
+      settlement = clearFinalMarket(true);
     }
   }
-  // The wider economy's buyer trades after the market has cleared, on plant
-  // output nobody bought (residualWideEconomyBuyers). Real trades are unchanged.
-  const wideBuyers = residualWideEconomyBuyers({
-    buyerLines: input.residualOrders ?? [],
-    plantOffers: offers,
-    offerResults: new Map(market.offers.map((o) => [o.id, o])),
-    laneKey: laneKeyOf,
-    ...(skipWide ? { skip: skipWide } : {}),
-  });
-  if (wideBuyers.length > 0) {
-    consumerOrders = [...consumerOrders, ...wideBuyers];
-    const trialsBeforeResidual = trialRuns;
-    market = settleWithinCredit(input.trackCountryBooks === true);
-    clock.lap("residualClearingMs");
-    addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
-  }
+  market = settlement.market;
+  const { spillover } = settlement;
   market = withWideEconomyFills(market, [...wideOffers, ...wideBoostOffers]);
   const wideSales = wideEconomySales(market, [...wideOffers, ...wideBoostOffers]);
   // Who every unit of the country books came from and went to.

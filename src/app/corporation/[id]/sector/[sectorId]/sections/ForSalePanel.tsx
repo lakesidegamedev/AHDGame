@@ -123,7 +123,7 @@ export default function ForSalePanel({
         {forSaleInfo.conflict && (
           <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-body-sm text-primary">
             {sector.forSale?.pledged
-              ? `You already operate this market in ${sector.stateName}. Purchasing will pay off the lender and merge this site into yours.`
+              ? `You already operate this market in ${sector.stateName}. Your purchase price goes to the lender first, and this site merges into yours.`
               : `You already operate this market in ${sector.stateName}. Purchasing will merge its revenue and workers into your existing site.`}
           </div>
         )}

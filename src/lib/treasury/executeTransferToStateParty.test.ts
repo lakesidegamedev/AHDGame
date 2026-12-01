@@ -97,3 +97,15 @@ it("rejects unaffordable transfers without creating a destination", async () => 
   expect(f.memory.collection("politicalParties").docs[0].treasury).toBe(5000);
   expect(f.memory.collection("statePartyOrg").docs).toHaveLength(0);
 });
+
+it("does not debit a party dissolved before a pending transfer commits", async () => {
+  const f = setup();
+  await f.memory
+    .collection("politicalParties")
+    .updateOne({ _id: f.args.party._id }, { $set: { isDefunct: true } });
+  await expect(
+    executeTransferToStateParty({ ...f.args, requireActiveParty: true })
+  ).rejects.toThrow();
+  expect(f.memory.collection("politicalParties").docs[0].treasury).toBe(5000);
+  expect(f.memory.collection("statePartyOrg").docs).toHaveLength(0);
+});

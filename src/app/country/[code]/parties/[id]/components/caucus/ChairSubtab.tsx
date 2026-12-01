@@ -1,7 +1,7 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Slider } from "@/components/ui";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import type {
@@ -44,6 +44,15 @@ export function ChairSubtab({
   setMsg: (text: string | null) => void;
 }) {
   const { state, dispatch } = useChairSubtabState(caucus);
+  const [declared, setDeclared] = useState(!!caucus.ideology);
+  const [economic, setEconomic] = useState(caucus.ideology?.economic ?? 0);
+  const [social, setSocial] = useState(caucus.ideology?.social ?? 0);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  useEffect(() => {
+    setDeclared(!!caucus.ideology);
+    setEconomic(caucus.ideology?.economic ?? 0);
+    setSocial(caucus.ideology?.social ?? 0);
+  }, [caucus.id, caucus.ideology?.economic, caucus.ideology?.social]);
   const {
     taxRate,
     name,
@@ -167,6 +176,7 @@ export function ChairSubtab({
           motto: motto || undefined,
           discordInviteUrl: normalizedDiscordInviteUrl,
           taxRate,
+          ideology: declared ? { economic, social } : null,
         }),
       });
       const data = (await res.json()) as { success?: boolean; error?: string };
@@ -178,6 +188,29 @@ export function ChairSubtab({
       }
     } finally {
       dispatch({ type: "SET_SAVING_META", value: false });
+    }
+  }
+
+  async function uploadLogo(file: File) {
+    setUploadingLogo(true);
+    setMsg(null);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const res = await fetch(`${apiBase(countryCode, partyId)}/${caucus.slug}/logo`, {
+        method: "POST",
+        body: form,
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) setMsg(`Error: ${apiErrorText(data, "Failed to upload logo.")}`);
+      else {
+        setMsg("Success: Caucus logo updated.");
+        await Promise.all([refreshDetail(), refreshList()]);
+      }
+    } catch {
+      setMsg("Error: Failed to upload logo.");
+    } finally {
+      setUploadingLogo(false);
     }
   }
 
@@ -317,6 +350,56 @@ export function ChairSubtab({
       {/* Settings */}
       <div className="space-y-3 rounded-lg border border-card-border bg-card p-5">
         <h3 className="text-body-lg font-semibold text-muted">Caucus settings</h3>
+        <label className="block text-body-sm text-muted">
+          Caucus logo (JPEG, PNG, WebP or GIF; up to 2 MB)
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            disabled={uploadingLogo}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void uploadLogo(file);
+              e.target.value = "";
+            }}
+            className="block mt-1"
+          />
+        </label>
+        <label className="block text-body-sm text-muted">
+          <input
+            type="checkbox"
+            checked={declared}
+            onChange={(e) => setDeclared(e.target.checked)}
+          />{" "}
+          Declare caucus ideology
+        </label>
+        {declared && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              Economic (left −5 to right +5)
+              <input
+                type="number"
+                min={-5}
+                max={5}
+                step={1}
+                value={economic}
+                onChange={(e) => setEconomic(Number(e.target.value))}
+                className="block w-full rounded border bg-background p-2"
+              />
+            </label>
+            <label>
+              Social (liberal −5 to traditional +5)
+              <input
+                type="number"
+                min={-5}
+                max={5}
+                step={1}
+                value={social}
+                onChange={(e) => setSocial(Number(e.target.value))}
+                className="block w-full rounded border bg-background p-2"
+              />
+            </label>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-body-sm text-muted">
             Name

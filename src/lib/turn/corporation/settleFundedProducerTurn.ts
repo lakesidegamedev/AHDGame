@@ -1,3 +1,4 @@
+import { regionalGovernmentPurchases } from "@/lib/market/producerMarket/regionalGovernmentPurchases";
 import { logger } from "@/lib/observability/logger";
 import {
   householdSpendingPowerMinted,
@@ -363,6 +364,10 @@ export async function publishFundedProducerTurn(
       { ordered: false }
     );
   const receiptsBySectorId = new Map<string, FundedReceipt>();
+  const advertisingProducts = new Map<
+    string,
+    import("@/lib/politicalMedia/market").FundedAdvertisingProduct
+  >();
   // AI saturation reads `demandThrottleFactor`; funded turns write it here.
   const throttleBySectorId = new Map<string, number>();
   // The input gauge the sector page, trace tools and NPP supply deals read.
@@ -393,6 +398,8 @@ export async function publishFundedProducerTurn(
         offtakeUnits(r as { soldUnits?: number; products?: CaptiveProduct[] })
       );
     if (r && r.worldEpoch === context.worldEpoch && r.turn === context.turn) {
+      const ad = r.products?.find((p) => p.commodity === "advertising");
+      if (ad) advertisingProducts.set(sector._id.toHexString(), ad);
       receiptsBySectorId.set(
         sector._id.toHexString(),
         (0, context.fundedReceiptOf)(r, supportBySector[sector._id.toHexString()] ?? 0)
@@ -757,6 +764,7 @@ export async function publishFundedProducerTurn(
       worldEpoch: context.worldEpoch,
       turn: context.turn,
       rows,
+      regionalGovernmentPurchases: regionalGovernmentPurchases(settled.result.tradeReceipt),
       buyerDemand: fundedBuyerDemandRows(settled.result.orderOutcomes ?? [], TURNS_PER_DAY),
       ...((context.input.env.clearingReferenceStage ?? 0) >= 1 ? { clearingPrices } : {}),
       laneClearingPrices,
@@ -1133,6 +1141,7 @@ export async function publishFundedProducerTurn(
     ]);
   }
   return {
+    advertisingProducts,
     receiptsBySectorId,
     settledProfitByCorp,
     headcountBySectorId,

@@ -21,6 +21,8 @@ import type { ProducerCashChange } from "./cashChangesRules";
 
 export type ProducerEconomyInput = {
   electricityNetwork?: ElectricityNetwork;
+  /** Frozen direct counterparty restrictions for this producer turn. */
+  blockedAccountPairs?: readonly (readonly [string, readonly string[]])[];
   turn: number;
   accounts: readonly MarketAccount[];
   payables?: readonly ProducerPayable[];

@@ -90,7 +90,7 @@ export function PrimaryCampaignControls({
   const triggerSurge = async () => {
     if (
       !confirm(
-        `Surge your home state (${displayCanadianRegionCode(homeState)})? Cost: $${surgeCostFunds.toLocaleString("en-US")} + ${surgeCostActions} actions. Adds +${surgeBoost}% to your own vote there for the rest of this primary. One-time per cycle.`
+        `Surge your home state (${displayCanadianRegionCode(homeState)})? Cost: $${surgeCostFunds.toLocaleString("en-US")} in your campaign funds + ${surgeCostActions} personal actions. Adds +${surgeBoost}% to your own vote there for the rest of this primary. One-time per cycle.`
       )
     )
       return;
@@ -165,10 +165,11 @@ export function PrimaryCampaignControls({
             type="button"
             disabled={busy !== null || playerActions < focusCost}
             onClick={() => void selectState(focusState.id)}
-            title={playerActions < focusCost ? `Needs ${focusCost} actions` : undefined}
+            title={playerActions < focusCost ? `Needs ${focusCost} personal actions` : undefined}
             className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-body-sm font-medium text-amber-300 hover:bg-amber-500/25 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            Camp in {focusState.name} ({focusCost} {focusCost === 1 ? "action" : "actions"})
+            Camp in {focusState.name} ({focusCost} personal {focusCost === 1 ? "action" : "actions"}
+            )
           </button>
         ) : null}
         <button
@@ -196,7 +197,8 @@ export function PrimaryCampaignControls({
                 <>
                   Add +{surgeBoost}% to your vote in{" "}
                   <span className="font-semibold">{displayCanadianRegionCode(homeState)}</span> for
-                  ${surgeCostFunds.toLocaleString("en-US")} + {surgeCostActions} actions
+                  ${surgeCostFunds.toLocaleString("en-US")} in your campaign funds +{" "}
+                  {surgeCostActions} personal actions
                 </>
               )}
             </div>
@@ -210,7 +212,7 @@ export function PrimaryCampaignControls({
               surgeUsed
                 ? "Already used this primary cycle"
                 : !canSurge
-                  ? "Not enough funds or actions"
+                  ? "Not enough of your campaign funds or personal actions"
                   : `Surge ${displayCanadianRegionCode(homeState)}`
             }
           >

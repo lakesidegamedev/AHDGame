@@ -148,7 +148,7 @@ export function FieldOfficeCountyCard({
               >
                 {busy === openKey
                   ? "Opening..."
-                  : `Open office${view.costs ? ` · ${formatCurrency(view.costs.open, currency)} · ${view.costs.actions} actions` : ""}`}
+                  : `Open office${view.costs ? ` · ${formatCurrency(view.costs.open, currency)} · ${view.costs.actions} campaign actions` : ""}`}
               </button>
               {blockReason ? (
                 <p

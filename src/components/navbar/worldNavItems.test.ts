@@ -32,6 +32,23 @@ describe("buildWorldNavItems", () => {
     expect(crises()?.badge).toBe(0);
   });
 
+  it("shows the cabinet holder's office in its own country", () => {
+    expect(
+      visibleWorldNavItems({ countryId: "US" }).find((item) => item.id === "cabinetOffice")
+    ).toBeUndefined();
+    const items = visibleWorldNavItems({
+      countryId: "US",
+      cabinetOffice: { countryCode: "UK", positionId: "chancellor", positionName: "Chancellor" },
+    });
+    expect(items.find((item) => item.id === "cabinetOffice")?.href).toBe(
+      "/country/uk/executive/cabinet/chancellor/office"
+    );
+    expect(looseWorldNavItems(items).map((item) => item.id)).toContain("cabinetOffice");
+    expect(
+      buildWorldNavSections(items).flatMap((group) => group.items.map((item) => item.id))
+    ).not.toContain("cabinetOffice");
+  });
+
   it("shows corporation link only when CEO", () => {
     const without = visibleWorldNavItems({ myCorporationId: null });
     expect(without.map((i) => i.id)).not.toContain("myCorporation");

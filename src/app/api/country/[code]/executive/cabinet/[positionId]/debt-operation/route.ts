@@ -105,7 +105,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
           { upsert: true }
         );
       } catch (error) {
-        await refundMinisterialAction(db, countryId, member!);
+        await refundMinisterialAction(db, countryId, member!, spend.spentDay);
         throw error;
       }
 

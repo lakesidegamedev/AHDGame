@@ -13,11 +13,10 @@ import {
   getLocalPartyLogoFilenamePrefix,
   getPartyLogoFilename,
   getPartyLogoStoragePrefix,
+  PARTY_LOGO_ALLOWED_TYPES,
+  PARTY_LOGO_MAX_SIZE,
 } from "@/lib/partyLogoStorage";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
-
-const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-const MAX_SIZE = 2 * 1024 * 1024; // 2 MB
 
 // POST /api/upload/party-logo — Uploads a party logo image; only the party Chair is authorized to upload.
 // Auth: requireAuthWithCharacter
@@ -55,10 +54,10 @@ export async function POST(request: Request) {
     if (!file || !(file instanceof Blob)) {
       return errorResponse(400, "No file uploaded");
     }
-    if (!ALLOWED_TYPES.has(file.type)) {
+    if (!PARTY_LOGO_ALLOWED_TYPES.has(file.type)) {
       return errorResponse(400, "Only JPEG, PNG, WebP, and GIF images are allowed.");
     }
-    if (file.size > MAX_SIZE) {
+    if (file.size > PARTY_LOGO_MAX_SIZE) {
       return errorResponse(400, "File must be under 2 MB.");
     }
 

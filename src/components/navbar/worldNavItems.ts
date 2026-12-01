@@ -1,7 +1,8 @@
 import { type CountryId } from "@/lib/constants/countriesCore";
+import { cabinetOfficeUrl } from "@/lib/urls";
 import { getCountryMapPath } from "@/lib/country/mapPaths";
 
-export type WorldNavSection = "corporate" | "leaderboard" | "main";
+export type WorldNavSection = "corporate" | "personal" | "leaderboard" | "main";
 
 export interface WorldNavItem {
   id: string;
@@ -29,6 +30,7 @@ export interface WorldNavItem {
 
 export interface WorldNavOpts {
   countryId?: string;
+  cabinetOffice?: { positionId: string; positionName: string; countryCode: string } | null;
   myCorporationId?: number | null;
   myCorporationHasGroup?: boolean;
   myUnionId?: string | null;
@@ -50,6 +52,7 @@ export interface WorldNavOpts {
  */
 export function buildWorldNavItems({
   countryId = "US",
+  cabinetOffice = null,
   myCorporationId = null,
   myCorporationHasGroup = false,
   myUnionId = null,
@@ -60,6 +63,16 @@ export function buildWorldNavItems({
   const country = countryId.toLowerCase();
 
   return [
+    {
+      id: "cabinetOffice",
+      label: "Cabinet Office",
+      labelKey: "menus.nation.cabinetOffice",
+      href: cabinetOffice
+        ? cabinetOfficeUrl(cabinetOffice.countryCode, cabinetOffice.positionId)
+        : "",
+      section: "personal",
+      show: cabinetOffice != null,
+    },
     {
       id: "myCorporation",
       label: "My Corporation",
@@ -285,8 +298,8 @@ const WORLD_NAV_GROUPS: WorldNavGroupDef[] = [
 
 /**
  * Groups visible World nav items into the mobile drawer's three collapsible
- * categories (Economy / Diplomacy / Other). Personal organization
- * shortcuts are intentionally excluded — they are pinned links surfaced separately
+ * categories (Economy / Diplomacy / Other). Personal shortcuts
+ * are intentionally excluded — they are pinned links surfaced separately
  * via {@link looseWorldNavItems} above the grouped categories (mirrors the
  * Nation section's loose Home Nation / My Party links above its groups).
  * Empty groups (e.g. Diplomacy with `conflicts` hidden) are dropped.
@@ -303,7 +316,7 @@ export function buildWorldNavSections(items: WorldNavItem[]): WorldNavGroup[] {
   })).filter((group) => group.items.length > 0);
 }
 
-/** Ungrouped, pinned World items shown above the collapsible categories. */
+/** Ungrouped, personal World items shown above the collapsible categories. */
 export function looseWorldNavItems(items: WorldNavItem[]): WorldNavItem[] {
-  return items.filter((item) => item.section === "corporate");
+  return items.filter((item) => item.section === "corporate" || item.section === "personal");
 }

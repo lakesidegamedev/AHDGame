@@ -809,6 +809,7 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
         <CaucusesTab
           countryCode={backCountry}
           partyId={String(party.id)}
+          partyIdeology={{ economic: party.economicPosition, social: party.socialPosition }}
           viewerCharacterId={user?.character?.id ?? null}
           currentTurn={currentTurn}
           isNationalParty={true}
@@ -1041,7 +1042,13 @@ function NationalPartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "na
         </div>
       )}
 
-      {activeTab === "members" && <MembersPanel party={party} />}
+      {activeTab === "members" && (
+        <MembersPanel
+          party={party}
+          isAuthenticated={!!user}
+          canViewCaucus={!!(isInParty || user?.isAdmin)}
+        />
+      )}
 
       {activeTab === "discussion" && (
         <DiscussionTab

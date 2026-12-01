@@ -159,6 +159,8 @@ export interface GameState {
    * is built, rather than an implicit one hanging off the date.
    */
   coldWarEndedTurn?: number | null;
+  /** Last national address event webhook by country. */
+  nationalAddressWebhookAt?: Partial<Record<CountryId, Date>>;
   currentTurn: number;
   currentYear: number;
   /** Exact operator-selected date of this iteration's reset. */
@@ -378,6 +380,8 @@ export interface GameState {
   fastMode?: boolean;
   /** Concurrency guard - true while a turn is being processed */
   isProcessing?: boolean;
+  /** Serializes turn acquisition with a counterparty policy edit. */
+  tradePolicyFence?: number;
   /** Which workflow currently owns the processing lock */
   processingKind?: "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | null;
   /** When the active turn lock was acquired; used to recover stale locks after crashed runs */

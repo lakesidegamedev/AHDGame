@@ -7,6 +7,8 @@
  * Pure: plain data in, guarded transfer plans out.
  */
 
+import { cashAmountWithinPrecision } from "@/lib/banking/rules/representedCashDelta";
+
 /** Pool cash ratio below which part of new yield is retained to rebuild market-maker liquidity. */
 export const FLOAT_POOL_FULL_PAYOUT_RATIO = 1.0;
 /** Pool cash ratio between half-target and target pays out this share of new yield. */
@@ -111,6 +113,7 @@ export function splitLocalAcrossHouseholds(
 ): FloatHouseholdCredit[] {
   const total = roundCents(finitePositive(totalLocal));
   if (!(total > 0) || recipients.length === 0) return [];
+  const totalCents = Math.round(total * 100);
   const sorted = [...recipients]
     .filter((r) => finitePositive(r.weight) > 0)
     .sort((a, b) => (a.walletId < b.walletId ? -1 : a.walletId > b.walletId ? 1 : 0));
@@ -124,7 +127,7 @@ export function splitLocalAcrossHouseholds(
   let largestWeight = -1;
   for (let i = 0; i < sorted.length; i++) {
     const r = sorted[i]!;
-    const amt = roundCents((total * r.weight) / weightSum);
+    const amt = Math.floor(totalCents * (r.weight / weightSum)) / 100;
     credits.push({
       walletId: r.walletId,
       stateId: r.stateId,
@@ -201,7 +204,7 @@ export function planFloatIncomeToHouseholds(input: {
       typeof pool.maxPayoutLocal === "number" && Number.isFinite(pool.maxPayoutLocal)
         ? Math.max(0, pool.maxPayoutLocal)
         : Infinity;
-    const total = roundCents(Math.min(cash, cap, rawDiv));
+    const total = cashAmountWithinPrecision(cash, -Math.min(cash, cap, rawDiv));
     if (!(total > 0)) continue;
 
     const credits = splitLocalAcrossHouseholds(total, targets);
@@ -243,7 +246,7 @@ export function planFloatIncomeToHouseholds(input: {
         ? Math.max(0, pool.maxPayoutLocal)
         : Infinity;
     const rawSum = rawCorpCoupon + rawSovCoupon;
-    const total = roundCents(Math.min(cash, cap, rawSum));
+    const total = cashAmountWithinPrecision(cash, -Math.min(cash, cap, rawSum));
     if (!(total > 0)) continue;
 
     const scale = rawSum > 0 ? total / rawSum : 0;

@@ -228,6 +228,8 @@ export interface User {
   patreonUserId?: string;
   adsDisabled?: boolean;
   patreonAdPreference?: PatreonAdPreference;
+  /** Banner ads this account has chosen not to see. */
+  hiddenPlayerBannerAdIds?: ObjectId[];
   patreonHighlightColor?: string;
   patreonProfileBorder?: ProfileBorderKey;
   /** Server-side access grant for the official desktop singleplayer client. */

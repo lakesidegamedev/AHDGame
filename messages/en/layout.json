@@ -32,6 +32,11 @@
       "byDomain": "By Domain",
       "byMetric": "By Metric",
       "tooLong": "Use no more than {limit, number} characters."
+    },
+    "playerAd": {
+      "hide": "Hide this ad",
+      "hiding": "Hiding ad…",
+      "hideFailed": "Could not hide this ad. Check your connection or sign in again."
     }
   }
 }

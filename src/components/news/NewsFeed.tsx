@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { NewsPost, type SerializedPost } from "./NewsPost";
+import type { NewsSort } from "@/lib/news/queries/newsQueries";
 
 interface NewsFeedProps {
   feed: "article" | "advertisement";
+  sort?: NewsSort;
   currentUser: {
     name: string;
     avatarUrl?: string | null;
@@ -20,6 +22,7 @@ interface NewsFeedProps {
 
 export function NewsFeed({
   feed,
+  sort = "newest",
   currentUser,
   currentCharacterId = null,
   authorId,
@@ -34,22 +37,33 @@ export function NewsFeed({
   const [error, setError] = useState<string | null>(null);
   const [authorName, setAuthorName] = useState<string | null>(null);
   const [authorSequentialId, setAuthorSequentialId] = useState<number | null>(null);
+  const nextOffset = useRef(initialPosts?.length ?? 0);
+  const activeRequest = useRef<AbortController | null>(null);
 
   const fetchPosts = useCallback(
     async (offset = 0, append = false) => {
+      activeRequest.current?.abort();
+      const request = new AbortController();
+      activeRequest.current = request;
       try {
         const url = new URL("/api/news", window.location.origin);
         url.searchParams.set("limit", "20");
         url.searchParams.set("offset", String(offset));
         url.searchParams.set("feed", feed);
+        if (sort === "popular") url.searchParams.set("sort", sort);
         if (authorId) url.searchParams.set("authorId", authorId);
 
-        const res = await fetch(url.toString());
+        const res = await fetch(url.toString(), { signal: request.signal });
         if (!res.ok) throw new Error("Failed to load posts");
         const data = await res.json();
+        if (request.signal.aborted) return;
         const fetched: SerializedPost[] = data.posts;
+        nextOffset.current = offset + fetched.length;
         if (append) {
-          setPosts((prev) => [...prev, ...fetched]);
+          setPosts((prev) => {
+            const existing = new Set(prev.map((post) => post._id));
+            return [...prev, ...fetched.filter((post) => !existing.has(post._id))];
+          });
         } else {
           setPosts(fetched);
           if (authorId && fetched.length > 0) {
@@ -59,33 +73,35 @@ export function NewsFeed({
         }
         setHasMore(fetched.length === 20);
       } catch {
-        setError("Failed to load posts. Please try again.");
+        if (!request.signal.aborted) setError("Failed to load posts. Please try again.");
       }
     },
-    [authorId, feed]
+    [authorId, feed, sort]
   );
 
   useEffect(() => {
     if (initialPosts && feed === "article") {
       // initialPosts were server-rendered; restore them when returning from another feed.
       setPosts(initialPosts);
+      nextOffset.current = initialPosts.length;
       setHasMore(initialPosts.length === 20);
       setError(null);
       setAuthorName(initialPosts[0]?.authorName ?? null);
       setAuthorSequentialId(initialPosts[0]?.authorSequentialId ?? null);
       setLoading(false);
-      return;
+      return () => activeRequest.current?.abort();
     }
     setLoading(true);
     setPosts([]);
     setAuthorName(null);
     setAuthorSequentialId(null);
     fetchPosts(0, false).finally(() => setLoading(false));
+    return () => activeRequest.current?.abort();
   }, [fetchPosts, initialPosts, feed]);
 
   async function handleLoadMore() {
     setLoadingMore(true);
-    await fetchPosts(posts.length, true);
+    await fetchPosts(nextOffset.current, true);
     setLoadingMore(false);
   }
 
@@ -93,9 +109,14 @@ export function NewsFeed({
     (post: SerializedPost) => {
       const kind = post.feedType ?? "article";
       if (kind !== feed) return;
+      if (sort === "popular") {
+        void fetchPosts();
+        return;
+      }
+      nextOffset.current += 1;
       setPosts((prev) => [post, ...prev]);
     },
-    [feed]
+    [feed, fetchPosts, sort]
   );
 
   const handleModerationRemove = useCallback((postId: string) => {

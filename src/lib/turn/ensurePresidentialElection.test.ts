@@ -155,3 +155,22 @@ describe("ensurePresidentialElection", () => {
     });
   });
 });
+
+it("does not change an already scheduled presidential election", async () => {
+  const elections: ElectionsMock = {
+    findOne: vi.fn().mockResolvedValue(null),
+    findOneAndUpdate: vi.fn().mockResolvedValue({ _id: new ObjectId(), status: "upcoming" }),
+  };
+  await mountDb(elections, {
+    findOne: vi
+      .fn()
+      .mockResolvedValue({ currentTurn: 1, startingYear: 2019, preset: "2019-default" }),
+  })();
+  const { ensurePresidentialElection } = await import("@/lib/elections/scheduling");
+  const result = await ensurePresidentialElection(new Date("2026-01-01T00:00:00Z"));
+  expect(result.created).toBe(false);
+  const update = elections.findOneAndUpdate.mock.calls[0][1];
+  expect(Object.keys(update)).toEqual(["$setOnInsert"]);
+  expect(update.$setOnInsert).toMatchObject({ durationHours: 192, primaryDurationHours: 144 });
+  expect(update.$setOnInsert.endTurn - update.$setOnInsert.primaryEndTurn).toBe(48);
+});

@@ -60,6 +60,12 @@ export function AtlasTooltip({
           {cell?.label === id ? t(mode as "house") : (cell?.label ?? t("noData"))}
         </p>
       )}
+      {mode === "voterRegistration" &&
+        cell?.tooltip?.map((line, i) => (
+          <p key={i} className="text-body-sm text-muted">
+            {line}
+          </p>
+        ))}
       {relevant.slice(0, 2).map((h) => (
         <OfficeholderCard key={h.id} holder={h} />
       ))}

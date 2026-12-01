@@ -24,6 +24,7 @@ type VoteContext =
       proposalObjectId: ObjectId;
       characterId: ObjectId;
       side: "proposing" | "target";
+      audit: { userId: string; username: string; characterName: string };
     };
 
 /**
@@ -85,6 +86,10 @@ async function loadVoteContext(params: RouteParams["params"]): Promise<VoteConte
     return fail(403, "Only committee members and national leadership may vote on proposals");
   }
 
+  if (proposal.type === "fundsTransactionVote" && proposal.proposedBy.equals(characterId)) {
+    return fail(403, "You cannot vote on approval of your own transaction.");
+  }
+
   // The target of a removal cannot vote on their own removal.
   if (
     proposal.type === "removeOfficeHolder" &&
@@ -94,7 +99,14 @@ async function loadVoteContext(params: RouteParams["params"]): Promise<VoteConte
     return fail(403, "You cannot vote on your own removal");
   }
 
-  return { ok: true, db, proposalObjectId, characterId, side };
+  return {
+    ok: true,
+    db,
+    proposalObjectId,
+    characterId,
+    side,
+    audit: { userId: user.userId, username: user.username, characterName: user.character.name },
+  };
 }
 
 // POST /api/country/[code]/parties/[id]/committee/proposals/[proposalId]/vote
@@ -111,7 +123,15 @@ export async function POST(request: Request, { params }: RouteParams) {
     const { vote } = parsed.data;
 
     const { currentTurn } = await getGameTime();
-    await castVote(ctx.db, ctx.proposalObjectId, ctx.characterId, vote, ctx.side, currentTurn);
+    await castVote(
+      ctx.db,
+      ctx.proposalObjectId,
+      ctx.characterId,
+      vote,
+      ctx.side,
+      currentTurn,
+      ctx.audit
+    );
 
     const updated = await committeeProposalsCollection(ctx.db).findOne({
       _id: ctx.proposalObjectId,

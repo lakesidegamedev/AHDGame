@@ -1,3 +1,5 @@
+import { getProfileArticles } from "@/lib/news/queries/profileArticles";
+import { PublishedArticles } from "@/app/profile/components/PublishedArticles";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { countImplementedSuggestions } from "@/lib/suggestions/completionAnnouncement";
@@ -36,6 +38,8 @@ import { PlayerSafetyActions } from "@/components/profile/PlayerSafetyActions";
 import { hasBlocked } from "@/lib/safety/playerSafety";
 import { ProfileAchievements } from "@/components/ProfileAchievements";
 import { ProfileHeader } from "@/app/profile/components/ProfileHeader";
+import { CaucusAffiliationBadge } from "@/components/party/CaucusAffiliationBadge";
+import { loadProfileCaucusAffiliation } from "@/lib/caucus/affiliations";
 import { PoliticalStanding } from "@/app/profile/components/PoliticalStanding";
 import { FinancialStrip } from "@/app/profile/components/FinancialStrip";
 import { CareerHistory } from "@/app/profile/components/CareerHistory";
@@ -166,6 +170,8 @@ export default async function CharacterPage({ params }: PageProps) {
     poolAgg,
     electedSeat,
     nationalGdpPerCapita,
+    affiliation,
+    articles,
   ] = await Promise.all([
     getFinancialData(earlyCharacter._id),
     unionContributionIncomePerTurn(pageDb, earlyCharacter._id),
@@ -232,6 +238,8 @@ export default async function CharacterPage({ params }: PageProps) {
     data.homeState?.gdp === undefined
       ? Promise.resolve(undefined)
       : loadNationalGdpPerCapita(pageDb, earlyCharacter.countryId ?? "US"),
+    loadProfileCaucusAffiliation(pageDb, !!userData, earlyCharacter, !!data.party),
+    getProfileArticles(pageDb, earlyCharacter._id),
   ]);
 
   const {
@@ -614,6 +622,22 @@ export default async function CharacterPage({ params }: PageProps) {
               <span aria-hidden>/</span>
               <span className="text-foreground">{character.name}</span>
             </nav>
+            {affiliation && party && (
+              <div className="mb-3">
+                <CaucusAffiliationBadge
+                  affiliation={affiliation}
+                  countryId={character.countryId}
+                  partyId={String(party.sequentialId)}
+                  canViewCaucus={
+                    !!(
+                      userData?.isAdmin ||
+                      (userData?.character?.countryId === character.countryId &&
+                        userData.character.party === character.party)
+                    )
+                  }
+                />
+              </div>
+            )}
             <ProfileHeader
               character={character}
               party={party}
@@ -738,6 +762,8 @@ export default async function CharacterPage({ params }: PageProps) {
 
             {character.stats && <CharacterStatsPanel stats={character.stats} />}
             {isOwnProfile && forexEnabled ? <LocWalletStrip countryId={countryIdResolved} /> : null}
+
+            <PublishedArticles authorId={character._id.toHexString()} articles={articles} />
 
             <ProfileAchievements
               characterId={character._id.toString()}

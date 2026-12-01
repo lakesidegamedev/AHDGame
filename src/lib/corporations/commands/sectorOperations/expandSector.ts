@@ -1,3 +1,4 @@
+import { loadFoundingStrategies } from "./foundingStrategies";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { firstDeliveryTurn } from "@/lib/corporations/buildDelivery";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
@@ -24,6 +25,7 @@ import {
   capacityRescaleRatio,
   rescaleBuildQueueForStrategyChange,
   revenuePerCapacityUnit,
+  revenuePerCapacityUnitForStrategy,
 } from "@/lib/constants/capacityEconomy";
 import { foundingSunsetSuccessor } from "@/lib/corporations/foundingSunsetSuccessor";
 import { sectorEntryFeeAnchor } from "@/lib/corporations/foundingPlant";
@@ -106,7 +108,13 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const { stateId, sectorType: requestedSectorType } = parsed.data;
+    const {
+      stateId,
+      sectorType: requestedSectorType,
+      strategyId,
+      preview,
+      maximumCostLocal,
+    } = parsed.data;
     const db = await getDb();
     const corpGuard = await requireCorporationActionsEnabled(db);
     if (corpGuard) return corpGuard;
@@ -127,6 +135,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // default to the corp's primary lane. A lane carries its identity: the
     // vehicles lane opens a manufacturing sector with the vehicles model.
     const corporationLane = corporation.type;
+    if (!plantsEnabled && (strategyId || preview))
+      return errorResponse(400, "Strategy selection is unavailable in this world.");
     const lane = plantsEnabled ? (requestedSectorType ?? corporationLane) : corporationLane;
     const sectorType = lane;
 
@@ -206,6 +216,26 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     const quoteYear =
       gameState?.currentYear ??
       STARTING_YEAR + Math.floor((Math.max(1, gameState?.currentTurn ?? 0) - 1) / TURNS_PER_YEAR);
+    const strategies =
+      preview || strategyId
+        ? await loadFoundingStrategies(db, {
+            corporation,
+            gameState,
+            sectorType,
+            countryId: state.countryId,
+            stateId,
+            currentYear: quoteYear,
+          })
+        : [];
+    if (strategyId && !preview && maximumCostLocal == null)
+      return errorResponse(400, "Get a quote for this strategy before building.");
+    if (strategyId) {
+      const selected = strategies.find((candidate) => candidate.id === strategyId);
+      if (!selected) return errorResponse(400, "That strategy is unavailable for this sector.");
+      if (selected.locked)
+        return errorResponse(400, selected.reason ?? "That strategy is unavailable here.");
+    }
+
     // Tech effects scoped to the lane being founded, exactly as `buildCapacity`
     // scopes every later build in it, and as the picker quotes.
     const techEffects = await loadFoundingTechEffects(db, corporation, sectorType, quoteYear);
@@ -263,6 +293,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       // same quote the expansion picker shows.
       const quote = quoteFoundingEntry({
         sectorType,
+        strategyId,
         preset: worldPreset,
         currentYear: quoteYear,
         eraUnitScale,
@@ -294,6 +325,28 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       ...entryFacts,
       entryCostAnchor: totalExpansionCostAnchor,
     });
+    const totalCostLocal = anchorToCorpLiquidCapital(
+      totalExpansionCostAnchor,
+      corporation,
+      corpFxRate
+    );
+    if (preview)
+      return NextResponse.json({
+        strategies,
+        starterUnits,
+        starterBuildLocal: anchorToCorpLiquidCapital(starterBuildAnchor, corporation, corpFxRate),
+        entryFeeLocal: anchorToCorpLiquidCapital(baseExpansionCost, corporation, corpFxRate),
+        fxSpreadLocal: anchorToCorpLiquidCapital(
+          expansionSpread.spreadAnchor,
+          corporation,
+          corpFxRate
+        ),
+        totalCostLocal,
+        buildTurns: starterOnlineTurn - currentTurn,
+        affordable: capitalGate.canEnter,
+      });
+    if (maximumCostLocal != null && totalCostLocal > maximumCostLocal + 0.001)
+      return errorResponse(409, "The price changed. Get a new quote before building.");
     if (!capitalGate.canEnter) {
       return errorResponse(
         400,
@@ -325,7 +378,10 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // revenue-per-unit at the default mix, the figure the plants restatement
     // converges to.
     const startingRevenueAnchor = plantsEnabled
-      ? starterUnits * revenuePerCapacityUnit(sectorType, eraUnitScale)
+      ? starterUnits *
+        (strategyId
+          ? revenuePerCapacityUnitForStrategy(sectorType, strategyId, eraUnitScale)
+          : revenuePerCapacityUnit(sectorType, eraUnitScale))
       : DEFAULT_SECTOR_STARTING_REVENUE;
     const startingRevenueLocal = Math.round(
       writeCorpEconomicLocal(
@@ -344,6 +400,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       countryId: state.countryId,
       stateId,
       sectorType,
+      ...(strategyId ? { strategyId } : {}),
       targetGrowthRate: 0,
       currentGrowthRate: 0,
       currentGrowthCost: 0,
@@ -359,9 +416,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       const wholePlants = await loadWholePlantsOn(db);
       const starterOrder: SectorBuildOrder = {
         unitsOrdered: starterUnits,
-        // Founded sectors carry no strategy, so this was priced at the
-        // sector-type default — record that, matching `starterBuildAnchor`.
-        strategyId: null,
+        strategyId: strategyId ?? null,
         costPaidAnchor: starterBuildAnchor,
         startTurn: currentTurn,
         onlineTurn: starterOnlineTurn,
@@ -403,7 +458,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       currentYear: quoteYear,
       techTreesEnabled: true,
     });
-    if (foundingSuccessor) {
+    if (!strategyId && foundingSuccessor) {
       newSector.strategyId = foundingSuccessor;
       if (newSector.buildQueue) {
         newSector.buildQueue = rescaleBuildQueueForStrategyChange(

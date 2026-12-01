@@ -1,10 +1,9 @@
 // src/lib/turn/ministerialOrderProcessing.ts
 import { getDb } from "@/lib/mongodb";
 import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
-import type { StateMetrics, UnifiedCabinetMember, CabinetSetting } from "@/lib/db/types";
+import type { StateMetrics, CabinetSetting } from "@/lib/db/types";
 import { statMultiplier } from "@/lib/stats/statMultiplier";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
-import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
 import {
@@ -22,8 +21,7 @@ import {
   getMinisterialOrdersCollection,
 } from "@/lib/db/collections/cabinetSettings";
 import { getCabinetMechanics } from "@/lib/constants/cabinetMechanics";
-import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
-import { accrueUkSharedPools, isMinisterialAccrualTurn } from "@/lib/cabinet/ministerialActionPool";
+import { resetMinisterialPools } from "@/lib/cabinet/ministerialActionPool";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";
 import { applyMilitaryForceEffects } from "./militaryForceEffects";
 import { resolveBattleDeclarations } from "./battleResolution";
@@ -130,9 +128,12 @@ function isInflationPressureKey(metric: string): boolean {
  * - Apply tier setting effects
  * - Apply regional target effects
  * - Apply advocacy bonuses
- * - Accrue ministerial actions (+1 every MINISTERIAL_ACTION_ACCRUAL_TURNS, up to cap)
+ * - Refill ministerial action pools once per Eastern day
  */
-export async function processMinisterialOrders(currentTurn: number): Promise<{
+export async function processMinisterialOrders(
+  currentTurn: number,
+  now: Date = new Date()
+): Promise<{
   ordersExpired: number;
   ordersActive: number;
   settingsApplied: number;
@@ -140,7 +141,6 @@ export async function processMinisterialOrders(currentTurn: number): Promise<{
 }> {
   const db = await getDb();
   const ordersCol = getMinisterialOrdersCollection(db);
-  const membersCol = getCabinetMembersCollection(db);
   const settingsCol = getCabinetSettingsCollection(db);
 
   // 1. Expire completed orders (all countries)
@@ -719,35 +719,7 @@ export async function processMinisterialOrders(currentTurn: number): Promise<{
     );
   }
 
-  // Accrue ministerial actions: +1 every MINISTERIAL_ACTION_ACCRUAL_TURNS
-  // turns, capped, all countries. UK player-held rows come from the shared
-  // per-player pool below, so the per-row pass skips them. Rows already
-  // accrued this turn do not match, so a re-run is a no-op.
-  let actionsRegenerated = 0;
-  if (isMinisterialAccrualTurn(currentTurn)) {
-    const rowResult = await membersCol.updateMany(
-      {
-        ministerialActions: { $lt: MINISTERIAL_ACTION_CAP },
-        lastMinisterialActionAccrualTurn: { $ne: currentTurn },
-        $nor: [{ countryId: "UK" as never, characterId: { $ne: null } }],
-      },
-      {
-        $inc: { ministerialActions: 1 },
-        $set: { lastMinisterialActionAccrualTurn: currentTurn },
-      }
-    );
-    actionsRegenerated += rowResult.modifiedCount;
-
-    // 6b. Shared UK pools: +1 per holder, mirrored to both offices' rows.
-    const ukHolderRows = await membersCol
-      .find({ countryId: "UK" as never, characterId: { $ne: null } })
-      .project<Pick<UnifiedCabinetMember, "characterId" | "countryId">>({
-        characterId: 1,
-        countryId: 1,
-      })
-      .toArray();
-    actionsRegenerated += await accrueUkSharedPools(db, ukHolderRows, currentTurn);
-  }
+  const actionsRegenerated = await resetMinisterialPools(db, now);
 
   return {
     ordersExpired,

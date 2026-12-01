@@ -8,3 +8,14 @@ export function formatRate(v: number): string {
   if (v >= 10) return v.toFixed(2);
   return v.toFixed(4);
 }
+
+/** Internal units per one unit of a local currency, or null for invalid rates. */
+export function internalPerCurrencyUnit(rate: number): number | null {
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+  const inverse = 1 / rate;
+  return Number.isFinite(inverse) && inverse > 0 ? inverse : null;
+}
+
+export function formatInternalRate(value: number): string {
+  return value > 0 && value < 0.0001 ? value.toPrecision(4) : formatRate(value);
+}

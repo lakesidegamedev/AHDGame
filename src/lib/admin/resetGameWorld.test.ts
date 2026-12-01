@@ -210,6 +210,7 @@ describe("resetGameWorld", () => {
       $set?: Record<string, unknown>;
       $unset?: Record<string, unknown>;
     };
+    expect(update.$set?.tradePolicyFence).toBe(0);
     const resetFields = new Set([
       ...Object.keys(update.$set ?? {}),
       ...Object.keys(update.$unset ?? {}),
@@ -928,6 +929,7 @@ describe("resetGameWorld", () => {
         slowestPhases: [],
       },
       coldWarEndedTurn: 900,
+      nationalAddressWebhookAt: { UK: new Date() },
       lastResumedAt: new Date("2026-09-01T00:00:00Z"),
       votingAgeEligibleByCountry: { US: 25, UK: 16 },
       votingAgeEligible: 21,
@@ -977,6 +979,7 @@ describe("resetGameWorld", () => {
       "lastMilitaryBranchYearProcessed",
       "singleplayerTurnMetrics",
       "coldWarEndedTurn",
+      "nationalAddressWebhookAt",
       "lastResumedAt",
     ]) {
       expect(unset?.[key], `gameState.${key} must be unset by the reset`).toBe("");

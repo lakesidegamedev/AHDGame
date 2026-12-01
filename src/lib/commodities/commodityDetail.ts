@@ -1,3 +1,4 @@
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { loadHouseholdChannel } from "@/lib/stores/loadStoreSales";
 import { commodityDetailPerTurn } from "./perTurnUnits";
 import { settledCompanyVolumes } from "./settledCompanyVolumes";
@@ -21,7 +22,7 @@ import type { CommodityFlow as CommodityFlowDoc } from "@/lib/db/types/commodity
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
 import { getGameState } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
-import { getEconomyVisibleCountryIds } from "@/lib/countryAccess";
+import { getAllCountryAccess, getEconomyVisibleCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import type { CommodityPriceHistory, Corporation, CorporateSector, State } from "@/lib/db/types";
@@ -335,13 +336,26 @@ export async function getCommodityDetailData(
       );
     }
 
-    // Filter a state-keyed map to only include accessible states
-    const filterStateMap = (map: Record<string, number>): Record<string, number> => {
-      if (!allowedStateIds) return map;
-      return Object.fromEntries(
-        Object.entries(map).filter(([stateId]) => allowedStateIds!.has(stateId))
-      );
-    };
+    // Commodity figures are public for registered countries, without widening
+    // access to company details or any other route. Only add regions with both
+    // recorded figures; missing data is not a zero-valued market.
+    let commodityStateIds = allowedStateIds;
+    if (includeHeavy && allowedStateIds) {
+      const registered = await getAllCountryAccess(db);
+      commodityStateIds = new Set(allowedStateIds);
+      for (const [stateId, countryId] of Object.entries(stateCountryMap)) {
+        if (
+          registered[countryId as CountryId]?.registered &&
+          currentPrice?.stateSupply?.[stateId] != null &&
+          currentPrice?.stateDemand?.[stateId] != null
+        )
+          commodityStateIds.add(stateId);
+      }
+    }
+    const filterCommodityStateMap = (map: Record<string, number>): Record<string, number> =>
+      commodityStateIds
+        ? Object.fromEntries(Object.entries(map).filter(([id]) => commodityStateIds!.has(id)))
+        : map;
 
     const synthesizeCompositeStatePrices = (
       stateIds: string[],
@@ -1019,9 +1033,9 @@ export async function getCommodityDetailData(
         });
       })(),
       stateCountryMap:
-        includeHeavy && allowedStateIds
+        includeHeavy && commodityStateIds
           ? Object.fromEntries(
-              Object.entries(stateCountryMap).filter(([stateId]) => allowedStateIds!.has(stateId))
+              Object.entries(stateCountryMap).filter(([stateId]) => commodityStateIds!.has(stateId))
             )
           : includeHeavy
             ? stateCountryMap
@@ -1029,17 +1043,17 @@ export async function getCommodityDetailData(
       statePrices: includeHeavy
         ? synthesizeCompositeStatePrices(
             Object.keys(
-              includeHeavy && allowedStateIds
+              includeHeavy && commodityStateIds
                 ? Object.fromEntries(
                     Object.entries(stateCountryMap).filter(([stateId]) =>
-                      allowedStateIds!.has(stateId)
+                      commodityStateIds!.has(stateId)
                     )
                   )
                 : stateCountryMap
             ),
-            filterStateMap(currentPrice?.statePrices ?? {}),
-            filterStateMap(currentPrice?.stateSupply ?? {}),
-            filterStateMap(currentPrice?.stateDemand ?? {}),
+            filterCommodityStateMap(currentPrice?.statePrices ?? {}),
+            filterCommodityStateMap(currentPrice?.stateSupply ?? {}),
+            filterCommodityStateMap(currentPrice?.stateDemand ?? {}),
             currentPrice?.globalPrice ?? basePrice,
             basePrice,
             currentPrice?.nationalPrices ?? {},
@@ -1047,8 +1061,8 @@ export async function getCommodityDetailData(
             COMMODITIES_NATIONAL_REGIONAL_PRICE_BLEND.has(commodity)
           )
         : {},
-      stateSupply: includeHeavy ? filterStateMap(currentPrice?.stateSupply ?? {}) : {},
-      stateDemand: includeHeavy ? filterStateMap(currentPrice?.stateDemand ?? {}) : {},
+      stateSupply: includeHeavy ? filterCommodityStateMap(currentPrice?.stateSupply ?? {}) : {},
+      stateDemand: includeHeavy ? filterCommodityStateMap(currentPrice?.stateDemand ?? {}) : {},
       ...(freightNetwork ? { freightNetwork } : {}),
       nationalPrices: includeHeavy ? (currentPrice?.nationalPrices ?? {}) : {},
       nationalSupply: nationalView?.nationalSupply ?? {},
@@ -1103,7 +1117,62 @@ export async function getCommodityDetailData(
       totalCapacity,
     };
     // Shown per turn, the unit company production is measured in (perTurnUnits).
-    return commodityDetailPerTurn(detail);
+    const regionalGovernmentPurchases =
+      includeHeavy &&
+      commodity === "healthcare_services" &&
+      currentPrice &&
+      nationalView?.regionalGovernmentPurchases
+        ? (() => {
+            const { byState, unlocated } = nationalView.regionalGovernmentPurchases;
+            const visible = Object.fromEntries(
+              Object.entries(byState).filter(([id]) => id in detail.stateCountryMap)
+            );
+            const otherRegional = Object.entries(byState).reduce(
+              (sum, [id, units]) => sum + (id in visible ? 0 : units),
+              0
+            );
+            return { turn: currentPrice.turn, byState: visible, otherRegional, unlocated };
+          })()
+        : null;
+    const politicalAdvertising =
+      includeHeavy && commodity === "advertising" && currentPrice
+        ? await bankMoneyMovesCollection(db)
+            .aggregate<{
+              _id: string;
+              orders: number;
+              requested: number;
+              spent: number;
+              refunded: number;
+            }>([
+              {
+                $match: {
+                  kind: "political-media-order",
+                  status: "applied",
+                  "politicalMediaOrder.settlementPlan.plannedTurn": currentPrice.turn,
+                  "politicalMediaOrder.status": "settled",
+                  ...(allowedStateIds
+                    ? {
+                        "politicalMediaOrder.identity.countryId": {
+                          $in: [...new Set([...allowedStateIds].map((id) => stateCountryMap[id]))],
+                        },
+                      }
+                    : {}),
+                },
+              },
+              {
+                $group: {
+                  _id: "$politicalMediaOrder.identity.countryId",
+                  orders: { $sum: 1 },
+                  requested: { $sum: "$politicalMediaOrder.identity.requestedAnchor" },
+                  spent: { $sum: "$politicalMediaOrder.settlementPlan.deliveredAnchor" },
+                  refunded: { $sum: "$politicalMediaOrder.settlementPlan.unfilledAnchor" },
+                },
+              },
+              { $sort: { _id: 1 } },
+            ])
+            .toArray()
+        : undefined;
+    return { ...commodityDetailPerTurn(detail), regionalGovernmentPurchases, politicalAdvertising };
   } catch (error) {
     throw error;
   }

@@ -33,6 +33,8 @@ export interface Caucus {
   description: string;
   /** Hex color (e.g. "#d04848") used for the caucus badge / charts. */
   color: string;
+  logoUrl?: string | null;
+  ideology?: { economic: number; social: number } | null;
 
   /** Caucus chair: a player Character's _id. Null while the seat is vacant. */
   chairId: ObjectId | null;

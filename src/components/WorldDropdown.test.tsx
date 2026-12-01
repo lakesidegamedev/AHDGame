@@ -41,11 +41,25 @@ describe("WorldDropdown lazy panel", () => {
     expect(screen.getByRole("menuitem", { name: "Crises" })).toBeTruthy();
   });
 
+  it("shows a cabinet holder their office even when viewing another country", async () => {
+    render(
+      <WorldDropdown
+        countryId="US"
+        cabinetOffice={{ countryCode: "UK", positionId: "chancellor", positionName: "Chancellor" }}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "World" }));
+    expect(
+      (await screen.findByRole("menuitem", { name: "Cabinet Office" })).getAttribute("href")
+    ).toBe("/country/uk/executive/cabinet/chancellor/office");
+  });
+
   it("hides corporate entries for a viewer without a corporation", async () => {
     render(<WorldDropdown countryId="US" />);
     fireEvent.click(screen.getByRole("button", { name: "World" }));
 
     expect(await screen.findByRole("menuitem", { name: "Nations & World Map" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "My Corporation" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Cabinet Office" })).toBeNull();
   });
 });
