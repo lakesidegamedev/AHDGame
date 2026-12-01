@@ -58,6 +58,7 @@ export interface CrisisV2ScarView {
 }
 
 export interface CrisisV2Detail extends CrisisV2Summary {
+  decisionClosed: boolean;
   ledger: LedgerRowView[];
   spending: ReturnType<typeof collectiveSpending>;
   scars: CrisisV2ScarView[];
@@ -243,6 +244,7 @@ export async function loadCrisisV2Detail(
     return {
       ...summary,
       responders: respondersFor({ levers: levers ?? [] }),
+      decisionClosed: Boolean(interaction?.resolvedAt),
       ledger,
       scars,
       spending,
@@ -263,6 +265,7 @@ export async function loadCrisisV2Detail(
     corporations: [],
     responders: respondersFor(def),
     graceTurns: null,
+    decisionClosed: Boolean(interaction?.resolvedAt),
     ledger,
     scars,
     spending,

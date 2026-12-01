@@ -98,7 +98,9 @@ export default function CrisisV2Detail({ crisisId, detail }: { crisisId: string;
         </h2>
         <CrisisV2Strip crisisId={crisisId} v2={detail} onPulled={() => router.refresh()} />
         {!ended && detail.levers.length === 0 && (
-          <p className="mt-2 text-body-sm text-muted">{noResponseText(detail.responders)}</p>
+          <p className="mt-2 text-body-sm text-muted">
+            {noResponseText(detail.responders, detail.decisionClosed)}
+          </p>
         )}
       </section>
       {!!detail.spending?.length && (
