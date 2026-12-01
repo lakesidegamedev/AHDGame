@@ -110,19 +110,33 @@ export async function loadPageAlerts(
   });
 }
 
-export async function clearPageAlerts(
+async function selectedAlertIds(
   db: Db,
   userId: ObjectId,
-  page: string,
+  page: string | undefined,
   selected: readonly string[]
 ) {
   const ids = selected.map((id) => new ObjectId(id));
-  const own = (await loadPageAlerts(db, userId, ids))
-    .filter((alert) => alert.page === page)
+  return (await loadPageAlerts(db, userId, ids))
+    .filter((alert) => page === undefined || alert.page === page)
     .map((alert) => new ObjectId(alert.id));
+}
+
+export async function clearPageAlerts(
+  db: Db,
+  userId: ObjectId,
+  page: string | undefined,
+  selected: readonly string[]
+) {
+  const own = await selectedAlertIds(db, userId, page, selected);
   if (!own.length) return;
   await notificationsCollection(db).updateMany(
     { userId, read: false, _id: { $in: own } },
     { $set: { read: true } }
   );
+}
+
+export async function deletePageAlert(db: Db, userId: ObjectId, page: string, id: string) {
+  const [own] = await selectedAlertIds(db, userId, page, [id]);
+  if (own) await notificationsCollection(db).deleteOne({ userId, read: false, _id: own });
 }
