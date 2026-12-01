@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
+import type { Db } from "mongodb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   foreignOperationsControlGraph,
   foreignOperationsControllers,
+  loadForeignOperationsControllers,
 } from "./foreignOperationsControl";
 
 const parent = new ObjectId();
@@ -51,5 +54,26 @@ describe("foreign operation control snapshot", () => {
         known
       )
     ).toThrow();
+  });
+  it("loads only the requested control chains and counts unsold reservations", async () => {
+    const db = createInMemoryDb();
+    const unrelated = new ObjectId();
+    db.seed("corporations", [...rows.map((row) => ({ ...row })), { ...corp(unrelated) }]);
+    db.seed("shareOrders", [
+      {
+        corporationId: middle,
+        type: "sell",
+        status: "open",
+        placerCorporationId: parent,
+        sharesRemaining: 20,
+      },
+    ]);
+    db.seed("shareListings", []);
+    const loaded = await loadForeignOperationsControllers(db as unknown as Db, [child]);
+    expect(loaded.get(child.toString())).toEqual([
+      child.toString(),
+      middle.toString(),
+      parent.toString(),
+    ]);
   });
 });
