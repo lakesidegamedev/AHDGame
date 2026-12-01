@@ -1,3 +1,7 @@
+import { isUsFloorLeadershipCountry } from "@/lib/countries/us/elections/floorLeadership";
+import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
+import type { Document } from "mongodb";
+import { floorOpeningFields, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
 import { billStatusTransitions, withBillTransaction } from "./billTransaction";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 /**
@@ -285,6 +289,7 @@ export async function runBillLifecycle(
       .find({
         $and: [billCountryScope(config)],
         status: "proposed",
+        floorLeadershipGate: { $ne: true },
         originChamber: { $in: config.originChambers },
       } as Filter<Bill>)
       .toArray();
@@ -315,6 +320,74 @@ export async function runBillLifecycle(
       });
     }
     await afterCommit(db, () => notifyBillsVoteOpen(unboundDb(db), voteOpenings));
+  }
+
+  // A bounded batch per chamber gives a player leader the final decision;
+  // vacant or NPP-led chambers retain automatic progression.
+  if (isUsFloorLeadershipCountry(config.country) && config.level === "national") {
+    const processFloorChamber = async (chamber: "house" | "senate") => {
+      const pending = await billsCollection(db)
+        .find({
+          countryId: "US",
+          floorLeadershipGate: true,
+          currentChamber: chamber,
+          status: { $in: ["proposed", "passed_origin"] },
+        })
+        .sort({ proposedAt: 1, _id: 1 })
+        .limit(100)
+        .toArray();
+      if (!pending.length || (await seatedPlayerFloorLeader(db, chamber))) return;
+      await withBillTransaction(db, result, async (tx) => {
+        if (await seatedPlayerFloorLeader(tx, chamber)) return;
+        await congressLeadersCollection<Document>(tx).updateOne(
+          { role: chamber === "house" ? "majority_leader_house" : "majority_leader_senate" },
+          { $inc: { floorVoteRevision: 1 } }
+        );
+        const bills = await billsCollection(tx)
+          .find({
+            _id: { $in: pending.map((bill) => bill._id) },
+            countryId: "US",
+            floorLeadershipGate: true,
+            currentChamber: chamber,
+            status: { $in: ["proposed", "passed_origin"] },
+          })
+          .toArray();
+        if (!bills.length) return;
+        const opened = await billsCollection(tx).bulkWrite(
+          bills.map((bill) => ({
+            updateOne: {
+              filter: {
+                _id: bill._id,
+                status: bill.status,
+                floorLeadershipGate: true,
+                currentChamber: chamber,
+              },
+              update: { $set: floorOpeningFields(bill, now, currentTurn) },
+            },
+          }))
+        );
+        if (opened.matchedCount !== bills.length)
+          throw new Error("Floor vote batch changed during opening");
+        for (const bill of bills) {
+          recordTransition(
+            result,
+            bill.status === "proposed" ? "active" : "active_other",
+            bill,
+            bill.status,
+            currentTurn
+          );
+          result.billsProcessed++;
+        }
+        await afterCommit(tx, () =>
+          notifyBillsVoteOpen(
+            unboundDb(tx),
+            bills.map((bill) => ({ bill, chamberType: chamber }))
+          )
+        );
+      });
+    };
+    await processFloorChamber("house");
+    await processFloorChamber("senate");
   }
 
   // ── Close each chamberVote stage in graph order. ──
@@ -846,6 +919,36 @@ async function enterChamberVoteStage(
     targetStage.chamberOnEnter?.(bill) ?? otherChamber(bill.originChamber as "house" | "senate");
   const hours = targetStage.votingDurationHours;
   const carry = passingStage.voteField !== targetStage.voteField ? fields : {};
+  if (
+    isUsFloorLeadershipCountry(config.country) &&
+    config.level === "national" &&
+    bill.floorLeadershipGate &&
+    targetStage.status === "active_other"
+  ) {
+    const claimed = await claimStatusTransition(
+      db,
+      "bills",
+      { _id: bill._id, status: passingStage.status, ...claimRevision },
+      {
+        $set: {
+          status: "passed_origin",
+          currentChamber: nextChamber,
+          ...carry,
+          passedOriginAt: now,
+          sentToOtherChamberAt: now,
+          otherChamberVotesFor: 0,
+          otherChamberVotesAgainst: 0,
+          otherChamberVotesAbstain: 0,
+          otherChamberVotes: {},
+          updatedAt: now,
+        },
+      }
+    );
+    if (!claimed) return;
+    recordTransition(result, "passed_origin", bill, passingStage.status, currentTurn);
+    result.billsProcessed++;
+    return;
+  }
   const windowReset: Record<string, unknown> =
     targetStage.voteField === "otherChamberVotes"
       ? {

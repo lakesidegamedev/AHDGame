@@ -39,6 +39,7 @@ export interface ResetLawProvisionInput {
 
 /** Terminal statuses for national bills — bill is no longer in-flight */
 export const NATIONAL_TERMINAL_STATUSES: Bill["status"][] = [
+  "floor_denied",
   "failed",
   "withdrawn",
   "signed",

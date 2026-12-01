@@ -31,6 +31,7 @@ function getUnicameralTimelineState(status: string): {
       return { filledUpTo: 2, activeNode: null, failed: false };
     case "failed":
       return { filledUpTo: 1, activeNode: null, failed: true };
+    case "floor_denied":
     case "withdrawn":
       return { filledUpTo: 0, activeNode: null, failed: true };
     default:
@@ -67,6 +68,7 @@ function getNationalTimelineState(status: string): {
       return { filledUpTo: 3, activeNode: null, failed: true };
     case "failed":
       return { filledUpTo: 1, activeNode: null, failed: true };
+    case "floor_denied":
     case "withdrawn":
       return { filledUpTo: 0, activeNode: null, failed: true };
     case "veto_override":
@@ -206,17 +208,19 @@ export function BillTimeline({
           : stateStatus === "override_failed"
             ? "Override failed"
             : null
-      : status === "withdrawn"
-        ? `Withdrawn (${originChamber})`
-        : status === "failed"
-          ? originChamber === "cabinet"
-            ? "Failed"
-            : isUnicameralNational
-              ? "Failed in chamber"
-              : `Failed in ${originChamber === "senate" ? "Senate" : "House"}`
-          : status === "vetoed"
-            ? "Vetoed by President"
-            : null;
+      : status === "floor_denied"
+        ? "Floor vote declined"
+        : status === "withdrawn"
+          ? `Withdrawn (${originChamber})`
+          : status === "failed"
+            ? originChamber === "cabinet"
+              ? "Failed"
+              : isUnicameralNational
+                ? "Failed in chamber"
+                : `Failed in ${originChamber === "senate" ? "Senate" : "House"}`
+            : status === "vetoed"
+              ? "Vetoed by President"
+              : null;
 
   const maxIdx = nodes.length - 1;
   // A veto is an outcome, not a loss or an error: it reads in neutral ink.
