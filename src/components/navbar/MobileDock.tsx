@@ -184,6 +184,13 @@ export function MobileDock({ tabs, openSheet, onOpenSheet, sheets }: MobileDockP
           {tabs.map((tab) => {
             const lit = tab.sheet ? openSheet === tab.sheet : tab.active && !openSheet;
             const className = `relative flex h-full w-full min-w-0 flex-col items-center justify-center gap-1 px-1 text-body-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary ${lit ? "text-foreground" : "text-muted hover:text-foreground"}`;
+            const alertDestinations = tab.href
+              ? [tab.href]
+              : tab.sheet
+                ? (sheets[tab.sheet]?.sections.flatMap((section) =>
+                    menuDestinations(section.menu)
+                  ) ?? [])
+                : [];
             const content = (
               <>
                 {lit && (
@@ -194,17 +201,9 @@ export function MobileDock({ tabs, openSheet, onOpenSheet, sheets }: MobileDockP
                 )}
                 <span className="relative flex h-5 items-center">
                   {tab.icon}
-                  {tab.sheet && (
-                    <span className="absolute -top-1 left-full">
-                      <PageAlertBadge
-                        hrefs={
-                          sheets[tab.sheet]?.sections.flatMap((section) =>
-                            menuDestinations(section.menu)
-                          ) ?? []
-                        }
-                      />
-                    </span>
-                  )}
+                  <span className="absolute -top-1 left-full">
+                    <PageAlertBadge hrefs={alertDestinations} />
+                  </span>
                 </span>
                 <span className="block max-w-full truncate">{tab.label}</span>
               </>
@@ -216,6 +215,7 @@ export function MobileDock({ tabs, openSheet, onOpenSheet, sheets }: MobileDockP
                 {tab.href ? (
                   <Link
                     href={tab.href}
+                    showPageAlert={false}
                     aria-current={tab.active ? "page" : undefined}
                     className={className}
                     onClick={() => {
