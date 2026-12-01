@@ -19,7 +19,7 @@ describe("state party bill refund", () => {
       amount: 6,
     };
     const bill = { _id: id, proposalPartyStrength: payer } as StateBill;
-    f.memory.seed("stateBills", [bill]);
+    f.memory.seed("stateBills", [{ ...bill }]);
     f.memory.seed("statePartyOrg", [
       { _id: "CA_1", countryId: "US", stateId: "CA", partyId: "1", politicalStrength: 29 },
     ]);
@@ -53,7 +53,7 @@ describe("state party bill refund", () => {
       amount: 4,
     };
     const bill = { _id: id, proposalPartyStrength: payer } as StateBill;
-    f.memory.seed("stateBills", [bill]);
+    f.memory.seed("stateBills", [{ ...bill }]);
     f.memory.seed("statePartyOrg", [
       { _id: "CA_1", countryId: "US", stateId: "CA", partyId: "1", politicalStrength: 1 },
     ]);
@@ -119,7 +119,7 @@ describe("state party bill refund", () => {
         amount: 4,
       },
     } as StateBill;
-    f.memory.seed("stateBills", [bill]);
+    f.memory.seed("stateBills", [{ ...bill }]);
     f.memory.seed("statePartyOrg", [
       { _id: "CA_2", countryId: "US", stateId: "CA", partyId: "2", politicalStrength: 3 },
     ]);
@@ -145,7 +145,7 @@ describe("state party bill refund", () => {
         amount: 4,
       },
     } as StateBill;
-    f.memory.seed("stateBills", [bill]);
+    f.memory.seed("stateBills", [{ ...bill }]);
     f.memory.seed("statePartyOrg", [
       { _id: "CA_1", countryId: "US", stateId: "CA", partyId: "1", politicalStrength: 6 },
     ]);

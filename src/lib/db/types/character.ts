@@ -333,6 +333,7 @@ export interface Character {
   autoConvertEnabled?: boolean;
   actions: number;
   stateBillProposalRevision?: number;
+  stateProxyBuildRevision?: number;
   /** Admin-granted credits that waive all costs for one policy-position shift. */
   positionUpdateVouchers?: number;
   /** Last turn this character ran any underground union drive, across all unions. */

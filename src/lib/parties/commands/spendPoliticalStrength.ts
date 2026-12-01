@@ -56,6 +56,8 @@ export interface SpendPoliticalStrengthInput {
   stateId: string;
   /** Require the state chair to remain in office when the state balance is debited. */
   stateChairId?: ObjectId;
+  /** Require elected state-party offices to remain vacant at the debit. */
+  requireVacantStateOffices?: boolean;
   /** Base PS cost before pressure escalation. */
   baseCost: number;
   /** Action key for ledger (`build-org`, `influence:endorse`, etc.). */
@@ -76,7 +78,7 @@ export type SpendPoliticalStrengthResult =
     }
   | {
       ok: false;
-      reason: "insufficient-ps" | "missing-row" | "invalid-scope";
+      reason: "insufficient-ps" | "missing-row" | "invalid-scope" | "vacancy-changed";
       effectiveCost: number;
       currentPoliticalStrength: number;
     };
@@ -99,7 +101,8 @@ async function applyPoliticalStrengthSpend(
 ): Promise<SpendPoliticalStrengthResult> {
   if (
     ((input.scope === "state" || input.scope === "national-targeted") && !input.stateId) ||
-    (input.stateChairId != null && input.scope !== "state")
+    ((input.stateChairId != null || input.requireVacantStateOffices) && input.scope !== "state") ||
+    (input.stateChairId != null && input.requireVacantStateOffices)
   ) {
     return {
       ok: false,
@@ -132,6 +135,9 @@ async function applyPoliticalStrengthSpend(
       partyId: input.partyId,
       stateId: input.stateId,
       ...(input.stateChairId ? { chairId: input.stateChairId } : {}),
+      ...(input.requireVacantStateOffices
+        ? { chairId: null, viceChairId: null, treasurerId: null }
+        : {}),
       politicalStrength: { $gte: cost },
     };
     const updated = await spoCol.findOneAndUpdate(
@@ -151,6 +157,17 @@ async function applyPoliticalStrengthSpend(
           reason: "missing-row",
           effectiveCost: cost,
           currentPoliticalStrength: 0,
+        };
+      }
+      if (
+        input.requireVacantStateOffices &&
+        (existing.chairId || existing.viceChairId || existing.treasurerId)
+      ) {
+        return {
+          ok: false,
+          reason: "vacancy-changed",
+          effectiveCost: cost,
+          currentPoliticalStrength: existing.politicalStrength ?? 0,
         };
       }
       return {

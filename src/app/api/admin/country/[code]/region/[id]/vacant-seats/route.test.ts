@@ -124,6 +124,27 @@ describe("GET region vacant-seats — config-driven seat groups", () => {
     expect(lower).toMatchObject({ officeType: "supremeSovietDeputy", total: 40, vacant: 40 });
   });
 
+  it("reports all 25 Nationalities seats in a seeded Soviet republic", async () => {
+    db.collection("gameState").findOne.mockResolvedValue({ preset: "1953-default" });
+    db.collection("countryGameStates").findOne.mockResolvedValue({
+      ruColdWarRepublicRegions: true,
+    });
+    db.collectionMocks.states!.findOne.mockResolvedValue({
+      _id: "SU_UKR",
+      countryId: "RU",
+      name: "Ukrainian SSR",
+      houseDistricts: 60,
+      stateSenateSeats: 150,
+    });
+    db.collectionMocks.electedOfficials!.find.mockReturnValue(cursor([]));
+
+    const res = await callGet("ru", "SU_UKR");
+    const data = await res.json();
+    expect(data.seatGroups).toContainEqual(
+      expect.objectContaining({ officeType: "nationalitiesDeputy", total: 25, vacant: 25 })
+    );
+  });
+
   it("US region: includes a classed senate group built from SENATE_CLASSES", async () => {
     db.collectionMocks.states!.findOne.mockResolvedValue({
       _id: "CA",

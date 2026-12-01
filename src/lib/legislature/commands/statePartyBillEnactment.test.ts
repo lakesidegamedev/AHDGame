@@ -34,7 +34,7 @@ describe("regional bill party strength enactment", () => {
         amount: 4,
       },
     } as unknown as StateBill;
-    f.memory.seed("stateBills", [bill]);
+    f.memory.seed("stateBills", [{ ...bill }]);
     f.memory.seed("statePartyOrg", [
       { _id: "CA_1", countryId: "US", stateId: "CA", partyId: "1", politicalStrength: 1 },
     ]);
@@ -65,7 +65,7 @@ describe("regional bill party strength enactment", () => {
         amount: 4,
       },
     } as unknown as StateBill;
-    f.memory.seed("stateBills", [bill]);
+    f.memory.seed("stateBills", [{ ...bill }]);
     f.memory.seed("statePartyOrg", [
       { _id: "CA_1", countryId: "US", stateId: "CA", partyId: "1", politicalStrength: 6 },
     ]);
@@ -94,7 +94,7 @@ describe("regional bill party strength enactment", () => {
         amount: 4,
       },
     } as unknown as StateBill;
-    f.memory.seed("stateBills", [bill]);
+    f.memory.seed("stateBills", [{ ...bill }]);
     expect(
       await withSessionDb(f.db, (db) => finalizeStateBillEnactment(db, bill, 5, new Map()))
     ).toEqual({ enacted: true });

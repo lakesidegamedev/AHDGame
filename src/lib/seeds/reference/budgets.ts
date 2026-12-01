@@ -3035,39 +3035,45 @@ export function reportCrossEraBudgetInheritance(preset: string): NationalBudgetS
   return getNationalBudgetSeedProvenance(preset).filter((row) => row.inherited);
 }
 
-/**
- * Builds the federal-budget seed array for the given preset.
- */
-export function getInitialNationalBudgetsForPreset(preset: string): SupportedNationalBudget[] {
-  const budgets = getNationalBudgetSeedConfigsForPreset(preset).map(buildNationalBudgetSeed);
+/** Build and initialize a national budget for the regular preset seed path. */
+export function buildInitializedNationalBudgetSeed(
+  preset: string,
+  config: NationalBudgetSeedConfig
+): SupportedNationalBudget {
+  const budget = buildNationalBudgetSeed(config);
   // Fail loud on the zero-revenue pathology (BR's class of bug): a country with
   // real tax bases but an all-zero core rate vector means its taxPolicyIds
   // referenced legislation types that were never seeded, so it collects nothing
   // and runs a permanent placeholder-only deficit. Add taxRateOverrides or a
   // legislation module rather than shipping a country that levies no taxes.
-  for (const b of budgets) {
-    b.taxRates = initializeCapitalGainsTaxRates(initializeIncomeTaxRates(b.taxRates));
-    b.incomeTaxBatchReceipt = null;
-    b.incomeTaxShares = incomeBaseShares(DEFAULT_INCOME_POPULATION);
-    const hasBase =
-      b.taxBases.taxableIncome > 0 ||
-      b.taxBases.wagesAndSalaries > 0 ||
-      b.taxBases.taxableSales > 0;
-    const allCoreRatesZero =
-      !b.taxRates.incomeTax &&
-      !b.taxRates.domesticCorporateTax &&
-      !b.taxRates.payrollTax &&
-      !b.taxRates.tariffs &&
-      !b.taxRates.salesTax;
-    if (hasBase && allCoreRatesZero) {
-      throw new Error(
-        `Seed preset "${preset}": ${b.countryId} has non-zero tax bases but an ` +
-          `all-zero tax-rate vector — its taxPolicyIds likely reference unseeded ` +
-          `legislation types. Add taxRateOverrides or a legislation module.`
-      );
-    }
+  budget.taxRates = initializeCapitalGainsTaxRates(initializeIncomeTaxRates(budget.taxRates));
+  budget.incomeTaxBatchReceipt = null;
+  budget.incomeTaxShares = incomeBaseShares(DEFAULT_INCOME_POPULATION);
+  const hasBase =
+    budget.taxBases.taxableIncome > 0 ||
+    budget.taxBases.wagesAndSalaries > 0 ||
+    budget.taxBases.taxableSales > 0;
+  const allCoreRatesZero =
+    !budget.taxRates.incomeTax &&
+    !budget.taxRates.domesticCorporateTax &&
+    !budget.taxRates.payrollTax &&
+    !budget.taxRates.tariffs &&
+    !budget.taxRates.salesTax;
+  if (hasBase && allCoreRatesZero) {
+    throw new Error(
+      `Seed preset "${preset}": ${budget.countryId} has non-zero tax bases but an ` +
+        `all-zero tax-rate vector — its taxPolicyIds likely reference unseeded ` +
+        `legislation types. Add taxRateOverrides or a legislation module.`
+    );
   }
-  return budgets;
+  return budget;
+}
+
+/** Builds the federal-budget seed array for the given preset. */
+export function getInitialNationalBudgetsForPreset(preset: string): SupportedNationalBudget[] {
+  return getNationalBudgetSeedConfigsForPreset(preset).map((config) =>
+    buildInitializedNationalBudgetSeed(preset, config)
+  );
 }
 
 export const initialNationalBudgets: SupportedNationalBudget[] =

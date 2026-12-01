@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn().mockResolvedValue({}) }));
 vi.mock("@/lib/maps/regionOwnership", () => ({
+  regionCodesForWorld: vi.fn(async () =>
+    (await import("@/lib/maps/regionManifest")).allRegionCodes()
+  ),
   getRegionDetails: vi.fn().mockResolvedValue({
     NIR: {
       countryId: "IE",

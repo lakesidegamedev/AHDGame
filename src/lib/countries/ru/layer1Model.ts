@@ -12,6 +12,7 @@ import { ruRegionCensusData, type SURegionLayer1 } from "@/lib/seeds/ru/ruRegion
 import { ruRegionCensusData1953 } from "@/lib/seeds/ru/ruRegionCensusData1953";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { getRuModernModel } from "./layer1Modern";
+import { buildColdWarRepublicCensus } from "./data/coldWarRepublicCensus";
 
 const SU_GROUP_IDS = [
   "party_nomenklatura",
@@ -212,6 +213,9 @@ export function getRuModel(era: EraId): CountryLayer1Model {
     positions,
     composition: COMPOSITION as Record<string, CountryLayer1Model["composition"][string]>,
     defaultLeans: DEFAULT_LEANS as Record<string, { economicLean: number; socialLean: number }>,
-    census: convertCensus(census),
+    census: {
+      ...convertCensus(census),
+      ...(era === "1953" || era === "1979" ? buildColdWarRepublicCensus(`${era}-default`) : {}),
+    },
   };
 }
