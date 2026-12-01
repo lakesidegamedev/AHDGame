@@ -22,7 +22,7 @@ import WorldMapTooltip from "./WorldMapTooltip";
 import MapSVGContent, { BACKGROUND_LAYER_KEY } from "./MapSVGContent";
 import { isTierInteractive } from "@/components/landing/countryTiers";
 
-import { REGION_SHARDS } from "@/lib/maps/regionManifest";
+import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs, selectStructuralOverlayShards } from "@/lib/maps/regionOverlay";
 import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
 import { VIETNAM_BASE_FEATURE_ID, VIETNAM_GEO_URL } from "@/lib/maps/vietnamGeometry";
@@ -375,7 +375,9 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
         // Ownership is fetched FIRST so we can skip downloading homeland-detail
         // shards that structural mode will not overlay — that download+parse was
         // the main first-open hitch on mobile (USA/France/Japan/… GeoJSON).
-        const candidateShards = REGION_SHARDS.filter((s) => s.worldOverlay !== false);
+        const candidateShards = [...REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD].filter(
+          (s) => s.worldOverlay !== false
+        );
         const [pcMod, ownResp] = await Promise.all([
           import("polygon-clipping"),
           fetchMapJson<{ ownership?: Record<string, string> }>(

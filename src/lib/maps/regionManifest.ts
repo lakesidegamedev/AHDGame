@@ -24,6 +24,7 @@ import { RO_GEO_URL, RO_REGION_CODES } from "./roGeometry";
 import { UA_GEO_URL, UA_REGION_CODES } from "./uaGeometry";
 import { BLR_GEO_URL, BLR_REGION_CODES } from "./blrGeometry";
 import { BAL_GEO_URL, BAL_REGION_CODES } from "./balGeometry";
+import { COLD_WAR_REPUBLIC_SOURCES } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 
 export interface RegionShard {
   /** Stable area identity/dedup key (e.g. "british-isles", "china"). */
@@ -268,10 +269,22 @@ export const REGION_SHARDS: readonly RegionShard[] = [
   },
 ];
 
+// Lookup-only until the region selection and world overlays switch together.
+export const SOVIET_REPUBLIC_LOOKUP_SHARD: RegionShard = {
+  area: "soviet-republics",
+  url: "/soviet-republic-regions.json",
+  codes: COLD_WAR_REPUBLIC_SOURCES.map((republic) => republic.id),
+  baseCountryIds: ["804", "112", "233", "428", "440"],
+};
+
 const CODE_TO_SHARD: Map<string, RegionShard> = (() => {
   const m = new Map<string, RegionShard>();
   for (const shard of REGION_SHARDS) {
     for (const code of shard.codes) m.set(code, shard);
+  }
+  for (const code of SOVIET_REPUBLIC_LOOKUP_SHARD.codes) {
+    if (m.has(code)) throw new Error(`Duplicate region code: ${code}`);
+    m.set(code, SOVIET_REPUBLIC_LOOKUP_SHARD);
   }
   return m;
 })();
