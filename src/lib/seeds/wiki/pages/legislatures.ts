@@ -205,7 +205,7 @@ export const legislaturesPages: readonly WikiSeedPage[] = [
     slug: "impeachment",
     title: "Impeachment",
     description:
-      "Removing a president, governor, US vice president or eligible US cabinet appointee. Thresholds use seated members, with 24 turns per vote.",
+      "Removing a president, governor, US vice president or eligible US cabinet appointee. Thresholds use seats on record, with 24 turns per vote.",
     content: impeachmentContent,
     category: "legislatures",
     extraTags: ["president", "governor", "senate", "house"],
