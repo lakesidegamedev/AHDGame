@@ -212,6 +212,7 @@ export async function buildBillVoteOpenNotifications(
                 billId: bill._id.toString(),
                 countryId: bill.countryId ?? "US",
                 ...(stateId ? { stateId } : {}),
+                chamberOfficeType: chamberType,
                 recipientCharacterId: character._id.toString(),
               },
             },

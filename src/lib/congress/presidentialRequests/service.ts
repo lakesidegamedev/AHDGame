@@ -4,6 +4,8 @@ import type { ProposeNationalBillInput } from "@/lib/legislature/commands/propos
 import { proposeNationalBill } from "@/lib/legislature/commands/proposeNationalBill";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
+import { createNotifications } from "@/lib/notifications";
+import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { presidentialBillRequestsCollection } from "@/lib/db/repositories/presidentialBillRequests";
 
@@ -52,6 +54,35 @@ export async function createPresidentialRequest(
       createdAt: new Date(),
     };
     await presidentialBillRequestsCollection<RequestRow>(tx).insertOne(row);
+    const seats = await officials
+      .find(
+        {
+          officeType: { $in: ["house", "senate"] },
+          $or: [{ countryId: "US" }, { countryId: { $exists: false } }],
+          isNPP: { $ne: true },
+          characterId: { $ne: null },
+        },
+        { projection: { characterId: 1 } }
+      )
+      .toArray();
+    const members = await charactersCollection(tx)
+      .find({ _id: { $in: seats.map((s) => s.characterId) } }, { projection: { userId: 1 } })
+      .toArray();
+    await createNotifications(
+      members.map((member) => ({
+        userId: member.userId,
+        type: "system",
+        title: "Presidential sponsorship request",
+        message: `The President has asked Congress to introduce "${title}". Review the request on the Bills tab.`,
+        metadata: {
+          type: "presidential_sponsorship_requested",
+          countryId: "US",
+          requestId: row._id.toString(),
+          recipientCharacterId: member._id.toString(),
+        },
+      })),
+      tx
+    );
     return { status: 201, body: { id: String(row._id) } };
   });
 }

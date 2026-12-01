@@ -1,13 +1,18 @@
-import type { Db, ObjectId } from "mongodb";
+import { type Db, ObjectId } from "mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { notificationsCollection } from "@/lib/db/repositories/notifications";
 import { characterScopeClause, resolveActiveCharacterScope } from "./characterScope";
+import { currentPageActions } from "./currentPageActions";
 import { notificationTypeFilter } from "./visibility";
 import { PAGE_ALERT_TYPES, pageAlertDestination, type PageAlert } from "./pageAlerts";
 
-export async function loadPageAlerts(db: Db, userId: ObjectId): Promise<PageAlert[]> {
+export async function loadPageAlerts(
+  db: Db,
+  userId: ObjectId,
+  selected?: readonly ObjectId[]
+): Promise<PageAlert[]> {
   const [user, characters] = await Promise.all([
     usersCollection(db).findOne(
       { _id: userId },
@@ -37,11 +42,13 @@ export async function loadPageAlerts(db: Db, userId: ObjectId): Promise<PageAler
     .find(
       {
         userId,
+        ...(selected ? { _id: { $in: [...selected] } } : {}),
         read: false,
         archivedAt: { $exists: false },
         type: { $in: [...PAGE_ALERT_TYPES].filter((type) => !hidden?.includes(type)) },
         $and: [
           ...(clause ? [clause] : []),
+          { "metadata.recipientCharacterId": { $in: [null, "", active._id.toString()] } },
           { $or: [{ snoozedUntil: { $exists: false } }, { snoozedUntil: { $lte: now } }] },
           {
             $or: [
@@ -51,6 +58,7 @@ export async function loadPageAlerts(db: Db, userId: ObjectId): Promise<PageAler
                   $in: [
                     "central_bank_chair_pending",
                     "executive_announcement",
+                    "presidential_sponsorship_requested",
                     "cabinet_choice_offered",
                   ],
                 },
@@ -64,7 +72,16 @@ export async function loadPageAlerts(db: Db, userId: ObjectId): Promise<PageAler
     )
     .sort({ createdAt: -1, _id: -1 })
     .toArray();
-  return rows.flatMap((row) => {
+  const current = await currentPageActions(db, rows, active, now);
+  return current.flatMap((row) => {
+    if (
+      row.type === "corp_sector_attacked" &&
+      characters.length > 1 &&
+      !row.metadata?.recipientCharacterId &&
+      !row.metadata?.defenderCorporationId &&
+      !row.metadata?.corporationId
+    )
+      return [];
     const company =
       companies.find(
         (c) =>
@@ -91,4 +108,21 @@ export async function loadPageAlerts(db: Db, userId: ObjectId): Promise<PageAler
         ]
       : [];
   });
+}
+
+export async function clearPageAlerts(
+  db: Db,
+  userId: ObjectId,
+  page: string,
+  selected: readonly string[]
+) {
+  const ids = selected.map((id) => new ObjectId(id));
+  const own = (await loadPageAlerts(db, userId, ids))
+    .filter((alert) => alert.page === page)
+    .map((alert) => new ObjectId(alert.id));
+  if (!own.length) return;
+  await notificationsCollection(db).updateMany(
+    { userId, read: false, _id: { $in: own } },
+    { $set: { read: true } }
+  );
 }

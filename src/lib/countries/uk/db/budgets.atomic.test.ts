@@ -73,6 +73,7 @@ describe("annual UK budget atomic lifecycle", () => {
         metadata: {
           billId: String(bills[0]._id),
           countryId: "UK",
+          chamberOfficeType: "commons",
           recipientCharacterId: member.toString(),
         },
       }),

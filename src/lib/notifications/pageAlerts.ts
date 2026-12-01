@@ -71,6 +71,8 @@ export function pageAlertDestination(
   const legislature = state ? regionLegislatureUrl(country, state) : legislatureUrl(country);
   switch (type) {
     case "system":
+      if (m.type === "presidential_sponsorship_requested")
+        return target(legislatureUrl(country), legislatureUrl(country) + "?tab=bills");
       if (m.type === "executive_announcement" || m.type === "cabinet_choice_offered")
         return target(executiveUrl(country));
       if (m.type === "central_bank_chair_pending" && source) return target("/banking");
