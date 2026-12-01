@@ -139,7 +139,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "occupation-and-victory": "2026-11-16",
   "one-party-states": "2026-11-16",
   "output-quality": "2026-11-16",
-  "party-actions": "2026-11-16",
+  "party-actions": "2026-12-01",
   "party-ideology": "2026-10-30",
   "party-leadership": "2026-10-30",
   "party-leadership-authority": "2026-10-30",
