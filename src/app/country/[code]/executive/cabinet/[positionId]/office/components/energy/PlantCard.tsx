@@ -78,9 +78,15 @@ export function PlantCard({
 
       {open && (
         <div className="border-t border-card-border bg-card-muted p-4">
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div>
-              <div className="dossier-label mb-2 text-muted">Expand capacity</div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <section
+              aria-label="Expand capacity"
+              className="rounded-lg border border-card-border bg-card p-4"
+            >
+              <h3 className="dossier-label mb-2 text-muted">Expand capacity</h3>
+              <p className="mb-3 text-body-sm text-muted">
+                Increase this plant&apos;s generation capacity.
+              </p>
               {plant.tier >= 3 ? (
                 <div className="rounded-lg border border-card-border bg-card px-3 py-2 text-body-sm text-success">
                   ✓ Maximum capacity
@@ -94,10 +100,14 @@ export function PlantCard({
                   Upgrade → {TIER_LABELS[plant.tier + 1]} · 1 action
                 </button>
               )}
-            </div>
+            </section>
 
-            <div>
-              <div className="dossier-label mb-2 text-muted">Retire</div>
+            <section
+              aria-label="Retire plant"
+              className="rounded-lg border border-card-border bg-card p-4"
+            >
+              <h3 className="dossier-label mb-2 text-muted">Retire plant</h3>
+              <p className="mb-3 text-body-sm text-muted">Remove this plant and end its upkeep.</p>
               <button
                 disabled={!canAct || busy}
                 onClick={() => setConfirmRetire(true)}
@@ -105,7 +115,7 @@ export function PlantCard({
               >
                 Retire plant
               </button>
-            </div>
+            </section>
           </div>
         </div>
       )}
