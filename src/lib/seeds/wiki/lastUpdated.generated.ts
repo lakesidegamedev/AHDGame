@@ -191,6 +191,6 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "us-house-redistricting": "2026-11-16",
   "us-overview": "2026-11-16",
   "vote-factor-ledger": "2026-10-30",
-  "voting-and-whips": "2026-11-08",
+  "voting-and-whips": "2026-12-01",
   "world-events": "2026-11-08",
 };
