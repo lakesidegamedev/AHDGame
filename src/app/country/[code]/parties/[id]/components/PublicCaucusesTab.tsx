@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { PublicCaucusOverview } from "@/lib/caucus/publicOverview";
 import { partyUrl } from "@/lib/urls";
 import { formatPercent } from "@/lib/ui/numbers";
+import { NppAbbr } from "@/components/elections/NppAbbr";
 
 export function PublicCaucusesTab({
   countryCode,
@@ -137,7 +138,7 @@ export function PublicCaucusesTab({
                     >
                       {member.name}
                     </Link>
-                    {member.isNPP ? " (NPP)" : ""}
+                    {member.isNPP && <> (<NppAbbr />)</>}
                   </li>
                 ))}
               </ul>

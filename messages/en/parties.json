@@ -12,7 +12,7 @@
     "publicCaucus": {
       "description": "Description",
       "membership": "Membership",
-      "membershipCount": "{count} members ({players} players, {npps} NPPs)",
+      "membershipCount": "{count, plural, one {# member} other {# members}} ({players, plural, one {# player} other {# players}}, {npps, plural, one {# NPP} other {# NPPs}})",
       "share": "{percent} of {total} visible caucus-aligned party members",
       "noAligned": "No visible caucus-aligned party members.",
       "members": "Members",

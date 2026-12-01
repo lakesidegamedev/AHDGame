@@ -12,7 +12,7 @@
     "publicCaucus": {
       "description": "Beschreibung",
       "membership": "Mitgliedschaft",
-      "membershipCount": "{count} Mitglieder ({players} Spieler, {npps} NPPs)",
+      "membershipCount": "{count, plural, one {# Mitglied} other {# Mitglieder}} ({players, plural, one {# Spieler} other {# Spieler}}, {npps, plural, one {# NPP} other {# NPPs}})",
       "share": "{percent} von {total} sichtbaren Parteimitgliedern in Flügeln",
       "noAligned": "Keine sichtbaren Parteimitglieder in Flügeln.",
       "members": "Mitglieder",

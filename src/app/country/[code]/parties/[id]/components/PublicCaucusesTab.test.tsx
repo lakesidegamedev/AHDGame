@@ -33,6 +33,7 @@ it("shows description and accurately labeled aggregate to guests without member 
     </NextIntlClientProvider>
   );
   expect(await screen.findByText("Our priorities")).toBeTruthy();
+  expect(screen.getByText("1 member (1 player, 0 NPPs)")).toBeTruthy();
   expect(screen.getByText("50.0% of 2 visible caucus-aligned party members")).toBeTruthy();
   expect(screen.getByText("Sign in to see the member list.")).toBeTruthy();
 });
