@@ -12,6 +12,8 @@ import {
 } from "@/lib/referendum/cohortEngine";
 import { poolCohorts, type PooledCohort } from "@/lib/referendum/rules/pooledElectorate";
 import { cohortTurnout } from "@/lib/referendum/rules/cohorts";
+import { findGroundGamePreset } from "@/lib/constants/groundGamePresets";
+import { applyPresetToModifiers } from "@/lib/referendum/applyPresetToModifiers";
 
 const OPENING_YES_SHARE = 50;
 
@@ -34,6 +36,66 @@ export interface GermanReferendumWindow {
   east: GermanBallotCampaign;
 }
 
+export type GermanReferendumResult = NonNullable<ReturnType<typeof resolveGermanReferendumWindow>>;
+export type GermanReferendumRecord =
+  | { id: string; status: "campaigning"; window: GermanReferendumWindow }
+  | {
+      id: string;
+      status: "rejected" | "approved_pending_review";
+      window: GermanReferendumWindow;
+      result: GermanReferendumResult;
+    };
+
+/** Approval records a result only; it does not actuate a territorial merger. */
+export function closeGermanReferendum(
+  record: GermanReferendumRecord,
+  turn: number
+): GermanReferendumRecord {
+  if (record.status !== "campaigning") return record;
+  const result = resolveGermanReferendumWindow(record.window, record.id, turn);
+  if (!result) return record;
+  return { ...record, status: result.passed ? "approved_pending_review" : "rejected", result };
+}
+
+/** Computes the campaign effect only. The caller must atomically debit the
+ * ordinary campaign cost and write this result against the current window. */
+export function campaignGermanReferendum(input: {
+  window: GermanReferendumWindow;
+  turn: number;
+  electorate: "west" | "east";
+  side: "yes" | "no";
+  presetId: string;
+  target: "whole" | { groupId: string };
+}): { ok: true; window: GermanReferendumWindow; actions: number; funds: number } | { ok: false } {
+  const { window, turn, electorate, side, target } = input;
+  const preset = findGroundGamePreset(input.presetId);
+  if (
+    !preset ||
+    !Number.isSafeInteger(turn) ||
+    turn < window.opensTurn ||
+    turn >= window.closesTurn ||
+    (electorate !== "west" && electorate !== "east") ||
+    (side !== "yes" && side !== "no")
+  )
+    return { ok: false };
+  const ballot = window[electorate];
+  if (target !== "whole" && !ballot.cohorts.some((cohort) => cohort.groupId === target.groupId))
+    return { ok: false };
+  const modifiers = applyPresetToModifiers(
+    ballot.cohorts,
+    ballot.modifiers ?? [],
+    preset,
+    side,
+    target
+  );
+  return {
+    ok: true,
+    window: { ...window, [electorate]: { ...ballot, modifiers } },
+    actions: preset.actions,
+    funds: preset.funds,
+  };
+}
+
 function snapshotElectorate(regions: readonly GermanElectorateRegion[]): GermanBallotCampaign {
   const members = regions.map((region) => ({
     regionId: region.regionId,
@@ -45,10 +107,15 @@ function snapshotElectorate(regions: readonly GermanElectorateRegion[]): GermanB
     new Set(members.map((member) => member.regionId)).size !== members.length ||
     members.some(
       (member) =>
-        !Number.isFinite(member.population) || member.population <= 0 || !member.cohorts.length
+        !member.regionId ||
+        !Number.isFinite(member.population) ||
+        member.population <= 0 ||
+        !member.cohorts.length
     )
   )
     throw new Error("Each Germany needs a complete electorate snapshot");
+  if (!Number.isFinite(members.reduce((total, member) => total + member.population, 0)))
+    throw new Error("Invalid electorate population");
   const cohorts = poolCohorts(members, OPENING_YES_SHARE);
   if (!(cohortTurnout(cohorts, [], GG_TURNOUT_MOD_CAP) > 0))
     throw new Error("The electorate has no eligible turnout");
@@ -84,7 +151,7 @@ export function resolveGermanReferendumWindow(
   proposalId: string,
   currentTurn: number
 ) {
-  if (currentTurn < window.closesTurn) return null;
+  if (!Number.isSafeInteger(currentTurn) || currentTurn < window.closesTurn) return null;
   const count = (campaign: GermanBallotCampaign, side: "west" | "east") => {
     const modifiers = campaign.modifiers ?? [];
     const variance = makeSeededRng(`${proposalId}:${window.closesTurn}:${side}`)();

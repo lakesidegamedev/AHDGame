@@ -3,6 +3,8 @@ import { CAMPAIGN_WINDOW_TURNS } from "@/lib/constants/referendum";
 import { aggregateYesShare } from "@/lib/referendum/cohortEngine";
 import {
   openGermanReferendumWindow,
+  campaignGermanReferendum,
+  closeGermanReferendum,
   resolveGermanReferendumWindow,
   type GermanElectorateRegion,
 } from "./germanReferendums";
@@ -24,6 +26,52 @@ function window() {
 }
 
 describe("paired German referendums", () => {
+  it("records a paired result once and leaves an approved merger gated", () => {
+    const ballots = window();
+    ballots.west.campaignSpendUnits = { yes: 1000, no: 0 };
+    ballots.east.campaignSpendUnits = { yes: 1000, no: 0 };
+    const record = { id: "ballot", status: "campaigning" as const, window: ballots };
+    expect(closeGermanReferendum(record, ballots.closesTurn - 1)).toBe(record);
+    expect(closeGermanReferendum(record, Number.NaN)).toBe(record);
+    const closed = closeGermanReferendum(record, ballots.closesTurn);
+    expect(closed.status).toBe("approved_pending_review");
+    expect(closeGermanReferendum(closed, ballots.closesTurn + 10)).toBe(closed);
+    ballots.east.campaignSpendUnits = { yes: 0, no: 1000 };
+    expect(closeGermanReferendum(record, ballots.closesTurn).status).toBe("rejected");
+  });
+  it("applies ordinary campaign cards to the chosen electorate only", () => {
+    const original = window();
+    const result = campaignGermanReferendum({
+      window: original,
+      turn: 12,
+      electorate: "east",
+      side: "yes",
+      presetId: "press_conference",
+      target: "whole",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result).toMatchObject({ actions: 1, funds: 40000 });
+    expect(result.window.west).toEqual(original.west);
+    expect(result.window.east.modifiers?.[0].leanMod).toBeGreaterThan(0);
+    expect(original.east.modifiers).toBeUndefined();
+  });
+
+  it("rejects campaign actions outside the shared window or on unknown targets", () => {
+    const ballot = window();
+    const action = {
+      window: ballot,
+      turn: 12,
+      electorate: "east" as const,
+      side: "no" as const,
+      presetId: "press_conference",
+      target: "whole" as const,
+    };
+    expect(campaignGermanReferendum({ ...action, turn: 11 }).ok).toBe(false);
+    expect(campaignGermanReferendum({ ...action, turn: ballot.closesTurn }).ok).toBe(false);
+    expect(campaignGermanReferendum({ ...action, presetId: "missing" }).ok).toBe(false);
+    expect(campaignGermanReferendum({ ...action, target: { groupId: "missing" } }).ok).toBe(false);
+  });
   it("weights each electorate independently and starts both at neutral support", () => {
     const ballots = window();
     expect(ballots.closesTurn).toBe(12 + CAMPAIGN_WINDOW_TURNS);
