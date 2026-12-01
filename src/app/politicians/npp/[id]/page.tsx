@@ -12,6 +12,8 @@ import type { NPP, State, PoliticalParty } from "@/lib/db/types";
 import { deriveCeoArchetype } from "@/lib/npp/ceoArchetype";
 import { getPartyColor, getPartyHex, ensureReadableOnDark } from "@/lib/utils/politics";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
+import { CaucusAffiliationBadge } from "@/components/party/CaucusAffiliationBadge";
+import { loadProfileCaucusAffiliation } from "@/lib/caucus/affiliations";
 import { PolicyDisplay } from "@/components/PolicyDisplay";
 import { regionUrl, partyUrl } from "@/lib/urls";
 import { getSiteUrl } from "@/lib/siteMetadata";
@@ -161,7 +163,7 @@ async function getNPPData(id: string) {
     };
   }
 
-  return { npp, homeState, party, ledCorporation };
+  return { npp, homeState, party, ledCorporation, db };
 }
 
 export default async function NppProfilePage({ params }: PageProps) {
@@ -172,7 +174,16 @@ export default async function NppProfilePage({ params }: PageProps) {
 
   const viewerHasCharacter = !!viewer && viewer.hasCharacter && !!viewer.character;
 
-  const { npp, homeState, party, ledCorporation } = data;
+  const { npp, homeState, party, ledCorporation, db } = data;
+  const affiliation = party
+    ? await loadProfileCaucusAffiliation(
+        db,
+        !!viewer,
+        { _id: npp._id, countryId: party.countryId, party: npp.party, factionId: npp.factionId },
+        true,
+        "npp"
+      )
+    : null;
   const ceoArchetype = npp.personality ? deriveCeoArchetype(npp.personality) : null;
   const ceoArchetypeLabel = ceoArchetype
     ? {
@@ -272,6 +283,19 @@ export default async function NppProfilePage({ params }: PageProps) {
                   >
                     {npp.party.charAt(0).toUpperCase() + npp.party.slice(1)}
                   </span>
+                )}
+
+                {affiliation && party && (
+                  <CaucusAffiliationBadge
+                    affiliation={affiliation}
+                    countryId={party.countryId}
+                    partyId={String(party.sequentialId)}
+                    canViewCaucus={
+                      !!viewer?.isAdmin ||
+                      (viewer?.character?.countryId === party.countryId &&
+                        viewer?.character?.party === npp.party)
+                    }
+                  />
                 )}
 
                 <Link
