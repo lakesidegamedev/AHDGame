@@ -646,7 +646,7 @@ export function advanceProducerEconomy(
     landedGate(unseen).forEach((o, i) => gated.set(unseen[i], o));
     return orders.map((o) => gated.get(o)!);
   };
-  const trial = (track = false) => {
+  const trial = (track = false, buyerOrders = consumerOrders) => {
     trialRuns++;
     const proposedOffers: ProducerOffer[] = [
       ...(input.externalOffers ?? []),
@@ -671,7 +671,8 @@ export function advanceProducerEconomy(
       turn: input.turn,
       accounts: [...cash].map(([id, value]) => ({ id, cash: value })),
       offers: proposedOffers,
-      orders: withWideFallback(buying(gateOrders([...consumerOrders, ...inputOrders()]))),
+      orders: withWideFallback(buying(gateOrders([...buyerOrders, ...inputOrders()]))),
+      deferWholePurchasesOnOverdraft: true,
       ...(track ? { trackCountryBooks: true } : {}),
       ...(track && spilloverUnits.size > 0 ? { spilloverUnitsByOrder: spilloverUnits } : {}),
       ...(Object.keys(inputCredit).length > 0 ? { credit: { ...inputCredit } } : {}),
@@ -774,9 +775,16 @@ export function advanceProducerEconomy(
     }
     return out;
   };
+  // Planning estimates production from provisional demand. Whole purchases
+  // are committed in the later cash-constrained market and store reconciliation.
+  const planningBuyerOrders = consumerOrders.some((order) => order.wholeUnits)
+    ? consumerOrders.map((order) =>
+        order.wholeUnits ? { ...order, wholeUnits: undefined } : order
+      )
+    : consumerOrders;
   for (let pass = 0; pass < passes; pass++) {
     const passStarted = performance.now();
-    market = trial();
+    market = trial(false, planningBuyerOrders);
     clock.lap("planningTrialMs");
     const bought = new Map(market.orders.map((o) => [o.id, o.deliveredUnits]));
     const storeResale = storeResaleRunUnits(market);
