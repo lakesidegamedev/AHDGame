@@ -1,3 +1,4 @@
+import { loadNppForeignOperationMarkets } from "./npp/foreignOperationMarkets";
 import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
 import { storeUnmetRunUnits } from "@/lib/stores/rules/storeRules";
 import { logger } from "@/lib/observability/logger";
@@ -354,6 +355,12 @@ async function processNppCorporationDecisions(
   const { open: openStates, blocked } = await partitionOpenMarkets(db, states);
   const candidatesByCountry = indexCandidateBuckets(indexStateIdsByCountry(openStates));
   const countryOfState = new Map(states.map((state) => [state._id, state.countryId]));
+  const foreignMarketsByCorp = await loadNppForeignOperationMarkets(
+    db,
+    turn,
+    nppCorps,
+    preloaded?.corporations
+  );
 
   // NPPs cannot auto-expand into state-controlled buckets; players still may.
   const [nationalCorpIds, globalSectors, strategyGate] = await Promise.all([
@@ -883,8 +890,20 @@ async function processNppCorporationDecisions(
       const corpFxRate = (corpCurrency && fxByCurrency.get(corpCurrency)) || 1;
       const entryCohortEligible = glutStaggerEligible(corp._id.toString(), turn);
       const criticalLogisticsEligible = criticalLogisticsStaggerEligible(corp._id.toString(), turn);
+      const foreignMarkets = foreignMarketsByCorp.get(corp._id.toString());
       const decisionContext: NppCorpDecisionContext = {
         corp,
+        ...(foreignMarkets
+          ? {
+              foreignOperationAllowed: (
+                stateId: string,
+                sectorType: import("@/lib/constants/corporations").OperatingSectorType
+              ) => {
+                const country = countryOfState.get(stateId);
+                return !!country && !foreignMarkets.has(JSON.stringify([country, sectorType]));
+              },
+            }
+          : {}),
         groupDirection: groupMembership?.eligibleManagementRoots?.has(
           groupMembership.rootByCorpId.get(corp._id.toString()) ?? ""
         )

@@ -693,7 +693,7 @@ describe("GET /api/corporations/[id]/expand-suggestions entry verdict (plants)",
           { hostCountryId: "US", corporationId: parent, sectorType: "real_estate" },
         ]),
     });
-    const control = await import("@/lib/corporations/foreignOperationsControl");
+    const control = await import("@/lib/corporations/foreignOperationsControlLoader");
     const spy = vi
       .spyOn(control, "loadForeignOperationsControllers")
       .mockResolvedValue(new Map([[child.toString(), [child.toString(), parent.toString()]]]));

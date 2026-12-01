@@ -48,6 +48,19 @@ describe("AI transition conversion", () => {
     expect(choice).toEqual({ sectorId: a._id.toString(), lane: "healthcare" });
   });
 
+  it("skips a restricted destination and considers the next available lane", () => {
+    const a = sector();
+    expect(
+      chooseTransitionConversion({
+        ...base,
+        sectors: [a],
+        incomeBySectorId: new Map([[a._id.toString(), -50]]),
+        shortageOf: (lane) => (lane === "healthcare" ? 2 : lane === "energy" ? 1.5 : 0.8),
+        laneAllowed: (_sector, lane) => lane !== "healthcare",
+      })
+    ).toEqual({ sectorId: a._id.toString(), lane: "energy" });
+  });
+
   it("does nothing without a real shortage, for profitable sectors, or outside the window", () => {
     const a = sector();
     const losing = new Map([[a._id.toString(), -50]]);

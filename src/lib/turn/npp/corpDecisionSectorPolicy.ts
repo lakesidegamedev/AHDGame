@@ -250,6 +250,9 @@ export function applyNppSectorPolicies({
       shortageOf: (lane, countryId) => sectorShortageScore(lane, countryId, priceRatioOf),
       inputPressureOf: (lane, countryId) => sectorInputPressure(lane, countryId, priceRatioOf),
       allowedLanes: operator.sectorTypes,
+      laneAllowed: ctx.foreignOperationAllowed
+        ? (sector, lane) => ctx.foreignOperationAllowed!(sector.stateId, lane)
+        : undefined,
       excludedSectorIds: newlyMothballedIds,
     });
     const target = choice && sectors.find((s) => s._id.toString() === choice.sectorId);

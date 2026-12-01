@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { boundSession } from "@/lib/db/sessionDb";
-import { loadForeignOperationsControllers } from "../foreignOperationsControl";
+import { loadForeignOperationsControllers } from "../foreignOperationsControlLoader";
 import { activeForeignOperationsRestrictions } from "./store";
 import { foreignOperationBlocked } from "./admission";
 
 vi.mock("@/lib/db/sessionDb", () => ({ boundSession: vi.fn() }));
-vi.mock("../foreignOperationsControl", () => ({ loadForeignOperationsControllers: vi.fn() }));
+vi.mock("../foreignOperationsControlLoader", () => ({ loadForeignOperationsControllers: vi.fn() }));
 vi.mock("./store", () => ({ activeForeignOperationsRestrictions: vi.fn() }));
 
 const db = {} as Db;

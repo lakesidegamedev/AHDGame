@@ -1,3 +1,4 @@
+import { loadForeignOperationsControllers } from "./foreignOperationsControlLoader";
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
@@ -6,7 +7,6 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   foreignOperationsControlGraph,
   foreignOperationsControllers,
-  loadForeignOperationsControllers,
 } from "./foreignOperationsControl";
 
 const parent = new ObjectId();

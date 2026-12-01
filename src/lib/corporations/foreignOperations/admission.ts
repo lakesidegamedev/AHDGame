@@ -2,7 +2,7 @@ import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { boundSession } from "@/lib/db/sessionDb";
-import { loadForeignOperationsControllers } from "../foreignOperationsControl";
+import { loadForeignOperationsControllers } from "../foreignOperationsControlLoader";
 import {
   blocksForeignOperation,
   type ForeignOperationChange,

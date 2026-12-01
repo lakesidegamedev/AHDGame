@@ -1,5 +1,5 @@
 import { activeForeignOperationsRestrictionsForHosts } from "@/lib/corporations/foreignOperations/store";
-import { loadForeignOperationsControllers } from "@/lib/corporations/foreignOperationsControl";
+import { loadForeignOperationsControllers } from "@/lib/corporations/foreignOperationsControlLoader";
 import { buildAdviceOutputMultiplier } from "@/lib/corporations/rules/buildDemandProducers";
 import { fullMixBuildRoom } from "@/lib/corporations/rules/buildDemandCapacity";
 import { corpToSectorCountrySpread } from "@/lib/currency/sectorFxSpread";

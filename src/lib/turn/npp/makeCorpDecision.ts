@@ -103,6 +103,14 @@ export function makeNppCorpDecision(
   placementSignals?: PlacementSignals
 ): NppCorpDecision {
   const { corp, sectors, now, modifiers } = ctx;
+  const policyCandidates = ctx.foreignOperationAllowed
+    ? new Map(
+        [...candidatesByCountry].map(([country, rows]) => [
+          country,
+          rows.filter((row) => ctx.foreignOperationAllowed!(row.stateId, row.sectorType)),
+        ])
+      )
+    : candidatesByCountry;
   const operator = ctx.operator ?? operatorPermissionsFor(corp);
   const foundAllowed = operatorMay(operator, "found");
   const borrowAllowed = operatorMay(operator, "borrow");
@@ -242,7 +250,7 @@ export function makeNppCorpDecision(
     hasEnterableHeadroom(
       corp,
       sectors,
-      candidatesByCountry,
+      policyCandidates,
       stateControlled,
       plants?.enabled === true,
       plants?.eraUnitScale ?? 1,
@@ -303,7 +311,7 @@ export function makeNppCorpDecision(
   const entryPools =
     groupDirection?.regions.length || primaryIndustryOnly || placementLimited
       ? new Map(
-          [...candidatesByCountry].map(([country, rows]) => [
+          [...policyCandidates].map(([country, rows]) => [
             country,
             rows.filter((row) => {
               const rowType = row.sectorType;
@@ -315,7 +323,7 @@ export function makeNppCorpDecision(
             }),
           ])
         )
-      : candidatesByCountry;
+      : policyCandidates;
 
   // ── 1. Divest losing sectors ──────────────────────────────────────────────
   // Divest a losing sector once its margin falls to/below the archetype's

@@ -11,6 +11,8 @@ import type { CapacityDecisionObservation } from "@/lib/corporations/capacityDec
 import type { NppOperatorObservation } from "@/lib/corporations/nppOperatorTelemetry/rules";
 
 export interface NppCorpDecisionContext {
+  /** Whether this operator may start this industry in the current host state. */
+  foreignOperationAllowed?: (stateId: string, sectorType: OperatingSectorType) => boolean;
   /** Validated current group direction; absent preserves autonomous behavior. */
   groupDirection?: import("@/lib/corporations/groups/managementTypes").GroupDirection;
   groupRootId?: string;
