@@ -1,17 +1,39 @@
 import { NextResponse } from "next/server";
-import { isCeoActor } from "@/lib/corporations/ceoActor";
+import { randomUUID } from "node:crypto";
+import { requireCeoOrDirectingParent } from "@/lib/api/corporations/resolveQuery";
+import { writeParentBranding } from "@/lib/corporations/subsidiaries/parentBrandingWrite";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";
-import { isR2Enabled, uploadFile, deleteByPrefix } from "@/lib/r2";
+import { isR2Enabled, uploadFile, deleteFileByUrl } from "@/lib/r2";
 import { parseFormData } from "@/lib/api/validate";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const MAX_SIZE = 4 * 1024 * 1024; // 4 MB (banner assets)
+
+async function removeStoredHeader(url: string | undefined, corporationId: ObjectId): Promise<void> {
+  if (!url) return;
+  try {
+    const prefix = `corporation-headers/${corporationId.toString()}-`;
+    if (isR2Enabled()) {
+      if (new URL(url).pathname.includes(`/${prefix}`)) await deleteFileByUrl(url);
+    } else {
+      const localPrefix = `/api/uploads/${prefix}`;
+      if (!url.startsWith(localPrefix)) return;
+      const filename = url.split("/").at(-1)!;
+      if (!/^[a-f0-9-]+\.(png|jpg|jpeg|webp|gif)$/.test(filename)) return;
+      const fs = await import("fs/promises");
+      const path = await import("path");
+      await fs.unlink(path.join(process.cwd(), "uploads", "corporation-headers", filename));
+    }
+  } catch {
+    /* Cleanup must not affect the saved banner. */
+  }
+}
 
 // POST /api/upload/corporation-header — Uploads a corporation hero banner image; the requester must be the active CEO of the corporation.
 // Auth: requireBasicAuth
@@ -58,15 +80,10 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
-    // The account must own it and the active character must be its CEO.
-    const corporation = await corporationsCollection(db).findOne({
-      _id: corpObjectId,
-      userId: new ObjectId(auth.user.userId),
-      ceoVacant: { $ne: true },
-    });
-    if (!corporation || !isCeoActor(corporation, auth.user)) {
-      return errorResponse(403, "You are not the CEO of this corporation");
-    }
+    const corporation = await corporationsCollection(db).findOne({ _id: corpObjectId });
+    if (!corporation) return errorResponse(403, "You are not the CEO of this corporation");
+    const authorization = await requireCeoOrDirectingParent(db, corporation, auth.user);
+    if (!authorization.ok) return authorization.response;
 
     // Optimize: resize and convert to WebP (GIFs preserved as-is)
     const rawBuffer = Buffer.from(await file.arrayBuffer());
@@ -76,16 +93,10 @@ export async function POST(request: Request) {
       IMAGE_PRESETS.corporationHeader
     );
 
-    const timestamp = Date.now();
+    const timestamp = randomUUID();
     let url: string;
 
     if (isR2Enabled()) {
-      try {
-        await deleteByPrefix(`corporation-headers/${corporation._id.toString()}`);
-      } catch {
-        /* ignore */
-      }
-
       url = await uploadFile(
         `corporation-headers/${corporation._id.toString()}-${timestamp}.${ext}`,
         optimized
@@ -97,15 +108,6 @@ export async function POST(request: Request) {
       const uploadsDir = path.join(process.cwd(), "uploads", "corporation-headers");
       await fs.mkdir(uploadsDir, { recursive: true });
 
-      try {
-        const files = await fs.readdir(uploadsDir);
-        const corpPrefix = corporation._id.toString();
-        const oldFiles = files.filter((f) => f.startsWith(corpPrefix));
-        await Promise.all(oldFiles.map((f) => fs.unlink(path.join(uploadsDir, f)).catch(() => {})));
-      } catch {
-        /* ignore */
-      }
-
       const filename = `${corporation._id.toString()}-${timestamp}.${ext}`;
       const filePath = path.join(uploadsDir, filename);
       await fs.writeFile(filePath, optimized);
@@ -113,10 +115,41 @@ export async function POST(request: Request) {
       url = `/api/uploads/corporation-headers/${filename}`;
     }
 
-    await corporationsCollection(db).updateOne(
-      { _id: corporation._id },
-      { $set: { headerImageUrl: url, updatedAt: new Date() } }
-    );
+    const update = { $set: { headerImageUrl: url, updatedAt: new Date() } };
+    const saved = authorization.directingParentId
+      ? await writeParentBranding(
+          db,
+          auth.user,
+          corporation._id,
+          authorization.directingParentId,
+          { headerImageUrl: corporation.headerImageUrl ?? null },
+          update
+        )
+      : (
+          await corporationsCollection(db).updateOne(
+            {
+              _id: corporation._id,
+              ceoId: corporation.ceoId ?? null,
+              userId: corporation.userId ?? null,
+              ceoVacant: { $ne: true },
+              ...(corporation.headerImageUrl != null
+                ? { headerImageUrl: corporation.headerImageUrl }
+                : {
+                    $or: [
+                      { headerImageUrl: { $exists: false } },
+                      { headerImageUrl: { $type: "null" as const } },
+                    ],
+                  }),
+            },
+            update
+          )
+        ).matchedCount === 1;
+    if (!saved) {
+      await removeStoredHeader(url, corporation._id);
+      return errorResponse(409, "The corporation or CEO changed. Refresh and try again.");
+    }
+    if (corporation.headerImageUrl !== url)
+      await removeStoredHeader(corporation.headerImageUrl, corporation._id);
 
     return NextResponse.json({ url });
   } catch (error) {

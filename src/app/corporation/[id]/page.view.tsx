@@ -227,6 +227,7 @@ export function renderCorporationDetailPageView(
 
           {corporation.canDirectAsParent && corporation.parentCorporation && (
             <ParentDirectionNote
+              corporation={corporation}
               corpId={id}
               parent={corporation.parentCorporation}
               onRefresh={fetchCorporation}

@@ -198,6 +198,7 @@ function categoryForDraft(
 export interface GuidedLegislationModalProps {
   countryId: CountryId;
   endpoint: string;
+  initialRequest?: { title: string; summary: string };
   chambers: readonly { value: string; label: string }[];
   initialChamber: string;
   scope?: "national" | "regional";
@@ -228,6 +229,7 @@ export interface GuidedLegislationModalProps {
 function useGuidedLegislationModalContext({
   countryId,
   endpoint,
+  initialRequest,
   chambers,
   initialChamber,
   scope = "national",
@@ -270,8 +272,11 @@ function useGuidedLegislationModalContext({
   const [subsidyDomesticOnly, setSubsidyDomesticOnly] = useState(false);
   const targetNppId = queue?.eligibleNpps[0]?._id ?? "";
   const [draft, setDraft] = useState<DraftProvision[]>([]);
-  const [title, setTitle] = useState("");
-  const [messageBodies, setMessageBodies] = useState({ policy: "", custom: "" });
+  const [title, setTitle] = useState(initialRequest?.title ?? "");
+  const [messageBodies, setMessageBodies] = useState({
+    policy: initialRequest?.summary ?? "",
+    custom: initialRequest?.summary ?? "",
+  });
   const [chamber, setChamber] = useState(initialChamber);
   const [submitting, setSubmitting] = useState(false);
   const isCustomBill = path === "custom";

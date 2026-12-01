@@ -516,7 +516,7 @@ function useStandaloneIdentitySettings({
   };
 }
 
-function RenameCorporationSection({
+export function RenameCorporationSection({
   corporation,
   corpId,
   onRefresh,

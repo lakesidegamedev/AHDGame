@@ -300,6 +300,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "hu2011ElectoralProposals",
   "impeachments",
   "senateExpulsions",
+  "presidentialBillRequests",
   "influenceHistory",
   "infraProjects",
   "intelligenceAgencies",

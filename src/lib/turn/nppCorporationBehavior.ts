@@ -41,6 +41,7 @@ import {
   type NppFoundingCashWitness,
 } from "@/lib/turn/npp/foundingCashLedger";
 import type { Db, ObjectId } from "mongodb";
+import { buildAutopilotProposalOps } from "./npp/autopilotProposals";
 import type { Corporation, CorporateSector, State } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { currencyForCountry } from "@/lib/currency/sectorFxSpread";
@@ -944,6 +945,38 @@ async function processNppCorporationDecisions(
         plants,
         placementSignals
       );
+
+      // An ask policy runs the same decision as a dry suggestion, never a cash write.
+      // Each proposal is pinned to the current CEO and inserted only while absent.
+      if (
+        autopilot &&
+        corp.autopilot &&
+        corp.ceoId &&
+        corp.userId &&
+        ((operator.actions.found === "ask" && !corp.autopilot.proposals?.found) ||
+          (operator.actions.dividends === "ask" && !corp.autopilot.proposals?.dividends))
+      ) {
+        const shadow = makeNppCorpDecision(
+          {
+            ...decisionContext,
+            operator: {
+              ...operator,
+              actions: {
+                ...operator.actions,
+                found: operator.actions.found === "ask" ? "allow" : operator.actions.found,
+                dividends:
+                  operator.actions.dividends === "ask" ? "allow" : operator.actions.dividends,
+              },
+            },
+          },
+          candidatesByCountry,
+          stateControlled,
+          priceRatioOf,
+          plants,
+          placementSignals
+        );
+        corpUpdates.push(...buildAutopilotProposalOps(corp, operator, shadow, turn));
+      }
 
       decision = relocationCreditBatch
         ? await relocationCreditBatch.resolve({
