@@ -4852,13 +4852,7 @@ const VIETNAM_USSR_COMMITMENT_TEMPLATE: CrisisTemplate = vietnamCommitmentTempla
   wireEnd: "Moscow has settled its position on Vietnam.",
 });
 
-export const ALL_CRISIS_TEMPLATES: Record<
-  string,
-  Omit<
-    Crisis,
-    "_id" | "createdBy" | "createdAt" | "resolvedAt" | "startTurn" | "endTurn" | "status"
-  >
-> = {
+export const ALL_CRISIS_TEMPLATES: Record<string, CrisisTemplate> = {
   banking_crisis: BANKING_CRISIS_TEMPLATE,
   recession: RECESSION_TEMPLATE,
   inflation_spike: INFLATION_SPIKE_TEMPLATE,
