@@ -120,6 +120,10 @@ export function BuildOrgPanel({
     `${apiUrl}/build-org/preview`,
     { enabled: true, refetchKey: bumpKey }
   );
+  const { preview: statePreview } = useActionPreview<BuildOrgPreview>(
+    `${apiUrl}/build-org/preview?psPool=state`,
+    { enabled: !!eligibleScopes?.state && !!eligibleScopes?.national, refetchKey: bumpKey }
+  );
 
   const handleClick = async (psPool?: "state" | "national") => {
     setBusy(true);
@@ -163,7 +167,12 @@ export function BuildOrgPanel({
   // click above the remaining reserve while the base check still passes.
   // Before the preview resolves, fall back to the base cost so the buttons
   // do not all disable on a slow network.
-  const nextPsCost = preview?.ok === true ? preview.effectiveCost : BUILD_ORG_BASE_PS_COST;
+  const nextPsCost =
+    preview?.ok === true
+      ? preview.effectiveCost
+      : statePreview?.ok === true
+        ? statePreview.effectiveCost
+        : BUILD_ORG_BASE_PS_COST;
   const insufficientPs = !paysFromNationalPool && ps < nextPsCost;
   const noPresence = !hasPresence;
 
@@ -297,6 +306,15 @@ export function BuildOrgPanel({
         buttonAnim={buttonAnim}
         onSpend={handleClick}
       />
+      {eligibleScopes?.state && eligibleScopes?.national && statePreview && (
+        <p className="text-body-sm text-muted">
+          {statePreview.ok && statePreview.cashPrice != null
+            ? `State pool: ${statePreview.effectiveCost} PS and ${CURRENCY_SYMBOLS[currencyCode as keyof typeof CURRENCY_SYMBOLS] ?? "$"}${Math.round(statePreview.cashPrice).toLocaleString("en-US")} from the state treasury.`
+            : statePreview.ok
+              ? "State pool quote unavailable."
+              : `State pool: ${statePreview.message}`}
+        </p>
+      )}
     </div>
   );
 

@@ -276,6 +276,7 @@ describe("BuildOrgPanel", () => {
     // US state 37,500 × 0.075 = 2,813; national 75,000 × 0.075 = 5,625.
     expect(stateButton.getAttribute("title")).toMatch(/\$2,813/);
     expect(nationalButton.getAttribute("title")).toMatch(/\$5,625/);
+    expect(await screen.findByText(/State pool: 1 PS and \$2,813/)).toBeTruthy();
   });
 
   // Price scales with the state's size, so the per-pool button tooltips must

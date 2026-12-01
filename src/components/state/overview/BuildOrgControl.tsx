@@ -107,6 +107,13 @@ export function BuildOrgControl({
     apiBase ? `${apiBase}/build-org/preview` : null,
     { enabled: !!apiBase, refetchKey: bumpKey }
   );
+  const { preview: statePreview } = useActionPreview<BuildOrgPreview>(
+    apiBase ? `${apiBase}/build-org/preview?psPool=state` : null,
+    {
+      enabled: !!apiBase && !!eligibleScopes?.state && !!eligibleScopes?.national,
+      refetchKey: bumpKey,
+    }
+  );
 
   // Once a fresh refetch resolves, defer to it (it reflects any cross-surface or
   // cross-turn pressure changes the optimistic value can't see).
@@ -241,6 +248,15 @@ export function BuildOrgControl({
         )}
       </div>
 
+      {eligibleScopes?.state && eligibleScopes?.national && statePreview && (
+        <p className="text-body-sm text-muted">
+          {statePreview.ok && statePreview.cashPrice != null
+            ? `State pool: ${statePreview.effectiveCost} PS and ${CURRENCY_SYMBOLS[buildOrgCurrency as keyof typeof CURRENCY_SYMBOLS] ?? "$"}${Math.round(statePreview.cashPrice).toLocaleString("en-US")} from the state treasury.`
+            : statePreview.ok
+              ? "State pool quote unavailable."
+              : `State pool: ${statePreview.message}`}
+        </p>
+      )}
       {estimate?.ok ? (
         <div className="space-y-0.5">
           <p className="text-body-sm text-muted">
