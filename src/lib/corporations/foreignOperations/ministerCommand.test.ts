@@ -5,7 +5,10 @@ import { TRADE_MINISTER_POSITION_BY_COUNTRY } from "@/lib/constants/internationa
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { spendMinisterialAction } from "@/lib/cabinet/ministerialActionPool";
-import { setForeignOperationPolicyByMinister } from "./ministerCommand";
+import {
+  listForeignOperationPolicies,
+  setForeignOperationPolicyByMinister,
+} from "./ministerCommand";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
@@ -26,7 +29,6 @@ const request = (enabled = true) =>
       corporationId: company.toString(),
       sectorType: "energy",
       enabled,
-      durationTurns: 24,
     }),
   });
 let world: ReturnType<typeof createTransactionalMemoryDb>;
@@ -58,10 +60,29 @@ describe("minister policy command", () => {
     expect((await setForeignOperationPolicyByMinister(request())).status).toBe(200);
     expect(spendMinisterialAction).toHaveBeenCalledOnce();
     expect(world.memory.collection("foreignOperationsRestrictions").docs).toHaveLength(1);
+    expect(world.memory.collection("foreignOperationsRestrictions").docs[0]).not.toHaveProperty(
+      "expiresTurn"
+    );
     expect((await setForeignOperationPolicyByMinister(request(false))).status).toBe(200);
     expect(spendMinisterialAction).toHaveBeenCalledOnce();
     expect(world.memory.collection("foreignOperationsRestrictions").docs).toHaveLength(0);
   });
+  it("lists standing policies for the requested host", async () => {
+    expect((await setForeignOperationPolicyByMinister(request())).status).toBe(200);
+    const response = await listForeignOperationPolicies(
+      new Request("http://localhost/policy?country=US")
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({
+      results: [{ corporationId: company.toString(), sectorType: "energy" }],
+    });
+    const other = await listForeignOperationPolicies(
+      new Request("http://localhost/policy?country=UK")
+    );
+    expect(await other.json()).toEqual({ results: [] });
+  });
+
   it("rolls back the policy when the minister has no action remaining", async () => {
     vi.mocked(spendMinisterialAction).mockResolvedValue({ ok: false, remaining: 0 });
     expect((await setForeignOperationPolicyByMinister(request())).status).toBe(400);

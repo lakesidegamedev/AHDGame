@@ -1,3 +1,6 @@
+import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { foreignOperationsRestrictionsCollection } from "@/lib/db/repositories/foreignOperationsRestrictions";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ObjectId } from "mongodb";
@@ -11,7 +14,6 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { ZOD_COUNTRY_ENUM, type CountryId } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { TRADE_MINISTER_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
-import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { spendMinisterialAction } from "@/lib/cabinet/ministerialActionPool";
 import { setForeignOperationPolicy } from "./commands";
@@ -21,10 +23,9 @@ const policySchema = z.object({
   corporationId: z.string().refine((value) => ObjectId.isValid(value)),
   sectorType: z.enum(OPERATING_SECTOR_TYPES),
   enabled: z.boolean(),
-  durationTurns: z.number().int().min(1).max(TRADE_EMBARGO_MAX_DURATION_TURNS).optional(),
 });
 
-/** Prepared command: the route and UI must expose only the approved duration policy. */
+/** Prepared command for standing restrictions, held until all entry paths are covered. */
 export async function setForeignOperationPolicyByMinister(request: Request) {
   try {
     const auth = await requireAuthWithCharacter();
@@ -50,7 +51,6 @@ export async function setForeignOperationPolicyByMinister(request: Request) {
         sectorType: input.sectorType,
         actorId: auth.user.character._id,
         enabled: input.enabled,
-        durationTurns: input.durationTurns,
       });
       if (!result.ok) return errorResponse(result.status, result.error);
       const seat = TRADE_MINISTER_POSITION_BY_COUNTRY[country];
@@ -74,6 +74,52 @@ export async function setForeignOperationPolicyByMinister(request: Request) {
       }
       return NextResponse.json({ success: true, changed: result.changed });
     });
+  } catch (error) {
+    return handleRouteError(error);
+  }
+}
+
+/** Read standing restrictions for one host; no policy changes occur on reads. */
+export async function listForeignOperationPolicies(request: Request) {
+  try {
+    const parsed = z
+      .enum(ZOD_COUNTRY_ENUM)
+      .safeParse(new URL(request.url).searchParams.get("country"));
+    if (!parsed.success) return errorResponse(400, "Invalid country.");
+    const db = await getDb();
+    const country = parsed.data;
+    const turn = await getCurrentTurn(db);
+    const prefix = `${country}:`;
+    const rows = await foreignOperationsRestrictionsCollection(db)
+      .find({
+        _id: { $gte: prefix, $lt: `${prefix}\uffff` },
+        hostCountryId: country,
+        $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: turn } }],
+      })
+      .toArray();
+    const companies = rows.length
+      ? await corporationsCollection(db)
+          .find(
+            { _id: { $in: rows.map((row) => row.corporationId) } },
+            { projection: { name: 1, tickerSymbol: 1, countryId: 1 } }
+          )
+          .toArray()
+      : [];
+    const names = new Map(companies.map((company) => [company._id.toString(), company]));
+    return NextResponse.json(
+      {
+        results: rows.map((row) => {
+          const company = names.get(row.corporationId.toString());
+          return {
+            corporationId: row.corporationId.toString(),
+            name: company?.name ?? "Unavailable company",
+            ticker: company?.tickerSymbol ?? null,
+            sectorType: row.sectorType,
+          };
+        }),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error) {
     return handleRouteError(error);
   }
