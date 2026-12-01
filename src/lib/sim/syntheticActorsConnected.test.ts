@@ -28,6 +28,7 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -699,9 +700,9 @@ async function plantPendingChair(db: Db, seed: string): Promise<void> {
   const nominee = roleIds(seed, "us-fed-nominee");
   const executive = roleIds(seed, "us-president");
   const nominationId = new ObjectId();
-  await db
-    .collection("gameState")
-    .insertOne({ _id: "current", isProcessing: false, currentTurn: 0 });
+  await gameStateCollection<
+    Pick<import("@/lib/db/types").GameState, "_id" | "isProcessing" | "currentTurn">
+  >(db).insertOne({ _id: "current", isProcessing: false, currentTurn: 0 });
   await db.collection("fomcNominations").insertOne({
     _id: nominationId,
     bankId: "US",

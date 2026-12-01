@@ -559,7 +559,9 @@ describe("remaining political interruption recovery", () => {
       characterId: winner,
       fomcNominationId: electionId,
     });
-    expect(memory.collection("centralBanks").docs[0].fomcBoard[0].occupantType).toBe("vacant");
+    expect(memory.collection("centralBanks").docs[0]).toMatchObject({
+      fomcBoard: [expect.objectContaining({ occupantType: "vacant" })],
+    });
     const bank = snapshot().centralBanks;
     await processFomcNominationLifecycle(now);
     expect(snapshot().centralBanks).toEqual(bank);
@@ -608,8 +610,12 @@ describe("remaining political interruption recovery", () => {
       "confirmed",
       "rejected",
     ]);
-    expect(memory.collection("centralBanks").docs[0].fomcBoard[0].occupantType).toBe("vacant");
-    expect(memory.collection("centralBanks").docs[0].fomcBoard[1].characterId).toEqual(winner);
+    expect(memory.collection("centralBanks").docs[0]).toMatchObject({
+      fomcBoard: [
+        expect.objectContaining({ occupantType: "vacant" }),
+        expect.objectContaining({ characterId: winner }),
+      ],
+    });
   });
   it("keeps court confirmation and career history retryable together", async () => {
     memory.seed("scotusNominations", [
