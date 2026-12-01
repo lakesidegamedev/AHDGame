@@ -35,7 +35,7 @@ export function usePsSpendScope(
     (async () => {
       try {
         const base = regionPartyApiUrl(countryCode, stateId, partyId);
-        const r = await fetch(`${base}/ps-spend-scope`);
+        const r = await fetch(`${base}/ps-spend-scope?action=build-org`);
         const d = await r.json();
         if (cancelled || !d?.ok) return;
         setEligibleScopes(d.eligibleScopes);
