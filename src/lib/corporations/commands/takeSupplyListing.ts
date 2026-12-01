@@ -1,3 +1,4 @@
+import { fenceNewSupplyAgreement } from "@/lib/corporations/supplyExchange/tradePolicyFence";
 import { logger } from "@/lib/observability/logger";
 import { controllerTransferBarrierError } from "./acquisitions/controllerTransferBarrier";
 import { ObjectId } from "mongodb";
@@ -153,6 +154,9 @@ export async function takeSupplyListing(request: Request, takerCorpId: string) {
           }
           throw error;
         }
+
+        if (!(await fenceNewSupplyAgreement(db, supplier._id, buyer._id)))
+          return errorResponse(403, "One of these companies has blocked trade with the other.");
 
         // Claim the units first. The filter pins the volume this request read, so a
         // concurrent take or a republish makes this a miss rather than a double fill.

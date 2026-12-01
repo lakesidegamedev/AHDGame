@@ -3,7 +3,16 @@ import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { createAsyncIterableCursor, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
-// Guard/quote fixtures omit settlement persistence; supplyListingTake.atomic covers rollback and replay.
+// These guard and quote fixtures exercise the fence but omit the transaction
+// wrapper; supplyListingTake.atomic covers rollback and replay.
+vi.mock("@/lib/db/sessionDb", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/db/sessionDb")>();
+  return {
+    ...actual,
+    boundSession: () => ({}),
+    withSessionDb: (db: Db, work: (db: Db) => Promise<unknown>) => work(db),
+  };
+});
 vi.mock("@/lib/api/withRecordedEconomicCommand", () => ({
   withRecordedEconomicCommand: (
     db: Db,
@@ -152,6 +161,15 @@ describe("takeSupplyListing", () => {
     const response = await takeRequest({ listingId: `${publisherId}:0`, volume: 30 });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ status: "active", remainingVolume: 70 });
+    expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalledTimes(2);
+    expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalledWith(
+      { _id: publisherId, blockedTradeCorporationIds: { $ne: takerId.toHexString() } },
+      { $inc: { tradePolicyRevision: 1 } }
+    );
+    expect(db.collectionMocks.corporations.updateOne).toHaveBeenCalledWith(
+      { _id: takerId, blockedTradeCorporationIds: { $ne: publisherId.toHexString() } },
+      { $inc: { tradePolicyRevision: 1 } }
+    );
     expect(db.collectionMocks.supplyListings.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ volumeCap: 100, expiresAtTurn: { $gt: 100 } }),
       { $set: { volumeCap: 70 } }
