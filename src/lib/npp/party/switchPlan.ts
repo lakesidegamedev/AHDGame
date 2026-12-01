@@ -30,18 +30,19 @@ export function planPartySwitches(
 ): SwitchCandidate[] {
   const selected: SwitchCandidate[] = [];
   const countries = new Set<string>();
-  const sorted = [...people].sort((a, b) => a.id.localeCompare(b.id));
-  for (const person of sorted) {
-    if (
-      countries.has(person.countryId) ||
-      !Number.isFinite(person.loyalty) ||
-      person.loyalty > 30 ||
-      !Number.isFinite(person.economic) ||
-      !Number.isFinite(person.social) ||
-      (person.lastSwitchTurn !== undefined && turn - person.lastSwitchTurn < 48) ||
-      hashToUint32(`${person.id}:${turn}:npp-party-switch`) % 2048 !== 0
+  const available = people
+    .filter(
+      (person) =>
+        Number.isFinite(person.loyalty) &&
+        person.loyalty <= 30 &&
+        Number.isFinite(person.economic) &&
+        Number.isFinite(person.social) &&
+        (person.lastSwitchTurn === undefined || turn - person.lastSwitchTurn >= 48) &&
+        hashToUint32(`${person.id}:${turn}:npp-party-switch`) % 2048 === 0
     )
-      continue;
+    .sort((a, b) => a.id.localeCompare(b.id));
+  for (const person of available) {
+    if (countries.has(person.countryId)) continue;
     const origin = parties.find(
       (party) => party.countryId === person.countryId && party.id === person.partyId
     );
