@@ -1204,8 +1204,8 @@ async function resolveParliamentaryAppointmentVoteInTransaction(
   const hasMajority = vote.isConfidenceMotion
     ? vote.votesFor >= vote.votesAgainst
     : vote.votesFor > vote.votesAgainst;
-  // Member-filed nominations require the nominee to retain a live lower-house seat.
-  // Writing that row in this transaction makes concurrent seat removal conflict.
+  // A member-filed ballot reflects the nominee's party when it opened.
+  // Fence the nominee's live seat before applying the result.
   const nomineeSeat =
     hasMajority && vote.nominationMode === "member" && vote.nomineeCharacterId
       ? await (
@@ -1221,7 +1221,10 @@ async function resolveParliamentaryAppointmentVoteInTransaction(
           { returnDocument: "after" }
         )
       : null;
-  const passed = hasMajority && (vote.nominationMode !== "member" || nomineeSeat != null);
+  const passed =
+    hasMajority &&
+    (vote.nominationMode !== "member" ||
+      (nomineeSeat != null && (nomineeSeat.party ?? "") === vote.nomineePartyId));
 
   // Atomic claim: only the caller that flips status "active" → final runs the
   // side effects. Inline-resolve paths (see processParliamentaryGovernmentVotes

@@ -910,7 +910,10 @@ describe("resolveParliamentaryAppointmentVote — confidence motion failure", ()
     } as MockDb["collectionMocks"][string];
   }
 
-  it("rejects a member-filed PM nomination when its nominee no longer has a lower-house seat", async () => {
+  it.each([
+    { reason: "lost their lower-house seat", seat: null },
+    { reason: "changed parties", seat: { party: "2" } },
+  ])("rejects a member-filed nomination when its nominee $reason", async ({ seat }) => {
     setupMotionFailureMocks({ alternativePassed: false });
     const vote = {
       _id: voteId,
@@ -926,7 +929,7 @@ describe("resolveParliamentaryAppointmentVote — confidence motion failure", ()
       coalitionPartyIds: null,
     };
     db.collectionMocks["pmAppointmentVotes"].findOne.mockResolvedValue(vote);
-    db.collectionMocks["electedOfficials"].findOneAndUpdate.mockResolvedValue(null);
+    db.collectionMocks["electedOfficials"].findOneAndUpdate.mockResolvedValue(seat);
     const { computeParliamentaryGovernmentTally } =
       await import("@/lib/congress/governmentVoteBreakdown");
     vi.mocked(computeParliamentaryGovernmentTally).mockResolvedValueOnce({
