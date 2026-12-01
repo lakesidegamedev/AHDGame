@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { electionStatusBlocksFurtherEntry, findBlockingActiveCandidacy } from "./activeCandidacy";
+import {
+  canShareUsSenateAndPresidentialPrimary,
+  electionStatusBlocksFurtherEntry,
+  findBlockingActiveCandidacy,
+} from "./activeCandidacy";
 import type { Election } from "@/lib/db/types";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
@@ -13,6 +17,35 @@ describe("electionStatusBlocksFurtherEntry", () => {
     expect(electionStatusBlocksFurtherEntry("resolved" satisfies Election["status"])).toBe(false);
     expect(electionStatusBlocksFurtherEntry("cancelled" satisfies Election["status"])).toBe(false);
   });
+});
+
+it("only permits the US Senate and an open presidential primary in either order", () => {
+  const senate = { countryId: "US", electionType: "senate", status: "active" } as Election;
+  const president = {
+    countryId: "US",
+    electionType: "president",
+    status: "active",
+    primaryEndTurn: 10,
+  } as Election;
+  const clock = { currentTurn: 9, now: new Date("2026-01-01") };
+  expect(canShareUsSenateAndPresidentialPrimary(senate, president, clock)).toBe(true);
+  expect(canShareUsSenateAndPresidentialPrimary(president, senate, clock)).toBe(true);
+  expect(
+    canShareUsSenateAndPresidentialPrimary(senate, president, { ...clock, currentTurn: 10 })
+  ).toBe(false);
+  expect(
+    canShareUsSenateAndPresidentialPrimary({ ...senate, countryId: "UK" }, president, clock)
+  ).toBe(false);
+  expect(
+    canShareUsSenateAndPresidentialPrimary({ ...senate, electionType: "house" }, president, clock)
+  ).toBe(false);
+  expect(
+    canShareUsSenateAndPresidentialPrimary(
+      senate,
+      { ...president, primaryEndTurn: undefined },
+      clock
+    )
+  ).toBe(false);
 });
 
 describe("findBlockingActiveCandidacy", () => {

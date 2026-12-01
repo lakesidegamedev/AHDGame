@@ -15,6 +15,21 @@ export function electionStatusBlocksFurtherEntry(status: Election["status"]): bo
   return BLOCKING_ELECTION_STATUSES.has(status);
 }
 
+export function canShareUsSenateAndPresidentialPrimary(
+  a: Election,
+  b: Election,
+  clock: { currentTurn: number; now: Date }
+): boolean {
+  if ((a.countryId ?? "US") !== "US" || (b.countryId ?? "US") !== "US") return false;
+  const president = a.electionType === "president" ? a : b.electionType === "president" ? b : null;
+  const senate = a.electionType === "senate" ? a : b.electionType === "senate" ? b : null;
+  if (!president || !senate || president === senate) return false;
+  if (president.status !== "active" && president.status !== "upcoming") return false;
+  if (typeof president.primaryEndTurn === "number")
+    return clock.currentTurn < president.primaryEndTurn;
+  return president.primaryEndTime != null && clock.now < new Date(president.primaryEndTime);
+}
+
 /**
  * Returns an active player candidacy in a non-terminal election, optionally excluding one
  * election (e.g. the race the player is trying to enter).
@@ -22,7 +37,8 @@ export function electionStatusBlocksFurtherEntry(status: Election["status"]): bo
 export async function findBlockingActiveCandidacy(
   db: Db,
   characterId: ObjectId,
-  excludeElectionId?: ObjectId
+  excludeElectionId?: ObjectId,
+  entry?: { election: Election; currentTurn: number; now: Date }
 ): Promise<{ candidate: ElectionCandidate; election: Election } | null> {
   const candidates = await electionCandidatesCollection(db)
     .find({ characterId, status: "active" })
@@ -42,7 +58,11 @@ export async function findBlockingActiveCandidacy(
 
   for (const cand of relevant) {
     const election = electionById.get(cand.electionId.toHexString());
-    if (election && electionStatusBlocksFurtherEntry(election.status)) {
+    if (
+      election &&
+      electionStatusBlocksFurtherEntry(election.status) &&
+      !(entry && canShareUsSenateAndPresidentialPrimary(election, entry.election, entry))
+    ) {
       return { candidate: cand, election };
     }
   }
