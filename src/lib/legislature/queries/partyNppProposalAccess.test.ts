@@ -37,6 +37,7 @@ describe("Regional party NPP sponsor eligibility", () => {
   });
   it("lets a national chair direct a seated own-party regional NPP", async () => {
     expect((await access("sco")).npp?._id).toEqual(first);
+    expect((await access("sco")).stateChair).toBe(false);
   });
   it("limits a state chair to the target region", async () => {
     await memory
@@ -50,6 +51,7 @@ describe("Regional party NPP sponsor eligibility", () => {
       chairId: chair,
     });
     expect((await access()).npp?._id).toEqual(first);
+    expect((await access()).stateChair).toBe(true);
     expect(await access("WAL")).toEqual({ authorized: false, npp: null });
   });
   it.each([
@@ -81,7 +83,7 @@ describe("Regional party NPP sponsor eligibility", () => {
     await memory
       .collection("governorLegislationQueue")
       .insertOne({ _id: new ObjectId(), countryId: "UK", targetNppId: second, status: "pending" });
-    expect(await access()).toEqual({ authorized: true, npp: null });
+    expect(await access()).toMatchObject({ authorized: true, npp: null });
   });
   it.each([
     ["retired", { retiredAt: new Date() }],

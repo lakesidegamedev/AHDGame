@@ -215,6 +215,7 @@ export interface GuidedLegislationModalProps {
   offerTrade?: boolean;
   /** Request a seated party NPP to introduce this regional bill for its chair. */
   proposeViaPartyNpp?: boolean;
+  partyNppUsesStateStrength?: boolean;
   /** Wording of the subsidy "home companies only" toggle. */
   domesticOnlyLabel?: string;
   /**
@@ -240,6 +241,7 @@ function useGuidedLegislationModalContext({
   offerSubsidies = true,
   offerTrade = true,
   proposeViaPartyNpp = false,
+  partyNppUsesStateStrength = false,
   domesticOnlyLabel = scope === "regional"
     ? "Companies headquartered in this region only"
     : "Domestic companies only",
@@ -639,6 +641,9 @@ function useGuidedLegislationModalContext({
           provisions,
           ...(queue ? { targetNppId } : {}),
           ...(proposeViaPartyNpp ? { proposeViaPartyNpp: true } : {}),
+          ...(proposeViaPartyNpp && scope === "regional"
+            ? { expectStatePartyStrength: partyNppUsesStateStrength }
+            : {}),
           ...(adminOverride ? { adminOverride: true } : {}),
         },
       });
@@ -717,6 +722,7 @@ function useGuidedLegislationModalContext({
       metrics,
       normalizedEffectChange,
       onClose,
+      partyNppUsesStateStrength,
       option,
       path,
       queue,
