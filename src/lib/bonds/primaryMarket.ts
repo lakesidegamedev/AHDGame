@@ -634,7 +634,7 @@ export async function placeUnsoldBondUnits(
           poolCollection: BOND_MARKET_POOLS_COLLECTION,
           instrumentProjection: {
             collection: "bonds",
-            filter: { _id: bond._id, unsoldUnits: { $gte: units } },
+            filter: { _id: bond._id, corporationId: issuer._id, unsoldUnits: { $gte: units } },
             update: {
               $inc: { unsoldUnits: -units, publicFloat: units, totalIssued: face },
               $set: { updatedAt: now },
@@ -665,6 +665,8 @@ export async function placeUnsoldBondUnits(
             const claim = await bondsCollection(db).updateOne(
               {
                 _id: bond._id,
+                // The quote and credit are for this issuer. Takeover may have moved the bond.
+                corporationId: issuer._id,
                 unsoldUnits: bond.unsoldUnits,
                 sovereignMaturityClaim: { $exists: false },
                 matured: false,
