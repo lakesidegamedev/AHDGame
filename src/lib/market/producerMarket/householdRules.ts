@@ -212,6 +212,7 @@ function demandCurveOrders(
       ]),
       maximumSpend: budget,
     };
+    let cumulativeRaw = 0;
     let cumulativeWhole = 0;
     for (const step of demandSteps({
       budget,
@@ -221,7 +222,8 @@ function demandCurveOrders(
       let stepUnits = step.units;
       let stepSpend = step.maximumSpend;
       if (input.wholeUnits) {
-        const nextCum = Math.floor(cumulativeWhole + step.units);
+        cumulativeRaw += step.units;
+        const nextCum = Math.floor(cumulativeRaw);
         stepUnits = nextCum - cumulativeWhole;
         if (!(stepUnits >= 1)) continue;
         cumulativeWhole = nextCum;
