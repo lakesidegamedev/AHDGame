@@ -1,4 +1,4 @@
-import { ObjectId, type Document } from "mongodb";
+import { ObjectId } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
 import { PartyTerritoryError } from "@/lib/parties/territoryErrors";
@@ -77,7 +77,7 @@ export async function processNppPartySwitches(
   try {
     changed = await withPartyTerritoryMutation(db, lockParties, () =>
       withTurnValueSettlement(db, "npp-party-switch", currentTurn, async (tx) => {
-        const fence = await gameStateCollection<Document>(tx).updateOne(
+        const fence = await gameStateCollection(tx).updateOne(
           {
             _id: "current",
             isProcessing: true,
@@ -87,7 +87,6 @@ export async function processNppPartySwitches(
           { $inc: { nppPartySwitchRevision: 1 } }
         );
         if (fence.matchedCount !== 1) throw new Error("NPP party switch lost its turn lock");
-        if (!plan.length) return [];
         const ids = plan.map(({ person }) => new ObjectId(person.id));
         const countries = [...new Set(plan.map(({ person }) => person.countryId as CountryId))];
         const currentNpps = await nppsCollection(tx)
