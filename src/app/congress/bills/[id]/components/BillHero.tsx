@@ -96,7 +96,11 @@ export function BillHero({
           : null;
   const coSponsorCount = bill.coSponsors?.length ?? 0;
   const hasActions =
-    bill.canCosponsor || bill.canUncosponsor || bill.canWithdraw || bill.canFilibuster;
+    bill.canCosponsor ||
+    bill.canUncosponsor ||
+    bill.canWithdraw ||
+    bill.canFilibuster ||
+    bill.canOpenFloorVote;
 
   return (
     <section className="relative overflow-hidden rounded-xl border border-card-border bg-card shadow-panel">
@@ -171,6 +175,24 @@ export function BillHero({
 
           {hasActions && (
             <div className="flex flex-wrap gap-2 lg:justify-end">
+              {bill.canOpenFloorVote && (
+                <button
+                  type="button"
+                  onClick={() => onAction("open_floor_vote")}
+                  className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-body-sm font-semibold text-primary hover:bg-primary/20"
+                >
+                  Open floor vote
+                </button>
+              )}
+              {bill.canOpenFloorVote && (
+                <button
+                  type="button"
+                  onClick={() => onAction("decline_floor_vote")}
+                  className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-body-sm font-medium text-red-400 hover:bg-red-500/20"
+                >
+                  Decline floor vote
+                </button>
+              )}
               {bill.canCosponsor && (
                 <button
                   type="button"
@@ -211,6 +233,12 @@ export function BillHero({
           )}
         </div>
 
+        {bill.awaitingFloorLeadership && (
+          <p className="text-body-sm text-muted">
+            Awaiting the {bill.currentChamber === "house" ? "House" : "Senate"} majority leader to
+            open the floor vote.
+          </p>
+        )}
         {/* At a glance */}
         {eligible > 0 && (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

@@ -1,3 +1,6 @@
+import { loadBannedCharacterIds } from "@/lib/parties/bannedOfficers";
+import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/interimChair";
+import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { NextResponse } from "next/server";
 import { assertMergeEligibility, MergeEligibilityError } from "@/lib/parties/mergeEligibility";
 import { ObjectId, type Db } from "mongodb";
@@ -111,6 +114,18 @@ async function toProposalView(
     };
   }
 
+  let interimChairAppointment: ProposalView["interimChairAppointment"] | undefined;
+  if (proposal.interimChairAppointment) {
+    const target = await charactersCollection(db).findOne(
+      { _id: proposal.interimChairAppointment.targetCharacterId },
+      { projection: { name: 1 } }
+    );
+    interimChairAppointment = {
+      targetCharacterId: proposal.interimChairAppointment.targetCharacterId.toString(),
+      targetCharacterName: target?.name ?? "Unknown",
+    };
+  }
+
   let removeOfficeHolderField: ProposalView["removeOfficeHolder"] | undefined;
   if (proposal.type === "removeOfficeHolder" && proposal.removeOfficeHolder) {
     const targetCharacter = await charactersCollection(db).findOne(
@@ -157,6 +172,7 @@ async function toProposalView(
     removeOfficeHolder: removeOfficeHolderField,
     ...openWindowFields(proposal, now),
     campaignerAppointment: campaignerAppointmentField,
+    interimChairAppointment,
     transactionApprovalMode: proposal.transactionApprovalMode,
     fundsApprovalPolicy: proposal.fundsApprovalPolicy,
     fundsTransactionVote: proposal.fundsTransactionVote
@@ -364,7 +380,56 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     const removalLocks = canProposeAny ? await removalLocksFor(db, party) : [];
 
+    const interimElection =
+      canProposeAny && party.interimChairVacancy && !party.chairId && !hasActiveInterimChair(party)
+        ? await nationalPartyElectionsCollection(db).findOne({
+            countryId: party.countryId,
+            partyId: String(party.sequentialId),
+            position: "chair",
+            status: "voting",
+            endTurn: { $gt: (await getGameTime()).currentTurn },
+          })
+        : null;
+    const interimCandidates = interimElection
+      ? await charactersCollection(db)
+          .find(
+            {
+              _id: { $in: party.committeeIds.filter((id) => isEligibleInterimChair(party, id)) },
+              countryId: party.countryId,
+              party: String(party.sequentialId),
+            },
+            { projection: { _id: 1, name: 1 } }
+          )
+          .toArray()
+      : [];
+    const bannedInterimCandidates = await loadBannedCharacterIds(
+      db,
+      interimCandidates.map((candidate) => candidate._id)
+    );
+    const interimHolder =
+      party.interimChair && hasActiveInterimChair(party)
+        ? await charactersCollection(db).findOne(
+            { _id: party.interimChair.characterId },
+            { projection: { name: 1 } }
+          )
+        : null;
     const response: ProposalsResponse = {
+      interimChairSelection: interimHolder
+        ? { id: interimHolder._id.toString(), name: interimHolder.name }
+        : null,
+      interimChairOpportunity:
+        interimElection && party.interimChairVacancy
+          ? {
+              vacancyId: party.interimChairVacancy.removalId.toString(),
+              electionId: interimElection._id.toString(),
+              candidates: interimCandidates
+                .filter((candidate) => !bannedInterimCandidates.has(candidate._id.toString()))
+                .map((candidate) => ({
+                  id: candidate._id.toString(),
+                  name: candidate.name,
+                })),
+            }
+          : null,
       openProposals,
       incomingMergeProposals,
       pastProposals,
@@ -564,6 +629,37 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
     }
 
+    if (body.type === "interimChairAppointment") {
+      const targetId = new ObjectId(body.targetCharacterId);
+      if (
+        party.chairId ||
+        hasActiveInterimChair(party) ||
+        !party.interimChairVacancy?.removalId.equals(new ObjectId(body.vacancyId)) ||
+        !isEligibleInterimChair(party, targetId)
+      ) {
+        return errorResponse(
+          409,
+          "The vacancy or committee eligibility changed. Refresh and try again."
+        );
+      }
+      const target = await charactersCollection(db).findOne({
+        _id: targetId,
+        countryId: party.countryId,
+        party: String(party.sequentialId),
+      });
+      const election = await nationalPartyElectionsCollection(db).findOne({
+        _id: new ObjectId(body.electionId),
+        countryId: party.countryId,
+        partyId: String(party.sequentialId),
+        position: "chair",
+        status: "voting",
+        endTurn: { $gt: nowTurn },
+      });
+      const banned = await loadBannedCharacterIds(db, [targetId]);
+      if (!target || !election || banned.has(targetId.toString()))
+        return errorResponse(409, "The nominee or chair election is no longer eligible.");
+    }
+
     if (body.type === "removeOfficeHolder") {
       const targetOid = new ObjectId(body.targetCharacterId);
       // Self-target forbidden: proposing your own removal is invalid.
@@ -636,6 +732,14 @@ export async function POST(request: Request, { params }: RouteParams) {
           ? {
               role: body.role,
               targetCharacterId: new ObjectId(body.targetCharacterId),
+            }
+          : undefined,
+      interimChairAppointment:
+        body.type === "interimChairAppointment"
+          ? {
+              targetCharacterId: new ObjectId(body.targetCharacterId),
+              vacancyId: new ObjectId(body.vacancyId),
+              electionId: new ObjectId(body.electionId),
             }
           : undefined,
       transactionApprovalMode:

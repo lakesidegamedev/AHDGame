@@ -52,6 +52,8 @@ export const PARTY_FIELD_CONTRACT: PartyFieldContract = Object.freeze({
   primaryCalendar: seed(SEEDED),
 
   chairId: reset(null, FRESH),
+  interimChair: clear(WORLD),
+  interimChairVacancy: clear(WORLD),
   viceChairId: reset(null, FRESH),
   treasurerId: reset(null, FRESH),
   campaignerIds: reset([], FRESH),

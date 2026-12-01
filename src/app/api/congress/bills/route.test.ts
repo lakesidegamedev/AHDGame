@@ -209,7 +209,10 @@ describe("POST /api/congress/bills", () => {
     expect(res.status).toBe(201);
     const json = await res.json();
     expect(json.id).toBe(insertedId.toString());
-    expect(json.message).toContain("voting is now open");
+    expect(json.message).toBe("Bill proposed; awaiting a floor vote.");
+    expect(db.collectionMocks["bills"]!.insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "proposed", floorLeadershipGate: true })
+    );
     // Perf regression guard (audit 2026-08-03): one batched $in fetch for
     // legislation types, never a per-provision findOne.
     expect(db.collectionMocks["legislationTypes"]!.findOne).not.toHaveBeenCalled();
