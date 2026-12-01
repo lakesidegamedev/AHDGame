@@ -1,4 +1,4 @@
-import { hasActiveInterimChair } from "@/lib/parties/rules/interimChair";
+import { hasActiveInterimChair } from "@/lib/parties/interimChair";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";

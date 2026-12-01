@@ -22,7 +22,7 @@ import {
 } from "@/lib/constants/countries";
 import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalParties";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
-import { hasActiveInterimChair } from "@/lib/parties/rules/interimChair";
+import { hasActiveInterimChair } from "@/lib/parties/interimChair";
 
 export type ChairSyncAction =
   "noop" | "seated" | "replaced" | "vacated" | "skipped_no_ruling_party" | "skipped_no_office";

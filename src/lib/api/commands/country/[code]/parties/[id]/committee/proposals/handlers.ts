@@ -1,5 +1,5 @@
 import { loadBannedCharacterIds } from "@/lib/parties/bannedOfficers";
-import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/rules/interimChair";
+import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/interimChair";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { NextResponse } from "next/server";
 import { assertMergeEligibility, MergeEligibilityError } from "@/lib/parties/mergeEligibility";

@@ -1,5 +1,5 @@
 import { loadBannedCharacterIds } from "@/lib/parties/bannedOfficers";
-import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/rules/interimChair";
+import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/interimChair";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
 import { logger } from "@/lib/observability/logger";
 import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";

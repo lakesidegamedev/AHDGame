@@ -1,36 +1,21 @@
-import type { ObjectId } from "mongodb";
-import type { PoliticalParty } from "@/lib/db/types";
-
-/** A successful removal owns one opportunity until the next chair election. */
-export interface InterimChairVacancy {
-  removalId: ObjectId;
-  openedAtTurn: number;
+/** Portable inputs for the committee's interim chair choice. */
+export interface InterimChairSeats {
+  chairId: string | null;
+  viceChairId: string | null;
+  treasurerId: string | null;
+  committeeIds: readonly string[];
+  interimChairId: string | null;
 }
 
-/** The vice chair retains their existing seat if selected. */
-export interface InterimChairAppointment {
-  characterId: ObjectId;
-  vacancyId: ObjectId;
-  electionId: ObjectId;
+/** Only committee members are eligible, and a treasurer cannot hold two offices. */
+export function isEligibleInterimChair(party: InterimChairSeats, candidateId: string): boolean {
+  return party.committeeIds.includes(candidateId) && party.treasurerId !== candidateId;
 }
 
-type InterimParty = Pick<
-  PoliticalParty,
-  "chairId" | "viceChairId" | "treasurerId" | "committeeIds" | "interimChair"
->;
-
-/** Only current elected committee members can be selected; existing treasurers cannot hold two offices. */
-export function isEligibleInterimChair(party: InterimParty, candidateId: ObjectId): boolean {
+/** A marker ceases to be active if its holder has left the relevant seat. */
+export function hasActiveInterimChair(party: InterimChairSeats): boolean {
+  const id = party.interimChairId;
   return (
-    party.committeeIds.some((id) => id.equals(candidateId)) &&
-    !party.treasurerId?.equals(candidateId)
-  );
-}
-
-/** Stale markers do not keep a vacancy blocked after a holder leaves office. */
-export function hasActiveInterimChair(party: InterimParty): boolean {
-  const id = party.interimChair?.characterId;
-  return (
-    !!id && (!!party.chairId?.equals(id) || (!party.chairId && !!party.viceChairId?.equals(id)))
+    id !== null && (party.chairId === id || (party.chairId === null && party.viceChairId === id))
   );
 }

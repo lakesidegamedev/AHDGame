@@ -652,24 +652,20 @@ describe("processCompletedNationalElections", () => {
       aggregate: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
     });
     setMockCollection("politicalParties", {
-      find: vi
-        .fn()
-        .mockReturnValue({
-          toArray: vi
-            .fn()
-            .mockResolvedValue([
-              {
-                ...usParty,
-                chairId: interim,
-                interimChairVacancy: { removalId: vacancy, openedAtTurn: 1 },
-                interimChair: {
-                  characterId: interim,
-                  vacancyId: vacancy,
-                  electionId: election._id,
-                },
-              },
-            ]),
-        }),
+      find: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            ...usParty,
+            chairId: interim,
+            interimChairVacancy: { removalId: vacancy, openedAtTurn: 1 },
+            interimChair: {
+              characterId: interim,
+              vacancyId: vacancy,
+              electionId: election._id,
+            },
+          },
+        ]),
+      }),
       bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
     });
     const coalitionBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
