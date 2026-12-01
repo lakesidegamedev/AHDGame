@@ -1,3 +1,7 @@
+import {
+  supportsPresidentialSponsorship,
+  usOfficialCountryFilter,
+} from "@/lib/countries/us/rules/presidentialSponsorship";
 import { ObjectId, type Db } from "mongodb";
 import type { Bill, Character, Notification, StateBill } from "@/lib/db/types";
 import {
@@ -172,6 +176,7 @@ export async function currentPageActions(
     );
   const key = active._id.toString();
   const country = active.countryId ?? "US";
+  const checkSponsorship = sponsorshipIds.length > 0 && supportsPresidentialSponsorship(country);
   const filter = { _id: { $in: [...ids.values()] } };
   const projection = {
     countryId: 1,
@@ -224,9 +229,7 @@ export async function currentPageActions(
     electedOfficialsCollection(db)
       .find(
         {
-          ...(country === "US" && sponsorshipIds.length
-            ? { $or: [{ countryId: country }, { countryId: { $exists: false } }] }
-            : { countryId: country }),
+          ...(checkSponsorship ? usOfficialCountryFilter() : { countryId: country }),
           characterId: active._id,
           isNPP: { $ne: true },
         },
@@ -244,7 +247,7 @@ export async function currentPageActions(
           { projection: { regimeStatus: 1 } }
         )
       : null,
-    sponsorshipIds.length
+    checkSponsorship
       ? presidentialBillRequestsCollection(db)
           .find({ _id: { $in: sponsorshipIds }, status: "open" }, { projection: { _id: 1 } })
           .toArray()
@@ -272,7 +275,7 @@ export async function currentPageActions(
   return rows.filter((row) => {
     if (row.metadata?.type === "presidential_sponsorship_requested")
       return (
-        country === "US" &&
+        checkSponsorship &&
         typeof row.metadata.requestId === "string" &&
         availableRequests.has(row.metadata.requestId) &&
         seats.some((s) => s.officeType === "house" || s.officeType === "senate")

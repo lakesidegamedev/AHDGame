@@ -1,3 +1,4 @@
+import { usOfficialCountryFilter } from "@/lib/countries/us/rules/presidentialSponsorship";
 import { ObjectId, type Db, type Document } from "mongodb";
 import type { AuthUser } from "@/lib/auth";
 import type { ProposeNationalBillInput } from "@/lib/legislature/commands/proposeNationalBill";
@@ -34,7 +35,7 @@ export async function createPresidentialRequest(
     const office = await officials.findOne({
       officeType: "president",
       characterId: character._id,
-      $or: [{ countryId: "US" }, { countryId: { $exists: false } }],
+      ...usOfficialCountryFilter(),
     });
     if (!office)
       return { status: 403, body: { error: "Only the sitting US President can request a bill." } };
@@ -58,7 +59,7 @@ export async function createPresidentialRequest(
       .find(
         {
           officeType: { $in: ["house", "senate"] },
-          $or: [{ countryId: "US" }, { countryId: { $exists: false } }],
+          ...usOfficialCountryFilter(),
           isNPP: { $ne: true },
           characterId: { $ne: null },
         },
@@ -103,7 +104,7 @@ export async function sponsorPresidentialRequest(
     const official = await electedOfficialsCollection(tx).findOne({
       characterId: character._id,
       officeType: { $in: ["house", "senate"] },
-      $or: [{ countryId: "US" }, { countryId: { $exists: false } }],
+      ...usOfficialCountryFilter(),
     });
     if (!official)
       return {
