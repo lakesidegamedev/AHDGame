@@ -46,7 +46,7 @@ function fixture() {
     shareholders: [{ corporationId: parentId, shares: 100 }],
     liquidCurrencyCode: "USD",
   } as Corporation;
-  f.memory.seed("corporations", [parent, target]);
+  f.memory.seed("corporations", [{ ...parent }, { ...target }]);
   f.memory.seed("corporateSectors", [
     {
       _id: site,
