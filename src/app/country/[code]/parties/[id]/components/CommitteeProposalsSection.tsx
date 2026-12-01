@@ -74,11 +74,18 @@ export function CommitteeProposalsSection({
             currentTransactionApprovalMode={data?.currentTransactionApprovalMode ?? "double"}
             currencyCode={data?.fundsApprovalCurrency}
             removalLocks={data?.removalLocks ?? []}
+            interimChairOpportunity={data?.interimChairOpportunity ?? null}
             onCreated={fetchProposals}
           />
         )}
       </div>
 
+      {data?.interimChairSelection && (
+        <p className="text-body-sm text-muted">
+          Interim chair: {data.interimChairSelection.name}. The appointment ends at the scheduled
+          chair election.
+        </p>
+      )}
       <div className="text-body-sm text-muted">
         {(["request", "send"] as const).map((scope) => {
           const policy = data?.fundsApprovalPolicies?.[scope];

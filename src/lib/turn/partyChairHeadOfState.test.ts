@@ -76,6 +76,38 @@ describe("syncPartyChairHeadOfState (CN)", () => {
     expect(db.collectionMocks.electedOfficials!.insertOne).not.toHaveBeenCalled();
   });
 
+  it("leaves the state office vacant during a committee appointment and seats the elected chair afterward", async () => {
+    const interim = new ObjectId();
+    const marker = {
+      characterId: interim,
+      vacancyId: new ObjectId(),
+      electionId: new ObjectId(),
+    };
+    const ruling = { ...makeRulingParty({ chairId: interim }), interimChair: marker };
+    const formerPresident = makePresidentRow(new ObjectId());
+    const parties = db.collection("politicalParties");
+    const officials = db.collection("electedOfficials");
+    parties.findOne.mockResolvedValue(ruling);
+    officials.findOne.mockResolvedValue(formerPresident);
+
+    const vacated = await syncPartyChairHeadOfState(db as unknown as Db, "CN");
+    expect(vacated).toMatchObject({
+      action: "vacated",
+      vacatedCharacterId: formerPresident.characterId,
+    });
+    expect(officials.insertOne).not.toHaveBeenCalled();
+    expect(ruling.chairId).toBe(interim);
+
+    officials.findOne.mockResolvedValue(null);
+    const vacant = await syncPartyChairHeadOfState(db as unknown as Db, "CN");
+    expect(vacant.action).toBe("noop");
+    expect(officials.insertOne).not.toHaveBeenCalled();
+
+    parties.findOne.mockResolvedValue({ ...ruling, interimChair: null });
+    const elected = await syncPartyChairHeadOfState(db as unknown as Db, "CN");
+    expect(elected).toMatchObject({ action: "seated", seatedCharacterId: interim });
+  });
+
   it("seats a new President when CCP has a chair and no current row exists", async () => {
     const chair = new ObjectId();
     const ruling = makeRulingParty({ chairId: chair });

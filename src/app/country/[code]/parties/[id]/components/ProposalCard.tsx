@@ -134,6 +134,14 @@ function ProposalTitle({
       </span>
     );
   }
+  if (proposal.type === "interimChairAppointment" && proposal.interimChairAppointment) {
+    return (
+      <span>
+        Appoint <strong>{proposal.interimChairAppointment.targetCharacterName}</strong> as interim
+        chair
+      </span>
+    );
+  }
   if (proposal.type === "campaignerAppointment" && proposal.campaignerAppointment) {
     return (
       <span>

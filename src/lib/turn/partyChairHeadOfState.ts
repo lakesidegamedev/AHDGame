@@ -22,6 +22,7 @@ import {
 } from "@/lib/constants/countries";
 import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalParties";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
+import { hasActiveInterimChair } from "@/lib/parties/interimChair";
 
 export type ChairSyncAction =
   "noop" | "seated" | "replaced" | "vacated" | "skipped_no_ruling_party" | "skipped_no_office";
@@ -59,7 +60,8 @@ async function findRulingParty(
 }
 
 /**
- * Reconcile one country's head-of-state row against its ruling party's `chairId`.
+ * Reconcile the head of state against the ruling party's elected chair.
+ * An interim appointment carries party authority only.
  *
  *  - no head-of-state office in config → skipped (nothing to seat them in)
  *  - no ruling party → skipped (degenerate state)
@@ -86,7 +88,7 @@ export async function syncPartyChairHeadOfState(
 
   const officials = await getElectedOfficialsCollection(db);
   const currentRow = await officials.findOne({ countryId, officeType });
-  const chairId = rulingParty.chairId ?? null;
+  const chairId = hasActiveInterimChair(rulingParty) ? null : (rulingParty.chairId ?? null);
 
   if (!chairId) {
     if (!currentRow) return { countryId, action: "noop" };
