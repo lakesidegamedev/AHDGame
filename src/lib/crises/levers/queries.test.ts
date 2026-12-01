@@ -19,7 +19,14 @@ const characterId = new ObjectId();
 const crisisId = new ObjectId();
 
 function makeDb(
-  opts: { stage?: "onset" | "resolved"; pulls?: unknown[]; country?: string; aidNode?: object } = {}
+  opts: {
+    stage?: "onset" | "resolved";
+    pulls?: unknown[];
+    country?: string;
+    currentNodeId?: string;
+    resolved?: boolean;
+    aidNode?: object;
+  } = {}
 ) {
   const instance = {
     ...createCrisisInstance(makeDefinition(), 0),
@@ -38,7 +45,14 @@ function makeDb(
         corporations: [],
         crisisLeverUses: opts.pulls ?? [],
         congressLeaders: [],
-        crisisInteractions: [{ crisisId, decisionTree: [opts.aidNode ?? { type: "aid" }] }],
+        crisisInteractions: [
+          {
+            crisisId,
+            currentNodeId: opts.currentNodeId ?? "aid",
+            resolvedAt: opts.resolved ? new Date() : null,
+            decisionTree: [{ nodeId: "aid", ...opts.aidNode }],
+          },
+        ],
       };
       return {
         findOne: async () =>
@@ -135,4 +149,24 @@ describe("getAvailableLevers", () => {
     });
     expect(result[0].levers.find((lever) => lever.id === "stimulus")?.aid).toBeUndefined();
   });
+});
+
+it("offers the collective contribution only while the funding step is open", async () => {
+  const definition = makeDefinition();
+  registerCrisisDefinition({
+    ...definition,
+    levers: [
+      {
+        ...definition.levers[0],
+        id: "pool.fund.contribute",
+        legacy: { kind: "collective", nodeId: "fund", optionId: "contribute" },
+      },
+    ],
+  });
+  const aidNode = { nodeId: "fund", type: "collective", options: [{ optionId: "contribute" }] };
+  const available = (currentNodeId: string, resolved = false) =>
+    getAvailableLevers(makeDb({ aidNode, currentNodeId, resolved }).db, characterId);
+  expect(await available("response")).toEqual([]);
+  expect((await available("fund"))[0].levers.map((l) => l.id)).toEqual(["pool.fund.contribute"]);
+  expect(await available("fund", true)).toEqual([]);
 });
