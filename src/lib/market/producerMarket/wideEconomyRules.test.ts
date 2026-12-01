@@ -317,6 +317,36 @@ describe("real lane shortage", () => {
     });
     expect(surplus["food|world"]).toBeCloseTo(0.4, 9);
   });
+
+  it("caps credited first-choice deliveries per order so one household's substitution cannot hide another's shortage", () => {
+    const shortage = wideEconomyLaneShortage({
+      outcomes: [
+        // Household A: 20 units bought purely via spillover (0 first-choice demand).
+        {
+          accountId: "hh:a",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 20,
+          deliveredUnits: 20,
+          spilloverRequestedUnits: 20,
+        },
+        // Household B: 30 first-choice units requested, only 10 delivered (20 unfilled).
+        {
+          accountId: "hh:b",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 30,
+          deliveredUnits: 10,
+          spilloverRequestedUnits: 0,
+        },
+      ],
+      orders: [],
+      fills: [],
+      isWideAccount: (id) => id.startsWith("wide:"),
+      laneKey: laneKeyOf,
+    });
+    expect(shortage["food|world"]).toBeCloseTo(20 / 30, 9);
+  });
 });
 
 describe("the buyer on oversupplied lanes", () => {

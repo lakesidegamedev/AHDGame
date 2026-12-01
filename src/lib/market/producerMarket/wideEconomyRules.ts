@@ -371,7 +371,7 @@ export function wideEconomyLaneShortage(input: {
       req - Math.min(req, finitePositive(o.spilloverRequestedUnits ?? 0))
     );
     asked.set(lane, (asked.get(lane) ?? 0) + firstChoice);
-    got.set(lane, (got.get(lane) ?? 0) + finitePositive(o.deliveredUnits));
+    got.set(lane, (got.get(lane) ?? 0) + Math.min(firstChoice, finitePositive(o.deliveredUnits)));
   }
   const out: Record<string, number> = {};
   for (const lane of [...asked.keys()].sort()) {
