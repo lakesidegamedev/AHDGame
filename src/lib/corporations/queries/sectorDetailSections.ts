@@ -1,5 +1,6 @@
 export type { PlantIdleCause, PlantBuildOrderView, SectorPlantsSection } from "./sectorPlantsTypes";
 import { hasProtectedConstructionProperty } from "@/lib/corporations/securedConstructionProperty";
+import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { buildSecuredLoanInfo } from "./securedSaleLoanInfo";
 import { sectorMergeStrategyRefusal } from "@/lib/corporations/sectorMergeStrategy";
 import { securedSaleMergeRefusal } from "@/lib/banking/constructionSaleMerge";
@@ -231,6 +232,7 @@ export async function buildSectorForSaleInfo(
     isCeo: boolean;
     viewerCorpFxRate: number;
     sellerCurrency?: CurrencyCode | null;
+    seller?: Corporation;
     /** Local units per ₳ for the seller, to express a secured loan in ₳. */
     sellerFxRate?: number;
   }
@@ -284,6 +286,10 @@ export async function buildSectorForSaleInfo(
   );
   const hasFunds = (viewerCorporation.liquidCapital ?? 0) >= priceInViewerCapital;
   const priceValid = Number.isFinite(listing.priceAnchor) && listing.priceAnchor > 0;
+  const relatedPriceError =
+    priceValid && args.seller
+      ? await sectorSalePriceRefusal(db, args.seller, viewerCorporation, listing)
+      : null;
   // A pledged site folds into the buyer's existing site once the price has paid
   // off the lender; any other listing needs the buyer's site free of secured debt.
   const mergeBlocked =
@@ -305,15 +311,17 @@ export async function buildSectorForSaleInfo(
   // instead of disappearing. Null when eligible.
   const blockReason: SectorPurchaseBlockReason | null = !priceValid
     ? "invalid_price"
-    : !hasFunds
-      ? "insufficient_funds"
-      : strategyMismatch
-        ? "strategy_mismatch"
-        : mergeBlocked
-          ? "merge_blocked"
-          : constructionBlocked
-            ? "construction"
-            : null;
+    : relatedPriceError
+      ? "related_price"
+      : !hasFunds
+        ? "insufficient_funds"
+        : strategyMismatch
+          ? "strategy_mismatch"
+          : mergeBlocked
+            ? "merge_blocked"
+            : constructionBlocked
+              ? "construction"
+              : null;
   return {
     viewerCorporationId: viewerCorporation._id.toString(),
     viewerLiquidCurrencyCode: resolveCorpLiquidCurrencyCode(viewerCorporation),
@@ -321,7 +329,8 @@ export async function buildSectorForSaleInfo(
     viewerCapitalAnchor,
     eligible: blockReason === null,
     blockReason: blockReason as SectorPurchaseBlockReason | null,
-    blockDetail: blockReason === "strategy_mismatch" ? strategyMismatch : null,
+    blockDetail:
+      relatedPriceError ?? (blockReason === "strategy_mismatch" ? strategyMismatch : null),
     conflict: !!conflict,
     hasFunds,
     securedLoan,
@@ -333,6 +342,7 @@ type SectorPurchaseBlockReason =
   | "insufficient_funds"
   | "merge_blocked"
   | "strategy_mismatch"
+  | "related_price"
   | "construction"
   | "not_ceo"
   | "actions_paused"
