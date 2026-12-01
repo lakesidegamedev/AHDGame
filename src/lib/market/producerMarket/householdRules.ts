@@ -119,6 +119,7 @@ export function householdPurchaseOrders(input: {
               : [input.accountId, "consumption", p.commodity, p.book]
           ),
           ...(p.viaStore ? { storeRouted: true as const } : {}),
+          ...(input.wholeUnits ? { wholeUnits: true as const } : {}),
           // Household demand must not inherit country/account id priority.
           // The matcher still applies each order's route, price and cash limits.
           fairShare: input.fairShare === false ? undefined : true,
@@ -248,6 +249,7 @@ function demandCurveOrders(
               ]
         ),
         ...(p.viaStore ? { storeRouted: true as const } : {}),
+        ...(input.wholeUnits ? { wholeUnits: true as const } : {}),
         accountId: input.accountId,
         commodity: p.commodity,
         book: p.book,

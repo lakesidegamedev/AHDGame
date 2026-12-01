@@ -38,6 +38,8 @@ export interface PurchaseOrder {
   maximumUnitPrice: number;
   /** Reserved cash budget for this order, shared with the account's other orders. */
   maximumSpend?: number;
+  /** Settle whole household totals for this account and commodity. */
+  wholeUnits?: true;
   /** Named supplier reservations compete for the same stock and budget as public purchases. */
   supplierOfferId?: string;
   /** A validated supplier contract fixes the price while sharing the public offer's stock. */
@@ -135,11 +137,13 @@ export interface ProducerTradeReceipt {
   offers: readonly ProducerOffer[];
   orders: readonly PurchaseOrder[];
   fills: Array<{
-    grid?: GridDelivery;
+    grid?: GridDelivery & { reservedDispatchedUnits?: number };
     orderId: string;
     kind: "sale" | "internalTransfer";
     unitPrice: number;
     units: number;
+    /** Original match capacity held during clearing before the household releases a fraction. */
+    reservedUnits?: number;
     /** Set when every seller in the fill is in one country; omitted when a fill spans countries. */
     sellerCountry?: string;
     /** Country of the buying site, when known. */
@@ -203,6 +207,7 @@ export function* producerTrades(
 
 /** A settled trade without its id. */
 export type ProducerTradeFlow = Omit<ProducerTrade, "id">;
+type ReleasedProducerTradeFlow = ProducerTradeFlow & { fullyReleased?: true };
 
 /**
  * The same trades as `producerTrades`, without the id string, for turn steps
@@ -215,6 +220,12 @@ export function producerTradeFlows(
   return replayTrades(receipt, accountId, false);
 }
 
+export function producerReleasedTradeFlows(
+  receipt: ProducerTradeReceipt
+): Generator<ReleasedProducerTradeFlow> {
+  return replayTrades(receipt, undefined, false, true);
+}
+
 function replayTrades(
   receipt: ProducerTradeReceipt,
   accountId: string | undefined,
@@ -225,11 +236,18 @@ function replayTrades(
   accountId: string | undefined,
   withIds: false
 ): Generator<ProducerTradeFlow>;
+function replayTrades(
+  receipt: ProducerTradeReceipt,
+  accountId: undefined,
+  withIds: false,
+  releasedOnly: true
+): Generator<ReleasedProducerTradeFlow>;
 function* replayTrades(
   receipt: ProducerTradeReceipt,
   accountId: string | undefined,
-  withIds: boolean
-): Generator<ProducerTrade | ProducerTradeFlow> {
+  withIds: boolean,
+  releasedOnly = false
+): Generator<ProducerTrade | ReleasedProducerTradeFlow> {
   const orders = new Map(receipt.orders.map((order) => [order.id, order]));
   const poolByOffer = new Map<string, ProducerSupplyPool>();
   const pools = new Map<string, ProducerSupplyPool>();
@@ -301,6 +319,14 @@ function* replayTrades(
   let fillIndex = 0;
   for (const fill of receipt.fills) {
     const index = fillIndex++;
+    // Released stock was unavailable to later allocations in this clearing.
+    // Replay the original reservation while reporting only the requested side.
+    const reserved = fill.reservedUnits ?? fill.units;
+    if (!Number.isFinite(reserved) || reserved < fill.units)
+      throw new Error("Invalid producer trade reservation");
+    const reported = releasedOnly ? reserved - fill.units : fill.units;
+    const share = reserved > 0 ? reported / reserved : 0;
+    const fullyReleased = releasedOnly && fill.units === 0;
     if (fill.grid) {
       const offer = offersById.get(fill.grid.offerId),
         order = orders.get(fill.orderId);
@@ -324,11 +350,19 @@ function* replayTrades(
       )
         throw Error("Invalid electricity receipt");
       const available = remaining.get(offer.id)!;
-      if (fill.grid.dispatchedUnits > available + Math.max(1e-8, available * 1e-10))
+      const reservedDispatch = fill.grid.reservedDispatchedUnits ?? fill.grid.dispatchedUnits;
+      if (
+        !Number.isFinite(reservedDispatch) ||
+        reservedDispatch < fill.grid.dispatchedUnits ||
+        reservedDispatch > available + Math.max(1e-8, available * 1e-10)
+      )
         throw Error("Electricity receipt exceeds supply");
-      remaining.set(offer.id, Math.max(0, available - fill.grid.dispatchedUnits));
-      if (!accountId || order.accountId === accountId || offer.accountId === accountId) {
-        const trade: ProducerTradeFlow = {
+      remaining.set(offer.id, Math.max(0, available - reservedDispatch));
+      if (
+        reported > 0 &&
+        (!accountId || order.accountId === accountId || offer.accountId === accountId)
+      ) {
+        const trade: ReleasedProducerTradeFlow = {
           kind: fill.kind,
           offerId: offer.id,
           orderId: order.id,
@@ -336,13 +370,16 @@ function* replayTrades(
           buyerAccountId: order.accountId,
           commodity: order.commodity,
           book: order.book,
-          units: fill.units,
+          units: reported,
           unitPrice: fill.unitPrice,
-          amount: fill.units * fill.unitPrice,
+          amount: reported * fill.unitPrice,
           sellerCountry: offer.countryId,
           buyerCountry: order.countryId,
-          dispatchedUnits: fill.grid.dispatchedUnits,
+          dispatchedUnits: releasedOnly
+            ? reservedDispatch - fill.grid.dispatchedUnits
+            : fill.grid.dispatchedUnits,
           gridPath: fill.grid.path,
+          ...(fullyReleased ? { fullyReleased: true } : {}),
         };
         yield withIds
           ? { id: JSON.stringify([receipt.turn, order.id, offer.id, "grid", index]), ...trade }
@@ -411,7 +448,11 @@ function* replayTrades(
     const total = pooled?.total ?? group.reduce((sum, offer) => sum + remaining.get(offer.id)!, 0);
     // A replay group can drift from the clearing pass by rounding dust; share what it holds.
     if (!(total > 0)) continue;
-    const fillUnits = Math.min(fill.units, total);
+    const fillUnits = Math.min(reserved, total);
+    if (pooled && !(share > 0)) {
+      pooled.take(fillUnits);
+      continue;
+    }
     const visible =
       pooled && accountId && order.accountId !== accountId
         ? group.filter((offer) => offer.accountId === accountId)
@@ -421,20 +462,26 @@ function* replayTrades(
       const units = Math.min(available, (fillUnits / total) * available);
       if (!(units > 0)) continue;
       if (!pooled) remaining.set(offer.id, Math.max(0, available - units));
-      if (accountId && order.accountId !== accountId && offer.accountId !== accountId) continue;
-      const trade: ProducerTradeFlow = {
+      if (
+        !(share > 0) ||
+        (accountId && order.accountId !== accountId && offer.accountId !== accountId)
+      )
+        continue;
+      const accepted = units * share;
+      const trade: ReleasedProducerTradeFlow = {
         kind: fill.kind,
         offerId: offer.id,
         orderId: order.id,
         sellerAccountId: offer.accountId,
         buyerAccountId: order.accountId,
         commodity: order.commodity,
-        book: order.book,
-        units,
+        book: releasedOnly ? (fill.spillBook ?? order.book) : order.book,
+        units: accepted,
         unitPrice: fill.unitPrice,
-        amount: units * fill.unitPrice,
+        amount: accepted * fill.unitPrice,
         sellerCountry: offer.countryId,
         buyerCountry: order.countryId,
+        ...(fullyReleased ? { fullyReleased: true } : {}),
       };
       yield withIds ? { id: JSON.stringify([receipt.turn, order.id, offer.id]), ...trade } : trade;
     }
