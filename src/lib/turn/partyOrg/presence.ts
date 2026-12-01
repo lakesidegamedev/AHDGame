@@ -27,7 +27,13 @@ export async function checkPartyPresence(
 ): Promise<boolean> {
   const country = countryId
     ? countryId === DEFAULT_LEGACY_COUNTRY_ID
-      ? { $or: [{ countryId }, { countryId: null }] }
+      ? {
+          $or: [
+            { countryId },
+            { countryId: { $exists: false } },
+            { countryId: { $type: "null" as const } },
+          ],
+        }
       : { countryId }
     : {};
   // Check for player characters

@@ -13,4 +13,18 @@ describe("country-scoped state party presence", () => {
     expect(await checkPartyPresence(db, "CA", "1", "US")).toBe(false);
     expect(await checkPartyPresence(db, "CA", "1", "DE")).toBe(true);
   });
+  it.each([null, undefined])("counts legacy US membership with country %s", async (countryId) => {
+    const memory = createInMemoryDb();
+    await memory
+      .collection("characters")
+      .insertOne({
+        _id: new ObjectId(),
+        ...(countryId === undefined ? {} : { countryId }),
+        homeState: "CA",
+        party: "1",
+      });
+    const db = memory as unknown as Db;
+    expect(await checkPartyPresence(db, "CA", "1", "US")).toBe(true);
+    expect(await checkPartyPresence(db, "CA", "1", "DE")).toBe(false);
+  });
 });

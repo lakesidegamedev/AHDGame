@@ -37,7 +37,11 @@ describe("vacant state party spend", () => {
       );
       expect(result).toMatchObject({ ok: false, reason: "vacancy-changed" });
       expect(
-        (await f.db.collection("statePartyOrg").findOne({ _id: "CA_1" }))?.politicalStrength
+        (
+          await f.db
+            .collection<{ _id: string; politicalStrength: number }>("statePartyOrg")
+            .findOne({ _id: "CA_1" })
+        )?.politicalStrength
       ).toBe(20);
       expect(await f.db.collection("partyPoliticalStrengthLedger").countDocuments({})).toBe(0);
     }
