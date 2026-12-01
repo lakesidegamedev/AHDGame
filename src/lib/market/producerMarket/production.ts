@@ -975,22 +975,6 @@ export function advanceProducerEconomy(
         spillover = { ...next.stats, recovered: spend(market.orders) - before };
       }
     }
-    // The wider economy's buyer trades after the market has cleared, on plant
-    // output nobody bought (residualWideEconomyBuyers). Real trades are unchanged.
-    const wideBuyers = residualWideEconomyBuyers({
-      buyerLines: input.residualOrders ?? [],
-      plantOffers: offers,
-      offerResults: new Map(market.offers.map((o) => [o.id, o])),
-      laneKey: laneKeyOf,
-      ...(skipWide ? { skip: skipWide } : {}),
-    });
-    if (wideBuyers.length > 0) {
-      consumerOrders = [...consumerOrders, ...wideBuyers];
-      const trialsBeforeResidual = trialRuns;
-      market = settleWithinCredit(track);
-      clock.lap("residualClearingMs");
-      addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
-    }
     return { market, spillover };
   };
   const trackCountryBooks = input.trackCountryBooks === true;
@@ -1024,6 +1008,22 @@ export function advanceProducerEconomy(
   }
   market = settlement.market;
   const { spillover } = settlement;
+  // Residual buyers use stock left by real buyers. Retail runs and wages
+  // depend on real purchases, so settle residual demand after those runs reconcile.
+  const wideBuyers = residualWideEconomyBuyers({
+    buyerLines: input.residualOrders ?? [],
+    plantOffers: offers,
+    offerResults: new Map(market.offers.map((o) => [o.id, o])),
+    laneKey: laneKeyOf,
+    ...(skipWide ? { skip: skipWide } : {}),
+  });
+  if (wideBuyers.length > 0) {
+    consumerOrders = [...consumerOrders, ...wideBuyers];
+    const trialsBeforeResidual = trialRuns;
+    market = settleWithinCredit(trackCountryBooks);
+    clock.lap("residualClearingMs");
+    addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
+  }
   market = withWideEconomyFills(market, [...wideOffers, ...wideBoostOffers]);
   const wideSales = wideEconomySales(market, [...wideOffers, ...wideBoostOffers]);
   // Who every unit of the country books came from and went to.

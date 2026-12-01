@@ -224,6 +224,52 @@ describe("stores pay only for the capacity their sales need", () => {
     }
   );
 
+  it("clears residual buyers once after store wages settle", () => {
+    const input = {
+      turn: 1,
+      accounts: [
+        ...accounts.map((a) => (a.id === "storeCorp" ? { ...a, cash: 10_000 } : a)),
+        { id: "wide", cash: 400 },
+      ],
+      producers: [
+        farm(),
+        { ...store(100), capacityUnits: 100, labourCost: 4000, labourRecipientAccountId: "hh" },
+      ],
+      households: [household],
+      storeMarkup: 0.15,
+      maximumPlanningPasses: 1,
+      trackCountryBooks: true,
+    };
+    const residential = advanceProducerEconomy(input);
+    const timings: Record<string, number | number[]> = {};
+    const result = advanceProducerEconomy(
+      {
+        ...input,
+        residualOrders: [
+          {
+            id: "wide-food",
+            accountId: "wide",
+            commodity: "food",
+            book: "world",
+            units: 100,
+            maximumUnitPrice: 2,
+          },
+        ],
+      },
+      undefined,
+      timings
+    );
+    expect(timings.finalClearingTrialRuns).toBeGreaterThan(1);
+    expect(timings.residualTrialRuns).toBe(1);
+    expect(result.storeSales).toEqual(residential.storeSales);
+    expect(result.producers.find((row) => row.id === "store")).toEqual(
+      residential.producers.find((row) => row.id === "store")
+    );
+    expect(cashOf(result, "hh")).toBe(cashOf(residential, "hh"));
+    expect(cashOf(residential, "wide") - cashOf(result, "wide")).toBeCloseTo(200);
+    expect(cashOf(result, "farmCorp") - cashOf(residential, "farmCorp")).toBeCloseTo(200);
+  });
+
   it("runs, staffs and bills a store for the goods it resold, and idles the rest", () => {
     const big: ProductionPlan = {
       ...store(100),
