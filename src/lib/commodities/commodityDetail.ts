@@ -1,3 +1,4 @@
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { loadHouseholdChannel } from "@/lib/stores/loadStoreSales";
 import { commodityDetailPerTurn } from "./perTurnUnits";
 import { settledCompanyVolumes } from "./settledCompanyVolumes";
@@ -1133,7 +1134,45 @@ export async function getCommodityDetailData(
             return { turn: currentPrice.turn, byState: visible, otherRegional, unlocated };
           })()
         : null;
-    return { ...commodityDetailPerTurn(detail), regionalGovernmentPurchases };
+    const politicalAdvertising =
+      includeHeavy && commodity === "advertising" && currentPrice
+        ? await bankMoneyMovesCollection(db)
+            .aggregate<{
+              _id: string;
+              orders: number;
+              requested: number;
+              spent: number;
+              refunded: number;
+            }>([
+              {
+                $match: {
+                  kind: "political-media-order",
+                  status: "applied",
+                  "politicalMediaOrder.settlementPlan.plannedTurn": currentPrice.turn,
+                  "politicalMediaOrder.status": "settled",
+                  ...(allowedStateIds
+                    ? {
+                        "politicalMediaOrder.identity.countryId": {
+                          $in: [...new Set([...allowedStateIds].map((id) => stateCountryMap[id]))],
+                        },
+                      }
+                    : {}),
+                },
+              },
+              {
+                $group: {
+                  _id: "$politicalMediaOrder.identity.countryId",
+                  orders: { $sum: 1 },
+                  requested: { $sum: "$politicalMediaOrder.identity.requestedAnchor" },
+                  spent: { $sum: "$politicalMediaOrder.settlementPlan.deliveredAnchor" },
+                  refunded: { $sum: "$politicalMediaOrder.settlementPlan.unfilledAnchor" },
+                },
+              },
+              { $sort: { _id: 1 } },
+            ])
+            .toArray()
+        : undefined;
+    return { ...commodityDetailPerTurn(detail), regionalGovernmentPurchases, politicalAdvertising };
   } catch (error) {
     throw error;
   }
