@@ -138,7 +138,8 @@ export async function seedAllCountryData(
   log: (msg: string) => void,
   preset: string,
   /** See `BootstrapOptions.run`. Absent => today's abort-on-anything behaviour. */
-  run?: ResetRunRecord
+  run?: ResetRunRecord,
+  includeColdWarRepublics = false
 ) {
   // `includeRegionDerived: false` — the region-derived seeders run once from
   // `runRegionDerivedStage` below, after every country has its regions. Running
@@ -237,7 +238,7 @@ export async function seedAllCountryData(
       // CPSU regional org only in Cold-War eras — mirrors the RU-regions gate
       // below (the seeder also self-guards on preset).
       if (isEasternBlocEra(preset)) {
-        await seedRuStatePartyOrg(db, resetReference, log, preset);
+        await seedRuStatePartyOrg(db, resetReference, log, preset, includeColdWarRepublics);
       }
 
       // The USSR exists in the 1953 and 1979 eras — other eras use the modern
@@ -245,11 +246,11 @@ export async function seedAllCountryData(
       // gate, seedRU would fall back to the 2019 bundle and seed the USSR
       // everywhere.
       if (isEasternBlocEra(preset)) {
-        await seedRURegions(db, resetReference, log, preset);
+        await seedRURegions(db, resetReference, log, preset, includeColdWarRepublics);
         await seedRUParties(db, log, preset);
-        await seedRUDemographics(db, resetReference, log, preset);
-        await seedRUStateMetrics(db, resetReference, log, preset);
-        await seedRUBaselines(db, resetReference, log, preset);
+        await seedRUDemographics(db, resetReference, log, preset, includeColdWarRepublics);
+        await seedRUStateMetrics(db, resetReference, log, preset, includeColdWarRepublics);
+        await seedRUBaselines(db, resetReference, log, preset, includeColdWarRepublics);
       }
     })(),
 
@@ -385,16 +386,16 @@ export async function seedAllCountryData(
           getYuSeedConfig(preset),
           getBgSeedConfig(preset),
           getCsSeedConfig(preset),
-          getUaSeedConfig(preset),
-          getBlrSeedConfig(preset),
-          getBalSeedConfig(preset),
+          ...(includeColdWarRepublics
+            ? []
+            : [getUaSeedConfig(preset), getBlrSeedConfig(preset), getBalSeedConfig(preset)]),
         ].map((cfg) => seedEasternBlocCountry(db, resetReference, log, preset, cfg))
       );
       // One-party ruling-party regional org/registration
       // (PL/HU/RO/BG/CS/YU + UKR/BLR/BAL).
       // The USSR and the GDR run their own bespoke seeders; the satellites are
       // one-party each and share this one.
-      await seedEasternBlocStatePartyOrg(db, resetReference, log, preset);
+      await seedEasternBlocStatePartyOrg(db, resetReference, log, preset, includeColdWarRepublics);
     })(),
     pack(async (log) => {
       if (preset !== "2027-default") return;

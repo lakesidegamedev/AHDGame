@@ -1,5 +1,5 @@
 import type { State } from "@/lib/db/types";
-import type { CountryLayer1Model } from "@/lib/seeds/international/types";
+import type { IntlRegionCensus } from "@/lib/seeds/regionCensusData";
 import { getUaModel } from "@/lib/seeds/international/ua";
 import { getBlrModel } from "@/lib/seeds/international/blr";
 import { getBalModel } from "@/lib/seeds/international/bal";
@@ -15,7 +15,7 @@ import type { ColdWarRepublicPreset } from "./coldWarRepublicPresets";
 /** Weight the source census by population, mapping ethnicity into Union buckets. */
 export function buildColdWarRepublicCensus(
   preset: ColdWarRepublicPreset
-): CountryLayer1Model["census"] {
+): Record<string, IntlRegionCensus> {
   const era = preset === "1953-default" ? "1953" : "1979";
   const states: State[] =
     era === "1953"
@@ -23,7 +23,7 @@ export function buildColdWarRepublicCensus(
       : [...uaRegions, ...blrRegions, ...balRegions];
   const byId = new Map(states.map((row) => [row._id, row]));
   const models = { UKR: getUaModel(era), BLR: getBlrModel(era), BAL: getBalModel(era) };
-  const result: CountryLayer1Model["census"] = {};
+  const result: Record<string, IntlRegionCensus> = {};
   for (const republic of COLD_WAR_REPUBLIC_SOURCES) {
     const weighted: Record<string, Record<string, number>> = {};
     let population = 0;
@@ -51,7 +51,7 @@ export function buildColdWarRepublicCensus(
           Object.entries(buckets).map(([bucket, total]) => [bucket, total / population])
         ),
       ])
-    );
+    ) as unknown as IntlRegionCensus;
   }
   return result;
 }

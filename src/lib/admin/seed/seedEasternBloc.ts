@@ -29,6 +29,18 @@ export interface EasternBlocSeedConfig {
   baselines: StateMetricBaseline[];
 }
 
+export function easternBlocCountryIds(includeRepublicsInUnion: boolean): CountryId[] {
+  return [
+    "HU",
+    "PL",
+    "RO",
+    "YU",
+    "BG",
+    "CS",
+    ...(includeRepublicsInUnion ? [] : (["UKR", "BLR", "BAL"] as const)),
+  ];
+}
+
 /**
  * Generic seeder for a Warsaw-Pact one-party state: regions, ruling/bloc parties,
  * model-derived demographics, metrics, and baselines. Region/metric/baseline ids
