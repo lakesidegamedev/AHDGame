@@ -69,7 +69,7 @@ export const WIKI_LAST_UPDATED: Record<string, string> = {
   "create-a-character": "2026-11-30",
   "crisis-interaction": "2026-11-16",
   "crisis-responses": "2026-11-16",
-  "currency-exchange": "2026-11-23",
+  "currency-exchange": "2026-11-30",
   "cyber-operations": "2026-11-11",
   "dd-overview": "2026-11-16",
   "de-overview": "2026-11-16",
