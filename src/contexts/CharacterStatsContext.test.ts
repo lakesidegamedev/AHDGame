@@ -27,6 +27,12 @@ describe("buildStatusPatch", () => {
     expect("electionStats" in patch).toBe(false);
   });
 
+  it("carries the last-turn deduction and clears it when the next turn has none", () => {
+    expect(buildStatusStats({ garnishmentLastTurn: 25 }).garnishmentLastTurn).toBe(25);
+    expect(buildStatusPatch({ garnishmentLastTurn: 0 }).garnishmentLastTurn).toBe(0);
+    expect(buildStatusPatch({ actions: 3 })).not.toHaveProperty("garnishmentLastTurn");
+  });
+
   it("normalizes corpNav/electionStats nulls into corp/electionStats null", () => {
     const patch = buildStatusPatch({ corpNav: null, electionStats: null });
     expect(patch.corp).toBeNull();
