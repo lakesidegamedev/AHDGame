@@ -60,7 +60,17 @@ export async function loadForeignOperationsControllers(
       corporationsCollection(db)
         .find(
           { _id: { $in: objectIds } },
-          { projection: { _id: 1, shareholders: 1, totalShares: 1, superShareMultiplier: 1 } }
+          {
+            projection: {
+              _id: 1,
+              shareholders: 1,
+              totalShares: 1,
+              superShareMultiplier: 1,
+              publicFloat: 1,
+              pendingShareIssuance: 1,
+              pendingIpoShares: 1,
+            },
+          }
         )
         .toArray(),
       loadReservedCorporatePositionsByTarget(db, objectIds),

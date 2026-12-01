@@ -76,4 +76,13 @@ describe("foreign operation control snapshot", () => {
       parent.toString(),
     ]);
   });
+  it("includes unplaced IPO shares in the control snapshot", async () => {
+    const db = createInMemoryDb();
+    const sub = { ...corp(child, parent, 40), pendingIpoShares: 30 };
+    db.seed("corporations", [{ ...corp(parent) }, sub]);
+    db.seed("shareOrders", []);
+    db.seed("shareListings", []);
+    const loaded = await loadForeignOperationsControllers(db as unknown as Db, [child]);
+    expect(loaded.get(child.toString())).toEqual([child.toString(), parent.toString()]);
+  });
 });
