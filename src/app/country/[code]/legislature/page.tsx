@@ -53,6 +53,7 @@ async function ruLegislaturePresentation(): Promise<{
     getGameStatePreset(db),
     countryGameStatesCollection<{
       _id: string;
+      ruColdWarRepublicRegions?: boolean;
       ruSovietSuccessionSinceTurn?: number;
       ruProvisionalCongressSeats?: number;
       ruPresidencySinceTurn?: number;
