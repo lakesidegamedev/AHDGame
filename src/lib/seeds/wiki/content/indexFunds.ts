@@ -17,7 +17,8 @@ There is no active management. The fund follows its basket. An equity fund keeps
 | Dividends paid to unit holders | 25% |
 | Maximum share of a fund in equities | 75% |
 | Minimum share in bond and cash reserve | 25% |
-| Free float needed to be listed | at least 15% of shares in public hands |
+| Free float needed for entry | at least 10% of shares in public hands |
+| Free float needed to stay listed | at least 7.5% of shares in public hands |
 | Size needed to be listed | at least 5% of the median candidate's market value |
 | Failed checks before a listed corporation is dropped | 3 in a row |
 | Votes needed to direct a fund | 50% of its units |
@@ -69,9 +70,9 @@ Being in an index means a large, automatic buyer starts absorbing your shares, s
 
 | Standard | Requirement |
 | --- | --- |
-| Free float | At least 15% of shares in public hands |
-| Size | At least 5% of the median market value of the index's other candidates |
-| Solvency | Not insolvent |
+| Free float | At least 10% for new candidates and 7.5% for companies the fund already holds or targets |
+| Size | At least 5% of the median market value of the index's full candidate pool |
+| Solvency | Negative liquid capital may be no more than 1% of market value. With no market value, any negative liquid capital fails. |
 
 ![Lifecycle of an index constituent: listed after clearing float, size and solvency, dropped after three misses in a row, or kept by a petition waiver from the index committee.](/wiki-images/diagrams/index-funds-listing-lifecycle.svg)
 
@@ -79,7 +80,7 @@ Being in an index means a large, automatic buyer starts absorbing your shares, s
 
 **Dropping is slow.** A listed corporation must fail for three observations in a row before it is removed. Otherwise ordinary price noise around the bar would push the same company in and out, and holders would pay trading costs both ways. A corporation that recovers for one observation resets its count. A corporation that has never qualified is held to the bar at once. When the grace runs out, the fund sells the position and records which standard was missed.
 
-**Missing data never excludes anyone.** A corporation with no recorded public float is treated as unknown, not as zero.
+**Missing float data.** The float check passes when no public float has been recorded. The other listing rules still apply.
 
 ### Petitioning the index committee
 
@@ -87,10 +88,10 @@ A corporation that misses the free float or size bar can petition its country's 
 
 - **Solvency cannot be waived.** No one can wave an insolvent corporation into an index, because fund holders would pay for the favour.
 - **Cost.** Petitioning is lobbying and costs corporate cash. The money is paid on filing and never returned, whatever the answer. If a player holds the seat, the money goes to them personally and the record is public. If the seat is vacant or held by a computer-run official, the money goes to the treasury.
-- **Who decides.** A player in the seat rules directly. Otherwise a fixed rule decides after 12 turns. It grants the petition only if the contribution is at least 2% of the corporation's market value (never less than ₳250,000) and the shortfall is not too large: you must reach at least half of the float or size required.
+- **Who decides.** A player in the seat rules directly. Otherwise a fixed rule decides after 12 turns. It grants the petition only if the contribution is at least 2% of the corporation's market value (never less than ₳250,000) and the shortfall is not too large: you must reach at least half of each waivable requirement you missed. Automatic decisions use the entry standard even when a fund already holds the stock.
 - **A waiver is a licence.** It lasts 48 turns. A corporation that never fixes the underlying problem must ask again, in front of whoever holds the seat by then.
 
-Suppose a corporation worth ₳80,000,000 has a free float of 9% against the 15% bar, so it reaches 60% of what is required. A contribution of at least 2% x 80,000,000 = ₳1,600,000 can win a waiver by default. At a float of 6% it reaches only 40%, and no payment can win it automatically.
+Suppose a new candidate worth ₳80,000,000 passes the size and solvency checks and has a free float of 6%. That is 60% of the 10% entry standard. A contribution of at least ₳1,600,000 (2% of its market value) meets the automatic waiver rule. At 4% float it reaches only 40%, too low for an automatic waiver.
 
 ## Running a sponsored fund
 
