@@ -1,3 +1,7 @@
+import {
+  buildInitializedNationalBudgetSeed,
+  getNationalBudgetSeedConfigsForPreset,
+} from "@/lib/seeds/reference/budgets";
 import { buildAuthoredColdWarEconomicSnapshot } from "./coldWarAuthoredEconomicSnapshot";
 import type { ColdWarRepublicPreset } from "./coldWarRepublicPresets";
 
@@ -14,4 +18,12 @@ export function buildColdWarUnionBalanceSheet(preset: ColdWarRepublicPreset) {
     treasuryBalance: -principal,
     debt: { ...union.debt, principal, ceiling },
   };
+}
+
+/** The opening Union budget uses USSR policy and its authored 1953 cash amounts. */
+export function buildColdWarUnionOpeningBudget(preset: ColdWarRepublicPreset) {
+  const union = getNationalBudgetSeedConfigsForPreset(preset).find((row) => row.countryId === "RU");
+  if (!union) throw new Error("Missing Union budget config");
+  const { gdp, population, debt } = buildColdWarUnionBalanceSheet(preset);
+  return buildInitializedNationalBudgetSeed(preset, { ...union, gdp, population, debt });
 }
