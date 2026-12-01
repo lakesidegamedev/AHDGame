@@ -54,6 +54,10 @@ Budgets are set once as a percentage of the party's income and then run every tu
 - If the treasury goes negative, every budget percentage is reset to 0% and has to be set again.
 - The old Org-building budget is gone. Build Org is now a click that costs PS and money.
 
+Registration also grows through passive drift toward regional Org. A party with positive Org and registration below both its Org and 5% gets extra drift when it has a local member, active NPP or officeholder. The extra starts at up to 0.01 percentage points per turn at zero registration and tapers to zero at 5%. It cannot carry registration past the Org target or 5%. Available voters limit the gain, and ordinary registration decay still applies. This applies across countries and is separate from the funded registration drive.
+
+For example, a party with 10% Org and 2.5% registration has a local member. Its extra drift can add 0.005 percentage points that turn before limits and decay.
+
 GOTV and suppression change the turnout of the voter groups described in [Demographics & Targeting](/wiki/demographics-targeting).
 
 ## Steering NPPs
@@ -75,5 +79,5 @@ The four stat actions apply their effect once the target and payment pass valida
 
 Check the demotion countdown if you are Major and slipping below 10% in many regions.
 
-Live in worlds and countries with parties; worlds started with no parties have no NPPs. Prices shown in ₳ are for the US and scale to each country's currency. Last checked 2026-10-30, version 1.18.0. Exact rules: [Party Influence design page](https://docs.lakesidegames.net/design/party-influence.html) and [Party Building design page](https://docs.lakesidegames.net/design/party-building.html)
+Live in worlds and countries with parties; worlds started with no parties have no NPPs. Prices shown in ₳ are for the US and scale to each country's currency. Last checked 2026-12-01, version 1.20.0. Exact rules: [Party Influence design page](https://docs.lakesidegames.net/design/party-influence.html) and [Party Building design page](https://docs.lakesidegames.net/design/party-building.html)
 `;
