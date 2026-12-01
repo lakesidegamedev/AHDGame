@@ -19,7 +19,7 @@ The US uses a **presidential system** with directly elected executives. The legi
 
 The President is the most powerful office in the game. Winning requires a national campaign, strong NPI, and party organization in swing states. Cabinet nominations are made by the President and confirmed by the Senate (with one acting appointment per seat per term to bridge a vacancy). The President can veto federal legislation. National approval is computed from the country's condition rather than the President's own favorability, but the President answers for it at the polls.
 
-**Running mate:** Any presidential candidate can name a running mate during the race. A player nominee with no running mate when the primary resolves is given a tentative one (the highest-favorability character in the same party and country), which they can change. The running mate cannot be the sitting President, cannot be the candidate themselves, must be from the same country, and cannot already be a candidate in that race.
+**Running mate:** A presidential candidate can invite an eligible player from the same country. That player joins the ticket only after accepting the invitation. If a player nominee reaches the general with neither a running mate nor a pending invitation, the game may invite a same-party player, starting with the highest-favorability candidates. It may find nobody to invite, and the nominee can invite someone else. The candidate, sitting President and active unsuspended candidates in the same race are ineligible; a suspended candidate may be invited. Presidential term limits can also bar a player.
 
 ### Vice President
 
