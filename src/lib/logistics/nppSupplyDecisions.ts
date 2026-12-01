@@ -273,6 +273,8 @@ export function decideNppSupplyAgreements(args: {
   staggerEligible: (corpId: string) => boolean;
   /** Player buyers by corp id, for supplier-side accepts of their proposals. */
   externalBuyers?: ReadonlyMap<string, ExternalBuyer>;
+  /** Direct company restrictions frozen for this decision pass. */
+  accountPairMayTrade?: (supplierId: string, buyerId: string) => boolean;
   /** True when trade between the two countries is walled off for this commodity. */
   tradeBlocked?: (
     commodity: CommodityType,
@@ -332,6 +334,8 @@ export function decideNppSupplyAgreements(args: {
   // 1. Auto-accept inbound pending proposals the NPP buyer actually needs.
   for (const a of agreements) {
     if (a.status !== "pending") continue;
+    if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
+      continue;
     if (!agreementHasScope(a)) continue;
     const buyer = byId.get(a.buyerCorpId);
     if (!buyer || buyer.isNatcorp) continue;
@@ -364,6 +368,8 @@ export function decideNppSupplyAgreements(args: {
     const accepted = new Map<string, number>();
     for (const a of agreements) {
       if (a.status !== "pending") continue;
+      if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
+        continue;
       if (!agreementHasScope(a)) continue;
       const buyer = args.externalBuyers.get(a.buyerCorpId);
       if (!buyer || a.proposedByCorpId !== a.buyerCorpId) continue;
@@ -528,6 +534,8 @@ export function decideNppSupplyAgreements(args: {
 
       for (const buyer of parties) {
         if (buyer.corpId === supplier.corpId) continue;
+        if (args.accountPairMayTrade && !args.accountPairMayTrade(supplier.corpId, buyer.corpId))
+          continue;
         if (buyer.isNatcorp) continue;
         if (buyer.isPlayer) continue;
         if (buyer.countryId !== supplier.countryId) continue;

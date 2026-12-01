@@ -1,3 +1,4 @@
+import { accountPairMayTrade } from "@/lib/market/producerMarket/accountPairRules";
 import type { Db } from "mongodb";
 import type { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api/errors";
@@ -127,6 +128,13 @@ export async function checkSupplyContractParties(
   args: { supplier: GuardedCorp; buyer: GuardedCorp; commodity: CommodityType }
 ): Promise<string | null> {
   const { supplier, buyer, commodity } = args;
+  const blocked = new Map([
+    [supplier._id.toHexString(), new Set(supplier.blockedTradeCorporationIds ?? [])],
+    [buyer._id.toHexString(), new Set(buyer.blockedTradeCorporationIds ?? [])],
+  ]);
+  if (!accountPairMayTrade(blocked, buyer._id.toHexString(), supplier._id.toHexString())) {
+    return "One of these companies has blocked trade with the other.";
+  }
   if (resolveRelatedParty(supplier, buyer) && !shareFormalizedGroup(supplier, buyer)) {
     return RELATED_PARTY_MESSAGE;
   }

@@ -155,7 +155,14 @@ export async function runCorporationProducerMarket(
     corporationsCollection(db)
       .find(
         { _id: { $in: [...corporationIds].map((id) => new ObjectId(id)) } },
-        { projection: { liquidCapital: 1, liquidCurrencyCode: 1, producerPayables: 1 } }
+        {
+          projection: {
+            liquidCapital: 1,
+            liquidCurrencyCode: 1,
+            producerPayables: 1,
+            blockedTradeCorporationIds: 1,
+          },
+        }
       )
       .toArray(),
     producerEconomyAccountsCollection(db)
@@ -213,6 +220,11 @@ export async function runCorporationProducerMarket(
       maximumPlanningPasses: LIVE_PLANNING_PASSES,
       turn: input.turn,
       accounts: openingAccounts,
+      blockedAccountPairs: corporations.flatMap((corp) =>
+        corp.blockedTradeCorporationIds?.length
+          ? [[corp._id.toHexString(), corp.blockedTradeCorporationIds] as const]
+          : []
+      ),
       payables: [...corporations, ...wallets].flatMap((row) => row.producerPayables?.claims ?? []),
       producers: prepared.map((row) => row.plan),
     },

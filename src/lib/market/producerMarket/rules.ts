@@ -5,6 +5,7 @@ export type RoutedPool = {
   countries: { offer: ProducerOffer; units: number }[];
   internal: Map<string, { offer: ProducerOffer; units: number }[]>;
 };
+import { accountPairMayTrade, type BlockedAccountPairs } from "./accountPairRules";
 import { settleProducerOrders } from "@/lib/market/producerMarket/settleProducerOrders";
 import type {
   ProducerOffer,
@@ -130,6 +131,8 @@ function prepareSettleProducerMarket(input: {
   /** Host-owned deadline, checked within a clearing before any persistent writes. */
   checkBudget?: () => void;
   electricityNetwork?: ElectricityNetwork;
+  /** Snapshot of company restrictions for this clearing. */
+  blockedAccountPairs?: BlockedAccountPairs;
   turn: number;
   accounts: readonly MarketAccount[];
   offers: readonly ProducerOffer[];
@@ -172,6 +175,50 @@ function prepareSettleProducerMarket(input: {
   /** Report units moved between a company's own sites, per offer and order. */
   trackInternalDeliveries?: boolean;
 }) {
+  const blockedNeighbours = new Map<string, Set<string>>();
+  for (const [account, blocked] of input.blockedAccountPairs ?? []) {
+    for (const other of blocked) {
+      const forward = blockedNeighbours.get(account) ?? new Set<string>();
+      const reverse = blockedNeighbours.get(other) ?? new Set<string>();
+      forward.add(other);
+      reverse.add(account);
+      blockedNeighbours.set(account, forward);
+      blockedNeighbours.set(other, reverse);
+    }
+  }
+  const accountsByBook = new Map<string, Set<string>>();
+  if (blockedNeighbours.size) {
+    for (const offer of input.offers) {
+      const key = bookKey(offer.commodity, offer.book);
+      const accounts = accountsByBook.get(key) ?? new Set<string>();
+      accounts.add(offer.accountId);
+      accountsByBook.set(key, accounts);
+    }
+  }
+  const restrictionCache = new Map<string, boolean>();
+  const hasRestrictions = (order: PurchaseOrder) => {
+    if (input.electricityNetwork?.mode === "enforced" && order.commodity === "energy") return false;
+    const neighbours = blockedNeighbours.get(order.accountId);
+    if (!neighbours) return false;
+    const key = JSON.stringify([order.accountId, order.commodity, order.book]);
+    let result = restrictionCache.get(key);
+    if (result === undefined) {
+      const accounts = accountsByBook.get(bookKey(order.commodity, order.book));
+      result =
+        !!accounts && [...neighbours].some((id) => id !== order.accountId && accounts.has(id));
+      restrictionCache.set(key, result);
+    }
+    return result;
+  };
+  const mayTrade = (order: PurchaseOrder, offer: ProducerOffer) =>
+    !input.blockedAccountPairs ||
+    (input.electricityNetwork?.mode === "enforced" && order.commodity === "energy") ||
+    accountPairMayTrade(
+      input.blockedAccountPairs,
+      order.accountId,
+      offer.accountId,
+      order.contractUnitPrice != null && order.supplierOfferId === offer.id
+    );
   input.checkBudget?.();
   if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
   unique(input.accounts, "account");
@@ -608,7 +655,10 @@ function prepareSettleProducerMarket(input: {
     const levels = [...byPrice].sort(([a], [b]) => a - b);
     const eligibleRows = (offers: readonly ProducerOffer[]) =>
       offers.filter(
-        (offer) => offer.accountId !== order.accountId && (!eligible || eligible.has(offer.id))
+        (offer) =>
+          offer.accountId !== order.accountId &&
+          mayTrade(order, offer) &&
+          (!eligible || eligible.has(offer.id))
       );
     if (input.demandCurve && wanted > 0) {
       const eligibleByPrice = new Map<number, ProducerOffer[]>();
@@ -934,6 +984,8 @@ function prepareSettleProducerMarket(input: {
       input,
       internalDeliveries,
       marketFirst,
+      hasRestrictions,
+      mayTrade,
       offerResults,
       offersByPool,
       orderResults,
