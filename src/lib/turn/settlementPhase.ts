@@ -43,6 +43,7 @@ import {
 import { actuateSettlementOutcome } from "@/lib/settlement/actuate";
 import { emitSettlementWire } from "@/lib/settlement/emitWire";
 import { claimStatusTransition } from "@/lib/turn/atomicClaim";
+import { closeGermanPeacefulReferendum } from "@/lib/settlement/closeGermanPeacefulReferendum";
 
 export interface SettlementTurnResult {
   playsResolved: number;
@@ -76,6 +77,7 @@ export async function processSettlementTurn(
   db: Db,
   currentTurn: number
 ): Promise<SettlementTurnResult> {
+  await closeGermanPeacefulReferendum(db, currentTurn);
   const crises = await getSettlementCrisesCollection(db);
 
   // A resolved crisis that has not been actuated yet gets its consequences and

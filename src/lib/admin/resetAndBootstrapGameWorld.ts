@@ -70,6 +70,7 @@ import type { Document } from "mongodb";
 
 /** Turn-runner fence fields an idle fresh world must not inherit. */
 export const STALE_TURN_FENCE_RESET = Object.freeze({
+  germanReferendumRevision: 0,
   processingTargetTurn: null,
   processingStartedAt: null,
   processingHeartbeatAt: null,

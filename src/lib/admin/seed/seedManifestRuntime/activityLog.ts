@@ -310,6 +310,7 @@ export const RUNTIME_ACTIVITYLOG: CollectionEntry[] = [
   // advanced by the settlement turn phase. Runtime world state — wiped and
   // reopened on reset, exactly like the alignment rows it sits beside.
   { name: "settlementCrises", category: "runtime" },
+  { name: "germanPeacefulReferendums", category: "runtime" },
 
   // Queued and resolved plays against a settlement crisis. Player actions
   // against runtime world state, so wiped with it. Resolved rows are stamped

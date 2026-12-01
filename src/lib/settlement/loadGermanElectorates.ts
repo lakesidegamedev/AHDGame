@@ -7,30 +7,28 @@ import { openGermanReferendumWindow, type GermanElectorateRegion } from "./germa
 
 /** Called in the opening transaction, with the turn and preset read there too. */
 export async function loadGermanElectorates(db: Db, nowTurn: number, preset: string) {
-  const [states, demographics, turnout] = await Promise.all([
-    statesCollection(db)
-      .find(
-        { countryId: { $in: ["DE", "DD"] } },
-        { projection: { _id: 1, countryId: 1, population: 1, votingEligiblePopulation: 1 } }
-      )
-      .toArray(),
-    stateDemographicsCollection(db)
-      .find(
-        { countryId: { $in: ["DE", "DD"] } },
-        {
-          projection: {
-            _id: 1,
-            countryId: 1,
-            layer1PositionOverrides: 1,
-            layer1TurnoutOverrides: 1,
-          },
-        }
-      )
-      .toArray(),
-    stateDemographicTurnoutCollection(db)
-      .find({ countryId: { $in: ["DE", "DD"] } })
-      .toArray(),
-  ]);
+  const states = await statesCollection(db)
+    .find(
+      { countryId: { $in: ["DE", "DD"] } },
+      { projection: { _id: 1, countryId: 1, population: 1, votingEligiblePopulation: 1 } }
+    )
+    .toArray();
+  const demographics = await stateDemographicsCollection(db)
+    .find(
+      { countryId: { $in: ["DE", "DD"] } },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          layer1PositionOverrides: 1,
+          layer1TurnoutOverrides: 1,
+        },
+      }
+    )
+    .toArray();
+  const turnout = await stateDemographicTurnoutCollection(db)
+    .find({ countryId: { $in: ["DE", "DD"] } })
+    .toArray();
   const demos = new Map(demographics.map((row) => [row._id, row]));
   const turnoutById = new Map(turnout.map((row) => [row._id, row]));
   const west: GermanElectorateRegion[] = [];

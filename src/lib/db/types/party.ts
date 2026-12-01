@@ -27,6 +27,8 @@ export interface ShadowCabinetAppointment {
 }
 
 export interface PoliticalParty {
+  /** Serializes referendum consent delegated to a party officer. */
+  germanReferendumRevision?: number;
   _id: ObjectId;
   /** Sequential ID for URLs - unique per country (e.g., /parties/1?country=us) */
   sequentialId: number;

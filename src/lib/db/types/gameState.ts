@@ -380,6 +380,8 @@ export interface GameState {
   fastMode?: boolean;
   /** Concurrency guard - true while a turn is being processed */
   isProcessing?: boolean;
+  /** Serializes German referendum actions with the turn claim. */
+  germanReferendumRevision?: number;
   /** Which workflow currently owns the processing lock */
   processingKind?: "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | null;
   /** When the active turn lock was acquired; used to recover stale locks after crashed runs */
@@ -631,6 +633,8 @@ export interface GameState {
  * US uses the global GameState; additional countries use CountryGameState.
  */
 export interface CountryGameState {
+  /** Serializes German referendum consent with country registration changes. */
+  germanReferendumRevision?: number;
   billPoliticalEffectTurns?: Partial<Record<"popular" | "confidence" | "escalation", number>>;
   /** Country ID - acts as document _id */
   _id: CountryId;

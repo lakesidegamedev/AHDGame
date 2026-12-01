@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui";
 import { loadGermanQuestionDossier } from "@/lib/settlement/queries/dossier";
 import { loadGermanQuestionWarNotice } from "@/lib/settlement/queries/warNotice";
 import { GermanQuestionClient } from "./GermanQuestionClient";
+import { PeacefulReunification } from "./PeacefulReunification";
 
 export const metadata: Metadata = publicPageMetadata({
   title: "The German question | A House Divided",
@@ -29,6 +30,7 @@ export default async function GermanQuestionPage() {
 
   const db = await getDb();
   const view = await loadGermanQuestionDossier(db, user.character._id);
+  const peaceful = <PeacefulReunification countryId={user.character.countryId} />;
 
   // Null covers "the feature is gated off", "no crisis is open" and "the crisis
   // is frozen". None is an error, and none should throw. The third one has a
@@ -37,29 +39,40 @@ export default async function GermanQuestionPage() {
     const war = await loadGermanQuestionWarNotice(db);
     if (war) {
       return (
-        <EmptyState
-          title="The question is being settled by war"
-          description={
-            war.attached
-              ? `The board is frozen where it stood. War was declared over one of the Germanies, and ${war.name} will decide the settlement outright.`
-              : `The board is frozen where it stood. The four powers went to the brink and over it, and ${war.name} will decide the settlement outright.`
-          }
-          actionLabel={war.conflictNumber === null ? "Back to the world" : "Follow the war"}
-          actionHref={
-            war.conflictNumber === null ? "/world" : `/world/conflicts/${war.conflictNumber}`
-          }
-        />
+        <>
+          {peaceful}
+          <EmptyState
+            title="The question is being settled by war"
+            description={
+              war.attached
+                ? `The board is frozen where it stood. War was declared over one of the Germanies, and ${war.name} will decide the settlement outright.`
+                : `The board is frozen where it stood. The four powers went to the brink and over it, and ${war.name} will decide the settlement outright.`
+            }
+            actionLabel={war.conflictNumber === null ? "Back to the world" : "Follow the war"}
+            actionHref={
+              war.conflictNumber === null ? "/world" : `/world/conflicts/${war.conflictNumber}`
+            }
+          />
+        </>
       );
     }
     return (
-      <EmptyState
-        title="No settlement crisis is open"
-        description="The German Question is not running in this world. It opens when the four powers are all in play."
-        actionLabel="Back to the world"
-        actionHref="/world"
-      />
+      <>
+        {peaceful}
+        <EmptyState
+          title="No settlement crisis is open"
+          description="The German Question is not running in this world. It opens when the four powers are all in play."
+          actionLabel="Back to the world"
+          actionHref="/world"
+        />
+      </>
     );
   }
 
-  return <GermanQuestionClient initialView={view} />;
+  return (
+    <>
+      {peaceful}
+      <GermanQuestionClient initialView={view} />
+    </>
+  );
 }

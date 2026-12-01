@@ -435,6 +435,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "sentNewsDedup",
   "sentimentPulses",
   "settlementCrises",
+  "germanPeacefulReferendums",
   "settlementPlays",
   "singleplayerRuntime",
   "slateCandidates",
