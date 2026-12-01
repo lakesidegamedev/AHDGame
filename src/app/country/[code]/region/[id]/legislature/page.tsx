@@ -60,6 +60,7 @@ export default async function StateLegislaturePage({
       }
       canProposeViaPartyNpp={partyAccess.authorized}
       partyNppUnavailable={partyAccess.npp === null}
+      partyNppUsesStateStrength={partyAccess.stateChair === true}
       stateId={state._id}
       countryId={code.toUpperCase()}
       stateName={state.name}
