@@ -250,6 +250,7 @@ export const ECONOMY_RESET_KEEP_COLLECTIONS: readonly string[] = Object.freeze([
   "eventInstances",
   "executiveEndorsements",
   "federalBudgetSnapshots",
+  "foreignOperationsRestrictions",
   "federationArchivedPoliticalRows",
   "federationArchivedPublicCorporations",
   "federationArchivedRegionRows",

@@ -1,0 +1,33 @@
+import type { Db, ObjectId } from "mongodb";
+import type { CountryId } from "@/lib/constants/countries";
+import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
+import { foreignOperationsRestrictionsCollection } from "@/lib/db/repositories/foreignOperationsRestrictions";
+
+function restrictionPrefix(hostCountryId: CountryId, sectorType: OperatingSectorType): string {
+  return `${hostCountryId}:${sectorType}:`;
+}
+
+/** A single active record per host, industry and named company. */
+export function foreignOperationsRestrictionId(
+  hostCountryId: CountryId,
+  sectorType: OperatingSectorType,
+  corporationId: ObjectId
+): string {
+  return restrictionPrefix(hostCountryId, sectorType) + corporationId.toHexString();
+}
+
+/** Query through the default primary-key index without loading other markets. */
+export function activeForeignOperationsRestrictions(
+  db: Db,
+  input: { hostCountryId: CountryId; sectorType: OperatingSectorType; currentTurn: number }
+) {
+  const prefix = restrictionPrefix(input.hostCountryId, input.sectorType);
+  return foreignOperationsRestrictionsCollection(db)
+    .find({
+      _id: { $gte: prefix, $lt: `${prefix}\uffff` },
+      hostCountryId: input.hostCountryId,
+      sectorType: input.sectorType,
+      $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gt: input.currentTurn } }],
+    })
+    .toArray();
+}
