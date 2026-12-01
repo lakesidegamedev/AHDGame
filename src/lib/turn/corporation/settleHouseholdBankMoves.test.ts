@@ -10,7 +10,7 @@ vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 it("settles a deposit up to the funded wallet balance after the opening quote changes", async () => {
   const memory = createInMemoryDb();
   const db = memory as unknown as Db;
-  const cash = 269_083.96537049965;
+  const cash = 352_502.0940550956;
   const pool = 13_618_437_682_021.879;
   memory.seed("centralBanks", [{ _id: "SE", externalBroadMoney: pool }]);
   memory.seed("producerEconomyAccounts", [{ _id: "household", cash }]);
@@ -32,13 +32,13 @@ it("settles a deposit up to the funded wallet balance after the opening quote ch
     stateForWallet: () => "SE_STH",
     apply: producerMoveApplier(db, 3),
   });
-  expect(closing.SE_STH).toBeCloseTo(26_908.396, 8);
+  expect(closing.SE_STH).toBeCloseTo(35_250.209, 8);
   expect(memory.collection("producerEconomyAccounts").docs[0].cash).toBeCloseTo(
-    cash - 269_083.96,
+    cash - 352_502.09,
     8
   );
   expect(memory.collection("centralBanks").docs[0].externalBroadMoney - pool).toBeCloseTo(
-    269_083.96,
+    352_502.09,
     2
   );
   expect(memory.collection("bankMoneyMoves").docs).toHaveLength(1);
