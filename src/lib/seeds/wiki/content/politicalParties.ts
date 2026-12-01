@@ -16,7 +16,7 @@ Open \`/parties\`, pick a country, and open any party page. It shows ideology po
 
 ## Picking a party
 
-Match your character's two positions to the party's, because ideology is a large part of your [primary score](/wiki/party-ideology). Then check whether the party accepts members in your home region and whether it has an active chair. If the world enables automatic chair appointments, joining an open built-in party with a vacant chair after character creation can make you its chair. Approval-only parties require an application first and approval does not appoint you chair. A large party gives you more NPP allies; a small one gives you more say in how it is run.
+Match your character's two positions to the party's, because ideology is a large part of your [primary score](/wiki/party-ideology). Then check whether the party accepts members in your home region and whether it has an active chair. If the world enables automatic chair appointments, joining an open built-in party after character creation can fill its vacant chair. A chair election already in its voting phase decides who fills that vacancy. Approval-only parties require an application first and approval does not appoint you chair. A large party gives you more NPP allies; a small one gives you more say in how it is run.
 
 For the mechanics of joining, the 24 hour delay and what happens to your races, see [Party Membership](/wiki/party-membership). Primary access and leadership races both depend on membership, which is why [Player Progression](/wiki/player-progression) treats picking a party as an early step.
 

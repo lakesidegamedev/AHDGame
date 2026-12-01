@@ -13,7 +13,7 @@ Not every party will take you:
 - You must not have been expelled from that party in the last 24 turns.
 - Normally, you must not have joined a party within the last 24 hours; see the free-move exception below.
 
-If the world enables automatic chair appointments, joining an open built-in party with a vacant chair after character creation can make you its chair. Approval of a join request does not appoint the applicant chair.
+If the world enables automatic chair appointments, joining an open built-in party after character creation can fill its vacant chair. A chair election already in its voting phase decides who fills that vacancy. Approval of a join request does not appoint the applicant chair.
 
 ## The 24 hour delay
 
