@@ -4,6 +4,7 @@ import type { State } from "@/lib/db/types";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { eraForPreset } from "@/lib/seeds/presetSelector";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 
 /**
  * Seed-time regional-GDP to national-GDP reconciliation.
@@ -133,6 +134,19 @@ export async function reconcileStateGdpWithNationalSeeds(
       { projection: { countryId: 1, gdp: 1 } }
     )
     .toArray();
+
+  if ((preset === "1953-default" || preset === "1979-default") && nationalGdpByCountry.has("RU")) {
+    const { COLD_WAR_REPUBLIC_SOURCES } =
+      await import("@/lib/countries/ru/data/coldWarRepublicAggregation");
+    const republicIds = new Set(
+      regionRows.filter((row) => countryHasFeature("ruAdmin", row.countryId)).map((row) => row._id)
+    );
+    if (COLD_WAR_REPUBLIC_SOURCES.every((row) => republicIds.has(row.id))) {
+      const { buildColdWarUnionBalanceSheet } =
+        await import("@/lib/countries/ru/data/coldWarUnionBalanceSheet");
+      nationalGdpByCountry.set("RU", buildColdWarUnionBalanceSheet(preset).gdp);
+    }
+  }
 
   const scalars = computeStateGdpScalars(regionRows, nationalGdpByCountry);
   const toApply = scalars.filter((s) => s.applied);

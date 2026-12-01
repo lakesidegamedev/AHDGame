@@ -1,1 +1,10 @@
-{}
+{
+  "worldOrganizations": {
+    "cabinetActions": {
+      "plantExpandHeading": "Kapazität erweitern",
+      "plantExpandDescription": "Erhöhe die Erzeugungskapazität dieses Kraftwerks.",
+      "plantRetireHeading": "Kraftwerk stilllegen",
+      "plantRetireDescription": "Lege dieses Kraftwerk still und beende seine Unterhaltskosten."
+    }
+  }
+}

@@ -57,25 +57,26 @@ const NGAssemblyPage = dynamic(
 );
 
 /** Registry of legislature page components keyed by country ID. */
-const LEGISLATURE_COMPONENTS: Partial<Record<CountryId, ComponentType<{ countryId: CountryId }>>> =
-  {
-    UK: UKParliamentPage,
-    DE: DEBundestagPage,
-    JP: JPDietPage,
-    IE: IEOireachtasPage,
-    CN: CNNpcPage,
-    RU: RUSupremeSovietPage,
-    DD: DDVolkskammerPage,
-    NG: NGAssemblyPage,
-    SCO: SingleChamberParliamentPage,
-    WAL: SingleChamberParliamentPage,
-    QC: SingleChamberParliamentPage,
-    AB: SingleChamberParliamentPage,
-    RTX: SingleChamberParliamentPage,
-    NEN: SingleChamberParliamentPage,
-    RCA: SingleChamberParliamentPage,
-    CA: SingleChamberParliamentPage,
-  };
+const LEGISLATURE_COMPONENTS: Partial<
+  Record<CountryId, ComponentType<{ countryId: CountryId; ruColdWarSeats?: number }>>
+> = {
+  UK: UKParliamentPage,
+  DE: DEBundestagPage,
+  JP: JPDietPage,
+  IE: IEOireachtasPage,
+  CN: CNNpcPage,
+  RU: RUSupremeSovietPage,
+  DD: DDVolkskammerPage,
+  NG: NGAssemblyPage,
+  SCO: SingleChamberParliamentPage,
+  WAL: SingleChamberParliamentPage,
+  QC: SingleChamberParliamentPage,
+  AB: SingleChamberParliamentPage,
+  RTX: SingleChamberParliamentPage,
+  NEN: SingleChamberParliamentPage,
+  RCA: SingleChamberParliamentPage,
+  CA: SingleChamberParliamentPage,
+};
 
 interface Props {
   countryId: CountryId;
@@ -84,6 +85,7 @@ interface Props {
   hungarianElectoralDecisions?: boolean;
   romanianElectoralDecision?: boolean;
   bulgarianConstitutionalDecision?: boolean;
+  ruColdWarSeats?: number;
 }
 
 export default function LegislatureClient({
@@ -93,6 +95,7 @@ export default function LegislatureClient({
   hungarianElectoralDecisions,
   romanianElectoralDecision,
   bulgarianConstitutionalDecision,
+  ruColdWarSeats,
 }: Props) {
   const t = useTranslations("worldConflicts.russianLegislature");
   const displayedName = legislatureName ?? getCountryOfficeConfig(countryId).legislature.name;
@@ -101,7 +104,7 @@ export default function LegislatureClient({
   if (PageComponent && !generic) {
     return (
       <Suspense fallback={<LegislatureFallback name={displayedName} />}>
-        <PageComponent countryId={countryId} />
+        <PageComponent countryId={countryId} ruColdWarSeats={ruColdWarSeats} />
       </Suspense>
     );
   }

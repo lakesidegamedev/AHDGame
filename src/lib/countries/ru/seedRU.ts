@@ -26,14 +26,18 @@ export async function seedRURegions(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset: string
+  preset: string,
+  includeRepublics = false
 ) {
   if (reset) {
     await statesCollection<Document>(db).deleteMany({ countryId: "RU" });
   }
   const { regionTableFor } = await import("@/lib/seeds/contract/regionTables");
   const { selectPresetBundle } = await import("@/lib/seeds/presetSelector");
-  const bundle = selectPresetBundle(preset, regionTableFor("RU"), "regions:RU");
+  const bundle =
+    includeRepublics && (preset === "1953-default" || preset === "1979-default")
+      ? (await import("./data/coldWarRepublicStates")).buildColdWarUnionStates(preset)
+      : selectPresetBundle(preset, regionTableFor("RU"), "regions:RU");
   const regionOps = bundle.map((region) => {
     const { _id, ...regionData } = region;
     return { updateOne: { filter: { _id }, update: { $set: regionData }, upsert: true } };
@@ -88,7 +92,8 @@ export async function seedRUDemographics(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset: string
+  preset: string,
+  includeRepublics = false
 ) {
   if (reset) {
     await stateDemographicsCollection<Document>(db).deleteMany({ countryId: "RU" });
@@ -104,7 +109,9 @@ export async function seedRUDemographics(
     log("[SU] no Layer-1 model — skipping demographics");
     return;
   }
-  const regionDemographics = buildModelRegionDemographics(model);
+  const regionDemographics = buildModelRegionDemographics(model).filter(
+    (row) => includeRepublics || !row._id.startsWith("SU_")
+  );
   for (const raw of regionDemographics) {
     const { _id, groups: _groups, ...demoData } = raw;
     await stateDemographicsCollection(db).updateOne({ _id }, { $set: demoData }, { upsert: true });
@@ -174,7 +181,8 @@ export async function seedRUStateMetrics(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset: string
+  preset: string,
+  includeRepublics = false
 ) {
   if (reset) {
     await Promise.all([
@@ -196,6 +204,10 @@ export async function seedRUStateMetrics(
     // macroMetrics doc (subsumes SP4's strip at seed time).
     await writeSplitMetrics(db, { ...withPresets, countryId: "RU" } as StateMetrics);
   }
+  if (includeRepublics && (preset === "1953-default" || preset === "1979-default")) {
+    const { buildColdWarRepublicMetrics } = await import("./data/coldWarRepublicMetrics");
+    for (const metric of buildColdWarRepublicMetrics(preset)) await writeSplitMetrics(db, metric);
+  }
   log(`Seeded ${ruStateMetrics.length} SU state metrics (preset: ${preset})`);
 }
 
@@ -203,7 +215,8 @@ export async function seedRUBaselines(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset: string
+  preset: string,
+  includeRepublics = false
 ) {
   if (reset) {
     await stateBaselinesCollection<Document>(db).deleteMany({
@@ -233,6 +246,14 @@ export async function seedRUBaselines(
     const baseline = overlay ? applyMetricPresetToBaseline(adjusted, overlay) : adjusted;
     const { _id, ...baselineData } = baseline;
     await stateBaselinesCollection(db).updateOne({ _id }, { $set: baselineData }, { upsert: true });
+  }
+  if (includeRepublics && (preset === "1953-default" || preset === "1979-default")) {
+    const { buildColdWarRepublicMetrics } = await import("./data/coldWarRepublicMetrics");
+    const { makeEasternBlocBaselines } = await import("@/lib/seeds/shared/easternBlocMetrics");
+    for (const baseline of makeEasternBlocBaselines(buildColdWarRepublicMetrics(preset))) {
+      const { _id, ...data } = baseline;
+      await stateBaselinesCollection(db).updateOne({ _id }, { $set: data }, { upsert: true });
+    }
   }
   log(`Seeded ${ruStateBaselines.length} SU baselines (preset: ${preset})`);
 }
