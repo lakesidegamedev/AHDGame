@@ -11,6 +11,7 @@ import { buildColdWarRepublicPreset } from "./coldWarRepublicPresets";
 import { ruRegions1953 } from "./ruRegions1953";
 import { ruRegions } from "./ruRegions";
 import { RU_NATIONALITIES_SEATS } from "./ruSeats";
+import { nationalitiesSeatsForRegions } from "./ruSeats";
 
 describe.each([
   { preset: "1953-default", regions: [...uaRegions1953, ...blrRegions1953, ...balRegions1953] },
@@ -133,4 +134,15 @@ it("uses the existing 1991 succession region identities", async () => {
   for (const republic of buildColdWarRepublicPreset("1979-default")) {
     expect(ids.has(republic.id)).toBe(true);
   }
+});
+
+it("adds Nationalities seats only for present Cold War republics", () => {
+  const ids = buildColdWarRepublicPreset("1953-default").map((row) => row.id);
+  for (const preset of ["1953-default", "1979-default"]) {
+    const seats = nationalitiesSeatsForRegions(ids, preset);
+    expect(ids.map((id) => seats[id])).toEqual([25, 25, 25, 25, 25]);
+    expect(Object.values(seats).reduce((a, b) => a + b, 0)).toBe(640);
+    expect(nationalitiesSeatsForRegions([], preset)).toEqual(RU_NATIONALITIES_SEATS);
+  }
+  expect(nationalitiesSeatsForRegions(ids, "1991-default")).toEqual(RU_NATIONALITIES_SEATS);
 });
