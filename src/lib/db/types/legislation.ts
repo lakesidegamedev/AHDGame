@@ -477,6 +477,12 @@ export interface BillLifecycleReceipt {
 }
 
 export interface Bill {
+  confidenceDesignation?: {
+    pmCharacterId: ObjectId;
+    formedAt: Date;
+    formedTurn: number | null;
+    designatedAt: Date;
+  };
   lifecycleReceipts?: BillLifecycleReceipt[];
   _id: ObjectId;
   title: string;

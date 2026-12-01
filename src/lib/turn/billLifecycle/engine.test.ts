@@ -538,10 +538,80 @@ describe("runBillLifecycle — single-chamber terminal enact (UK-shaped)", () =>
       ])
     );
 
-    const res = await runBillLifecycle(db as unknown as Db, SINGLE_CHAMBER_CONFIG, NOW, 10);
+    const onChamberDefeat = vi.fn().mockResolvedValue(undefined);
+    const res = await runBillLifecycle(
+      db as unknown as Db,
+      { ...SINGLE_CHAMBER_CONFIG, onChamberDefeat },
+      NOW,
+      10
+    );
 
     expect(lastBillSet().status).toBe("failed");
     expect(res.billsFailed).toBe(1);
+    expect(onChamberDefeat).toHaveBeenCalledOnce();
+    expect(onChamberDefeat).toHaveBeenCalledWith(expect.anything(), bill, NOW);
+  });
+
+  it("does not report a confidence defeat for an empty ballot", async () => {
+    const bill = {
+      _id: new ObjectId(),
+      countryId: "UK",
+      status: "active",
+      originChamber: "commons",
+      currentChamber: "commons",
+      votingEndsOnTurn: 5,
+      votes: {},
+      votesFor: 0,
+      votesAgainst: 0,
+      votesAbstain: 0,
+      sponsorId: null,
+      coSponsors: [],
+    };
+    db.collectionMocks["bills"]!.find.mockImplementation(findByStatus({ active: [bill] }));
+    db.collectionMocks["electedOfficials"]!.find.mockReturnValue(cursor([]));
+    const onChamberDefeat = vi.fn();
+    await runBillLifecycle(
+      db as unknown as Db,
+      { ...SINGLE_CHAMBER_CONFIG, onChamberDefeat },
+      NOW,
+      10
+    );
+    expect(onChamberDefeat).not.toHaveBeenCalled();
+  });
+
+  it("does not repeat defeat effects when the bill transition was already claimed", async () => {
+    const voter = new ObjectId();
+    const bill = {
+      _id: new ObjectId(),
+      countryId: "UK",
+      status: "active",
+      originChamber: "commons",
+      currentChamber: "commons",
+      votingEndsOnTurn: 5,
+      votes: { [voter.toString()]: "against" },
+      votesFor: 0,
+      votesAgainst: 1,
+      votesAbstain: 0,
+      sponsorId: null,
+      coSponsors: [],
+    };
+    db.collectionMocks["bills"]!.find.mockImplementation(findByStatus({ active: [bill] }));
+    db.collectionMocks["electedOfficials"]!.find.mockReturnValue(
+      cursor([{ characterId: voter, countryId: "UK", officeType: "commons", seatsHeld: 1 }])
+    );
+    db.collectionMocks["bills"]!.updateOne.mockResolvedValue({
+      acknowledged: true,
+      matchedCount: 0,
+      modifiedCount: 0,
+    } as never);
+    const onChamberDefeat = vi.fn();
+    await runBillLifecycle(
+      db as unknown as Db,
+      { ...SINGLE_CHAMBER_CONFIG, onChamberDefeat },
+      NOW,
+      10
+    );
+    expect(onChamberDefeat).not.toHaveBeenCalled();
   });
 });
 

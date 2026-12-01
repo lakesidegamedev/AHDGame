@@ -36,6 +36,7 @@ import {
 import { getLegislativeProcess } from "@/lib/legislature/process";
 import { VetoMessageModal } from "@/app/country/[code]/region/[id]/office/tabs/legislation/VetoMessageModal";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { ConfidenceBillControl } from "./components/ConfidenceBillControl";
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -277,6 +278,13 @@ function BillDetailContent({ initialBill }: { initialBill: BillDetail | null }) 
             bill.currentChamber === bill.originChamber ? bill.myVote : bill.myOtherChamberVote
           }
           onAction={(a) => void handleAction(a)}
+        />
+
+        <ConfidenceBillControl
+          designated={bill.confidenceMatter}
+          active={bill.confidenceMatterActive}
+          canDesignate={bill.canDesignateConfidence}
+          onDesignate={() => void handleAction("designate_confidence")}
         />
 
         {/* Messages */}
