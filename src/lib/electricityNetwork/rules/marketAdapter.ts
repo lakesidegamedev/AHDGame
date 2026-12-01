@@ -1,6 +1,9 @@
 /** Bind physical electricity deliveries to the existing funded market cash and stock books. */
 import type { SettleProducerMarketStageContext } from "@/lib/market/producerMarket/rules";
-import type { PurchaseOrder } from "@/lib/market/producerMarket/producerQuotes";
+import type {
+  ProducerTradeReceipt,
+  PurchaseOrder,
+} from "@/lib/market/producerMarket/producerQuotes";
 import { bookKey } from "@/lib/market/producerMarket/bookKey";
 import { createElectricityClearing } from "./clearing";
 export function electricityMarketAdapter(context: SettleProducerMarketStageContext) {
@@ -106,7 +109,7 @@ export function electricityMarketAdapter(context: SettleProducerMarketStageConte
       )
         context.countryBookRow(offer.countryId, "energy").exports += dispatched - units;
       context.tradeCount++;
-      context.fills.push({
+      const fill: ProducerTradeReceipt["fills"][number] = {
         orderId: order.id,
         kind: internal ? "internalTransfer" : "sale",
         units,
@@ -114,7 +117,11 @@ export function electricityMarketAdapter(context: SettleProducerMarketStageConte
         sellerCountry: offer.countryId,
         buyerCountry: order.countryId,
         grid: { offerId: offer.id, dispatchedUnits: dispatched, path },
-      });
+      };
+      context.fills.push(fill);
+      if (!internal && order.wholeUnits) {
+        context.wholePurchases.record(order, fill, () => [{ offerId: offer.id, share: 1 }]);
+      }
     },
   });
   return engine;

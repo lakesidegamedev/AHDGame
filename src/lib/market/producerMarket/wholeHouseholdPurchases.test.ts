@@ -93,6 +93,46 @@ describe("whole household purchases", () => {
     expect(result.prices.find((row) => row.book === "local")?.units).toBeCloseTo(0.4);
   });
 
+  it("keeps the settled seller shares aligned with the receipt across overlapping routes", () => {
+    const input = {
+      turn: 1,
+      accounts,
+      offers: offers.map((offer) => ({ ...offer, units: 0.9, unitPrice: 1 })),
+      orders: [
+        { ...order, fairShare: true, eligibleOfferIds: ["first-offer", "second-offer"] },
+        {
+          ...order,
+          id: "later-continuous",
+          accountId: "later",
+          units: 1,
+          wholeUnits: undefined,
+          fairShare: true,
+          eligibleOfferIds: ["second-offer"],
+        },
+      ],
+    };
+    const continuous = settleProducerMarket({
+      ...input,
+      orders: input.orders.map(({ wholeUnits, ...order }) => order),
+    });
+    const result = settleProducerMarket(input);
+    expect(continuous.orders[0]?.deliveredUnits).toBeGreaterThan(1);
+    expect(result.orders[0]?.deliveredUnits).toBeCloseTo(1, 12);
+    expect(result.orders[1]).toEqual(continuous.orders[1]);
+    const trades = [...producerTrades(result.tradeReceipt)];
+    for (const offer of result.offers) {
+      const bySupplier = trades.filter((trade) => trade.offerId === offer.id);
+      expect(offer.soldUnits).toBeCloseTo(
+        bySupplier.reduce((sum, trade) => sum + trade.units, 0),
+        12
+      );
+      expect(offer.revenue).toBeCloseTo(
+        bySupplier.reduce((sum, trade) => sum + trade.amount, 0),
+        12
+      );
+    }
+  });
+
   it("releases grid dispatch and losses together with a partial energy purchase", () => {
     const result = settleProducerMarket({
       turn: 1,

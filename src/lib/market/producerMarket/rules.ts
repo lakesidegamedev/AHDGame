@@ -1,3 +1,4 @@
+import { directSupplyShares, WholePurchaseReservations } from "./wholePurchaseReservations";
 import type { ElectricityNetwork, GridMarketSummary } from "@/lib/electricityNetwork/rules/types";
 export type RoutedPool = {
   stock: ProducerSupplyPool;
@@ -510,6 +511,7 @@ function prepareSettleProducerMarket(input: {
       },
     ])
   );
+  const wholePurchases = new WholePurchaseReservations();
   const fills: ProducerTradeReceipt["fills"] = [];
   let tradeCount = 0;
   const prices = new Map<string, ProducerMarketResult["prices"][number]>();
@@ -605,20 +607,22 @@ function prepareSettleProducerMarket(input: {
     ): void => {
       const amount = take * price;
       if (!Number.isFinite(amount)) throw new Error("Non-finite trade value");
-      fills.push(
-        fillsWithCountries(
-          order,
-          {
-            orderId: order.id,
-            kind: "sale",
-            unitPrice: price,
-            units: take,
-            ...tag,
-            ...(supplierOfferIds ? { supplierOfferIds } : {}),
-          },
-          rows
-        )
+      const fill = fillsWithCountries(
+        order,
+        {
+          orderId: order.id,
+          kind: "sale",
+          unitPrice: price,
+          units: take,
+          ...tag,
+          ...(supplierOfferIds ? { supplierOfferIds } : {}),
+        },
+        rows
       );
+      fills.push(fill);
+      if (order.wholeUnits) {
+        wholePurchases.record(order, fill, () => directSupplyShares(rows, remaining.get, total));
+      }
       const observed = prices.get(key) ?? {
         commodity: order.commodity,
         book: tradeBook,
@@ -872,6 +876,26 @@ function prepareSettleProducerMarket(input: {
     const poolTotal = suppliers
       ? (supplierTotal ?? suppliers.reduce((n, offer) => n + remaining.get(offer.id), 0))
       : pool.total;
+    const fill = fillsWithCountries(
+      order,
+      {
+        orderId: order.id,
+        kind: "sale",
+        unitPrice: price,
+        units: take,
+        ...(suppliers ? { supplierOfferIds: idsForSuppliers(suppliers) } : {}),
+      },
+      poolOffers
+    );
+    if (order.wholeUnits) {
+      wholePurchases.record(order, fill, () =>
+        routedPool
+          ? routedPool.stock.supplyShares()
+          : suppliers
+            ? directSupplyShares(suppliers, remaining.get, poolTotal)
+            : pool.supplyShares()
+      );
+    }
     if (routedPool) {
       tradeCount += routedPool.stock.activeCount;
       if (tracked) {
@@ -906,19 +930,7 @@ function prepareSettleProducerMarket(input: {
         cash.set(supplier.accountId, credited(supplier.accountId, units * price));
       }
     } else if (!routedPool) pool.take(take);
-    fills.push(
-      fillsWithCountries(
-        order,
-        {
-          orderId: order.id,
-          kind: "sale",
-          unitPrice: price,
-          units: take,
-          ...(suppliers ? { supplierOfferIds: idsForSuppliers(suppliers) } : {}),
-        },
-        poolOffers
-      )
-    );
+    fills.push(fill);
     budgets.set(order.accountId, Math.max(0, budgets.get(order.accountId)! - amount));
     spendFromGroup(order, amount);
     debit(order.accountId, amount);
@@ -1003,6 +1015,7 @@ function prepareSettleProducerMarket(input: {
       sortedPoolsByBook,
       spendFromGroup,
       tracked,
+      wholePurchases,
       get tradeCount() {
         return tradeCount;
       },

@@ -207,7 +207,6 @@ export function* producerTrades(
 
 /** A settled trade without its id. */
 export type ProducerTradeFlow = Omit<ProducerTrade, "id">;
-type ReleasedProducerTradeFlow = ProducerTradeFlow & { fullyReleased?: true };
 
 /**
  * The same trades as `producerTrades`, without the id string, for turn steps
@@ -220,12 +219,6 @@ export function producerTradeFlows(
   return replayTrades(receipt, accountId, false);
 }
 
-export function producerReleasedTradeFlows(
-  receipt: ProducerTradeReceipt
-): Generator<ReleasedProducerTradeFlow> {
-  return replayTrades(receipt, undefined, false, true);
-}
-
 function replayTrades(
   receipt: ProducerTradeReceipt,
   accountId: string | undefined,
@@ -236,32 +229,12 @@ function replayTrades(
   accountId: string | undefined,
   withIds: false
 ): Generator<ProducerTradeFlow>;
-function replayTrades(
-  receipt: ProducerTradeReceipt,
-  accountId: undefined,
-  withIds: false,
-  releasedOnly: true
-): Generator<ReleasedProducerTradeFlow>;
 function* replayTrades(
   receipt: ProducerTradeReceipt,
   accountId: string | undefined,
-  withIds: boolean,
-  releasedOnly = false
-): Generator<ProducerTrade | ReleasedProducerTradeFlow> {
+  withIds: boolean
+): Generator<ProducerTrade | ProducerTradeFlow> {
   const orders = new Map(receipt.orders.map((order) => [order.id, order]));
-  // Seller stock is isolated by book. A refund only needs the prior fills
-  // in the same book, up through its last released reservation.
-  const releaseThrough = releasedOnly ? new Map<string, number>() : undefined;
-  if (releaseThrough) {
-    for (const [index, fill] of receipt.fills.entries()) {
-      if (fill.reservedUnits == null) continue;
-      const order = orders.get(fill.orderId)!;
-      releaseThrough.set(bookKey(order.commodity, fill.spillBook ?? order.book), index);
-    }
-  }
-  const eligibleOffers = releaseThrough
-    ? receipt.offers.filter((offer) => releaseThrough.has(bookKey(offer.commodity, offer.book)))
-    : receipt.offers;
   const poolByOffer = new Map<string, ProducerSupplyPool>();
   const pools = new Map<string, ProducerSupplyPool>();
   const blockedPairs = new Map(
@@ -272,7 +245,7 @@ function* replayTrades(
     if (blocked.size) restrictedAccounts.add(account);
     for (const other of blocked) restrictedAccounts.add(other);
   }
-  for (const offer of eligibleOffers) {
+  for (const offer of receipt.offers) {
     const key = JSON.stringify([offer.commodity, offer.book, offer.unitPrice]);
     const pool = pools.get(key) ?? new ProducerSupplyPool();
     pool.add(offer.id, Math.min(offer.units, offer.deliverableUnits ?? offer.units));
@@ -284,7 +257,7 @@ function* replayTrades(
     set: (id: string, units: number) => poolByOffer.get(id)!.setRemaining(id, units),
   };
   const books = new Map<string, ProducerOffer[]>();
-  for (const offer of eligibleOffers) {
+  for (const offer of receipt.offers) {
     const key = bookKey(offer.commodity, offer.book);
     const rows = books.get(key) ?? [];
     rows.push(offer);
@@ -305,7 +278,7 @@ function* replayTrades(
     }
     priceBuckets.set(key, byPrice);
   }
-  const offersById = new Map(eligibleOffers.map((o) => [o.id, o]));
+  const offersById = new Map(receipt.offers.map((o) => [o.id, o]));
   // A fill naming its suppliers draws only on them, so it is replayed from
   // those offers in book order instead of filtering the whole price level.
   const bookRank = new Map<ProducerOffer, number>();
@@ -332,19 +305,12 @@ function* replayTrades(
   let fillIndex = 0;
   for (const fill of receipt.fills) {
     const index = fillIndex++;
-    if (releaseThrough) {
-      const order = orders.get(fill.orderId)!;
-      const book = bookKey(order.commodity, fill.spillBook ?? order.book);
-      if (index > (releaseThrough.get(book) ?? -1)) continue;
-    }
     // Released stock was unavailable to later allocations in this clearing.
     // Replay the original reservation while reporting only the requested side.
     const reserved = fill.reservedUnits ?? fill.units;
     if (!Number.isFinite(reserved) || reserved < fill.units)
       throw new Error("Invalid producer trade reservation");
-    const reported = releasedOnly ? reserved - fill.units : fill.units;
-    const share = reserved > 0 ? reported / reserved : 0;
-    const fullyReleased = releasedOnly && fill.units === 0;
+    const share = reserved > 0 ? fill.units / reserved : 0;
     if (fill.grid) {
       const offer = offersById.get(fill.grid.offerId),
         order = orders.get(fill.orderId);
@@ -377,10 +343,10 @@ function* replayTrades(
         throw Error("Electricity receipt exceeds supply");
       remaining.set(offer.id, Math.max(0, available - reservedDispatch));
       if (
-        reported > 0 &&
+        fill.units > 0 &&
         (!accountId || order.accountId === accountId || offer.accountId === accountId)
       ) {
-        const trade: ReleasedProducerTradeFlow = {
+        const trade: ProducerTradeFlow = {
           kind: fill.kind,
           offerId: offer.id,
           orderId: order.id,
@@ -388,16 +354,13 @@ function* replayTrades(
           buyerAccountId: order.accountId,
           commodity: order.commodity,
           book: order.book,
-          units: reported,
+          units: fill.units,
           unitPrice: fill.unitPrice,
-          amount: reported * fill.unitPrice,
+          amount: fill.units * fill.unitPrice,
           sellerCountry: offer.countryId,
           buyerCountry: order.countryId,
-          dispatchedUnits: releasedOnly
-            ? reservedDispatch - fill.grid.dispatchedUnits
-            : fill.grid.dispatchedUnits,
+          dispatchedUnits: fill.grid.dispatchedUnits,
           gridPath: fill.grid.path,
-          ...(fullyReleased ? { fullyReleased: true } : {}),
         };
         yield withIds
           ? { id: JSON.stringify([receipt.turn, order.id, offer.id, "grid", index]), ...trade }
@@ -449,17 +412,6 @@ function* replayTrades(
         receipt.pairRestrictionExemptCommodities?.includes(order.commodity)) &&
       !order.supplierOfferId &&
       order.contractUnitPrice == null;
-    // A provisional pooled fill moves all sellers by the same ratio. Earlier
-    // fills that release nothing can advance that stock without walking it.
-    if (releasedOnly && canPool && !(share > 0)) {
-      const firstOffer = priceBuckets.get(book)?.get(fill.unitPrice)?.[0];
-      const pool = firstOffer && poolByOffer.get(firstOffer.id);
-      if (pool) {
-        const used = Math.min(reserved, pool.total);
-        if (used > 0) pool.take(used);
-        continue;
-      }
-    }
     const named = fill.supplierOfferIds
       ? namedSuppliers(fill.supplierOfferIds, book, atPostedPrice ? fill.unitPrice : null)
       : null;
@@ -496,7 +448,7 @@ function* replayTrades(
       )
         continue;
       const accepted = units * share;
-      const trade: ReleasedProducerTradeFlow = {
+      const trade: ProducerTradeFlow = {
         kind: fill.kind,
         offerId: offer.id,
         orderId: order.id,
@@ -509,7 +461,6 @@ function* replayTrades(
         amount: accepted * fill.unitPrice,
         sellerCountry: offer.countryId,
         buyerCountry: order.countryId,
-        ...(fullyReleased ? { fullyReleased: true } : {}),
       };
       yield withIds ? { id: JSON.stringify([receipt.turn, order.id, offer.id]), ...trade } : trade;
     }

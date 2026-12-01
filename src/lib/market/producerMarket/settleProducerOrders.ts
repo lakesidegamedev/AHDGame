@@ -1,3 +1,4 @@
+import { directSupplyShares } from "./wholePurchaseReservations";
 import { electricityMarketAdapter } from "@/lib/electricityNetwork/rules/marketAdapter";
 import type { ProducerMarketResult } from "@/lib/market/producerMarket/rules";
 import type {
@@ -400,18 +401,22 @@ export function settleProducerOrders(
         );
         const take = Math.min(wanted, total, internal || price === 0 ? wanted : budget / price);
         if (!(take > 0) || !(total > 0)) continue;
-        context.fills.push(
-          (0, context.fillsWithCountries)(
-            order,
-            {
-              orderId: order.id,
-              kind: internal ? "internalTransfer" : "sale",
-              unitPrice: internal ? 0 : price,
-              units: take,
-            },
-            group
-          )
+        const fill = context.fillsWithCountries(
+          order,
+          {
+            orderId: order.id,
+            kind: internal ? "internalTransfer" : "sale",
+            unitPrice: internal ? 0 : price,
+            units: take,
+          },
+          group
         );
+        context.fills.push(fill);
+        if (!internal && order.wholeUnits) {
+          context.wholePurchases.record(order, fill, () =>
+            directSupplyShares(group, context.remaining.get, total)
+          );
+        }
         for (const offer of group) {
           const available = context.remaining.get(offer.id)!;
           const units = Math.min(available, (take / total) * available);
