@@ -27,6 +27,7 @@ export interface PersistedElectoralMandate {
 }
 
 export interface GovernmentFormation {
+  directiveRevision?: number;
   billConfidenceRevision?: number;
   /** Serializes native Hungarian mandate changes with a new chamber handover. */
   hu1991MandateGeneration?: number;
