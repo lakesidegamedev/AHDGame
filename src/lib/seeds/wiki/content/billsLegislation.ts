@@ -71,6 +71,14 @@ Tips: count the chamber before you file; propose in the chamber where you are st
 
 The "no government" rule applies until [Government Formation](/wiki/government-formation) seats a head of government, and after a passed [no-confidence motion](/wiki/no-confidence-votes) removes the PM: bills stay frozen until a new PM is seated. In [one-party states](/wiki/one-party-states) banned parties cannot propose or vote, and the bill route is simpler.
 
+### A presidential request for legislation
+
+The sitting US President can open **White House > Overview**, enter a title and request, and choose **Request legislation**. This opens a request for Congress to sponsor. Voting begins after a legislator files the bill. The title can be up to 200 characters and the request up to 2,000.
+
+A sitting Representative or Senator can open **Congress > Bills**, choose **Sponsor request**, and complete the ordinary bill composer. The request's title and text are filled in as a starting point and can be edited. The sponsor chooses the bill's contents and pays the normal proposal costs. The active bill limit still applies. Filing opens the bill for the normal vote and links it from the request.
+
+For example, the President asks for a healthcare bill. A Representative selects the request, chooses a healthcare provision, and files it. Congress then votes on the bill through the ordinary legislative process.
+
 ## What a bill can contain
 
 Every bill has one category: agriculture, custom, defense, economy, education, environment, foreign policy, healthcare, immigration, industry, infrastructure, public safety, social, state ownership, tax, technology or trade. The category decides which provisions you can attach. Custom bills are flavor and roleplay and carry no policy provisions.
