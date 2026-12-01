@@ -388,8 +388,16 @@ export interface ProducerGameConfig {
    */
   producerShortageBuildFactor?: number;
 
-  /** Funded-turn price pace: largest per-turn move of a scarcity multiplier. Absent = 0.06. */
+  /** Funded-turn published price pace: largest per-turn move of published prices. Absent = 0.06. */
   producerPriceMaxMove?: number;
+
+  /**
+   * Funded-turn scarcity memory pace: largest per-turn move of the scarcity
+   * multiplier. Decoupled from `producerPriceMaxMove` so spot prices can react
+   * faster to shocks without ratcheting persistent scarcity memory as hard.
+   * Absent = falls back to `producerPriceMaxMove` (or 0.06).
+   */
+  producerScarcityMaxMove?: number;
 
   /** Funded-turn price ceiling: largest scarcity multiplier. Absent = 10. */
   producerPriceMaxMultiplier?: number;

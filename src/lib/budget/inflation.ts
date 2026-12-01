@@ -176,12 +176,13 @@ const COMMODITY_PRESSURE_COEFF_UP = 10.0;
 const COMMODITY_PRESSURE_COEFF_DOWN = 10.0;
 /**
  * Bounds on the annualized commodity signal before the coefficient, so a country
- * in an acute supply crisis contributes at most +3pp (and a collapsing basket at
- * most -1.5pp) rather than an unbounded shock. FR on prod runs ~+36%/yr and
- * clamps here.
+ * in an acute supply crisis contributes at most +3pp (and a broadly falling
+ * basket at most -2pp) rather than an unbounded shock. Downward stickiness is
+ * preserved via the asymmetric floor while still letting broad commodity
+ * disinflation visibly cool CPI without risking the -2% deflation floor.
  */
 const COMMODITY_PRESSURE_CLAMP_UP = 0.3;
-const COMMODITY_PRESSURE_CLAMP_DOWN = -0.15;
+const COMMODITY_PRESSURE_CLAMP_DOWN = -0.2;
 
 /**
  * Forex depreciation cost-push coefficients.

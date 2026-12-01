@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { clampFundedPrice, fundedPriceCeiling } from "./fundedPriceClamp";
+import {
+  clampFundedPrice,
+  driftFundedPrice,
+  FUNDED_CALM_DRIFT_RATE,
+  FUNDED_SHOCK_DRIFT_RATE,
+  fundedDriftRate,
+  fundedPriceCeiling,
+} from "./fundedPriceClamp";
 import { softCeiling } from "./rules/softCeiling";
 
 const PACE = { maxMove: 0.02, maxMultiplier: 3 };
@@ -93,5 +100,22 @@ describe("soft ceiling switch-on step (#5452)", () => {
     for (let turn = 0; turn < 8; turn++) price = clampFundedPrice(300, price, 100, pace);
     expect(softCeiling(300, 300)).toBeCloseTo(255.85, 2);
     expect(price).toBeCloseTo(255.85, 1);
+  });
+});
+
+describe("funded shock-responsive drift", () => {
+  it("uses calm drift for small gaps (<= 5%) and shock drift for large gaps (>= 30%)", () => {
+    expect(fundedDriftRate(100, 103)).toBeCloseTo(FUNDED_CALM_DRIFT_RATE, 9);
+    expect(fundedDriftRate(100, 140)).toBeCloseTo(FUNDED_SHOCK_DRIFT_RATE, 9);
+    expect(fundedDriftRate(100, 60)).toBeCloseTo(FUNDED_SHOCK_DRIFT_RATE, 9);
+    const mid = fundedDriftRate(100, 117.5);
+    expect(mid).toBeCloseTo((FUNDED_CALM_DRIFT_RATE + FUNDED_SHOCK_DRIFT_RATE) / 2, 6);
+  });
+
+  it("takes target directly when previous price is missing or non-positive", () => {
+    expect(driftFundedPrice(undefined, 145)).toBe(145);
+    expect(driftFundedPrice(0, 145)).toBe(145);
+    expect(driftFundedPrice(100, 104)).toBeCloseTo(100.4, 2);
+    expect(driftFundedPrice(100, 150)).toBeCloseTo(111, 2);
   });
 });

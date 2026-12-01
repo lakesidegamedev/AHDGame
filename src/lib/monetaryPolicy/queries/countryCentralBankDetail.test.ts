@@ -387,4 +387,85 @@ describe("loadCountryCentralBankDetail money supply", () => {
     if (!result.ok) throw new Error(result.error);
     expect(result.body.moneySupply).toBeNull();
   });
+
+  it("uses rate-of-change commodity and FX signals (never level vs seed base) in inflationBreakdown", async () => {
+    world.currentTurn = 120;
+    const commodityPriceDocs = [
+      { commodity: "food", basePrice: 100, nationalPrices: { US: 400 }, turn: 120 },
+      { commodity: "energy", basePrice: 100, nationalPrices: { US: 400 }, turn: 120 },
+      { commodity: "steel", basePrice: 100, nationalPrices: { US: 400 }, turn: 120 },
+    ];
+    // Prices sit 4x above seed basePrice, yet fell -10% over both 12t and 24t windows.
+    const commodityPriceHistoryDocs = [
+      { commodity: "food", turn: 120, nationalPrices: { US: 400 } },
+      { commodity: "energy", turn: 120, nationalPrices: { US: 400 } },
+      { commodity: "steel", turn: 120, nationalPrices: { US: 400 } },
+      { commodity: "food", turn: 108, nationalPrices: { US: 440 } },
+      { commodity: "energy", turn: 108, nationalPrices: { US: 440 } },
+      { commodity: "steel", turn: 108, nationalPrices: { US: 440 } },
+      { commodity: "food", turn: 96, nationalPrices: { US: 440 } },
+      { commodity: "energy", turn: 96, nationalPrices: { US: 440 } },
+      { commodity: "steel", turn: 96, nationalPrices: { US: 440 } },
+    ];
+    // Flat depreciated FX (1.40 vs baseRate 1.00 across 20 turns) -> 0.00pp FX pressure, not +2.00pp!
+    const fxDoc = {
+      _id: "US",
+      countryId: "US",
+      currencyCode: "USD",
+      rate: 1.4,
+      baseRate: 1.0,
+      rateHistory: Array.from({ length: 20 }, (_, i) => ({ turn: 100 + i, rate: 1.4 })),
+    };
+
+    const db = {
+      collection: (name: string) => ({
+        findOne: async (filter: Record<string, unknown>) => {
+          if (name === "exchangeRates" && filter._id === "US") return fxDoc;
+          if (name === "gameConfig" && filter._id === "default") {
+            return { _id: "default", lineOfCreditEnabled: true, moneySupplyEnabled: false };
+          }
+          if (name === "federalBudget" && filter._id === "federal") {
+            return {
+              _id: "federal",
+              countryId: "US",
+              gdp: 20_000_000_000_000,
+              surplus: 0,
+              economicFactors: { inflationRate: 1.5, wageGrowth: 2.5 },
+            };
+          }
+          return null;
+        },
+        findOneAndUpdate: async (
+          _filter: unknown,
+          update: { $setOnInsert: Record<string, unknown> }
+        ) => update.$setOnInsert,
+        find: (filter?: Record<string, unknown>) => ({
+          toArray: async () => {
+            if (name === "commodityPrices") return commodityPriceDocs;
+            if (name === "commodityPriceHistory") {
+              return filter?.turn == null
+                ? commodityPriceHistoryDocs
+                : commodityPriceHistoryDocs.filter((doc) => doc.turn === filter.turn);
+            }
+            return [];
+          },
+        }),
+        aggregate: () => ({ toArray: async () => [] }),
+      }),
+    } as unknown as Db;
+
+    const result = await loadCountryCentralBankDetail({
+      db,
+      countryId: "US",
+      viewer: null,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error);
+    // Falling commodity prices must show negative cost-push, never +3.00pp from 4x basePrice level.
+    expect(result.body.inflationBreakdown.commodity).toBeLessThan(-1.5);
+    expect(result.body.inflationBreakdown.commodity).toBeGreaterThanOrEqual(-2.0);
+    // Flat depreciated FX must show 0.00pp, never +2.00pp from 1.40 / 1.00 - 1.
+    expect(result.body.inflationBreakdown.forex).toBeCloseTo(0, 6);
+  });
 });

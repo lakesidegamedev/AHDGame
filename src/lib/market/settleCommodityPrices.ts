@@ -589,6 +589,7 @@ export async function settleCommodityPrices(
     fundedPricing: context.producerPath === "funded",
     fundedPricePace: {
       maxMove: context.fixStageCfg?.producerPriceMaxMove,
+      scarcityMaxMove: context.fixStageCfg?.producerScarcityMaxMove,
       maxMultiplier: context.fixStageCfg?.producerPriceMaxMultiplier,
       softCeiling: (context.fixStageCfg?.producerSoftPriceCeilingStage ?? 0) >= 1,
     },
