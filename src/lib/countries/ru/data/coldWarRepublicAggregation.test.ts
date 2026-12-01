@@ -55,3 +55,36 @@ describe.each([
     ).toThrow(/Unmapped/);
   });
 });
+
+describe("authored republic totals", () => {
+  it.each([
+    [
+      "1953-default",
+      [
+        [41_000_000, 291_667, 435],
+        [7_700_000, 50_000, 360],
+        [650_000, 7_000, 67],
+        [1_000_000, 11_500, 104],
+        [1_250_000, 10_667, 129],
+      ],
+    ],
+    [
+      "1979-default",
+      [
+        [49_800_000, 875_000, 435],
+        [9_500_000, 450_000, 360],
+        [1_500_000, 93_000, 61],
+        [2_500_000, 150_000, 101],
+        [3_400_000, 177_000, 138],
+      ],
+    ],
+  ] as const)("keeps %s population, GDP, and source chamber seats", (preset, expected) => {
+    expect(
+      buildColdWarRepublicPreset(preset).map(({ population, gdp, sourceHouseDistricts }) => [
+        population,
+        gdp,
+        sourceHouseDistricts,
+      ])
+    ).toEqual(expected);
+  });
+});
