@@ -1,7 +1,6 @@
 vi.mock("@/lib/db/sessionDb", async () =>
   (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
 );
-import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
@@ -97,7 +96,8 @@ describe("processCrisisTurn", () => {
         ["CA", "US"],
         ["TX", "US"],
       ]),
-      new Map([["US", ["CA", "TX"]]])
+      new Map([["US", ["CA", "TX"]]]),
+      10
     );
     expect(boards.find).toHaveBeenCalledTimes(1);
     expect(boards.find).toHaveBeenCalledWith({ _id: { $in: ["CA", "TX"] } });
@@ -689,7 +689,13 @@ describe("processCrisisTurn", () => {
     // Should hit US exactly once (CA and TX both map to US, deduplicated)
     expect(db.collectionMocks.governmentApprovals.updateMany).toHaveBeenCalledWith(
       { _id: { $in: ["US"] } },
-      approvalDeltaUpdate(-3)
+      {
+        $set: {
+          [`nationalCrisisApproval.authored_${crisis._id.toHexString()}`]: [
+            { delta: -3, startsAtTurn: 10, expiresAtTurn: 11 },
+          ],
+        },
+      }
     );
     expect(db.collectionMocks.governmentApprovals.updateMany).toHaveBeenCalledTimes(1);
   });

@@ -1,3 +1,4 @@
+import { nationalCrisisApprovalSnapshot } from "@/lib/approval/nationalCrisisApproval";
 import { prepareRegionalApprovalHistory } from "@/lib/approval/regionalHistory";
 import { regionalApprovalId } from "@/lib/approval/rules/regionalIdentity";
 import { buildApprovalBreakdown } from "@/lib/country/rules/approvalBreakdown";
@@ -1035,11 +1036,17 @@ async function snapshotApprovalHistoryInSession(
     ...bankFailureMods,
     ...(unionEnforcementMod ? [unionEnforcementMod] : []),
   ];
+  const crisisApproval = nationalCrisisApprovalSnapshot(
+    approvalDoc?.nationalCrisisApproval,
+    turn,
+    tenure
+  );
   const allNationalMods = [
     expectationsMod,
     ...nationalMods,
     ...(politicalBases?.nationalModifiers ?? []),
     ...adjustmentModifiers(approvalDoc?.approvalAdjustment),
+    ...crisisApproval.modifiers,
   ];
   approval = applyModifiers(approval, allNationalMods);
 
@@ -1099,6 +1106,7 @@ async function snapshotApprovalHistoryInSession(
         headOfGovernmentSinceTurn: tenure.sinceTurn,
         updatedAt: new Date(),
       },
+      ...(Object.keys(crisisApproval.expired).length > 0 ? { $unset: crisisApproval.expired } : {}),
       $push: {
         history: {
           $each: [{ turn, approval, net: approval - (100 - approval), stateAverage }],

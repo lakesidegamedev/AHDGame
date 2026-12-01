@@ -680,6 +680,7 @@ export async function processCrisisV2Turn(
               countryIds: crisisCountries,
               crisisId: crisis._id,
               turn,
+              temporaryApproval: true,
             });
             v2Output = routing.v2Output;
             for (const [kind, count] of Object.entries(routing.unsupported)) {
@@ -712,7 +713,8 @@ export async function processCrisisV2Turn(
                 authored,
                 stateIds,
                 world.countryByState,
-                world.stateIdsByCountry
+                world.stateIdsByCountry,
+                turn
               );
             }
           }
