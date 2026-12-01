@@ -7,7 +7,9 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
+import { foreignOperationBlocked } from "@/lib/corporations/foreignOperations/admission";
+import { statesCollection } from "@/lib/db/repositories/states";
 import { convertSectorIndustrySchema } from "@/lib/api/schemas/corporations";
 import type { CorporateSector, GameState } from "@/lib/db/types";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
@@ -165,24 +167,45 @@ export async function convertSectorIndustry(request: Request, { params }: RouteP
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     if (!ObjectId.isValid(sectorId)) return errorResponse(400, "Invalid sector ID");
 
-    const db = await getDb();
-    const resolved = await resolveCorporation(db, id);
-    if (!resolved.ok) return resolved.response;
-    const { corporation } = resolved;
-    const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
-
-    const busy = await rejectDuringTurn(db);
-    if (busy) return busy;
-
-    const outcome = await convertSectorIndustryCore(db, {
-      corporationId: corporation._id,
-      sectorId: new ObjectId(sectorId),
-      targetLane: parsed.data.targetLane,
-      strategyId: parsed.data.strategyId,
+    return await withAtomicEconomicCommand(await getDb(), async (db) => {
+      const resolved = await resolveCorporation(db, id);
+      if (!resolved.ok) return resolved.response;
+      const { corporation } = resolved;
+      const ceoCheck = requireCeo(corporation, auth.user);
+      if (ceoCheck) return ceoCheck;
+      const sector = await corporateSectorsCollection(db).findOne(
+        { _id: new ObjectId(sectorId), corporationId: corporation._id },
+        { projection: { stateId: 1 } }
+      );
+      if (!sector) return errorResponse(404, "Sector not found");
+      const [state, clock] = await Promise.all([
+        statesCollection(db).findOne({ _id: sector.stateId }, { projection: { countryId: 1 } }),
+        gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
+      ]);
+      if (!state?.countryId || !clock)
+        return errorResponse(409, "The operating region is unavailable.");
+      if (
+        await foreignOperationBlocked(db, {
+          corporationId: corporation._id,
+          hostCountryId: state.countryId,
+          sectorType: parsed.data.targetLane,
+          currentTurn: clock.currentTurn ?? 0,
+          change: "convert_industry",
+        })
+      )
+        return errorResponse(
+          403,
+          "This country restricts your company from starting operations in this industry."
+        );
+      const outcome = await convertSectorIndustryCore(db, {
+        corporationId: corporation._id,
+        sectorId: new ObjectId(sectorId),
+        targetLane: parsed.data.targetLane,
+        strategyId: parsed.data.strategyId,
+      });
+      if (!outcome.ok) return errorResponse(outcome.status, outcome.error);
+      return NextResponse.json({ success: true, ...outcome });
     });
-    if (!outcome.ok) return errorResponse(outcome.status, outcome.error);
-    return NextResponse.json({ success: true, ...outcome });
   } catch (error) {
     return handleRouteError(error);
   }
