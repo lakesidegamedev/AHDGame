@@ -290,11 +290,7 @@ export default async function NppProfilePage({ params }: PageProps) {
                     affiliation={affiliation}
                     countryId={party.countryId}
                     partyId={String(party.sequentialId)}
-                    canViewCaucus={
-                      !!viewer?.isAdmin ||
-                      (viewer?.character?.countryId === party.countryId &&
-                        viewer?.character?.party === npp.party)
-                    }
+                    canViewCaucus
                   />
                 )}
 
