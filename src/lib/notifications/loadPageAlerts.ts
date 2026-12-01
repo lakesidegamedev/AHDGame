@@ -60,7 +60,7 @@ export async function loadPageAlerts(db: Db, userId: ObjectId): Promise<PageAler
           },
         ],
       },
-      { projection: { type: 1, title: 1, message: 1, metadata: 1 } }
+      { projection: { type: 1, title: 1, message: 1, metadata: 1, createdAt: 1 } }
     )
     .sort({ createdAt: -1, _id: -1 })
     .toArray();
@@ -82,6 +82,7 @@ export async function loadPageAlerts(db: Db, userId: ObjectId): Promise<PageAler
       ? [
           {
             id: row._id.toString(),
+            createdAt: row.createdAt?.toISOString(),
             type: row.type,
             title: row.title,
             message: row.message,

@@ -31,6 +31,7 @@ export const PAGE_ALERT_TYPES = new Set<NotificationType>([
 ]);
 
 export interface PageAlert {
+  createdAt?: string;
   id: string;
   type: NotificationType;
   title: string;

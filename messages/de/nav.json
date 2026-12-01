@@ -1,11 +1,18 @@
 {
   "nav": {
     "pageAlerts": {
-      "place": "Neu: {place}",
+      "place": "Posteingang: {place}",
       "later": "Später",
-      "title": "Neu auf dieser Seite",
+      "title": "Posteingang dieser Seite",
       "clear": "{count, plural, one {# Meldung} other {# Meldungen}} ausblenden",
-      "error": "Meldungen konnten nicht ausgeblendet werden. Bitte erneut versuchen."
+      "error": "Meldungen konnten nicht ausgeblendet werden. Bitte erneut versuchen.",
+      "company": "Unternehmen",
+      "selected": "{count} ausgewählt",
+      "unread": "{count} ungelesen",
+      "selectAll": "Alle auswählen",
+      "deselect": "Auswahl aufheben",
+      "select": "{title} auswählen",
+      "clearSelected": "Auswahl ausblenden ({count})"
     },
     "common": {
       "profile": "Profil",
