@@ -395,3 +395,102 @@ describe("Russian runtime bill actions", () => {
     vi.mocked(getGameState).mockResolvedValue({ currentTurn: 5 } as never);
   });
 });
+
+describe("US floor leadership", () => {
+  const leader = new ObjectId();
+  const user = { userId: new ObjectId().toString(), isAdmin: false } as AuthUser;
+  const character = { _id: leader, name: "Leader", countryId: "US" } as Character;
+  const bill = {
+    _id: new ObjectId(),
+    countryId: "US",
+    status: "passed_origin",
+    floorLeadershipGate: true,
+    originChamber: "house",
+    currentChamber: "senate",
+    votes: {},
+    votesFor: 1,
+    votesAgainst: 0,
+    votesAbstain: 0,
+  } as Bill;
+  let db: MockDb;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    db.collection("bills").findOne.mockResolvedValue(bill);
+    db.collection("congressLeaders").findOne.mockResolvedValue({ characterId: leader });
+    db.collection("electedOfficials").findOne.mockResolvedValue({
+      characterId: leader,
+      officeType: "senate",
+    });
+  });
+  it("opens a fresh Senate vote only for its seated majority leader", async () => {
+    const result = await performNationalBillAction(db as unknown as Db, {
+      authUser: user,
+      character,
+      bill,
+      countryId: "US",
+      input: { action: "open_floor_vote" },
+    });
+    expect(result.status).toBe(200);
+    expect(db.collection("congressLeaders").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ role: "majority_leader_senate", characterId: leader }),
+      expect.anything()
+    );
+    expect(db.collection("electedOfficials").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ characterId: leader, officeType: "senate" }),
+      expect.anything()
+    );
+    expect(db.collection("bills").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "passed_origin", currentChamber: "senate" }),
+      expect.objectContaining({
+        $set: expect.objectContaining({ status: "active_other", otherChamberVotingEndsOnTurn: 29 }),
+      })
+    );
+  });
+  it("records a decline as a terminal leadership decision, never a floor tally", async () => {
+    const result = await performNationalBillAction(db as unknown as Db, {
+      authUser: user,
+      character,
+      bill,
+      countryId: "US",
+      input: { action: "decline_floor_vote" },
+    });
+    expect(result.status).toBe(200);
+    expect(db.collection("bills").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "passed_origin", currentChamber: "senate" }),
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          status: "floor_denied",
+          floorDenial: expect.objectContaining({ chamber: "senate", leaderId: leader }),
+        }),
+      })
+    );
+  });
+  it.each(["congressLeaders", "electedOfficials"])(
+    "rejects a concurrent change to %s",
+    async (collection) => {
+      db.collection(collection).updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+      const result = await performNationalBillAction(db as unknown as Db, {
+        authUser: user,
+        character,
+        bill,
+        countryId: "US",
+        input: { action: "open_floor_vote" },
+      });
+      expect(result.status).toBe(409);
+      expect(db.collection("bills").updateOne).not.toHaveBeenCalled();
+    }
+  );
+  it("rejects a different player or an unseated former leader", async () => {
+    db.collection("electedOfficials").findOne.mockResolvedValue(null);
+    const result = await performNationalBillAction(db as unknown as Db, {
+      authUser: user,
+      character,
+      bill,
+      countryId: "US",
+      input: { action: "open_floor_vote" },
+    });
+    expect(result.status).toBe(403);
+    expect(db.collection("bills").updateOne).not.toHaveBeenCalled();
+  });
+});

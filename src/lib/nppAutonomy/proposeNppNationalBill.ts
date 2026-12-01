@@ -10,7 +10,7 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import { isCaretakerActive } from "@/lib/elections/rules/caretaker";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import type { Db } from "mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { NPP } from "@/lib/db/types";
 import type { Bill, BillChamber, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
 import {
@@ -241,7 +241,8 @@ export async function proposeNppNationalBill(
     sponsorParty: npp.party ?? undefined,
     ...(category ? { category } : {}),
     nppSponsored: true,
-    status: "active",
+    status: countryId === COUNTRY_CONFIGS.US.id ? "proposed" : "active",
+    ...(countryId === COUNTRY_CONFIGS.US.id ? { floorLeadershipGate: true } : {}),
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
@@ -252,9 +253,9 @@ export async function proposeNppNationalBill(
       effectDirection: firstPolicy.effectDirection,
     }),
     proposedAt: now,
-    votingStartedAt: now,
-    votingEndsAt,
-    votingEndsOnTurn,
+    ...(countryId !== COUNTRY_CONFIGS.US.id
+      ? { votingStartedAt: now, votingEndsAt, votingEndsOnTurn }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };

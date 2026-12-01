@@ -126,7 +126,13 @@ async function countActiveNppSponsoredBills(
   countryId: CountryId,
   sponsorParty?: string
 ): Promise<number> {
-  const TERMINAL_STATUSES: Bill["status"][] = ["failed", "withdrawn", "signed", "override_failed"];
+  const TERMINAL_STATUSES: Bill["status"][] = [
+    "failed",
+    "withdrawn",
+    "signed",
+    "override_failed",
+    "floor_denied",
+  ];
   const count = await billsCollection(db).countDocuments({
     countryId,
     nppSponsored: true,
