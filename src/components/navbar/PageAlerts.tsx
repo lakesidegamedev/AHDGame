@@ -21,17 +21,14 @@ import { COUNTRY_NAV_LABELS } from "@/lib/country/countryNavLabels";
 import { RelativeTime } from "@/components/time/LocalTime";
 import { categoryOf } from "@/lib/inbox/categories";
 import { CATEGORY_VISUALS } from "@/app/notifications/inbox/inboxVisuals";
+import { pageAlertCounter } from "@/lib/navigation/pageAlertCounts";
 import type { PageAlert } from "@/lib/notifications/pageAlerts";
 
-const Counts = createContext<ReadonlyMap<string, number>>(new Map());
+const Counts = createContext(pageAlertCounter([]));
 
 export function PageAlertBadge({ hrefs }: { hrefs: readonly (string | undefined)[] }) {
-  const counts = useContext(Counts);
-  let count = 0;
-  for (const href of new Set(hrefs)) {
-    if (href) count += counts.get(href) ?? 0;
-  }
-  return <WorldNavBadge count={count} />;
+  const count = useContext(Counts);
+  return <WorldNavBadge count={count(hrefs)} />;
 }
 
 export function PageAlerts({
@@ -78,13 +75,11 @@ export function PageAlerts({
     };
   }, [enabled]);
 
-  const counts = useMemo(() => {
-    const result = new Map<string, number>();
-    for (const alert of alerts) result.set(alert.page, (result.get(alert.page) ?? 0) + 1);
-    if (corporationId != null)
-      result.set("/api/corporations/mine", result.get(`/corporation/${corporationId}`) ?? 0);
-    return result;
-  }, [alerts, corporationId]);
+  const counts = useMemo(
+    () =>
+      pageAlertCounter(alerts, corporationId != null ? `/corporation/${corporationId}` : undefined),
+    [alerts, corporationId]
+  );
 
   function cleared(ids: string[]) {
     version.current++;

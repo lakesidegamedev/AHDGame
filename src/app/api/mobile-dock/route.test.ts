@@ -144,6 +144,10 @@ describe("GET /api/mobile-dock", () => {
     const body = await (await GET(request())).json();
     expect(body.tabs[0].label).toBe("Company (1)");
     expect(body.tabs[3].label).toBe("Campaign (2)");
+    const moreRows = body.sheets.more.sections.flatMap((s: { links: unknown[] }) => s.links);
+    expect(moreRows).toContainEqual(
+      expect.objectContaining({ href: "/api/corporations/mine", badge: 1 })
+    );
     const rows = body.sheets.campaign.sections.flatMap((s: { links: unknown[] }) => s.links);
     expect(rows).toContainEqual(
       expect.objectContaining({ href: "/actions", label: expect.stringMatching(/\(2\)$/) })

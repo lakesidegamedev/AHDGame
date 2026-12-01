@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import type { Db, ObjectId } from "mongodb";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { getSubNationalLegislatureKey } from "@/lib/constants/countries";
@@ -37,7 +38,9 @@ export async function insertOpenBill(
       ]);
       await createNotifications(inputs, db);
     } catch (error) {
-      console.error("[insertOpenBill] Vote notice failed", result.insertedId, error);
+      logger.error("insertOpenBill", "Vote notice failed", error, {
+        billId: result.insertedId.toString(),
+      });
     }
   }
   return result;
@@ -57,7 +60,9 @@ export async function insertOpenStateBill(
     );
     await createNotifications(inputs, db);
   } catch (error) {
-    console.error("[insertOpenStateBill] Vote notice failed", result.insertedId, error);
+    logger.error("insertOpenStateBill", "Vote notice failed", error, {
+      billId: result.insertedId.toString(),
+    });
   }
   return result;
 }

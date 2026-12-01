@@ -44,7 +44,7 @@ it("keeps closed alerts and clears only the destination the player opened", asyn
   const { rerender } = render(view(legislature));
   await screen.findByRole("link", { name: /Floor vote/ });
   expect(screen.queryByText("Sector attack")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Close$/ }));
   expect(screen.getAllByLabelText("1 need your response")).toHaveLength(2);
   rerender(view("/profile"));
   rerender(view(legislature));
