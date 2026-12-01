@@ -71,6 +71,7 @@ export function renderGuidedLegislationModalView(
     metrics,
     normalizedEffectChange,
     onClose,
+    partyNppUsesStateStrength,
     option,
     path,
     queue,
@@ -934,6 +935,9 @@ export function renderGuidedLegislationModalView(
                     <p className="text-body-sm text-muted" title={catalog?.balanceNotice}>
                       {catalog?.balanceNotice}
                     </p>
+                  )}
+                  {partyNppUsesStateStrength && (
+                    <p className="text-body-sm text-muted">{t("statePartyBillCost")}</p>
                   )}
                   <div className="flex justify-end">
                     <button

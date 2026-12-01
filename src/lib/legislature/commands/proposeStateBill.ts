@@ -2,7 +2,7 @@ import { insertOpenStateBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicStatusResult } from "@/lib/api/withAtomicStatusResult";
 /**
  * Regional bills use seated human or chair-directed party NPP sponsors.
- * proposeStateBill validates provisions and charges the requesting player.
+ * proposeStateBill validates provisions and charges the appropriate payer.
  */
 import { resolvePartyNppProposalAccess } from "../queries/partyNppProposalAccess";
 import { northernIrelandAssemblyAllows } from "@/lib/countries/uk/northernIreland/service";
@@ -18,7 +18,12 @@ import type { StateBill } from "@/lib/db/types";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 
-import { BILL_PROPOSE_ACTION_COST, getProvisionCostTotal } from "@shared/constants/legislation";
+import {
+  BILL_PROPOSE_ACTION_COST,
+  STATE_PARTY_NPP_BILL_BASE_PS_COST,
+  getProvisionCostTotal,
+} from "@shared/constants/legislation";
+import { spendPoliticalStrength } from "@/lib/parties/commands/spendPoliticalStrength";
 import type { LegislatureCommandResult } from "@/lib/legislature/commands/types";
 import { getGameState } from "@/lib/gameState";
 import { snapshotPolicyProvisionsInPlace } from "@/lib/legislature/provisionEnrichment";
@@ -40,6 +45,7 @@ export interface ProposeStateBillInput {
   provisions?: unknown[];
   adminOverride?: boolean;
   proposeViaPartyNpp?: boolean;
+  expectStatePartyStrength?: boolean;
 }
 
 export async function proposeStateBill(
@@ -82,6 +88,7 @@ async function proposeStateBillInTransaction(
     provisions,
     adminOverride,
     proposeViaPartyNpp,
+    expectStatePartyStrength,
   } = input;
 
   const character = user.character;
@@ -186,6 +193,13 @@ async function proposeStateBillInTransaction(
 
   const npiCost = getProvisionCostTotal(influenceProvisionCount);
   const actionCost = BILL_PROPOSE_ACTION_COST;
+  const paysPartyStrength = !!partyNpp && partyAccess?.stateChair === true;
+  if (partyNpp && (expectStatePartyStrength ?? false) !== paysPartyStrength) {
+    return {
+      status: 409,
+      body: { error: "Your party chair role changed. Refresh before proposing this bill." },
+    };
+  }
   const currentNational = character.nationalInfluence ?? 0;
 
   // Freeze the proposed and current option labels. Without this the bill detail
@@ -196,7 +210,7 @@ async function proposeStateBillInTransaction(
   // Placed after every validation gate, so a proposal about to be rejected does
   // not pay for the catalog and policy lookups, and BEFORE the action/influence
   // charge, so a failure here cannot leave the sponsor billed for a bill that was
-  // never inserted. Only the insert below has a refund path.
+  // never inserted.
   //
   // It must still run AFTER stampTaxSliderProvisions: a slider provision carries
   // a synthetic "rate:" option id that resolves to no seeded option, so the
@@ -211,7 +225,7 @@ async function proposeStateBillInTransaction(
 
   if (!(adminOverride && user.isAdmin)) {
     const currentActions = character.actions ?? 0;
-    if (currentActions < actionCost) {
+    if (!paysPartyStrength && currentActions < actionCost) {
       return {
         status: 400,
         body: {
@@ -227,27 +241,53 @@ async function proposeStateBillInTransaction(
         },
       };
     }
-    const spendResult = await charactersCollection(db).updateOne(
-      {
-        _id: character._id,
-        actions: { $gte: actionCost },
-        ...(npiCost > 0 ? { nationalInfluence: { $gte: npiCost } } : {}),
-      },
-      {
-        $set: {
-          updatedAt: now,
+    if (paysPartyStrength) {
+      const spend = await spendPoliticalStrength(
+        {
+          countryId,
+          partyId: character.party!,
+          scope: "state",
+          stateId,
+          stateChairId: character._id,
+          baseCost: STATE_PARTY_NPP_BILL_BASE_PS_COST,
+          action: "propose-state-bill-npp",
+          now,
+          turn: gameStateForTurn?.currentTurn ?? 0,
         },
-        $inc: {
-          actions: -actionCost,
-          ...(npiCost > 0 ? { nationalInfluence: -npiCost } : {}),
-        },
+        db
+      );
+      if (!spend.ok) {
+        return {
+          status: 409,
+          body: {
+            error: `State party Political Strength or chair changed. This action costs ${spend.effectiveCost} PS; the party has ${spend.currentPoliticalStrength}.`,
+          },
+        };
       }
-    );
-    if (spendResult.modifiedCount === 0) {
-      return {
-        status: 409,
-        body: { error: "Your actions or national influence changed. Please try again." },
-      };
+    }
+    if (!paysPartyStrength || npiCost > 0) {
+      const spendResult = await charactersCollection(db).updateOne(
+        {
+          _id: character._id,
+          ...(!paysPartyStrength ? { actions: { $gte: actionCost } } : {}),
+          ...(npiCost > 0 ? { nationalInfluence: { $gte: npiCost } } : {}),
+        },
+        {
+          $set: {
+            updatedAt: now,
+          },
+          $inc: {
+            ...(!paysPartyStrength ? { actions: -actionCost } : {}),
+            ...(npiCost > 0 ? { nationalInfluence: -npiCost } : {}),
+          },
+        }
+      );
+      if (spendResult.modifiedCount === 0) {
+        return {
+          status: 409,
+          body: { error: "Your actions or national influence changed. Please try again." },
+        };
+      }
     }
   }
 
@@ -278,7 +318,9 @@ async function proposeStateBillInTransaction(
     effectDirection,
     provisions: sanitizedProvisions,
     ...(npiCost > 0 ? { proposalNpiCost: npiCost } : {}),
-    ...(!(adminOverride && user.isAdmin) ? { proposalActionCost: actionCost } : {}),
+    ...(!(adminOverride && user.isAdmin)
+      ? { proposalActionCost: paysPartyStrength ? 0 : actionCost }
+      : {}),
     proposedAt: now,
     votingStartedAt: now,
     votingEndsAt,
@@ -291,18 +333,6 @@ async function proposeStateBillInTransaction(
   try {
     result = await insertOpenStateBill(db, bill);
   } catch (error) {
-    if (!(adminOverride && user.isAdmin)) {
-      await charactersCollection(db).updateOne(
-        { _id: character._id },
-        {
-          $inc: {
-            actions: actionCost,
-            ...(npiCost > 0 ? { nationalInfluence: npiCost } : {}),
-          },
-          $set: { updatedAt: new Date() },
-        }
-      );
-    }
     if (partyNpp && (error as { code?: number }).code === 11000) {
       return {
         status: 409,

@@ -27,6 +27,8 @@
       "noEffects": "Custom bills contain flavour text only. They have no provisions and make no budget or metric changes.",
       "messageBody": "Message body",
       "characterCount": "{count, number} / {limit, number} characters",
+      "statePartyBillCost": "Filing costs 4 to 8 state party Political Strength, depending on recent party actions. National influence costs still apply when applicable.",
+      "statePartyStrengthRange": "4 to 8 state party Political Strength",
       "changeStartingPoint": "Change starting point",
       "required": "Add a title and message body.",
       "byDomain": "By Domain",

@@ -54,6 +54,8 @@ export interface SpendPoliticalStrengthInput {
   scope: SpendScope;
   /** Required for `state` and `national-targeted`. Sentinel `"__national__"` for pure national. */
   stateId: string;
+  /** Require the state chair to remain in office when the state balance is debited. */
+  stateChairId?: ObjectId;
   /** Base PS cost before pressure escalation. */
   baseCost: number;
   /** Action key for ledger (`build-org`, `influence:endorse`, etc.). */
@@ -94,7 +96,10 @@ async function applyPoliticalStrengthSpend(
   db: Db,
   input: SpendPoliticalStrengthInput
 ): Promise<SpendPoliticalStrengthResult> {
-  if ((input.scope === "state" || input.scope === "national-targeted") && !input.stateId) {
+  if (
+    ((input.scope === "state" || input.scope === "national-targeted") && !input.stateId) ||
+    (input.stateChairId != null && input.scope !== "state")
+  ) {
     return {
       ok: false,
       reason: "invalid-scope",
@@ -124,6 +129,7 @@ async function applyPoliticalStrengthSpend(
       countryId: input.countryId,
       partyId: input.partyId,
       stateId: input.stateId,
+      ...(input.stateChairId ? { chairId: input.stateChairId } : {}),
       politicalStrength: { $gte: cost },
     };
     const updated = await spoCol.findOneAndUpdate(

@@ -147,6 +147,7 @@ function renderModal(
     hasActiveBill?: boolean;
     scope?: "national" | "regional";
     proposeViaPartyNpp?: boolean;
+    partyNppUsesStateStrength?: boolean;
     offerTrade?: boolean;
     initialRequest?: { title: string; summary: string };
   } = {}
@@ -169,6 +170,7 @@ function renderModal(
         initialChamber="house"
         canSubmit={options.canSubmit}
         proposeViaPartyNpp={options.proposeViaPartyNpp}
+        partyNppUsesStateStrength={options.partyNppUsesStateStrength}
         offerTrade={options.offerTrade}
         hasActiveBill={options.hasActiveBill}
         initialRequest={options.initialRequest}
@@ -924,7 +926,11 @@ describe("GuidedLegislationModal", () => {
   it("submits a chair-directed regional bill without a governor queue or client-chosen NPP", async () => {
     stubCatalog();
     mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
-    renderModal(vi.fn(), "UK", vi.fn(), { scope: "regional", proposeViaPartyNpp: true });
+    renderModal(vi.fn(), "UK", vi.fn(), {
+      scope: "regional",
+      proposeViaPartyNpp: true,
+      partyNppUsesStateStrength: true,
+    });
     await addProvision("Health and care", "Primary care access", "Community clinic expansion");
     fireEvent.change(screen.getByLabelText("Bill title"), {
       target: { value: "Regional Clinics Act" },
@@ -932,11 +938,13 @@ describe("GuidedLegislationModal", () => {
     fireEvent.change(screen.getByLabelText("Summary"), {
       target: { value: "Expand regional clinics." },
     });
+    expect(screen.getByText(/Filing costs 4 to 8 state party Political Strength/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Propose bill" }));
     await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
     const request = mocks.postBill.mock.calls[0][0];
     expect(request.url).toBe("/api/country/UK/region/NIR/legislature/bills");
     expect(request.body.proposeViaPartyNpp).toBe(true);
+    expect(request.body.expectStatePartyStrength).toBe(true);
     expect(request.body.targetNppId).toBeUndefined();
     expect(request.body.provisions[0]).toMatchObject({ scope: "regional", regionId: "NIR" });
   });
