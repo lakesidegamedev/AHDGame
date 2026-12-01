@@ -3,7 +3,10 @@ import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { householdBankDepositMoves } from "@/lib/market/producerMarket/liveFundingRules";
 import { producerMoveApplier } from "./fundedProducerTurn";
-import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
+import {
+  quoteFundedHouseholdBankMoves,
+  settleHouseholdBankMoves,
+} from "./settleHouseholdBankMoves";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -22,12 +25,11 @@ it("settles a deposit up to the funded wallet balance after the opening quote ch
     localPerAnchor: 10,
     centralBankCashLocal: pool,
     netDepositLocal: 370_923.53,
-    walletCashLocal: cash,
   };
   const closing = await settleHouseholdBankMoves(db, {
     worldEpoch: "world",
     turn: 3,
-    planned: householdBankDepositMoves("world", 3, [quote]),
+    planned: await quoteFundedHouseholdBankMoves(db, "world", 3, [quote]),
     opening: {},
     stateForWallet: () => "SE_STH",
     apply: producerMoveApplier(db, 3),
@@ -37,7 +39,7 @@ it("settles a deposit up to the funded wallet balance after the opening quote ch
     cash - 352_502.09,
     8
   );
-  expect(memory.collection("centralBanks").docs[0].externalBroadMoney - pool).toBeCloseTo(
+  expect(Number(memory.collection("centralBanks").docs[0].externalBroadMoney) - pool).toBeCloseTo(
     352_502.09,
     2
   );

@@ -44,7 +44,6 @@ import {
 import {
   backgroundFundingMoves,
   floatPoolToHouseholdMoves,
-  householdBankDepositMoves,
   householdOpeningMoves,
   householdTransferMoves,
   newHouseholdIncomeMoves,
@@ -129,7 +128,10 @@ import { producerWideEconomyBaselineCollection } from "@/lib/db/repositories/pro
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadConsumerEconomyPoolsAndBanks } from "./consumerEconomyTurnHelpers";
-import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
+import {
+  quoteFundedHouseholdBankMoves,
+  settleHouseholdBankMoves,
+} from "./settleHouseholdBankMoves";
 import {
   WIDE_ECONOMY_BASELINE_TURNS,
   WIDE_ECONOMY_SHORT_TURNS,
@@ -896,28 +898,17 @@ async function prepareRunFundedProducerTurn(
   // Real guarded household <-> bank deposit moves (`producerEconomyAccounts` <-> `centralBanks.externalBroadMoney`).
   // Higher rates move savings into banks for fractional-reserve lending; lower rates pull savings out to spend.
   if (bankDepositsOn) {
-    const bankTransfers = demand.householdBankTransfers ?? [];
-    const depositWalletIds = bankTransfers
-      .filter((row) => row.netDepositAnchor > 0)
-      .map((row) => row.walletId);
-    // The opening demand snapshot includes projected funding. Quote the debit
-    // against the wallet after the real payments have landed.
-    const fundedWallets = depositWalletIds.length
-      ? await producerEconomyAccountsCollection<{ _id: string; cash: number }>(db)
-          .find({ _id: { $in: depositWalletIds } }, { projection: { cash: 1 } })
-          .toArray()
-      : [];
-    const fundedWalletCash = new Map(fundedWallets.map((row) => [row._id, row.cash]));
     demand.nextHouseholdBankDepositByState = await settleHouseholdBankMoves(db, {
       worldEpoch,
       turn,
       opening: householdSourceDoc?.householdBankDepositByState,
       stateForWallet: (walletId) => scopeById.get(walletId)?.stateId,
       apply,
-      planned: householdBankDepositMoves(
+      planned: await quoteFundedHouseholdBankMoves(
+        db,
         worldEpoch,
         turn,
-        bankTransfers.flatMap((bt) => {
+        (demand.householdBankTransfers ?? []).flatMap((bt) => {
           const rate = rateOf(bt.currencyCode);
           const centralBankId = getBankId(bt.countryId as CountryId);
           const centralBankCashLocal = centralBankCashLocalById.get(centralBankId);
@@ -928,9 +919,6 @@ async function prepareRunFundedProducerTurn(
               stateId: bt.stateId,
               centralBankId,
               centralBankCashLocal,
-              ...(bt.netDepositAnchor > 0
-                ? { walletCashLocal: fundedWalletCash.get(bt.walletId) ?? 0 }
-                : {}),
               currencyCode: bt.currencyCode,
               localPerAnchor: rate,
               netDepositLocal: bt.netDepositAnchor * rate,
