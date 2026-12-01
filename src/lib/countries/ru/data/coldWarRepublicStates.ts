@@ -1,5 +1,7 @@
 import type { State } from "@/lib/db/types";
 import { buildAuthoredColdWarEconomicSnapshot } from "./coldWarAuthoredEconomicSnapshot";
+import { ruRegions1953 } from "./ruRegions1953";
+import { ruRegions } from "./ruRegions";
 import {
   buildColdWarRepublicPreset,
   buildColdWarRepublicRepresentation,
@@ -32,4 +34,20 @@ export function buildColdWarRepublicStates(preset: ColdWarRepublicPreset): State
       votingSystem: "fptp",
     };
   });
+}
+
+/** Prepare the complete Union roster with each source reconciled before merging. */
+export function buildColdWarUnionStates(preset: ColdWarRepublicPreset): State[] {
+  const economic = new Map(
+    buildAuthoredColdWarEconomicSnapshot(preset).regions.map((row) => [row.id, row.gdp])
+  );
+  const existing = preset === "1953-default" ? ruRegions1953 : ruRegions;
+  return [
+    ...existing.map((state) => {
+      const gdp = economic.get(state._id);
+      if (gdp == null) throw new Error(`Missing Union region GDP: ${state._id}`);
+      return { ...state, gdp };
+    }),
+    ...buildColdWarRepublicStates(preset),
+  ];
 }

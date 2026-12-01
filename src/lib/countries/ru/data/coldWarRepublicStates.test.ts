@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildColdWarRepublicStates } from "./coldWarRepublicStates";
+import { buildColdWarRepublicStates, buildColdWarUnionStates } from "./coldWarRepublicStates";
 import {
   buildColdWarRepublicPreset,
   buildColdWarRepublicRepresentation,
@@ -25,5 +25,17 @@ describe.each(["1953-default", "1979-default"] as const)("%s republic state inpu
         representation.find((row) => row.id === state._id)?.republicSeats
       );
     }
+  });
+  it("keeps each source's reconciled GDP when building the Union roster", () => {
+    const snapshot = buildAuthoredColdWarEconomicSnapshot(preset);
+    const rows = buildColdWarUnionStates(preset);
+    expect(rows).toHaveLength(19);
+    for (const source of snapshot.regions) {
+      expect(rows.find((row) => row._id === source.id)?.gdp).toBe(source.gdp);
+    }
+    expect(rows.reduce((sum, row) => sum + row.gdp, 0) * 1_000_000).toBeCloseTo(
+      snapshot.nationalGdp,
+      -2
+    );
   });
 });
