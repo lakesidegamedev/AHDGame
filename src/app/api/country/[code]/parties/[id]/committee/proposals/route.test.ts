@@ -321,3 +321,48 @@ describe("funds policy proposals", () => {
     expect(db.collection("committeeProposals").insertOne).not.toHaveBeenCalled();
   });
 });
+
+describe("interim chair proposal", () => {
+  it.each([true, false])(
+    "enforces the selected vacancy identity (current: %s)",
+    async (current) => {
+      const nominee = new ObjectId();
+      const vacancy = new ObjectId();
+      const election = new ObjectId();
+      vi.mocked(findPartyBySequentialId).mockResolvedValue({
+        ...source,
+        chairId: null,
+        viceChairId: chairId,
+        treasurerId: null,
+        committeeIds: [nominee],
+        interimChair: null,
+        interimChairVacancy: { removalId: vacancy, openedAtTurn: 1 },
+      } as never);
+      db.collection("characters").findOne.mockResolvedValue({
+        _id: nominee,
+        party: "1",
+        countryId: "US",
+      });
+      db.collection("nationalPartyElections").findOne.mockResolvedValue({
+        _id: election,
+        status: "voting",
+        endTurn: 100,
+      });
+      const response = await POST(
+        new Request("http://localhost/api/proposals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "interimChairAppointment",
+            targetCharacterId: nominee.toString(),
+            vacancyId: (current ? vacancy : new ObjectId()).toString(),
+            electionId: election.toString(),
+          }),
+        }),
+        { params: Promise.resolve({ code: "us", id: "1" }) }
+      );
+      expect(response.status).toBe(current ? 200 : 409);
+      expect(db.collection("committeeProposals").insertOne).toHaveBeenCalledTimes(current ? 1 : 0);
+    }
+  );
+});

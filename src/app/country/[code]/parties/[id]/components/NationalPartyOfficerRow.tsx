@@ -15,13 +15,22 @@ export function NationalPartyOfficerRow({ party }: { party: PartyData }) {
       <h2 id="leadership-title" className={`mb-4 ${PARTY_SECTION_HEADING_CLASS}`}>
         National leadership
       </h2>
+      {party.interimChair && (
+        <p className="mb-3 text-body-sm text-muted">
+          {party.interimChair.name} serves as interim chair until the scheduled chair election.
+        </p>
+      )}
       <ul role="list" className="grid gap-3 sm:grid-cols-3">
         {officerOrder.map((office) => {
           const officer = party[office];
           return (
             <li key={office} className="min-w-0 rounded-xl border border-card-border bg-card p-3">
               <OfficeholderPortrait
-                role={labels[office]}
+                role={
+                  office === "chair" && officer && party.interimChair?.id === officer.id
+                    ? `${labels[office]} (interim)`
+                    : labels[office]
+                }
                 holder={
                   officer && {
                     ...officer,

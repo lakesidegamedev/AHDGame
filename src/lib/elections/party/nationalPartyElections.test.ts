@@ -595,6 +595,96 @@ describe("processCompletedNationalElections", () => {
     expect(coalitionOp.updateMany.update.$set.chairCharacterId.equals(PERSON_Q_ID)).toBe(true);
   });
 
+  it("ends an interim appointment and removal vacancy when its chair election closes", async () => {
+    const election = makeElection(US_ELECTION_ID, "US", "chair");
+    const interim = new ObjectId();
+    const vacancy = new ObjectId();
+    setMockCollection("nationalPartyElections", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([election]) }),
+      bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+    });
+    setMockCollection("nationalPartyCandidates", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+    });
+    setMockCollection("nationalPartyVotes", {
+      aggregate: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+    });
+    const partyBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            ...usParty,
+            chairId: interim,
+            interimChairVacancy: { removalId: vacancy, openedAtTurn: 1 },
+            interimChair: {
+              characterId: interim,
+              vacancyId: vacancy,
+              electionId: election._id,
+            },
+          },
+        ]),
+      }),
+      bulkWrite: partyBulkWrite,
+    });
+    setMockCollection("coalitions", { bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 0 }) });
+    const { processCompletedNationalElections } = await import("./nationalPartyElections");
+    await processCompletedNationalElections(10);
+    expect(partyBulkWrite.mock.calls[0][0][0].updateOne).toMatchObject({
+      filter: { "interimChairVacancy.openedAtTurn": { $lt: election.endTurn } },
+      update: [{ $set: { interimChair: null, interimChairVacancy: null } }],
+    });
+  });
+
+  it("clears coalition leadership when an interim candidate stands but the election has no winner", async () => {
+    const election = makeElection(US_ELECTION_ID, "US", "chair");
+    const interim = new ObjectId();
+    const vacancy = new ObjectId();
+    const candidate = makeCandidate(US_ELECTION_ID, interim, "Interim", "chair");
+    setMockCollection("nationalPartyElections", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([election]) }),
+      bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+    });
+    setMockCollection("nationalPartyCandidates", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([candidate]) }),
+    });
+    setMockCollection("nationalPartyVotes", {
+      aggregate: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+    });
+    setMockCollection("politicalParties", {
+      find: vi
+        .fn()
+        .mockReturnValue({
+          toArray: vi
+            .fn()
+            .mockResolvedValue([
+              {
+                ...usParty,
+                chairId: interim,
+                interimChairVacancy: { removalId: vacancy, openedAtTurn: 1 },
+                interimChair: {
+                  characterId: interim,
+                  vacancyId: vacancy,
+                  electionId: election._id,
+                },
+              },
+            ]),
+        }),
+      bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+    });
+    const coalitionBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    setMockCollection("coalitions", { bulkWrite: coalitionBulkWrite });
+    const { processCompletedNationalElections } = await import("./nationalPartyElections");
+    await processCompletedNationalElections(10);
+    expect(coalitionBulkWrite).toHaveBeenCalledWith([
+      expect.objectContaining({
+        updateMany: expect.objectContaining({
+          update: { $set: expect.objectContaining({ chairCharacterId: null }) },
+        }),
+      }),
+    ]);
+  });
+
   it("does not update any party when the seat is already vacant and no candidates stand", async () => {
     const election = makeElection(US_ELECTION_ID, "US");
 

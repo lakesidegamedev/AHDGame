@@ -1,3 +1,4 @@
+import { hasActiveInterimChair } from "@/lib/parties/rules/interimChair";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
@@ -447,6 +448,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     // client shows is the one the server enforces.
     seatedOfficers: countDistinctOfficers([chair?.id, viceChair?.id, treasurer?.id]),
     chair,
+    interimChair: hasActiveInterimChair(party) ? leader(party.interimChair?.characterId) : null,
     viceChair,
     treasurer,
     leadershipTitles: party.leadershipTitles,
