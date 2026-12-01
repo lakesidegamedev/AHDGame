@@ -92,6 +92,41 @@ function world() {
   return { ...f, parentId, site, input };
 }
 describe("atomic subsidiary spin-off", () => {
+  it("preserves a restricted parent's existing site in its wholly controlled subsidiary", async () => {
+    const f = world();
+    f.input.parent.countryId = "UK";
+    await f.db
+      .collection("corporations")
+      .updateOne({ _id: f.parentId }, { $set: { countryId: "UK" } });
+    await f.db
+      .collection("federalBudget")
+      .updateOne({ countryId: "US" }, { $set: { countryId: "UK" } });
+    const { foreignOperationsRestrictionId } =
+      await import("@/lib/corporations/foreignOperations/store");
+    f.memory.seed("foreignOperationsRestrictions", [
+      {
+        _id: foreignOperationsRestrictionId("US", "technology", f.parentId),
+        hostCountryId: "US",
+        sectorType: "technology",
+        corporationId: f.parentId,
+        createdBy: new ObjectId(),
+        createdTurn: 1,
+      },
+    ]);
+    const result = await spinOff(f.db, f.input);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error);
+    const subsidiary = await f.db
+      .collection("corporations")
+      .findOne({ _id: new ObjectId(result.newCorporationId) });
+    const site = await f.db.collection("corporateSectors").findOne({ _id: f.site });
+    expect(site?.corporationId.toString()).toBe(result.newCorporationId);
+    expect(subsidiary?.shareholders).toEqual([
+      { corporationId: f.parentId, shares: subsidiary?.totalShares },
+    ]);
+    expect(site?.buildQueue).toHaveLength(1);
+  });
+
   it.each(["corporations", "corporateSectors", "federalBudget"])(
     "rolls back a landed %s write and retains paid construction",
     async (collection) => {
