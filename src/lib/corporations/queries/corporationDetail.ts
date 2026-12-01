@@ -488,6 +488,8 @@ export async function loadCorporationDetailView(args: {
         viewerOwnsCorporation && corporation.autopilot
           ? {
               enabledTurn: corporation.autopilot.enabledTurn,
+              assistant: corporation.autopilotAssistant ?? null,
+              proposals: corporation.autopilot.proposals ?? {},
               budgetChanges: corporation.autopilot.budgetChanges ?? {},
               advisories: withoutOwnedTechAdvisory(
                 corporation.autopilot.advisories ?? [],

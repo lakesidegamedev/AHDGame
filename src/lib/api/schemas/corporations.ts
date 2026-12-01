@@ -150,6 +150,12 @@ export const expandSectorSchema = z.object({
   strategyId: z.string().min(1).max(80).optional(),
   preview: z.boolean().optional(),
   maximumCostLocal: z.number().finite().nonnegative().optional(),
+  quotedStarterUnits: z.number().finite().nonnegative().optional(),
+  quotedBuildTurns: z.number().int().nonnegative().optional(),
+  autopilotProposalId: z
+    .string()
+    .regex(/^[0-9a-f]{24}$/)
+    .optional(),
 });
 
 export const setGrowthRateSchema = z.object({
@@ -161,6 +167,10 @@ export const setGrowthRateSchema = z.object({
 });
 
 export const setDividendRateSchema = z.object({
+  autopilotProposalId: z
+    .string()
+    .regex(/^[0-9a-f]{24}$/)
+    .optional(),
   dividendRate: z
     .number()
     .min(0, "Dividend rate cannot be negative")
