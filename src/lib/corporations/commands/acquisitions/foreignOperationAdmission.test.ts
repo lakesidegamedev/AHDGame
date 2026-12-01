@@ -59,6 +59,16 @@ describe("prepared merger admission", () => {
     const replay = await prepareForeignMergerAdmission(f.db, f.input);
     expect(replay).toEqual({ ...first, replayed: true });
   });
+  it("serializes concurrent claims into one admission and one replay", async () => {
+    const f = world();
+    const results = await Promise.all([
+      prepareForeignMergerAdmission(f.db, f.input),
+      prepareForeignMergerAdmission(f.db, f.input),
+    ]);
+    expect(results.filter((result) => result.ok && !result.replayed)).toHaveLength(1);
+    expect(results.filter((result) => result.ok && result.replayed)).toHaveLength(1);
+  });
+
   it("rejects added, removed or structurally changed sites before payouts", async () => {
     const f = world();
     const result = await prepareForeignMergerAdmission(f.db, f.input);
