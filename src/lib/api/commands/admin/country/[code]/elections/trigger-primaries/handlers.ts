@@ -335,7 +335,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       if (unfinished)
         return errorResponse(
           409,
-          "Presidential nomination is awaiting election certification. Retry after certification."
+          "Presidential nomination is unfinished. Retry using the resolve-primaries admin action."
         );
     }
 

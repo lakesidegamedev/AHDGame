@@ -41,6 +41,46 @@ describe("electionResolution", () => {
   describe("committed aggregate outcomes", () => {
     beforeEach(() => vi.clearAllMocks());
 
+    it("reopens an unfinished presidential nomination before terminal resolution", async () => {
+      const electionId = new ObjectId();
+      const election = {
+        _id: electionId,
+        countryId: "US",
+        electionType: "president",
+        status: "completed",
+        primaryEndTurn: 6,
+        endTurn: 10,
+        usDualNominationPending: true,
+      };
+      const write = vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+      const db = {
+        collection: (name: string) => {
+          if (name === "elections")
+            return { find: () => ({ toArray: async () => [election] }), bulkWrite: write };
+          if (name === "gameState")
+            return { findOne: async () => ({ currentTurn: 11, processingTargetTurn: 12 }) };
+          if (name === "electionCandidates")
+            return { find: () => ({ toArray: async () => [{ electionId }] }) };
+          return { find: () => ({ toArray: async () => [] }) };
+        },
+      };
+      const { getDb } = await import("@/lib/mongodb");
+      vi.mocked(getDb).mockResolvedValue(db as never);
+      const { resolveOneGeneralElection } =
+        await import("@/lib/elections/resolution/generalResolution");
+      await expect(resolveGeneralElections(new Date())).resolves.toBe(0);
+      expect(resolveOneGeneralElection).not.toHaveBeenCalled();
+      expect(write).toHaveBeenCalledWith([
+        expect.objectContaining({
+          updateOne: expect.objectContaining({
+            update: expect.objectContaining({
+              $set: expect.objectContaining({ status: "active", endTurn: 16 }),
+            }),
+          }),
+        }),
+      ]);
+    });
+
     it("checks statuses in one projected batch and excludes a claim skipped during resolution", async () => {
       const committedId = new ObjectId();
       const skippedId = new ObjectId();

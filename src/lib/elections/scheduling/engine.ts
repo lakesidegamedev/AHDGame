@@ -282,7 +282,10 @@ export async function advanceElectionTimers(
   };
 
   const ops: {
-    updateOne: { filter: { _id: ObjectId }; update: { $set: Record<string, unknown> } };
+    updateOne: {
+      filter: { _id: ObjectId; usDualNominationPending?: { $ne: boolean } };
+      update: { $set: Record<string, unknown> };
+    };
   }[] = [];
 
   for (const election of elections) {
@@ -295,7 +298,10 @@ export async function advanceElectionTimers(
 
     ops.push({
       updateOne: {
-        filter: { _id: election._id },
+        filter: {
+          _id: election._id,
+          ...(updates.status === "completed" ? { usDualNominationPending: { $ne: true } } : {}),
+        },
         update: { $set: updates },
       },
     });
@@ -954,7 +960,10 @@ export async function cleanupStaleElectionCandidates(now: Date): Promise<void> {
   );
 
   const completedElectionIds = await electionsCollection(db)
-    .find({ status: "completed" }, { projection: { _id: 1 } })
+    .find(
+      { status: "completed", usDualNominationPending: { $ne: true } },
+      { projection: { _id: 1 } }
+    )
     .toArray()
     .then((docs) => docs.map((d) => d._id).filter((id) => !heldBgIds.has(id.toHexString())));
 

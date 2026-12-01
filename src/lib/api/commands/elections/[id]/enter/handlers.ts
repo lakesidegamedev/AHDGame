@@ -31,6 +31,7 @@ import {
   fileUsDualCandidacy,
   UsCandidacyAdmissionError,
 } from "@/lib/elections/usDualCandidacyFiling";
+import { usCandidacyKind } from "@/lib/countries/us/rules/dualCandidacy";
 import { findVoluntaryWithdrawals } from "@/lib/elections/voluntaryWithdrawal";
 import { DEFAULT_CANDIDATE_SUPPORT } from "@/lib/elections/engine/electionFormulaFactors";
 import { removeWithdrawnCandidateFromTally } from "@/lib/elections/engine/tallyCleaner";
@@ -274,6 +275,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         ? currentTurn >= election.primaryEndTurn
         : Boolean(election.primaryEndTime && now > new Date(election.primaryEndTime));
     const electionCountry = (election.countryId ?? COUNTRY_CONFIGS.US.id) as CountryId;
+    const usKind = usCandidacyKind(electionCountry, election.electionType);
     // Nationwide directly-elected executive races (US president, IE uachtarán)
     // use the country code as `state` and don't follow the per-region home-state
     // restriction. Parliamentary executives (PMs, chancellors, taoisigh) are
@@ -295,9 +297,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (
       primaryEnded &&
       (election.primaryEndTime ||
-        (electionCountry === "US" &&
-          election.electionType === "president" &&
-          typeof election.primaryEndTurn === "number"))
+        (usKind === "us_presidential_primary" && typeof election.primaryEndTurn === "number"))
     ) {
       logRequest("POST", path, 400, Date.now() - start);
       return errorResponse(400, "The primary entry period has ended. You cannot join the race.");
@@ -547,11 +547,6 @@ export async function POST(request: Request, { params }: RouteParams) {
       status: "active",
       support: DEFAULT_CANDIDATE_SUPPORT,
       enteredAt: now,
-      ...(electionCountry === "US" && election.electionType === "senate"
-        ? { candidacyException: "us_senate" as const }
-        : electionCountry === "US" && election.electionType === "president"
-          ? { candidacyException: "us_presidential_primary" as const }
-          : {}),
       ...(dumaFiling?.allowed ? { russianDumaNomination: dumaFiling.nomination } : {}),
       ...(councilFiling?.allowed ? { russianCouncilNomination: councilFiling.nomination } : {}),
       ...(hu2014 && huDistrictId ? { constituencyId: huDistrictId } : {}),
@@ -632,10 +627,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           return errorResponse(409, "Your party already has a candidate in this constituency.");
         }
         result = await electionCandidatesCollection<Document>(db).insertOne(candidateDoc);
-      } else if (
-        electionCountry === "US" &&
-        (election.electionType === "senate" || election.electionType === "president")
-      ) {
+      } else if (usKind !== null) {
         result = await fileUsDualCandidacy(db, candidateDoc, currentTurn);
       } else {
         result = await electionCandidatesCollection<Document>(db).insertOne(candidateDoc);

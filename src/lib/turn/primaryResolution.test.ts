@@ -129,6 +129,7 @@ describe("resolvePrimariesIfNeeded", () => {
         characterId: new ObjectId(),
         status: "active",
         isNPP: false,
+        candidacyException: "us_presidential_primary",
       }));
       db.collection("elections");
       db.collectionMocks.elections.find.mockReturnValue(makeCursor([election]));
@@ -235,6 +236,7 @@ describe("resolvePrimariesIfNeeded", () => {
       characterName: "Candidate",
       status: "active",
       isNPP: false,
+      candidacyException: "us_presidential_primary",
     };
     db.collection("elections");
     db.collectionMocks.elections.find.mockReturnValue(makeCursor([election]));

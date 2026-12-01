@@ -32,6 +32,7 @@ import {
 } from "@/lib/constants/countries";
 import { resolvePrimariesIfNeeded } from "@/lib/turn/primaryResolution";
 import { hasUnfinishedUsNominations } from "@/lib/elections/usPresidentialNomination";
+import { recoverUsNominationWindows } from "@/lib/elections/usNominationRecovery";
 import type { ElectionCandidate, Character } from "@/lib/db/types";
 import { ObjectId } from "mongodb";
 import { parseSeatId } from "@/lib/seats/seatId";
@@ -55,6 +56,7 @@ export const POST = withAdminRoute(async (_auth) => {
   const now = new Date();
   // Turn-first phase filter; `now` stays wall-clock for audit timestamps.
   const { currentTurn, effectiveNow } = await getGameTime();
+  await recoverUsNominationWindows(db, effectiveNow, currentTurn);
 
   // All elections whose primary window has closed but which are still running
   const pastPrimary = await electionsCollection(db)

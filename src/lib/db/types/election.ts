@@ -86,6 +86,8 @@ export interface Election {
   /** When the current `resolving` claim was taken; a claim older than the lease cutoff can be retaken. */
   resolvingAt?: Date;
   candidacyRevision?: number;
+  usDualNominationPending?: boolean;
+  usDualGeneralDurationTurns?: number;
   totalSeats?: number;
   startTime?: Date;
   endTime?: Date;

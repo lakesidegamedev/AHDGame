@@ -111,26 +111,27 @@ export async function finalizeUsPresidentialNominees(
           })
           .toArray()
       : [];
-    if (
-      races.some(
-        (race) =>
-          race.status === "completed" ||
-          ((race.status === "active" || race.status === "upcoming") &&
-            (typeof race.endTurn === "number"
-              ? currentTurn >= race.endTurn
-              : race.endTime != null && now >= new Date(race.endTime)))
-      )
-    )
-      throw new Error("Senate election awaiting certification");
-    const open = races.filter((race) => race.status === "upcoming" || race.status === "active");
-    if (open.length) {
+    const live = races.filter((race) => race.status === "upcoming" || race.status === "active");
+    if (live.length) {
       const fence = await electionsCollection<Document>(tx).updateMany(
-        { _id: { $in: open.map((race) => race._id) }, status: { $in: ["upcoming", "active"] } },
+        { _id: { $in: live.map((race) => race._id) }, status: { $in: ["upcoming", "active"] } },
         { $inc: { candidacyRevision: 1 } }
       );
-      if (fence.matchedCount !== open.length)
+      if (fence.matchedCount !== live.length)
         throw new Error("Senate election changed during nomination");
     }
+    const isClosed = (race: Document) =>
+      (race.status !== "active" && race.status !== "upcoming") ||
+      (typeof race.endTurn === "number"
+        ? currentTurn >= race.endTurn
+        : race.endTime != null && now >= new Date(race.endTime));
+    const open = live.filter((race) => !isClosed(race));
+    const closedIds = new Set(races.filter(isClosed).map((race) => race._id.toString()));
+    const preserveCharacters = new Set(
+      otherRows
+        .filter((row) => closedIds.has(row.electionId.toString()))
+        .map((row) => row.characterId.toString())
+    );
     const openIds = new Set(open.map((race) => race._id.toString()));
     const senate = otherRows.filter((row) => openIds.has(row.electionId.toString()));
     if (senate.length) {
@@ -200,10 +201,18 @@ export async function finalizeUsPresidentialNominees(
     }
     const updated = await candidates.updateMany(
       { _id: { $in: nomineeIds }, electionId, status: "active" },
-      { $unset: { candidacyException: "" }, $set: { presidentialNomineeAt: now } }
+      { $set: { presidentialNomineeAt: now } }
     );
     if (updated.matchedCount !== nomineeIds.length)
       throw new Error("Presidential nominee changed during resolution");
+    const removable = nominees
+      .filter((nominee) => !preserveCharacters.has(nominee.characterId.toString()))
+      .map((nominee) => nominee._id);
+    if (removable.length)
+      await candidates.updateMany(
+        { _id: { $in: removable }, electionId, status: "active" },
+        { $unset: { candidacyException: "" } }
+      );
     return senate.map((row) => row._id);
   });
 }

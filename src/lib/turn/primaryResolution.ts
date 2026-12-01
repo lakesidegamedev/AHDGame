@@ -24,6 +24,7 @@ import {
 import { loadRegionalCampaignCells } from "@/lib/campaignTargeting/audience";
 import { getDb } from "@/lib/mongodb";
 import { finalizeUsPresidentialNominees } from "@/lib/elections/usPresidentialNomination";
+import { recoverUsNominationWindows } from "@/lib/elections/usNominationRecovery";
 import { accumulateNGPresidentVoteTurn } from "@/lib/elections/resolution/ngPresidentAccumulation";
 import { TALLY_WITH_SNAPSHOT_TURNS_ONLY } from "@/lib/elections/engine/tallyProjections";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
@@ -109,6 +110,7 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { electionsCollection } from "@/lib/db/repositories/elections";
 import type { Document } from "mongodb";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
@@ -142,11 +144,18 @@ export async function resolvePrimariesIfNeeded(
     .find({
       ...scopeFilter(scope),
       status: { $in: ["active", "upcoming"] },
-      $and: [primaryClosedFilter(currentTurn, now), electionOpenFilter(currentTurn, now)],
+      $and: [
+        primaryClosedFilter(currentTurn, now),
+        { $or: [electionOpenFilter(currentTurn, now), { usDualNominationPending: true }] },
+      ],
     })
     .toArray();
 
   if (pastPrimary.length === 0) return;
+  const pendingIds = pastPrimary
+    .filter((election) => election.usDualNominationPending === true)
+    .map((election) => election._id);
+  if (pendingIds.length) await recoverUsNominationWindows(db, now, currentTurn, pendingIds);
 
   const electionIds = pastPrimary.map((e) => e._id as ObjectId);
   const hasPresident = pastPrimary.some((e) => usesLegacyPresidentialCampaign(e));
@@ -285,7 +294,10 @@ export async function resolvePrimariesIfNeeded(
         (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
         election.electionType === "president"
       ) {
-        const nominees = candidates.filter((candidate) => !candidate.isNPP);
+        const nominees = candidates.filter(
+          (candidate) =>
+            !candidate.isNPP && candidate.candidacyException === "us_presidential_primary"
+        );
         if (nominees.some((candidate) => !candidate.presidentialNomineeAt)) {
           const boundary =
             typeof election.primaryEndTurn === "number"
@@ -304,6 +316,12 @@ export async function resolvePrimariesIfNeeded(
                 currentTurn
               )
             );
+            if (election.usDualNominationPending) {
+              await electionsCollection<Document>(db).updateOne(
+                { _id: election._id },
+                { $unset: { usDualNominationPending: "" } }
+              );
+            }
           } catch (error) {
             logger.error("Turn", "Could not finalize presidential nominees", error, {
               electionId: election._id.toString(),
@@ -676,7 +694,10 @@ export async function resolvePrimariesIfNeeded(
       ) {
         const eliminated = new Set(loserIds);
         const nominees = candidates.filter(
-          (candidate) => !candidate.isNPP && !eliminated.has(candidate._id.toString())
+          (candidate) =>
+            !candidate.isNPP &&
+            candidate.candidacyException === "us_presidential_primary" &&
+            !eliminated.has(candidate._id.toString())
         );
         if (nominees.length) {
           removeWithdrawnFromRosters(
@@ -847,6 +868,12 @@ export async function resolvePrimariesIfNeeded(
           election.countryId as CountryId
         );
         await initPresidentVoteTally(electionId, generalCandidates, primaryResults);
+        if (election.usDualNominationPending) {
+          await electionsCollection<Document>(db).updateOne(
+            { _id: electionId },
+            { $unset: { usDualNominationPending: "" } }
+          );
+        }
         // Persist the nomination resolution AFTER the general re-init (which
         // replaces the whole tally doc), so the audit record survives. Additive
         // and president-only; never written for v1/v2 (map stays empty).

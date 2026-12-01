@@ -35,6 +35,7 @@ import {
 } from "@/lib/countries/hu/constituencyByElections1991";
 import { seatHu1991Assembly } from "@/lib/countries/hu/assemblySeating1991";
 import { getDb } from "@/lib/mongodb";
+import { recoverUsNominationWindows } from "@/lib/elections/usNominationRecovery";
 import { ObjectId } from "mongodb";
 import {
   readyRussianDumaCohorts,
@@ -112,7 +113,7 @@ export async function resolveGeneralElections(
 ): Promise<number> {
   const db = await getDb();
 
-  const completedElections = (
+  let completedElections = (
     await (
       await getElectionsCollection(db)
     )
@@ -126,6 +127,16 @@ export async function resolveGeneralElections(
     if (order !== 0) return order;
     return a._id.toString().localeCompare(b._id.toString());
   });
+
+  const pendingIds = completedElections
+    .filter((election) => election.usDualNominationPending === true)
+    .map((election) => election._id);
+  if (pendingIds.length) {
+    await recoverUsNominationWindows(db, now, undefined, pendingIds);
+    completedElections = completedElections.filter(
+      (election) => election.usDualNominationPending !== true
+    );
+  }
 
   if (completedElections.length === 0) return 0;
 

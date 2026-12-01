@@ -172,6 +172,33 @@ describe("perpetualElections", () => {
       expect(update.status).toBe("completed");
     });
 
+    it("fences completion when an unresolved paired nomination is present", async () => {
+      const now = new Date("2026-02-25T12:00:00Z"),
+        id = new ObjectId();
+      mockFind.mockReturnValue({
+        toArray: vi
+          .fn()
+          .mockResolvedValue([
+            {
+              _id: id,
+              electionType: "president",
+              status: "active",
+              endTurn: 10,
+              usDualNominationPending: true,
+            },
+          ]),
+      });
+      const { advanceElectionTimers } = await import("@/lib/elections/scheduling");
+      await advanceElectionTimers(now, 10, mockResolvePrimaries);
+      expect(mockBulkWrite).toHaveBeenCalledWith([
+        expect.objectContaining({
+          updateOne: expect.objectContaining({
+            filter: { _id: id, usDualNominationPending: { $ne: true } },
+          }),
+        }),
+      ]);
+    });
+
     it("does not mark completed when endTime still in future after subtraction", async () => {
       const now = new Date("2026-02-25T12:00:00Z");
       const base = now.getTime();
