@@ -142,6 +142,7 @@ import {
 export const HOUSEHOLD_OPENING_APPROVAL = "owner 2026-10-18: household opening cash about 3 turns";
 
 export interface FundedProducerTurnResult {
+  advertisingProducts: Map<string, import("@/lib/politicalMedia/market").FundedAdvertisingProduct>;
   /** Frozen market-planning and ownership warnings for the turn log. */
   turnWarnings?: string[];
   receiptsBySectorId: Map<string, FundedReceipt>;

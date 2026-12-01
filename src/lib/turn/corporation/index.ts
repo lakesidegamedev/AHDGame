@@ -431,7 +431,8 @@ export async function processCorporationTurn(
     brandLoyaltyUpdates,
     contractedByCorpCommodity: clearingContractedByCorpCommodity,
     buyerDemandByCorpCommodity,
-    politicalMediaSettlementPlans,
+    politicalMediaSettlementPlans: legacyAdPlans,
+    settleFundedAds,
   } = runClearingPrePass({
     groupMembership,
     lookups,
@@ -455,16 +456,6 @@ export async function processCorporationTurn(
     fundedWorldEpoch:
       producerPath === "funded" ? (gameState?.worldEpochId ?? undefined) : undefined,
   });
-  // One read, one guarded bulk write and one re-read for the whole turn's
-  // plans, instead of two round trips per order. The map below stays keyed by
-  // THIS turn's clearing output, exactly as before; the durable copy the saver
-  // returns is what a replay settles from.
-  await runJournaledStep(journal, "politicalMediaPlans", "refuse", () =>
-    savePoliticalMediaSettlementPlans(db, politicalMediaSettlementPlans)
-  );
-  const plannedPoliticalMediaOrders = new Map(
-    politicalMediaSettlementPlans.map(({ orderId, plan }) => [orderId, plan])
-  );
   contractedByCorpCommodity = clearingContractedByCorpCommodity;
   if (mediaEditorialEnabled && !mediaOperatingModelsEnabled && market.editorialOutletsByState) {
     const outletsByState = market.editorialOutletsByState;
@@ -750,6 +741,14 @@ export async function processCorporationTurn(
     });
     mark("fundedProducerMarket");
   }
+  const politicalMediaSettlementPlans =
+    funded && settleFundedAds ? settleFundedAds(funded.advertisingProducts) : legacyAdPlans;
+  await runJournaledStep(journal, "politicalMediaPlans", "refuse", () =>
+    savePoliticalMediaSettlementPlans(db, politicalMediaSettlementPlans)
+  );
+  const plannedPoliticalMediaOrders = new Map(
+    politicalMediaSettlementPlans.map(({ orderId, plan }) => [orderId, plan])
+  );
   const {
     sectorOps,
     corpOps,
