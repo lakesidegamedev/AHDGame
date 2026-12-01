@@ -76,18 +76,36 @@ describe("world and constitution resolved parliamentary offices", () => {
     ).rejects.toThrow("positive integer");
   });
 
-  it("does not read Russian markers for another country or world era", async () => {
+  it("does not read Russian markers for another country or unrelated era", async () => {
     const mem = createInMemoryDb();
     const db = mem as unknown as Db;
     const read = vi.spyOn(db.collection("countryGameStates"), "findOne");
     expect((await loadRuntimeCountryOffices(db, "UK", "1991-default")).lowerOfficeType).toBe(
       "commons"
     );
-    expect((await loadRuntimeCountryOffices(db, "RU", "1979-default")).lowerOfficeType).toBe(
-      "supremeSovietDeputy"
+    expect((await loadRuntimeCountryOffices(db, "RU", "2027-default")).lowerOfficeType).toBe(
+      "dumaDeputy"
     );
     expect(read).not.toHaveBeenCalled();
   });
+  it.each([
+    ["1953-default", 708, 526],
+    ["1979-default", 750, 559],
+  ] as const)(
+    "loads the marked %s world without changing legacy saves",
+    async (preset, full, legacy) => {
+      const mem = createInMemoryDb();
+      mem.seed("countryGameStates", [{ _id: "RU" }]);
+      const db = mem as unknown as Db;
+      expect(
+        (await loadRuntimeCountryOffices(db, "RU", preset)).config.legislature.lowerChamber.seats
+      ).toBe(legacy);
+      mem.collection("countryGameStates").docs[0].ruColdWarRepublicRegions = true;
+      const config = (await loadRuntimeCountryOffices(db, "RU", preset)).config;
+      expect(config.legislature.lowerChamber.seats).toBe(full);
+      expect(config.legislature.upperChamber?.seats).toBe(640);
+    }
+  );
 });
 
 it("switches Bulgaria to 240 deputies and four-year list terms only after handover", async () => {
