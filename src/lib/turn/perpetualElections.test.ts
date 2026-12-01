@@ -176,17 +176,15 @@ describe("perpetualElections", () => {
       const now = new Date("2026-02-25T12:00:00Z"),
         id = new ObjectId();
       mockFind.mockReturnValue({
-        toArray: vi
-          .fn()
-          .mockResolvedValue([
-            {
-              _id: id,
-              electionType: "president",
-              status: "active",
-              endTurn: 10,
-              usDualNominationPending: true,
-            },
-          ]),
+        toArray: vi.fn().mockResolvedValue([
+          {
+            _id: id,
+            electionType: "president",
+            status: "active",
+            endTurn: 10,
+            usDualNominationPending: true,
+          },
+        ]),
       });
       const { advanceElectionTimers } = await import("@/lib/elections/scheduling");
       await advanceElectionTimers(now, 10, mockResolvePrimaries);

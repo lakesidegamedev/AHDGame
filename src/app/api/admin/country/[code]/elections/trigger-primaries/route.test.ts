@@ -26,11 +26,15 @@ describe("US presidential trigger", () => {
     const id = new ObjectId();
     db.collection("elections");
     db.collectionMocks.elections.find.mockReturnValue({
-      toArray: vi
-        .fn()
-        .mockResolvedValue([
-          { _id: id, countryId: "US", electionType: "president", status: "active" },
-        ]),
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: id,
+          countryId: "US",
+          electionType: "president",
+          status: "active",
+          usDualNominationPending: true,
+        },
+      ]),
     });
     db.collection("electionCandidates");
     db.collectionMocks.electionCandidates.findOne.mockResolvedValue(null);
@@ -50,5 +54,31 @@ describe("US presidential trigger", () => {
     expect(resolvePrimariesIfNeeded).toHaveBeenCalledWith(expect.any(Date), 100, {
       electionIds: [id],
     });
+  }, 30000);
+
+  it("keeps an unmarked standalone presidential primary on the legacy route", async () => {
+    const id = new ObjectId();
+    db.collection("elections");
+    db.collectionMocks.elections.find.mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue([
+          { _id: id, countryId: "US", electionType: "president", status: "active" },
+        ]),
+    });
+    db.collection("electionCandidates");
+    db.collectionMocks.electionCandidates.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    const { POST } = await import("./route");
+    const response = await POST(
+      new Request("http://localhost/api/admin/country/us/elections/trigger-primaries", {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ code: "us" }) }
+    );
+    expect(response.status).toBe(200);
+    const { resolvePrimariesIfNeeded } = await import("@/lib/turn/primaryResolution");
+    expect(resolvePrimariesIfNeeded).not.toHaveBeenCalled();
   }, 30000);
 });

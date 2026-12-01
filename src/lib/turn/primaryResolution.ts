@@ -23,7 +23,10 @@ import {
 } from "@/lib/campaignTargeting/rules";
 import { loadRegionalCampaignCells } from "@/lib/campaignTargeting/audience";
 import { getDb } from "@/lib/mongodb";
-import { finalizeUsPresidentialNominees } from "@/lib/elections/usPresidentialNomination";
+import {
+  finalizeUsPresidentialNominees,
+  findUsPresidentialPairIds,
+} from "@/lib/elections/usPresidentialNomination";
 import { recoverUsNominationWindows } from "@/lib/elections/usNominationRecovery";
 import { accumulateNGPresidentVoteTurn } from "@/lib/elections/resolution/ngPresidentAccumulation";
 import { TALLY_WITH_SNAPSHOT_TURNS_ONLY } from "@/lib/elections/engine/tallyProjections";
@@ -200,6 +203,9 @@ export async function resolvePrimariesIfNeeded(
     ]
   );
   const tallyByElection = new Map(pastPrimaryTallies.map((t) => [t.electionId.toString(), t]));
+  const pairedPresidentialIds = new Set(
+    (await findUsPresidentialPairIds(db, pastPrimary)).map((id) => id.toString())
+  );
   const presidentialTallyMap = tallyByElection;
   // Use composite keys to avoid cross-country sequential ID collisions
   const partyMap = new Map(parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p]));
@@ -219,6 +225,17 @@ export async function resolvePrimariesIfNeeded(
   }
 
   let totalEliminated = 0;
+  const finalizedPending: Array<{
+    _id: ObjectId;
+    primaryEndTurn: number | null;
+    primaryEndTime: Date | null;
+  }> = [];
+  const queuePendingClear = (election: Election) =>
+    finalizedPending.push({
+      _id: election._id,
+      primaryEndTurn: election.primaryEndTurn ?? null,
+      primaryEndTime: election.primaryEndTime ?? null,
+    });
 
   // Gate pre-pass: resolve each past-primary election exactly once.
   // Idempotency is keyed on tally.primaryResults (not "party count ≤ maxAdvancing"):
@@ -263,6 +280,7 @@ export async function resolvePrimariesIfNeeded(
         !tallyByElection.get(eid)?.primaryResults
       ) {
         await initPresidentVoteTally(election._id, [], { byParty: {}, recordedAt: now });
+        if (election.usDualNominationPending) queuePendingClear(election);
       }
       continue;
     }
@@ -292,7 +310,8 @@ export async function resolvePrimariesIfNeeded(
     if (!needsElimination && hasGeneralVotes) {
       if (
         (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
-        election.electionType === "president"
+        election.electionType === "president" &&
+        pairedPresidentialIds.has(election._id.toString())
       ) {
         const nominees = candidates.filter(
           (candidate) =>
@@ -316,17 +335,22 @@ export async function resolvePrimariesIfNeeded(
                 currentTurn
               )
             );
-            if (election.usDualNominationPending) {
-              await electionsCollection<Document>(db).updateOne(
-                { _id: election._id },
-                { $unset: { usDualNominationPending: "" } }
-              );
-            }
+            if (election.usDualNominationPending) queuePendingClear(election);
           } catch (error) {
             logger.error("Turn", "Could not finalize presidential nominees", error, {
               electionId: election._id.toString(),
             });
           }
+        } else if (
+          election.usDualNominationPending &&
+          election.usPrimaryNomination &&
+          candidates.every(
+            (candidate) =>
+              election.usPrimaryNomination!.winnerIds.includes(candidate._id.toString()) &&
+              (candidate.isNPP || candidate.presidentialNomineeAt)
+          )
+        ) {
+          queuePendingClear(election);
         }
       }
       continue;
@@ -690,7 +714,8 @@ export async function resolvePrimariesIfNeeded(
 
       if (
         (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
-        election.electionType === "president"
+        election.electionType === "president" &&
+        pairedPresidentialIds.has(election._id.toString())
       ) {
         const eliminated = new Set(loserIds);
         const nominees = candidates.filter(
@@ -869,10 +894,7 @@ export async function resolvePrimariesIfNeeded(
         );
         await initPresidentVoteTally(electionId, generalCandidates, primaryResults);
         if (election.usDualNominationPending) {
-          await electionsCollection<Document>(db).updateOne(
-            { _id: electionId },
-            { $unset: { usDualNominationPending: "" } }
-          );
+          queuePendingClear(election);
         }
         // Persist the nomination resolution AFTER the general re-init (which
         // replaces the whole tally doc), so the audit record survives. Additive
@@ -906,6 +928,12 @@ export async function resolvePrimariesIfNeeded(
     }
   }
 
+  if (finalizedPending.length) {
+    await electionsCollection<Document>(db).updateMany(
+      { $or: finalizedPending, usDualNominationPending: true },
+      { $unset: { usDualNominationPending: "" } }
+    );
+  }
   if (totalEliminated > 0)
     console.log(`[Turn] Primaries resolved: ${totalEliminated} candidate(s) eliminated`);
 }
@@ -1120,6 +1148,18 @@ export async function accumulateGeneralElectionVotes(
     list.push(c);
     candidatesByElection.set(eid, list);
   }
+  const legacyPairCandidates = generalElections.filter(
+    (election) =>
+      election.electionType === "president" &&
+      !election.usDualNominationPending &&
+      !election.usPrimaryNomination &&
+      (candidatesByElection.get(election._id.toString()) ?? []).some(
+        (candidate) => candidate.candidacyException === "us_presidential_primary"
+      )
+  );
+  const legacyPairIds = new Set(
+    (await findUsPresidentialPairIds(db, legacyPairCandidates)).map((id) => id.toString())
+  );
   if (preload) {
     const [legislativeIncumbency, enrichmentCountryConfigByElection] = await Promise.all([
       preloadLegislativeIncumbencies(stateElections, candidatesByElection, db),
@@ -1161,9 +1201,8 @@ export async function accumulateGeneralElectionVotes(
         !existing?.primaryResults &&
         !legacyGeneralReady &&
         (pin != null ||
-          activeCandidates.some(
-            (candidate) => candidate.candidacyException === "us_presidential_primary"
-          ))
+          election.usDualNominationPending === true ||
+          legacyPairIds.has(election._id.toString()))
       )
         return;
 

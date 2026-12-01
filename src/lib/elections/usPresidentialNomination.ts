@@ -6,6 +6,89 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import type { NominationResolutionResult } from "@/lib/elections/resolution/conventionResolution";
+import type { Election } from "@/lib/db/types";
+
+/** Identify pending pairs without redirecting unrelated presidential primaries. */
+export async function findUsPresidentialPairIds(
+  db: Db,
+  elections: Election[]
+): Promise<ObjectId[]> {
+  const presidents = elections.filter(
+    (election) =>
+      (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+      election.electionType === "president"
+  );
+  if (!presidents.length) return [];
+  const result = new Map(
+    presidents
+      .filter((election) => election.usDualNominationPending)
+      .map((election) => [election._id.toString(), election._id])
+  );
+  const unmarked = presidents.filter((election) => !result.has(election._id.toString()));
+  if (!unmarked.length) return [...result.values()];
+  const presCandidates = (
+    await electionCandidatesCollection(db)
+      .find(
+        {
+          electionId: { $in: unmarked.map((election) => election._id) },
+          status: "active",
+          candidacyException: "us_presidential_primary",
+        },
+        { projection: { electionId: 1, characterId: 1, candidacyException: 1 } }
+      )
+      .toArray()
+  ).filter(
+    (candidate) =>
+      candidate.candidacyException === "us_presidential_primary" &&
+      unmarked.some((election) => election._id.equals(candidate.electionId))
+  );
+  if (!presCandidates.length) return [...result.values()];
+  const otherCandidates = (
+    await electionCandidatesCollection(db)
+      .find(
+        {
+          characterId: { $in: presCandidates.map((candidate) => candidate.characterId) },
+          status: "active",
+          electionId: { $nin: presidents.map((election) => election._id) },
+        },
+        { projection: { electionId: 1, characterId: 1 } }
+      )
+      .toArray()
+  ).filter(
+    (candidate) => !presidents.some((election) => election._id.equals(candidate.electionId))
+  );
+  if (!otherCandidates.length) return [...result.values()];
+  const senate = await electionsCollection<Document>(db)
+    .find(
+      {
+        _id: { $in: otherCandidates.map((candidate) => candidate.electionId) },
+        countryId: { $in: [COUNTRY_CONFIGS.US.id, null] },
+        electionType: "senate",
+        status: { $in: ["upcoming", "active", "completed"] },
+      },
+      { projection: { _id: 1, countryId: 1, electionType: 1, status: 1 } }
+    )
+    .toArray();
+  const senateIds = new Set(
+    senate
+      .filter(
+        (election) =>
+          election.electionType === "senate" &&
+          (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+          ["upcoming", "active", "completed"].includes(election.status)
+      )
+      .map((election) => election._id.toString())
+  );
+  const people = new Set(
+    otherCandidates
+      .filter((candidate) => senateIds.has(candidate.electionId.toString()))
+      .map((candidate) => candidate.characterId.toString())
+  );
+  for (const candidate of presCandidates)
+    if (people.has(candidate.characterId.toString()))
+      result.set(candidate.electionId.toString(), candidate.electionId);
+  return [...result.values()];
+}
 
 /** Fail closed when an admin-triggered sweep did not finish nomination. */
 export async function hasUnfinishedUsNominations(db: Db, ids: ObjectId[]): Promise<boolean> {

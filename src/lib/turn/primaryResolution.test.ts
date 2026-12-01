@@ -8,6 +8,7 @@ vi.mock("@/lib/db/sessionDb", async () =>
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
+import type { Election } from "@/lib/db/types";
 import { ObjectId } from "mongodb";
 import {
   resolvePrimariesIfNeeded,
@@ -18,6 +19,9 @@ import {
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/elections/usPresidentialNomination", () => ({
   finalizeUsPresidentialNominees: vi.fn().mockResolvedValue([]),
+  findUsPresidentialPairIds: vi.fn(async (_db: Db, elections: Election[]) =>
+    elections.filter((election) => election.usDualNominationPending).map((election) => election._id)
+  ),
 }));
 vi.mock("@/lib/notifications", () => ({
   createNotifications: vi.fn().mockResolvedValue(undefined),
@@ -120,6 +124,7 @@ describe("resolvePrimariesIfNeeded", () => {
         rulesetVersion,
         primaryEndTurn: 99,
         endTurn: 110,
+        usDualNominationPending: true,
       };
       const candidates = [0, 1, 2].map((i) => ({
         _id: new ObjectId(),
@@ -183,6 +188,7 @@ describe("resolvePrimariesIfNeeded", () => {
       const { finalizeUsPresidentialNominees } =
         await import("@/lib/elections/usPresidentialNomination");
       expect(finalizeUsPresidentialNominees).toHaveBeenCalledOnce();
+      expect(db.collectionMocks.elections.updateMany).toHaveBeenCalledTimes(1);
       const [, , nomineeIds, winnerIds, , resolutions] = vi.mocked(finalizeUsPresidentialNominees)
         .mock.calls[0];
       expect(nomineeIds.map((id) => id.toString())).toEqual(winnerIds);
@@ -227,6 +233,7 @@ describe("resolvePrimariesIfNeeded", () => {
       status: "active",
       primaryEndTurn: 99,
       endTurn: 110,
+      usDualNominationPending: true,
     };
     const candidate = {
       _id: candidateId,
@@ -264,6 +271,54 @@ describe("resolvePrimariesIfNeeded", () => {
     const { initPresidentVoteTally } =
       await import("@/lib/elections/presidential/presidentialElectionEngine");
     expect(initPresidentVoteTally).not.toHaveBeenCalled();
+  });
+
+  it("clears a pending marker after a previously finalized legacy nomination", async () => {
+    const electionId = new ObjectId(),
+      candidateId = new ObjectId();
+    const election = {
+      _id: electionId,
+      electionType: "president",
+      countryId: "US",
+      state: "US",
+      status: "active",
+      primaryEndTurn: 99,
+      endTurn: 110,
+      usDualNominationPending: true,
+      usPrimaryNomination: {
+        boundary: "turn:99",
+        winnerIds: [candidateId.toString()],
+        resolutionByParty: {},
+      },
+    };
+    const candidate = {
+      _id: candidateId,
+      electionId,
+      party: "1",
+      characterId: new ObjectId(),
+      characterName: "Candidate",
+      status: "active",
+      isNPP: false,
+      presidentialNomineeAt: NOW,
+    };
+    db.collection("elections");
+    db.collectionMocks.elections.find.mockReturnValue(makeCursor([election]));
+    db.collection("politicalParties");
+    db.collectionMocks.politicalParties.find.mockReturnValue(makeCursor([]));
+    db.collection("electionCandidates");
+    db.collectionMocks.electionCandidates.find.mockReturnValue(makeCursor([candidate]));
+    db.collection("electionVoteTallies");
+    db.collectionMocks.electionVoteTallies.find.mockReturnValue(
+      makeCursor([{ electionId, totalVotes: { [candidateId.toString()]: 100 } }])
+    );
+    await resolvePrimariesIfNeeded(NOW, 100);
+    expect(db.collectionMocks.elections.updateMany).toHaveBeenCalledWith(
+      {
+        $or: [{ _id: electionId, primaryEndTurn: 99, primaryEndTime: null }],
+        usDualNominationPending: true,
+      },
+      { $unset: { usDualNominationPending: "" } }
+    );
   });
 
   it("finalizes an empty ballot when every pinned nominee withdrew", async () => {
@@ -1916,6 +1971,7 @@ describe("accumulateGeneralElectionVotes", () => {
             countryId: "US",
             state: "US",
             status: "active",
+            ...(phase === "deferred" ? { usDualNominationPending: true } : {}),
             ...(phase === "pinned"
               ? {
                   usPrimaryNomination: { boundary: "turn:9", winnerIds: [], resolutionByParty: {} },

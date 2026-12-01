@@ -25,13 +25,12 @@ import {
   buildPartyChairMaps,
   resolvePartyChairPrimaryRole,
 } from "@/lib/primaryScore";
-import {
-  COUNTRY_CONFIGS,
-  getPrimaryWinnersForElection,
-  type CountryId,
-} from "@/lib/constants/countries";
+import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
 import { resolvePrimariesIfNeeded } from "@/lib/turn/primaryResolution";
-import { hasUnfinishedUsNominations } from "@/lib/elections/usPresidentialNomination";
+import {
+  findUsPresidentialPairIds,
+  hasUnfinishedUsNominations,
+} from "@/lib/elections/usPresidentialNomination";
 import { recoverUsNominationWindows } from "@/lib/elections/usNominationRecovery";
 import type { ElectionCandidate, Character } from "@/lib/db/types";
 import { ObjectId } from "mongodb";
@@ -78,13 +77,8 @@ export const POST = withAdminRoute(async (_auth) => {
       talliesCreated: 0,
     });
   }
-  const usPresidentialIds = pastPrimary
-    .filter(
-      (e) =>
-        (e.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
-        e.electionType === "president"
-    )
-    .map((e) => e._id);
+  const usPresidentialIds = await findUsPresidentialPairIds(db, pastPrimary);
+  const delegated = new Set(usPresidentialIds.map((id) => id.toString()));
   if (usPresidentialIds.length) {
     await resolvePrimariesIfNeeded(effectiveNow, currentTurn, { electionIds: usPresidentialIds });
     const unfinished = await hasUnfinishedUsNominations(db, usPresidentialIds);
@@ -140,11 +134,7 @@ export const POST = withAdminRoute(async (_auth) => {
 
   for (const election of pastPrimary) {
     scanned++;
-    if (
-      (election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
-      election.electionType === "president"
-    )
-      continue;
+    if (delegated.has(election._id.toString())) continue;
     const electionId = election._id as ObjectId;
 
     const candidates = candidatesByElection.get(electionId.toString()) ?? [];

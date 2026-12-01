@@ -44,7 +44,10 @@ import type { Document } from "mongodb";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { resolvePrimariesIfNeeded } from "@/lib/turn/primaryResolution";
-import { hasUnfinishedUsNominations } from "@/lib/elections/usPresidentialNomination";
+import {
+  findUsPresidentialPairIds,
+  hasUnfinishedUsNominations,
+} from "@/lib/elections/usPresidentialNomination";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
@@ -89,9 +92,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
 
     let totalEliminated = 0;
     const electionIds = inPrimary.map((e) => e._id);
+    const usPresidentialIds = await findUsPresidentialPairIds(db, inPrimary);
+    const delegated = new Set(usPresidentialIds.map((id) => id.toString()));
 
     for (const election of inPrimary) {
-      if (countryId === COUNTRY_CONFIGS.US.id && election.electionType === "president") continue;
+      if (delegated.has(election._id.toString())) continue;
       // Fetch all active candidates for this election
       const candidates = await electionCandidatesCollection(db)
         .find({ electionId: election._id, status: "active" })
@@ -326,9 +331,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
         },
       }
     );
-    const usPresidentialIds = inPrimary
-      .filter((e) => countryId === COUNTRY_CONFIGS.US.id && e.electionType === "president")
-      .map((e) => e._id);
     if (usPresidentialIds.length) {
       await resolvePrimariesIfNeeded(effectiveNow, currentTurn, { electionIds: usPresidentialIds });
       const unfinished = await hasUnfinishedUsNominations(db, usPresidentialIds);

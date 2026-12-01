@@ -1,6 +1,9 @@
 import { MongoClient, ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { finalizeUsPresidentialNominees } from "./usPresidentialNomination";
+import {
+  finalizeUsPresidentialNominees,
+  findUsPresidentialPairIds,
+} from "./usPresidentialNomination";
 import { ensureBoundedNpcCandidateGuards } from "@/lib/admin/seed/indexes/boundedNpcCandidates";
 import { prepareCompatibleLegacyCandidacy } from "./activeCandidacy";
 import type { Election, ElectionVoteTally } from "@/lib/db/types";
@@ -411,6 +414,35 @@ describe.skipIf(!uri)("US presidential nomination on isolated Mongo", () => {
         .collection("electionCandidates")
         .insertOne({ electionId: new ObjectId(), characterId: person, status: "active" })
     ).rejects.toMatchObject({ code: 11000 });
+  });
+  it("routes an unmarked admitted pair but leaves a standalone tagged presidential race alone", async () => {
+    const db = client.db(name),
+      presidential = new ObjectId(),
+      senate = new ObjectId(),
+      person = new ObjectId();
+    const president = {
+      _id: presidential,
+      countryId: "US",
+      electionType: "president",
+      status: "active",
+    } as Election;
+    await db
+      .collection("elections")
+      .insertOne({ _id: senate, countryId: "US", electionType: "senate", status: "active" });
+    await db.collection("electionCandidates").insertOne({
+      electionId: presidential,
+      characterId: person,
+      status: "active",
+      candidacyException: "us_presidential_primary",
+    });
+    expect(await findUsPresidentialPairIds(db, [president])).toEqual([]);
+    await db.collection("electionCandidates").insertOne({
+      electionId: senate,
+      characterId: person,
+      status: "active",
+      candidacyException: "us_senate",
+    });
+    expect(await findUsPresidentialPairIds(db, [president])).toEqual([presidential]);
   });
   it.each(["senate", "president"])(
     "files the approved pair starting with %s and fences turns",
