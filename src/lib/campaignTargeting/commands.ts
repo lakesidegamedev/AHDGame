@@ -1,3 +1,4 @@
+import { currentAdPayerActions } from "./adPayer";
 import { withSessionDb } from "@/lib/db/sessionDb";
 /**
  * Campaign managers buy standing ads for a player or campaign-bound ads for an
@@ -169,6 +170,13 @@ async function purchaseTargetedAdsInTransaction(
     { projection: { politicalMediaMarketEnabled: 1 } }
   );
   if (config?.politicalMediaMarketEnabled === true) {
+    const currentActions = await currentAdPayerActions(
+      db,
+      user.character._id,
+      actions,
+      funds,
+      quote.forex
+    );
     const orderId = randomUUID();
     const funding = await fundPoliticalMediaOrder(db, {
       orderId,
@@ -185,7 +193,7 @@ async function purchaseTargetedAdsInTransaction(
           : "AHD",
         localPerAnchor: quote.rate,
         amountLocal: funds,
-        currentActions: user.character.actions ?? 0,
+        currentActions,
         actionCost: actions,
       },
       details: {
