@@ -67,15 +67,30 @@ function getNppOfficeLabel(npp: NPP): string | null {
   return titleCaseLabel(npp.currentOffice.type);
 }
 
+function getRecruitmentCooldown(
+  latestRecruitment: CaucusMembership | null,
+  currentTurn: number,
+  now: Date
+) {
+  const joinedAtTurn = latestRecruitment?.joinedAtTurn;
+  if (typeof joinedAtTurn === "number") {
+    return {
+      turnsRemaining: Math.max(0, joinedAtTurn + CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS - currentTurn),
+      until: null,
+    };
+  }
+
+  const joinedAt = latestRecruitment?.joinedAt;
+  const deadline = joinedAt ? joinedAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS : 0;
+  return { turnsRemaining: 0, until: deadline > now.getTime() ? new Date(deadline) : null };
+}
+
 function buildRecruitability(args: {
   relationshipScore: number;
   activeCaucusId: ObjectId | null;
   targetCaucusId: ObjectId;
   retiredAt: Date | null;
-  latestCaucusRecruitAt: Date | null;
-  latestCaucusRecruitTurn: number | null;
-  currentTurn: number | null;
-  now: Date;
+  cooldown: ReturnType<typeof getRecruitmentCooldown>;
 }): {
   eligible: boolean;
   status: RecruitableNppStatus;
@@ -84,16 +99,7 @@ function buildRecruitability(args: {
   error: string | null;
   statusCode: number;
 } {
-  const {
-    relationshipScore,
-    activeCaucusId,
-    targetCaucusId,
-    retiredAt,
-    latestCaucusRecruitAt,
-    latestCaucusRecruitTurn,
-    currentTurn,
-    now,
-  } = args;
+  const { relationshipScore, activeCaucusId, targetCaucusId, retiredAt, cooldown } = args;
 
   if (activeCaucusId?.toString() === targetCaucusId.toString()) {
     return {
@@ -139,23 +145,16 @@ function buildRecruitability(args: {
     };
   }
 
-  // Turn-first cooldown gate (freezes on pause); falls back to the wall-clock
-  // window for memberships that pre-date `joinedAtTurn`. The displayed
-  // `cooldownUntil` Date is derived from the recruit timestamp when available.
-  const onCooldown =
-    typeof latestCaucusRecruitTurn === "number" && typeof currentTurn === "number"
-      ? currentTurn < latestCaucusRecruitTurn + CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS
-      : !!latestCaucusRecruitAt &&
-        latestCaucusRecruitAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS > now.getTime();
-  if (onCooldown) {
+  if (cooldown.turnsRemaining > 0 || cooldown.until) {
+    const duration = cooldown.until
+      ? `${CAUCUS_NPP_RECRUIT_COOLDOWN_MS / (60 * 60 * 1000)}-hour`
+      : `${CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS}-turn`;
     return {
       eligible: false,
       status: "cooldown",
-      statusLabel: "Caucus on 12-turn cooldown",
-      cooldownUntil: latestCaucusRecruitAt
-        ? new Date(latestCaucusRecruitAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS)
-        : null,
-      error: "This caucus is on a 12-turn NPP recruitment cooldown.",
+      statusLabel: `Caucus on ${duration} cooldown`,
+      cooldownUntil: cooldown.until,
+      error: `This caucus is on a ${duration} NPP recruitment cooldown.`,
       statusCode: 409,
     };
   }
@@ -246,12 +245,7 @@ export async function GET(
       else membershipsByNpp.set(key, [membership]);
     }
 
-    const latestCaucusRecruitAt = latestCaucusRecruitment?.joinedAt ?? null;
-    const caucusCooldownUntil =
-      latestCaucusRecruitAt &&
-      latestCaucusRecruitAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS > now.getTime()
-        ? new Date(latestCaucusRecruitAt.getTime() + CAUCUS_NPP_RECRUIT_COOLDOWN_MS)
-        : null;
+    const cooldown = getRecruitmentCooldown(latestCaucusRecruitment, currentTurn, now);
 
     const items = npps
       .map((npp): RecruitableNppOption | null => {
@@ -269,10 +263,7 @@ export async function GET(
           activeCaucusId: null,
           targetCaucusId: caucus._id,
           retiredAt: npp.retiredAt,
-          latestCaucusRecruitAt,
-          latestCaucusRecruitTurn: latestCaucusRecruitment?.joinedAtTurn ?? null,
-          currentTurn,
-          now,
+          cooldown,
         });
 
         const option: RecruitableNppOption = {
@@ -304,7 +295,8 @@ export async function GET(
       items,
       minimumRelationship: CAUCUS_NPP_RECRUIT_MIN_RELATIONSHIP,
       cooldownHours: CAUCUS_NPP_RECRUIT_COOLDOWN_MS / (60 * 60 * 1000),
-      cooldownUntil: caucusCooldownUntil?.toISOString() ?? null,
+      cooldownUntil: cooldown.until?.toISOString() ?? null,
+      cooldownTurnsRemaining: cooldown.turnsRemaining,
     });
   } catch (error) {
     return handleRouteError(error);
@@ -423,10 +415,7 @@ export async function POST(
         activeCaucusId: activeMembership?.caucusId ?? target.factionId ?? null,
         targetCaucusId: caucus._id,
         retiredAt: target.retiredAt,
-        latestCaucusRecruitAt: latestCaucusRecruitment?.joinedAt ?? null,
-        latestCaucusRecruitTurn: latestCaucusRecruitment?.joinedAtTurn ?? null,
-        currentTurn,
-        now,
+        cooldown: getRecruitmentCooldown(latestCaucusRecruitment, currentTurn, now),
       });
       if (!recruitability.eligible) {
         return errorResponse(recruitability.statusCode, recruitability.error, {
