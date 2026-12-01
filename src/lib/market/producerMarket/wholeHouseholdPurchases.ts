@@ -28,7 +28,7 @@ export function reconcileWholeHouseholdPurchases(
   }
 
   const orders = new Map(receipt.orders.map((order) => [order.id, order]));
-  let released = false;
+  const changedPrices = new Set<string>();
   for (const purchase of purchases.values()) {
     // Decimal supply shares can sum to just below an integer.
     const nearest = Math.round(purchase.units);
@@ -39,7 +39,6 @@ export function reconcileWholeHouseholdPurchases(
       const fill = purchase.fills[index];
       const units = Math.min(fill.units, excess);
       if (!(units > 0)) continue;
-      released = true;
       fill.reservedUnits = fill.units;
       fill.units -= units;
       excess -= units;
@@ -59,11 +58,15 @@ export function reconcileWholeHouseholdPurchases(
       const observed = context.prices.get(key)!;
       observed.units -= units;
       observed.value = Math.max(0, observed.value - amount);
-      if (observed.units <= 0) context.prices.delete(key);
-      else observed.unitPrice = observed.value / observed.units;
+      changedPrices.add(key);
     }
   }
-  if (!released) return;
+  if (changedPrices.size === 0) return;
+  for (const key of changedPrices) {
+    const observed = context.prices.get(key)!;
+    if (observed.units <= 0) context.prices.delete(key);
+    else observed.unitPrice = observed.value / observed.units;
+  }
 
   const lineById = new Map(electricity?.lines.map((line) => [line.id, line]));
   const linkById = new Map(context.input.electricityNetwork?.links.map((link) => [link.id, link]));

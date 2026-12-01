@@ -475,7 +475,7 @@ function* replayTrades(
         sellerAccountId: offer.accountId,
         buyerAccountId: order.accountId,
         commodity: order.commodity,
-        book: releasedOnly ? (fill.spillBook ?? order.book) : order.book,
+        book: order.book,
         units: accepted,
         unitPrice: fill.unitPrice,
         amount: accepted * fill.unitPrice,

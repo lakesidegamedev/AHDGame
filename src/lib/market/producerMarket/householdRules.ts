@@ -60,7 +60,7 @@ export function householdPurchaseOrders(input: {
    * Absent: one order per good. Present: basket weights shift with `incomeIndex` and each good becomes a price ladder; see market/rules/demandCurve.
    */
   demandCurve?: { incomeIndex?: number };
-  /** Opt-in: floor order quantities to whole integer units (`Math.floor`). Absent/false = continuous units. */
+  /** Opt-in: settle whole purchases per commodity across all of this household’s orders. */
   wholeUnits?: boolean;
 }): PurchaseOrder[] {
   if (
@@ -105,35 +105,30 @@ export function householdPurchaseOrders(input: {
               ? 1
               : 0
     )
-    .flatMap((p) => {
-      const rawBudget = input.cash * input.spendFraction * (p.weight / totalWeight) * p.budgetScale;
-      const rawUnits = rawBudget / p.maximumUnitPrice;
-      const units = input.wholeUnits ? Math.floor(rawUnits) : rawUnits;
-      if (input.wholeUnits && !(units >= 1)) return [];
-      const maximumSpend = input.wholeUnits ? units * p.maximumUnitPrice : rawBudget;
-      return [
-        {
-          id: JSON.stringify(
-            p.viaStore
-              ? [input.accountId, "consumption-store", p.commodity, p.book]
-              : [input.accountId, "consumption", p.commodity, p.book]
-          ),
-          ...(p.viaStore ? { storeRouted: true as const } : {}),
-          ...(input.wholeUnits ? { wholeUnits: true as const } : {}),
-          // Household demand must not inherit country/account id priority.
-          // The matcher still applies each order's route, price and cash limits.
-          fairShare: input.fairShare === false ? undefined : true,
-          accountId: input.accountId,
-          commodity: p.commodity,
-          book: p.book,
-          units,
-          maximumUnitPrice: p.maximumUnitPrice,
-          maximumSpend,
-          eligibleOfferIds: p.eligibleOfferIds,
-          ...(input.countryId ? { countryId: input.countryId } : {}),
-          ...(input.stateId ? { stateId: input.stateId } : {}),
-        },
-      ];
+    .map((p) => {
+      const maximumSpend =
+        input.cash * input.spendFraction * (p.weight / totalWeight) * p.budgetScale;
+      return {
+        id: JSON.stringify(
+          p.viaStore
+            ? [input.accountId, "consumption-store", p.commodity, p.book]
+            : [input.accountId, "consumption", p.commodity, p.book]
+        ),
+        ...(p.viaStore ? { storeRouted: true as const } : {}),
+        ...(input.wholeUnits ? { wholeUnits: true as const } : {}),
+        // The matcher applies each order's route, price and cash limits before
+        // committing the household's combined purchases.
+        fairShare: input.fairShare === false ? undefined : true,
+        accountId: input.accountId,
+        commodity: p.commodity,
+        book: p.book,
+        units: maximumSpend / p.maximumUnitPrice,
+        maximumUnitPrice: p.maximumUnitPrice,
+        maximumSpend,
+        eligibleOfferIds: p.eligibleOfferIds,
+        ...(input.countryId ? { countryId: input.countryId } : {}),
+        ...(input.stateId ? { stateId: input.stateId } : {}),
+      };
     });
 }
 
@@ -213,23 +208,11 @@ function demandCurveOrders(
       ]),
       maximumSpend: budget,
     };
-    let cumulativeRaw = 0;
-    let cumulativeWhole = 0;
     for (const step of demandSteps({
       budget,
       maximumUnitPrice: p.maximumUnitPrice,
       priceElasticity: demandElasticity(p.commodity).price,
     })) {
-      let stepUnits = step.units;
-      let stepSpend = step.maximumSpend;
-      if (input.wholeUnits) {
-        cumulativeRaw += step.units;
-        const nextCum = Math.floor(cumulativeRaw);
-        stepUnits = nextCum - cumulativeWhole;
-        if (!(stepUnits >= 1)) continue;
-        cumulativeWhole = nextCum;
-        stepSpend = stepUnits * step.maximumUnitPrice;
-      }
       orders.push({
         fairShare: input.fairShare === false ? undefined : true,
         id: JSON.stringify(
@@ -253,9 +236,9 @@ function demandCurveOrders(
         accountId: input.accountId,
         commodity: p.commodity,
         book: p.book,
-        units: stepUnits,
+        units: step.units,
         maximumUnitPrice: step.maximumUnitPrice,
-        maximumSpend: stepSpend,
+        maximumSpend: step.maximumSpend,
         eligibleOfferIds: p.eligibleOfferIds,
         spendGroup,
         ...(step.step > 0 ? { demandStep: step.step } : {}),
