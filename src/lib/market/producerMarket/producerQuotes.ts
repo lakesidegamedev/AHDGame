@@ -249,6 +249,19 @@ function* replayTrades(
   releasedOnly = false
 ): Generator<ProducerTrade | ReleasedProducerTradeFlow> {
   const orders = new Map(receipt.orders.map((order) => [order.id, order]));
+  // Seller stock is isolated by book. A refund only needs the prior fills
+  // in the same book, up through its last released reservation.
+  const releaseThrough = releasedOnly ? new Map<string, number>() : undefined;
+  if (releaseThrough) {
+    for (const [index, fill] of receipt.fills.entries()) {
+      if (fill.reservedUnits == null) continue;
+      const order = orders.get(fill.orderId)!;
+      releaseThrough.set(bookKey(order.commodity, fill.spillBook ?? order.book), index);
+    }
+  }
+  const eligibleOffers = releaseThrough
+    ? receipt.offers.filter((offer) => releaseThrough.has(bookKey(offer.commodity, offer.book)))
+    : receipt.offers;
   const poolByOffer = new Map<string, ProducerSupplyPool>();
   const pools = new Map<string, ProducerSupplyPool>();
   const blockedPairs = new Map(
@@ -259,7 +272,7 @@ function* replayTrades(
     if (blocked.size) restrictedAccounts.add(account);
     for (const other of blocked) restrictedAccounts.add(other);
   }
-  for (const offer of receipt.offers) {
+  for (const offer of eligibleOffers) {
     const key = JSON.stringify([offer.commodity, offer.book, offer.unitPrice]);
     const pool = pools.get(key) ?? new ProducerSupplyPool();
     pool.add(offer.id, Math.min(offer.units, offer.deliverableUnits ?? offer.units));
@@ -271,7 +284,7 @@ function* replayTrades(
     set: (id: string, units: number) => poolByOffer.get(id)!.setRemaining(id, units),
   };
   const books = new Map<string, ProducerOffer[]>();
-  for (const offer of receipt.offers) {
+  for (const offer of eligibleOffers) {
     const key = bookKey(offer.commodity, offer.book);
     const rows = books.get(key) ?? [];
     rows.push(offer);
@@ -292,7 +305,7 @@ function* replayTrades(
     }
     priceBuckets.set(key, byPrice);
   }
-  const offersById = new Map(receipt.offers.map((o) => [o.id, o]));
+  const offersById = new Map(eligibleOffers.map((o) => [o.id, o]));
   // A fill naming its suppliers draws only on them, so it is replayed from
   // those offers in book order instead of filtering the whole price level.
   const bookRank = new Map<ProducerOffer, number>();
@@ -319,6 +332,11 @@ function* replayTrades(
   let fillIndex = 0;
   for (const fill of receipt.fills) {
     const index = fillIndex++;
+    if (releaseThrough) {
+      const order = orders.get(fill.orderId)!;
+      const book = bookKey(order.commodity, fill.spillBook ?? order.book);
+      if (index > (releaseThrough.get(book) ?? -1)) continue;
+    }
     // Released stock was unavailable to later allocations in this clearing.
     // Replay the original reservation while reporting only the requested side.
     const reserved = fill.reservedUnits ?? fill.units;

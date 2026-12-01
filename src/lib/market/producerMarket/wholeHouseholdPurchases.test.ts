@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { advanceProducerEconomy } from "./production";
 import { producerTrades, settleProducerMarket } from "./rules";
 
 describe("whole household purchases", () => {
@@ -126,5 +127,51 @@ describe("whole household purchases", () => {
     expect(result.electricity?.losses).toBeCloseTo(loss);
     expect(result.electricity?.lines[0]?.dispatched).toBeCloseTo(dispatch);
     expect(result.electricity?.lines[0]?.lossUnits).toBeCloseTo(loss);
+  });
+  it("commits whole purchases in the production result and keeps the unsold inventory", () => {
+    const result = advanceProducerEconomy({
+      turn: 1,
+      accounts,
+      maximumPlanningPasses: 1,
+      carryLossByCommodity: {},
+      households: [
+        {
+          accountId: "buyer",
+          spendFraction: 1,
+          products: [{ commodity: "vehicles", book: "world", maximumUnitPrice: 1, weight: 1 }],
+          wholeUnits: true,
+        },
+      ],
+      producers: [
+        {
+          id: "vehicle-plant",
+          accountId: "first",
+          capacityUnits: 1.15,
+          activeFraction: 1,
+          outputMultiplier: 1,
+          inputs: [],
+          outputs: [
+            {
+              commodity: "vehicles",
+              book: "world",
+              unitsPerOutput: 1,
+              policy: { kind: "manual", unitPrice: 1 },
+              referenceUnitPrice: 1,
+              storable: true,
+            },
+          ],
+          labourCost: 0,
+          otherOperatingCost: 0,
+          labourRecipientAccountId: "buyer",
+          operatingRecipientAccountId: "buyer",
+          inputStock: [],
+          outputStock: [],
+        },
+      ],
+    });
+    expect(result.orderOutcomes[0]?.deliveredUnits).toBeCloseTo(1, 12);
+    expect(result.producers[0]?.soldUnits).toBeCloseTo(1, 12);
+    expect(result.producers[0]?.outputStock[0]?.units).toBeCloseTo(0.15, 12);
+    expect(result.accounts.find((account) => account.id === "buyer")?.cash).toBeCloseTo(9, 12);
   });
 });
