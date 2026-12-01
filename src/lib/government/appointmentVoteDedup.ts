@@ -16,11 +16,11 @@ export function activeAppointmentVoteFilter(
 ) {
   const bloc =
     eligibility.coalitionId != null
-      ? { coalitionId: eligibility.coalitionId, nominationMode: { $ne: "member" } }
+      ? { coalitionId: eligibility.coalitionId, nominationMode: { $ne: "member" as const } }
       : {
           coalitionId: null,
           nomineePartyId: String(eligibility.qualifyingPartyIds[0]),
-          nominationMode: { $ne: "member" },
+          nominationMode: { $ne: "member" as const },
         };
   return {
     countryId,
