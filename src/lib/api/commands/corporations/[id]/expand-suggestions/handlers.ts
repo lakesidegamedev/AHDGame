@@ -335,7 +335,9 @@ export async function GET(request: Request, { params }: RouteParams) {
     ].sort();
     const ownedStateMap = new Map(ownedSectors.map((s) => [s.stateId, s._id.toString()]));
     const restrictions = await activeForeignOperationsRestrictionsForHosts(db, {
-      hostCountryIds: availableCountries as CountryId[],
+      hostCountryIds: eligibleStates
+        .filter((state) => !ownedStateMap.has(state._id))
+        .map((state) => state.countryId) as CountryId[],
       sectorType,
       currentTurn,
     });
@@ -492,7 +494,7 @@ export async function GET(request: Request, { params }: RouteParams) {
           actionsPausedMessage: actionsPause?.message ?? null,
           nppControlled: corporation.ceoType === "npp",
           commandEconomy: commandEconomyBlockedCountries.has(state.countryId as CountryId),
-          foreignRestricted: restrictedHosts.has(state.countryId),
+          foreignRestricted: !ownedSectorId && restrictedHosts.has(state.countryId),
           alreadyOperating: ownedSectorId != null,
           retailPauseTurnsRemaining,
           liquidCapitalAnchor: liquidCapitalAnchorExact,
