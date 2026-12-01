@@ -71,5 +71,5 @@ Line up your three founders before you draft; the window above is all you get. A
 
 ![Hub diagram with Political Parties in the centre, pages that drive it on the left and pages it affects on the right.](/wiki-images/diagrams/political-parties-connections.svg)
 
-Last checked 2026-12-01, version 1.18.0. Exact rules: [Parties design page](https://docs.lakesidegames.net/design/parties.html)
+Last checked 2026-12-01. Exact rules: [Parties design page](https://docs.lakesidegames.net/design/parties.html)
 `;
