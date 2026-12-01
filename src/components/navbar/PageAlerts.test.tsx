@@ -2,7 +2,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, expect, it, vi } from "vitest";
-import settings from "../../../messages/en/settings.json";
 import messages from "../../../messages/en/nav.json";
 import { PageAlerts, PageAlertBadge } from "./PageAlerts";
 
@@ -52,7 +51,7 @@ function mount(rejectWrite = false) {
     })
   );
   render(
-    <NextIntlClientProvider locale="en" messages={{ ...messages, ...settings }}>
+    <NextIntlClientProvider locale="en" messages={messages}>
       <PageAlerts pathname={legislature} enabled corporationId={8}>
         <PageAlertBadge hrefs={[legislature]} />
         <PageAlertBadge hrefs={["/api/corporations/mine"]} />
@@ -68,6 +67,7 @@ it("starts collapsed, prioritizes this page and opens only the chosen notificati
   expect(banner.getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryByRole("link")).toBeNull();
   fireEvent.click(banner);
+  expect(screen.getByText("Vote open")).toBeTruthy();
   expect(screen.getAllByRole("link")[0].textContent).toContain("Floor vote");
   fireEvent.click(screen.getByRole("link", { name: /Floor vote/ }));
   await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/congress/bills/7"));

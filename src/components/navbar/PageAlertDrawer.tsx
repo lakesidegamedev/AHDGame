@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { ChevronDown, Inbox, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { RelativeTime } from "@/components/time/LocalTime";
+import { notificationLabel } from "@/lib/inbox/presentation";
 import { categoryOf } from "@/lib/inbox/categories";
 import { CATEGORY_VISUALS } from "@/app/notifications/inbox/inboxVisuals";
 import { BULK_READ_MAX_IDS } from "@/lib/inbox/bulkRead";
@@ -21,7 +22,6 @@ interface DrawerProps {
 export function PageAlertDrawer({ alerts, pathname, onCleared }: DrawerProps) {
   const router = useRouter();
   const t = useTranslations("nav.pageAlerts");
-  const typeLabel = useTranslations("settings.notifications.types");
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -112,7 +112,7 @@ export function PageAlertDrawer({ alerts, pathname, onCleared }: DrawerProps) {
                     >
                       <span className="flex flex-wrap items-baseline gap-x-3 text-body-sm">
                         <span className={`font-medium ${visual.text}`}>
-                          {typeLabel(alert.type)}
+                          {notificationLabel(alert.type)}
                         </span>
                         {alert.createdAt && (
                           <RelativeTime className="text-muted" value={alert.createdAt} />
