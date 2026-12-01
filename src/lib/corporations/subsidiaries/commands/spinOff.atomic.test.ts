@@ -203,15 +203,13 @@ it("rolls back a multi-type spin-off if a selected site fails to move", async ()
 it("refuses a multi-type selection that omits its primary type", async () => {
   const f = world();
   const energySite = new ObjectId();
-  f.memory
-    .collection("corporateSectors")
-    .docs.push({
-      _id: energySite,
-      corporationId: f.parentId,
-      countryId: "US",
-      stateId: "NY",
-      sectorType: "energy",
-    });
+  f.memory.collection("corporateSectors").docs.push({
+    _id: energySite,
+    corporationId: f.parentId,
+    countryId: "US",
+    stateId: "NY",
+    sectorType: "energy",
+  });
   const result = await spinOff(f.db, {
     ...f.input,
     sectorTypes: ["technology", "energy"],
