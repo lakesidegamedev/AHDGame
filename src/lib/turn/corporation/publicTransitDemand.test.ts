@@ -324,6 +324,7 @@ describe("funded producer turn state transport budget isolation", () => {
     nyBalanceLocal: number;
     txRegionalCashLocal: number;
     caBalanceLocal: number;
+    failAfterFunding?: boolean;
   }) {
     const memory = createInMemoryDb();
     const logisticsCorp = makeCorporation({
@@ -481,13 +482,37 @@ describe("funded producer turn state transport budget isolation", () => {
       demandFloorPlantShare: 0.1,
     } as unknown as ProducerPhysicalEnv;
 
-    await runFundedProducerTurn(memory as unknown as Db, {
-      turn: TURN,
-      worldEpoch: WORLD_EPOCH,
-      lookups,
-      env,
-      seedHouseholds: false,
-    });
+    const runTurn = () =>
+      runFundedProducerTurn(memory as unknown as Db, {
+        turn: TURN,
+        worldEpoch: WORLD_EPOCH,
+        lookups,
+        env,
+        seedHouseholds: false,
+      });
+    if (options.failAfterFunding) {
+      const ledger = memory.collection("ledgerEntries");
+      const insert = ledger.insertMany.bind(ledger);
+      let crashed = false;
+      const writer = vi.spyOn(ledger, "insertMany").mockImplementation(async (...args) => {
+        const fundingApplied = memory
+          .collection("bankMoneyMoves")
+          .docs.some(
+            (move) => move.kind === "producer_state_public_funding" && move.status === "applied"
+          );
+        if (!crashed && fundingApplied) {
+          crashed = true;
+          throw new Error("interrupted after state funding");
+        }
+        return insert(...args);
+      });
+      await expect(runTurn()).rejects.toThrow("interrupted after state funding");
+      writer.mockRestore();
+      expect(memory.collection("stateBudgets").docs.find((d) => d._id === "US_NY")?.balance).toBe(
+        0
+      );
+    }
+    await runTurn();
 
     const fedAfter = Number(
       memory.collection("federalBudget").docs.find((d) => d._id === "US")?.treasuryCashLocal ?? 0
@@ -627,6 +652,23 @@ describe("funded producer turn state transport budget isolation", () => {
     expect(withStateBudgets.caWalletExists).toBe(false);
     expect(withStateBudgets.nyWalletClosing).toBeCloseTo(0, 6);
     expect(withStateBudgets.txWalletClosing).toBeCloseTo(0, 6);
+  });
+
+  it("replays the claimed funding and refund after the state balance reaches zero", async () => {
+    const options = {
+      fiscalScaleStage: 0,
+      stateTransportSpending: { US_NY: 48_000_000 },
+      nyBalanceLocal: 5,
+      txRegionalCashLocal: 0,
+      caBalanceLocal: 0,
+    };
+    const baseline = await runScenario(options);
+    const retried = await runScenario({ ...options, failAfterFunding: true });
+    expect(retried.nyDelta).toBe(baseline.nyDelta);
+    expect(retried.nyWalletClosing).toBe(0);
+    expect(
+      retried.moves.filter((move) => move.kind === "producer_state_public_funding")
+    ).toHaveLength(1);
   });
 
   it("caps a low-cash state to its available balance without overdrawing, touching federal cash, or minting", async () => {

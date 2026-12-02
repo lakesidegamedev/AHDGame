@@ -9,6 +9,8 @@
  * Never runs when the switch is off.
  */
 import type { Db } from "mongodb";
+import type { MoneyMove } from "@/lib/banking/moneyMove";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -269,10 +271,34 @@ export function buildPublicTransitOverlay<T extends FundingEntryWithBudgetLines>
   });
 }
 
+interface StatePublicFundingClaim {
+  funding: StateTransportFundingEntry;
+  budget: StateBudgetCashSource;
+}
+
+interface StatePublicFundingJournal {
+  _id: string;
+  kind: string;
+  legs: MoneyMove["legs"];
+  statePublicFunding: StatePublicFundingClaim;
+}
+
+function readClaimedStatePublicFunding(db: Db, worldEpoch: string, turn: number) {
+  const prefix = `producer-state-public-funding:${worldEpoch}:${turn}:`;
+  return bankMoneyMovesCollection<StatePublicFundingJournal>(db)
+    .find(
+      { _id: { $gte: prefix, $lt: prefix + "\uFFFF" }, statePublicFunding: { $exists: true } },
+      { projection: { kind: 1, legs: 1, statePublicFunding: 1 } }
+    )
+    .toArray();
+}
+
 /** Loads enacted transport laws and canonical state/regional cash in parallel and builds the mobility overlay. */
 export async function loadPublicTransitOverlay<T extends FundingEntryWithBudgetLines>(
   db: Db,
   input: {
+    worldEpoch: string;
+    turn: number;
     funding: readonly T[];
     lookups: CorporationLookups;
     states: ReadonlyArray<{ _id: unknown; countryId?: string; gdp?: number; population?: number }>;
@@ -287,18 +313,37 @@ export async function loadPublicTransitOverlay<T extends FundingEntryWithBudgetL
         (input.lookups.stateTransportSpendingByState?.get(String(s._id)) ?? 0) > 0
     )
     .map((s) => ({ stateId: String(s._id), countryId: String(s.countryId) }));
-  const [enactedPolicies, statePublicBudgets] = await Promise.all([
+  const [enactedPolicies, statePublicBudgets, claimedStatePublicFunding] = await Promise.all([
     loadEnactedTransportPolicyLevels(db),
     transportStates.length > 0
       ? loadStatePublicFundingBudgets(db, transportStates)
       : Promise.resolve(new Map<string, StateBudgetCashSource>()),
+    readClaimedStatePublicFunding(db, input.worldEpoch, input.turn),
   ]);
   const overlay = buildPublicTransitOverlay({
     ...input,
     enactedPolicies,
     statePublicBudgets,
   });
-  return { ...overlay, statePublicBudgets };
+  const stateTransportFunding = new Map(
+    overlay.stateTransportFunding.map((entry) => [
+      stateBudgetKey(entry.countryId, entry.stateId),
+      entry,
+    ])
+  );
+  for (const {
+    statePublicFunding: { funding, budget },
+  } of claimedStatePublicFunding) {
+    const key = stateBudgetKey(funding.countryId, funding.stateId);
+    stateTransportFunding.set(key, funding);
+    statePublicBudgets.set(key, budget);
+  }
+  return {
+    ...overlay,
+    stateTransportFunding: [...stateTransportFunding.values()],
+    statePublicBudgets,
+    claimedStatePublicFunding,
+  };
 }
 
 /** Builds per-state public transport purchase orders from funded state transport entries. */
@@ -330,13 +375,25 @@ export function planStatePublicFundingMoves(input: {
   turn: number;
   stateTransportFunding: readonly StateTransportFundingEntry[] | undefined;
   statePublicBudgets: ReadonlyMap<string, StateBudgetCashSource> | null | undefined;
+  claimedStatePublicFunding?: readonly StatePublicFundingJournal[];
   countryCurrency: ReadonlyMap<string, CurrencyCode>;
   rateOf: (code: string | null | undefined) => number;
   statePublicWallet: (countryId: string, stateId: string) => string;
 }) {
   const statePublicFunded = new Map<string, StateBudgetCashSource>();
-  const rows = (input.stateTransportFunding ?? []).flatMap((s) => {
+  const claims = new Map(
+    input.claimedStatePublicFunding?.map((row) => {
+      const { countryId, stateId } = row.statePublicFunding.funding;
+      return [stateBudgetKey(countryId, stateId), row] as const;
+    })
+  );
+  const moves = (input.stateTransportFunding ?? []).flatMap((s) => {
     const key = stateBudgetKey(s.countryId, s.stateId);
+    const claim = claims.get(key);
+    if (claim) {
+      statePublicFunded.set(key, claim.statePublicFunding.budget);
+      return [{ key: claim._id, kind: claim.kind, turn: input.turn, legs: claim.legs }];
+    }
     const budget = input.statePublicBudgets?.get(key);
     if (!budget || !(budget.cashLocal > 0)) return [];
     const currency = input.countryCurrency.get(s.countryId);
@@ -345,7 +402,7 @@ export function planStatePublicFundingMoves(input: {
     const amountLocal = clampStateTransportFunding(s.fundingAnchor * rate, budget.cashLocal);
     if (!(amountLocal > 0)) return [];
     statePublicFunded.set(key, budget);
-    return [
+    return statePublicFundingMoves(input.worldEpoch, input.turn, [
       {
         countryId: s.countryId,
         stateId: s.stateId,
@@ -357,10 +414,10 @@ export function planStatePublicFundingMoves(input: {
         currencyCode: currency,
         localPerAnchor: rate,
       },
-    ];
+    ]).map((move) => ({ ...move, record: { statePublicFunding: { funding: s, budget } } }));
   });
   return {
     statePublicFunded: statePublicFunded.size > 0 ? statePublicFunded : null,
-    moves: rows.length > 0 ? statePublicFundingMoves(input.worldEpoch, input.turn, rows) : [],
+    moves,
   };
 }

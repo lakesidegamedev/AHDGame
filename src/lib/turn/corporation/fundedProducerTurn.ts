@@ -748,6 +748,7 @@ async function prepareRunFundedProducerTurn(
     turn,
     stateTransportFunding: demand.stateTransportFunding,
     statePublicBudgets: demand.statePublicBudgets,
+    claimedStatePublicFunding: demand.claimedStatePublicFunding,
     countryCurrency,
     rateOf,
     statePublicWallet,

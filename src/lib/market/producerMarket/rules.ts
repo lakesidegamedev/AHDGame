@@ -961,8 +961,18 @@ function prepareSettleProducerMarket(input: {
   // the ordinary path.
   const fairGroupOf = new Map<string, PurchaseOrder[]>();
   {
+    const transitFreightBooks = new Set(
+      orders.flatMap((order) =>
+        order.stateFirstAfterHigherPriority &&
+        order.commodity === "freight" &&
+        order.stateId &&
+        !order.afterMarket
+          ? [order.book]
+          : []
+      )
+    );
     const outsideFirstAccounts = new Set(
-      input.ownSitesFirst
+      transitFreightBooks.size > 0 && input.ownSitesFirst
         ? input.offers.filter((offer) => offer.sellOutsideFirst).map((offer) => offer.accountId)
         : []
     );
@@ -974,7 +984,10 @@ function prepareSettleProducerMarket(input: {
         order.commodity,
         order.book,
         order.priority ?? 0,
-        marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId),
+        marketFirst.has(order.accountId) ||
+          (order.commodity === "freight" &&
+            transitFreightBooks.has(order.book) &&
+            outsideFirstAccounts.has(order.accountId)),
         Boolean(
           order.stateFirstAfterHigherPriority &&
           order.commodity === "freight" &&

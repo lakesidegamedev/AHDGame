@@ -613,6 +613,8 @@ export async function buildProducerTurnDemand(
   }));
   const publicTransitOverlay = publicTransitOn
     ? await loadPublicTransitOverlay(db, {
+        worldEpoch: input.worldEpoch,
+        turn: input.turn,
         funding: baseFunding,
         lookups,
         states,
@@ -1281,6 +1283,7 @@ export async function buildProducerTurnDemand(
     statePublicBuyerOrders,
     stateTransportFunding,
     statePublicBudgets,
+    claimedStatePublicFunding: publicTransitOverlay?.claimedStatePublicFunding,
     publicFunding,
     publicShareByCountry,
     references,
