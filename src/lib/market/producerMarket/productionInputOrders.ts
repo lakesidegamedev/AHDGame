@@ -506,7 +506,7 @@ export function buildProducerInputOrders({
       (max, d) => (d.units > 0 && d.maximumUnitPrice > max ? d.maximumUnitPrice : max),
       0
     );
-    const postedPrice =
+    const rawPostedWithFloor =
       input.resilientProfitability && pending.quote.policy.kind === "automatic"
         ? costPassthroughAskFloor({
             candidateAsk: rawPostedPrice,
@@ -519,6 +519,13 @@ export function buildProducerInputOrders({
             maxMultiplier: input.shortageAsk?.maxMultiplier,
           })
         : rawPostedPrice;
+    // Quantize automatic asks to 3 significant figures (<=0.05% step) so
+    // hundreds of automatic sellers share pooled price levels instead of
+    // fragmenting the book into one pool per plant.
+    const postedPrice =
+      pending.quote.policy.kind === "automatic" && rawPostedWithFloor > 0
+        ? Number(rawPostedWithFloor.toPrecision(3))
+        : rawPostedWithFloor;
     const internalPrice = internalTransferUnitPrice({
       mode: pending.internalPricing?.mode,
       discount: pending.internalPricing?.discount,

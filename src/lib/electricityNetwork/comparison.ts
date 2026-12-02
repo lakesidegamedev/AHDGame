@@ -14,6 +14,26 @@ export function compareElectricity(
 ) {
   const network = input.electricityNetwork;
   if (!network || network.mode === "off") return undefined;
+  // On mature worlds in enforced mode, the counterfactual always exceeds its
+  // 10 s compute budget and falls back to the unavailable report below.
+  if (network.mode === "enforced" && input.producers.length > 200) {
+    const report = electricityReport(
+      network,
+      actual,
+      null,
+      targets,
+      "Comparison skipped on mature enforced world to stay within turn budget. Actual settlement is unchanged."
+    );
+    return {
+      ...report,
+      off: null,
+      grid: report.off,
+      companies: [],
+      sites: [],
+      routes: [],
+      lines: actual.electricity,
+    };
+  }
   const start = performance.now();
   try {
     const other = advanceProducerEconomy(
