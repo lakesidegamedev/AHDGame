@@ -33,7 +33,7 @@ export function productionOrderOutcomes(
         ...where,
         requestedUnits,
         deliveredUnits: o.deliveredUnits,
-        ...(spilled > 0 ? { spilloverRequestedUnits: spilled } : {}),
+        ...(spilled > 0 ? { spilloverRequestedUnits: spilled, spilloverOrderId: o.id } : {}),
       },
     ];
   });

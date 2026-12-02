@@ -54,6 +54,7 @@ export function fundedBuyerDemandRows(
     accountId: string;
     requestedUnits: number;
     deliveredUnits: number;
+    spilloverRequestedUnits?: number;
   }[],
   unitScale: number
 ): FundedBuyerDemandRow[] {
@@ -62,7 +63,14 @@ export function fundedBuyerDemandRows(
   for (const o of outcomes) {
     const kind = fundedBuyerKind(o.accountId);
     if (kind == null) continue;
-    const requested = Number.isFinite(o.requestedUnits) ? Math.max(0, o.requestedUnits) : 0;
+    const rawRequested = Number.isFinite(o.requestedUnits) ? Math.max(0, o.requestedUnits) : 0;
+    const spilled =
+      typeof o.spilloverRequestedUnits === "number" &&
+      Number.isFinite(o.spilloverRequestedUnits) &&
+      o.spilloverRequestedUnits > 0
+        ? Math.min(rawRequested, o.spilloverRequestedUnits)
+        : 0;
+    const requested = rawRequested - spilled;
     const delivered = Number.isFinite(o.deliveredUnits) ? Math.max(0, o.deliveredUnits) : 0;
     if (requested <= 0 && delivered <= 0) continue;
     const key = JSON.stringify([o.commodity, kind]);

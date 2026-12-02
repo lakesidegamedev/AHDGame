@@ -214,11 +214,13 @@ export function runProducerShadowDetailed(input: ShadowInput): {
       // local services and freight settle on state and country books, so a
       // world-only read would freeze their price at the opening reference.
       const unmet = new Map<string, number>();
-      for (const o of result.orderOutcomes)
+      for (const o of result.orderOutcomes) {
+        const firstChoice = Math.max(0, o.requestedUnits - (o.spilloverRequestedUnits ?? 0));
         unmet.set(
           o.commodity,
-          (unmet.get(o.commodity) ?? 0) + Math.max(0, o.requestedUnits - o.deliveredUnits)
+          (unmet.get(o.commodity) ?? 0) + Math.max(0, firstChoice - o.deliveredUnits)
         );
+      }
       const unsold = new Map<string, number>();
       for (const r of result.producers)
         for (const p of r.products)

@@ -35,14 +35,17 @@ export function bookPressure(
     book: string;
     requestedUnits: number;
     deliveredUnits: number;
+    spilloverRequestedUnits?: number;
   }[]
 ): Record<string, number> {
   const asked = new Map<string, number>();
   const got = new Map<string, number>();
   for (const o of outcomes) {
     const k = bookKey(o.commodity, o.book);
-    asked.set(k, (asked.get(k) ?? 0) + positive(o.requestedUnits));
-    got.set(k, (got.get(k) ?? 0) + positive(o.deliveredUnits));
+    const req = positive(o.requestedUnits);
+    const firstChoice = Math.max(0, req - Math.min(req, positive(o.spilloverRequestedUnits)));
+    asked.set(k, (asked.get(k) ?? 0) + firstChoice);
+    got.set(k, (got.get(k) ?? 0) + Math.min(firstChoice, positive(o.deliveredUnits)));
   }
   const out: Record<string, number> = {};
   for (const [k, a] of [...asked].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {

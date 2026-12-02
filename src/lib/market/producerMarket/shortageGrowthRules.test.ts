@@ -31,6 +31,19 @@ describe("shortage growth", () => {
     expect(p["coal|world"]).toBeUndefined();
   });
 
+  it("ignores spillover units when computing book pressure", () => {
+    const p = bookPressure([
+      {
+        commodity: "food",
+        book: "world",
+        requestedUnits: 50,
+        deliveredUnits: 12,
+        spilloverRequestedUnits: 40,
+      },
+    ]);
+    expect(p["food|world"]).toBe(1);
+  });
+
   it("grows at least the normal step and at most the cap", () => {
     expect(shortageGrowth(undefined)).toBe(1 + OUTPUT_GROW_STEP);
     expect(shortageGrowth(1)).toBe(1 + OUTPUT_GROW_STEP);
