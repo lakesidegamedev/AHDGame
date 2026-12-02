@@ -1,15 +1,9 @@
-import { createHash } from "node:crypto";
 import { logger } from "@/lib/observability/logger";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
-import type { LedgerEntry } from "@/lib/ledger/types";
-import { applyMoneyMove, resumeMoneyMove, type MoneyMove } from "@/lib/banking/moneyMove";
-import {
-  householdOpeningAlreadyApplied,
-  reconcileAppliedFunding,
-  recoverFloatPayoutMoves,
-} from "./fundingRetryReconcile";
-import { producerMoveLedgerLegs } from "@/lib/market/producerMarket/liveFundingRules";
-import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { recoverFloatPayoutMoves } from "./fundingRetryReconcile";
+import { producerMoveApplier } from "./producerMoveApplier";
+
+export { producerMoveApplier } from "./producerMoveApplier";
 
 import { resumeFundedProducerTurn, snapshotFundedHost } from "./fundedProducerRecovery";
 import { reconcileExcludedEntrants } from "./reconcileExcludedEntrants";
@@ -31,11 +25,8 @@ import { settleFundedProducerTurn } from "@/lib/turn/corporation/settleFundedPro
  * margin from it, and the producer profit per corporation the settlement paid.
  */
 
-import {
-  FISCAL_SCALE_STAGE,
-  bookPrimarySpendingPerTurn,
-  treasuryPublicFunding,
-} from "@/lib/budget/rules/fiscalScale";
+import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
+import { loadTreasuryFundingBudgets } from "./fundedTreasuryBudgets";
 import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
@@ -61,6 +52,7 @@ import {
   type CloseParty,
   type CloseTransfer,
 } from "@/lib/market/producerMarket/liveFundingRules";
+import { planStatePublicFundingMoves } from "./publicTransitDemand";
 import type { ProducerSectorSettlement } from "@/lib/db/types/producerEconomy";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
@@ -118,7 +110,6 @@ import {
   producerWalletId,
   type ProducerWalletScope,
 } from "./producerMarketPhase";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -344,6 +335,12 @@ async function prepareRunFundedProducerTurn(
     return { kind: "publicBuyer", countryId, currency };
   };
   const publicWallet = (countryId: string) => producerWalletId(worldEpoch, publicScope(countryId));
+  const statePublicScope = (countryId: string, stateId: string): ProducerWalletScope => ({
+    ...publicScope(countryId),
+    stateId,
+  });
+  const statePublicWallet = (countryId: string, stateId: string) =>
+    producerWalletId(worldEpoch, statePublicScope(countryId, stateId));
   // Construction buyer wallet per country, same currency as its public buyer.
   const investmentScope = (countryId: string): ProducerWalletScope => ({
     ...publicScope(countryId),
@@ -602,6 +599,7 @@ async function prepareRunFundedProducerTurn(
     ...(lastOutcome?.bookPressure ? { lastBookPressure: lastOutcome.bookPressure } : {}),
     carry: liveCarry(lookups, worldEpoch, openingTurn),
     publicAccountId: publicWallet,
+    statePublicAccountId: statePublicWallet,
     investmentAccountId: investmentWallet,
     wideEconomyAccountId: wideEconomyWallet,
     wideEconomyBaseline,
@@ -635,6 +633,9 @@ async function prepareRunFundedProducerTurn(
       `Funded producer turn could not prepare ${failed.length} sector(s): ${[...new Set(failed.map((f) => f.reason))].slice(0, 5).join("; ")}`
     );
   const publicScopes = demand.funding.map((f) => publicScope(f.countryId));
+  const statePublicScopes = (demand.stateTransportFunding ?? []).map((s) =>
+    statePublicScope(s.countryId, s.stateId)
+  );
   const investmentScopes = demand.investmentFunding.map((f) => investmentScope(f.countryId));
   // First turn on: keep the baseline so the buyer never re-fits to later demand.
   if (demand.wideEconomyBaselineCreated)
@@ -679,6 +680,7 @@ async function prepareRunFundedProducerTurn(
   const walletScopes = [
     ...demand.walletScopes,
     ...publicScopes,
+    ...statePublicScopes,
     ...investmentScopes,
     ...wideEconomyScopes,
     ...traders.map((t) => t.scope),
@@ -735,6 +737,21 @@ async function prepareRunFundedProducerTurn(
     await apply(
       batchProducerMoves(worldEpoch, turn, publicFundingMoves(worldEpoch, turn, publicFundingRows))
     );
+  const { statePublicFunded, moves: statePublicMoves } = planStatePublicFundingMoves({
+    worldEpoch,
+    turn,
+    stateTransportFunding: demand.stateTransportFunding,
+    statePublicBudgets: demand.statePublicBudgets,
+    claimedStatePublicFunding: demand.claimedStatePublicFunding,
+    countryCurrency,
+    rateOf,
+    statePublicWallet,
+  });
+  if (statePublicMoves.length > 0)
+    await apply(statePublicMoves, {
+      tolerateRejected: true,
+      statePublicBatchWorldEpoch: worldEpoch,
+    });
   await apply(
     batchProducerMoves(
       worldEpoch,
@@ -1005,9 +1022,9 @@ async function prepareRunFundedProducerTurn(
     // before transition support and grants so the pool they draw on excludes it.
     const carryTargetByCountry: Record<string, LineCarry> = {};
     if (carryShare > 0) {
-      // Settled outcomes name account, commodity and book, not the order id.
+      // Settled outcomes name account, commodity, book, and optional public stateId.
       const outcomes = (market.orderOutcomes ?? []).map((o) => ({
-        id: publicOrderId(o.accountId, o.commodity, o.book),
+        id: publicOrderId(o.accountId, o.commodity, o.book, o.stateId),
         requestedUnits: o.requestedUnits,
         deliveredUnits: o.deliveredUnits,
       }));
@@ -1017,7 +1034,7 @@ async function prepareRunFundedProducerTurn(
         const wanted = withHeldCarry(
           nextLineCarry(orders, outcomes, carryShare),
           demand.publicCarryHeld.get(f.countryId),
-          new Map(orders.map((o) => [carryLineKey(o.commodity, o.book), o.fresh]))
+          new Map(orders.map((o) => [carryLineKey(o.commodity, o.book, o.stateId), o.fresh]))
         );
         const target = capCarry(wanted, closingCash.get(publicWallet(f.countryId)) ?? 0);
         if (carryTotal(target) > 0) carryTargetByCountry[f.countryId] = target;
@@ -1226,6 +1243,8 @@ async function prepareRunFundedProducerTurn(
     hasBaselineMacroIncome: baselineMacroIncomeByState != null,
     openingTurn,
     publicWallet,
+    statePublicWallet,
+    statePublicFunded,
     rateOf,
     scopeById,
     shortageOn,
@@ -1393,102 +1412,7 @@ async function admitNewProducerEntrants(
     await corporateSectorsCollection(db).bulkWrite(sectorOps, { ordered: false });
 }
 
-/** Treasury cash, book primary spending and fiscal scale per country, for stage 2 public funding. */
-async function loadTreasuryFundingBudgets(
-  db: Db
-): Promise<
-  Map<string, { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }>
-> {
-  const rows = await federalBudgetCollection(db)
-    .find(
-      {},
-      {
-        projection: {
-          countryId: 1,
-          treasuryCashLocal: 1,
-          "fiscalScale.scale": 1,
-          "spending.total": 1,
-          "spending.debtInterest": 1,
-        },
-      }
-    )
-    .toArray();
-  const out = new Map<
-    string,
-    { budgetId: string; cashLocal: number; scale: number; bookPrimaryPerTurn: number }
-  >();
-  for (const b of rows) {
-    const scale = b.fiscalScale?.scale;
-    if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) continue;
-    out.set(String(b.countryId ?? b._id), {
-      budgetId: String(b._id),
-      cashLocal: b.treasuryCashLocal ?? 0,
-      scale,
-      bookPrimaryPerTurn: bookPrimarySpendingPerTurn(b.spending),
-    });
-  }
-  return out;
-}
-
 /** A configured sales-advance revenue share is used only inside (0, 1]. */
 function validRevenueShare(share: number | undefined): share is number {
   return typeof share === "number" && Number.isFinite(share) && share > 0 && share <= 1;
-}
-
-export function producerMoveApplier(db: Db, turn: number) {
-  return async (
-    moves: ReturnType<typeof publicFundingMoves>,
-    options: { tolerateRejected?: boolean; onApplied?: (move: MoneyMove) => void } = {}
-  ) => {
-    const entries: LedgerEntry[] = [];
-    for (const move of moves) {
-      let result = await applyMoneyMove(db, move);
-      // An existing key may be a move a crash left half done: finish it.
-      if (result.status === "replayed") result = await resumeMoneyMove(db, move.key);
-      // A Treasury-funded move whose guarded debit found less cash than read
-      // moved nothing; the public buyer goes without this turn.
-      if (result.status === "rejected" && options.tolerateRejected) continue;
-      // Reconcile a previously applied funding batch rather than minting it twice.
-      if (result.status === "rejected") {
-        const corrected = await reconcileAppliedFunding(db, move);
-        if (corrected) continue;
-        // The household opening seed lands once per world (its key carries the
-        // world epoch). A retry after a later failure in the same turn rebuilds it
-        // from that attempt's wage bill, so the amount can differ and the journal
-        // refuses the repeat. The seed already landed: it is done, not a failure.
-        if (await householdOpeningAlreadyApplied(db, move)) continue;
-      }
-      if (result.status !== "applied" && result.status !== "replayed")
-        throw new Error(
-          `Producer money move ${move.key} ${result.status}${result.error ? `: ${result.error}` : ""}`
-        );
-      options.onApplied?.(move);
-      // Witness the move in the ledger, like the settlement witnesses its own
-      // cash; the id derives from the move key, so a replay adds nothing.
-      const legs = producerMoveLedgerLegs(move);
-      if (legs)
-        entries.push({
-          _id: new ObjectId(
-            createHash("sha256").update(`${move.key}:ledger`).digest("hex").slice(0, 24)
-          ),
-          turn,
-          createdAt: new Date(),
-          txType: "producer_market_transfer",
-          legs,
-          balanced: Math.abs(legs.reduce((sum, leg) => sum + leg.anchorAmount, 0)) < 1e-6,
-          emitSite: "producerMarket/fundedProducerTurn",
-        });
-    }
-    if (entries.length > 0)
-      await ledgerEntriesCollection(db)
-        .insertMany(entries, { ordered: false })
-        .catch((error: unknown) => {
-          // Duplicate ids are replays already witnessed; anything else is real.
-          const { code, writeErrors } = error as {
-            code?: number;
-            writeErrors?: { code?: number }[];
-          };
-          if (writeErrors ? writeErrors.some((e) => e.code !== 11000) : code !== 11000) throw error;
-        });
-  };
 }

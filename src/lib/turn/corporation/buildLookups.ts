@@ -77,6 +77,7 @@ import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { isCorporateBond } from "@/lib/bonds/sovereign";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
+import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 
 export async function buildCorporationLookups(
@@ -465,6 +466,7 @@ export async function buildCorporationLookups(
   const personalTopIncomeTaxRateByState = new Map<string, number>();
   const stateHealthcareSpendingByState = new Map<string, number>();
   const stateWelfareSpendingByState = new Map<string, number>();
+  const stateTransportSpendingByState = new Map<string, number>();
   const stateIncomeSharesByState = new Map<string, IncomeShares>();
   for (const sb of stateBudgets) {
     const dom = sb.taxRates?.domesticCorporateTax;
@@ -492,6 +494,13 @@ export async function buildCorporationLookups(
       stateWelfareSpendingByState.set(
         stateKey,
         (stateWelfareSpendingByState.get(stateKey) ?? 0) + wf
+      );
+    }
+    const tr = sumStateTransportSpending(byCat);
+    if (stateKey && tr > 0) {
+      stateTransportSpendingByState.set(
+        stateKey,
+        (stateTransportSpendingByState.get(stateKey) ?? 0) + tr
       );
     }
     const shares = (sb as { incomeTaxShares?: IncomeShares }).incomeTaxShares;
@@ -574,6 +583,7 @@ export async function buildCorporationLookups(
     producerStateBudgetsStage?: number;
     producerIncomeTiersStage?: number;
     producerFloatIncomeStage?: number;
+    producerPublicTransitStage?: number;
   }>(db).findOne(
     { _id: "default" },
     {
@@ -597,6 +607,7 @@ export async function buildCorporationLookups(
         producerStateBudgetsStage: 1,
         producerIncomeTiersStage: 1,
         producerFloatIncomeStage: 1,
+        producerPublicTransitStage: 1,
       },
     }
   );
@@ -1160,6 +1171,13 @@ export async function buildCorporationLookups(
           stateIncomeSharesByState,
           statePopulationByState,
           scheduledFloatBondCouponsByCurrency,
+        }
+      : {}),
+    ...((overheadCfg?.producerPublicTransitStage ?? 0) >= 1
+      ? {
+          stateTransportSpendingByState,
+          stateIncomeSharesByState,
+          statePopulationByState,
         }
       : {}),
     exchangeRatesByCurrency,

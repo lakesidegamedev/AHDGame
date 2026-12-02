@@ -1,0 +1,132 @@
+import { createHash } from "node:crypto";
+import { ObjectId, type Db } from "mongodb";
+import { applyMoneyMove, resumeMoneyMove, type MoneyMove } from "@/lib/banking/moneyMove";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
+import type { LedgerEntry } from "@/lib/ledger/types";
+import {
+  batchProducerMoves,
+  producerMoveLedgerLegs,
+} from "@/lib/market/producerMarket/liveFundingRules";
+import { householdOpeningAlreadyApplied, reconcileAppliedFunding } from "./fundingRetryReconcile";
+
+class ProducerMoveDeliveryError extends Error {}
+
+interface ProducerMoveOptions {
+  tolerateRejected?: boolean;
+  onApplied?: (move: MoneyMove) => void;
+  statePublicBatchWorldEpoch?: string;
+}
+
+export function producerMoveApplier(db: Db, turn: number) {
+  const apply = async (moves: MoneyMove[], options: ProducerMoveOptions = {}) => {
+    const epoch = options.statePublicBatchWorldEpoch;
+    const funding = moves[0]?.kind === "producer_state_public_funding";
+    if (
+      epoch &&
+      moves.length > 1 &&
+      db.client &&
+      (!funding || moves.every((move) => move.record?.statePublicFunding)) &&
+      (await assertTransactionSupportAtBoot())
+    ) {
+      const ordered = [...moves].sort(
+        (a, b) =>
+          (funding ? a.legs[0].collection! : a.legs[1].collection!).localeCompare(
+            funding ? b.legs[0].collection! : b.legs[1].collection!
+          ) || a.key.localeCompare(b.key)
+      );
+      const [batch] = batchProducerMoves(epoch, turn, ordered);
+      const digest = createHash("sha256")
+        .update(ordered.map((move) => move.key).join("\n"))
+        .digest("hex")
+        .slice(0, 16);
+      const flow = funding ? "funding" : "return";
+      try {
+        await withSessionDb(db, (transactionDb) =>
+          producerMoveApplier(
+            transactionDb,
+            turn
+          )([
+            {
+              ...batch,
+              key: `producer-state-public-${flow}:${epoch}:${turn}:batch:${digest}`,
+              record: {
+                ...batch.record,
+                ...(funding
+                  ? {
+                      statePublicFundingBatch: ordered.map(
+                        (move) => move.record!.statePublicFunding
+                      ),
+                    }
+                  : {}),
+              },
+            },
+          ])
+        );
+        return;
+      } catch (error) {
+        // Only a known rolled-back delivery can be split. Isolating a refusal
+        // keeps the other states in batches and preserves their funding.
+        if (!(error instanceof ProducerMoveDeliveryError)) throw error;
+        if (funding && ordered.length > 4) {
+          const midpoint = Math.floor(ordered.length / 2);
+          await apply(ordered.slice(0, midpoint), options);
+          await apply(ordered.slice(midpoint), options);
+          return;
+        }
+      }
+    }
+    const entries: LedgerEntry[] = [];
+    for (const move of moves) {
+      let result = await applyMoneyMove(db, move);
+      // An existing key may be a move a crash left half done: finish it.
+      if (result.status === "replayed") result = await resumeMoneyMove(db, move.key);
+      // A Treasury-funded move whose guarded debit found less cash than read
+      // moved nothing; the public buyer goes without this turn.
+      if (result.status === "rejected" && options.tolerateRejected) continue;
+      // Reconcile funding batches without minting the same cash twice.
+      if (result.status === "rejected") {
+        const corrected = await reconcileAppliedFunding(db, move);
+        if (corrected) continue;
+        // The household opening seed lands once per world (its key carries the
+        // world epoch). A retry after a later failure in the same turn rebuilds it
+        // from that attempt's wage bill, so the amount can differ and the journal
+        // refuses the repeat. The seed already landed: it is done, not a failure.
+        if (await householdOpeningAlreadyApplied(db, move)) continue;
+      }
+      if (result.status !== "applied" && result.status !== "replayed")
+        throw new ProducerMoveDeliveryError(
+          `Producer money move ${move.key} ${result.status}${result.error ? `: ${result.error}` : ""}`
+        );
+      options.onApplied?.(move);
+      // Witness the move in the ledger, like the settlement witnesses its own
+      // cash; the id derives from the move key, so a replay adds nothing.
+      const legs = producerMoveLedgerLegs(move);
+      if (legs)
+        entries.push({
+          _id: new ObjectId(
+            createHash("sha256").update(`${move.key}:ledger`).digest("hex").slice(0, 24)
+          ),
+          turn,
+          createdAt: new Date(),
+          txType: "producer_market_transfer",
+          legs,
+          balanced: Math.abs(legs.reduce((sum, leg) => sum + leg.anchorAmount, 0)) < 1e-6,
+          emitSite: "producerMarket/fundedProducerTurn",
+        });
+    }
+    if (entries.length > 0)
+      await ledgerEntriesCollection(db)
+        .insertMany(entries, { ordered: false })
+        .catch((error: unknown) => {
+          // Duplicate ids are replays already witnessed; anything else is real.
+          const { code, writeErrors } = error as {
+            code?: number;
+            writeErrors?: { code?: number }[];
+          };
+          if (writeErrors ? writeErrors.some((e) => e.code !== 11000) : code !== 11000) throw error;
+        });
+  };
+  return apply;
+}

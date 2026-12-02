@@ -62,6 +62,8 @@ export function householdPurchaseOrders(input: {
   demandCurve?: { incomeIndex?: number };
   /** Opt-in: settle whole purchases per commodity across all of this household’s orders. */
   wholeUnits?: boolean;
+  /** Freight orders defer their state-first pass until higher-priority orders clear (see PurchaseOrder). */
+  stateFirstAfterHigherPriority?: boolean;
 }): PurchaseOrder[] {
   if (
     !input.accountId ||
@@ -128,8 +130,19 @@ export function householdPurchaseOrders(input: {
         eligibleOfferIds: p.eligibleOfferIds,
         ...(input.countryId ? { countryId: input.countryId } : {}),
         ...(input.stateId ? { stateId: input.stateId } : {}),
+        ...stateFreightDeferral(input, p.commodity),
       };
     });
+}
+
+/** Only a freight order with a state has a state-first pass to defer. */
+function stateFreightDeferral(
+  input: { stateId?: string; stateFirstAfterHigherPriority?: boolean },
+  commodity: string
+): { stateFirstAfterHigherPriority?: true } {
+  return input.stateFirstAfterHigherPriority && input.stateId && commodity === "freight"
+    ? { stateFirstAfterHigherPriority: true }
+    : {};
 }
 
 type BasketProduct = Parameters<typeof householdPurchaseOrders>[0]["products"][number];
@@ -244,6 +257,7 @@ function demandCurveOrders(
         ...(step.step > 0 ? { demandStep: step.step } : {}),
         ...(input.countryId ? { countryId: input.countryId } : {}),
         ...(input.stateId ? { stateId: input.stateId } : {}),
+        ...stateFreightDeferral(input, p.commodity),
       });
     }
   }

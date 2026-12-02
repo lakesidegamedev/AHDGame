@@ -200,4 +200,140 @@ describe("state-first freight clearing", () => {
     expect(traded).toBeCloseTo(spend, 9);
     expect(totalCash(result.accounts)).toBeCloseTo(10000, 9);
   });
+
+  it("does not let lower-priority transit take freight ahead of a market-first factory whose priority order is deferred", () => {
+    const settle = (fairShare: boolean) =>
+      settleProducerMarket({
+        turn: 1,
+        accounts: [
+          { id: "factory-corp", cash: 1000 },
+          { id: "transit-a", cash: 1000 },
+          { id: "seller-a", cash: 0 },
+        ],
+        offers: [
+          {
+            id: "offer-a",
+            accountId: "seller-a",
+            commodity: "freight",
+            book: "country:us",
+            units: 50,
+            unitPrice: 5,
+            stateId: "A",
+          },
+        ],
+        orders: [
+          {
+            id: "factory-b",
+            accountId: "factory-corp",
+            commodity: "freight",
+            book: "country:us",
+            units: 35,
+            maximumUnitPrice: 10,
+            priority: 1,
+            stateId: "B",
+            ...(fairShare ? { fairShare: true } : {}),
+          },
+          {
+            id: "transit-order-a",
+            accountId: "transit-a",
+            commodity: "freight",
+            book: "country:us",
+            units: 50,
+            maximumUnitPrice: 10,
+            priority: 0,
+            stateId: "A",
+            stateFirstAfterHigherPriority: true,
+            ...(fairShare ? { fairShare: true } : {}),
+          },
+        ],
+        ownSitesFirst: true,
+        marketFirstAccounts: ["factory-corp"],
+      });
+
+    for (const fairShare of [false, true]) {
+      const result = settle(fairShare);
+      const byId = new Map(result.orders.map((order) => [order.id, order]));
+      expect(byId.get("factory-b")!.deliveredUnits).toBeCloseTo(35, 9);
+      expect(byId.get("factory-b")!.cost).toBeCloseTo(175, 9);
+      expect(byId.get("transit-order-a")!.deliveredUnits).toBeCloseTo(15, 9);
+      expect(byId.get("transit-order-a")!.cost).toBeCloseTo(75, 9);
+      expect(tradeUnits(result.tradeReceipt).get("offer-a")).toBeCloseTo(50, 9);
+      expect(totalCash(result.accounts)).toBeCloseTo(2000, 9);
+    }
+  });
+
+  it("does not let lower-priority transit take freight ahead of a sell-outside-first factory whose priority order is deferred", () => {
+    const result = settleProducerMarket({
+      turn: 1,
+      accounts: [
+        { id: "factory-corp", cash: 1000 },
+        { id: "outside-steel-buyer", cash: 1000 },
+        { id: "transit-a", cash: 1000 },
+        { id: "seller-a", cash: 0 },
+      ],
+      offers: [
+        {
+          id: "corp-steel",
+          accountId: "factory-corp",
+          commodity: "steel",
+          book: "world",
+          units: 10,
+          unitPrice: 2,
+          sellOutsideFirst: true,
+        },
+        {
+          id: "offer-a",
+          accountId: "seller-a",
+          commodity: "freight",
+          book: "country:us",
+          units: 40,
+          unitPrice: 5,
+          stateId: "A",
+        },
+      ],
+      orders: [
+        {
+          id: "factory-b",
+          accountId: "factory-corp",
+          commodity: "freight",
+          book: "country:us",
+          units: 30,
+          maximumUnitPrice: 10,
+          priority: 1,
+          stateId: "B",
+          fairShare: true,
+        },
+        {
+          id: "outside-steel",
+          accountId: "outside-steel-buyer",
+          commodity: "steel",
+          book: "world",
+          units: 10,
+          maximumUnitPrice: 5,
+          priority: 0,
+        },
+        {
+          id: "transit-order-a",
+          accountId: "transit-a",
+          commodity: "freight",
+          book: "country:us",
+          units: 40,
+          maximumUnitPrice: 10,
+          priority: 0,
+          stateId: "A",
+          stateFirstAfterHigherPriority: true,
+          fairShare: true,
+        },
+      ],
+      ownSitesFirst: true,
+    });
+    const byId = new Map(result.orders.map((order) => [order.id, order]));
+    // Deferred priority-1 factory still gets its 30 freight ahead of priority-0 transit in state A.
+    expect(byId.get("factory-b")).toMatchObject({ deliveredUnits: 30, cost: 150 });
+    expect(byId.get("transit-order-a")).toMatchObject({ deliveredUnits: 10, cost: 50 });
+    // Non-transit outside steel buyer still gets corp's sell-outside-first steel as before.
+    expect(byId.get("outside-steel")).toMatchObject({ deliveredUnits: 10, cost: 20 });
+    expect(tradeUnits(result.tradeReceipt).get("offer-a")).toBeCloseTo(40, 9);
+    expect(totalCash(result.accounts)).toBeCloseTo(3000, 9);
+  });
 });

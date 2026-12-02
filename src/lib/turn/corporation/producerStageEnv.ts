@@ -61,6 +61,7 @@ export function producerStageEnv(
         producerFloatIncomeStage?: number;
         producerExternalConsumerStage?: number;
         producerWholeUnitOrdersStage?: number;
+        producerPublicTransitStage?: number;
         producerStockCover?: number;
         producerCreditRunTurns?: number;
         producerCreditStuckTurns?: number;
@@ -172,6 +173,7 @@ export function producerStageEnv(
     floatIncomeStage: config?.producerFloatIncomeStage ?? 0,
     externalConsumerStage: config?.producerExternalConsumerStage ?? 0,
     wholeUnitOrdersStage: config?.producerWholeUnitOrdersStage ?? 0,
+    publicTransitStage: config?.producerPublicTransitStage ?? 0,
     stockCoverTurns: config?.producerStockCover,
     creditRunTurns: config?.producerCreditRunTurns,
     creditStuckTurns: config?.producerCreditStuckTurns,
