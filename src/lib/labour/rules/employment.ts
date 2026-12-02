@@ -289,16 +289,46 @@ export function employmentStaffingTightness(
     state.corporateDemand <= 0
   )
     return undefined;
-  if (options?.countUnemployed) {
-    const jobseekers = Math.max(
-      0,
-      finite(state.laborForce, 0) -
-        nonnegative(state.corporateEmployed) -
-        nonnegative(state.backgroundEmployed)
-    );
-    return state.corporateDemand / Math.max(1, nonnegative(state.corporateEmployed) + jobseekers);
+  const pool = options?.countUnemployed
+    ? corporateStaffingPool(state)
+    : nonnegative(state.corporateEmployed);
+  return state.corporateDemand / Math.max(1, pool);
+}
+
+function corporateStaffingPool(state: EmploymentState): number {
+  const employed = nonnegative(state.corporateEmployed);
+  const jobseekers = Math.max(
+    0,
+    finite(state.laborForce, 0) - employed - nonnegative(state.backgroundEmployed)
+  );
+  return employed + jobseekers;
+}
+
+/** Combine regional employment ledgers into one corporate hiring-pool reading. */
+export function measureCorporateLaborPool(
+  regions: readonly (EmploymentState | undefined)[],
+  settledTurn: number
+): { laborTightness: number | null; laborCoverage: number } {
+  let observed = 0;
+  let demand = 0;
+  let supply = 0;
+  for (const state of regions) {
+    if (
+      !state?.corporateDemandKnown ||
+      state.lastTurn !== settledTurn ||
+      state.laborForce <= 0 ||
+      !usableEmployment(state)
+    ) {
+      continue;
+    }
+    observed += 1;
+    demand += state.corporateDemand;
+    supply += corporateStaffingPool(state);
   }
-  return state.corporateDemand / Math.max(1, nonnegative(state.corporateEmployed));
+  return {
+    laborTightness: observed > 0 ? demand / Math.max(1, supply) : null,
+    laborCoverage: regions.length > 0 ? observed / regions.length : 0,
+  };
 }
 
 /** Snapshot initialization preserves existing employment before any future step. */

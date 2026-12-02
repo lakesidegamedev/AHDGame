@@ -67,6 +67,29 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
     expect(out.residualWideEconomyFactor).toBeCloseTo(1 - out.demandScale, 8);
   });
 
+  it("keeps the normal capacity target when labor coverage is incomplete", () => {
+    const cfg = normalizeDemandScaleRampConfig({
+      demandScaleRampStage: 2,
+      demandScaleRampGlideShare: 1,
+    });
+    const prev: DemandScaleRampCountryState = {
+      demandScale: 0.0098,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 11,
+      turn: 10,
+    };
+    const incomplete = stepDemandScaleRamp(
+      prev,
+      { ...CALM_TELEMETRY, laborCoverage: 0.5 },
+      cfg,
+      11
+    );
+    const baseline = stepDemandScaleRamp(prev, CALM_TELEMETRY, { ...cfg, glideShare: 0 }, 11);
+
+    expect(incomplete.demandScale).toBe(baseline.demandScale);
+    expect(incomplete.nextState).toMatchObject({ plateauIndex: 0, greenStreakAtPlateau: 0 });
+  });
+
   it("freezes scale and plateau unlocks under soft-freeze kill switch (paused = true) while still allowing cooling", () => {
     const pausedCfg = normalizeDemandScaleRampConfig({
       demandScaleRampStage: 2,
