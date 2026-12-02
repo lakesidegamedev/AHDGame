@@ -349,7 +349,13 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
     ]);
     const regionalDebtResult = await runtime.runPhase("regionalDebtService", async () => {
       try {
-        return await processRegionalDebt(db, newTurn);
+        return await processRegionalDebt(
+          db,
+          newTurn,
+          (context.config?.producerPublicTransitStage ?? 0) >= 1
+            ? gameState.worldEpochId
+            : undefined
+        );
       } catch (error) {
         throw new TurnMustStopError("regionalDebtService", error);
       }

@@ -185,6 +185,8 @@ export type ProducerPhysicalEnv = Pick<
   externalConsumerStage?: number;
   /** gameConfig.producerWholeUnitOrdersStage: >= 1 settles whole purchases per household and commodity. */
   wholeUnitOrdersStage?: number;
+  /** gameConfig.producerPublicTransitStage: >= 1 enables public transit vs. automobiles & highways mobility demand. */
+  publicTransitStage?: number;
   /** gameConfig.producerStockCover: turns of recent sales a seller may carry before marking down (0 or absent = off). */
   stockCoverTurns?: number;
   /** gameConfig.producerCreditRunTurns: credit cap in turns of wage and site bills (absent = default, 0 = off). */

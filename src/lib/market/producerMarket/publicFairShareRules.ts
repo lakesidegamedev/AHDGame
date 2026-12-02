@@ -23,7 +23,13 @@ export function publicFairShareOn(stage: number | null | undefined): boolean {
  * home-first pass flags. Mutates and returns the orders.
  */
 export function markPublicFairShare<T extends PurchaseOrder>(orders: T[]): T[] {
-  for (const order of orders) if (order.book === "world" && order.countryId) order.fairShare = true;
+  for (const order of orders) {
+    if (
+      (order.book === "world" && order.countryId) ||
+      (order.commodity === "freight" && order.stateId)
+    )
+      order.fairShare = true;
+  }
   return orders;
 }
 

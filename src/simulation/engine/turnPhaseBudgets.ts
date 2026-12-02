@@ -42,11 +42,12 @@ export const PHASE_ROUND_TRIP_BUDGETS: Readonly<Record<string, number>> = {
   countryBillLifecycle: 3000,
   // Every election spawner for the countries in play, each idempotent and gated on its own anchor.
   countryElections: 3000,
-  corporationTurn: 4500,
+  // Budget for transit funding and refunds measured with 150 buyers in two batches.
+  corporationTurn: 4565,
   ministerialOrders: 2000,
   indexFunds: 18000,
   fiscalYear: 7000,
-  regionalDebtService: 8,
+  regionalDebtService: 9,
   nppUnionBehavior: 1500,
   nppActionProcessing: 10000,
   approvalSnapshot: 1500,

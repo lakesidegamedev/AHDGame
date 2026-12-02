@@ -70,6 +70,7 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerFloatIncomeStage: "",
   producerExternalConsumerStage: "",
   producerWholeUnitOrdersStage: "",
+  producerPublicTransitStage: "",
   producerStockCover: "",
   producerCreditRunTurns: "",
   producerCreditStuckTurns: "",

@@ -49,6 +49,7 @@ export const CORPORATION_TURN_GAME_CONFIG_PROJECTION = {
   producerFloatIncomeStage: 1,
   producerExternalConsumerStage: 1,
   producerWholeUnitOrdersStage: 1,
+  producerPublicTransitStage: 1,
   producerStockCover: 1,
   producerCreditRunTurns: 1,
   producerCreditStuckTurns: 1,

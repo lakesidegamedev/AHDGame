@@ -480,15 +480,104 @@ export function settleProducerOrders(
           .map((offer) => offer.accountId)
       : []
   );
+  const isDeferredStateFreight = (order: PurchaseOrder): boolean =>
+    Boolean(
+      order.stateFirstAfterHigherPriority &&
+      order.commodity === "freight" &&
+      order.stateId &&
+      !order.afterMarket
+    );
+  const runStateFreightPass = (orders: readonly PurchaseOrder[]): void => {
+    for (const freightOrder of orders) {
+      const quantityGroup =
+        freightOrder.quantityGroup && context.quantityGroups.get(freightOrder.quantityGroup.id);
+      const prior = context.carried.get(freightOrder.id);
+      const wanted = prior
+        ? prior.wanted
+        : Math.min(freightOrder.units, quantityGroup?.remaining ?? freightOrder.units);
+      context.carried.set(
+        freightOrder.id,
+        context.fillStateFreight(
+          freightOrder,
+          wanted,
+          prior?.orderBudget ?? freightOrder.maximumSpend ?? Number.MAX_VALUE
+        )
+      );
+    }
+  };
+  const deferredFreightByPriority = new Map<number, PurchaseOrder[]>();
+  for (const order of context.orders) {
+    if (isDeferredStateFreight(order)) {
+      const p = order.priority ?? 0;
+      const list = deferredFreightByPriority.get(p) ?? [];
+      list.push(order);
+      deferredFreightByPriority.set(p, list);
+    }
+  }
+  const ranDeferredFreightPriority = new Set<number>();
   const deferred: PurchaseOrder[] = [];
+  let maxDeferredFreightPriority = -Infinity;
+  const waitingStateFreightByPriority = new Map<number, PurchaseOrder[]>();
   const afterMarket: PurchaseOrder[] = [];
   for (const order of context.orders) {
-    if (order.afterMarket) afterMarket.push(order);
-    else if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId))
+    if (order.afterMarket) {
+      afterMarket.push(order);
+      continue;
+    }
+    if (deferredFreightByPriority.size > 0) {
+      const p = order.priority ?? 0;
+      const waitForDeferredFactory = maxDeferredFreightPriority > p;
+      if (
+        !waitForDeferredFactory &&
+        deferredFreightByPriority.has(p) &&
+        !ranDeferredFreightPriority.has(p)
+      ) {
+        ranDeferredFreightPriority.add(p);
+        runStateFreightPass(deferredFreightByPriority.get(p)!);
+      }
+      if (waitForDeferredFactory && isDeferredStateFreight(order)) {
+        const list = waitingStateFreightByPriority.get(p) ?? [];
+        list.push(order);
+        waitingStateFreightByPriority.set(p, list);
+        continue;
+      }
+    }
+    if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId)) {
       deferred.push(order);
-    else clearOrder(order);
+      if (order.commodity === "freight") {
+        const p = order.priority ?? 0;
+        if (p > maxDeferredFreightPriority) maxDeferredFreightPriority = p;
+      }
+    } else clearOrder(order);
   }
-  for (const order of deferred) clearOrder(order);
+  // Clear deferred orders and any stateFirstAfterHigherPriority freight orders
+  // waiting on higher-priority deferred freight (e.g. market-first or
+  // sell-outside-first factories at priority 1) in strict priority order so
+  // lower-priority transit never takes freight ahead of deferred factories.
+  if (waitingStateFreightByPriority.size === 0) {
+    for (const order of deferred) clearOrder(order);
+  } else {
+    const waitingPriorities = [...waitingStateFreightByPriority.keys()].sort((a, b) => b - a);
+    let deferredIndex = 0;
+    for (const p of waitingPriorities) {
+      while (deferredIndex < deferred.length && (deferred[deferredIndex].priority ?? 0) > p) {
+        clearOrder(deferred[deferredIndex++]);
+      }
+      const waiting = waitingStateFreightByPriority.get(p)!;
+      if (!ranDeferredFreightPriority.has(p)) {
+        ranDeferredFreightPriority.add(p);
+        runStateFreightPass(waiting);
+      }
+      for (const order of waiting) {
+        if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId))
+          deferred.push(order);
+        else clearOrder(order);
+      }
+    }
+    while (deferredIndex < deferred.length) {
+      clearOrder(deferred[deferredIndex++]);
+    }
+  }
   // Spill pass: after every order has cleared its own book, what a buyer still
   // wants is offered to leftover supply in its neighbouring states' books.
   for (const order of context.orders) {
