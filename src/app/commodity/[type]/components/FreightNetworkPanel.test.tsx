@@ -27,7 +27,11 @@ describe("FreightNetworkPanel", () => {
       </NextIntlClientProvider>
     );
 
-    expect(screen.getByText("Freight by state")).toBeTruthy();
+    const heading = screen.getByText("Freight by state");
+    const disclosure = heading.closest("details");
+    expect(disclosure?.open).toBe(false);
+    expect(heading.closest("summary")).toBeTruthy();
+    if (disclosure) disclosure.open = true;
     expect(screen.getByText(/turn 42/)).toBeTruthy();
     expect(screen.getAllByText("250 TEU/day")).toHaveLength(2);
     expect(screen.getByText("Unavailable")).toBeTruthy();
