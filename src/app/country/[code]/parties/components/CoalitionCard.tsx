@@ -37,7 +37,7 @@ export function CoalitionCard({ coalition, effectiveCountry }: CoalitionCardProp
             countryId={coalition.countryId}
           />
           <div className="min-w-0">
-            <h3 className="flex items-baseline gap-2 text-heading-sm font-semibold text-foreground">
+            <h3 className="flex items-baseline gap-2 text-body-lg font-semibold text-foreground">
               <PartySwatch color={coalition.color} className="self-center" />
               <span className="line-clamp-2 break-words group-hover:underline group-hover:underline-offset-4">
                 {coalition.name}
@@ -48,7 +48,12 @@ export function CoalitionCard({ coalition, effectiveCountry }: CoalitionCardProp
             </p>
           </div>
         </Link>
-        <DiscordInviteButton inviteUrl={coalition.discordInviteUrl} entityName={coalition.name} />
+        {/* No invite: say so in words rather than show an icon that goes nowhere. */}
+        {coalition.discordInviteUrl ? (
+          <DiscordInviteButton inviteUrl={coalition.discordInviteUrl} entityName={coalition.name} />
+        ) : (
+          <span className="shrink-0 text-body-sm text-muted">No Discord server</span>
+        )}
       </div>
 
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">

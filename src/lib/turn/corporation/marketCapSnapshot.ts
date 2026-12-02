@@ -1,3 +1,4 @@
+import { publishCorporateTurnHistory } from "./publishCorporateTurnHistory";
 import type { Db, ObjectId } from "mongodb";
 import type { Corporation, MarketCapHistory, CorporationHistory } from "@/lib/db/types";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
@@ -11,9 +12,10 @@ import {
   type CorpCapitalCurrencyInfo,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
-import { runLaunchGuard } from "@/lib/market/launchGuard";
 import { computeMarketIndex } from "./marketIndex";
+import { mapCostBreakdown, type CostBreakdown } from "@/lib/corporations/rules/costBreakdown";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { bankBranchSnapshot } from "@/lib/banking/rules/branchSnapshot";
 import type { Document } from "mongodb";
 import { marketCapHistoryCollection } from "@/lib/db/repositories/marketCapHistory";
 
@@ -26,6 +28,36 @@ import { marketCapHistoryCollection } from "@/lib/db/repositories/marketCapHisto
  * `currencyCode`, and readers (ChartsTab) then divide by the live rate and
  * under-report by the full FX factor. When we can't convert, we must not label.
  */
+/**
+ * The revenue and costs a turn records. Revenue is the full value of goods
+ * sold: stores' goods resold are added to revenue and, as cost of goods, to
+ * costs, so recorded income is unchanged. `convert` is the currency write.
+ */
+export function recordedRevenueAndCosts(
+  s: Pick<CorpSnapshot, "revenue" | "totalCosts" | "storeGoods" | "costBreakdown">,
+  convert: (anchor: number) => number
+): {
+  revenue: number;
+  totalCosts: number;
+  storeGoodsCost?: number;
+  costBreakdown?: CostBreakdown;
+} {
+  const goods = s.storeGoods != null && s.storeGoods > 0 ? s.storeGoods : 0;
+  return {
+    revenue: convert(s.revenue + goods),
+    totalCosts: convert(s.totalCosts + goods),
+    ...(goods > 0 ? { storeGoodsCost: convert(goods) } : {}),
+    ...(s.costBreakdown
+      ? {
+          costBreakdown: mapCostBreakdown(
+            goods > 0 ? { ...s.costBreakdown, goodsResold: goods } : s.costBreakdown,
+            convert
+          ),
+        }
+      : {}),
+  };
+}
+
 export function resolveSnapshotDenomination(
   corp: CorpCapitalCurrencyInfo,
   fxByCurrency: ReadonlyMap<CurrencyCode, number>
@@ -146,10 +178,6 @@ export async function snapshotMarketCap(
   dividendTaxPaidByCountry?: Map<string, Map<string, number>>
 ): Promise<void> {
   let globalCap = 0;
-  // Aggregate fundamental valuation, and the slice of globalCap it accounts
-  // for — both consumed by the launch guard below.
-  let fundamentalCap = 0;
-  let fundamentalCoveredCap = 0;
   // Per-exchange accumulation — keyed by apiKey (e.g. "nyse", "ftse", "nikkei")
   const exchangeCaps: Record<string, number> = {};
   for (const ex of ALL_EXCHANGES) exchangeCaps[ex.apiKey] = 0;
@@ -180,18 +208,6 @@ export async function snapshotMarketCap(
     // and hidden corporations have no tradeable listing and must not move the market chart.
     if (isStockMarketCorporation(corp)) {
       globalCap += capAnchor;
-
-      // Parallel sum at the model's fundamental price, so the launch guard can
-      // tell an honest repricing (price and value fall together, e.g. a prime-rate
-      // rise discounting sectorNPV) from a market break (price alone falls).
-      // Corps with no fundamental price are excluded and tracked as missing
-      // coverage rather than counted at zero, which would fake a collapse.
-      const fundamentalPrice = corp.fundamentalSharePrice;
-      if (typeof fundamentalPrice === "number" && fundamentalPrice > 0) {
-        fundamentalCap +=
-          readCorpEconomicAnchor(fundamentalPrice, fx?.code, fx?.rate ?? 1) * totalShares;
-        fundamentalCoveredCap += capAnchor;
-      }
 
       // No `?? "US"`: a corp with no countryId must not be counted toward NYSE's
       // market cap.
@@ -326,20 +342,6 @@ export async function snapshotMarketCap(
     );
   }
 
-  // Launch guard: automated kill switch for the clearing/capital flip. Cheap
-  // no-op unless opt-in (marketGuardEnabled) and the mode is clearing/capital.
-  await runLaunchGuard(
-    db,
-    turn,
-    globalCap,
-    fundamentalCap > 0
-      ? {
-          aggregateFundamentalMcap: fundamentalCap,
-          coverage: globalCap > 0 ? fundamentalCoveredCap / globalCap : 0,
-        }
-      : undefined
-  );
-
   // Simulate intra-turn price range for candlestick charting (0.3–1.5% spread).
   function candleSpread(close: number): { high: number; low: number } {
     if (close <= 0) return { high: close, low: close };
@@ -437,6 +439,8 @@ export async function snapshotMarketCap(
           dividendTaxPaidByCountry?.get(id)
         );
 
+      const bankBranch = bankBranchSnapshot(sourceCorp?.bankCharter);
+
       return {
         corporationId: s.corpId,
         turn,
@@ -457,6 +461,10 @@ export async function snapshotMarketCap(
         ...(sourceCorp?.averageQuality != null
           ? { averageQuality: sourceCorp.averageQuality }
           : {}),
+        ...(sourceCorp?.qualityPillars ? { qualityPillars: { ...sourceCorp.qualityPillars } } : {}),
+        // Deposit ceiling history for deposit-taking banks: the charter keeps
+        // only current values.
+        ...(bankBranch ? { bankBranch } : {}),
         marketCap: Math.round(localPrice * s.totalShares),
         liquidCapital: Math.round(s.liquidCapital),
         // SOE backing fields converted from ₳-anchor to the row's local denomination. Absent unless the backing fold set it (SOE with a shortfall this turn).
@@ -483,9 +491,42 @@ export async function snapshotMarketCap(
         // detect escrow going negative — the driver behind "the merger only gave me a
         // fraction of the target's cash" reports (takeover transfers the net, not gross).
         shareEscrowBalance: Math.round(s.escrowBalanceAfter),
-        revenue: Math.round(writeCorpEconomicLocal(s.revenue, code, rate)),
-        totalCosts: Math.round(writeCorpEconomicLocal(s.totalCosts, code, rate)),
+        ...recordedRevenueAndCosts(s, (anchor) =>
+          Math.round(writeCorpEconomicLocal(anchor, code, rate))
+        ),
+        ...(s.headcount != null ? { headcount: Math.round(s.headcount) } : {}),
         income: Math.round(writeCorpEconomicLocal(s.income, code, rate)),
+        ...(s.settledImfInterestPaid != null
+          ? { settledImfInterestPaid: writeCorpEconomicLocal(s.settledImfInterestPaid, code, rate) }
+          : {}),
+        ...(s.settledImfInterestReceived != null
+          ? {
+              settledImfInterestReceived: writeCorpEconomicLocal(
+                s.settledImfInterestReceived,
+                code,
+                rate
+              ),
+            }
+          : {}),
+        ...(s.settledImfPrincipalPaid != null
+          ? {
+              settledImfPrincipalPaid: writeCorpEconomicLocal(
+                s.settledImfPrincipalPaid,
+                code,
+                rate
+              ),
+            }
+          : {}),
+        ...(s.settledImfPrincipalReceived != null
+          ? {
+              settledImfPrincipalReceived: writeCorpEconomicLocal(
+                s.settledImfPrincipalReceived,
+                code,
+                rate
+              ),
+            }
+          : {}),
+        ...(s.imfSettlementUnavailable ? { imfSettlementUnavailable: true } : {}),
         dividendPaidPerTurn: Math.round(writeCorpEconomicLocal(s.dividendPaidPerTurn, code, rate)),
         incomePreDividends: Math.round(writeCorpEconomicLocal(s.incomePreDividends, code, rate)),
         // Persisted so recomputeSharePricesAfterBondTurn can rebuild the
@@ -507,6 +548,20 @@ export async function snapshotMarketCap(
         corporateTaxPaid: Math.round(
           writeCorpEconomicLocal(s.federalTaxPaid + s.stateTaxPaid + divTaxTotalAnchor, code, rate)
         ),
+        ...(divTaxTotalAnchor > 0
+          ? {
+              dividendReceivedTax: Math.round(
+                writeCorpEconomicLocal(divTaxTotalAnchor, code, rate)
+              ),
+            }
+          : {}),
+        ...(s.sectorFxSpreadAnchor
+          ? {
+              sectorFxSpread: Math.round(
+                writeCorpEconomicLocal(s.sectorFxSpreadAnchor, code, rate)
+              ),
+            }
+          : {}),
         federalTaxPaid: Math.round(
           writeCorpEconomicLocal(s.federalTaxPaid + divTaxTotalAnchor, code, rate)
         ),
@@ -549,6 +604,7 @@ export async function snapshotMarketCap(
           : {}),
         marketingStrength: Math.round(s.marketingStrength * 100) / 100,
         logisticsStrength: s.logisticsStrength,
+        rdScore: s.rdScore,
         dividendRate: s.dividendRate,
         creditComposite: s.creditComposite,
         creditRating: s.creditRating,
@@ -559,7 +615,7 @@ export async function snapshotMarketCap(
         createdAt: now,
       };
     });
-    await corporationHistoryCollection<Document>(db).insertMany(corpHistoryDocs);
+    await publishCorporateTurnHistory(db, corpHistoryDocs);
 
     for (const s of corpSnapshots) {
       const prev = prevRatingByCorp.get(s.corpId.toString());

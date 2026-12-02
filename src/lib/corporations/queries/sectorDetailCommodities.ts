@@ -1,13 +1,26 @@
+import { receiptProductLanePrices } from "./receiptLanePrices";
 /**
  * Commodity supply/demand rows and market-system panel sections for the
  * sector detail query. Extracted verbatim from sectorDetail.ts (pure code
  * motion; no behavior change).
  */
+import type { FundedBuyerDemandRow } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
+import {
+  outsideBuyerRows,
+  plantBuyerRows,
+  outsidePriceReading,
+  type OutsideBuyerReading,
+} from "@/lib/corporations/rules/outsideBuyerReading";
 import { ownSiteDeliveries } from "@/lib/corporations/ownSiteDeliveries";
+import { settledProductSales } from "@/lib/corporations/rules/settledProductSales";
 import { unsoldReadingsFor } from "@/lib/corporations/rules/unsoldReason";
 import { fundedClearingReading } from "@/lib/corporations/fundedClearingReading";
+import { fundedSaleRecord } from "@/lib/corporations/rules/fundedSaleRecord";
+import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
 import { buildMarketContext } from "@/lib/market/marketContext";
 import { getMarketSystemMode } from "@/lib/market/featureFlag";
+import { billedInputUnitPrice } from "@/lib/corporations/rules/inputBoughtUnits";
+import { inputShortageReading } from "@/lib/corporations/rules/inputShortageReading";
 import { computeThroughput, inputAvailability, THROUGHPUT_MIN } from "@/lib/market/throughput";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { CAPITAL_DEPRECIATION_PER_TURN, impliedOutputUnits } from "@/lib/market/capital";
@@ -82,6 +95,144 @@ export function appliedThroughputFloor(governorCap: number): number {
  * capital, and throughput sections for a sector. Reads the market-system
  * mode (one gameConfig read) at the same point the inline code did.
  */
+/**
+ * Each output's share of last turn's revenue. A settled plant was paid per
+ * product on its receipt, so its split comes from there; the clearing split is
+ * only for plants with no current receipt.
+ */
+export function outputRevenueShares(
+  receiptSales: ReadonlyMap<string, { revenue: number }> | null,
+  clearingShares: Partial<Record<string, number>> | null | undefined
+): Partial<Record<string, number>> {
+  if (!receiptSales)
+    return clearingShares && typeof clearingShares === "object" ? clearingShares : {};
+  let total = 0;
+  for (const sale of receiptSales.values()) total += Math.max(0, sale.revenue);
+  if (!(total > 0)) return {};
+  const shares: Partial<Record<string, number>> = {};
+  for (const [commodity, sale] of receiptSales)
+    shares[commodity] = Math.max(0, sale.revenue) / total;
+  return shares;
+}
+
+/**
+ * The Pricing panel's sales figures. The legacy pass still stamps its own fill,
+ * posture and factor, which a funded plant was not paid on; the settlement is
+ * what actually sold. The legacy figures are sent only for a plant with no
+ * funded sale record, labelled as an estimate.
+ */
+/**
+ * One output's posted asking price, the average this plant was actually paid
+ * per unit sold, and the price that cleared its lane, anchor per unit.
+ */
+export interface PricingAsk {
+  commodity: string;
+  askingUnitPrice: number;
+  /** Revenue over units sold outside, null when nothing sold. */
+  paidUnitPrice: number | null;
+  /** The lane's clearing price: a market reading, not this plant's own sales. */
+  marketUnitPrice: number | null;
+  /** Cost-plus basis of the ask; no unitCost = no cost history, so it asked the market. */
+  costPlus?: { markup: number; unitCost?: number; capped?: true };
+}
+
+/** Offer-weighted ask per output, beside what this plant was paid and its lane's clearing price. */
+export function pricingAsks(
+  products:
+    | readonly {
+        commodity: string;
+        book: string;
+        offeredUnits: number;
+        askingUnitPrice?: number;
+        soldUnits?: number;
+        revenue?: number;
+        costPlus?: { markup: number; unitCost?: number; capped?: true };
+      }[]
+    | undefined,
+  laneClearingPrices: Readonly<Record<string, number | undefined>> | undefined
+): PricingAsk[] {
+  const rows = new Map<
+    string,
+    {
+      offered: number;
+      askValue: number;
+      sold: number;
+      revenue: number;
+      market: number | null;
+      costPlus?: PricingAsk["costPlus"];
+    }
+  >();
+  for (const product of products ?? []) {
+    const ask = product.askingUnitPrice;
+    if (!(product.offeredUnits > 0) || typeof ask !== "number" || !(ask > 0)) continue;
+    const market = laneClearingPrices?.[laneKeyOf(product.commodity, product.book)];
+    const row = rows.get(product.commodity) ?? {
+      offered: 0,
+      askValue: 0,
+      sold: 0,
+      revenue: 0,
+      market: null,
+    };
+    row.offered += product.offeredUnits;
+    row.askValue += ask * product.offeredUnits;
+    if (typeof product.soldUnits === "number" && product.soldUnits > 0) {
+      row.sold += product.soldUnits;
+      row.revenue +=
+        typeof product.revenue === "number" && product.revenue > 0 ? product.revenue : 0;
+    }
+    if (row.market == null && typeof market === "number" && market > 0) row.market = market;
+    if (!row.costPlus && product.costPlus) row.costPlus = product.costPlus;
+    rows.set(product.commodity, row);
+  }
+  return [...rows]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([commodity, row]) => ({
+      commodity,
+      askingUnitPrice: row.askValue / row.offered,
+      paidUnitPrice: row.sold > 0 ? row.revenue / row.sold : null,
+      marketUnitPrice: row.market,
+      ...(row.costPlus ? { costPlus: row.costPlus } : {}),
+    }));
+}
+
+export function pricingSalesReading(
+  sector: Pick<
+    CorporateSector,
+    | "producerSettlement"
+    | "soldByCommodityTurn"
+    | "effectivePosture"
+    | "soldFraction"
+    | "clearingFactor"
+  >,
+  isCeo: boolean
+): {
+  salesBasis: "settlement" | "estimate";
+  effectivePosture: number | null;
+  soldFraction: number | null;
+  ownSiteFraction?: number | null;
+  clearingFactor: number | null;
+} {
+  const record = fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn);
+  if (record) {
+    const funded = fundedClearingReading(record, record.turn);
+    return {
+      salesBasis: "settlement",
+      effectivePosture: null,
+      soldFraction: funded?.soldFraction ?? null,
+      // Own-site deliveries are CEO-only intel, like the per-output rows.
+      ...(funded && isCeo ? { ownSiteFraction: funded.ownSiteFraction } : {}),
+      clearingFactor: funded?.clearingFactor ?? null,
+    };
+  }
+  const finiteOrNull = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  return {
+    salesBasis: "estimate",
+    effectivePosture: finiteOrNull(sector.effectivePosture),
+    soldFraction: finiteOrNull(sector.soldFraction),
+    clearingFactor: finiteOrNull(sector.clearingFactor),
+  };
+}
+
 export async function buildSectorCommoditySections(args: {
   sector: CorporateSector;
   /**
@@ -116,6 +267,9 @@ export async function buildSectorCommoditySections(args: {
    * for saying why an output went unsold. Absent: no reason shown.
    */
   laneClearingPrices?: Readonly<Record<string, number | undefined>>;
+  laneClearingTurn?: number;
+  /** Last settled turn's market-wide orders by buyer kind, for naming who bought. */
+  buyerDemand?: readonly FundedBuyerDemandRow[];
 }) {
   const {
     sector,
@@ -201,11 +355,21 @@ export async function buildSectorCommoditySections(args: {
   // the plain realization rows/footer would double-report the price leg.
   const marketRealizationEnabled = market.realizationEnabled && !market.clearingEnabled;
 
+  // The funded settlement, when it is the plant's latest sales record. With it,
+  // nothing below falls back to the legacy market fields.
+  const fundedRecord = fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn);
   // Output this sector handed to the company's own other sites last turn. It is
   // not a sale, so the sold share reads zero without it. CEO-only intel.
   const ownSiteProducts = isCeo
-    ? (ownSiteDeliveries(sector.producerSettlement, args.currentTurn ?? 0)?.products ?? [])
+    ? (ownSiteDeliveries(
+        fundedRecord ?? sector.producerSettlement,
+        fundedRecord?.turn ?? args.currentTurn ?? 0
+      )?.products ?? [])
     : [];
+  const receiptSales =
+    fundedRecord && fundedRecord.turn === args.currentTurn
+      ? settledProductSales(fundedRecord, args.currentTurn ?? fundedRecord.turn)
+      : null;
   const ownSiteByCommodity = new Map(ownSiteProducts.map((p) => [p.commodity, p] as const));
 
   // Why an output went unsold last turn: its ask against what buyers in its
@@ -228,17 +392,26 @@ export async function buildSectorCommoditySections(args: {
   // Last turn's per-output clear rates (written by the clearing pass). Absent
   // on sectors that predate the field or when clearing never ran.
   const soldByCommodity: Partial<Record<string, number>> =
-    sector.soldByCommodity && typeof sector.soldByCommodity === "object"
+    !fundedRecord && sector.soldByCommodity && typeof sector.soldByCommodity === "object"
       ? sector.soldByCommodity
       : {};
   // Each output's share of last turn's realized revenue, so multi-output sectors can show a per-product sale price instead of a blended average. Absent until the sector clears a turn with the field.
-  const revenueShareByCommodity: Partial<Record<string, number>> =
-    sector.revenueShareByCommodity && typeof sector.revenueShareByCommodity === "object"
-      ? sector.revenueShareByCommodity
-      : {};
+  const revenueShareByCommodity = outputRevenueShares(
+    receiptSales,
+    fundedRecord ? null : sector.revenueShareByCommodity
+  );
   const hasRevenueSplit = Object.keys(revenueShareByCommodity).length > 0;
 
+  const outsideAsks = fundedRecord
+    ? pricingAsks(fundedRecord.products, args.laneClearingPrices)
+    : [];
   const supplies = supplyFlows.map((f) => {
+    const sale = receiptSales?.get(f.commodity);
+    const soldFraction = receiptSales
+      ? sale && sale.offered > 0
+        ? Math.min(1, sale.sold / sale.offered)
+        : undefined
+      : soldByCommodity[f.commodity];
     const dollarFlow = sectorRevenueAnchor * f.rate;
     const units = dollarsToUnits(dollarFlow, COMMODITY_BASE_PRICES[f.commodity]);
     const gBal = globalBalances.get(f.commodity);
@@ -304,9 +477,48 @@ export async function buildSectorCommoditySections(args: {
       // "my short commodity isn't selling" on a multi-output sector where a
       // DIFFERENT output is the one sitting unsold (oil_gas: gas clears out in
       // a 2.7x shortage while oil, in glut, does not).
-      ...(market.clearingEnabled && typeof soldByCommodity[f.commodity] === "number"
-        ? { soldFraction: soldByCommodity[f.commodity] }
+      ...(market.clearingEnabled && typeof soldFraction === "number"
+        ? {
+            soldFraction,
+            soldFractionBasis: receiptSales ? ("settlement" as const) : ("estimate" as const),
+          }
         : {}),
+      ...(isCeo && sale
+        ? {
+            settledSales: sale,
+            settledLanePrices: receiptProductLanePrices(
+              fundedRecord?.products ?? [],
+              f.commodity,
+              fundedRecord!.turn,
+              args.laneClearingTurn,
+              args.laneClearingPrices
+            ),
+          }
+        : {}),
+      ...(isCeo && sale && sale.sold > 0
+        ? (() => {
+            const ask = outsideAsks.find((a) => a.commodity === f.commodity);
+            const regional = buildPriceFields(f.commodity).regionalPrice;
+            const plantBuyers = plantBuyerRows(sale.soldTo, TURNS_PER_DAY);
+            return {
+              outsideBuyers: {
+                ...(plantBuyers
+                  ? { buyers: plantBuyers, basis: "plant" as const }
+                  : {
+                      buyers: outsideBuyerRows(args.buyerDemand, f.commodity),
+                      basis: "market" as const,
+                    }),
+                price: outsidePriceReading({
+                  askUnitPrice: ask?.askingUnitPrice,
+                  paidUnitPrice: sale.revenue / sale.sold,
+                  bookUnitPrice: ask?.marketUnitPrice,
+                  regionalUnitPrice: regional,
+                }),
+              } satisfies OutsideBuyerReading,
+            };
+          })()
+        : {}),
+      ...(sale && sale.sold > 0 ? { settledUnitPrice: sale.revenue / sale.sold } : {}),
       ...(market.clearingEnabled && hasRevenueSplit
         ? { revenueShare: revenueShareByCommodity[f.commodity] ?? 0 }
         : {}),
@@ -346,6 +558,7 @@ export async function buildSectorCommoditySections(args: {
   let pricing:
     | {
         posture: number | null;
+        salesBasis?: "settlement" | "estimate";
         effectivePosture: number | null;
         soldFraction: number | null;
         ownSiteFraction?: number | null;
@@ -354,28 +567,13 @@ export async function buildSectorCommoditySections(args: {
         costPlusEnabled?: boolean;
         costPlusReady?: boolean;
         pricingMode?: "market" | "costPlus";
+        asks?: PricingAsk[];
       }
     | undefined;
   if (market.clearingEnabled) {
-    // A funded turn never runs the legacy clearing pass, so its fields keep a
-    // stale reading; last turn's funded receipt is what actually sold.
-    const funded = fundedClearingReading(sector.producerSettlement, args.currentTurn ?? 0);
     pricing = {
       posture: typeof sector.pricingPosture === "number" ? sector.pricingPosture : null,
-      effectivePosture:
-        typeof sector.effectivePosture === "number" ? sector.effectivePosture : null,
-      soldFraction: funded
-        ? funded.soldFraction
-        : typeof sector.soldFraction === "number"
-          ? sector.soldFraction
-          : null,
-      // Own-site deliveries are CEO-only intel, like the per-output rows above.
-      ...(funded && isCeo ? { ownSiteFraction: funded.ownSiteFraction } : {}),
-      clearingFactor: funded
-        ? funded.clearingFactor
-        : typeof sector.clearingFactor === "number"
-          ? sector.clearingFactor
-          : null,
+      ...pricingSalesReading(sector, isCeo),
       // Brand loyalty (Package A): the corp's established price-identity norm,
       // exposed only to the CEO so the Pricing panel can warn about gouging
       // jumps. Corp-level (not sector-level); never sent to non-owners.
@@ -383,6 +581,9 @@ export async function buildSectorCommoditySections(args: {
         isCeo && typeof corporation.brandPostureNorm === "number"
           ? corporation.brandPostureNorm
           : undefined,
+      ...(isCeo && fundedRecord
+        ? { asks: pricingAsks(fundedRecord.products, args.laneClearingPrices) }
+        : {}),
     };
   }
 
@@ -554,18 +755,20 @@ export async function buildSectorCommoditySections(args: {
       // uses, on the GLOBAL ratio. The raw regional `marketPrice` stays for
       // market context, but any P&L line must sum THIS price or the page
       // disagrees with the booked bill.
-      billedUnitPrice: (() => {
-        const cpData = commodityPrices.find((p) => p.commodity === f.commodity);
-        const base = COMMODITY_BASE_PRICES[f.commodity];
-        const ratio =
-          typeof cpData?.globalPrice === "number" && cpData.globalPrice > 0 && base > 0
-            ? cpData.globalPrice / base
-            : 1;
-        return Math.round(base * priceRealizationFactor(ratio) * 100) / 100;
-      })(),
+      billedUnitPrice: billedInputUnitPrice(
+        f.commodity,
+        commodityPrices.find((p) => p.commodity === f.commodity)?.globalPrice
+      ),
       ...(market.throughputEnabled
         ? { inputAvailability: Math.round(inputAvailability(gBal) * 1000) / 1000 }
         : {}),
+      ...(() => {
+        const reading =
+          isCeo && fundedRecord
+            ? inputShortageReading(fundedRecord.inputReceipts, f.commodity, fundedRecord.turn)
+            : null;
+        return reading ? { inputReceipt: reading } : {};
+      })(),
     };
   });
 

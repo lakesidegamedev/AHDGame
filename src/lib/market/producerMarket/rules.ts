@@ -1,3 +1,4 @@
+import { directSupplyShares, WholePurchaseReservations } from "./wholePurchaseReservations";
 import type { ElectricityNetwork, GridMarketSummary } from "@/lib/electricityNetwork/rules/types";
 export type RoutedPool = {
   stock: ProducerSupplyPool;
@@ -5,6 +6,7 @@ export type RoutedPool = {
   countries: { offer: ProducerOffer; units: number }[];
   internal: Map<string, { offer: ProducerOffer; units: number }[]>;
 };
+import { accountPairMayTrade, type BlockedAccountPairs } from "./accountPairRules";
 import { settleProducerOrders } from "@/lib/market/producerMarket/settleProducerOrders";
 import type {
   ProducerOffer,
@@ -20,6 +22,7 @@ import {
 export {
   ownTierOf,
   producerTrades,
+  producerTradeFlows,
   ASK_BUYER_TIE_PROFIT_SHARE,
   quoteProducer,
 } from "@/lib/market/producerMarket/producerQuotes";
@@ -31,6 +34,7 @@ export type {
   ProducerQuotePolicy,
 } from "@/lib/market/producerMarket/producerQuotes";
 import { ProducerSupplyPool } from "./supplyPoolRules";
+import { allocateDemandCurve, type DemandCurveInput } from "./demandCurveRules";
 import { bookKey } from "./bookKey";
 import type { FundedCountryBookRow } from "./fundedBookRules";
 
@@ -91,6 +95,8 @@ export interface ProducerMarketResult {
     deliveredUnits: number;
     cost: number;
     internalCost?: number;
+    /** Units that came from the buyer's own company's sites. Set only when some did. */
+    internalDeliveredUnits?: number;
   }>;
   /**
    * Units each own offer handed to each own order, only when
@@ -126,12 +132,16 @@ function prepareSettleProducerMarket(input: {
   /** Host-owned deadline, checked within a clearing before any persistent writes. */
   checkBudget?: () => void;
   electricityNetwork?: ElectricityNetwork;
+  /** Snapshot of company restrictions for this clearing. */
+  blockedAccountPairs?: BlockedAccountPairs;
   turn: number;
   accounts: readonly MarketAccount[];
   offers: readonly ProducerOffer[];
   orders: readonly PurchaseOrder[];
   /** Build the per-country funded book from these orders and fills (see fundedBookRules). */
   trackCountryBooks?: boolean;
+  /** Defer rounding a trial that the production credit loop must clear again. */
+  deferWholePurchasesOnOverdraft?: boolean;
   /**
    * Units of each order that came from household spillover (spilloverRules).
    * Measurement only: tagged on the tracked country book as
@@ -152,6 +162,13 @@ function prepareSettleProducerMarket(input: {
    */
   ownSitesFirst?: boolean;
   /**
+   * Seller preference curve (demandCurveRules). When set, a free-choice order
+   * in a state-first, home-country or spill pass splits across every eligible
+   * seller by price, brand and quality instead of clearing cheapest first.
+   * Absent = cheapest level first.
+   */
+  demandCurve?: DemandCurveInput;
+  /**
    * Companies that explicitly chose to sell on the market first (supply
    * priority "market"). Their own sites get no head start: outside buyers clear
    * first, then their own orders take what is left of their own output, free,
@@ -161,6 +178,50 @@ function prepareSettleProducerMarket(input: {
   /** Report units moved between a company's own sites, per offer and order. */
   trackInternalDeliveries?: boolean;
 }) {
+  const blockedNeighbours = new Map<string, Set<string>>();
+  for (const [account, blocked] of input.blockedAccountPairs ?? []) {
+    for (const other of blocked) {
+      const forward = blockedNeighbours.get(account) ?? new Set<string>();
+      const reverse = blockedNeighbours.get(other) ?? new Set<string>();
+      forward.add(other);
+      reverse.add(account);
+      blockedNeighbours.set(account, forward);
+      blockedNeighbours.set(other, reverse);
+    }
+  }
+  const accountsByBook = new Map<string, Set<string>>();
+  if (blockedNeighbours.size) {
+    for (const offer of input.offers) {
+      const key = bookKey(offer.commodity, offer.book);
+      const accounts = accountsByBook.get(key) ?? new Set<string>();
+      accounts.add(offer.accountId);
+      accountsByBook.set(key, accounts);
+    }
+  }
+  const restrictionCache = new Map<string, boolean>();
+  const hasRestrictions = (order: PurchaseOrder) => {
+    if (input.electricityNetwork?.mode === "enforced" && order.commodity === "energy") return false;
+    const neighbours = blockedNeighbours.get(order.accountId);
+    if (!neighbours) return false;
+    const key = JSON.stringify([order.accountId, order.commodity, order.book]);
+    let result = restrictionCache.get(key);
+    if (result === undefined) {
+      const accounts = accountsByBook.get(bookKey(order.commodity, order.book));
+      result =
+        !!accounts && [...neighbours].some((id) => id !== order.accountId && accounts.has(id));
+      restrictionCache.set(key, result);
+    }
+    return result;
+  };
+  const mayTrade = (order: PurchaseOrder, offer: ProducerOffer) =>
+    !input.blockedAccountPairs ||
+    (input.electricityNetwork?.mode === "enforced" && order.commodity === "energy") ||
+    accountPairMayTrade(
+      input.blockedAccountPairs,
+      order.accountId,
+      offer.accountId,
+      order.contractUnitPrice != null && order.supplierOfferId === offer.id
+    );
   input.checkBudget?.();
   if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
   unique(input.accounts, "account");
@@ -221,6 +282,11 @@ function prepareSettleProducerMarket(input: {
     const row = internalDeliveries.get(key) ?? { offerId: offer.id, orderId: order.id, units: 0 };
     row.units += units;
     internalDeliveries.set(key, row);
+  };
+  const noteBuyerInternal = (orderId: string, units: number): void => {
+    if (!(units > 0)) return;
+    const buyer = orderResults.get(orderId);
+    if (buyer) buyer.internalDeliveredUnits = (buyer.internalDeliveredUnits ?? 0) + units;
   };
   const countryBookRows = new Map<string, FundedCountryBookRow>();
   const regionalBookRows = new Map<string, import("./fundedBookRules").FundedRegionalBookRow>();
@@ -445,6 +511,7 @@ function prepareSettleProducerMarket(input: {
       },
     ])
   );
+  const wholePurchases = new WholePurchaseReservations();
   const fills: ProducerTradeReceipt["fills"] = [];
   let tradeCount = 0;
   const prices = new Map<string, ProducerMarketResult["prices"][number]>();
@@ -531,24 +598,31 @@ function prepareSettleProducerMarket(input: {
     // A spill fill is a sale in the seller's book, so price discovery stays per book.
     const tradeBook = "spillBook" in tag ? tag.spillBook : order.book;
     const key = bookKey(order.commodity, tradeBook);
-    for (const [price, offers] of [...byPrice].sort(([a], [b]) => a - b)) {
-      if (!(wanted > 0) || price > order.maximumUnitPrice) break;
-      const rows = offers.filter(
-        (offer) => offer.accountId !== order.accountId && (!eligible || eligible.has(offer.id))
-      );
-      const total = rows.reduce((sum, offer) => sum + remaining.get(offer.id), 0);
-      const budget = Math.min(budgets.get(order.accountId)!, orderBudget, groupBudget(order));
-      const take = Math.min(wanted, total, price > 0 ? budget / price : wanted);
-      if (!(take > 0)) continue;
+    const settleLevel = (
+      price: number,
+      rows: readonly ProducerOffer[],
+      total: number,
+      take: number,
+      supplierOfferIds?: readonly string[]
+    ): void => {
       const amount = take * price;
       if (!Number.isFinite(amount)) throw new Error("Non-finite trade value");
-      fills.push(
-        fillsWithCountries(
-          order,
-          { orderId: order.id, kind: "sale", unitPrice: price, units: take, ...tag },
-          rows
-        )
+      const fill = fillsWithCountries(
+        order,
+        {
+          orderId: order.id,
+          kind: "sale",
+          unitPrice: price,
+          units: take,
+          ...tag,
+          ...(supplierOfferIds ? { supplierOfferIds } : {}),
+        },
+        rows
       );
+      fills.push(fill);
+      if (order.wholeUnits) {
+        wholePurchases.record(order, fill, () => directSupplyShares(rows, remaining.get, total));
+      }
       const observed = prices.get(key) ?? {
         commodity: order.commodity,
         book: tradeBook,
@@ -583,6 +657,62 @@ function prepareSettleProducerMarket(input: {
         seller.deliveredUnits += units;
         seller.revenue += spent;
       }
+    };
+    const levels = [...byPrice].sort(([a], [b]) => a - b);
+    const eligibleRows = (offers: readonly ProducerOffer[]) =>
+      offers.filter(
+        (offer) =>
+          offer.accountId !== order.accountId &&
+          mayTrade(order, offer) &&
+          (!eligible || eligible.has(offer.id))
+      );
+    if (input.demandCurve && wanted > 0) {
+      const eligibleByPrice = new Map<number, ProducerOffer[]>();
+      for (const [price, offers] of levels)
+        if (price <= order.maximumUnitPrice) eligibleByPrice.set(price, eligibleRows(offers));
+      const rows = [...eligibleByPrice.values()].flat();
+      const allocation = allocateDemandCurve({
+        offers: rows.map((offer) => ({
+          id: offer.id,
+          accountId: offer.accountId,
+          unitPrice: offer.unitPrice,
+          remaining: remaining.get(offer.id),
+        })),
+        wanted,
+        budget: Math.min(budgets.get(order.accountId)!, orderBudget, groupBudget(order)),
+        curve: input.demandCurve,
+      });
+      // One group left means one price with stock: cheapest-first is the same.
+      if (allocation && allocation.length > 1) {
+        const rowById = new Map(rows.map((offer) => [offer.id, offer]));
+        for (const group of allocation) {
+          const members = group.offerIds.map((id) => rowById.get(id)!);
+          const total = members.reduce((sum, offer) => sum + remaining.get(offer.id), 0);
+          if (!(total > 0) || !(group.units > 0)) continue;
+          // A group that is every seller with stock at its price replays from
+          // the fill's price alone; a brand subset names its sellers.
+          const level = eligibleByPrice.get(group.unitPrice) ?? [];
+          const live = level.filter((offer) => remaining.get(offer.id) > 0).length;
+          const take = Math.min(group.units, total);
+          settleLevel(
+            group.unitPrice,
+            members,
+            total,
+            take,
+            members.length === live ? undefined : group.offerIds
+          );
+        }
+        return { wanted, orderBudget };
+      }
+    }
+    for (const [price, offers] of levels) {
+      if (!(wanted > 0) || price > order.maximumUnitPrice) break;
+      const rows = eligibleRows(offers);
+      const total = rows.reduce((sum, offer) => sum + remaining.get(offer.id), 0);
+      const budget = Math.min(budgets.get(order.accountId)!, orderBudget, groupBudget(order));
+      const take = Math.min(wanted, total, price > 0 ? budget / price : wanted);
+      if (!(take > 0)) continue;
+      settleLevel(price, rows, total, take);
     }
     return { wanted, orderBudget };
   };
@@ -636,6 +766,7 @@ function prepareSettleProducerMarket(input: {
           const seller = offerResults.get(offer.id)!;
           seller.internalDeliveredUnits += units;
           recordInternal(offer, order, units);
+          noteBuyerInternal(order.id, units);
           seller.deliveredUnits += units;
           tradeCount++;
         }
@@ -714,6 +845,7 @@ function prepareSettleProducerMarket(input: {
       const seller = offerResults.get(offer.id)!;
       seller.internalDeliveredUnits += units;
       recordInternal(offer, order, units);
+      noteBuyerInternal(order.id, units);
       seller.deliveredUnits += units;
       tradeCount++;
     }
@@ -744,6 +876,26 @@ function prepareSettleProducerMarket(input: {
     const poolTotal = suppliers
       ? (supplierTotal ?? suppliers.reduce((n, offer) => n + remaining.get(offer.id), 0))
       : pool.total;
+    const fill = fillsWithCountries(
+      order,
+      {
+        orderId: order.id,
+        kind: "sale",
+        unitPrice: price,
+        units: take,
+        ...(suppliers ? { supplierOfferIds: idsForSuppliers(suppliers) } : {}),
+      },
+      poolOffers
+    );
+    if (order.wholeUnits) {
+      wholePurchases.record(order, fill, () =>
+        routedPool
+          ? routedPool.stock.supplyShares()
+          : suppliers
+            ? directSupplyShares(suppliers, remaining.get, poolTotal)
+            : pool.supplyShares()
+      );
+    }
     if (routedPool) {
       tradeCount += routedPool.stock.activeCount;
       if (tracked) {
@@ -778,19 +930,7 @@ function prepareSettleProducerMarket(input: {
         cash.set(supplier.accountId, credited(supplier.accountId, units * price));
       }
     } else if (!routedPool) pool.take(take);
-    fills.push(
-      fillsWithCountries(
-        order,
-        {
-          orderId: order.id,
-          kind: "sale",
-          unitPrice: price,
-          units: take,
-          ...(suppliers ? { supplierOfferIds: idsForSuppliers(suppliers) } : {}),
-        },
-        poolOffers
-      )
-    );
+    fills.push(fill);
     budgets.set(order.accountId, Math.max(0, budgets.get(order.accountId)! - amount));
     spendFromGroup(order, amount);
     debit(order.accountId, amount);
@@ -858,6 +998,8 @@ function prepareSettleProducerMarket(input: {
       input,
       internalDeliveries,
       marketFirst,
+      hasRestrictions,
+      mayTrade,
       offerResults,
       offersByPool,
       orderResults,
@@ -873,6 +1015,7 @@ function prepareSettleProducerMarket(input: {
       sortedPoolsByBook,
       spendFromGroup,
       tracked,
+      wholePurchases,
       get tradeCount() {
         return tradeCount;
       },

@@ -1,3 +1,9 @@
+import {
+  automatedTradePolicy,
+  policyBeforeEdit,
+} from "@/lib/corporations/supplyExchange/turnTradePolicy";
+import { accountPairMayTrade } from "@/lib/market/producerMarket/accountPairRules";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { ObjectId } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
@@ -10,9 +16,11 @@ import {
   decideNppSupplyAgreements,
   indexLiveAgreements,
   nppContractPremium,
+  AI_LISTING_CAPACITY_FRACTION,
   decideAiSupplyListings,
   buildTradeBlocked,
   aiListingId,
+  aiProposalAgreement,
   processNppSupplyAgreements,
   AI_LISTINGS_PER_SIDE,
   NPP_CONTRACT_TERM_TURNS,
@@ -26,7 +34,9 @@ import {
   type ExistingNppAgreement,
 } from "./nppSupplyAgreements";
 import type { CommodityType } from "@/lib/constants/commodities";
+import { sellerFill } from "@/lib/logistics/nppSupplyDecisions";
 import { computeSupplierCommodityCapacityUnits } from "@/lib/corporations/supplyAgreementCapacity";
+import { computeSupplierMaxContractableUnits } from "@/lib/corporations/supplyAgreementCapacity";
 import { CONTRACT_OVERCOMMIT_TOLERANCE } from "@/lib/db/types/supplyAgreement";
 
 const TURN = 10;
@@ -81,6 +91,39 @@ describe("nppContractPremium", () => {
   });
 });
 
+describe("AI contract fill reads the funded sale", () => {
+  const corp = { _id: new ObjectId(), countryId: "US", ceoType: "npp" } as unknown as Corporation;
+  const seller = (soldFraction: number, sold?: number) =>
+    ({
+      sectorType: "agriculture",
+      soldFraction,
+      ...(sold == null
+        ? {}
+        : {
+            producerSettlement: { worldEpoch: "e", turn: 10, offeredUnits: 100, soldUnits: sold },
+          }),
+    }) as unknown as CorporateSector;
+  const FUNDED = { fundedWorldEpoch: "e", firstFundedTurn: 2, turn: 10 };
+  const premiumFor = (sector: CorporateSector, world?: typeof FUNDED | { turn: number }) =>
+    nppContractPremium(sellerFill(toParty(corp, [sector], world), "food", 10), 1);
+
+  it("prices a glut from the funded sale in both directions", () => {
+    expect(premiumFor(seller(0.9, 20), FUNDED)).toBe(NPP_CONTRACT_GLUT_PREMIUM);
+    expect(premiumFor(seller(0.2, 90), FUNDED)).toBe(0);
+  });
+
+  it("has no glut evidence without a current funded sale", () => {
+    expect(sellerFill(toParty(corp, [seller(0.2)], FUNDED), "food", 10)).toBeNull();
+    expect(premiumFor(seller(0.2), FUNDED)).toBe(0);
+  });
+
+  it("is unchanged on a legacy world", () => {
+    expect(premiumFor(seller(0.2, 90), { turn: 10 })).toBe(NPP_CONTRACT_GLUT_PREMIUM);
+    expect(premiumFor(seller(0.2, 90))).toBe(NPP_CONTRACT_GLUT_PREMIUM);
+    expect(premiumFor(seller(0.9, 20), { turn: 10 })).toBe(0);
+  });
+});
+
 describe("decideNppSupplyAgreements", () => {
   it("activates a pending inbound proposal the NPP buyer uses", () => {
     const pending: ExistingNppAgreement = {
@@ -101,6 +144,28 @@ describe("decideNppSupplyAgreements", () => {
       staggerEligible: always,
     });
     expect(d).toContainEqual({ action: "activate", agreementId: "ag1" });
+  });
+
+  it("skips blocked pending and new NPP agreements", () => {
+    const pending: ExistingNppAgreement = {
+      id: "blocked",
+      supplierCorpId: "seller1",
+      buyerCorpId: "buyer1",
+      commodity: "iron",
+      volumeCap: 100,
+      pricePremium: 0,
+      status: "pending",
+    };
+    const decisions = decideNppSupplyAgreements({
+      turn: TURN,
+      plantsEnabled: true,
+      parties: [mill(), miner()],
+      agreements: [pending],
+      priceRatioOf: prices({ iron: 1.4 }),
+      staggerEligible: always,
+      accountPairMayTrade: () => false,
+    });
+    expect(decisions.some((d) => d.action === "activate" || d.action === "propose")).toBe(false);
   });
 
   it("refuses a gouging inbound premium", () => {
@@ -453,7 +518,15 @@ describe("NPP supply pass projections", () => {
   // Keep only the projected keys, as the server does for an inclusion projection.
   const project = <T extends Record<string, unknown>>(doc: T, projection: Record<string, 1>) =>
     Object.fromEntries(
-      Object.entries(doc).filter(([key]) => key === "_id" || key in projection)
+      Object.entries(doc).flatMap(([key, value]) => {
+        if (key === "_id" || key in projection) return [[key, value]];
+        const nested = Object.keys(projection)
+          .filter((p) => p.startsWith(`${key}.`))
+          .map((p) => p.slice(key.length + 1));
+        if (nested.length === 0 || value == null || typeof value !== "object") return [];
+        const sub = value as Record<string, unknown>;
+        return [[key, Object.fromEntries(nested.filter((k) => k in sub).map((k) => [k, sub[k]]))]];
+      })
     ) as unknown as T;
 
   it("loads every sector field the matcher reads", () => {
@@ -490,6 +563,23 @@ describe("NPP supply pass projections", () => {
         ) as unknown as CorporateSector,
       ])
     ).toEqual(toParty(corp, [sector]));
+    const world = { fundedWorldEpoch: "e", firstFundedTurn: 2, turn: 10 };
+    const funded = {
+      ...sector,
+      producerSettlement: {
+        worldEpoch: "e",
+        turn: 10,
+        offeredUnits: 50,
+        soldUnits: 10,
+        revenue: 9,
+      },
+    } as unknown as CorporateSector;
+    const projected = project(
+      funded as unknown as Record<string, unknown>,
+      NPP_SUPPLY_SECTOR_PROJECTION
+    ) as unknown as CorporateSector;
+    expect(toParty(corp, [projected], world)).toEqual(toParty(corp, [funded], world));
+    expect(toParty(corp, [projected], world).sectors[0].soldFraction).toBe(0.2);
   });
 
   it("loads every agreement field the matcher reads", () => {
@@ -617,6 +707,32 @@ describe("AI supplier accepts a player buy proposal", () => {
       ...over,
     });
 
+  it("uses the pre-edit policy this turn and the new policy next turn", () => {
+    const before = { blockedTradeCorporationIds: [] };
+    const snapshot = policyBeforeEdit(before, {
+      currentTurn: TURN - 1,
+      isProcessing: true,
+      processingKind: "turn",
+      processingTargetTurn: TURN,
+      worldEpochId: "world",
+    });
+    const changed = { blockedTradeCorporationIds: ["player1"], inFlightTradePolicy: snapshot };
+    const mayTradeAt = (turn: number) => {
+      const pairs = new Map([["seller1", new Set(automatedTradePolicy(changed, turn, "world"))]]);
+      return (supplier: string, buyer: string) => accountPairMayTrade(pairs, buyer, supplier);
+    };
+    expect(run([proposal()], { turn: TURN, accountPairMayTrade: mayTradeAt(TURN) })).toContainEqual(
+      { action: "activate", agreementId: "pb1" }
+    );
+    expect(
+      run([proposal()], { turn: TURN + 1, accountPairMayTrade: mayTradeAt(TURN + 1) })
+    ).not.toContainEqual({ action: "activate", agreementId: "pb1" });
+  });
+
+  it("does not answer a proposal from a blocked counterparty", () => {
+    expect(run([proposal()], { accountPairMayTrade: () => false })).toEqual([]);
+  });
+
   it("accepts with spare capacity at par", () => {
     expect(run([proposal()])).toContainEqual({ action: "activate", agreementId: "pb1" });
   });
@@ -630,6 +746,33 @@ describe("AI supplier accepts a player buy proposal", () => {
 
   it("counters at the glut discount when the price is deeper", () => {
     expect(run([proposal({ pricePremium: -0.35 })])).toEqual([
+      { action: "counter", agreementId: "pb1", pricePremium: -0.1, volumeCap: 10 },
+    ]);
+  });
+
+  it("counters a set-price proposal with a set price inside the set-price band", () => {
+    const d = run([
+      proposal({
+        priceMode: "fixed",
+        signingMarketPrice: 100,
+        fixedUnitPrice: 65,
+        pricePremium: -0.35,
+      }),
+    ]);
+    expect(d).toEqual([
+      {
+        action: "counter",
+        agreementId: "pb1",
+        pricePremium: -0.1,
+        volumeCap: 10,
+        fixedUnitPrice: 90,
+      },
+    ]);
+  });
+
+  it("counters a market plus or minus proposal with a percentage and no set price", () => {
+    const d = run([proposal({ priceMode: "indexed", pricePremium: -0.35 })]);
+    expect(d).toEqual([
       { action: "counter", agreementId: "pb1", pricePremium: -0.1, volumeCap: 10 },
     ]);
   });
@@ -777,6 +920,7 @@ describe("decideAiSupplyListings", () => {
     expect(sell!.volumeCap).toBeLessThanOrEqual(cap * CONTRACT_OVERCOMMIT_TOLERANCE);
     expect(sell!.pricePremium).toBeCloseTo(0.05, 5);
     expect(aiListingId(sell!)).toBe("seller1:ai:sell:iron");
+    expect(sell!.sizingBasis).toBe("spareCapacity");
   });
 
   it("nets contracted volume out of the sell listing", () => {
@@ -845,9 +989,13 @@ describe("processNppSupplyAgreements shell", () => {
   function fakeDb(over: {
     agreements: (sellerId: ObjectId) => unknown[];
     listings?: unknown[];
+    afterAgreementWrite?: (model: ReturnType<typeof createInMemoryDb>) => Promise<void>;
     buyer?: { _id: ObjectId; countryId: string; userId?: ObjectId };
   }) {
     const sellerId = new ObjectId();
+    const model = createInMemoryDb();
+    model.seed("supplyAgreements", over.agreements(sellerId) as never[]);
+    const agreementModel = model.collection("supplyAgreements");
     const calls = {
       agreementBulk: [] as unknown[],
       listingBulk: [] as unknown[],
@@ -889,10 +1037,12 @@ describe("processNppSupplyAgreements shell", () => {
           return { find: () => cursor([]) };
         case "supplyAgreements":
           return {
-            find: () => cursor(over.agreements(sellerId)),
-            bulkWrite: async (ops: unknown[]) => {
+            find: agreementModel.find.bind(agreementModel),
+            bulkWrite: async (ops: Parameters<typeof agreementModel.bulkWrite>[0]) => {
               calls.agreementBulk.push(...ops);
-              return { modifiedCount: ops.length };
+              const result = await agreementModel.bulkWrite(ops);
+              await over.afterAgreementWrite?.(model);
+              return result;
             },
             insertMany: vi.fn(),
           };
@@ -984,6 +1134,131 @@ describe("processNppSupplyAgreements shell", () => {
       userId: buyer.userId,
       title: "Supply agreement countered",
     });
+  });
+
+  it("does not announce a counter superseded by cancellation before acknowledgement", async () => {
+    const buyer = { _id: new ObjectId(), countryId: "US", userId: new ObjectId() };
+    const id = new ObjectId();
+    const f = fakeDb({
+      buyer,
+      agreements: (supplierCorpId) => [
+        {
+          _id: id,
+          supplierCorpId,
+          buyerCorpId: buyer._id,
+          proposedByCorpId: buyer._id,
+          commodity: "iron",
+          volumeCap: 1,
+          pricePremium: -0.35,
+          exclusive: false,
+          currentOffer: { revision: 1, proposedByCorpId: buyer._id },
+          status: "pending",
+        },
+      ],
+      afterAgreementWrite: async (model) => {
+        await model
+          .collection("supplyAgreements")
+          .updateOne({ _id: id }, { $set: { status: "cancelled" } });
+      },
+    });
+    notified.length = 0;
+    await processNppSupplyAgreements(f.db, 100, new Date(), true);
+    expect(notified).toHaveLength(0);
+  });
+
+  it("keeps market plus or minus pricing when it counters", async () => {
+    const buyer = { _id: new ObjectId(), countryId: "US", userId: new ObjectId() };
+    const f = fakeDb({
+      buyer,
+      agreements: (sellerId) => [
+        {
+          _id: new ObjectId(),
+          supplierCorpId: sellerId,
+          buyerCorpId: buyer._id,
+          proposedByCorpId: buyer._id,
+          commodity: "iron",
+          volumeCap: 1,
+          pricePremium: -0.35,
+          priceMode: "indexed",
+          exclusive: false,
+          currentOffer: { revision: 1, proposedByCorpId: buyer._id },
+          status: "pending",
+        },
+      ],
+    });
+    await processNppSupplyAgreements(f.db, 100, new Date(), true);
+    const op = f.calls.agreementBulk[0] as {
+      updateOne: {
+        update: {
+          $set: Record<string, unknown>;
+          $push: { offers: { priceMode?: string; pricePremium: number } };
+          $unset?: unknown;
+        };
+      };
+    };
+    expect(op.updateOne.update.$unset).toBeUndefined();
+    expect(op.updateOne.update.$push.offers).toMatchObject({
+      priceMode: "indexed",
+      pricePremium: -0.1,
+    });
+  });
+
+  it("keeps a set price when it counters", async () => {
+    const buyer = { _id: new ObjectId(), countryId: "US", userId: new ObjectId() };
+    const f = fakeDb({
+      buyer,
+      agreements: (sellerId) => [
+        {
+          _id: new ObjectId(),
+          supplierCorpId: sellerId,
+          buyerCorpId: buyer._id,
+          proposedByCorpId: buyer._id,
+          commodity: "iron",
+          volumeCap: 1,
+          pricePremium: -0.25,
+          priceMode: "fixed",
+          fixedUnitPrice: 75,
+          signingMarketPrice: 100,
+          exclusive: false,
+          currentOffer: { revision: 1, proposedByCorpId: buyer._id },
+          status: "pending",
+        },
+      ],
+    });
+    await processNppSupplyAgreements(f.db, 100, new Date(), true);
+    const op = f.calls.agreementBulk[0] as {
+      updateOne: {
+        update: {
+          $set: Record<string, unknown>;
+          $push: { offers: Record<string, unknown> };
+          $unset?: unknown;
+        };
+      };
+    };
+    expect(op.updateOne.update.$unset).toBeUndefined();
+    expect(op.updateOne.update.$set).toMatchObject({ pricePremium: -0.1, fixedUnitPrice: 90 });
+    expect(op.updateOne.update.$push.offers).toMatchObject({
+      priceMode: "fixed",
+      fixedUnitPrice: 90,
+      signingMarketPrice: 100,
+    });
+  });
+
+  it("signs AI-to-AI agreements as market plus or minus", () => {
+    const row = aiProposalAgreement(
+      {
+        action: "propose",
+        supplierCorpId: new ObjectId().toString(),
+        buyerCorpId: new ObjectId().toString(),
+        commodity: "iron",
+        volumeCap: 5,
+        pricePremium: -0.1,
+      },
+      100,
+      new Date()
+    );
+    expect(row).toMatchObject({ priceMode: "indexed", pricePremium: -0.1, status: "active" });
+    expect(row.fixedUnitPrice).toBeUndefined();
   });
 
   it("declines a proposal the supplier cannot serve and tells the player", async () => {
@@ -1115,5 +1390,69 @@ describe("open-ended AI contract backfill", () => {
     );
     const id = new ObjectId().toString();
     expect(aiContractBackfillExpiry(id, turn)).toBe(aiContractBackfillExpiry(id, turn));
+  });
+});
+
+describe("computer-run suppliers are bounded by achievable output", () => {
+  const withAchievable = (units: number) =>
+    miner({
+      sectors: [{ ...miner().sectors[0]!, contractAchievableUnits: units }],
+    });
+  const achievable = (units: number) =>
+    computeSupplierMaxContractableUnits({
+      sectors: withAchievable(units).sectors,
+      commodity: "iron",
+      isNatcorp: false,
+      turn: TURN,
+    });
+
+  it("the shared bound is below the nameplate ceiling when output is low", () => {
+    const nameplate = computeSupplierMaxContractableUnits({
+      sectors: miner().sectors,
+      commodity: "iron",
+      isNatcorp: false,
+      turn: TURN,
+    });
+    expect(achievable(100)).toBeLessThan(nameplate);
+    expect(achievable(100)).toBeGreaterThan(0);
+  });
+
+  it("counters a player buy proposal down to the achievable volume", () => {
+    const bound = achievable(100);
+    const d = decideNppSupplyAgreements({
+      turn: TURN,
+      plantsEnabled: true,
+      parties: [withAchievable(100)],
+      agreements: [
+        {
+          id: "pb1",
+          supplierCorpId: "seller1",
+          buyerCorpId: "player1",
+          commodity: "iron",
+          volumeCap: 1e12,
+          pricePremium: 0,
+          status: "pending",
+          proposedByCorpId: "player1",
+        },
+      ],
+      priceRatioOf: prices({}),
+      staggerEligible: always,
+      externalBuyers: new Map([["player1", { countryId: "US" }]]),
+    });
+    expect(d).toEqual([
+      { action: "counter", agreementId: "pb1", pricePremium: 0, volumeCap: Math.floor(bound) },
+    ]);
+  });
+
+  it("sizes the standing sell listing from the achievable bound", () => {
+    const out = decideAiSupplyListings({
+      turn: TURN,
+      plantsEnabled: true,
+      agreements: [],
+      priceRatioOf: prices({ iron: 1.05 }),
+      parties: [withAchievable(100)],
+    });
+    const sell = out.find((x) => x.side === "sell" && x.commodity === "iron");
+    expect(sell!.volumeCap).toBeCloseTo(achievable(100) * AI_LISTING_CAPACITY_FRACTION, 6);
   });
 });

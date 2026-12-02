@@ -260,18 +260,18 @@ describe("vitals", () => {
 
   it("reads actions per turn from the budget, not a literal", () => {
     const cells = buildCampaignBlendViewModel(input()).vitals;
-    expect(cells.find((c) => c.label === "Actions")?.sub).toContain("9");
+    expect(cells.find((c) => c.label === "Campaign actions")?.sub).toContain("9");
   });
 
   it("shows the banked actions against the bank cap when the server sends one", () => {
     const capped = buildCampaignBlendViewModel(
       input({ campaign: campaignFixture({ actions: 120, actionsCap: 240 }) })
     ).vitals;
-    expect(capped.find((c) => c.label === "Actions")?.value).toBe("120 / 240");
+    expect(capped.find((c) => c.label === "Campaign actions")?.value).toBe("120 / 240");
     const legacy = buildCampaignBlendViewModel(
       input({ campaign: campaignFixture({ actions: 120 }) })
     ).vitals;
-    expect(legacy.find((c) => c.label === "Actions")?.value).toBe("120");
+    expect(legacy.find((c) => c.label === "Campaign actions")?.value).toBe("120");
   });
 
   it("reads support and its pending drip from ownSupport", () => {
@@ -356,6 +356,7 @@ describe("operations", () => {
     );
     const branch = vm.ops.find((o) => o.key === "fundraising")?.tree?.branches[0];
     expect(branch?.affordable).toBe(false);
+    expect(branch?.costText).toContain("campaign actions");
   });
 
   it("marks a maxed branch as maxed rather than unaffordable", () => {
@@ -715,6 +716,7 @@ describe("strength contribution", () => {
     // 8 national influence x 0.75 = 6.0 strength added.
     expect(vm.strength?.strengthAdded).toBeCloseTo(6, 5);
     expect(vm.strength?.costActions).toBeGreaterThan(0);
+    expect(vm.strength?.costText).toContain("personal action");
     expect(vm.strength?.newBoostPct).toBe(campaignStrengthBoostPercent(412 + 6).toFixed(1));
   });
 

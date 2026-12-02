@@ -21,6 +21,8 @@ import type { ProducerCashChange } from "./cashChangesRules";
 
 export type ProducerEconomyInput = {
   electricityNetwork?: ElectricityNetwork;
+  /** Frozen direct counterparty restrictions for this producer turn. */
+  blockedAccountPairs?: readonly (readonly [string, readonly string[]])[];
   turn: number;
   accounts: readonly MarketAccount[];
   payables?: readonly ProducerPayable[];
@@ -29,16 +31,45 @@ export type ProducerEconomyInput = {
   externalOrders?: readonly PurchaseOrder[];
   inputReservations?: readonly ProducerInputReservation[];
   households?: readonly Omit<Parameters<typeof householdPurchaseOrders>[0], "cash">[];
+  /** Markup stores add to goods households buy through them (storeRules). Absent = no stores. */
+  storeMarkup?: number;
   /** Explicit route/scope eligibility; missing entries allow only the offer's own book. */
   eligibleOffersByOrder?: Readonly<Record<string, readonly string[]>>;
   maximumPlanningPasses?: number;
+  /**
+   * Accounts that may not buy this turn: their orders and input credit are
+   * dropped before clearing. Set only when a first settlement would have
+   * debited them past their cash, so one company cannot stop the turn.
+   */
+  excludedBuyerAccounts?: readonly string[];
   /**
    * Same-turn spillover of household spend stranded in sold-out lanes onto the
    * buyer's other lanes with unsold supply (spilloverRules). 0 or absent = off.
    */
   spilloverShare?: number;
+  /**
+   * The wider economy, traded after the market clears (wideEconomyRules): its
+   * buyer takes only output plants did not sell on each lane, and its seller
+   * fills only orders real buyers did not get. Absent = off.
+   */
+  residualOrders?: readonly PurchaseOrder[];
+  residualOffers?: readonly ProducerOffer[];
+  /**
+   * Accounts whose import orders may fall back on any plant country's wider-
+   * economy seller on their world lane, after home buyers (background
+   * countries' import buyers). Absent = none.
+   */
+  residualExportBuyers?: readonly string[];
+  /**
+   * Extra wider-economy seller units for persistently short lanes
+   * (wideEconomyBoostOffers): final buyers and export buyers may fall back on
+   * them, plant inputs may not, and plants never plan on them. Absent = none.
+   */
+  residualBoostOffers?: readonly ProducerOffer[];
   /** Own sites take the company's own output before outside buyers, nearest first (settleProducerMarket). */
   ownSitesFirst?: boolean;
+  /** Seller preference curve for free-choice orders (demandCurveRules). Absent = cheapest first. */
+  demandCurve?: import("./demandCurveRules").DemandCurveInput;
   /** Companies that explicitly chose market first: their own orders clear after outside buyers (rules.ts). */
   marketFirstAccounts?: readonly string[];
   /** Explicit carry policy for alternate catalogs; ordinary worlds use commodity spoilage. */
@@ -47,6 +78,8 @@ export type ProducerEconomyInput = {
   stockCoverTurns?: number;
   /** Last turn's clearing price per lane (`laneKeyOf`), the anchor for automatic asks. */
   clearingPriceByLane?: Readonly<Record<string, number>>;
+  /** Slow market price per lane that a non-zero pricing posture is measured from (postureAnchorRules). */
+  postureAnchorByLane?: Readonly<Record<string, number>>;
   /** Country of a producing site, so offers and its input orders carry one. */
   countryOfProducer?: (producerId: string) => string | undefined;
   /** Build the per-country funded book on the final settlement (see fundedBookRules). */
@@ -103,6 +136,8 @@ export type ProducerEconomyInput = {
     pressureByLane: Readonly<Record<string, number>>;
     maxStep?: number;
     maxMultiplier?: number;
+    /** Raise advertising asks from clearing even when the seller last asked more. */
+    advertisingFromClearing?: boolean;
   };
   /** Automatic ask tie-break (quoteProducer buyerTieBreak), producerAskBuyerTieStage >= 1. */
   askBuyerTieBreak?: boolean;
@@ -114,6 +149,12 @@ export type ProducerEconomyInput = {
    * Absent = no tariff seen at clearing.
    */
   importTariffs?: ImportTariffTable;
+  /**
+   * Consumer-economy shortage resilience: automatic asks pass through input
+   * cost spikes to a modest margin floor and minor-input penalties stay softer
+   * so shortages compress margins instead of bankrupting viable plants.
+   */
+  resilientProfitability?: boolean;
 };
 
 export type ProducerPlanningExecution = {
@@ -150,9 +191,29 @@ export type ProducerEconomyResult = {
      */
     spilloverRequestedUnits?: number;
   }>;
+  /** What households bought through stores and direct this turn, and what each store earned. */
+  storeSales?: import("./storeSalesRules").StoreSales;
   /** Household spend stranded in sold-out lanes and how much the extra clearing placed. */
   spillover?: { strandedSpend: number; extraRequested: number; recovered: number };
   /** Per-country funded book from the settled clearing, when `trackCountryBooks` is on. */
   countryBooks?: ReturnType<typeof settleProducerMarket>["countryBooks"];
   regionalBooks?: ReturnType<typeof settleProducerMarket>["regionalBooks"];
+  /** Who every unit of `countryBooks` came from and went to (marketAttributionRules). */
+  countryBookAttribution?: import("./marketAttributionRules").CountryBookAttribution[];
+  /** Each company's part of `countryBooks`. */
+  companyBooks?: import("./marketAttributionRules").CompanyBookRow[];
+  /**
+   * What the wider economy's seller sold, per offer lane: its country, good,
+   * book and units. Absent when it sold nothing. The price phase counts these
+   * as supply (wideEconomyPricingStage).
+   */
+  wideEconomySales?: WideEconomySale[];
 };
+
+export interface WideEconomySale {
+  accountId: string;
+  countryId: string;
+  commodity: string;
+  book: string;
+  units: number;
+}

@@ -84,6 +84,10 @@ const REGISTRY: Record<string, Registered> = {
     writers: ["creditTreasuryProceedsPaired"],
     witness: [{ kind: "own-row", txTypes: ["gov_tax_revenue"] }],
   },
+  "src/lib/corporations/subsidiaries/commands/transferToSubsidiary.ts": {
+    writers: ["creditTreasuryProceedsPaired"],
+    witness: [{ kind: "own-row", txTypes: ["gov_tax_revenue"] }],
+  },
   "src/lib/indexFunds/sponsorship/charterFund.ts": {
     writers: ["creditTreasuryProceedsPaired"],
     witness: [{ kind: "own-row", txTypes: ["gov_tax_revenue"] }],
@@ -112,7 +116,7 @@ const REGISTRY: Record<string, Registered> = {
  */
 const SPEND_REGISTRY: Record<string, Registered> = {
   "src/lib/crises/aidPledge.ts": {
-    writers: ["refundTreasurySpend", "spendFromTreasury"],
+    writers: ["spendFromTreasury"],
     witness: [{ kind: "flow", flows: ["crisis_aid"] }],
   },
   "src/lib/crises/aidFinalize.ts": {

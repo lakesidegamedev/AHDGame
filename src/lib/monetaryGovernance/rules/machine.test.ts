@@ -767,7 +767,7 @@ describe("authority", () => {
 });
 
 describe("seats and vacancies", () => {
-  it("vacates expired seats with no auto-seating and flags a chair vacancy", () => {
+  it("vacates the expired chair without enabling automatic selection", () => {
     const board = [
       seat("seat-1", { isChair: true, termExpiresAtTurn: 109 }),
       seat("seat-2", { termExpiresAtTurn: 900 }),
@@ -778,7 +778,8 @@ describe("seats and vacancies", () => {
     const chair = decision.next.board.find((s) => s.isChair);
     expect(chair?.occupantType).toBe("vacant");
     expect(chair?.termExpiresAtTurn).toBeNull();
-    expect(decision.transition.set.vacancyAwaitingAutomaticSelection).toBe(true);
+    expect(decision.transition.set.vacancyAwaitingAutomaticSelection).toBe(false);
+    expect(decision.transition.set.chairMode).toBe("character");
     expect(decision.transition.set.chairCharacterId).toBeNull();
   });
 
@@ -793,7 +794,7 @@ describe("seats and vacancies", () => {
     );
     expect(decision.allowed).toBe(true);
     if (!decision.allowed) return;
-    expect(decision.transition.set.vacancyAwaitingAutomaticSelection).toBeUndefined();
+    expect(decision.transition.set.vacancyAwaitingAutomaticSelection).toBe(false);
   });
 
   it("notifies once on new vacancies and throttles repeats", () => {

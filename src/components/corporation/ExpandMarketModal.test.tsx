@@ -35,11 +35,19 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-vi.mock("@/contexts/CurrencyContext", () => ({
-  useCurrency: () => ({
-    formatAmount: (amount: number) => `$${Math.round(amount).toLocaleString("en-US")}`,
-  }),
-}));
+vi.mock("@/contexts/CurrencyContext", () => {
+  const fmt = (amount: number) => `$${Math.round(amount).toLocaleString("en-US")}`;
+  return {
+    useCurrency: () => ({
+      formatAmount: fmt,
+      formatAmountChip: fmt,
+      formatPrice: fmt,
+      formatPriceOrder: fmt,
+      formatFull: fmt,
+      toInternalFrom: (amount: number) => amount,
+    }),
+  };
+});
 
 const marketResponse = {
   suggestions: [
@@ -59,6 +67,7 @@ const marketResponse = {
     },
   ],
   availableCountries: ["US"],
+  liquidCapitalLocal: 25_400,
   liquidCapital: 25_400,
   liquidCurrencyCode: "USD",
   plantsMode: true,
@@ -139,8 +148,17 @@ describe("ExpandMarketModal plants market finder", () => {
       .mockImplementationOnce(suggestionReply)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ sectorId: "sector-9" }),
-      } as Response);
+        json: async () => ({
+          strategies: [{ id: "special", name: "Special", description: "", locked: false }],
+          starterUnits: 60,
+          starterBuildLocal: 1100,
+          entryFeeLocal: 500,
+          totalCostLocal: 1600,
+          buildTurns: 24,
+          affordable: true,
+        }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ sectorId: "sector-9" }) });
     vi.stubGlobal("fetch", fetchMock);
 
     render(
@@ -158,20 +176,94 @@ describe("ExpandMarketModal plants market finder", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review farm" }));
     expect(await screen.findByText("Review California")).toBeTruthy();
 
+    await screen.findByRole("option", { name: "Special" });
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Build it" }) as HTMLButtonElement).disabled).toBe(
+        false
+      )
+    );
     fireEvent.click(screen.getByRole("button", { name: "Build it" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(fetchMock.mock.calls[1][0]).toBe("/api/corporations/corp-1/sectors");
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string)).toEqual({
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls[2][0]).toBe("/api/corporations/corp-1/sectors");
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({
       stateId: "CA",
       sectorType: "agriculture",
+      maximumCostLocal: 1600,
     });
     expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9?build=1");
   });
 
-  // Ticket #1162: a market quoting room for zero is still open to a build, but
-  // the list said only "0 farms" and the sentence explaining that was buried in
-  // the confirm step, so players read the whole board as closed.
-  it("says in the market list that a zero-headroom market is still buildable", async () => {
+  it("quotes the selected strategy and submits its price limit", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("expand-suggestions")) return suggestionReply();
+      const body = JSON.parse(String(init?.body));
+      if (body.preview)
+        return {
+          ok: true,
+          json: async () => ({
+            strategies: [
+              { id: "special", name: "Special", description: "", locked: false },
+              {
+                id: "locked",
+                name: "Locked",
+                description: "",
+                locked: true,
+                reason: "Research required",
+              },
+            ],
+            starterUnits: 1,
+            starterBuildLocal: 2000,
+            entryFeeLocal: 500,
+            totalCostLocal: 2500,
+            buildTurns: 24,
+            affordable: true,
+          }),
+        };
+      return { ok: true, json: async () => ({ sectorId: "sector-9" }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ExpandMarketModal
+        corpId="corp-1"
+        primaryType="agriculture"
+        liquidCapital={25400}
+        plantsMode
+        onClose={() => undefined}
+      />
+    );
+    await screen.findByText("Best fit");
+    fireEvent.click(screen.getByRole("button", { name: "Review farm" }));
+    const option = await screen.findByRole("option", { name: "Special" });
+    expect(option).toBeTruthy();
+    expect((screen.getByRole("option", { name: /Locked/ }) as HTMLOptionElement).disabled).toBe(
+      true
+    );
+    fireEvent.change(screen.getByLabelText("Operating strategy"), { target: { value: "special" } });
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([, init]) => init?.body && JSON.parse(String(init.body)).strategyId === "special"
+        )
+      ).toBe(true)
+    );
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Build it" }) as HTMLButtonElement).disabled).toBe(
+        false
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Build it" }));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith("/corporation/corp-1/sector/sector-9?build=1")
+    );
+    const finalBody = JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body));
+    expect(finalBody).toMatchObject({
+      stateId: "CA",
+      strategyId: "special",
+      maximumCostLocal: 2500,
+    });
+  });
+
+  it("says do not build here for sales on a zero-room market and never calls it best fit", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(() =>
@@ -196,10 +288,11 @@ describe("ExpandMarketModal plants market finder", () => {
       />
     );
 
-    expect(await screen.findByText(/You can still build here/i)).toBeTruthy();
+    expect(await screen.findByText(/Do not build here for sales/i)).toBeTruthy();
+    expect(screen.queryByText("Best fit")).toBeNull();
   });
 
-  it("does not add the still-buildable note when the market has room", async () => {
+  it("does not add the no-room note when the market has room", async () => {
     vi.stubGlobal("fetch", vi.fn(suggestionReply));
 
     render(
@@ -214,7 +307,7 @@ describe("ExpandMarketModal plants market finder", () => {
     );
 
     await screen.findByText("Best fit");
-    expect(screen.queryByText(/You can still build here/i)).toBeNull();
+    expect(screen.queryByText(/Do not build here for sales/i)).toBeNull();
   });
   it("hides the split action and warning for a fully captured market", async () => {
     vi.stubGlobal(
@@ -408,7 +501,9 @@ describe("ExpandMarketModal plants market finder", () => {
       ).toBe("true");
       fireEvent.click(screen.getByRole("button", { name: "Review store" }));
       expect(await screen.findByText("Review California")).toBeTruthy();
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(
+        fetchMock.mock.calls.filter((call) => String(call[0]).includes("expand-suggestions"))
+      ).toHaveLength(2);
     }
   );
 
@@ -436,8 +531,10 @@ describe("ExpandMarketModal plants market finder", () => {
       />
     );
 
-    await screen.findByText("Best fit");
-    expect(screen.getByText(/Room to build: none right now/)).toBeTruthy();
+    await screen.findByText(/Room to build: none right now/);
+    expect(screen.queryByText("Best fit")).toBeNull();
+    // Company cash is the company's own figure, not an anchor round trip.
+    expect(screen.getByText(/\$25,400 company cash/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Review farm" }));
     await screen.findByText(/Review California/);
     expect(screen.queryByText(/legacy revenue/i)).toBeNull();

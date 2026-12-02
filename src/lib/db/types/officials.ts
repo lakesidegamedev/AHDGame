@@ -5,6 +5,10 @@ export type SenateClass = 1 | 2 | 3;
 
 export interface ElectedOfficial {
   _id: ObjectId;
+  impeachmentFilingRevision?: number;
+  billConfidenceRevision?: number;
+  /** Serializes member-filed PM nominations with seat changes. */
+  pmNominationFence?: number;
   countryId?: CountryId;
   officeType:
     | "senate"
@@ -19,6 +23,12 @@ export interface ElectedOfficial {
     | (string & {});
   state?: string;
   senateClass?: SenateClass;
+  /** Governor-row fence for concurrent Senate vacancy appointments. */
+  senateAppointmentRevision?: number;
+  /** Transaction fence for concurrent Senate expulsion filings. */
+  senateExpulsionRevision?: number;
+  /** President-row fence for acting appointments and changes of administration. */
+  actingAppointmentRevision?: number;
   /** Staggered multi-seat chamber class (e.g. JP Sangiin 1/2). Distinct from senateClass,
    * which is single-seat US Senate. Needed to scope deletion/sweep when one class
    * resolves so the other class's officials aren't wiped. */
@@ -33,6 +43,8 @@ export interface ElectedOfficial {
   isNPP?: boolean;
   nppId?: ObjectId | null;
   electedAt?: Date;
+  /** General election that seated this row; lets a rerun of that election recognise its own seating. */
+  electionId?: ObjectId;
   termEnds?: Date;
   /** True if appointed (Senate only), false if elected */
   isAppointment?: boolean;

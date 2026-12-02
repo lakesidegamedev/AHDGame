@@ -28,7 +28,8 @@ export async function seedEasternBlocStatePartyOrg(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset?: string
+  preset?: string,
+  includeRepublicsInUnion = false
 ): Promise<void> {
   const activePreset = preset ?? (await getGameStatePreset(db));
   if (activePreset == null) throw missingPresetEntry("(none)", "eastern-bloc-state-party-org");
@@ -40,7 +41,9 @@ export async function seedEasternBlocStatePartyOrg(
   }
 
   const era = easternBlocOrgEra(activePreset);
-  const countryIds = Object.keys(EASTERN_BLOC_STATE_PARTY_ORG) as CountryId[];
+  const countryIds = (Object.keys(EASTERN_BLOC_STATE_PARTY_ORG) as CountryId[]).filter(
+    (id) => !includeRepublicsInUnion || !["UKR", "BLR", "BAL"].includes(id)
+  );
 
   if (reset) {
     await statePartyOrgCollection<Document>(db).deleteMany({ countryId: { $in: countryIds } });

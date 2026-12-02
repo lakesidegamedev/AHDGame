@@ -60,6 +60,16 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerRunPaceDrop: "",
   producerConversionPaceShare: "",
   producerHouseholdIncomeFloor: "",
+  // Consumer-driven economy modular switches; all opt-in (default 0).
+  producerConsumerEconomyStage: "",
+  producerConsumerEconomyStartTurn: "",
+  producerJointValueCostStage: "",
+  producerStateBudgetsStage: "",
+  producerHouseholdBankDepositsStage: "",
+  producerIncomeTiersStage: "",
+  producerFloatIncomeStage: "",
+  producerExternalConsumerStage: "",
+  producerWholeUnitOrdersStage: "",
   producerStockCover: "",
   producerCreditRunTurns: "",
   producerCreditStuckTurns: "",
@@ -93,6 +103,8 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerSalesAdvanceRevenueShare: "",
   nppInsolvencyGraceTurns: "",
   producerAskBuyerTieStage: "",
+  // Seller preference stage, switched on deliberately.
+  producerSellerPreferenceStage: "",
   producerFundedRestartStage: "",
   nppShortageGrowthFinanceStage: "",
   nppGrowthPerProductFillStage: "",
@@ -109,6 +121,16 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   fundedValuationStage: "",
   fundedValuationOwnSiteCreditStage: "",
   marketAdjustmentStage: "",
+  wideEconomyStage: "",
+  wideEconomyPricingStage: "",
+  wideEconomySurplusStage: "",
+  newHouseholdIncomeStage: "",
+  householdSpendingPowerStage: "",
+  householdSpendingPowerShare: "",
+  householdSpendingPowerRampTurns: "",
+  householdSpendingPowerStartTurn: "",
+  // Retired store changeover schedule; a reset clears any value left from it.
+  storeTransition: "",
 });
 
 /**
@@ -126,6 +148,9 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
   groupSizeCostsStage: "management overhead and concentration rules on groups",
   soeSizeCostScale: "state-owned size cost rule",
   dominanceRunningCostScale: "running dominance cost rule",
+  fundedRevenueEffects: "standing rule: fit, policy and event legs move sold revenue",
+  fundedMonopolyCharge: "standing rule: monopoly charge cuts sold revenue",
+  fundedDominanceCost: "standing rule: state dominance raises operating costs",
   honestBalanceSheetsStage: "debt counted in credit and share price",
   wholePlantsStage:
     "plants are whole units of capacity; a rebuilt economy keeps counting, building and wearing whole plants",
@@ -145,6 +170,8 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
     "switched off explicitly by FRESH_PLANTS_INTERVENTIONS_OFF: a rebuilt economy gets no transition package",
   producerMarketShadowEnabled:
     "telemetry switch; the shadow must keep running so the rebuilt economy can be classified for its opening",
+  storeMarkup:
+    "operator setting for the markup stores add on household purchases; a standing market rule of every economy",
   economyPauseUntilTurn:
     "scheduled economy-only pause window: it describes the rebuilt world, not the economy being deleted, so the fresh-world update must not clear it",
 });

@@ -1,3 +1,7 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import { seedImfInstitution, SeedImfInstitutionError } from "./seedImfInstitution";
@@ -118,6 +122,7 @@ describe("seedImfInstitution", () => {
         _id: imfId,
         sequentialId: 42,
         imfInstitution: true,
+        ceoType: "npp",
       },
     });
     const result = await seedImfInstitution(db as never, {
@@ -130,8 +135,10 @@ describe("seedImfInstitution", () => {
     expect(updateArgs[0]).toBeDefined();
     const set = (updateArgs[0][1] as { $set: Record<string, unknown> }).$set as {
       ceoId: ObjectId;
+      ceoType: string;
     };
     expect(set.ceoId.equals(sh1)).toBe(true);
+    expect(set.ceoType).toBe("character");
   });
 
   it("skips repair when repairExisting is false and IMF exists", async () => {

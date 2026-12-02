@@ -1,3 +1,6 @@
+vi.mock("@/lib/db/sessionDb", async () =>
+  (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
+);
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
@@ -17,6 +20,19 @@ import type { Crisis, CrisisInteraction, CrisisDecisionNode } from "@/lib/db/typ
 import { YUGOSLAV_REFUGEE_RECEPTION } from "@/lib/livingConflict/rules/refugeeReception";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+const ledgerMocks = vi.hoisted(() => ({ fundedTreasury: false }));
+vi.mock("@/lib/nationalization/treasuryLedger", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/nationalization/treasuryLedger")>();
+  return {
+    ...actual,
+    resolveTreasuryCashOptions: (
+      ...args: Parameters<typeof actual.resolveTreasuryCashOptions>
+    ): ReturnType<typeof actual.resolveTreasuryCashOptions> =>
+      ledgerMocks.fundedTreasury
+        ? Promise.resolve({ context: { treasuryCashLedgerEnabled: true } as never })
+        : actual.resolveTreasuryCashOptions(...args),
+  };
+});
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent: vi.fn().mockResolvedValue(undefined) }));
 
 let db: MockDb;
@@ -540,6 +556,24 @@ describe("submitCrisisDecision", () => {
     await expect(
       submitCrisisDecision(mdb(), interaction._id, "contribute_5m", new ObjectId(), "US", ["any"])
     ).rejects.toThrow("Insufficient treasury");
+  });
+
+  it("checks spendable cash, not the signed balance, in a funded world", async () => {
+    const interaction = makeInteraction({ currentNodeId: "fund", collectiveTarget: 10_000_000 });
+    db.collectionMocks["crisisInteractions"]!.findOne.mockResolvedValue(interaction);
+    db.collectionMocks["federalBudget"]!.findOne.mockResolvedValue({
+      treasuryBalance: 900_000_000,
+      treasuryCashLocal: 1_000,
+    });
+    ledgerMocks.fundedTreasury = true;
+    try {
+      await expect(
+        submitCrisisDecision(mdb(), interaction._id, "contribute_5m", new ObjectId(), "US", ["any"])
+      ).rejects.toThrow("Insufficient treasury");
+    } finally {
+      ledgerMocks.fundedTreasury = false;
+    }
+    expect(db.collectionMocks["federalBudget"]!.updateOne).not.toHaveBeenCalled();
   });
 
   it("rejects a choice lacking approval before it charges the treasury", async () => {
@@ -1241,6 +1275,103 @@ describe("submitCrisisDecision — rejection status codes", () => {
 // is fine, their nation simply is not party to the response. Same class of
 // misleading refusal the ticket is about.
 
+describe("submitCrisisDecision — single-country crisis with role-scoped options", () => {
+  function roleTree(): CrisisDecisionNode[] {
+    const tree = structuredClone(GLOBAL_TREE);
+    const [node] = tree;
+    node.optionsByRole = { belligerent: node.options! };
+    node.options = [];
+    return tree;
+  }
+
+  function stubSingleCountryRoleCrisis(interaction: CrisisInteraction) {
+    db.collectionMocks["crisisInteractions"]!.findOne.mockResolvedValue(interaction);
+    db.collectionMocks["crises"]!.findOne.mockResolvedValue({
+      ...makeCrisis(),
+      _id: interaction.crisisId,
+      scope: "country",
+      countryIds: ["US"],
+      interactionDefinition: { decisionTree: roleTree(), autoResolveOnExpiry: true },
+      globalResponse: {
+        conflictKey: "berlin",
+        eventKey: "berlin_bloc",
+        roleByCountry: { US: "belligerent" },
+        defaultOptionIdByRole: { belligerent: "reserves" },
+        outcomes: [],
+        defaultOutcomeId: "stalemate",
+      },
+    });
+    db.collection("characters");
+  }
+
+  it("accepts a role option the page offered instead of rejecting it as invalid", async () => {
+    const interaction = makeInteraction({ decisionTree: roleTree(), currentNodeId: "response" });
+    stubSingleCountryRoleCrisis(interaction);
+
+    const result = await submitCrisisDecision(
+      mdb(),
+      interaction._id,
+      "reserves",
+      new ObjectId(),
+      "US",
+      ["headOfState"]
+    );
+
+    expect(result.interaction.leaderResponses).toHaveLength(1);
+    expect(result.interaction.leaderResponses?.[0]).toMatchObject({
+      countryId: "US",
+      optionId: "reserves",
+      responseRole: "belligerent",
+    });
+  });
+
+  it("answers once per country: a second answer is a 409", async () => {
+    const interaction = makeInteraction({
+      decisionTree: roleTree(),
+      currentNodeId: "response",
+      leaderResponses: [
+        {
+          countryId: "US",
+          characterId: new ObjectId(),
+          characterName: "Prior Leader",
+          nodeId: "response",
+          optionId: "subsidies",
+          optionLabel: "Consumer Subsidies",
+          respondedAt: new Date(),
+        },
+      ],
+    });
+    stubSingleCountryRoleCrisis(interaction);
+
+    const err = await submitCrisisDecision(
+      mdb(),
+      interaction._id,
+      "reserves",
+      new ObjectId(),
+      "US",
+      ["headOfState"]
+    ).catch((e: unknown) => e);
+
+    expect((err as ApiError).status).toBe(409);
+  });
+
+  it("still rejects an option outside the country's role", async () => {
+    const interaction = makeInteraction({ decisionTree: roleTree(), currentNodeId: "response" });
+    stubSingleCountryRoleCrisis(interaction);
+
+    const err = await submitCrisisDecision(
+      mdb(),
+      interaction._id,
+      "not_an_option",
+      new ObjectId(),
+      "US",
+      ["headOfState"]
+    ).catch((e: unknown) => e);
+
+    expect((err as ApiError).status).toBe(400);
+  });
+});
+
 describe("submitCrisisDecision — a country with no role in the response", () => {
   function stubResponseCrisis(
     interaction: CrisisInteraction,
@@ -1370,6 +1501,7 @@ describe("bilateral sequential peace decisions", () => {
     );
     expect(uk.interaction.currentNodeId).toBe("irish_position");
     expect(uk.interaction.leaderResponses).toBeUndefined();
+    db.collection("crisisInteractions").findOne.mockResolvedValue(uk.interaction);
     await expect(
       submitCrisisDecision(mdb(), interaction._id, "ie_coordinate", new ObjectId(), "UK", [
         "headOfState",

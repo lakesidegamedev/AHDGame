@@ -1,3 +1,4 @@
+import { commodityPricingOpening, freezeCommodityPricingOpening } from "./rules/pricingOpening";
 import type { CommodityPrice } from "@/lib/db/types";
 import type { State } from "@/lib/db/types/state";
 import type { CommodityPriceHistory } from "@/lib/db/types/commodityPriceHistory";
@@ -107,6 +108,10 @@ export interface CommodityPricingContext {
   allStates: Pick<State, "_id">[];
   stateToCountry: Map<string, string>;
   demandTruncated: Map<CommodityType, number>;
+  capGaps?: ReadonlyMap<
+    CommodityType,
+    import("@/lib/market/rules/buildDemandCap").BuildDemandCapGap
+  >;
   /** Mutated: per-commodity world scarcity multiplier, for history rows. */
   scarcityMultByCommodity: Map<CommodityType, number>;
   /** Mutated: actual applied prices, for history rows and trade valuation. */
@@ -158,7 +163,6 @@ export function priceCommodity(
     ownRouteCorporationIds,
     freightSettlement,
     existingPriceMap,
-    nudgeMap,
     laggedRatios,
     reachableBooks,
     global,
@@ -176,7 +180,10 @@ export function priceCommodity(
   } = ctx;
   const basePrice = ledgerBasePrices[commodity];
   const globalBal = global.get(commodity)!;
-  const existing = existingPriceMap.get(commodity);
+  const existing = commodityPricingOpening(existingPriceMap.get(commodity), turn);
+  const nudgeMap = new Map(ctx.nudgeMap);
+  if (!nudgeMap.has(commodity) && existing?.nudgeTurn === turn && existing.nudgePrice != null)
+    nudgeMap.set(commodity, existing.nudgePrice);
 
   // Scarcity drift: advance this commodity's multiplier on the CURRENT
   // aggregate balance, then scale the base price so the global, national
@@ -513,6 +520,11 @@ export function priceCommodity(
   })();
 
   const latentShortage = latentShortagePersistence(globalBal, demandTruncated.get(commodity));
+  const buildDemandCapGap = ctx.capGaps?.get(commodity);
+  const unset: Record<string, ""> = {
+    ...latentShortage.unset,
+    ...(!buildDemandCapGap && existing?.buildDemandCapGap ? { buildDemandCapGap: "" } : {}),
+  };
 
   return {
     commodity,
@@ -521,11 +533,22 @@ export function priceCommodity(
         filter: { commodity },
         update: {
           $set: {
+            pricingOpening: freezeCommodityPricingOpening(
+              existing
+                ? {
+                    ...existing,
+                    ...(nudgeMap.has(commodity)
+                      ? { nudgePrice: nudgeMap.get(commodity), nudgeTurn: turn }
+                      : {}),
+                  }
+                : undefined
+            ),
             basePrice,
             globalPrice: globalMktPrice,
             globalSupply: Math.round(globalBal.supply * 100) / 100,
             globalDemand: Math.round(globalBal.demand * 100) / 100,
             ...latentShortage.set,
+            ...(buildDemandCapGap ? { buildDemandCapGap } : {}),
             statePrices,
             stateSupply,
             stateDemand,
@@ -554,7 +577,7 @@ export function priceCommodity(
             priceAttribution,
             updatedAt: now,
           },
-          ...(Object.keys(latentShortage.unset).length > 0 ? { $unset: latentShortage.unset } : {}),
+          ...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
         },
         upsert: true,
       },

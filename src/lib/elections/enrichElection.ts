@@ -57,6 +57,8 @@ import type {
   State,
 } from "@/lib/db/types";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
+import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
+import { hasReachedExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
 
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 
@@ -163,16 +165,16 @@ async function prepare_enrichElection(
   // For state-level primary alignment, look up the cached lean of the seat's region.
   // Presidential races have no single regional electorate, so they skip this fetch.
   const electionSeatId = election.seatId ?? null;
+  const localRegionId =
+    !isPresident && electionSeatId ? parseSeatId(electionSeatId).localRegionId : null;
+  let localRegionState: State | null | undefined;
   const statesForEnrichment = new Map<string, State>();
-  if (!isPresident && electionSeatId) {
-    const localRegionId = parseSeatId(electionSeatId).localRegionId;
-    if (localRegionId) {
-      const stateDoc =
-        deps.localRegionState !== undefined
-          ? deps.localRegionState
-          : await statesCollection(db).findOne({ _id: localRegionId, countryId });
-      if (stateDoc) statesForEnrichment.set(localRegionId, stateDoc);
-    }
+  if (localRegionId) {
+    localRegionState =
+      deps.localRegionState !== undefined
+        ? deps.localRegionState
+        : await statesCollection(db).findOne({ _id: localRegionId, countryId });
+    if (localRegionState) statesForEnrichment.set(localRegionId, localRegionState);
   }
 
   // Phase
@@ -209,6 +211,7 @@ async function prepare_enrichElection(
     states: statesForEnrichment,
     electionSeatId,
     preferBallotParty: isEnded,
+    includePrimaryScoreBreakdown: isFull && inPrimary && !isEnded,
   });
 
   // Determine current user's character ID. Multi-profile aware: prefer the
@@ -222,6 +225,10 @@ async function prepare_enrichElection(
       const myChar = await getCharacterByUserId(db, userId);
       if (myChar) myCharId = myChar._id.toString();
     }
+  } else if (userId && activeCharacterId) {
+    // Summary rows carry no lookup, but the viewer's own candidacy must still
+    // read as theirs, or list screens say the player is not in their race.
+    myCharId = activeCharacterId;
   }
 
   // Re-mark isYou after myCharId is resolved
@@ -269,7 +276,10 @@ async function prepare_enrichElection(
                 election.countryId,
                 election.state,
                 undefined,
-                election.campaignRulesVersion ?? 0
+                election.campaignRulesVersion ?? 0,
+                election.state === localRegionId && election.countryId === countryId
+                  ? localRegionState
+                  : undefined
               )
             )?.cells;
     if (cells?.length) {
@@ -295,18 +305,29 @@ async function prepare_enrichElection(
             gameTime.currentTurn
           )
         );
+        const primaryScore = campaignPrimaryScore(
+          candidate.primaryScore,
+          bonus,
+          PRIMARY_SHARE_SOFTMAX_TEMPERATURE
+        );
         return {
           ...candidate,
-          primaryScore: campaignPrimaryScore(
-            candidate.primaryScore,
-            bonus,
-            PRIMARY_SHARE_SOFTMAX_TEMPERATURE
-          ),
+          primaryScore,
+          ...(candidate.primaryScoreBreakdown && {
+            primaryScoreBreakdown: {
+              ...candidate.primaryScoreBreakdown,
+              campaignAdjustment: primaryScore - candidate.primaryScore,
+              score: primaryScore,
+            },
+          }),
         };
       });
     }
   }
   let byParty = groupCandidatesByParty(primaryCandidates, partyMap);
+  if (inPrimary && !isPresident) {
+    for (const group of byParty) group.primaryShareBasis = "estimate";
+  }
 
   // Ballot-consistent primary standings: where the primary has accrued real
   // ballots (see recordPrimarySnapshots), the live page shows CUMULATIVE
@@ -321,8 +342,10 @@ async function prepare_enrichElection(
         primaryVotes
       );
       if (!shares) continue;
+      group.primaryShareBasis = "counted";
       for (const groupCandidate of group.candidates) {
         groupCandidate.sharePct = shares.get(groupCandidate.id) ?? groupCandidate.sharePct;
+        groupCandidate.primaryVotesCounted = primaryVotes[groupCandidate.id] ?? 0;
       }
       group.candidates.sort((a, b) => (primaryVotes[b.id] ?? 0) - (primaryVotes[a.id] ?? 0));
     }
@@ -780,7 +803,10 @@ export async function fetchDepsForElection(
   const candidates = await electionCandidatesCollection(db).find(candidateQuery).toArray();
 
   const characterIds = candidates.filter((c) => !c.isNPP).map((c) => c.characterId);
-  const runningMateIds = candidates.filter((c) => c.runningMateId).map((c) => c.runningMateId!);
+  const runningMateIds = candidates.flatMap((c) => [
+    ...(c.runningMateId ? [c.runningMateId] : []),
+    ...(c.pendingRunningMateId ? [c.pendingRunningMateId] : []),
+  ]);
   const allCharIds = [
     ...new Set([...characterIds, ...runningMateIds].map((id) => id.toString())),
   ].map((s) => new ObjectId(s));
@@ -890,7 +916,7 @@ export async function fetchDepsForElection(
     "primeMinister",
     "uachtaran",
   ]);
-  let incumbent: { name: string; partyId: string } | null = null;
+  let incumbent: ElectionDeps["incumbent"] = null;
   if (SINGLE_SEAT_TYPES.has(election.electionType)) {
     const isNational =
       election.electionType === "president" ||
@@ -907,11 +933,25 @@ export async function fetchDepsForElection(
       q["currentOffice.senateClass"] = election.senateClass;
     }
     const [incumbentChar, incumbentNPP] = await Promise.all([
-      charactersCollection(db).findOne(q, { projection: { name: 1, party: 1 } }),
-      nppsCollection(db).findOne(q, { projection: { name: 1, party: 1 } }),
+      charactersCollection(db).findOne(q, {
+        projection: { name: 1, party: 1, careerHistory: 1, executiveTermsServed: 1 },
+      }),
+      nppsCollection(db).findOne(q, {
+        projection: { name: 1, party: 1, careerHistory: 1, executiveTermsServed: 1 },
+      }),
     ]);
     const holder = incumbentChar ?? incumbentNPP;
-    if (holder) incumbent = { name: holder.name, partyId: holder.party };
+    if (holder) {
+      const termLimitedOffice = getCountryClientConfig(countryId).executiveTermLimit?.officeKey;
+      incumbent = {
+        name: holder.name,
+        partyId: holder.party,
+        id: holder._id.toString(),
+        termLimited:
+          termLimitedOffice === election.electionType &&
+          hasReachedExecutiveTermLimit(holder, countryId as CountryId),
+      };
+    }
   }
 
   return {

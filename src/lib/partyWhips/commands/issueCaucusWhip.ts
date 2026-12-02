@@ -599,6 +599,7 @@ export async function issueCaucusWhip({
           title: notificationTitle,
           message: subject,
           metadata: {
+            recipientCharacterId: character._id.toString(),
             targetType,
             targetId:
               typeof storedTargetId === "string" ? storedTargetId : storedTargetId.toString(),

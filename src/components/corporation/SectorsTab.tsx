@@ -4,7 +4,7 @@ import {
   consolidateSiteStatements,
   reconcileSiteStatements,
 } from "@/lib/corporations/rules/siteStatement";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   OPERATING_SECTOR_TYPES,
   OPERATING_SECTOR_TYPE_LABELS,
@@ -68,7 +68,7 @@ interface SectorsTabProps {
   /** HQ country — fallback when liquidCurrencyCode is missing (private redaction). */
   countryId?: string | null;
   /** Corporation logistics strength — used for sprawl penalty display */
-  logisticsStrength: number;
+  logisticsStrength?: number | null;
   onAbandonSector: (sectorId: string) => void;
   abandoningSectorId: string | null;
   /** Plants tier, CEO: mothball or reactivate a sector from its row menu. */
@@ -104,6 +104,11 @@ interface SectorsTabProps {
   onExpandDeepLinkConsumed?: () => void;
   /** A rival viewer may plan a split of these plants from the margins drawer. */
   canSplitRivalPlants?: boolean;
+  /**
+   * Panels shown between the action row and the sector list. The page passes
+   * its product panels here so the primary action stays at the top of the tab.
+   */
+  leadPanels?: ReactNode;
 }
 
 export default function SectorsTab({
@@ -138,6 +143,7 @@ export default function SectorsTab({
   expandStateId,
   onExpandDeepLinkConsumed,
   canSplitRivalPlants = false,
+  leadPanels,
 }: SectorsTabProps) {
   const { formatAmount, toInternalFrom } = useCurrency();
   // Post-v0.2.6: sector revenue / profit / growthCost are in corp currency.
@@ -210,7 +216,10 @@ export default function SectorsTab({
 
   const totalSectors = sectors.length;
   const hasSecondaryType = !!corporationSecondaryType;
-  const lsFraction = Math.max(0, logisticsStrength) / LOGISTICS_MAX_SPRAWL_EFFECT;
+  // Logistics strength is hidden from some viewers, so it can be absent or NaN.
+  const lsKnown = typeof logisticsStrength === "number" && Number.isFinite(logisticsStrength);
+  const safeLogisticsStrength = lsKnown ? logisticsStrength : 0;
+  const lsFraction = Math.max(0, safeLogisticsStrength) / LOGISTICS_MAX_SPRAWL_EFFECT;
   const effectiveThreshold = Math.round(
     SPRAWL_SECTOR_THRESHOLD + SPRAWL_SECTOR_THRESHOLD * lsFraction
   );
@@ -218,9 +227,10 @@ export default function SectorsTab({
     SPRAWL_PENALTY_PER_PAIR * (hasSecondaryType ? 2 : 1) * Math.max(0.5, 1 - 0.5 * lsFraction);
   // Logistics sectors never pay sprawl, so an all-logistics corp carries none.
   const sprawlExposed = sectors.some((sector) => !isSprawlExemptSectorType(sector.sectorType));
-  const currentSprawlPenalty = sprawlExposed
-    ? getSprawlModifier(totalSectors, logisticsStrength, hasSecondaryType)
-    : 0;
+  const currentSprawlPenalty =
+    sprawlExposed && lsKnown
+      ? getSprawlModifier(totalSectors, safeLogisticsStrength, hasSecondaryType)
+      : 0;
 
   // Stored money figures are daily (24-turn) rates; moneyTimescale owns the
   // conversion so every surface shows the same number in the same unit.
@@ -285,7 +295,7 @@ export default function SectorsTab({
   const metricContext: SectorTypeMetricContext = {
     plantsMode,
     totalSectors,
-    logisticsStrength,
+    logisticsStrength: safeLogisticsStrength,
     hasSecondaryType,
   };
   // Sectors under the current filter, dossier or not, so the header count and
@@ -355,14 +365,14 @@ export default function SectorsTab({
       <div className="flex flex-wrap items-center justify-between gap-2">
         {sectorTypes.length > 0 ? (
           <div className="flex items-center gap-2">
-            <label htmlFor={typeSelectId} className="text-xs text-muted">
+            <label htmlFor={typeSelectId} className="text-body-sm text-muted">
               Sector type
             </label>
             <select
               id={typeSelectId}
               value={activeTypeFilter}
               onChange={(e) => setFilterType(e.target.value)}
-              className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-xs text-foreground focus:border-foreground focus:outline-none"
+              className="h-7 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
             >
               <option value="">All types ({sectors.length})</option>
               {sectorTypes.map((t) => (
@@ -384,6 +394,8 @@ export default function SectorsTab({
           </SmallButton>
         )}
       </div>
+
+      {leadPanels}
 
       {dossierType && (
         <div className="flex flex-col gap-6">
@@ -432,36 +444,48 @@ export default function SectorsTab({
               aria-label="Filter sectors by name or state"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              className="h-7 w-28 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-xs text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
+              className="h-7 w-28 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-body-sm text-foreground placeholder:text-muted focus:border-foreground focus:outline-none"
             />
           </>
         }
       >
         {/* Logistics sprawl */}
         {totalSectors >= SPRAWL_SECTOR_THRESHOLD - 2 && (
-          <p className="py-1.5 text-xs text-muted">
+          <p className="py-1.5 text-body-sm text-muted">
             <span className="font-medium text-foreground">Sprawl. </span>
             {currentSprawlPenalty < 0 ? (
               <span className="font-medium text-error">
                 {currentSprawlPenalty.toFixed(1)}% on every non-logistics sector margin now.{" "}
               </span>
-            ) : !sprawlExposed ? (
+            ) : !lsKnown ? null : !sprawlExposed ? (
               <span className="text-success">None: logistics sectors are exempt. </span>
             ) : totalSectors >= SPRAWL_SECTOR_THRESHOLD ? (
               <span className="text-success">Offset by Logistics &amp; Operations. </span>
             ) : null}
-            The penalty begins at sector {SPRAWL_SECTOR_THRESHOLD + 1}. Every 2 sectors over the
+            The penalty begins at sector{" "}
+            {(lsKnown ? effectiveThreshold : SPRAWL_SECTOR_THRESHOLD) + 1}. Every 2 sectors over the
             threshold reduce every non-logistics sector margin by{" "}
             {Math.abs(SPRAWL_PENALTY_PER_PAIR * (hasSecondaryType ? 2 : 1)).toFixed(1)}%
             {hasSecondaryType ? " (doubled because you have a secondary type)" : ""}. Logistics
-            &amp; Operations strength raises the threshold (now{" "}
-            <span className={`${cellNum} text-foreground`}>{effectiveThreshold}</span>, with{" "}
-            <span className={`${cellNum} text-foreground`}>{totalSectors}</span> owned) and cuts the
-            rate (at most by half, at LS {LOGISTICS_MAX_SPRAWL_EFFECT}+) to{" "}
-            <span className={`${cellNum} text-foreground`}>
-              {Math.abs(effectivePenaltyPerPair).toFixed(2)}%
-            </span>{" "}
-            per pair.
+            &amp; Operations strength raises the threshold and cuts the rate (at most by half, at LS{" "}
+            {LOGISTICS_MAX_SPRAWL_EFFECT}+).
+            {lsKnown && (
+              <>
+                {" "}
+                This corporation&apos;s threshold is now{" "}
+                <span className={`${cellNum} text-foreground`}>{effectiveThreshold}</span> (the base
+                of {SPRAWL_SECTOR_THRESHOLD}
+                {effectiveThreshold > SPRAWL_SECTOR_THRESHOLD
+                  ? `, plus ${effectiveThreshold - SPRAWL_SECTOR_THRESHOLD} from your Logistics & Operations strength`
+                  : ", with no bonus from Logistics & Operations strength"}
+                ), with <span className={`${cellNum} text-foreground`}>{totalSectors}</span> owned,
+                and the rate is{" "}
+                <span className={`${cellNum} text-foreground`}>
+                  {Math.abs(effectivePenaltyPerPair).toFixed(2)}%
+                </span>{" "}
+                per pair.
+              </>
+            )}
           </p>
         )}
 
@@ -472,7 +496,7 @@ export default function SectorsTab({
         />
 
         {sectors.length === 0 ? (
-          <p className="py-2 text-xs text-muted">No sectors yet.</p>
+          <p className="py-2 text-body-sm text-muted">No sectors yet.</p>
         ) : (
           <>
             <SectorTableHeader
@@ -565,15 +589,15 @@ export default function SectorsTab({
 
                 return (
                   <div
-                    className={`hidden lg:grid ${tableGrid} items-center gap-x-3 border-t border-card-border px-2 py-1.5 text-[13px] font-medium`}
+                    className={`hidden lg:grid ${tableGrid} items-center gap-x-3 border-t border-card-border px-2 py-1.5 text-body-sm font-medium`}
                   >
                     <span
-                      className="text-xs text-muted"
+                      className="text-body-sm text-muted"
                       title="Internal supply income and charges are removed from this total."
                     >
                       Total, {n} sectors
                       {consolidated ? (
-                        <span className="block text-[10px]">Internal transfers excluded</span>
+                        <span className="block text-body-sm">Internal transfers excluded</span>
                       ) : null}
                     </span>
                     <span></span>
@@ -608,14 +632,14 @@ export default function SectorsTab({
                       {showReconciliation ? (
                         <span
                           data-testid="sector-total-reconciliation"
-                          className={`${cellNum} text-[10px] font-normal text-muted`}
+                          className={`${cellNum} text-body-sm font-normal text-muted`}
                           title={`The rows above add up to ${fmtMoney(reconciliation.rowsProfit * scaleFactor)}. Each row is charged ${fmtMoney(reconciliation.charge * scaleFactor)} for supplies from your other sites and credited ${fmtMoney(reconciliation.income * scaleFactor)} for supplies it sent. The total removes both, so it differs from the rows by ${fmtMoney(reconciliation.netCharge * scaleFactor)}.`}
                         >
                           Rows add to {fmtMoney(reconciliation.rowsProfit * scaleFactor)}
                         </span>
                       ) : null}
                     </span>
-                    <span className={`${cellNum} text-right text-xs text-foreground`}>
+                    <span className={`${cellNum} text-right text-body-sm text-foreground`}>
                       {financialsRedacted ? "n/a" : totalWorkers.toLocaleString("en-US")}
                     </span>
                     <span></span>
@@ -653,9 +677,9 @@ export default function SectorsTab({
                 const n = sortedSectors.length;
 
                 return (
-                  <div className="hidden border-t border-card-border text-[13px] font-medium lg:block">
+                  <div className="hidden border-t border-card-border text-body-sm font-medium lg:block">
                     <div className={`grid ${tableGrid} items-center gap-x-3 px-2 py-1.5`}>
-                      <span className="text-xs text-muted">Total, {n} sectors</span>
+                      <span className="text-body-sm text-muted">Total, {n} sectors</span>
                       <span></span>
                       <span></span>
                       <span></span>
@@ -667,7 +691,7 @@ export default function SectorsTab({
                       <span className={`${cellNum} text-right ${signTone(totalProfit)}`}>
                         {fmtMoney(totalProfit * scaleFactor)}
                       </span>
-                      <span className={`${cellNum} text-right text-xs text-foreground`}>
+                      <span className={`${cellNum} text-right text-body-sm text-foreground`}>
                         {financialsRedacted ? "n/a" : totalWorkers.toLocaleString("en-US")}
                       </span>
                       <span></span>
@@ -675,7 +699,7 @@ export default function SectorsTab({
                     <div
                       className={`grid ${tableGrid} items-center gap-x-3 border-t border-card-border/60 px-2 py-1.5 font-normal`}
                     >
-                      <span className="text-xs text-muted">Average</span>
+                      <span className="text-body-sm text-muted">Average</span>
                       <span></span>
                       <span></span>
                       <span className={`${cellNum} text-right text-foreground`}>
@@ -693,7 +717,7 @@ export default function SectorsTab({
                       <span className={`${cellNum} text-right ${signTone(totalProfit / n)}`}>
                         {fmtMoney((totalProfit / n) * scaleFactor)}
                       </span>
-                      <span className={`${cellNum} text-right text-xs text-foreground`}>
+                      <span className={`${cellNum} text-right text-body-sm text-foreground`}>
                         {financialsRedacted
                           ? "n/a"
                           : Math.round(totalWorkers / n).toLocaleString("en-US")}

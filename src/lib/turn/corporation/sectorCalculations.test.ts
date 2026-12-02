@@ -42,6 +42,7 @@ const EFF_MARGIN_100 = softCapEffectiveMargin(100) / 100;
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { STRATEGY_TRANSITION_TURNS } from "@/lib/constants/sectorStrategies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";
 
 /** Sum all currency amounts for a character from a currency-aware payment map */
 function getTotalPayment(map: Map<string, Map<CurrencyCode, number>>, charId: string): number {
@@ -180,7 +181,12 @@ function baseLookups(corporations: Corporation[], sectors: CorporateSector[]): C
     foreignCorpTaxRateByCountry: new Map(),
     domesticStateCorpTaxRateByState: new Map(),
     foreignStateCorpTaxRateByState: new Map(),
-    exchangeRatesByCurrency: new Map(),
+    exchangeRatesByCurrency: new Map([
+      ["USD", 1],
+      ["GBP", 1],
+      ["JPY", 1],
+      ["SUR", 1],
+    ]),
     stateCountryMap: new Map(),
     stateResourceCapacityByState: new Map(),
     extractionCapacityUtilBySector: new Map(),
@@ -700,7 +706,12 @@ describe("marketing settlement", () => {
         turn: 1,
         corporations: [buyer, seller],
         snapshots: [],
-        exchangeRatesByCurrency: new Map(),
+        exchangeRatesByCurrency: new Map([
+          ["USD", 1],
+          ["GBP", 1],
+          ["JPY", 1],
+          ["SUR", 1],
+        ]),
         bondsByCorpId: new Map(),
         sectorsByCorp: new Map(),
         mediaProductSlatesEnabled: true,
@@ -738,7 +749,12 @@ describe("marketing settlement", () => {
       turn: 1,
       corporations: [buyer, seller],
       snapshots: [],
-      exchangeRatesByCurrency: new Map(),
+      exchangeRatesByCurrency: new Map([
+        ["USD", 1],
+        ["GBP", 1],
+        ["JPY", 1],
+        ["SUR", 1],
+      ]),
       bondsByCorpId: new Map(),
       sectorsByCorp: new Map(),
       mediaProductSlatesEnabled: true,
@@ -836,7 +852,12 @@ describe("marketing settlement", () => {
       turn: 1,
       corporations: [buyer, seller],
       snapshots: [],
-      exchangeRatesByCurrency: new Map(),
+      exchangeRatesByCurrency: new Map([
+        ["USD", 1],
+        ["GBP", 1],
+        ["JPY", 1],
+        ["SUR", 1],
+      ]),
       bondsByCorpId: new Map(),
       sectorsByCorp: new Map(),
       mediaProductSlatesEnabled: true,
@@ -1180,6 +1201,14 @@ describe("corporate tax deduction", () => {
     const snapshot = result.corpSnapshots[0];
     expect(snapshot.federalTaxPaid).toBeCloseTo(100, 2);
     expect(snapshot.stateTaxPaid).toBeCloseTo(50, 2);
+    const assessment = result.sectorOps.find(
+      (op) => String(op.updateOne.filter._id) === String(sector._id)
+    )?.updateOne.update.$set?.corporateTaxAssessment;
+    expect(assessment).toMatchObject({
+      turn: 1,
+      national: snapshot.federalTaxPaid,
+      regional: snapshot.stateTaxPaid,
+    });
     // Total pre-dividend income after tax = 500 - 150 = 350
     expect(result.totalIncomeGenerated).toBeCloseTo(350, 1);
   });
@@ -1594,6 +1623,77 @@ describe("corporate tax deduction", () => {
 });
 
 // ── Dividend payouts ──────────────────────────────────────────────────────────
+
+describe("corporation payout currency", () => {
+  it.each([
+    { preset: "2027-default", currency: "EUR", liveRate: 1.25 },
+    { preset: "1991-default", currency: "IEP", liveRate: 0.75 },
+    { preset: undefined, currency: "IEP", liveRate: 0.75 },
+  ] as const)(
+    "denominates salary and dividend components in $currency for $preset",
+    ({ preset, currency, liveRate }) => {
+      const turn = 108;
+      const ceoId = new ObjectId();
+      const shareholderId = new ObjectId();
+      const corp = makeCorp({
+        ceoId,
+        ceoType: "character",
+        countryId: "IE",
+        headquartersState: "DUB",
+        legalStructure: "ie_uc",
+        isPrivate: true,
+        liquidCurrencyCode: currency,
+        ceoSalary: 100 * TURNS_PER_DAY * liveRate,
+        totalShares: 4,
+        shareholders: [
+          {
+            characterId: shareholderId,
+            shares: 4,
+            holdingTerms: {
+              longTermShares: 1,
+              longTermCostBasisAnchor: 0,
+              shortTermLots: [{ acquiredTurn: turn, shares: 3, costBasisAnchor: 0 }],
+            },
+          },
+        ],
+      });
+      const sector = makeSector(corp._id, {
+        countryId: "IE",
+        stateId: "DUB",
+        revenue: 1_000 * TURNS_PER_DAY * liveRate,
+      });
+      const lookups = baseLookups([corp], [sector]);
+      lookups.preset = preset;
+      lookups.exchangeRatesByCurrency.set(currency, liveRate);
+      // The modern live book contains only EUR. The producer lookup also has
+      // authored predecessor rates for sector accounting.
+      withAuthoredEraRates(lookups.exchangeRatesByCurrency, preset);
+      if (currency === "EUR") {
+        const legacyRate = lookups.exchangeRatesByCurrency.get("IEP");
+        expect(legacyRate).toBeGreaterThan(0);
+        expect(legacyRate).not.toBe(liveRate);
+      }
+      lookups.passThroughOwnerTaxStartTurn = turn - 11; // Halfway through the phase-in.
+      lookups.personalTopIncomeTaxRateByCountry = new Map([["IE", 20]]);
+
+      const result = processSectors(lookups, turn, new Date());
+
+      // ₳500 operating profit less ₳100 salary and ₳40 owner tax leaves ₳360.
+      // The 30% distribution is ₳108, one quarter capital and half taxed at source.
+      for (const [payment, anchor] of [
+        [result.ceoSalaryPayments.get(ceoId.toString()), 100],
+        [result.dividendPayments.get(shareholderId.toString()), 108],
+        [result.capitalDividendPayments.get(shareholderId.toString()), 27],
+        [result.passThroughTaxedDividendPayments.get(shareholderId.toString()), 54],
+      ] as const) {
+        const local = payment?.get(currency) ?? NaN;
+        expect([...(payment?.keys() ?? [])]).toEqual([currency]);
+        expect(local).toBeCloseTo(anchor * liveRate, 8);
+        expect(local / liveRate).toBeCloseTo(anchor, 8);
+      }
+    }
+  );
+});
 
 describe("dividend payments to shareholders", () => {
   it("does not reserve dividends for issued IPO shares awaiting placement", () => {
@@ -2694,9 +2794,8 @@ describe("processSectors, dominance regulatory burden flows to corp earnings", (
     })();
 
     // With dominance at 100% share:
-    //   - margin penalty: -15pp, capped with the other size costs at 7.5pp
-    //     → effective margin = 42.5% → margin profit = 425
-    //   - regulatory burden: 5% of revenue = 50 → final profit = 425 - 50 = 375
+    //   - margin penalty: -3.75pp → effective margin = 46.25% → margin profit = 462.5
+    //   - regulatory burden: 3.75% of revenue = 37.5 → final profit = 462.5 - 37.5 = 425
     //   - corp earnings (incomePreDividends) MUST reflect both, not just margin.
     const dominant = (() => {
       const corp = makeCorp();
@@ -2710,12 +2809,12 @@ describe("processSectors, dominance regulatory burden flows to corp earnings", (
     expect(baseline.totalIncomeGenerated).toBeCloseTo(500, 2);
 
     // Dominant corp's income must reflect BOTH the margin penalty AND the
-    // regulatory burden. Expected: 1000 × 0.425 - 1000 × 0.05 = 425 - 50 = 375.
-    expect(dominant.totalIncomeGenerated).toBeCloseTo(375, 2);
+    // regulatory burden. Expected: 1000 × 0.4625 - 1000 × 0.0375 = 462.5 - 37.5 = 425.
+    expect(dominant.totalIncomeGenerated).toBeCloseTo(425, 2);
 
     // Snapshot incomePreDividends should match the income (no corp-level overhead).
     const snap = dominant.corpSnapshots[0];
-    expect(snap.incomePreDividends).toBeCloseTo(375, 2);
+    expect(snap.incomePreDividends).toBeCloseTo(425, 2);
 
     // sectorNPV reflects post-burden yearly profit (positive, finite).
     expect(snap.sectorNPV).toBeGreaterThan(0);
@@ -4041,13 +4140,21 @@ describe("funded valuation (fundedValuationStage)", () => {
   const run = (opts: {
     stage: number;
     priceRatio: number;
-    receipt: { revenue: number; profit: number; producedUnits: number; soldUnits: number };
+    receipt: {
+      turn?: number;
+      revenue: number;
+      profit: number;
+      producedUnits: number;
+      soldUnits: number;
+    };
+    valuationProfitHistory?: { turn: number; profit: number }[];
   }) => {
     const corp = makeCorp();
     const sector = makeSector(corp._id, {
       revenue: 24_000,
       profitMargin: 50,
       capacityBookAnchor: 500_000,
+      valuationProfitHistory: opts.valuationProfitHistory,
     } as Partial<CorporateSector>);
     const lookups = baseLookups([corp], [sector]);
     lookups.fundedValuationStage = opts.stage;
@@ -4070,7 +4177,7 @@ describe("funded valuation (fundedValuationStage)", () => {
         settledProfitByCorp: new Map([[corp._id.toString(), opts.receipt.profit]]),
       }
     );
-    return result.corpSnapshots[0];
+    return Object.assign(result.corpSnapshots[0], { sectorOps: result.sectorOps });
   };
   const noSales = { revenue: 0, profit: -10, producedUnits: 0, soldUnits: 0 };
 
@@ -4101,6 +4208,28 @@ describe("funded valuation (fundedValuationStage)", () => {
     const after = sells(8_000);
     expect(before.sectorNPV).toBeGreaterThan(500_000);
     expect(after.sectorNPV).toBeGreaterThan(before.sectorNPV);
+  });
+
+  it("on: values the average of recent settled turns and stores it for the next turn", () => {
+    const good = [
+      { turn: 7, profit: 8_000 },
+      { turn: 8, profit: 4_000 },
+      { turn: 9, profit: 8_000 },
+    ];
+    const starved = { turn: 10, revenue: 20_000, profit: 4_000, producedUnits: 5, soldUnits: 5 };
+    const smoothed = run({
+      stage: 1,
+      priceRatio: 1,
+      receipt: starved,
+      valuationProfitHistory: good,
+    });
+    const single = run({ stage: 1, priceRatio: 1, receipt: starved });
+    // A bad turn after good ones values the four-turn average, not the bad turn alone.
+    expect(smoothed.sectorNPV).toBeGreaterThan(single.sectorNPV);
+    const stored = smoothed.sectorOps
+      .map((op) => (op.updateOne.update.$set as Record<string, unknown>).valuationProfitHistory)
+      .find(Boolean) as { turn: number; profit: number }[];
+    expect(stored.map((e) => e.turn)).toEqual([7, 8, 9, 10]);
   });
 });
 

@@ -7,7 +7,10 @@ import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmoun
 import { HeroImage } from "@/components/HeroImage";
 import { calculateFavorabilityAboveThresholdPenalty } from "@shared/constants/formulas";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { formatPercent } from "@/lib/ui/numbers";
+import { toneText } from "@/lib/ui/tone";
 
 interface ActionsHeroProps {
   character: Character;
@@ -21,16 +24,22 @@ interface ActionsHeroProps {
   influence: number;
   infamy: number;
   influenceDecay: string;
-  portfolioData: {
-    totalValue: number;
-    totalBondValue: number;
-    totalBondIncomePerTurn: number;
-    cashOnHand: number;
-  } | null;
+}
+
+interface PortfolioSummary {
+  totalValue: number;
+  totalBondValue: number;
+  totalBondIncomePerTurn: number;
+  cashOnHand: number;
 }
 
 const LABEL_CLASS = "text-body-sm text-muted";
 const VALUE_CLASS = "text-heading font-semibold tabular-nums text-foreground";
+const HERO_CARD = "overflow-hidden rounded-xl border border-card-border bg-card";
+const HERO_STATS =
+  "grid gap-x-12 gap-y-5 border-t border-card-border px-5 py-4 sm:px-8 lg:grid-cols-[auto_minmax(16rem,1fr)] lg:items-start";
+const FIGURES = "grid grid-cols-2 gap-x-6 gap-y-4 sm:flex sm:flex-wrap sm:gap-x-10";
+const METER_ROW = "min-h-[3.25rem]";
 
 /** A 0 to 100 meter in the stat's own color (influence red, favorability amber). */
 function Meter({ value, fillClass }: { value: number; fillClass: string }) {
@@ -44,6 +53,79 @@ function Meter({ value, fillClass }: { value: number; fillClass: string }) {
   );
 }
 
+export function ActionsHeroBanner({
+  imageUrl,
+  eraLabel,
+}: Pick<ActionsHeroProps, "imageUrl" | "eraLabel">) {
+  return (
+    <div className="relative h-[175px] w-full sm:h-[220px]">
+      <HeroImage
+        key={imageUrl}
+        src={imageUrl}
+        alt="Political campaign"
+        fill
+        className="object-cover object-[center_55%]"
+        sizes="(width < 640px) calc(100vw - 2rem), (width < 1280px) calc(100vw - 3rem), 1232px"
+        priority
+        fetchPriority="high"
+        optimize
+      />
+      <div
+        className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/10"
+        aria-hidden
+      />
+      <div className="absolute inset-0 flex flex-col justify-end px-5 pb-5 sm:px-8 sm:pb-7">
+        <h1 className="text-display font-bold leading-tight tracking-tight text-white sm:text-display">
+          Campaign operations
+          {eraLabel && (
+            <span className="ml-3 font-normal tabular-nums text-white/70">{eraLabel}</span>
+          )}
+        </h1>
+        <p className="mt-1.5 max-w-2xl text-body text-white/85 sm:text-body-lg">
+          Spend actions and campaign money on influence, favorability, fundraising and polls.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function ActionsHeroLoading({
+  hero,
+}: {
+  hero: Pick<ActionsHeroProps, "imageUrl" | "eraLabel"> | null;
+}) {
+  return (
+    <header className={HERO_CARD} aria-busy="true">
+      {hero ? (
+        <ActionsHeroBanner {...hero} />
+      ) : (
+        <Skeleton className="h-[175px] sm:h-[220px] w-full rounded-none" />
+      )}
+      <div className={HERO_STATS} aria-hidden>
+        <div className={FIGURES}>
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="min-w-0 space-y-1.5">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-6 w-16" />
+            </div>
+          ))}
+        </div>
+        <div className="space-y-4">
+          {["influence", "favorability"].map((meter) => (
+            <div key={meter} className={METER_ROW}>
+              <div className="mb-1.5 flex h-5 items-center justify-between">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-3 w-12" />
+              </div>
+              <Skeleton className="h-2 w-full rounded-full" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </header>
+  );
+}
+
 export default function ActionsHero({
   character,
   imageUrl,
@@ -53,44 +135,49 @@ export default function ActionsHero({
   influence,
   infamy,
   influenceDecay,
-  portfolioData,
 }: ActionsHeroProps) {
   const { formatAmount } = useCurrency();
   const [fundsExpanded, setFundsExpanded] = useState(false);
+  const [portfolio, setPortfolio] = useState<{ character: string; data: PortfolioSummary } | null>(
+    null
+  );
+  const [portfolioFailed, setPortfolioFailed] = useState(false);
+  const characterId = String(character._id);
+  const portfolioData = portfolio?.character === characterId ? portfolio.data : null;
   const favorability = character.favorability ?? 50;
   const favAboveThresholdPenalty = calculateFavorabilityAboveThresholdPenalty(favorability);
   const favDecayDisplay = favAboveThresholdPenalty > 0 ? favAboveThresholdPenalty.toFixed(1) : null;
 
-  return (
-    <header className="overflow-hidden rounded-xl border border-card-border bg-card">
-      <div className="relative h-[175px] w-full sm:h-[220px]">
-        <HeroImage
-          src={imageUrl}
-          alt="Political campaign"
-          fill
-          className="object-cover object-[center_55%]"
-          sizes="(max-width: 1280px) 100vw, 1280px"
-          priority
-        />
-        <div
-          className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/10"
-          aria-hidden
-        />
-        <div className="absolute inset-0 flex flex-col justify-end px-5 pb-5 sm:px-8 sm:pb-7">
-          <h1 className="text-display font-bold leading-tight tracking-tight text-white sm:text-[2.25rem]">
-            Campaign operations
-            {eraLabel && (
-              <span className="ml-3 font-normal tabular-nums text-white/70">{eraLabel}</span>
-            )}
-          </h1>
-          <p className="mt-1.5 max-w-2xl text-body text-white/85 sm:text-body-lg">
-            Spend actions and campaign money on influence, favorability, fundraising and polls.
-          </p>
-        </div>
-      </div>
+  useEffect(() => {
+    if (!fundsExpanded || portfolioData) return;
+    const controller = new AbortController();
+    void fetch("/api/character/portfolio?summary=1", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Portfolio unavailable");
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        setPortfolio({
+          character: characterId,
+          data: {
+            totalValue: data.totalValue ?? 0,
+            totalBondValue: data.totalBondValue ?? 0,
+            totalBondIncomePerTurn: data.totalBondIncomePerTurn ?? 0,
+            cashOnHand: data.liquidCashWealth ?? data.cashOnHand ?? 0,
+          },
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPortfolioFailed(true);
+      });
+    return () => controller.abort();
+  }, [characterId, fundsExpanded, portfolioData]);
 
-      <div className="grid gap-x-12 gap-y-5 border-t border-card-border px-5 py-4 sm:px-8 lg:grid-cols-[auto_minmax(16rem,1fr)] lg:items-start">
-        <dl className="flex flex-wrap gap-x-10 gap-y-4">
+  return (
+    <header className={HERO_CARD}>
+      <ActionsHeroBanner imageUrl={imageUrl} eraLabel={eraLabel} />
+
+      <div className={HERO_STATS}>
+        <dl className={FIGURES}>
           <div>
             <dt className={LABEL_CLASS}>Actions</dt>
             <dd>
@@ -104,7 +191,10 @@ export default function ActionsHero({
               <button
                 type="button"
                 className="flex items-center gap-1 rounded text-body-sm text-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                onClick={() => setFundsExpanded(!fundsExpanded)}
+                onClick={() => {
+                  setPortfolioFailed(false);
+                  setFundsExpanded(!fundsExpanded);
+                }}
                 aria-expanded={fundsExpanded}
                 aria-label={fundsExpanded ? "Hide funds breakdown" : "Show funds breakdown"}
               >
@@ -127,6 +217,13 @@ export default function ActionsHero({
             <dd className={VALUE_CLASS}>
               {formatCurrencyFaceAmount(campaignFundsDisplay, campaignFundsCurrency)}
             </dd>
+            {fundsExpanded && !portfolioData && (
+              <dd role="status" className="mt-2 text-body-sm text-muted">
+                {portfolioFailed
+                  ? "Portfolio details are unavailable."
+                  : "Loading portfolio details"}
+              </dd>
+            )}
             {fundsExpanded && portfolioData && (
               <dd className="mt-2 space-y-1 text-body-sm">
                 <div className="flex justify-between gap-4">
@@ -167,36 +264,36 @@ export default function ActionsHero({
           <div>
             <dt className={LABEL_CLASS}>Infamy</dt>
             <dd
-              className={`text-heading font-semibold tabular-nums ${infamy > 20 ? "text-error" : "text-foreground"}`}
+              className={`text-heading font-semibold tabular-nums ${toneText(infamy > 20 ? "warning" : "neutral")}`}
             >
-              {infamy.toFixed(1)}%
+              {formatPercent(infamy)}
             </dd>
           </div>
 
           <div>
-            <dt className={LABEL_CLASS}>Donor base</dt>
-            <dd className={VALUE_CLASS}>Lv. {character.donorBaseLevel ?? 0}</dd>
+            <dt className={LABEL_CLASS}>Donor level</dt>
+            <dd className={VALUE_CLASS}>{character.donorBaseLevel ?? 0}</dd>
           </div>
         </dl>
 
         <div className="space-y-4">
-          <div>
+          <div className={METER_ROW}>
             <div className="mb-1.5 flex items-baseline justify-between gap-3">
               <span className={LABEL_CLASS}>Influence</span>
               <span className="text-body font-semibold tabular-nums text-foreground">
-                {influence.toFixed(1)}%
+                {formatPercent(influence)}
               </span>
             </div>
-            <Meter value={influence} fillClass="bg-primary" />
+            <Meter value={influence} fillClass="bg-secondary" />
             <div className="mt-1 text-right text-body-sm text-muted">
               Decay: -{influenceDecay}% per turn
             </div>
           </div>
-          <div>
+          <div className={METER_ROW}>
             <div className="mb-1.5 flex items-baseline justify-between gap-3">
               <span className={LABEL_CLASS}>Favorability</span>
               <span className="text-body font-semibold tabular-nums text-foreground">
-                {favorability.toFixed(1)}%
+                {formatPercent(favorability)}
               </span>
             </div>
             <Meter value={favorability} fillClass="bg-warning" />

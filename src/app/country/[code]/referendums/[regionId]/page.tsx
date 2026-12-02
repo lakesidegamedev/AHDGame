@@ -1,4 +1,5 @@
 import { cohortMember } from "@/lib/referendum/rules/pooledElectorate";
+import { referendumLeadMargin } from "@/lib/referendum/rules/leadMargin";
 import {
   sovereigntyMemberRegionIds,
   sovereigntyRegionIn,
@@ -13,7 +14,6 @@ import {
   getCountryConfig,
   type CountryId,
 } from "@/lib/constants/countries";
-import type { Bill, PoliticalParty, State, StatePartyOrg } from "@/lib/db/types";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
@@ -349,7 +349,7 @@ export default async function ReferendumDetailPage({
   // Masthead tiles — the mockup's six while campaigning, all from data we hold.
   const momentum = computeReferendumMomentum(ref.pollHistory);
   const turnoutEst = weightedTurnout(cohortRows);
-  const margin = Math.abs(ref.yesShare - 50);
+  const margin = referendumLeadMargin(ref.yesShare);
   const leader = ref.yesShare >= 50 ? labels.yes : labels.no;
   const campaigningTiles: {
     label: string;
@@ -359,7 +359,11 @@ export default async function ReferendumDetailPage({
   }[] = [
     { label: labels.yes, value: `${Math.round(ref.yesShare)}%`, tone: "yes" },
     { label: labels.no, value: `${Math.round(100 - ref.yesShare)}%`, tone: "no" },
-    { label: "Margin", value: `±${margin.toFixed(1)} pts`, sub: `${leader} ahead` },
+    {
+      label: "Margin",
+      value: `${margin.toFixed(1)} pts`,
+      sub: margin > 0 ? `${leader} ahead` : "Tied",
+    },
     {
       label: "Momentum",
       value: momentum
@@ -387,11 +391,11 @@ export default async function ReferendumDetailPage({
     resolved.nextCycle != null
       ? referendumDetailUrl(countryId, regionId, resolved.nextCycle)
       : null;
-  const navBtn = "rounded-lg border border-card-border bg-card px-3 py-1.5 text-sm";
+  const navBtn = "rounded-lg border border-card-border bg-card px-3 py-1.5 text-body";
 
   return (
     <div className="mx-auto max-w-[1280px] px-7 pb-20 pt-6">
-      <nav className="mb-3 flex items-center gap-2 text-[11.5px]">
+      <nav className="mb-3 flex items-center gap-2 text-body-sm">
         <Link href={referendumsUrl(countryId)} className="text-muted hover:text-foreground">
           Referendums
         </Link>
@@ -442,7 +446,7 @@ export default async function ReferendumDetailPage({
         ) : (
           <span className={`${navBtn} cursor-not-allowed text-muted/40`}>Next ›</span>
         )}
-        <span className="ml-2 text-xs text-muted">
+        <span className="ml-2 text-body-sm text-muted">
           Referendum {resolved.cycle} of {resolved.totalCycles}
         </span>
       </div>
@@ -455,7 +459,7 @@ export default async function ReferendumDetailPage({
             {ref.status === "campaigning" ? (
               <>
                 {ref.kind !== "peace_agreement" && (
-                  <p className="text-xs text-muted">{t("campaignBaselineHelp")}</p>
+                  <p className="text-body-sm text-muted">{t("campaignBaselineHelp")}</p>
                 )}
                 <TugOfWar
                   yesShare={ref.yesShare}
@@ -465,7 +469,7 @@ export default async function ReferendumDetailPage({
                   noLabel={labels.no}
                 />
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  <p className="text-sm text-muted">
+                  <p className="text-body text-muted">
                     Campaign under way.
                     {ref.campaignCloseTurn != null &&
                       ` The vote is held on turn ${ref.campaignCloseTurn}${
@@ -480,8 +484,8 @@ export default async function ReferendumDetailPage({
               </>
             ) : (
               <>
-                <h2 className="mb-2 text-sm font-semibold text-muted">Result</h2>
-                <p className="text-sm text-foreground">
+                <h2 className="mb-2 text-body font-semibold text-muted">Result</h2>
+                <p className="text-body text-foreground">
                   {statusSummary(
                     ref,
                     regionName,
@@ -489,7 +493,7 @@ export default async function ReferendumDetailPage({
                   )}
                 </p>
                 {ref.result && (
-                  <p className="mt-2 text-xs text-muted">
+                  <p className="mt-2 text-body-sm text-muted">
                     Final: {Math.round(ref.result.finalYesShare)}% Yes · turnout{" "}
                     {Math.round(ref.result.turnout)}% · resolved turn {ref.result.resolvedTurn}
                   </p>

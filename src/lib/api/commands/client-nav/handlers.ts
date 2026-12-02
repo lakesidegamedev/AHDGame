@@ -1,3 +1,7 @@
+import { characterSwitcherDetail } from "@/components/navbar/characterSwitcherDetail";
+import { getOfficeLabel } from "@/lib/utils/officeTitle";
+import { loadActiveCharacterScope } from "@/lib/notifications/activeScope";
+import { characterScopeClause, mailCharacterMatch } from "@/lib/notifications/characterScope";
 import { electionNavLabel } from "@/lib/elections/electionNavLabel";
 import { desktopNavigationLayout } from "@/lib/navigation/desktopNavigationLayout";
 import { resolveStaffRole } from "@/lib/staff/rules";
@@ -355,6 +359,9 @@ export async function GET() {
     } | null = null;
     const missingDemographics = character ? !character.demographics : false;
 
+    const activeScope = character ? await loadActiveCharacterScope(db, userOid) : null;
+    const unreadScope = characterScopeClause(userOid, activeScope);
+
     if (character) {
       const [
         stateDoc,
@@ -367,7 +374,10 @@ export async function GET() {
         myCorporation,
       ] = await Promise.all([
         character.homeState
-          ? statesCollection(db).findOne({ _id: character.homeState }, { projection: { name: 1 } })
+          ? statesCollection(db).findOne(
+              { _id: character.homeState, countryId: character.countryId },
+              { projection: { name: 1 } }
+            )
           : null,
         character.party && Number.isFinite(Number(character.party))
           ? politicalPartiesCollection(db).findOne(
@@ -378,10 +388,12 @@ export async function GET() {
         notificationsCollection(db).countDocuments({
           userId: userOid,
           ...notificationTypeFilter(user?.notificationPreferences, new Date()),
+          ...(unreadScope ? { $and: [unreadScope] } : {}),
           read: false,
         }),
         playerMailCollection<Document>(db).countDocuments({
           toUserId: userOid,
+          ...mailCharacterMatch(activeScope),
           read: false,
           deletedByRecipient: false,
           blockedByRecipient: { $ne: true },
@@ -592,7 +604,15 @@ export async function GET() {
       const [allChars, imperialChar] = await Promise.all([
         charactersCollection(db)
           .find({ userId: userOid })
-          .project({ _id: 1, name: 1, countryId: 1, party: 1 })
+          .project({
+            _id: 1,
+            name: 1,
+            countryId: 1,
+            party: 1,
+            currentOffice: 1,
+            nationalInfluence: 1,
+            actions: 1,
+          })
           .toArray(),
         user.activeImperialCharacterId
           ? imperialCharactersCollection(db).findOne(
@@ -620,9 +640,10 @@ export async function GET() {
       }
 
       // Override homeState with imperial character's home state when in imperial mode
+      if (isImperialMode) homeState = null;
       if (isImperialMode && imperialChar?.homeState) {
         const imperialStateDoc = await statesCollection(db).findOne(
-          { _id: imperialChar.homeState },
+          { _id: imperialChar.homeState, countryId: imperialChar.countryId },
           { projection: { name: 1 } }
         );
         if (imperialStateDoc) {
@@ -640,6 +661,11 @@ export async function GET() {
           name: c.name,
           countryId: c.countryId,
           party: c.party,
+          detail: characterSwitcherDetail({
+            officeLabel: getOfficeLabel(c.currentOffice ?? null, c.countryId),
+            nationalInfluence: c.nationalInfluence,
+            actions: c.actions,
+          }),
           isActive: !isImperialMode && character ? c._id.equals(character._id) : false,
         }));
       }

@@ -1,4 +1,11 @@
-import { realizedNetIncomePerTurn } from "@/lib/corporations/rules/historyFinancials";
+import {
+  historyBondSettlementUnavailable,
+  historySettlementUnavailable,
+} from "@/lib/corporations/rules/historyFinancials";
+import {
+  realizedNetIncomePerTurn,
+  historyIncomeBase,
+} from "@/lib/corporations/rules/historyFinancials";
 import { buildCountryStatements } from "./countryStatements";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import { MAX_DIVIDEND_RATE, TURNS_PER_DAY } from "@/lib/constants/corporations";
@@ -11,6 +18,8 @@ export interface DividendMirror {
   corpDividendRateClamped: number;
   legalMinDividendPct: number;
   effectiveDividendRate: number;
+  /** The payout rate that applies once income is positive; not zeroed by a forecast loss. */
+  policyDividendRate: number;
   dividendDistribution: number;
 }
 
@@ -28,8 +37,8 @@ export function computeDividendDistribution(
 ): DividendMirror {
   const corpDividendRateClamped = Math.min(corporation.dividendRate ?? 0, MAX_DIVIDEND_RATE);
   const legalMinDividendPct = (corpLegalStructure.minimumDividendRate ?? 0) * 100;
-  const effectiveDividendRate =
-    income > 0 ? Math.max(corpDividendRateClamped, legalMinDividendPct, activeFloorPct) : 0;
+  const policyDividendRate = Math.max(corpDividendRateClamped, legalMinDividendPct, activeFloorPct);
+  const effectiveDividendRate = income > 0 ? policyDividendRate : 0;
   const dividendDistribution =
     effectiveDividendRate > 0 && income > 0
       ? Math.min(income * (effectiveDividendRate / 100), income)
@@ -38,6 +47,7 @@ export function computeDividendDistribution(
     corpDividendRateClamped,
     legalMinDividendPct,
     effectiveDividendRate,
+    policyDividendRate,
     dividendDistribution,
   };
 }
@@ -50,6 +60,7 @@ export interface FinancialsInputs {
   portfolio: Pick<
     PortfolioHoldings,
     | "latestCorpIncomeRow"
+    | "historicalIncomeUnavailable"
     | "dividendIncomeReceivedDaily"
     | "supplyAgreementSettlementDaily"
     | "supplyAgreementUnpaidAnchor"
@@ -85,6 +96,11 @@ export function buildFinancials(inputs: FinancialsInputs) {
   );
 
   return {
+    historicalIncomeUnavailable:
+      portfolio.historicalIncomeUnavailable ||
+      (latestCorpIncomeRow != null && historySettlementUnavailable(latestCorpIncomeRow)),
+    historicalBondFeesUnavailable:
+      latestCorpIncomeRow != null && historyBondSettlementUnavailable(latestCorpIncomeRow),
     totalRevenue: Math.round(totals.totalRevenue),
     // Maintenance shown net of labour; the wage slice is broken out as `laborCosts`.
     // Under plants this residual CAN be negative: derived operating cost already
@@ -94,6 +110,8 @@ export function buildFinancials(inputs: FinancialsInputs) {
     maintenanceCosts: Math.round(totals.totalMaintenanceCosts - totals.totalLaborCosts),
     laborCosts: Math.round(totals.totalLaborCosts),
     freightCosts: Math.round(totals.totalFreightCosts ?? 0),
+    // Stores: what they paid producers for the goods inside totalRevenue.
+    storeGoodsCost: Math.round(totals.totalStoreGoodsCost ?? 0),
     freightIncome: Math.round(totals.totalFreightIncome ?? 0),
     growthCosts: Math.round(totals.totalGrowthCosts),
     regulatoryBurden: Math.round(totals.totalRegulatoryBurden),
@@ -115,11 +133,12 @@ export function buildFinancials(inputs: FinancialsInputs) {
     /** One statement per country the corporation has sectors in, largest first. */
     byCountry: buildCountryStatements(totals.byCountry, inc.sectorTaxByCountry),
     bondInterestCost: Math.round(inc.dailyInterestLocal),
+    bankLoanInterestCost: Math.round(inc.dailyBankLoanInterestLocal ?? 0),
     bondCouponIncome: Math.round(inc.dailyCouponIncomeLocal),
     dividendIncomeReceived: portfolio.dividendIncomeReceivedDaily,
     governmentBondSubsidy: Math.round(inc.governmentBondSubsidyLocal),
-    imfFacilityPaymentDaily: Math.round(inc.imfFacilityPaymentDailyLocal),
-    imfFacilityReceiptsDaily: Math.round(inc.imfFacilityReceiptsDailyLocal),
+    imfFacilityInterestPaidDaily: Math.round(inc.imfFacilityInterestPaidDailyLocal),
+    imfFacilityInterestReceivedDaily: Math.round(inc.imfFacilityInterestReceivedDailyLocal),
     supplyAgreementSettlementDaily: portfolio.supplyAgreementSettlementDaily,
     supplyAgreementUnpaidAnchor: portfolio.supplyAgreementUnpaidAnchor,
     totalCosts: Math.round(inc.totalCostsLocal),
@@ -133,12 +152,22 @@ export function buildFinancials(inputs: FinancialsInputs) {
     // Ground-truth realized net income from the engine's last snapshot,
     // converted from per-turn to daily display units. Reflects embargo, tariff
     // and clearing haircuts the projection above cannot fully reproduce.
-    ...(typeof latestCorpIncomeRow?.income === "number"
+    ...(typeof latestCorpIncomeRow?.income === "number" &&
+    !historySettlementUnavailable(latestCorpIncomeRow)
       ? {
           // Matches the Financials headline (operating + bond coupons −
           // bond interest + dividends received): history.income is
           // operating-only, so a bond/holding-portfolio corp's masthead went
           // deeply negative while the income statement was positive.
+          ...(typeof latestCorpIncomeRow.revenue === "number"
+            ? {
+                realizedRevenueBase:
+                  historyIncomeBase({
+                    ...latestCorpIncomeRow,
+                    revenue: latestCorpIncomeRow.revenue,
+                  }) * TURNS_PER_DAY,
+              }
+            : {}),
           realizedIncome: Math.round(
             realizedNetIncomePerTurn({
               ...latestCorpIncomeRow,
@@ -160,6 +189,7 @@ export function buildFinancials(inputs: FinancialsInputs) {
       : {}),
     dividendRate: corporation.dividendRate ?? 0,
     effectiveDividendRate: dividend.effectiveDividendRate,
+    dividendPolicyRate: dividend.policyDividendRate,
     dividendDistribution: Math.round(dividend.dividendDistribution),
     // Realized revenue growth under plants; below plants (or with too little
     // history to annualize honestly) the legacy sector average still applies.
@@ -172,5 +202,12 @@ export function buildFinancials(inputs: FinancialsInputs) {
     /** True when `currentGrowthRate` is measured realized revenue, not the legacy field. */
     growthRateIsRealized: realizedGrowthRate !== null,
     subsidyBenefit: Math.round(totals.totalSubsidyBenefit),
+    subsidyReceived: Math.round(totals.totalSubsidyReceived ?? 0),
+    revenueEffects: (totals.revenueEffects ?? []).map((e) => ({
+      key: e.key,
+      label: e.label,
+      amount: Math.round(e.amount),
+    })),
+    dominanceCost: Math.round(totals.totalDominanceCost ?? 0),
   };
 }

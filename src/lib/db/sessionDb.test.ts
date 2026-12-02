@@ -6,7 +6,7 @@ vi.mock("./runRequiredTransaction", () => ({
   runRequiredTransaction: mocks.run,
   RequiredTransactionCleanupError: class extends Error {},
 }));
-import { afterCommit, boundSession, unboundDb, withSessionDb } from "./sessionDb";
+import { afterCommit, boundSession, unboundDb, withSessionDb, runWithDbSession } from "./sessionDb";
 describe("session-bound domain shell", () => {
   const session = {} as ClientSession;
   beforeEach(() => {
@@ -39,6 +39,16 @@ describe("session-bound domain shell", () => {
     );
     expect(db.collection("accounts").find).toHaveBeenCalledWith({}, { session });
   });
+  it("joins financial subcommands to the active session", async () => {
+    await withSessionDb(fixture(), async (tx) => {
+      await runWithDbSession(tx, async (nested) => {
+        expect(nested).toBe(session);
+        await tx.collection("accounts").updateOne({}, { $inc: { balance: 1 } });
+      });
+    });
+    expect(mocks.run).toHaveBeenCalledOnce();
+  });
+
   it("never announces an aborted write", async () => {
     const effect = vi.fn(async () => {});
     await expect(
@@ -106,5 +116,21 @@ describe("session-bound domain shell", () => {
     });
     expect(first).not.toHaveBeenCalled();
     expect(committed).toHaveBeenCalledOnce();
+  });
+
+  it("aborts a domain transaction even if legacy code swallows its last failed write", async () => {
+    const db = Object.assign(createMockDb(), { client: {} }) as unknown as Db;
+    vi.mocked(db.collection("accounts").updateOne).mockRejectedValueOnce(
+      new Error("unacknowledged write")
+    );
+    await expect(
+      withSessionDb(db, async (tx) => {
+        await tx
+          .collection("accounts")
+          .updateOne({}, { $inc: { cash: 1 } })
+          .catch(() => undefined);
+        return "success";
+      })
+    ).rejects.toThrow("unacknowledged write");
   });
 });

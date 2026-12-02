@@ -1,8 +1,10 @@
+import { accountPairMayTrade } from "./accountPairRules";
 import type { GridDelivery } from "@/lib/electricityNetwork/rules/types";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
 import { bookKey } from "@/lib/market/producerMarket/bookKey";
 
 import { nextAutoAsk } from "@/lib/market/producerMarket/autoAskRules";
+import { belowMarketAskFloor } from "@/lib/market/producerMarket/rules/belowMarketFloor";
 
 export interface ProducerOffer {
   id: string;
@@ -36,10 +38,17 @@ export interface PurchaseOrder {
   maximumUnitPrice: number;
   /** Reserved cash budget for this order, shared with the account's other orders. */
   maximumSpend?: number;
+  /** Settle whole household totals for this account and commodity. */
+  wholeUnits?: true;
   /** Named supplier reservations compete for the same stock and budget as public purchases. */
   supplierOfferId?: string;
   /** A validated supplier contract fixes the price while sharing the public offer's stock. */
   contractUnitPrice?: number;
+  /**
+   * A household order for a good bought through a store: it buys at the
+   * producer's price and the store's markup is charged on top after clearing.
+   */
+  storeRouted?: true;
   /** Optional eligible suppliers implement embargoes, routes and local-service scope. */
   eligibleOfferIds?: readonly string[];
   /** Reserved orders precede public orders. Equal priority uses id order unless fairShare is set. */
@@ -55,6 +64,24 @@ export interface PurchaseOrder {
    * that little, so it counts as demand only for what it buys.
    */
   demandStep?: number;
+  /**
+   * Clears after every other order, including deferred buyers and the spill
+   * pass, so it can take only what the rest of the market left (the wider
+   * economy, wideEconomyRules).
+   */
+  afterMarket?: boolean;
+  /**
+   * Offers it may buy from only after every other order and pass has cleared
+   * (the wider economy's seller, on its own book): what it still wants, at its
+   * own limit. A real seller always sells first.
+   */
+  fallbackOfferIds?: readonly string[];
+  /**
+   * Fallback purchases spend only cash the account holds, never input credit,
+   * so a company's final purchases from the wider economy can never cut the
+   * credit its plants buy real inputs with.
+   */
+  fallbackCashOnly?: boolean;
   /**
    * Orders sharing a spend group draw on one budget: together they never spend more than `maximumSpend`, at any mix of fill prices. Every order in a group must carry the same limit.
    */
@@ -104,14 +131,19 @@ export interface ProducerTrade {
 /** A compact replay of exact pro-rata fills, with every supplier constraint retained. */
 export interface ProducerTradeReceipt {
   turn: number;
+  /** Restrictions captured when this receipt was settled. */
+  blockedAccountPairs?: readonly (readonly [string, readonly string[]])[];
+  pairRestrictionExemptCommodities?: readonly string[];
   offers: readonly ProducerOffer[];
   orders: readonly PurchaseOrder[];
   fills: Array<{
-    grid?: GridDelivery;
+    grid?: GridDelivery & { reservedDispatchedUnits?: number };
     orderId: string;
     kind: "sale" | "internalTransfer";
     unitPrice: number;
     units: number;
+    /** Original match capacity held during clearing before the household releases a fraction. */
+    reservedUnits?: number;
     /** Set when every seller in the fill is in one country; omitted when a fill spans countries. */
     sellerCountry?: string;
     /** Country of the buying site, when known. */
@@ -170,9 +202,49 @@ export function* producerTrades(
   receipt: ProducerTradeReceipt,
   accountId?: string
 ): Generator<ProducerTrade> {
+  yield* replayTrades(receipt, accountId, true);
+}
+
+/** A settled trade without its id. */
+export type ProducerTradeFlow = Omit<ProducerTrade, "id">;
+
+/**
+ * The same trades as `producerTrades`, without the id string, for turn steps
+ * that only total them: building one id per trade was most of the replay's cost.
+ */
+export function producerTradeFlows(
+  receipt: ProducerTradeReceipt,
+  accountId?: string
+): Generator<ProducerTradeFlow> {
+  return replayTrades(receipt, accountId, false);
+}
+
+function replayTrades(
+  receipt: ProducerTradeReceipt,
+  accountId: string | undefined,
+  withIds: true
+): Generator<ProducerTrade>;
+function replayTrades(
+  receipt: ProducerTradeReceipt,
+  accountId: string | undefined,
+  withIds: false
+): Generator<ProducerTradeFlow>;
+function* replayTrades(
+  receipt: ProducerTradeReceipt,
+  accountId: string | undefined,
+  withIds: boolean
+): Generator<ProducerTrade | ProducerTradeFlow> {
   const orders = new Map(receipt.orders.map((order) => [order.id, order]));
   const poolByOffer = new Map<string, ProducerSupplyPool>();
   const pools = new Map<string, ProducerSupplyPool>();
+  const blockedPairs = new Map(
+    receipt.blockedAccountPairs?.map(([id, blocked]) => [id, new Set(blocked)])
+  );
+  const restrictedAccounts = new Set<string>();
+  for (const [account, blocked] of blockedPairs) {
+    if (blocked.size) restrictedAccounts.add(account);
+    for (const other of blocked) restrictedAccounts.add(other);
+  }
   for (const offer of receipt.offers) {
     const key = JSON.stringify([offer.commodity, offer.book, offer.unitPrice]);
     const pool = pools.get(key) ?? new ProducerSupplyPool();
@@ -207,9 +279,38 @@ export function* producerTrades(
     priceBuckets.set(key, byPrice);
   }
   const offersById = new Map(receipt.offers.map((o) => [o.id, o]));
+  // A fill naming its suppliers draws only on them, so it is replayed from
+  // those offers in book order instead of filtering the whole price level.
+  const bookRank = new Map<ProducerOffer, number>();
+  const bookOf = new Map<ProducerOffer, string>();
+  for (const [key, rows] of books)
+    rows.forEach((offer, rank) => {
+      bookRank.set(offer, rank);
+      bookOf.set(offer, key);
+    });
+  const namedSuppliers = (
+    ids: readonly string[],
+    book: string,
+    unitPrice: number | null
+  ): ProducerOffer[] => {
+    const named: ProducerOffer[] = [];
+    for (const id of new Set(ids)) {
+      const offer = offersById.get(id);
+      if (!offer || bookOf.get(offer) !== book) continue;
+      if (unitPrice != null && !sameValueZero(offer.unitPrice, unitPrice)) continue;
+      named.push(offer);
+    }
+    return named.sort((a, b) => bookRank.get(a)! - bookRank.get(b)!);
+  };
   let fillIndex = 0;
   for (const fill of receipt.fills) {
     const index = fillIndex++;
+    // Released stock was unavailable to later allocations in this clearing.
+    // Replay the original reservation while reporting only the requested side.
+    const reserved = fill.reservedUnits ?? fill.units;
+    if (!Number.isFinite(reserved) || reserved < fill.units)
+      throw new Error("Invalid producer trade reservation");
+    const share = reserved > 0 ? fill.units / reserved : 0;
     if (fill.grid) {
       const offer = offersById.get(fill.grid.offerId),
         order = orders.get(fill.orderId);
@@ -233,12 +334,19 @@ export function* producerTrades(
       )
         throw Error("Invalid electricity receipt");
       const available = remaining.get(offer.id)!;
-      if (fill.grid.dispatchedUnits > available + Math.max(1e-8, available * 1e-10))
+      const reservedDispatch = fill.grid.reservedDispatchedUnits ?? fill.grid.dispatchedUnits;
+      if (
+        !Number.isFinite(reservedDispatch) ||
+        reservedDispatch < fill.grid.dispatchedUnits ||
+        reservedDispatch > available + Math.max(1e-8, available * 1e-10)
+      )
         throw Error("Electricity receipt exceeds supply");
-      remaining.set(offer.id, Math.max(0, available - fill.grid.dispatchedUnits));
-      if (!accountId || order.accountId === accountId || offer.accountId === accountId)
-        yield {
-          id: JSON.stringify([receipt.turn, order.id, offer.id, "grid", index]),
+      remaining.set(offer.id, Math.max(0, available - reservedDispatch));
+      if (
+        fill.units > 0 &&
+        (!accountId || order.accountId === accountId || offer.accountId === accountId)
+      ) {
+        const trade: ProducerTradeFlow = {
           kind: fill.kind,
           offerId: offer.id,
           orderId: order.id,
@@ -254,6 +362,10 @@ export function* producerTrades(
           dispatchedUnits: fill.grid.dispatchedUnits,
           gridPath: fill.grid.path,
         };
+        yield withIds
+          ? { id: JSON.stringify([receipt.turn, order.id, offer.id, "grid", index]), ...trade }
+          : trade;
+      }
       continue;
     }
     const order = orders.get(fill.orderId);
@@ -264,45 +376,63 @@ export function* producerTrades(
     const book = bookKey(order.commodity, fill.spillBook ?? order.book);
     const matchesOrder = (offer: ProducerOffer) =>
       (offer.accountId === order.accountId) === internal &&
+      (receipt.pairRestrictionExemptCommodities?.includes(order.commodity) ||
+        accountPairMayTrade(
+          blockedPairs,
+          order.accountId,
+          offer.accountId,
+          order.contractUnitPrice != null && order.supplierOfferId === offer.id
+        )) &&
       (!order.supplierOfferId || offer.id === order.supplierOfferId) &&
       (!suppliers || suppliers.has(offer.id)) &&
-      (!eligible || eligible.has(offer.id)) &&
+      (!eligible || eligible.has(offer.id) || !!order.fallbackOfferIds?.includes(offer.id)) &&
       (!fill.sellerState || offer.stateId === fill.sellerState) &&
       (!fill.homeCountry || offer.countryId === order.countryId) &&
-      (!fill.spillBook || offer.countryId === order.countryId) &&
+      (!fill.spillBook ||
+        offer.countryId === order.countryId ||
+        !!order.fallbackOfferIds?.includes(offer.id)) &&
       (fill.ownTier == null || ownTierOf(order, offer) === fill.ownTier) &&
       !(fill.skipOutsideFirst && offer.sellOutsideFirst);
     // Internal transfers and contract/supplier orders ignore the posted price
     // and keep the full-book scan. An ordinary public order takes exactly the
     // offers posted at the fill's price, which the bucket already holds.
-    const group =
+    const atPostedPrice =
       !internal &&
       !fill.spillBook &&
       order.supplierOfferId == null &&
-      order.contractUnitPrice == null
-        ? (priceBuckets.get(book)?.get(fill.unitPrice) ?? []).filter(matchesOrder)
-        : (books.get(book) ?? []).filter(
-            (offer) =>
-              matchesOrder(offer) &&
-              (internal || (order.contractUnitPrice ?? offer.unitPrice) === fill.unitPrice)
-          );
-    // A state-first fill draws on one state's offers individually, never on
-    // the shared price pool, so its sellers are replayed one by one.
-    const pooled =
+      order.contractUnitPrice == null;
+    const canPool =
       !internal &&
       !fill.sellerState &&
       !fill.homeCountry &&
       !fill.spillBook &&
       !fill.supplierOfferIds &&
       !order.eligibleOfferIds &&
+      (!restrictedAccounts.has(order.accountId) ||
+        receipt.pairRestrictionExemptCommodities?.includes(order.commodity)) &&
       !order.supplierOfferId &&
-      order.contractUnitPrice == null
-        ? poolByOffer.get(group[0]?.id)
-        : undefined;
+      order.contractUnitPrice == null;
+    const named = fill.supplierOfferIds
+      ? namedSuppliers(fill.supplierOfferIds, book, atPostedPrice ? fill.unitPrice : null)
+      : null;
+    const group = atPostedPrice
+      ? (named ?? priceBuckets.get(book)?.get(fill.unitPrice) ?? []).filter(matchesOrder)
+      : (named ?? books.get(book) ?? []).filter(
+          (offer) =>
+            matchesOrder(offer) &&
+            (internal || (order.contractUnitPrice ?? offer.unitPrice) === fill.unitPrice)
+        );
+    // A state-first fill draws on one state's offers individually, never on
+    // the shared price pool, so its sellers are replayed one by one.
+    const pooled = canPool ? poolByOffer.get(group[0]?.id) : undefined;
     const total = pooled?.total ?? group.reduce((sum, offer) => sum + remaining.get(offer.id)!, 0);
     // A replay group can drift from the clearing pass by rounding dust; share what it holds.
     if (!(total > 0)) continue;
-    const fillUnits = Math.min(fill.units, total);
+    const fillUnits = Math.min(reserved, total);
+    if (pooled && !(share > 0)) {
+      pooled.take(fillUnits);
+      continue;
+    }
     const visible =
       pooled && accountId && order.accountId !== accountId
         ? group.filter((offer) => offer.accountId === accountId)
@@ -312,9 +442,13 @@ export function* producerTrades(
       const units = Math.min(available, (fillUnits / total) * available);
       if (!(units > 0)) continue;
       if (!pooled) remaining.set(offer.id, Math.max(0, available - units));
-      if (accountId && order.accountId !== accountId && offer.accountId !== accountId) continue;
-      yield {
-        id: JSON.stringify([receipt.turn, order.id, offer.id]),
+      if (
+        !(share > 0) ||
+        (accountId && order.accountId !== accountId && offer.accountId !== accountId)
+      )
+        continue;
+      const accepted = units * share;
+      const trade: ProducerTradeFlow = {
         kind: fill.kind,
         offerId: offer.id,
         orderId: order.id,
@@ -322,16 +456,20 @@ export function* producerTrades(
         buyerAccountId: order.accountId,
         commodity: order.commodity,
         book: order.book,
-        units,
+        units: accepted,
         unitPrice: fill.unitPrice,
-        amount: units * fill.unitPrice,
+        amount: accepted * fill.unitPrice,
         sellerCountry: offer.countryId,
         buyerCountry: order.countryId,
       };
+      yield withIds ? { id: JSON.stringify([receipt.turn, order.id, offer.id]), ...trade } : trade;
     }
     if (pooled) pooled.take(fillUnits);
   }
 }
+
+/** Map key equality, which the price buckets use. */
+const sameValueZero = (a: number, b: number) => a === b || (a !== a && b !== b);
 
 export function nonNegative(value: number, label: string): number {
   if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid ${label}`);
@@ -389,6 +527,11 @@ export function quoteProducer(input: {
    * automatic ask anchors here; absent (no trade) it falls back to the reference.
    */
   clearingUnitPrice?: number;
+  /**
+   * The slow market price a non-zero posture is measured from
+   * (postureAnchorRules). Absent falls back to the clearing price.
+   */
+  postureAnchorUnitPrice?: number;
   /** This output sold nothing last turn: an automatic ask drops its markup. */
   soldNothingLastTurn?: boolean;
   variableUnitCost: number;
@@ -469,11 +612,25 @@ export function quoteProducer(input: {
   // price alone can sit above the clearing. A plant whose costs exceed the
   // market sells at the market and takes the loss.
   const clearing = input.clearingUnitPrice;
-  const anchor =
+  const market =
     clearing != null && Number.isFinite(clearing) && clearing > 0 ? clearing : reference;
+  // A chosen posture is measured from the slow anchor: a discount taken from a
+  // clearing it set itself would compound every turn. Automatic sellers still
+  // ask the market.
+  const postureAnchor = input.postureAnchorUnitPrice;
+  const anchor =
+    markup !== 0 && postureAnchor != null && Number.isFinite(postureAnchor) && postureAnchor > 0
+      ? postureAnchor
+      : market;
   // A seller that sold nothing last turn asks no more than the clearing, so an ask
   // stuck above the book steps down instead of repeating.
-  const ceiling = anchor * (input.soldNothingLastTurn ? Math.min(1, 1 + markup) : 1 + markup);
+  const undercut = anchor * (input.soldNothingLastTurn ? Math.min(1, 1 + markup) : 1 + markup);
+  const postureFloor = belowMarketAskFloor({
+    markup,
+    marketUnitPrice: anchor,
+    unitCost: breakEven,
+  });
+  const ceiling = Math.max(undercut, postureFloor);
   // Sell-through feedback (autoAskRules). With ask memory the controller decides
   // the price: sold out climbs one step, the deadband holds, a shortfall reverts
   // to the previous ask or steps down. Without memory the estimator below still
@@ -505,7 +662,7 @@ export function quoteProducer(input: {
   for (const order of input.demand)
     candidates.add(nonNegative(order.maximumUnitPrice, "demand limit"));
   const scored = [...candidates]
-    .filter((price) => price <= ceiling)
+    .filter((price) => price <= ceiling && price >= postureFloor)
     .map(estimate)
     .sort((a, b) => b.expectedProfit - a.expectedProfit || a.unitPrice - b.unitPrice);
   const best = scored[0];

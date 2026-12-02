@@ -13,8 +13,6 @@ import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import { regionalGrantAmount } from "@/lib/budget/regionalGrantField";
 import type { GameConfig, GameState } from "@/lib/db/types";
 import { COUNTRY_CONFIGS, isParliamentarySystem, type CountryId } from "@/lib/constants/countries";
-import { calculateFederalRevenue, loadLatestSourcedImportAggregates } from "@/lib/budget/revenue";
-import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
 import { FISCAL_YEAR_START_TURN_IN_YEAR, calculateFiscalYear } from "@/lib/budget/fiscalYear";
 import { calculateFederalLawAnnualCosts, normalizeFederalSpending } from "@/lib/budget/spending";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
@@ -32,6 +30,7 @@ import {
   type FiscalConsolidationSummary,
 } from "@/lib/budget/rules/fiscalStabilizer";
 import { loadDefenseFunding } from "./defenseFunding";
+import { loadBudgetDisplayAccounts } from "./budgetDisplayAccounts";
 import { loadOrganizationContributions } from "./organizationContributions";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -45,6 +44,8 @@ import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 import { federalBudgetSnapshotsCollection } from "@/lib/db/repositories/federalBudgetSnapshots";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { sovereignMaturityLadder } from "@/lib/budget/rules/maturityLadder";
+import { spendingAreaForLaw, type SpendingAreaId } from "@/lib/budget/rules/portfolioSpendingLines";
+import { sovereignBondOutstanding } from "@/lib/bonds/sovereignPrincipal";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
 
 /** One point on the fiscal-year trend series (stat strip compare + debt sparkline). */
@@ -57,6 +58,7 @@ export interface FyHistoryPoint {
   rating: CreditRating;
   /** Inputs for the prior close's rate breakdown, when the record carries them. */
   debtRate?: number;
+  debtInterest?: number;
   debtPrincipal?: number;
   investorConfidence?: number;
   gdpGrowth?: number;
@@ -68,7 +70,7 @@ type FyHistorySnap = {
   fiscalYear: number;
   budget: {
     revenue: { total: number };
-    spending: { total: number };
+    spending: { total: number; debtInterest?: number };
     debtToGdpRatio: number;
     gdp: number;
     creditRating: CreditRating;
@@ -82,7 +84,7 @@ type FyHistorySnap = {
 type FyHistoryLive = {
   fiscalYear: number;
   revenue: { total: number };
-  spending: { total: number };
+  spending: { total: number; debtInterest?: number };
   debtToGdpRatio: number;
   gdp: number;
   creditRating: CreditRating;
@@ -111,6 +113,7 @@ export function buildFyHistory(
       gdp: s.budget.gdp,
       rating: s.budget.creditRating,
       debtRate: s.budget.debt?.interestRate,
+      debtInterest: s.budget.spending.debtInterest,
       debtPrincipal: s.budget.debt?.principal,
       investorConfidence: s.budget.investorConfidence,
       gdpGrowth: s.budget.economicFactors?.gdpGrowth,
@@ -127,6 +130,7 @@ export function buildFyHistory(
       gdp: live.gdp,
       rating: live.creditRating,
       debtRate: live.debt?.interestRate,
+      debtInterest: live.spending.debtInterest,
       debtPrincipal: live.debt?.principal,
       investorConfidence: live.investorConfidence,
       gdpGrowth: live.economicFactors?.gdpGrowth,
@@ -275,6 +279,7 @@ export async function loadFederalBudgetDetail(params: {
           fiscalYear: 1,
           "budget.revenue.total": 1,
           "budget.spending.total": 1,
+          "budget.spending.debtInterest": 1,
           "budget.debtToGdpRatio": 1,
           "budget.gdp": 1,
           "budget.creditRating": 1,
@@ -424,36 +429,18 @@ export async function loadFederalBudgetDetail(params: {
       surplus: federalSurplus({ revenue: storedNationalBudget.revenue, spending }),
     };
   } else {
-    // Money wiring (interstate-logistics plan step 5, phase B): mirror the
-    // persisted-budget netting here too, so a page load between turns shows
-    // the same tariff figure `refreshNationalBudgetRevenue` last wrote,
-    // instead of silently reverting to the un-netted GDP proxy on every read.
-    let sourcedImports: { tariffPaidAnchor: number; importValueAnchor: number } | undefined;
-    if (gameConfig?.interstateMoneyWiringEnabled === true) {
-      const sourcedByCountry = await loadLatestSourcedImportAggregates(db, currentTurn);
-      const agg = sourcedByCountry.get(countryId);
-      if (agg) {
-        sourcedImports = { tariffPaidAnchor: agg.tariffPaid, importValueAnchor: agg.importValue };
-      }
-    }
-    const fxByCurrency = sourcedImports ? await loadFxRatesByCurrency(db) : undefined;
-    const recalculatedRevenue = await calculateFederalRevenue(
+    const accounts = await loadBudgetDisplayAccounts(
       db,
-      storedNationalBudget.taxRates,
-      budgetId,
-      undefined,
-      undefined,
-      undefined,
-      fxByCurrency,
-      sourcedImports
+      storedNationalBudget,
+      countryId,
+      currentTurn,
+      gameConfig?.interstateMoneyWiringEnabled === true
     );
-    const spending = normalizeFederalSpending(storedNationalBudget.spending);
     resolvedNationalBudget = {
       ...storedNationalBudget,
       fiscalYear: liveFiscalYear,
-      revenue: recalculatedRevenue,
-      spending,
-      surplus: federalSurplus({ revenue: recalculatedRevenue, spending }),
+      ...accounts,
+      surplus: federalSurplus(accounts),
     };
   }
 
@@ -511,15 +498,33 @@ export async function loadFederalBudgetDetail(params: {
     new Set(enactedLaws.map((l) => l.legislationTypeId).filter((id): id is string => !!id))
   );
   const revenueTaxTypeByLegId = new Map<string, string>();
+  const spendingAreaByLegId = new Map<string, SpendingAreaId>();
   if (legislationTypeIds.length > 0) {
     const legislationTypes = await legislationTypesCollection<{
       _id: string;
       taxRateChange?: { taxType?: string };
+      policyDomain?: string;
+      administration?: { primaryPortfolioId?: string };
     }>(db)
-      .find({ _id: { $in: legislationTypeIds } }, { projection: { "taxRateChange.taxType": 1 } })
+      .find(
+        { _id: { $in: legislationTypeIds } },
+        {
+          projection: {
+            "taxRateChange.taxType": 1,
+            policyDomain: 1,
+            "administration.primaryPortfolioId": 1,
+          },
+        }
+      )
       .toArray();
     for (const t of legislationTypes) {
       if (t.taxRateChange?.taxType) revenueTaxTypeByLegId.set(t._id, t.taxRateChange.taxType);
+      const area = spendingAreaForLaw({
+        legislationTypeId: t._id,
+        policyDomain: t.policyDomain,
+        portfolioId: t.administration?.primaryPortfolioId,
+      });
+      if (area) spendingAreaByLegId.set(t._id, area);
     }
   }
   const { items: federalLawCosts } = await calculateFederalLawAnnualCosts(
@@ -534,8 +539,12 @@ export async function loadFederalBudgetDetail(params: {
       ? revenueTaxTypeByLegId.get(law.legislationTypeId)
       : undefined;
     const annualCost = annualCostByLawId.get(law._id.toString());
+    const spendingArea = law.legislationTypeId
+      ? spendingAreaByLegId.get(law.legislationTypeId)
+      : undefined;
     return {
       ...law,
+      ...(spendingArea ? { spendingArea } : {}),
       ...(revenueTaxType ? { revenueTaxType } : {}),
       ...(annualCost != null ? { annualCost } : {}),
     };
@@ -580,12 +589,24 @@ export async function loadFederalBudgetDetail(params: {
         matured: { $ne: true },
         defaulted: { $ne: true },
       },
-      { projection: { totalIssued: 1, couponRate: 1, maturityTurn: 1 } }
+      {
+        projection: {
+          issuerType: 1,
+          matured: 1,
+          defaulted: 1,
+          totalIssued: 1,
+          restructureHaircutPercent: 1,
+          couponRate: 1,
+          maturityTurn: 1,
+        },
+      }
     )
     .toArray();
+  // Same outstanding face the coupon book charges interest on, so the ladder
+  // adds up to the interest line instead of drifting by restructure haircuts.
   const maturityLadder = sovereignMaturityLadder(
     sovereignBonds.map((bond) => ({
-      principal: bond.totalIssued,
+      principal: sovereignBondOutstanding(bond),
       couponRatePct: bond.couponRate,
       maturityTurn: bond.maturityTurn,
     })),

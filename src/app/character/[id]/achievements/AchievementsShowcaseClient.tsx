@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Lock } from "lucide-react";
 import { AchievementIcon } from "@/lib/utils/achievementIcons";
 import { getRarityStyle, type RarityTier } from "@/lib/utils/achievementRarity";
@@ -21,6 +22,8 @@ interface AchievementItem {
   icon: string;
   category: string;
   earnedAt: string | null;
+  /** Earlier character's name when the award was earned under another name. */
+  earnedAs?: string | null;
   rarity: number;
   earned: boolean;
   isHidden: boolean;
@@ -31,6 +34,12 @@ interface AchievementItem {
 interface RecentHolder {
   name: string;
   earnedAt: string;
+}
+
+function EarnedAsNote({ name, className }: { name?: string | null; className: string }) {
+  const t = useTranslations("profile.achievements");
+  if (!name) return null;
+  return <p className={className}>{t("earnedAs", { name })}</p>;
 }
 
 const CATEGORIES = ["special", "election", "legislation", "action", "social", "milestone"];
@@ -127,10 +136,8 @@ export function AchievementsShowcaseClient({
                 key={tier}
                 className="rounded-lg border border-card-border bg-card-elevated p-2 text-center"
               >
-                <div className="text-heading-sm font-bold text-foreground">
-                  {rarityCounts[tier]}
-                </div>
-                <div className="text-body-xs capitalize text-muted">{tier}</div>
+                <div className="text-heading font-bold text-foreground">{rarityCounts[tier]}</div>
+                <div className="text-body-sm capitalize text-muted">{tier}</div>
               </div>
             ))}
           </div>
@@ -142,7 +149,7 @@ export function AchievementsShowcaseClient({
 
       {nearlyThere.length > 0 && (
         <section>
-          <h2 className="text-heading-lg text-foreground">Nearly there</h2>
+          <h2 className="text-heading text-foreground">Nearly there</h2>
           <p className="mt-1 text-body text-muted">The closest achievements still in reach.</p>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             {nearlyThere.map((item) => {
@@ -186,7 +193,7 @@ export function AchievementsShowcaseClient({
         if (!categoryItems.length) return null;
         return (
           <section key={category}>
-            <h2 className="text-heading-lg text-foreground">{LABELS[category]}</h2>
+            <h2 className="text-heading text-foreground">{LABELS[category]}</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {categoryItems.map((item) => {
                 const hidden = !item.earned && item.isHidden;
@@ -219,11 +226,17 @@ export function AchievementsShowcaseClient({
                         <p className="mt-1 text-body-sm text-muted">
                           {hidden ? "Hidden achievement" : item.description}
                         </p>
+                        {item.earned && (
+                          <EarnedAsNote
+                            name={item.earnedAs}
+                            className="mt-1 text-body-sm font-medium text-foreground"
+                          />
+                        )}
                         <p
-                          className="mt-3 text-body-xs font-semibold"
+                          className="mt-3 text-body-sm font-semibold"
                           style={{ color: rarity.borderColor }}
                         >
-                          {item.rarity.toFixed(1)}% of players, {rarity.label}
+                          {item.rarity.toFixed(1)}% of player accounts have this, {rarity.label}
                         </p>
                       </div>
                     </div>
@@ -243,6 +256,12 @@ export function AchievementsShowcaseClient({
         {selected && (
           <div>
             <p className="text-body text-muted">{selected.description}</p>
+            {selected.earned && (
+              <EarnedAsNote
+                name={selected.earnedAs}
+                className="mt-2 text-body font-medium text-foreground"
+              />
+            )}
             <h3 className="mt-5 font-semibold text-foreground">Recently unlocked by</h3>
             {holdersLoading ? (
               <p className="mt-2 text-body-sm text-muted">Loading...</p>

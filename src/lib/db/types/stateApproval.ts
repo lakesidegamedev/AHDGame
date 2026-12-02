@@ -11,12 +11,22 @@ import type { CountryId } from "../../constants/countries";
  * The `history` array keeps the last 20 turns for charting.
  */
 export interface StateApprovalHistory {
-  /** State ID — used as the document _id */
+  /** Country-qualified key; legacy unqualified keys are rekeyed by the next snapshot. */
   _id: string;
   stateId: string;
   countryId: CountryId;
   /** 0–100: this region's approval at the latest snapshot */
   approvalRating: number;
+  disapprovalRating?: number;
+  netApproval?: number;
+  /** Unclamped score keeps compensating decisions reversible at 0 and 100. */
+  approvalRawRating?: number;
+  baseApproval?: number;
+  activeModifiers?: import("@/lib/approval/activeModifier").ActiveModifier[];
+  /** Durable additive decisions, kept separate from recomputed performance. */
+  approvalAdjustment?: number;
+  /** Atomic country snapshot receipt; repeat runs do not advance smoothing. */
+  lastSnapshotTurn?: number;
   /** Crisis approval writes already applied here, so a repeated write is a no-op. */
   appliedCrisisEffects?: string[];
   /** Turn-by-turn history (most recent last, capped at 20 entries) */

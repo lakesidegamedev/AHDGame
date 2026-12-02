@@ -7,6 +7,7 @@ import type { AlignmentStatus } from "@/lib/alignment/project";
 import type { LedgerRow, WorldAlignmentView } from "@/lib/alignment/queries/worldAlignment";
 import { ShareBar, POLE_TEXT } from "@/components/alignment/ShareBar";
 import { alignmentColor } from "@/lib/constants/alignmentColors";
+import { pillClass } from "@/components/ui/selectedState";
 
 /** Band label + the semantic token it renders in. */
 const BAND: Record<AlignmentStatus, { label: string; text: string }> = {
@@ -56,7 +57,7 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
     { key: "all", label: "All" },
     ...view.poles.map((p) => ({ key: p.id as Filter, label: p.label })),
     { key: "non-aligned", label: "Non-aligned" },
-    { key: "in-play", label: "In play" },
+    { key: "in-play", label: "Contested or non-aligned" },
   ];
 
   return (
@@ -77,18 +78,19 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
             >
               {tallies.byPole.get(pole.id) ?? 0}
             </div>
-            <div className="text-body-xs text-muted">nations leading</div>
+            <div className="text-body-sm text-muted">countries where this center leads</div>
           </div>
         ))}
         <div className="rounded-lg border border-card-border bg-card p-3 shadow-card">
           <div className="text-body-sm font-medium text-muted">Non-aligned</div>
           <div className="font-mono text-heading tabular-nums text-muted">{tallies.undecided}</div>
-          <div className="text-body-xs text-muted">lead within {ALIGNMENT_GATES.nonAligned}</div>
+          <div className="text-body-sm text-muted">
+            lead of {ALIGNMENT_GATES.nonAligned} points or less
+          </div>
         </div>
         <div className="rounded-lg border border-card-border bg-card p-3 shadow-card">
-          <div className="text-body-sm font-medium text-muted">In play</div>
+          <div className="text-body-sm font-medium text-muted">Contested or non-aligned</div>
           <div className="font-mono text-heading tabular-nums text-warning">{tallies.inPlay}</div>
-          <div className="text-body-xs text-muted">contested or non-aligned</div>
         </div>
       </div>
 
@@ -100,11 +102,7 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
             type="button"
             aria-pressed={filter === chip.key}
             onClick={() => setFilter(chip.key)}
-            className={`rounded-full border px-3 py-1 text-body-sm transition-colors ${
-              filter === chip.key
-                ? "border-muted bg-card-elevated text-foreground"
-                : "border-card-border text-muted hover:text-foreground"
-            }`}
+            className={`px-3 py-1 text-body-sm ${pillClass(filter === chip.key)}`}
           >
             {chip.label}
           </button>
@@ -118,6 +116,12 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
           className="ml-auto rounded-md border border-card-border bg-card px-3 py-1 text-body-sm text-foreground"
         />
       </div>
+
+      <p className="text-body-sm text-muted">
+        Lead is the gap between a country’s top two influence shares. Non-members at {view.joinGate}{" "}
+        points qualify as Eligible. At {ALIGNMENT_GATES.locked} points, influence actions are
+        blocked (Locked). A member below {view.joinGate} points shows Defection risk.
+      </p>
 
       {/* Ledger */}
       <div className="rounded-lg border border-card-border bg-card shadow-card">
@@ -164,13 +168,6 @@ export function ColdWarLedgerClient({ view }: { view: WorldAlignmentView }) {
           </p>
         )}
       </div>
-
-      <p className="text-body-sm text-muted">
-        Bands compare a nation&rsquo;s <span className="text-foreground">lead</span> — its leading
-        bloc&rsquo;s share minus the runner-up&rsquo;s — against this era&rsquo;s gate of{" "}
-        {view.joinGate}. A nation whose lead sits within {ALIGNMENT_GATES.nonAligned} reads as
-        non-aligned, whatever its largest share.
-      </p>
     </main>
   );
 }
@@ -179,12 +176,13 @@ function Header({ view }: { view: WorldAlignmentView }) {
   return (
     <header className="space-y-1">
       <p className="text-body-sm font-medium text-muted">
-        {view.year} · {view.poles.length} blocs · gate {view.joinGate}
+        {view.year} · {view.poles.length} influence centers · {view.rows.length} countries tracked
       </p>
-      <h1 className="text-display font-semibold">Cold War ledger</h1>
+      <h1 className="text-display font-semibold">World alignment</h1>
       <p className="max-w-prose text-body text-muted">
-        Where every nation stands between the blocs. Each holds a share per bloc plus an uncommitted
-        remainder, always totalling 100.
+        Each country has 100 points split between centers of influence and its uncommitted share. An
+        influence lead measures diplomatic alignment. Alliance membership is listed separately. The
+        ledger includes countries outside the playable roster.
       </p>
     </header>
   );
@@ -202,7 +200,7 @@ function Th({
   return (
     <th
       scope="col"
-      className={`px-2 py-2 text-body-xs uppercase tracking-wide text-muted sm:px-3 ${
+      className={`px-2 py-2 text-body-sm uppercase tracking-wide text-muted sm:px-3 ${
         numeric ? "text-right" : "text-left"
       } ${className ?? ""}`}
     >
@@ -218,7 +216,7 @@ function Row({ row, view }: { row: LedgerRow; view: WorldAlignmentView }) {
       <td className="px-2 py-2 text-body-sm font-medium text-foreground sm:px-3">
         {row.name}
         {!row.isPlayable && (
-          <span className="ml-2 whitespace-nowrap text-body-xs font-normal text-muted">
+          <span className="ml-2 whitespace-nowrap text-body-sm font-normal text-muted">
             not playable
           </span>
         )}

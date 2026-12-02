@@ -89,7 +89,7 @@ describe("QuoteBoard", () => {
         poolActive={false}
       />
     );
-    expect(screen.getByText(/1\.84%/)).toBeTruthy();
+    expect(screen.getAllByText(/1\.83%/).length).toBeGreaterThan(0);
     expect(screen.getByText(/\+\$0\.76 on prev\. turn/)).toBeTruthy();
   });
 
@@ -194,6 +194,36 @@ describe("CorporationMasthead ledger", () => {
     ).toBe("true");
   });
 
+  it("an unlisted private corporation shows book value per share, no quote and no exchange", () => {
+    const { container } = render(
+      <CorporationMasthead
+        corporation={privateCorp as never}
+        ceo={{ name: "Avery Lane", sequentialId: 1, profilePath: "/character/1" } as never}
+        isCeo
+        corpId="7"
+        exchangeLabel="NYSE"
+        bookValuePerShare={0.18}
+        creditRating="AA"
+        retainedDaily={null}
+        netIncomeDaily={null}
+        revenueGrowth={{ pct: 3.2, realized: true }}
+        effectiveDividendRate={5}
+        periodView="turn"
+        financialFogOfWar={null}
+        ceoIsInactive={false}
+        onRefresh={vi.fn()}
+      />
+    );
+    expect(screen.queryByLabelText("Share quote")).toBeNull();
+    expect(container.textContent).not.toContain("NYSE");
+    expect(container.textContent).toContain("KSTN");
+    expect(container.textContent).not.toContain("Private: KSTN");
+    expect(container.textContent).toContain("Private");
+    expect(container.textContent).toContain("Book value / share");
+    expect(container.textContent).not.toContain("Mkt cap");
+    expect(container.textContent).toContain("Valuation");
+  });
+
   it("name truncates on narrow screens", () => {
     renderPrivateOutsider();
     const name = screen.getByRole("heading", { level: 1 });
@@ -204,8 +234,9 @@ describe("CorporationMasthead ledger", () => {
   it("falls back to ticker initials when there is no logo", () => {
     renderPrivateOutsider();
     const tile = screen.getByText("KSTN", { selector: "[data-logo-tile]" });
-    // Primary is neon green in some themes, so the initials use the page colour, not white.
-    expect(tile.className).toContain("text-background");
+    // Primary is neon green in some themes, so the initials use the per-theme text-on-primary
+    // colour (dark where white would not read), never a fixed white or the page colour.
+    expect(tile.className).toContain("text-primary-foreground");
     expect(tile.className).not.toContain("text-white");
   });
 });

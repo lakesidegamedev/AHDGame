@@ -98,3 +98,60 @@ describe("run meter idle causes", () => {
     expect(meter()).toContain("Kept low after a cash cut");
   });
 });
+
+describe("RunMeter over capacity", () => {
+  it("explains output above capacity from a production push and keeps the bar in its track", () => {
+    const { container, getByTestId } = render(
+      <RunMeter
+        capacityUnits={340}
+        producedUnits={391}
+        soldUnits={391}
+        idleCauses={[]}
+        sectorType="technology"
+        productionPolicyLevel={25}
+      />
+    );
+    expect(getByTestId("run-over-capacity").textContent).toContain(
+      "Made 115% of installed capacity"
+    );
+    expect(getByTestId("run-over-capacity").textContent).toContain("+25%");
+    const widths = Array.from(container.querySelectorAll<HTMLElement>("[style]")).map((el) =>
+      parseFloat(el.style.width)
+    );
+    expect(widths.every((w) => w <= 100.0001)).toBe(true);
+  });
+});
+
+describe("RunMeter past the production push limit", () => {
+  it("says capacity changed when made output exceeds the push limit", () => {
+    const { getByTestId } = render(
+      <RunMeter
+        capacityUnits={340}
+        producedUnits={401}
+        soldUnits={401}
+        idleCauses={[]}
+        sectorType="technology"
+        productionPolicyLevel={25}
+      />
+    );
+    const text = getByTestId("run-over-capacity").textContent ?? "";
+    expect(text).toContain("Made 118% of installed capacity");
+    expect(text).toContain("up to 115%");
+    expect(text).toContain("Installed capacity is lower now");
+  });
+});
+
+describe("run meter input shortage", () => {
+  it("names the missing input in the legend", () => {
+    const { container } = render(
+      <RunMeter
+        capacityUnits={100}
+        producedUnits={60}
+        soldUnits={60}
+        idleCauses={[{ cause: "inputs", units: 40, heldInput: "Steel" }]}
+        sectorType="manufacturing"
+      />
+    );
+    expect(container.textContent).toContain("Stopped: short of Steel");
+  });
+});

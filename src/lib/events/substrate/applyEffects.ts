@@ -1,3 +1,6 @@
+import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
+import type { AnyBulkWriteOperation } from "mongodb";
+import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
@@ -8,9 +11,9 @@ import {
   type CurrencyCode,
 } from "@/lib/constants/currencies";
 import type { Character } from "@/lib/db/types/character";
-import type { ElectionCandidate } from "@/lib/db/types/election";
+
 import type { EventEffect } from "@/lib/db/types/events";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
+
 import type { SentimentPulse } from "@/lib/db/types/sentimentPulse";
 import { anchorToLocal, campaignAnchorToLocal } from "@/lib/campaigns/campaignCurrency";
 import {
@@ -125,6 +128,7 @@ async function applyCountryEffects(
     );
   }
 
+  const approvalOps: AnyBulkWriteOperation<Document>[] = [];
   for (const [effectIndex, effect] of effects.entries()) {
     const effectKey = `${ctx.instance._id.toHexString()}:${effectIndex}`;
     switch (effect.type) {
@@ -173,23 +177,24 @@ async function applyCountryEffects(
       }
       case "approvalDelta": {
         if (effect.delta === 0) break;
-        if (ctx.treasuryCashLedgerEnabled) {
-          await governmentApprovalsCollection<Document>(ctx.db).updateOne(
-            {
+        approvalOps.push({
+          updateOne: {
+            filter: {
               _id: countryId as unknown as ObjectId,
-              appliedEventEffects: { $ne: effectKey },
+              ...(ctx.treasuryCashLedgerEnabled ? { appliedEventEffects: { $ne: effectKey } } : {}),
             },
-            {
-              $inc: { approvalRating: effect.delta },
-              $addToSet: { appliedEventEffects: effectKey },
-            }
-          );
-        } else {
-          await governmentApprovalsCollection<Document>(ctx.db).updateOne(
-            { _id: countryId as unknown as ObjectId },
-            { $inc: { approvalRating: effect.delta } }
-          );
-        }
+            update: approvalDeltaUpdate(
+              effect.delta,
+              ctx.treasuryCashLedgerEnabled
+                ? {
+                    appliedEventEffects: {
+                      $setUnion: [{ $ifNull: ["$appliedEventEffects", []] }, [effectKey]],
+                    },
+                  }
+                : {}
+            ),
+          },
+        });
         break;
       }
       case "sectorDemandModifier": {
@@ -282,6 +287,10 @@ async function applyCountryEffects(
           `applyDeclarativeEffects: effect type "${effect.type}" is not valid for country scope`
         );
     }
+  }
+  if (approvalOps.length) {
+    await ensureGovernmentApproval(ctx.db, [countryId]);
+    await governmentApprovalsCollection<Document>(ctx.db).bulkWrite(approvalOps, { ordered: true });
   }
 }
 
@@ -517,7 +526,7 @@ export async function applyCountryApprovalDelta(
   if (delta === 0) return;
   await governmentApprovalsCollection<Document>(db).updateOne(
     { _id: countryId as unknown as ObjectId },
-    { $inc: { approvalRating: delta } }
+    approvalDeltaUpdate(delta)
   );
 }
 
@@ -546,6 +555,8 @@ export async function applyDeclarativeEffects(
   const campaignRates = await loadCampaignCurrencyRates(ctx.db);
   const homeCurrency = getHomeCurrency(character, ctx.preset);
   const charUpdates: Record<string, number> = {};
+  let campaignFundsDelta = 0;
+  let fundedElectionId: ObjectId | null = null;
   let favorability = character.favorability ?? 50;
   let infamy = character.infamy ?? 0;
   let politicalInfluence = character.politicalInfluence ?? 0;
@@ -590,10 +601,8 @@ export async function applyDeclarativeEffects(
         );
         // Campaign documents hold their spendable money in `funds`; every
         // campaign reader and upkeep path uses it, with or without forex.
-        await campaignsCollection<Document>(ctx.db).updateOne(
-          { characterId, electionId },
-          { $inc: { funds: localDelta } }
-        );
+        campaignFundsDelta += localDelta;
+        fundedElectionId = electionId;
         break;
       }
       case "campaignSupport": {
@@ -651,6 +660,12 @@ export async function applyDeclarativeEffects(
   const update: Record<string, unknown> = { $set: setFields };
   if (Object.keys(charUpdates).length > 0) {
     update.$inc = charUpdates;
+  }
+  if (fundedElectionId && campaignFundsDelta !== 0) {
+    await campaignsCollection<Document>(ctx.db).updateOne(
+      { candidateId: characterId, electionId: fundedElectionId },
+      { $inc: { funds: campaignFundsDelta } }
+    );
   }
   await charactersCollection(ctx.db).updateOne({ _id: characterId }, update);
 }

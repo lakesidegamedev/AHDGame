@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { MongoClient, ObjectId, type Db } from "mongodb";
-import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { getDb } from "@/lib/mongodb";
 import { resetLedgerShadowFlagCache } from "@/lib/ledger/featureFlag";
 import { writeBalanceSnapshot, writePreForexBalanceCheckpoint } from "@/lib/ledger/balanceSnapshot";
@@ -55,7 +55,7 @@ async function world(
       throw new Error("Native treasury fixtures require a local sandbox endpoint");
     client ??= await MongoClient.connect(uri.toString(), { maxPoolSize: 1 });
     db = client.db(`ahd_sim_fixture_treasury_${randomUUID().replaceAll("-", "").slice(0, 24)}`);
-  } else db = createInMemoryDb() as unknown as Db;
+  } else db = createTransactionalMemoryDb().db;
   await db
     .collection<{ _id: string; ledgerShadow: boolean }>("gameConfig")
     .insertOne({ _id: "default", ledgerShadow: options.shadow ?? true });
@@ -149,14 +149,14 @@ for (const native of [false, true]) {
           { countryId: "UK", corpId, amountLocal: 1_000, corpCurrency: "USD" },
           NOW
         );
-        expect(await cash(db, corpId)).toEqual({ corp: 201_000, treasury: 999_000 });
+        expect(await cash(db, corpId)).toEqual({ corp: 202_000, treasury: 999_000 });
         await close(db, 2);
         const legs = (await db.collection<LedgerEntry>("ledgerEntries").find({}).toArray()).map(
           (entry) => entry.legs[0]
         );
         expect(legs.map((leg) => [leg.account, leg.anchorAmount]).sort()).toEqual(
           [
-            [`corporation:${corpId.toString()}:USD`, 1_000],
+            [`corporation:${corpId.toString()}:USD`, 2_000],
             ["government:UK:GBP", -2_000],
           ].sort()
         );
@@ -167,10 +167,12 @@ for (const native of [false, true]) {
         await writeBalanceSnapshot(db, 1);
         const context = await loadTreasuryCashContext(db, 2);
         const result = await withTreasuryCashBatch(db, context, (ledger) =>
-          processSoeOperations(db, NOW, 1991, undefined, ledger)
+          processSoeOperations(db, NOW, 1991, new Map([[corpId.toString(), -50_000]]), ledger)
         );
         expect(result.backing).toHaveLength(1);
-        expect(await cash(db, corpId)).toEqual({ corp: 0, treasury: 995_678 });
+        // Cover is whole currency units: the 4,321.5 hole is covered by 4,322, and the
+        // treasury pays exactly what the corporation receives.
+        expect(await cash(db, corpId)).toEqual({ corp: 0.5, treasury: 995_678 });
         await close(db, 2);
       });
 
@@ -196,8 +198,8 @@ for (const native of [false, true]) {
           { countryId: "FR", corpId, amountLocal: 700, corpCurrency: "GBP" },
           NOW
         );
-        expect(await cash(db, corpId)).toEqual({ corp: 199_300, treasury: 999_500 });
-        await close(db, 2);
+        expect(await cash(db, corpId)).toEqual({ corp: 199_300, treasury: 1_000_000 });
+        await close(db, 1);
         expect(await ledgerAccounts(db)).not.toContain(`corporation:${missingCorp.toString()}:GBP`);
       });
 
@@ -245,7 +247,8 @@ for (const native of [false, true]) {
             now: NOW,
             turn: 2,
             currentYear: 1991,
-            corpSnapshots: [],
+            // Plants cover up to the realized loss, so report one larger than the hole.
+            corpSnapshots: [{ corpId, income: -50_000 } as never],
             corpById: new Map(),
             mark: () => {},
           })

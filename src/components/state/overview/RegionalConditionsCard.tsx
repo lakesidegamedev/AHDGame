@@ -10,17 +10,24 @@ import {
   type ActiveModifier,
 } from "@/lib/approval/activeModifier";
 import { regionApprovalUrl } from "@/lib/urls";
-import { computeRegionalConditionMargin } from "@/lib/states/conditions/marginEffects";
+import { buildModifierExplanation, chipMargin } from "@/components/approval/modifierTitle";
+import {
+  computeRegionalConditionMargin,
+  sumRegionalConditionMargins,
+  REGIONAL_CONDITION_MARGIN_CAP,
+} from "@/lib/states/conditions/marginEffects";
+import { approvalText } from "@/lib/ui/tone";
 
 /** Overview shows the highest-impact drivers; the rest live on the full page. */
 const OVERVIEW_HEADLINE_MAX = 6;
 
 function approvalColor(v: number) {
-  return v >= 50 ? "text-success" : v >= 40 ? "text-warning" : "text-error";
+  return approvalText(v);
 }
 
 function signed(n: number, suffix = ""): string {
-  return `${n > 0 ? "+" : ""}${n}${suffix}`;
+  // One decimal everywhere, so "+6" and "-11.2" never sit side by side.
+  return `${n > 0 ? "+" : ""}${n.toFixed(1)}${suffix}`;
 }
 
 function toneClass(n: number, kind: "text" | "bg" | "fill"): string {
@@ -35,18 +42,6 @@ function toneClass(n: number, kind: "text" | "bg" | "fill"): string {
     return "bg-error/80";
   }
   return kind === "text" ? "text-muted" : "bg-muted";
-}
-
-function marginForModifier(modifier: ActiveModifier): number | null {
-  if (
-    modifier.source === "address" ||
-    modifier.source === "war" ||
-    modifier.source === "banking" ||
-    modifier.source === "market"
-  )
-    return null;
-  if (modifier.marginEffect === 0) return null;
-  return modifier.marginEffect ?? null;
 }
 
 /**
@@ -118,7 +113,7 @@ function ApprovalMeter({
         <div>
           <div className="text-body-sm text-muted">Approval</div>
           <div
-            className={`text-3xl font-bold tabular-nums leading-none ${approvalColor(approval)}`}
+            className={`text-display font-bold tabular-nums leading-none ${approvalColor(approval)}`}
           >
             {approval.toFixed(1)}%
           </div>
@@ -127,7 +122,7 @@ function ApprovalMeter({
           {baseApproval != null && (
             <>
               <div className="text-body-sm text-muted">Base</div>
-              <div className="text-sm font-semibold tabular-nums text-foreground">
+              <div className="text-body font-semibold tabular-nums text-foreground">
                 {baseApproval.toFixed(1)}%
               </div>
             </>
@@ -153,9 +148,8 @@ function ApprovalMeter({
 
 function DriverRow({ modifier }: { modifier: ActiveModifier }) {
   const positive = modifier.effect > 0;
-  const margin = marginForModifier(modifier);
+  const margin = chipMargin(modifier);
   const isAddress = modifier.source === "address";
-  const isWar = modifier.source === "war";
 
   return (
     <li
@@ -164,24 +158,18 @@ function DriverRow({ modifier }: { modifier: ActiveModifier }) {
         (positive ? "border-success/25 bg-success/5" : "border-error/25 bg-error/5") +
         (isAddress ? " border-dashed" : "")
       }
-      title={
-        isAddress
-          ? "Temporary boost from an active State of the State address (approval only)"
-          : isWar
-            ? "How the war is going: the front line, whether allies are contributing, and how long the public has carried it. Fades gradually once the fighting ends. Affects approval only."
-            : "Derived from regional metric thresholds; affects approval and sector profit margins"
-      }
+      title={buildModifierExplanation(modifier).join("\n")}
     >
       <span
         className={
-          "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-xs font-bold tabular-nums " +
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-body-sm font-bold tabular-nums " +
           (positive ? "bg-success/15 text-success" : "bg-error/15 text-error")
         }
         aria-hidden
       >
         {positive ? "+" : "−"}
       </span>
-      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+      <span className="min-w-0 flex-1 truncate text-body font-medium text-foreground">
         {modifier.label}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
@@ -192,11 +180,11 @@ function DriverRow({ modifier }: { modifier: ActiveModifier }) {
         >
           {signed(modifier.effect)} appr.
         </span>
-        {margin != null && margin !== 0 && (
+        {margin != null && (
           <span
             className={
               "text-body-sm font-medium tabular-nums " +
-              (margin > 0 ? "text-success" : "text-error")
+              (margin > 0 ? "text-success" : margin < 0 ? "text-error" : "text-muted")
             }
           >
             {signed(margin)}pp margin
@@ -221,15 +209,21 @@ export function RegionalConditionsCard({
   baseApproval?: number | null;
 }) {
   const [open, setOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const panelId = useId();
   const netApproval =
     approval != null && baseApproval != null
       ? Math.round((approval - baseApproval) * 10) / 10
       : netModifierEffect(modifiers);
   const netMargin = computeRegionalConditionMargin(modifiers);
+  const rawMargin = sumRegionalConditionMargins(modifiers);
+  const marginCapped = rawMargin !== netMargin;
   const href = regionApprovalUrl(countryId, stateId);
   const showScore = approval != null;
-  const { headline, remainder } = prioritizeModifiers(modifiers, { max: OVERVIEW_HEADLINE_MAX });
+  const { headline: topDrivers, remainder } = prioritizeModifiers(modifiers, {
+    max: OVERVIEW_HEADLINE_MAX,
+  });
+  const headline = showAll ? [...topDrivers, ...remainder] : topDrivers;
   const forces = splitConditionForces(modifiers);
   const hasForces = modifiers.length > 0;
 
@@ -248,7 +242,7 @@ export function RegionalConditionsCard({
             aria-hidden
           />
           <div>
-            <h2 className="text-heading-sm font-semibold text-foreground">Regional conditions</h2>
+            <h2 className="text-heading font-semibold text-foreground">Regional conditions</h2>
             {open ? (
               <p className="mt-0.5 max-w-prose text-body text-muted">
                 Conditions lifting or dragging government approval.
@@ -283,6 +277,11 @@ export function RegionalConditionsCard({
               <div className={`mt-0.5 font-semibold tabular-nums ${toneClass(netMargin, "text")}`}>
                 {signed(netMargin, "pp")}
               </div>
+              {marginCapped && (
+                <div className="text-body-sm text-muted">
+                  from {signed(rawMargin, "pp")}, capped at {REGIONAL_CONDITION_MARGIN_CAP}pp
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -312,7 +311,8 @@ export function RegionalConditionsCard({
                   Top drivers
                   {remainder.length > 0 && (
                     <span>
-                      , showing {headline.length} of {modifiers.length}
+                      , showing {headline.length} of {modifiers.length}, largest approval effect
+                      first
                     </span>
                   )}
                 </div>
@@ -321,6 +321,15 @@ export function RegionalConditionsCard({
                     <DriverRow key={m.id} modifier={m} />
                   ))}
                 </ul>
+                {remainder.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((v) => !v)}
+                    className="mt-2 text-body-sm font-medium text-foreground underline decoration-card-border underline-offset-4"
+                  >
+                    {showAll ? "Show top drivers only" : `Show all ${modifiers.length} drivers`}
+                  </button>
+                )}
               </div>
             </div>
           ) : (

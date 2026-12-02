@@ -3,6 +3,9 @@ import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (db: unknown, fn: (tx: unknown) => unknown) => fn(db),
+}));
 vi.mock("@/lib/api/requireAuth", () => ({
   requireAuthWithCharacter: vi.fn(),
 }));
@@ -83,6 +86,33 @@ describe("caucus membership recruitment route", () => {
     });
   });
 
+  it.each([true, false])(
+    "fences caucus admission against a changed NPP party (claim %s)",
+    async (matched) => {
+      db.collectionMocks["nppRelationships"]!.findOne.mockResolvedValue({ relationshipScore: 80 });
+      db.collectionMocks["caucusMemberships"]!.find.mockReturnValue(cursor([]));
+      db.collectionMocks["caucusMemberships"]!.findOne.mockResolvedValue(null);
+      db.collectionMocks["npps"]!.updateOne.mockResolvedValue({ matchedCount: matched ? 1 : 0 });
+      const { POST } = await import("./route");
+      const response = await POST(
+        new Request("http://localhost/api/country/us/parties/7/caucuses/main-street/members", {
+          method: "POST",
+          body: JSON.stringify({ memberType: "npp", memberId: nppId.toString() }),
+          headers: { "Content-Type": "application/json" },
+        }),
+        { params: Promise.resolve({ code: "us", id: "7", slug: "main-street" }) }
+      );
+      expect(response.status).toBe(matched ? 200 : 409);
+      expect(db.collectionMocks["caucusMemberships"]!.insertOne).toHaveBeenCalledTimes(
+        matched ? 1 : 0
+      );
+      expect(db.collectionMocks["npps"]!.updateOne).toHaveBeenCalledWith(
+        expect.objectContaining({ _id: nppId, party: "7", retiredAt: null }),
+        { $inc: { partyAdmissionRevision: 1 } }
+      );
+    }
+  );
+
   it("rejects NPP recruitment when the chair relationship is below the minimum", async () => {
     db.collectionMocks["nppRelationships"]!.findOne.mockResolvedValue({
       _id: `${chairId.toString()}_${nppId.toString()}`,
@@ -138,7 +168,21 @@ describe("caucus membership recruitment route", () => {
     expect(db.collectionMocks["caucusMemberships"]!.insertOne).not.toHaveBeenCalled();
   });
 
-  it("lists recruitable NPPs with eligibility derived from relationship and cooldown", async () => {
+  const cooldownCases = [
+    { joinedAtTurn: undefined, currentTurn: 111, hoursAgo: 1, remaining: 0, blocked: true },
+    { joinedAtTurn: 100, currentTurn: 111, hoursAgo: 24, remaining: 1, blocked: true },
+    { joinedAtTurn: 100, currentTurn: 112, hoursAgo: 1, remaining: 0, blocked: false },
+  ];
+
+  async function checkRecruitmentList({
+    joinedAtTurn,
+    currentTurn,
+    hoursAgo,
+    remaining,
+    blocked,
+  }: (typeof cooldownCases)[number]) {
+    db.collection("gameState");
+    db.collectionMocks["gameState"]!.findOne.mockResolvedValue({ currentTurn });
     const secondNppId = new ObjectId();
     const thirdNppId = new ObjectId();
     const fourthNppId = new ObjectId();
@@ -256,7 +300,8 @@ describe("caucus membership recruitment route", () => {
           memberType: "npp",
           memberId: secondNppId,
           status: "left",
-          joinedAt: new Date(Date.now() - 1 * 60 * 60 * 1000),
+          joinedAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000),
+          joinedAtTurn,
           updatedAt: new Date(),
         },
         {
@@ -282,18 +327,23 @@ describe("caucus membership recruitment route", () => {
     expect(response.status).toBe(200);
     const data = (await response.json()) as {
       items: Array<{ id: string; eligible: boolean; status: string }>;
+      cooldownTurnsRemaining: number;
+      cooldownUntil: string | null;
     };
+    expect(data.cooldownTurnsRemaining).toBe(remaining);
+    if (joinedAtTurn !== undefined) expect(data.cooldownUntil).toBeNull();
+    else expect(data.cooldownUntil).toEqual(expect.any(String));
     expect(data.items).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: nppId.toString(),
-          eligible: false,
-          status: "cooldown",
+          eligible: !blocked,
+          status: blocked ? "cooldown" : "eligible",
         }),
         expect.objectContaining({
           id: cooldownNppId.toString(),
-          eligible: false,
-          status: "cooldown",
+          eligible: !blocked,
+          status: blocked ? "cooldown" : "eligible",
         }),
       ])
     );
@@ -301,5 +351,7 @@ describe("caucus membership recruitment route", () => {
     expect(data.items.some((item) => item.id === secondNppId.toString())).toBe(false);
     expect(data.items.some((item) => item.id === thirdNppId.toString())).toBe(false);
     expect(data.items.some((item) => item.id === fourthNppId.toString())).toBe(false);
-  });
+  }
+
+  it.each(cooldownCases)("lists recruitable NPPs at turn $currentTurn", checkRecruitmentList);
 });

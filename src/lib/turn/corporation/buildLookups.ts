@@ -1,10 +1,10 @@
 import type { Db } from "mongodb";
 import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
-import type { CorporateSector, FederalBudget, CentralBank, Bond, GameState } from "@/lib/db/types";
+import type { CorporateSector, FederalBudget, CentralBank, Bond } from "@/lib/db/types";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
 import {
   HONEST_LOANS_STAGE,
-  loadConstructionLoanDebtAnchorByCorpId,
+  loadCorporateLoanDebtAnchorByCorpId,
 } from "@/lib/corporations/honestBalanceSheets";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { soeSizeCostByCorpId as soeSizeCostByCorpIdRule } from "@/lib/corporations/rules/soeSizeCost";
@@ -28,7 +28,6 @@ import { sectorCountryForClearing } from "./sectorCountry";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { type ManufacturingProductProject } from "@/lib/products/manufacturingProject";
 import { type MediaProductProject } from "@/lib/products/mediaProduct";
-import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import {
   getUnemploymentMarginModifier,
   getGridReliabilityMarginModifier,
@@ -73,6 +72,12 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
+import { bondAccruesCoupon, perTurnCouponPayment } from "@/lib/constants/bonds";
+import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
+import { isCorporateBond } from "@/lib/bonds/sovereign";
+import { bondPoolCurrency } from "@/lib/bonds/marketPool";
+import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
+import type { IncomeShares } from "@/lib/budget/rules/incomeTaxTiers";
 
 export async function buildCorporationLookups(
   db: Db,
@@ -454,10 +459,13 @@ export async function buildCorporationLookups(
         })
       : new Map<string, number>();
 
-  // Build per-state domestic/foreign corporate tax rate maps for per-sector state tax.
+  // Build per-state domestic/foreign corporate tax rate maps, state healthcare & welfare budgets, and income tier shares.
   const domesticStateCorpTaxRateByState = new Map<string, number>();
   const foreignStateCorpTaxRateByState = new Map<string, number>();
   const personalTopIncomeTaxRateByState = new Map<string, number>();
+  const stateHealthcareSpendingByState = new Map<string, number>();
+  const stateWelfareSpendingByState = new Map<string, number>();
+  const stateIncomeSharesByState = new Map<string, IncomeShares>();
   for (const sb of stateBudgets) {
     const dom = sb.taxRates?.domesticCorporateTax;
     if (typeof dom === "number") domesticStateCorpTaxRateByState.set(sb._id, dom);
@@ -465,6 +473,55 @@ export async function buildCorporationLookups(
     if (typeof fgn === "number") foreignStateCorpTaxRateByState.set(sb._id, fgn);
     const topIncome = sb.taxRates?.incomeTaxHigh ?? sb.taxRates?.incomeTax;
     if (typeof topIncome === "number") personalTopIncomeTaxRateByState.set(sb._id, topIncome);
+    const stateKey = sb.stateId ?? sb._id;
+    const byCat = sb.spending?.byCategory;
+    const hc =
+      typeof byCat?.healthcare === "number"
+        ? byCat.healthcare
+        : typeof byCat?.health === "number"
+          ? byCat.health
+          : 0;
+    if (stateKey && Number.isFinite(hc) && hc > 0) {
+      stateHealthcareSpendingByState.set(
+        stateKey,
+        (stateHealthcareSpendingByState.get(stateKey) ?? 0) + hc
+      );
+    }
+    const wf = sumStateWelfareSpending(byCat);
+    if (stateKey && wf > 0) {
+      stateWelfareSpendingByState.set(
+        stateKey,
+        (stateWelfareSpendingByState.get(stateKey) ?? 0) + wf
+      );
+    }
+    const shares = (sb as { incomeTaxShares?: IncomeShares }).incomeTaxShares;
+    if (stateKey && shares) {
+      stateIncomeSharesByState.set(stateKey, shares);
+    }
+  }
+  const statePopulationByState = new Map<string, number>();
+  for (const s of states) {
+    if (typeof s.population === "number" && Number.isFinite(s.population) && s.population > 0) {
+      statePopulationByState.set(String(s._id), s.population);
+    }
+  }
+  const scheduledFloatBondCouponsByCurrency = new Map<
+    string,
+    { corporateLocal: number; sovereignLocal: number }
+  >();
+  for (const bond of activeBonds) {
+    if (!bondAccruesCoupon(bond) || !(bond.publicFloat > 0)) continue;
+    const perUnit = perTurnCouponPayment(bond.couponRate, BOND_UNIT_FACE_VALUE);
+    const totalLocal = perUnit * bond.publicFloat;
+    if (!(totalLocal > 0)) continue;
+    const ccy = bondPoolCurrency(bond);
+    const entry = scheduledFloatBondCouponsByCurrency.get(ccy) ?? {
+      corporateLocal: 0,
+      sovereignLocal: 0,
+    };
+    if (isCorporateBond(bond)) entry.corporateLocal += totalLocal;
+    else entry.sovereignLocal += totalLocal;
+    scheduledFloatBondCouponsByCurrency.set(ccy, entry);
   }
 
   // Build global, national, and per-state commodity balance lookups for margin modifiers.
@@ -482,7 +539,6 @@ export async function buildCorporationLookups(
     stateDeliveryLimitedRatioByState,
     ownerDeliveryLimitedRatioByCorp,
     priceRatioByCommodity,
-    latentDemandFactorByCommodity,
     reachablePriceRatioByCountry,
     reachableInputPriceRatiosByCountry,
     exportIntensityByCountry,
@@ -505,12 +561,19 @@ export async function buildCorporationLookups(
     groupSizeCostsStage?: number;
     soeSizeCostScale?: number;
     dominanceRunningCostScale?: number;
+    fundedRevenueEffects?: boolean;
+    fundedMonopolyCharge?: boolean;
+    fundedDominanceCost?: boolean;
     honestBalanceSheetsStage?: number;
     fundedOverheadStage?: number;
     fundedHeadcountStage?: number;
     fundedValuationStage?: number;
     producerTariffStage?: number;
     labourStaffingSlackStage?: number;
+    producerConsumerEconomyStage?: number;
+    producerStateBudgetsStage?: number;
+    producerIncomeTiersStage?: number;
+    producerFloatIncomeStage?: number;
   }>(db).findOne(
     { _id: "default" },
     {
@@ -521,12 +584,19 @@ export async function buildCorporationLookups(
         groupSizeCostsStage: 1,
         soeSizeCostScale: 1,
         dominanceRunningCostScale: 1,
+        fundedRevenueEffects: 1,
+        fundedMonopolyCharge: 1,
+        fundedDominanceCost: 1,
         honestBalanceSheetsStage: 1,
         fundedOverheadStage: 1,
         fundedHeadcountStage: 1,
         fundedValuationStage: 1,
         producerTariffStage: 1,
         labourStaffingSlackStage: 1,
+        producerConsumerEconomyStage: 1,
+        producerStateBudgetsStage: 1,
+        producerIncomeTiersStage: 1,
+        producerFloatIncomeStage: 1,
       },
     }
   );
@@ -637,9 +707,9 @@ export async function buildCorporationLookups(
     typeof overheadCfg?.honestBalanceSheetsStage === "number"
       ? overheadCfg.honestBalanceSheetsStage
       : 0;
-  const constructionLoanDebtByCorpId =
+  const corporateLoanDebtByCorpId =
     honestBalanceSheetsStage >= HONEST_LOANS_STAGE
-      ? await loadConstructionLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
+      ? await loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
       : new Map<string, number>();
   // Control-group roots for size costs (contestability plan): every corp
   // resolved to its ultimate controlling owner. Only built when a group size
@@ -648,8 +718,17 @@ export async function buildCorporationLookups(
     typeof overheadCfg?.dominanceRunningCostScale === "number"
       ? Math.max(0, overheadCfg.dominanceRunningCostScale)
       : 0;
+  // Revenue effects ship on: only an explicit false turns them off.
+  const revenueEffects = {
+    enabled: overheadCfg?.fundedRevenueEffects !== false,
+    monopolyCharge: overheadCfg?.fundedMonopolyCharge !== false,
+    dominanceCost: overheadCfg?.fundedDominanceCost !== false,
+  };
   const controlRootByCorpId =
-    groupSizeCostsStage >= 1 || dominanceRunningCostScale > 0
+    groupSizeCostsStage >= 1 ||
+    dominanceRunningCostScale > 0 ||
+    revenueEffects.monopolyCharge ||
+    revenueEffects.dominanceCost
       ? controlGroupRootByCorpId(loadedCorporations)
       : null;
   const managementOverheadPpByCorpId = new Map<string, number>();
@@ -808,7 +887,10 @@ export async function buildCorporationLookups(
   });
   // Running dominance cost reads the control group's combined shares.
   const dominanceRunningCost =
-    dominanceRunningCostScale > 0 && controlRootByCorpId
+    (dominanceRunningCostScale > 0 ||
+      revenueEffects.monopolyCharge ||
+      revenueEffects.dominanceCost) &&
+    controlRootByCorpId
       ? (() => {
           const g = buildGroupDominanceShares({
             sectors: allSectors,
@@ -1022,13 +1104,12 @@ export async function buildCorporationLookups(
     stateDeliveryLimitedRatioByState,
     ownerDeliveryLimitedRatioByCorp,
     priceRatioByCommodity,
-    latentDemandFactorByCommodity,
     marginLevelTrimPp: SECTOR_MARGIN_LEVEL_TRIM_PP,
     managementOverheadPpByCorpId,
     honestBalanceSheetsStage,
-    constructionLoanDebtByCorpId,
+    corporateLoanDebtByCorpId,
     fundedOverheadStage:
-      typeof overheadCfg?.fundedOverheadStage === "number" ? overheadCfg.fundedOverheadStage : 0,
+      typeof overheadCfg?.fundedOverheadStage === "number" ? overheadCfg.fundedOverheadStage : 1,
     fundedHeadcountStage:
       typeof overheadCfg?.fundedHeadcountStage === "number" ? overheadCfg.fundedHeadcountStage : 0,
     fundedValuationStage:
@@ -1036,6 +1117,8 @@ export async function buildCorporationLookups(
     dumpingGuardRootByCorpId: groupSizeCostsStage >= 3 ? controlRootByCorpId : null,
     soeSizeCostByCorpId,
     dominanceRunningCost,
+    revenueEffects,
+    fundedTariffs: fundedTariffsOn,
     strengthUpkeepStage,
     legacyTechStartingYear: gameState?.startingYear ?? STARTING_YEAR,
     legacyTechMode: resolveLegacyTechMode(overheadCfg?.legacyTechMode),
@@ -1067,6 +1150,18 @@ export async function buildCorporationLookups(
     foreignCorpTaxRateByCountry,
     domesticStateCorpTaxRateByState,
     foreignStateCorpTaxRateByState,
+    ...((overheadCfg?.producerConsumerEconomyStage ?? 0) >= 1 ||
+    (overheadCfg?.producerStateBudgetsStage ?? 0) >= 1 ||
+    (overheadCfg?.producerIncomeTiersStage ?? 0) >= 1 ||
+    (overheadCfg?.producerFloatIncomeStage ?? 0) >= 1
+      ? {
+          stateHealthcareSpendingByState,
+          stateWelfareSpendingByState,
+          stateIncomeSharesByState,
+          statePopulationByState,
+          scheduledFloatBondCouponsByCurrency,
+        }
+      : {}),
     exchangeRatesByCurrency,
     stateCountryMap,
     stateResourceCapacityByState: new Map(

@@ -1,7 +1,17 @@
 /** Producer plan and operating result shapes, with the small helpers shared across the production steps. */
+import type { AskBracket, AskBracketReading } from "./autoAskRules";
 import type { InternalTransferPricing } from "./internalTransferPricingRules";
 import type { ProducerQuotePolicy } from "./rules";
 import { laneKeyOf } from "./laneKey";
+import type { InputReceipt } from "./rules/inputReceipt";
+import type { OfferMissReason } from "./rules/unfilledReasons";
+
+export interface CostPlusAskBasis {
+  markup: number;
+  unitCost?: number;
+  /** The ask hit the price ceiling and is below unit cost times markup. */
+  capped?: true;
+}
 
 export interface PurchasedStock {
   commodity: string;
@@ -51,6 +61,12 @@ export interface ProductionPlan {
     /** Required for cost-plus sales of stock no longer made by this recipe. */
     retainedUnitCost?: number;
   }[];
+  /**
+   * Set for a store. A store makes nothing and has no outputs: households buy
+   * goods through it at the producer's price and it keeps a markup. This is the
+   * value of goods it can resell per unit of full run.
+   */
+  store?: { resaleValuePerRunUnit: number };
   /** Cash payment for the active workforce, independent of realized sales. */
   labourCost: number;
   /** Explicit site, cold-capacity and regulatory costs, independent of product prices. */
@@ -73,8 +89,17 @@ export interface ProductionPlan {
   recentSoldUnits?: number;
   /** Units delivered per output last turn, keyed `${commodity}|${book}`; overrides the plant total. */
   recentSoldByOutput?: Readonly<Record<string, number>>;
+  /** Prior offers for outputs whose shortage raise requires receipt-backed sellout. */
+  recentOfferedByOutput?: Readonly<Record<string, number>>;
   /** Own ask per output last turn, keyed like recentSoldByOutput (producerShortageAskStage >= 2). */
   recentAskByOutput?: Readonly<Record<string, number>>;
+  /**
+   * Last turn's posted ask, its sales and its ask bracket per output, keyed like
+   * recentSoldByOutput (autoAskRules bracketAsk). Absent = no bracket.
+   */
+  askBracketByOutput?: Readonly<Record<string, AskBracketReading>>;
+  /** Last run's operating cost per unit made, per cost-plus output (costPlusUnitCosts). */
+  costPlusUnitCostByOutput?: Readonly<Record<string, number>>;
   /** Run share the demand plan chose, before input and cash cuts; echoed on the receipt. */
   plannedRunShare?: number;
   /** Consecutive glut turns before this one (producerRunPlanStage); echoed on the receipt. */
@@ -178,6 +203,8 @@ export interface ProducerOperatingResult {
   billedRunShare?: number;
   /** The scarcest major input when short inputs cut the run; set only with billedRunShare. */
   bindingInput?: string;
+  /** Needed, arrived and missing units per major input, with the blocker when short. */
+  inputReceipts?: InputReceipt[];
   /** Cold upkeep inside otherOperatingPaid plus arrears; not a cost of running. */
   idleOperatingCost?: number;
   /**
@@ -190,6 +217,16 @@ export interface ProducerOperatingResult {
   offeredUnits: number;
   soldUnits: number;
   deliveredUnits: number;
+  /**
+   * Set for a store. Goods and markup in the same money as the rest of the
+   * result; `offeredUnits` and `soldUnits` count full-run capacity units the
+   * store could resell and did resell, so throttles and streaks read it like any plant.
+   */
+  store?: {
+    goodsBoughtWholesale: number;
+    markupEarned: number;
+    wholesaleByCommodity: Record<string, number>;
+  };
   revenue: number;
   purchases: number;
   inputsConsumed: number;
@@ -243,8 +280,25 @@ export interface ProducerOperatingResult {
      */
     ownSiteDemandUnits?: number;
     realizedUnitPrice: number | null;
+    /**
+     * Only when some of this offer stayed unsold: buyers' unfilled units in the
+     * same book, by why this ask did not reach them. Absent on older receipts.
+     */
+    unservedBy?: Partial<Record<OfferMissReason, number>>;
+    /**
+     * Units of this offer's outside sales by who bought them (see
+     * fundedBuyerKind; `companies` for company accounts). Absent on older receipts.
+     */
+    soldTo?: Partial<Record<string, number>>;
     unsoldUnits: number;
     lostUnits: number;
+    /** Ask bracket this ask was posted under (autoAskRules); absent = none. */
+    askBracket?: AskBracket;
+    /**
+     * The cost-plus basis of this ask: markup and the unit cost it was applied
+     * to. No unit cost = no cost history, so the ask was the market price.
+     */
+    costPlus?: CostPlusAskBasis;
   }>;
 }
 

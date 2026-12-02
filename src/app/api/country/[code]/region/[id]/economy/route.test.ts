@@ -16,6 +16,9 @@ const ctx = () => ({ params: Promise.resolve({ code: "US", id: "CA" }) });
 beforeEach(async () => {
   vi.clearAllMocks();
   db = createMockDb();
+  db.collection("exchangeRates").find.mockReturnValue({
+    toArray: async () => [{ currencyCode: "USD", rate: 1 }],
+  });
   db.collection("states");
   db.collection("stateMetrics");
   db.collection("macroMetrics");
@@ -33,6 +36,33 @@ beforeEach(async () => {
 });
 
 describe("GET /api/country/[code]/region/[id]/economy", () => {
+  it("returns the primary and secondary regional sector margin bonuses in percentage points", async () => {
+    db.collectionMocks.states.findOne.mockResolvedValue({
+      _id: "CA",
+      countryId: "US",
+      name: "California",
+      gdp: 1_000_000_000,
+      sectorSpecializations: { primary: "energy", secondary: "technology" },
+    });
+
+    const { GET } = await import("./route");
+    const response = await GET(
+      new Request("http://localhost/api/country/US/region/CA/economy"),
+      ctx()
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.sectorSpecializations).toEqual({
+      primary: "energy",
+      primaryLabel: "Energy",
+      primaryBonus: 5,
+      secondary: "technology",
+      secondaryLabel: "Technology",
+      secondaryBonus: 2.5,
+    });
+  });
+
   it("filters out orphan sectors whose corporation no longer exists", async () => {
     const liveCorpId = new ObjectId();
     const orphanCorpId = new ObjectId(); // not present in `corporations`
@@ -233,6 +263,7 @@ describe("GET /api/country/[code]/region/[id]/economy", () => {
           { _id: "TX", population: 10_000_000 },
         ],
       }),
+      toArray: async () => [],
     });
     db.collectionMocks.stateMetrics.findOne.mockResolvedValue(null);
     // The region's own value comes from its own doc; the NATIONAL figure comes
@@ -276,6 +307,7 @@ describe("GET /api/country/[code]/region/[id]/economy", () => {
     });
     db.collectionMocks.states.find.mockReturnValue({
       project: vi.fn().mockReturnValue({ toArray: async () => [] }),
+      toArray: async () => [],
     });
     db.collectionMocks.stateMetrics.findOne.mockResolvedValue(null);
     db.collectionMocks.macroMetrics.find.mockReturnValue({
@@ -310,6 +342,7 @@ describe("GET /api/country/[code]/region/[id]/economy", () => {
       project: vi.fn().mockReturnValue({
         toArray: async () => [{ _id: "CA", name: "California", gdp: 0, population: 30 }],
       }),
+      toArray: async () => [],
     });
     db.collectionMocks.stateMetrics.findOne.mockResolvedValue(null);
     db.collectionMocks.macroMetrics.find.mockReturnValue({
@@ -546,7 +579,7 @@ describe("GET /api/country/[code]/region/[id]/economy", () => {
     expect(owner!.productionLevel).toBe(-12);
   });
 
-  it("keeps attack estimates visible for private corps (needed for Attack button to render) while hiding revenue/workers/MS", async () => {
+  it("hides revenue, workers and marketing strength for private corps", async () => {
     const privateCorpId = new ObjectId();
     const privateOwnerUserId = new ObjectId();
     const viewerUserId = new ObjectId();
@@ -659,10 +692,87 @@ describe("GET /api/country/[code]/region/[id]/economy", () => {
     expect(owner!.defenderMarketingStrength).toBeNull();
     expect(owner!.revenue).toBeNull();
     expect(owner!.workers).toBeNull();
-    // attackCost and attackEstimatedCapture are kept visible so the Attack
-    // button renders — nulling them made private corps immune to attack.
-    expect(owner!.attackCost).toBeGreaterThan(0);
-    expect(owner!.attackEstimatedCapture).toBeGreaterThan(0);
+    // Attack estimates are not quoted at plants, so a private corp carries none.
+    expect(owner!.attackCost ?? null).toBeNull();
+    expect(owner!.attackEstimatedCapture ?? null).toBeNull();
     expect(owner!.marketShare).toBeGreaterThan(0);
+  });
+});
+
+describe("GET region economy with a foreign owner in a euro country", () => {
+  it("loads a region whose sector is stored in an era-blind host currency", async () => {
+    // A US corp's French sector is stored in the host's era-blind currency,
+    // which has no live quote; the regional market view reads it at the era rate.
+    const { resetCorpFxRateCacheForTests } = await import("@/lib/currency/corporationCapital");
+    resetCorpFxRateCacheForTests();
+    const corpId = new ObjectId();
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentYear: 2027,
+      preset: "2027-default",
+    });
+    db.collectionMocks.states.findOne.mockResolvedValue({
+      _id: "FR-IDF",
+      countryId: "FR",
+      name: "Paris",
+      gdp: 1_000_000_000,
+    });
+    db.collectionMocks.stateMetrics.findOne.mockResolvedValue(null);
+    db.collectionMocks.tariffs.find.mockReturnValue({ toArray: async () => [] });
+    db.collectionMocks.stateResourceCapacity.findOne.mockResolvedValue(null);
+    db.collectionMocks.corporateSectors.find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: new ObjectId(),
+          corporationId: corpId,
+          countryId: "FR",
+          stateId: "FR-IDF",
+          sectorType: "extraction",
+          revenue: 500_000,
+          targetGrowthRate: 0,
+          currentGrowthRate: 0,
+        },
+      ],
+    });
+    db.collectionMocks.corporations.find.mockReturnValue({
+      project: vi.fn().mockReturnValue({
+        toArray: async () => [
+          {
+            _id: corpId,
+            name: "Overseas Corp",
+            ceoId: new ObjectId(),
+            ceoType: "regular",
+            ceoVacant: false,
+            sequentialId: 43,
+            brandColor: "#fff",
+            logoUrl: null,
+            marketingStrength: 100,
+            countryOwnerId: null,
+            countryId: "US",
+            liquidCurrencyCode: "USD",
+          },
+        ],
+      }),
+    });
+    db.collectionMocks.exchangeRates.find.mockReturnValue({
+      toArray: async () => [
+        { currencyCode: "USD", rate: 1 },
+        { currencyCode: "EUR", rate: 0.9 },
+      ],
+    });
+    db.collectionMocks.characters.find.mockReturnValue({
+      project: vi.fn().mockReturnValue({ toArray: async () => [] }),
+    });
+    db.collectionMocks.imperialCharacters.find.mockReturnValue({
+      project: vi.fn().mockReturnValue({ toArray: async () => [] }),
+    });
+
+    const { GET } = await import("./route");
+    const response = await GET(
+      new Request("http://localhost/api/country/FR/region/FR-IDF/economy"),
+      { params: Promise.resolve({ code: "FR", id: "FR-IDF" }) }
+    );
+
+    expect(response.status).toBe(200);
   });
 });

@@ -5,18 +5,15 @@ import { useMarketJson } from "./useMarketJson";
 import { PanelState } from "./marketUi";
 import type { CommodityData } from "@/app/country/[code]/stockmarket/types";
 import type { CommodityType } from "@/lib/constants/commoditiesCore";
+import { contractReferenceUnitPrice } from "@/lib/corporations/supplyExchange/rules/contractPricing";
 import {
   DEFAULT_OFFER_VIEW,
   offerCountLabel,
   offerViewNarrows,
 } from "@/lib/corporations/supplyExchange/offerOrdering";
 import { SupplyOfferHeader, SupplyOfferRow } from "./SupplyOfferRow";
-import {
-  SUPPLY_PAGE_SIZE,
-  SupplyFilterBar,
-  offersQuery,
-  type SupplyOffersResponse,
-} from "./supplyOfferUi";
+import { offersQuery, SUPPLY_PAGE_SIZE, type SupplyOffersResponse } from "./marketEndpoints";
+import { ComputerRunOfferNote, SupplyFilterBar } from "./supplyOfferUi";
 import { useOfferView } from "./useOfferView";
 
 /**
@@ -34,8 +31,10 @@ export function SupplyDealsPanel({ commodity }: { commodity?: CommodityType } = 
     ready ? `/api/supply-offers?${offersQuery(filters, page, SUPPLY_PAGE_SIZE)}` : null
   );
   const prices = useMarketJson<{ commodities?: CommodityData[] }>("/api/commodities");
-  const priceOf = (id: string) =>
-    prices.data?.commodities?.find((c) => c.commodity === id)?.globalPrice;
+  const priceOf = (id: string) => {
+    const board = prices.data?.commodities?.find((c) => c.commodity === id)?.globalPrice;
+    return board == null ? undefined : contractReferenceUnitPrice(id as CommodityType, board);
+  };
   const offers = data?.offers ?? [];
   const total = data?.total ?? 0;
   const totalAll = Math.max(total, data?.totalAll ?? total);
@@ -49,19 +48,22 @@ export function SupplyDealsPanel({ commodity }: { commodity?: CommodityType } = 
   return (
     <PanelState loading={!ready || loading} error={error}>
       {data && !data.enabled ? (
-        <p className="py-6 text-sm text-muted">Supply agreements are not enabled in this world.</p>
+        <p className="py-6 text-body text-muted">
+          Supply agreements are not enabled in this world.
+        </p>
       ) : (
         <section className="rounded-xl border border-card-border bg-card p-4 shadow-card sm:p-5">
           <SupplyFilterBar filters={view} onChange={change} showCommodity={!single} />
-          <p className="mt-2 text-xs text-muted">
+          <p className="mt-2 text-body-sm text-muted">
             {offerCountLabel(total, totalAll)}.
             {!single && " Taking one starts a binding agreement at the listed terms."}
           </p>
+          {offers.some((offer) => offer.ai) && <ComputerRunOfferNote />}
           <div className="mt-3">
             <SupplyOfferHeader />
           </div>
           {offers.length === 0 ? (
-            <div className="flex flex-wrap items-center gap-3 py-4 text-sm text-muted">
+            <div className="flex flex-wrap items-center gap-3 py-4 text-body text-muted">
               <p>
                 {totalAll > 0 && narrowed
                   ? "No offers match these filters."
@@ -78,7 +80,7 @@ export function SupplyDealsPanel({ commodity }: { commodity?: CommodityType } = 
                       commodity: single ? view.commodity : "",
                     })
                   }
-                  className="h-7 rounded-md border border-card-border px-2.5 text-xs text-foreground hover:bg-card-elevated"
+                  className="h-7 rounded-md border border-card-border px-2.5 text-body-sm text-foreground hover:bg-card-elevated"
                 >
                   Show all offers
                 </button>
@@ -99,7 +101,7 @@ export function SupplyDealsPanel({ commodity }: { commodity?: CommodityType } = 
             </ul>
           )}
           {(page > 1 || data?.hasMore) && (
-            <div className="mt-3 flex items-center justify-between text-xs text-muted">
+            <div className="mt-3 flex items-center justify-between text-body-sm text-muted">
               <button
                 type="button"
                 disabled={page <= 1}

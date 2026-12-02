@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { formatPercentDelta } from "@/lib/ui/numbers";
+import { toneForDelta, toneText } from "@/lib/ui/tone";
 export { vsBasePct } from "@/lib/market/overviewPreview";
 
 export function pctText(value: number | null | undefined, digits = 1): string {
   if (value == null || !Number.isFinite(value)) return "n/a";
-  return `${value > 0 ? "+" : ""}${value.toFixed(digits)}%`;
+  return formatPercentDelta(value, digits);
 }
 
 export function toneClass(value: number | null | undefined): string {
-  if (value == null || value === 0) return "text-muted";
-  return value > 0 ? "text-success" : "text-error";
+  return toneText(toneForDelta(value));
 }
 
 export function PanelState({
@@ -29,18 +30,18 @@ export function PanelState({
 }) {
   if (loading)
     return (
-      <p role="status" className="py-6 text-sm text-muted">
+      <p role="status" className="py-6 text-body text-muted">
         Loading...
       </p>
     );
   if (error) {
     return (
-      <p role="alert" className="py-6 text-sm text-error">
+      <p role="alert" className="py-6 text-body text-error">
         {error}
       </p>
     );
   }
-  if (empty) return <p className="py-6 text-sm text-muted">{emptyText ?? "Nothing here yet."}</p>;
+  if (empty) return <p className="py-6 text-body text-muted">{emptyText ?? "Nothing here yet."}</p>;
   return <>{children}</>;
 }
 
@@ -63,14 +64,14 @@ export function PreviewCard({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-card-border bg-card p-4 shadow-card">
+    <section className="min-w-0 rounded-xl border border-card-border bg-card p-4 shadow-card">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-heading-sm font-bold text-foreground">{title}</h2>
-        <Link href={href} className="text-xs font-medium text-primary hover:underline">
+        <h2 className="text-heading font-bold text-foreground">{title}</h2>
+        <Link href={href} className="text-body-sm font-medium text-primary hover:underline">
           See all
         </Link>
       </div>
-      {detail && <p className="mt-0.5 text-[11px] text-muted">{detail}</p>}
+      {detail && <p className="mt-0.5 text-body-sm text-muted">{detail}</p>}
       <div className="mt-2">
         <PanelState loading={loading} error={error} empty={empty} emptyText="None right now.">
           {children}
@@ -85,17 +86,22 @@ export function PreviewRow({
   left,
   right,
   rightTone,
+  note,
 }: {
   href?: string;
   left: ReactNode;
   right: ReactNode;
   rightTone?: string;
+  note?: string | null;
 }) {
   const inner = (
     <>
-      <span className="min-w-0 truncate text-sm text-foreground">{left}</span>
+      <span className="min-w-0 text-body text-foreground">
+        <span className="block truncate">{left}</span>
+        {note && <span className="block text-body-sm text-muted">{note}</span>}
+      </span>
       <span
-        className={`shrink-0 text-sm font-medium tabular-nums ${rightTone ?? "text-foreground"}`}
+        className={`shrink-0 text-body font-medium tabular-nums ${rightTone ?? "text-foreground"}`}
       >
         {right}
       </span>

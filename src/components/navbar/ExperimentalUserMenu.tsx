@@ -8,6 +8,7 @@
  */
 
 import React, { type RefObject } from "react";
+import { unreadBadgeLabel } from "@/lib/inbox/badgeLabel";
 import { useTranslations } from "next-intl";
 import Link from "@/components/navbar/NavigationLink";
 import Image from "next/image";
@@ -117,8 +118,8 @@ export function ExperimentalUserMenu({
           </div>
         </div>
         <div className="px-4 pb-3 pt-10">
-          <p className="truncate text-sm font-semibold text-foreground">{profileDisplayName}</p>
-          <p className="truncate text-xs text-muted">@{user.username}</p>
+          <p className="truncate text-body font-semibold text-foreground">{profileDisplayName}</p>
+          <p className="truncate text-body-sm text-muted">@{user.username}</p>
         </div>
       </div>
 
@@ -129,7 +130,7 @@ export function ExperimentalUserMenu({
         {showProfile && (
           <MenuRow href="/notifications" onNavigate={closeAll}>
             {t("common.notifications")}
-            {unreadCount > 0 ? ` (${unreadCount > 9 ? "9+" : unreadCount})` : ""}
+            {unreadCount > 0 ? ` (${unreadBadgeLabel(unreadCount)})` : ""}
           </MenuRow>
         )}
         {showProfile && !isImperialMode && (
@@ -147,83 +148,93 @@ export function ExperimentalUserMenu({
             {t("common.wallet")}
           </MenuRow>
         )}
-        {showProfile && ((adminCharacters && adminCharacters.length > 1) || imperialCharacter) && (
-          <>
-            <div className="my-1 h-px bg-card-border" />
-            <div className="px-2.5 pb-1 pt-1 text-body-sm font-medium text-muted">
-              {t("userMenu.characters")}
-            </div>
-            {adminCharacters?.map((char) =>
-              char.isActive && !isImperialMode ? (
-                <div
-                  key={char.id}
-                  className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-foreground"
-                >
-                  <span>{char.name}</span>
-                  <span className="text-[10px] text-primary font-medium">{t("common.active")}</span>
-                </div>
-              ) : isImperialMode ? (
-                <button
-                  key={char.id}
-                  type="button"
-                  onClick={() => {
-                    closeAll();
-                    void handleSwitchImperial("character");
-                  }}
-                  disabled={switchingImperial}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] text-muted transition-colors hover:bg-white/5 disabled:opacity-50"
-                >
-                  <span>{char.name}</span>
-                  <span className="text-[10px] text-muted/60">{char.countryId}</span>
-                </button>
-              ) : (
-                <button
-                  key={char.id}
-                  type="button"
-                  onClick={() => {
-                    closeAll();
-                    void handleSwitchCharacter(char.id);
-                  }}
-                  disabled={switchingCharacter}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] text-muted transition-colors hover:bg-white/5 disabled:opacity-50"
-                >
-                  <span>{char.name}</span>
-                  <span className="text-[10px] text-muted/60">{char.countryId}</span>
-                </button>
-              )
-            )}
-            {imperialCharacter && (
-              <>
-                <div className="my-1 h-px bg-card-border" />
-                {isImperialMode ? (
-                  <Link
-                    href={`/imperial/${imperialCharacter.id}`}
-                    onClick={closeAll}
-                    className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-foreground transition-colors hover:bg-white/5"
+        {showProfile &&
+          ((adminCharacters && adminCharacters.length > 1) ||
+            imperialCharacter ||
+            user.isAdmin) && (
+            <>
+              <div className="my-1 h-px bg-card-border" />
+              <div className="px-2.5 pb-1 pt-1 text-body-sm font-medium text-muted">
+                {t("userMenu.characters")}
+              </div>
+              {adminCharacters?.map((char) =>
+                char.isActive && !isImperialMode ? (
+                  <div
+                    key={char.id}
+                    className="flex items-center justify-between rounded-lg px-2.5 py-2 text-body-sm text-foreground"
                   >
-                    <span>{imperialCharacter.name}</span>
-                    <span className="text-[10px] text-primary font-medium">
+                    <span>{char.name}</span>
+                    <span className="text-body-sm text-primary font-medium">
                       {t("common.active")}
                     </span>
-                  </Link>
-                ) : (
+                  </div>
+                ) : isImperialMode ? (
                   <button
+                    key={char.id}
                     type="button"
                     onClick={() => {
                       closeAll();
-                      void handleSwitchImperial("imperial");
+                      void handleSwitchImperial("character");
                     }}
                     disabled={switchingImperial}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] text-muted transition-colors hover:bg-white/5 disabled:opacity-50"
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-body-sm text-muted transition-colors hover:bg-white/5 disabled:opacity-50"
                   >
-                    <span>{imperialCharacter.name}</span>
-                    <span className="text-[10px] text-amber-400/70">{t("common.imperial")}</span>
+                    <span>{char.name}</span>
+                    <span className="text-body-sm text-muted/60">{char.countryId}</span>
                   </button>
-                )}
-              </>
-            )}
-          </>
-        )}
+                ) : (
+                  <button
+                    key={char.id}
+                    type="button"
+                    onClick={() => {
+                      closeAll();
+                      void handleSwitchCharacter(char.id);
+                    }}
+                    disabled={switchingCharacter}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-body-sm text-muted transition-colors hover:bg-white/5 disabled:opacity-50"
+                  >
+                    <span>{char.name}</span>
+                    <span className="text-body-sm text-muted/60">{char.countryId}</span>
+                  </button>
+                )
+              )}
+              {imperialCharacter && (
+                <>
+                  <div className="my-1 h-px bg-card-border" />
+                  {isImperialMode ? (
+                    <Link
+                      href={`/imperial/${imperialCharacter.id}`}
+                      onClick={closeAll}
+                      className="flex items-center justify-between rounded-lg px-2.5 py-2 text-body-sm text-foreground transition-colors hover:bg-white/5"
+                    >
+                      <span>{imperialCharacter.name}</span>
+                      <span className="text-body-sm text-primary font-medium">
+                        {t("common.active")}
+                      </span>
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAll();
+                        void handleSwitchImperial("imperial");
+                      }}
+                      disabled={switchingImperial}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-body-sm text-muted transition-colors hover:bg-white/5 disabled:opacity-50"
+                    >
+                      <span>{imperialCharacter.name}</span>
+                      <span className="text-body-sm text-amber-400/70">{t("common.imperial")}</span>
+                    </button>
+                  )}
+                </>
+              )}
+              {user.isAdmin && (
+                <MenuRow href="/create-character" onNavigate={closeAll}>
+                  {t("userMenu.newCharacter")}
+                </MenuRow>
+              )}
+            </>
+          )}
         <div className="my-1 h-px bg-card-border" />
         <MenuRow href="/settings" onNavigate={closeAll}>
           {t("common.settings")}
@@ -236,7 +247,7 @@ export function ExperimentalUserMenu({
                 href={url}
                 target="_self"
                 onClick={closeAll}
-                className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-fg-2 transition-colors hover:bg-white/5"
+                className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-body-sm text-fg-2 transition-colors hover:bg-white/5"
               >
                 {isSandbox ? t("userMenu.switchToMainSite") : t("userMenu.switchToSandbox")}
               </a>
@@ -250,7 +261,7 @@ export function ExperimentalUserMenu({
               closeAll();
               handleSignOut();
             }}
-            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-error transition-colors hover:bg-white/5"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-body-sm text-error transition-colors hover:bg-white/5"
           >
             {t("common.signOut")}
           </button>
@@ -259,7 +270,7 @@ export function ExperimentalUserMenu({
       <Link
         href="/changelog"
         onClick={closeAll}
-        className="block border-t border-card-border px-4 py-2 text-center text-[11px] text-muted transition-colors hover:text-foreground"
+        className="block border-t border-card-border px-4 py-2 text-center text-body-sm text-muted transition-colors hover:text-foreground"
       >
         v{process.env.NEXT_PUBLIC_APP_VERSION ?? "dev"} ·{" "}
         {process.env.NEXT_PUBLIC_GIT_COMMIT ?? "dev"}

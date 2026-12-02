@@ -1,7 +1,9 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useGameEvents } from "@/hooks/useGameEvents";
+import { CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS } from "@/lib/constants/partyOrg";
 import { Slider } from "@/components/ui";
 import { normalizeDiscordInviteUrl } from "@/lib/discord/invite";
 import type {
@@ -44,6 +46,15 @@ export function ChairSubtab({
   setMsg: (text: string | null) => void;
 }) {
   const { state, dispatch } = useChairSubtabState(caucus);
+  const [declared, setDeclared] = useState(!!caucus.ideology);
+  const [economic, setEconomic] = useState(caucus.ideology?.economic ?? 0);
+  const [social, setSocial] = useState(caucus.ideology?.social ?? 0);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  useEffect(() => {
+    setDeclared(!!caucus.ideology);
+    setEconomic(caucus.ideology?.economic ?? 0);
+    setSocial(caucus.ideology?.social ?? 0);
+  }, [caucus.id, caucus.ideology?.economic, caucus.ideology?.social]);
   const {
     taxRate,
     name,
@@ -64,6 +75,7 @@ export function ChairSubtab({
     loadingRecruitableNpps,
     selectedRecruitNppId,
     caucusRecruitCooldownUntil,
+    caucusRecruitTurnsRemaining,
     recruitingNpp,
     memberSendAmount,
     nationalTransferAmount,
@@ -110,6 +122,7 @@ export function ChairSubtab({
         type: "SET_RECRUITABLES",
         options: data.items,
         cooldownUntil: data.cooldownUntil,
+        cooldownTurnsRemaining: data.cooldownTurnsRemaining,
       });
     } finally {
       dispatch({ type: "SET_LOADING_RECRUITABLES", value: false });
@@ -132,7 +145,12 @@ export function ChairSubtab({
     if (!isChair) {
       dispatch({ type: "SET_LOADING_MEMBERS", value: false });
       dispatch({ type: "SET_LOADING_RECRUITABLES", value: false });
-      dispatch({ type: "SET_RECRUITABLES", options: [], cooldownUntil: null });
+      dispatch({
+        type: "SET_RECRUITABLES",
+        options: [],
+        cooldownUntil: null,
+        cooldownTurnsRemaining: 0,
+      });
       return;
     }
     void loadPlayerMembers();
@@ -140,9 +158,26 @@ export function ChairSubtab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isChair, loadPlayerMembers, loadRecruitableNpps]);
 
+  useGameEvents(
+    () => {
+      void loadRecruitableNpps();
+    },
+    ["turn_complete"],
+    isChair && caucusRecruitTurnsRemaining > 0
+  );
+
+  useEffect(() => {
+    if (!isChair || !caucusRecruitCooldownUntil) return;
+    const timeout = window.setTimeout(
+      () => void loadRecruitableNpps(),
+      Math.max(0, Date.parse(caucusRecruitCooldownUntil) - Date.now())
+    );
+    return () => window.clearTimeout(timeout);
+  }, [isChair, caucusRecruitCooldownUntil, loadRecruitableNpps]);
+
   if (!isChair) {
     return (
-      <div className="rounded-lg border border-card-border bg-card p-5 text-center text-sm text-muted">
+      <div className="rounded-lg border border-card-border bg-card p-5 text-center text-body text-muted">
         Only the Caucus Chair can edit settings here. View positions, the roster, and caucus details
         via the other sub-tabs.
       </div>
@@ -167,6 +202,7 @@ export function ChairSubtab({
           motto: motto || undefined,
           discordInviteUrl: normalizedDiscordInviteUrl,
           taxRate,
+          ideology: declared ? { economic, social } : null,
         }),
       });
       const data = (await res.json()) as { success?: boolean; error?: string };
@@ -178,6 +214,29 @@ export function ChairSubtab({
       }
     } finally {
       dispatch({ type: "SET_SAVING_META", value: false });
+    }
+  }
+
+  async function uploadLogo(file: File) {
+    setUploadingLogo(true);
+    setMsg(null);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const res = await fetch(`${apiBase(countryCode, partyId)}/${caucus.slug}/logo`, {
+        method: "POST",
+        body: form,
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) setMsg(`Error: ${apiErrorText(data, "Failed to upload logo.")}`);
+      else {
+        setMsg("Success: Caucus logo updated.");
+        await Promise.all([refreshDetail(), refreshList()]);
+      }
+    } catch {
+      setMsg("Error: Failed to upload logo.");
+    } finally {
+      setUploadingLogo(false);
     }
   }
 
@@ -302,28 +361,85 @@ export function ChairSubtab({
   const selectedRecruitNpp =
     recruitableNpps.find((option) => option.id === selectedRecruitNppId) ?? null;
   const selectedRelationshipBadge = relationshipBadge(selectedRecruitNpp?.relationshipScore ?? 0);
-  const recruitmentStatusChip = caucusRecruitCooldownUntil
-    ? {
-        label: `${formatHoursMinutes(caucusRecruitCooldownUntil) ?? "Cooldown"} cooldown`,
-        className: "border-error/40 bg-error/15 text-error",
-      }
-    : {
-        label: "Recruitment available",
-        className: "border-success/40 bg-success/15 text-success",
-      };
+  const cooldownRemaining =
+    caucusRecruitTurnsRemaining > 0
+      ? `${caucusRecruitTurnsRemaining} ${caucusRecruitTurnsRemaining === 1 ? "turn" : "turns"}`
+      : caucusRecruitCooldownUntil && formatHoursMinutes(caucusRecruitCooldownUntil);
+  const recruitmentStatusChip =
+    cooldownRemaining || caucusRecruitCooldownUntil
+      ? {
+          label: cooldownRemaining
+            ? `Cooldown: ${cooldownRemaining} remaining`
+            : "Recruitment cooldown",
+          className: "border-error/40 bg-error/15 text-error",
+        }
+      : {
+          label: "Recruitment available",
+          className: "border-success/40 bg-success/15 text-success",
+        };
 
   return (
     <div className="space-y-4">
       {/* Settings */}
       <div className="space-y-3 rounded-lg border border-card-border bg-card p-5">
-        <h3 className="text-sm font-semibold text-muted">Caucus settings</h3>
+        <h3 className="text-body-lg font-semibold text-muted">Caucus settings</h3>
+        <label className="block text-body-sm text-muted">
+          Caucus logo (JPEG, PNG, WebP or GIF; up to 2 MB)
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            disabled={uploadingLogo}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void uploadLogo(file);
+              e.target.value = "";
+            }}
+            className="block mt-1"
+          />
+        </label>
+        <label className="block text-body-sm text-muted">
+          <input
+            type="checkbox"
+            checked={declared}
+            onChange={(e) => setDeclared(e.target.checked)}
+          />{" "}
+          Declare caucus ideology
+        </label>
+        {declared && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              Economic (left −5 to right +5)
+              <input
+                type="number"
+                min={-5}
+                max={5}
+                step={1}
+                value={economic}
+                onChange={(e) => setEconomic(Number(e.target.value))}
+                className="block w-full rounded border bg-background p-2"
+              />
+            </label>
+            <label>
+              Social (liberal −5 to traditional +5)
+              <input
+                type="number"
+                min={-5}
+                max={5}
+                step={1}
+                value={social}
+                onChange={(e) => setSocial(Number(e.target.value))}
+                className="block w-full rounded border bg-background p-2"
+              />
+            </label>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-body-sm text-muted">
             Name
             <input
               value={name}
               onChange={(e) => dispatch({ type: "SET_NAME", value: e.target.value })}
-              className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-sm normal-case tracking-normal"
+              className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-body normal-case tracking-normal"
             />
           </label>
           <label className="text-body-sm text-muted">
@@ -335,7 +451,7 @@ export function ChairSubtab({
                 onChange={(e) => dispatch({ type: "SET_COLOR", value: e.target.value })}
                 className="h-9 w-12 rounded border border-card-border bg-background"
               />
-              <span className="font-mono text-xs normal-case tracking-normal">{color}</span>
+              <span className="font-mono text-body-sm normal-case tracking-normal">{color}</span>
             </div>
           </label>
         </div>
@@ -344,7 +460,7 @@ export function ChairSubtab({
           <input
             value={motto}
             onChange={(e) => dispatch({ type: "SET_MOTTO", value: e.target.value })}
-            className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-sm normal-case tracking-normal"
+            className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-body normal-case tracking-normal"
             maxLength={120}
           />
         </label>
@@ -356,7 +472,7 @@ export function ChairSubtab({
             onChange={(e) => dispatch({ type: "SET_DISCORD_INVITE_URL", value: e.target.value })}
             placeholder="https://discord.gg/your-invite"
             aria-invalid={hasDiscordValidationError}
-            className={`mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm normal-case tracking-normal ${
+            className={`mt-1 w-full rounded-md border bg-background px-3 py-2 text-body normal-case tracking-normal ${
               hasDiscordValidationError ? "border-error/60" : "border-card-border"
             }`}
           />
@@ -366,7 +482,7 @@ export function ChairSubtab({
           <textarea
             value={description}
             onChange={(e) => dispatch({ type: "SET_DESCRIPTION", value: e.target.value })}
-            className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-sm normal-case tracking-normal"
+            className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-body normal-case tracking-normal"
             rows={2}
             maxLength={500}
           />
@@ -397,7 +513,7 @@ export function ChairSubtab({
             type="button"
             onClick={saveMeta}
             disabled={savingMeta || hasDiscordValidationError}
-            className="rounded-md border border-primary/60 bg-primary/15 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
+            className="rounded-md border border-primary/60 bg-primary/15 px-4 py-2 text-body font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
           >
             {savingMeta ? "Saving..." : "Save changes"}
           </button>
@@ -408,11 +524,11 @@ export function ChairSubtab({
       <div className="space-y-3 rounded-lg border border-card-border bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-muted">Recruit NPP to caucus</h3>
-            <p className="mt-2 text-sm text-muted">
+            <h3 className="text-body-lg font-semibold text-muted">Recruit NPP to caucus</h3>
+            <p className="mt-2 text-body text-muted">
               Caucus recruitment is gated by the Chair&apos;s relationship with that NPP.
-              Relationship must be at least 60, and the caucus goes on a 12-hour cooldown after a
-              successful NPP recruitment.
+              Relationship must be at least 60. The caucus must wait
+              {` ${CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS} turns`} after recruiting an NPP.
             </p>
           </div>
           <span
@@ -428,7 +544,7 @@ export function ChairSubtab({
             value={selectedRecruitNppId}
             onChange={(e) => dispatch({ type: "SET_SELECTED_RECRUIT_NPP", id: e.target.value })}
             disabled={loadingRecruitableNpps || recruitableNpps.length === 0}
-            className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-sm normal-case tracking-normal disabled:opacity-50"
+            className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-body normal-case tracking-normal disabled:opacity-50"
           >
             {recruitableNpps.length === 0 ? (
               <option value="">
@@ -450,7 +566,7 @@ export function ChairSubtab({
           <div className="rounded-lg border border-card-border bg-background/50 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold">{selectedRecruitNpp.name}</div>
+                <div className="text-body font-semibold">{selectedRecruitNpp.name}</div>
                 <div className="mt-1 text-body-sm text-muted">
                   {displayCanadianRegionCode(selectedRecruitNpp.homeState)}
                   {selectedRecruitNpp.currentOfficeLabel
@@ -471,11 +587,6 @@ export function ChairSubtab({
                 </span>
               </div>
             </div>
-            {selectedRecruitNpp.cooldownUntil && (
-              <p className="mt-3 text-body-sm text-muted">
-                Cooldown remaining: {formatHoursMinutes(selectedRecruitNpp.cooldownUntil)}
-              </p>
-            )}
           </div>
         )}
 
@@ -485,11 +596,12 @@ export function ChairSubtab({
             onClick={recruitNppToCaucus}
             disabled={
               recruitingNpp ||
+              loadingRecruitableNpps ||
               !selectedRecruitNpp ||
               !selectedRecruitNpp.eligible ||
               !selectedRecruitNppId
             }
-            className="rounded-md border border-primary/60 bg-primary/15 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
+            className="rounded-md border border-primary/60 bg-primary/15 px-4 py-2 text-body font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
           >
             {recruitingNpp ? "Recruiting..." : "Recruit NPP"}
           </button>
@@ -499,8 +611,8 @@ export function ChairSubtab({
       {/* Fund transfers */}
       <div className="grid gap-4 xl:grid-cols-2">
         <div className="space-y-3 rounded-lg border border-card-border bg-card p-5">
-          <h3 className="text-sm font-semibold text-muted">Send to caucus member</h3>
-          <p className="text-sm text-muted">
+          <h3 className="text-body-lg font-semibold text-muted">Send to caucus member</h3>
+          <p className="text-body text-muted">
             Move caucus funds directly to an active player member&apos;s campaign account.
           </p>
           <p className="text-body-sm text-muted">
@@ -532,7 +644,7 @@ export function ChairSubtab({
               value={selectedMemberId}
               onChange={(e) => dispatch({ type: "SET_SELECTED_MEMBER", id: e.target.value })}
               disabled={loadingMembers || memberOptions.length === 0}
-              className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-sm normal-case tracking-normal disabled:opacity-50"
+              className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-body normal-case tracking-normal disabled:opacity-50"
             >
               {memberOptions.length === 0 ? (
                 <option value="">
@@ -556,7 +668,7 @@ export function ChairSubtab({
               value={memberSendAmount}
               onChange={(e) => dispatch({ type: "SET_MEMBER_SEND_AMOUNT", value: e.target.value })}
               placeholder="1000"
-              className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-sm normal-case tracking-normal"
+              className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-body normal-case tracking-normal"
             />
           </label>
           <div className="text-body-sm text-muted">
@@ -572,7 +684,7 @@ export function ChairSubtab({
                 !selectedMemberId ||
                 Number(memberSendAmount) < 1000
               }
-              className="rounded-md border border-primary/60 bg-primary/15 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
+              className="rounded-md border border-primary/60 bg-primary/15 px-4 py-2 text-body font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
             >
               {sendingFunds ? "Sending..." : "Send funds"}
             </button>
@@ -580,8 +692,8 @@ export function ChairSubtab({
         </div>
 
         <div className="space-y-3 rounded-lg border border-card-border bg-card p-5">
-          <h3 className="text-sm font-semibold text-muted">Transfer to national party</h3>
-          <p className="text-sm text-muted">
+          <h3 className="text-body-lg font-semibold text-muted">Transfer to national party</h3>
+          <p className="text-body text-muted">
             Return caucus treasury funds to the parent National Party treasury.
           </p>
           <label className="block text-body-sm text-muted">
@@ -595,7 +707,7 @@ export function ChairSubtab({
                 dispatch({ type: "SET_NATIONAL_TRANSFER_AMOUNT", value: e.target.value })
               }
               placeholder="1000"
-              className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-sm normal-case tracking-normal"
+              className="mt-1 w-full rounded-md border border-card-border bg-background px-3 py-2 text-body normal-case tracking-normal"
             />
           </label>
           <div className="text-body-sm text-muted">
@@ -606,7 +718,7 @@ export function ChairSubtab({
               type="button"
               onClick={transferFundsToNationalParty}
               disabled={transferringFunds || Number(nationalTransferAmount) < 1000}
-              className="rounded-md border border-primary/60 bg-primary/15 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
+              className="rounded-md border border-primary/60 bg-primary/15 px-4 py-2 text-body font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
             >
               {transferringFunds ? "Transferring..." : "Transfer funds"}
             </button>
@@ -616,9 +728,9 @@ export function ChairSubtab({
 
       {/* Policy positions */}
       <div className="space-y-3 rounded-lg border border-card-border bg-card p-5">
-        <h3 className="text-sm font-semibold text-muted">Key policy positions</h3>
+        <h3 className="text-body-lg font-semibold text-muted">Key policy positions</h3>
         {detail.positions.length === 0 ? (
-          <p className="text-sm italic text-muted">
+          <p className="text-body italic text-muted">
             No positions yet - add the caucus&apos;s stated stances below.
           </p>
         ) : (
@@ -638,7 +750,7 @@ export function ChairSubtab({
                   {position.weight}
                 </span>
                 <div className="flex-1">
-                  <div className="text-sm font-semibold">
+                  <div className="text-body font-semibold">
                     {position.topic} <span className="text-muted">to</span>{" "}
                     <span className="text-primary">{position.stance}</span>
                   </div>
@@ -663,14 +775,14 @@ export function ChairSubtab({
               value={newTopic}
               onChange={(e) => dispatch({ type: "SET_NEW_TOPIC", value: e.target.value })}
               placeholder="Topic (e.g. Tax policy)"
-              className="rounded-md border border-card-border bg-background px-3 py-2 text-sm"
+              className="rounded-md border border-card-border bg-background px-3 py-2 text-body"
               maxLength={80}
             />
             <input
               value={newStance}
               onChange={(e) => dispatch({ type: "SET_NEW_STANCE", value: e.target.value })}
               placeholder="Stance (e.g. Cut and flatten)"
-              className="rounded-md border border-card-border bg-background px-3 py-2 text-sm"
+              className="rounded-md border border-card-border bg-background px-3 py-2 text-body"
               maxLength={80}
             />
           </div>
@@ -678,7 +790,7 @@ export function ChairSubtab({
             value={newNote}
             onChange={(e) => dispatch({ type: "SET_NEW_NOTE", value: e.target.value })}
             placeholder="Optional one-line elaboration"
-            className="w-full rounded-md border border-card-border bg-background px-3 py-2 text-sm"
+            className="w-full rounded-md border border-card-border bg-background px-3 py-2 text-body"
             maxLength={280}
           />
           <div className="flex items-center gap-2">
@@ -688,9 +800,9 @@ export function ChairSubtab({
                   key={weight}
                   type="button"
                   onClick={() => dispatch({ type: "SET_NEW_WEIGHT", value: weight })}
-                  className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-md border px-3 py-1.5 text-body-sm font-semibold transition-colors ${
                     newWeight === weight
-                      ? "border-primary bg-primary/15 text-primary"
+                      ? "bg-primary text-primary-foreground border-transparent"
                       : "border-card-border text-muted hover:text-foreground"
                   }`}
                 >
@@ -702,7 +814,7 @@ export function ChairSubtab({
               type="button"
               onClick={addPosition}
               disabled={!newTopic.trim() || !newStance.trim() || addingPosition}
-              className="ml-auto rounded-md border border-primary/60 bg-primary/15 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
+              className="ml-auto rounded-md border border-primary/60 bg-primary/15 px-3 py-1.5 text-body-sm font-semibold text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
             >
               {addingPosition ? "Adding..." : "Add position"}
             </button>

@@ -10,50 +10,20 @@ import {
   convertCashConversion,
   isFundraiseEligible,
 } from "@/lib/actions";
+import { pillClass } from "@/components/ui/selectedState";
 
 const FLIPFLOP_AXIS_LABELS = { economic: "Economic", social: "Social" } as const;
 const NEUTRAL_BUTTON =
   "rounded-md border border-card-border bg-card-elevated text-foreground transition-colors hover:bg-card-muted";
-import type { ActionCardProps } from "../actionsTypes";
+import type { ActionCardProps, LoadingActionCardProps } from "../actionsTypes";
 import { FUND_LINE_TERMS, fundLineKind } from "../actionsConstants";
 import ActionExecuteRow from "./ActionExecuteRow";
 
-const ActionCardCompact = memo(function ActionCardCompact({
-  card,
-  character,
-  homeState,
-  executing,
-  flash: _flash,
-  flipflopStep,
-  flipflopAxis,
-  flipflopDir,
-  onExecute,
-  onOpenCampaignAction,
-  onFlipflop,
-  onFlipflopStepChange,
-  onFlipflopAxisChange,
-  onFlipflopDirChange,
-  campaignActionCost,
-  campaignFundCost,
-  campaignMaxed,
-  advertiseActionCost,
-  advertiseFundCost,
-  fundraiseActionCost,
-  buildDonorBaseActionCost,
-  buildDonorBaseFundCost,
-  fundraiseYield,
-  campaignCurrency,
-  displayCampaignFunds,
-  displayPersonalWealth,
-  blockGdpScaledCosts,
-  forexEnabled,
-  convertCashOpen,
-  convertCashAmount,
-  onConvertCashOpenChange,
-  onConvertCashAmountChange,
-  onConvertCashExecute,
-  projection,
-}: ActionCardProps) {
+const ROW_COLUMNS = "grid grid-cols-1 gap-3 px-3 py-3 sm:grid-cols-[1fr_auto] sm:gap-4 sm:px-4";
+
+const ActionCardCompact = memo(function ActionCardCompact(
+  props: ActionCardProps | LoadingActionCardProps
+) {
   const {
     formatAmount,
     baseRates,
@@ -64,13 +34,70 @@ const ActionCardCompact = memo(function ActionCardCompact({
     currencyCode,
     inputSymbol,
   } = useCurrency();
+  // Self-funding requires confirmation of the Infamy cost.
+  const [convertConfirming, setConvertConfirming] = useState(false);
+  if ("loading" in props) {
+    return (
+      <div data-coach={`action-${props.card.type}`} className={ROW_COLUMNS}>
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-body font-semibold text-foreground">{props.card.label}</span>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-body-sm text-muted">
+            <span>{props.card.effect}</span>
+            <span>Checking price</span>
+          </div>
+        </div>
+        <button
+          disabled
+          type="button"
+          className={`self-center w-full px-2.5 py-1.5 text-body-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${NEUTRAL_BUTTON}`}
+        >
+          {props.card.label}
+        </button>
+      </div>
+    );
+  }
+  const {
+    card,
+    character,
+    homeState,
+    executing,
+    flash: _flash,
+    flipflopStep,
+    flipflopAxis,
+    flipflopDir,
+    onExecute,
+    onOpenCampaignAction,
+    onFlipflop,
+    onFlipflopStepChange,
+    onFlipflopAxisChange,
+    onFlipflopDirChange,
+    campaignActionCost,
+    campaignFundCost,
+    campaignMaxed,
+    advertiseActionCost,
+    advertiseFundCost,
+    fundraiseActionCost,
+    buildDonorBaseActionCost,
+    buildDonorBaseFundCost,
+    fundraiseYield,
+    campaignCurrency,
+    displayCampaignFunds,
+    quotedFundCost,
+    displayPersonalWealth,
+    blockGdpScaledCosts,
+    forexEnabled,
+    convertCashOpen,
+    convertCashAmount,
+    onConvertCashOpenChange,
+    onConvertCashAmountChange,
+    onConvertCashExecute,
+    projection,
+  } = props;
   const personalAnchor = forexEnabled
     ? toInternalFrom(displayPersonalWealth, currencyCode)
     : displayPersonalWealth;
   const politicalLocal = (amount: number) =>
     forexEnabled ? campaignAnchorToLocal(amount, character.countryId ?? "US", baseRates) : amount;
-  // Self-funding confirm step: acknowledge the Infamy cost before submitting.
-  const [convertConfirming, setConvertConfirming] = useState(false);
   const isCampaign = card.type === "campaign";
   const isAdvertise = card.type === "advertise";
   const isFundraise = card.type === "fundraise";
@@ -113,13 +140,23 @@ const ActionCardCompact = memo(function ActionCardCompact({
   else if (isConvertCash) {
     effectiveFundLabel =
       displayPersonalWealth > 0 ? `${formatAmount(personalAnchor)} to convert` : "No cash";
+  } else if (quotedFundCost !== undefined) {
+    effectiveFundLabel =
+      quotedFundCost === null
+        ? "Price unavailable"
+        : formatCurrencyFaceAmount(quotedFundCost, campaignCurrency);
   } else effectiveFundLabel = card.fundLabel(character);
   const fundKind = fundLineKind(card.type);
 
   const noDonor = card.requiresDonorBase && !isFundraiseEligible(character.donorBaseLevel);
   const noCash = isConvertCash && displayPersonalWealth <= 0;
   const fundNeeded = effectiveFundCost;
-  const fundNeededConverted = fundNeeded !== null ? politicalLocal(fundNeeded) : fundNeeded;
+  const fundNeededConverted =
+    quotedFundCost !== undefined
+      ? quotedFundCost
+      : fundNeeded !== null
+        ? politicalLocal(fundNeeded)
+        : null;
   const cantAffordFunds =
     fundNeededConverted !== null && displayCampaignFunds < fundNeededConverted;
   const cantAffordActions = character.actions < effectiveActionCost;
@@ -132,11 +169,11 @@ const ActionCardCompact = memo(function ActionCardCompact({
   // Warning text
   let warningText = "";
   if (gdpCostsBlocked) warningText = "State costs unavailable";
-  else if (isMaxed) warningText = "Influence maxed";
+  else if (isMaxed) warningText = "Political Influence is at its maximum";
   else if (noDonor) warningText = "No donor network";
   else if (noCash) warningText = "No cash";
   else if (cantAffordFunds) warningText = "Insufficient funds";
-  else if (cantAffordActions) warningText = "Insufficient AP";
+  else if (cantAffordActions) warningText = "Not enough action points";
 
   return (
     <div
@@ -144,7 +181,7 @@ const ActionCardCompact = memo(function ActionCardCompact({
       className={`transition-colors hover:bg-card-elevated ${blocked ? "opacity-60" : ""}`}
     >
       {/* One column on phones; on wider screens the buttons sit in a fixed right column */}
-      <div className="grid grid-cols-1 gap-3 px-3 py-3 sm:grid-cols-[1fr_auto] sm:gap-4 sm:px-4">
+      <div className={ROW_COLUMNS}>
         {/* Left column: name, category, effect and costs */}
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -154,7 +191,7 @@ const ActionCardCompact = memo(function ActionCardCompact({
             )}
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-body-sm">
-            <span className="text-muted">{card.effect}</span>
+            <span className="text-muted">{projection?.effect ?? card.effect}</span>
             <span className="font-medium tabular-nums text-foreground">
               <span className={cantAffordActions ? "text-error" : ""}>
                 {effectiveActionCost} AP
@@ -195,7 +232,11 @@ const ActionCardCompact = memo(function ActionCardCompact({
               href={card.href}
               className={`inline-flex w-full items-center justify-center gap-1 px-2.5 py-1.5 text-body-sm font-semibold sm:w-auto ${NEUTRAL_BUTTON}`}
             >
-              View
+              {card.href === "/actions/poll"
+                ? card.type === "pollLarge"
+                  ? "Open full poll"
+                  : "Open quick poll"
+                : "Open action"}
               <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
@@ -251,11 +292,7 @@ const ActionCardCompact = memo(function ActionCardCompact({
                       key={dir}
                       onClick={() => onFlipflopDirChange(dir)}
                       aria-pressed={flipflopDir === dir}
-                      className={`flex-1 rounded-md border px-2 py-1.5 text-body-sm font-semibold transition-colors sm:flex-none ${
-                        flipflopDir === dir
-                          ? "border-foreground/50 bg-card-muted text-foreground"
-                          : "border-card-border bg-card-elevated text-foreground hover:bg-card-muted"
-                      }`}
+                      className={`flex-1 px-2 py-1.5 text-body-sm sm:flex-none ${pillClass(flipflopDir === dir)}`}
                     >
                       {label}
                     </button>
@@ -333,7 +370,7 @@ const ActionCardCompact = memo(function ActionCardCompact({
                         <button
                           onClick={() => setConvertConfirming(true)}
                           disabled={!!executing}
-                          className="rounded-md bg-primary px-2 py-1.5 text-body-sm font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
+                          className="rounded-md bg-primary px-2 py-1.5 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-dark disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
                         >
                           {executing === "convertCash" ? "..." : "Go"}
                         </button>
@@ -368,6 +405,7 @@ const ActionCardCompact = memo(function ActionCardCompact({
           ) : (
             <ActionExecuteRow
               actionType={card.type}
+              actionLabel={card.label}
               character={character}
               homeState={homeState}
               blocked={blocked}

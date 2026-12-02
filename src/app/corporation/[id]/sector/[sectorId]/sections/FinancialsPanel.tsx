@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPercent } from "@/lib/ui/numbers";
 import {
   MAX_GROWTH_RATE,
   MIN_GROWTH_RATE,
@@ -51,9 +52,11 @@ export default function FinancialsPanel({
   const fmtMoneyFull = fmtMoney;
   // Figures are stored per financial day (TURNS_PER_DAY turns). Rows show the
   // per-turn amount as the primary value with the daily figure as secondary.
-  const perTurn = (dailyAmount: number) => fmtMoneyFull(Math.round(dailyAmount / TURNS_PER_DAY));
-  const perTurnParen = (dailyAmount: number) => `(${perTurn(dailyAmount)})`;
-  const dailyParen = (dailyAmount: number) => `(${fmtMoney(dailyAmount)})`;
+  const perTurn = (dailyAmount: number | null) =>
+    dailyAmount == null ? "n/a" : fmtMoneyFull(Math.round(dailyAmount / TURNS_PER_DAY));
+  const perTurnParen = (dailyAmount: number | null) => `(${perTurn(dailyAmount)})`;
+  const dailyParen = (dailyAmount: number | null) =>
+    dailyAmount == null ? "n/a" : `(${fmtMoney(dailyAmount)})`;
 
   // Realization gap, signed. Positive = earning above nameplate (price premium
   // or hot production policy); negative = capacity/clearing/throughput/embargo
@@ -66,10 +69,15 @@ export default function FinancialsPanel({
 
   return (
     <div className="rounded-xl border border-card-border bg-card p-6">
-      <h2 className="mb-1 text-lg font-bold text-foreground">Sector financials</h2>
-      <p className="mb-4 text-xs text-muted">
+      <h2 className="mb-1 text-heading font-bold text-foreground">Sector financials</h2>
+      <p className="mb-4 text-body-sm text-muted">
         {MONEY_PERIOD_HELP} Figures below are per turn; each row&apos;s tooltip shows the daily
         amount.
+      </p>
+      <p className="mb-3 text-body-sm text-muted">
+        {financials.taxAssessmentTurn != null
+          ? `Income tax assessment recorded for turn ${financials.taxAssessmentTurn}. Assessed tax can remain payable until funded.`
+          : "Recorded sector tax is unavailable until the next company turn. No tax payment is inferred."}
       </p>
       <div className="space-y-3">
         <FinRow
@@ -115,9 +123,9 @@ export default function FinancialsPanel({
         )}
         {showRealized && (
           <div className="flex items-center justify-between pl-8">
-            <span className="text-xs text-muted">Earned vs headline</span>
+            <span className="text-body-sm text-muted">Earned vs headline</span>
             <span
-              className={`text-xs font-medium tabular-nums ${realizationGap > 0 ? "text-success" : "text-error"}`}
+              className={`text-body-sm font-medium tabular-nums ${realizationGap > 0 ? "text-success" : "text-error"}`}
             >
               {realizationGap > 0 ? "+" : ""}
               {(realizationGap * 100).toFixed(1)}%
@@ -132,8 +140,8 @@ export default function FinancialsPanel({
           indent
           tooltip={
             financials.laborCost > 0
-              ? `Non-labour operating costs (upkeep, inputs, overhead). Labour is broken out as Wages below. Effective margin is ${margins.effective}%.`
-              : `Operating costs: revenue × (1 - effective margin). Effective margin is ${margins.effective}%.`
+              ? `Non-labour operating costs (upkeep, inputs, overhead). Labour is broken out as Wages below. Effective margin is ${formatPercent(margins.effective)}.`
+              : `Operating costs: revenue × (1 - effective margin). Effective margin is ${formatPercent(margins.effective)}.`
           }
         />
         {financials.laborCost > 0 && (
@@ -156,8 +164,8 @@ export default function FinancialsPanel({
         />
         {(financials.techGrowthCostReductionPct ?? 0) > 0 && (
           <div className="flex items-center justify-between pl-8">
-            <span className="text-xs text-muted">Tech tree reduction</span>
-            <span className="text-xs font-medium tabular-nums text-success">
+            <span className="text-body-sm text-muted">Tech tree reduction</span>
+            <span className="text-body-sm font-medium tabular-nums text-success">
               -{financials.techGrowthCostReductionPct}%
             </span>
           </div>
@@ -177,7 +185,7 @@ export default function FinancialsPanel({
           />
         </div>
 
-        {financials.corpOverheadShare > 0 && (
+        {(financials.corpOverheadShare ?? 0) > 0 && (
           <div className="space-y-2">
             <FinRow
               label="Corp overhead (this sector's share)"
@@ -190,9 +198,9 @@ export default function FinancialsPanel({
             <FinRow
               label="Taxable income"
               value={perTurn(financials.taxableIncome)}
-              daily={fmtMoney(financials.taxableIncome)}
-              valueClass={financials.taxableIncome > 0 ? "text-foreground" : "text-muted"}
-              tooltip="Net Profit minus this sector's share of company-wide costs, and never below zero. The tax below is charged on this figure. If the shared costs are bigger than the profit, the sector pays no tax even though Net Profit looks positive."
+              daily={financials.taxableIncome == null ? "n/a" : fmtMoney(financials.taxableIncome)}
+              valueClass={(financials.taxableIncome ?? 0) > 0 ? "text-foreground" : "text-muted"}
+              tooltip="Recorded taxable profit after company overhead, consolidated loss offsets and loss relief. It belongs to the assessment turn shown above."
             />
           </div>
         )}
@@ -204,12 +212,12 @@ export default function FinancialsPanel({
             </div>
             {financials.federalTaxRate > 0 && (
               <FinRow
-                label={`Federal (${financials.federalTaxRate}%)`}
+                label={`Federal assessed (${financials.federalTaxRate}%)`}
                 value={perTurnParen(financials.federalTaxApprox)}
                 daily={dailyParen(financials.federalTaxApprox)}
                 valueClass="text-error"
                 indent
-                tooltip={`This sector's federal tax at ${financials.federalTaxRate}%. It is charged on the sector's slice of company profit, after its share of company-wide costs such as marketing, logistics, and CEO salary. Sectors that bring in more revenue take a bigger slice of both. This matches the federal tax shown for this sector on the corporation Financials tab.`}
+                tooltip={`This sector's federal tax at ${financials.federalTaxRate}%. It is charged on the sector's slice of company profit, after its share of company-wide costs such as marketing, logistics, and CEO salary. Sectors that bring in more revenue take a bigger slice of both. This is the recorded assessment, including consolidated loss offsets and loss relief.`}
               />
             )}
             {financials.stateTaxRate > 0 && (
@@ -231,8 +239,8 @@ export default function FinancialsPanel({
         <div className="mt-4 border-t border-card-border pt-4">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <span className="text-sm font-medium text-foreground">Growth target</span>
-              <p className="mt-1 text-[11px] leading-snug text-muted">
+              <span className="text-body font-medium text-foreground">Growth target</span>
+              <p className="mt-1 text-body-sm leading-snug text-muted">
                 {capitalEnabled ? (
                   <>
                     Your investment rate. This budget builds new capacity, and if you stop
@@ -254,18 +262,18 @@ export default function FinancialsPanel({
               <button
                 onClick={() => onGrowthChange(-GROWTH_STEP)}
                 disabled={growthUpdating || sector.targetGrowthRate <= MIN_GROWTH_RATE}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-card-border bg-background text-sm font-bold text-foreground transition-colors hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-card-border bg-background text-body font-bold text-foreground transition-colors hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Decrease growth target"
               >
                 -
               </button>
-              <span className="w-14 text-center text-sm font-bold tabular-nums text-primary">
+              <span className="w-14 text-center text-body font-bold tabular-nums text-primary">
                 {sector.targetGrowthRate.toFixed(1)}%
               </span>
               <button
                 onClick={() => onGrowthChange(GROWTH_STEP)}
                 disabled={growthUpdating || sector.targetGrowthRate >= MAX_GROWTH_RATE}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-card-border bg-background text-sm font-bold text-foreground transition-colors hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-card-border bg-background text-body font-bold text-foreground transition-colors hover:bg-card-elevated disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Increase growth target"
               >
                 +
@@ -273,22 +281,22 @@ export default function FinancialsPanel({
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <div className="mt-3 grid grid-cols-2 gap-2 text-body-sm">
             <div className="rounded-lg border border-card-border bg-background/50 px-3 py-2">
               <div className="text-body-sm font-medium text-muted">Active rate</div>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="text-sm font-semibold tabular-nums text-foreground">
+                <span className="text-body font-semibold tabular-nums text-foreground">
                   {sector.currentGrowthRate.toFixed(1)}%
                 </span>
                 <span
-                  className="text-[10px] text-muted"
+                  className="text-body-sm text-muted"
                   title={`Growth rates are per game year (${GROWTH_RATE_TURNS_PER_YEAR} turns). Money figures are per turn.`}
                 >
                   /yr
                 </span>
                 {sector.currentGrowthRate !== sector.targetGrowthRate && (
                   <span
-                    className="ml-1 text-[10px] text-primary"
+                    className="ml-1 text-body-sm text-primary"
                     title="Trending toward target by 0.5pp per turn"
                   >
                     {sector.currentGrowthRate < sector.targetGrowthRate ? "↑" : "↓"} target
@@ -299,12 +307,12 @@ export default function FinancialsPanel({
             <div className="rounded-lg border border-card-border bg-background/50 px-3 py-2">
               <div className="text-body-sm font-medium text-muted">Current cost</div>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="text-sm font-semibold tabular-nums text-error">
+                <span className="text-body font-semibold tabular-nums text-error">
                   {perTurn(sector.currentGrowthCost)}
                 </span>
-                <span className="text-[10px] text-muted">/turn</span>
+                <span className="text-body-sm text-muted">/turn</span>
               </div>
-              <p className="mt-1 text-[10px] leading-snug text-muted">
+              <p className="mt-1 text-body-sm leading-snug text-muted">
                 You pay this every turn. Over one game year ({GROWTH_RATE_TURNS_PER_YEAR} turns)
                 that is {GROWTH_COST_MULTIPLIER}× the revenue the growth adds.
               </p>
@@ -312,7 +320,7 @@ export default function FinancialsPanel({
           </div>
 
           {growthMessage && (
-            <p className="mt-3 rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">
+            <p className="mt-3 rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-body-sm text-error">
               {growthMessage}
             </p>
           )}

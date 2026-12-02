@@ -140,6 +140,12 @@ describe("processSubsidyBudget", () => {
 
   beforeEach(() => {
     db = createMockDb();
+    db.collection("exchangeRates").find.mockReturnValue({
+      toArray: async () => [
+        { currencyCode: "USD", rate: 1 },
+        { currencyCode: "GBP", rate: 1 },
+      ],
+    });
     // loadFxRatesByCurrency caches module-level; reset so each test's
     // exchangeRates mock (or lack of one) is what actually gets read.
     resetCorpFxRateCacheForTests();
@@ -217,7 +223,8 @@ describe("processSubsidyBudget", () => {
     expect(update.$set.spending.byCategory.sectorSubsidies).toBe(expectedCost);
     expect(update.$set.spending.total).toBe(1_000_000 + expectedCost);
     expect(update.$set.surplus).toBe(3_000_000 - (1_000_000 + expectedCost));
-    expect(update.$set.balance).toBe(3_000_000 - (1_000_000 + expectedCost));
+    // Cash is settled by the regional debt phase, never replaced by the annual surplus.
+    expect(update.$set).not.toHaveProperty("balance");
   });
 
   it("skips subsidies with zero qualifying revenue", async () => {

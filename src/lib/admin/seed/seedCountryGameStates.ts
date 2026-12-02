@@ -1,6 +1,5 @@
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
-import type { CountryGameState } from "@/lib/db/types/gameState";
 import type { CountryStatus } from "@/lib/constants/countries";
 import { isShippingPreset, tierFor, type CountryEraTier } from "@/lib/world/eraRoster";
 import { isKnownPreset } from "@/lib/seeds/presetSelector";
@@ -123,7 +122,8 @@ export async function seedCountryGameStates(
   db: Db,
   preset: string,
   startingYear: number,
-  log: (msg: string) => void = () => {}
+  log: (msg: string) => void = () => {},
+  options?: { resetColdWarRepublicRegions?: boolean }
 ) {
   assertRecognisedPreset(preset);
   if (!isShippingPreset(preset)) {
@@ -159,9 +159,17 @@ export async function seedCountryGameStates(
           // Same true-or-false rule, so a world moving 2027 -> 2019 puts a
           // background country back into the full simulation.
           backgroundCountry: tier.backgroundCountry,
+          ...(countryHasFeature("ruAdmin", cid) && options?.resetColdWarRepublicRegions != null
+            ? {
+                ruColdWarRepublicRegions:
+                  options.resetColdWarRepublicRegions &&
+                  (preset === "1953-default" || preset === "1979-default"),
+              }
+            : {}),
           updatedAt: now,
         },
         $setOnInsert: {
+          billPoliticalEffectTurns: {},
           currentTurn: 1,
           currentYear: startingYear,
           cycleStartTurn: 1,

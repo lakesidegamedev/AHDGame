@@ -21,16 +21,17 @@ export type DisplayCurrencyPreference = "local" | "home" | "internal" | Currency
 /**
  * Convert an amount from internal units to a target currency.
  * Rates map: CurrencyCode → (local currency per 1 internal unit).
- * Returns the original amount if the rate is missing (graceful fallback).
+ * A missing or invalid rate cannot produce a local-currency amount.
  */
 export function convertFromInternal(
   amount: number,
   toCurrencyCode: CurrencyCode,
-  rates: Partial<Record<CurrencyCode, number>>
-): number {
-  const rate = rates[toCurrencyCode];
-  if (!rate) return amount;
-  return amount * rate;
+  rates: Partial<Record<CurrencyCode, number>> | undefined
+): number | null {
+  const rate = rates?.[toCurrencyCode];
+  if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) return null;
+  const converted = amount * rate;
+  return Number.isFinite(converted) ? converted : null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -115,6 +116,23 @@ export function formatSharePrice(price: number, symbol = "$"): string {
   const hasCents = Math.abs(rounded - Math.round(rounded)) >= 0.005;
   const formatted = hasCents ? rounded.toFixed(2) : String(Math.round(rounded));
   return `${symbol}${Number(formatted).toLocaleString("en-US")}`;
+}
+
+/**
+ * Format a per-share rate (liquidation payout, buyout offer) with at least four
+ * significant digits, so $0.7005 is not shown as $1. Two decimals minimum,
+ * trailing zeros trimmed back to two, capped at 8 decimals.
+ */
+export function formatSharePriceFine(price: number, symbol = "$"): string {
+  if (!Number.isFinite(price)) return `${symbol}—`;
+  if (price === 0) return `${symbol}0.00`;
+  const magnitude = Math.floor(Math.log10(Math.abs(price)));
+  const decimals = Math.min(8, Math.max(2, 3 - magnitude));
+  const fixed = Math.abs(price).toFixed(decimals);
+  const [whole = "0", frac = ""] = fixed.split(".");
+  const trimmed = frac.replace(/0+$/, "").padEnd(2, "0");
+  const sign = price < 0 ? "-" : "";
+  return `${sign}${symbol}${Number(whole).toLocaleString("en-US")}.${trimmed}`;
 }
 
 /**
@@ -675,14 +693,16 @@ export function pastRealTimestampToLarpDate(
   pastTime?: string | Date | null,
   currentTurn?: number | null,
   lastTurnProcessed?: string | Date | null,
-  startingYear: number = STARTING_YEAR
+  startingYear: number = STARTING_YEAR,
+  /** `currentTurn` is raw; the clock shifts it onto the status bar's calendar. */
+  clock?: CalendarClock
 ): string {
   if (!pastTime || !currentTurn || !lastTurnProcessed) return "";
   const past = new Date(pastTime);
   const ref = new Date(lastTurnProcessed);
   const TURN_MS = 60 * 60 * 1000; // 1 hour per turn
   const turnsAgo = Math.max(0, Math.floor((ref.getTime() - past.getTime()) / TURN_MS));
-  return turnToLarpDate(Math.max(1, currentTurn - turnsAgo), startingYear);
+  return rawTurnToLarpDate(Math.max(1, currentTurn - turnsAgo), startingYear, clock);
 }
 
 /**
@@ -701,6 +721,8 @@ export function getTimerUrgencyStyle(urgency: TimeUrgency): string {
     case "ended":
       return "text-gray-400";
     default:
-      return "text-green-400";
+      // A deadline that is not close is plain text; green read as "good news"
+      // on every row whether it closed in 2 turns or 242.
+      return "text-foreground";
   }
 }

@@ -2,9 +2,10 @@
 import type { Feature, FeatureCollection, Geometry, MultiLineString } from "geojson";
 import type { Topology, GeometryCollection } from "topojson-specification";
 import type { RegionOverlayShard } from "@/lib/maps/regionOverlay";
+import { fetchMapJson, reportMapLoadFailure } from "@/lib/maps/mapLoad";
 import { useWorldMapState } from "@/app/world/components/useWorldMapState";
 
-import { useRef, useEffect, useCallback, useMemo } from "react";
+import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 
 import {
   WORLD_GEO_URL,
@@ -21,7 +22,7 @@ import WorldMapTooltip from "./WorldMapTooltip";
 import MapSVGContent, { BACKGROUND_LAYER_KEY } from "./MapSVGContent";
 import { isTierInteractive } from "@/components/landing/countryTiers";
 
-import { REGION_SHARDS } from "@/lib/maps/regionManifest";
+import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs, selectStructuralOverlayShards } from "@/lib/maps/regionOverlay";
 import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
 import { VIETNAM_BASE_FEATURE_ID, VIETNAM_GEO_URL } from "@/lib/maps/vietnamGeometry";
@@ -294,17 +295,29 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
     setPaths(newPaths);
   }, [graticuleRef, livePathsRef, pathRefsMap, setPaths, sphereRef, warBorderPathRef]);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
   // --- Load d3-geo + topojson data on mount ---
   useEffect(() => {
     let cancelled = false;
+    setLoadFailed(false);
 
     async function load() {
-      const [d3, topojson] = await Promise.all([import("d3-geo"), import("topojson-client")]);
+      const [d3, topojson] = await Promise.all([import("d3-geo"), import("topojson-client")]).catch(
+        (err) => {
+          reportMapLoadFailure("chunk", "d3-geo,topojson-client", err);
+          throw err;
+        }
+      );
       if (cancelled) return;
       d3Ref.current = d3;
 
-      const resp = await fetch(WORLD_GEO_URL);
-      const topo: Topology<{ countries: GeometryCollection }> = await resp.json();
+      const topo = await fetchMapJson<Topology<{ countries: GeometryCollection }>>(
+        WORLD_GEO_URL,
+        undefined,
+        "world-topology"
+      );
       if (cancelled) return;
 
       const geojson: FeatureCollection<Geometry> = topojson.feature(topo, topo.objects.countries);
@@ -315,9 +328,12 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
       // not exist in 1953, and leaving it would draw an uncoloured background
       // country underneath both halves.
       try {
-        const vnResp = await fetch(VIETNAM_GEO_URL, { cache: "no-store" });
-        if (vnResp.ok) {
-          const vn = await vnResp.json();
+        {
+          const vn = await fetchMapJson<FeatureCollection<Geometry>>(
+            VIETNAM_GEO_URL,
+            { cache: "no-store" },
+            "world-vietnam"
+          );
           if (vn?.features?.length) {
             geojson.features = geojson.features.filter(
               (f: { id?: unknown }) => String(f.id) !== VIETNAM_BASE_FEATURE_ID
@@ -359,17 +375,25 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
         // Ownership is fetched FIRST so we can skip downloading homeland-detail
         // shards that structural mode will not overlay — that download+parse was
         // the main first-open hitch on mobile (USA/France/Japan/… GeoJSON).
-        const candidateShards = REGION_SHARDS.filter((s) => s.worldOverlay !== false);
+        const candidateShards = [...REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD].filter(
+          (s) => s.worldOverlay !== false
+        );
         const [pcMod, ownResp] = await Promise.all([
           import("polygon-clipping"),
-          fetch("/api/maps/region-ownership", { cache: "no-store" }).then((r) => r.json()),
+          fetchMapJson<{ ownership?: Record<string, string> }>(
+            "/api/maps/region-ownership",
+            { cache: "no-store" },
+            "world-ownership"
+          ),
         ]);
         const ownership: Record<string, string> = ownResp?.ownership ?? {};
         const overlayShards = selectStructuralOverlayShards(candidateShards, ownership);
         const shardGeos = cancelled
           ? []
           : await Promise.all(
-              overlayShards.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json()))
+              overlayShards.map((s) =>
+                fetchMapJson<RegionOverlayShard>(s.url, { cache: "no-store" }, "world-shard")
+              )
             );
         const sources: Pick<RegionOverlayShard, "features">[] = shardGeos;
         if (!cancelled && sources.some((s) => s?.features?.length)) {
@@ -460,9 +484,12 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
       // Only visible in HEATMAP modes; in structural modes they are
       // background-tier and merged into a silhouette.
       try {
-        const histResp = await fetch(HISTORICAL_GEO_URL, { cache: "no-store" });
-        if (histResp.ok) {
-          const hist = await histResp.json();
+        {
+          const hist = await fetchMapJson<FeatureCollection<Geometry>>(
+            HISTORICAL_GEO_URL,
+            { cache: "no-store" },
+            "world-historical"
+          );
           for (const f of hist?.features ?? []) {
             geojson.features.push(f);
             // The centroid pass ran before these existed, so each one is set here —
@@ -500,7 +527,11 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
       setIsLoaded(true);
     }
 
-    load();
+    load().catch((err) => {
+      if (cancelled) return;
+      reportMapLoadFailure("world-load", WORLD_GEO_URL, err);
+      setLoadFailed(true);
+    });
 
     return () => {
       cancelled = true;
@@ -508,7 +539,7 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
       if (dragFrameRef.current) cancelAnimationFrame(dragFrameRef.current);
       if (autoRotateRef.current) cancelAnimationFrame(autoRotateRef.current);
     };
-  }, [livePathsRef, setIsLoaded, setPaths]);
+  }, [livePathsRef, setIsLoaded, setPaths, loadAttempt]);
 
   // --- Auto-rotation loop (runs only while the globe is on screen and idle) ---
   useEffect(() => {
@@ -967,7 +998,11 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
   const hoveredMapped = hoveredIso ? WORLD_MAPPED_COUNTRIES[hoveredIso] : null;
   const hoveredMacro =
     hovered && inspectableFeatureIds.has(hovered) ? worldEntities.byFeatureId[hovered] : null;
-  const hoveredIsoCountryId = hoveredIso ? ISO_TO_COUNTRY_ID[hoveredIso] : undefined;
+  const hoveredIsoCountryId = hovered?.startsWith("bi:")
+    ? (hovered.slice(3).split(":")[0] as CountryId)
+    : hoveredIso
+      ? ISO_TO_COUNTRY_ID[hoveredIso]
+      : undefined;
   // Era-aware tooltip label (e.g. "West Germany" in 1979) when the hovered base
   // country maps to a CountryId; otherwise fall back to the static registry label.
   const hoveredLabel = hoveredMacro
@@ -1067,7 +1102,20 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
             className={`w-full flex items-center justify-center text-muted text-body ${isFullscreen ? "h-full" : ""}`}
             style={isFullscreen ? undefined : { aspectRatio: `${SVG_W}/${SVG_H}` }}
           >
-            Loading map...
+            {loadFailed ? (
+              <span className="text-center">
+                The map could not be loaded.{" "}
+                <button
+                  type="button"
+                  className="underline hover:text-foreground"
+                  onClick={() => setLoadAttempt((n) => n + 1)}
+                >
+                  Try again
+                </button>
+              </span>
+            ) : (
+              "Loading map..."
+            )}
           </div>
         )}
 

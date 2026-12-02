@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { claimNppPartyAdmission } from "@/lib/npp/party/admission";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -227,36 +229,77 @@ export async function POST(request: Request, { params }: RouteParams) {
         .toArray()
     ).map((stateElection) => stateElection._id);
 
-    if (existingRow) {
-      await slateCandidatesCollection(db).updateOne(
-        { _id: existingRow._id },
-        {
-          $set: {
-            candidateName: candidate.row.candidateName,
-            homeState: candidate.row.homeState,
-            assignedByCharacterId: candidate.row.assignedByCharacterId ?? null,
-            assignedByCharacterName: candidate.row.assignedByCharacterName ?? null,
-            assignedByRole: candidate.row.assignedByRole ?? null,
-            status: candidate.row.status,
-            fitScore: candidate.row.fitScore,
-            invitationNote: candidate.row.invitationNote,
-            refusalReason: candidate.row.refusalReason,
-            autoFilled: false,
-            invitedAt: now,
-            respondedAt: candidate.row.respondedAt,
-            filedAt: null,
-            updatedAt: now,
-          },
+    const writeSlate = async (writeDb: Db) => {
+      if (candidate.candidateType === "npp") {
+        const claimed = await claimNppPartyAdmission(writeDb, {
+          nppId: candidateObjId,
+          countryId,
+          partyId,
+        });
+        if (!claimed) return errorResponse(409, "NPP party changed. Refresh and try again.");
+      }
+      if (existingRow) {
+        await slateCandidatesCollection(writeDb).updateOne(
+          { _id: existingRow._id },
+          {
+            $set: {
+              candidateName: candidate.row.candidateName,
+              homeState: candidate.row.homeState,
+              assignedByCharacterId: candidate.row.assignedByCharacterId ?? null,
+              assignedByCharacterName: candidate.row.assignedByCharacterName ?? null,
+              assignedByRole: candidate.row.assignedByRole ?? null,
+              status: candidate.row.status,
+              fitScore: candidate.row.fitScore,
+              invitationNote: candidate.row.invitationNote,
+              refusalReason: candidate.row.refusalReason,
+              autoFilled: false,
+              invitedAt: now,
+              respondedAt: candidate.row.respondedAt,
+              filedAt: null,
+              updatedAt: now,
+            },
+          }
+        );
+        if (sameStateSlateIds.length > 0) {
+          // #906: tombstone the NPP's other same-state slate rows as `withdrawn`
+          // rather than hard-deleting them. A hard delete leaves the old race's
+          // slate empty, so the per-turn syncPersistentSlateAssignments re-hydrates
+          // the NPP back onto it from the prior-cycle template and the move reverts.
+          // A withdrawn tombstone keeps the slate non-empty (blocking re-hydration)
+          // and is skipped by the template carry-forward and file/override passes.
+          await slateCandidatesCollection(writeDb).updateMany(
+            {
+              candidateId: candidateObjId,
+              countryId,
+              electionId: { $in: sameStateSlateIds, $ne: election._id },
+            },
+            { $set: { status: "withdrawn", refusalReason: null, updatedAt: now } }
+          );
         }
-      );
+        if (candidate.candidateType === "character" && candidate.userId) {
+          await notifyAssignedPlayer({
+            userId: candidate.userId,
+            assignerName: auth.user.character.name,
+            assignerRole: authority.assignerRoleLabel,
+            election,
+            electionId,
+            partyId,
+            countryId,
+          });
+        }
+        return NextResponse.json({
+          success: true,
+          id: existingRow._id.toString(),
+          reassigned: true,
+        });
+      }
+
+      await slateCandidatesCollection(writeDb).insertOne(candidate.row);
       if (sameStateSlateIds.length > 0) {
-        // #906: tombstone the NPP's other same-state slate rows as `withdrawn`
-        // rather than hard-deleting them. A hard delete leaves the old race's
-        // slate empty, so the per-turn syncPersistentSlateAssignments re-hydrates
-        // the NPP back onto it from the prior-cycle template and the move reverts.
-        // A withdrawn tombstone keeps the slate non-empty (blocking re-hydration)
-        // and is skipped by the template carry-forward and file/override passes.
-        await slateCandidatesCollection(db).updateMany(
+        // Tombstone (not delete) the NPP's other same-state slate rows so the
+        // old race's slate stays non-empty and syncPersistentSlateAssignments
+        // does not re-hydrate the NPP back onto it.
+        await slateCandidatesCollection(writeDb).updateMany(
           {
             candidateId: candidateObjId,
             countryId,
@@ -276,35 +319,11 @@ export async function POST(request: Request, { params }: RouteParams) {
           countryId,
         });
       }
-      return NextResponse.json({ success: true, id: existingRow._id.toString(), reassigned: true });
-    }
-
-    await slateCandidatesCollection(db).insertOne(candidate.row);
-    if (sameStateSlateIds.length > 0) {
-      // Tombstone (not delete) the NPP's other same-state slate rows so the
-      // old race's slate stays non-empty and syncPersistentSlateAssignments
-      // does not re-hydrate the NPP back onto it.
-      await slateCandidatesCollection(db).updateMany(
-        {
-          candidateId: candidateObjId,
-          countryId,
-          electionId: { $in: sameStateSlateIds, $ne: election._id },
-        },
-        { $set: { status: "withdrawn", refusalReason: null, updatedAt: now } }
-      );
-    }
-    if (candidate.candidateType === "character" && candidate.userId) {
-      await notifyAssignedPlayer({
-        userId: candidate.userId,
-        assignerName: auth.user.character.name,
-        assignerRole: authority.assignerRoleLabel,
-        election,
-        electionId,
-        partyId,
-        countryId,
-      });
-    }
-    return NextResponse.json({ success: true, id: candidate.row._id.toString() });
+      return NextResponse.json({ success: true, id: candidate.row._id.toString() });
+    };
+    return candidate.candidateType === "npp"
+      ? await withSessionDb(db, writeSlate)
+      : await writeSlate(db);
   } catch (error) {
     return handleRouteError(error);
   }

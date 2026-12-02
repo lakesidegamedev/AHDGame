@@ -10,20 +10,21 @@ export function getCommodityDisplayCurrency(countryId: CountryId): CurrencyCode 
 export function convertCommodityPrice(
   amount: number,
   currencyCode: CurrencyCode,
-  forexEnabled: boolean,
+  forexEnabled: boolean | null,
   exchangeRates?: Partial<Record<CurrencyCode, number>>
-): number {
+): number | null {
+  if (forexEnabled == null) return null;
   if (!forexEnabled) return amount;
-  if (!exchangeRates) return amount;
   return convertFromInternal(amount, currencyCode, exchangeRates);
 }
 
 export function formatCommodityPrice(
   amount: number,
   currencyCode: CurrencyCode,
-  forexEnabled: boolean,
+  forexEnabled: boolean | null,
   exchangeRates?: Partial<Record<CurrencyCode, number>>
 ): string {
   const converted = convertCommodityPrice(amount, currencyCode, forexEnabled, exchangeRates);
+  if (converted == null || !Number.isFinite(converted)) return "Price unavailable";
   return formatCurrencyPrecise(converted, currencyCode);
 }

@@ -91,6 +91,8 @@ export interface IterationStampFields {
 }
 
 export interface GameState {
+  /** Changed by atomic player actions so turn acquisition cannot overlap their writes. */
+  economicCommandRevision?: number;
   /** Set only after the stock holding and capital-gains migration completes. */
   stockHoldingTaxStartTurn?: number;
   /**
@@ -157,6 +159,8 @@ export interface GameState {
    * is built, rather than an implicit one hanging off the date.
    */
   coldWarEndedTurn?: number | null;
+  /** Last national address event webhook by country. */
+  nationalAddressWebhookAt?: Partial<Record<CountryId, Date>>;
   currentTurn: number;
   currentYear: number;
   /** Exact operator-selected date of this iteration's reset. */
@@ -376,6 +380,9 @@ export interface GameState {
   fastMode?: boolean;
   /** Concurrency guard - true while a turn is being processed */
   isProcessing?: boolean;
+  /** Serializes turn acquisition with a counterparty policy edit. */
+  tradePolicyFence?: number;
+  billConfidenceFence?: number;
   /** Which workflow currently owns the processing lock */
   processingKind?: "turn" | "forexMigration" | "stockTaxMigration" | "economyReset" | null;
   /** When the active turn lock was acquired; used to recover stale locks after crashed runs */
@@ -478,6 +485,8 @@ export interface GameState {
   sectorTechTreesEnabledAt?: string;
   /** Reset-era metrics engine. Absent and invalid values run the live v1 path. */
   /** Changes on every world reset; an opening-seed receipt is valid only for this world. */
+  /** Admission token preventing turn acquisition during world teardown and bootstrap. */
+  resetAdmissionId?: string | null;
   resetWorldId?: string;
   /** Per-system, per-world proof that v2 data was populated and verified. */
   resetVersionSeeds?: Partial<Record<ResetSystem, ResetSystemSeedReceipt>>;
@@ -625,6 +634,7 @@ export interface GameState {
  * US uses the global GameState; additional countries use CountryGameState.
  */
 export interface CountryGameState {
+  billPoliticalEffectTurns?: Partial<Record<"popular" | "confidence" | "escalation", number>>;
   /** Country ID - acts as document _id */
   _id: CountryId;
   /** JP 1991: approved 1994 Shugiin reform applies to later elections only. */
@@ -662,6 +672,8 @@ export interface CountryGameState {
   roParliament1992SinceTurn?: number;
   /** Bound bicameral enacted decision, separate from the completed chamber handover. */
   roElectoralLaw1992SinceTurn?: number;
+  /** This world seeded the five aggregate Cold War republic regions. */
+  ruColdWarRepublicRegions?: boolean;
   /** RU 1991: ratified succession changed the playable RU slot from USSR to Russia. */
   ruSovietSuccessionSinceTurn?: number;
   /** Retained district capacity of the negotiated provisional Russian Congress. */

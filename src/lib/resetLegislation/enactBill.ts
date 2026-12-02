@@ -1,9 +1,10 @@
+import { boundSession } from "@/lib/db/sessionDb";
+import { bookRegionalLawDemand } from "./regionalEnactmentBudget";
 /** Transactional persistence shell for a server-authored v2 law bill. */
 import { applyV2VoterReactions, type V2BillBallots } from "./voterReactions";
 import type { Db, ObjectId } from "mongodb";
 import type { Bill, ResetLawProvision } from "@/lib/db/types/legislation";
 import type { StateBill } from "@/lib/db/types/stateBill";
-import type { GameState } from "@/lib/db/types/gameState";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
@@ -45,7 +46,7 @@ export async function applyResetLawBillEnactment(
   const resetCountry = country as ResetCountry;
   if (!Number.isSafeInteger(turn) || turn < 1) throw new Error("Invalid v2 enactment turn");
   const receiptId = bill._id.toString();
-  return runRequiredTransaction(async (session) => {
+  return enactmentTransaction(db, async (session) => {
     const existingReceipt = await resetLawEnactmentReceiptsCollection<ResetLawEnactmentReceipt>(
       db
     ).findOne({ _id: receiptId }, { session });
@@ -187,6 +188,7 @@ export async function applyResetLawBillEnactment(
       }
     }
     let defenseAnnualDelta = 0;
+    let intelligenceAnnualDelta = 0;
     for (const [accountId, familyDeltas] of deltas) {
       const account = accountById.get(accountId);
       if (!account) throw new Error(`Missing v2 funding account ${accountId}`);
@@ -236,14 +238,20 @@ export async function applyResetLawBillEnactment(
       if (written.matchedCount !== 1)
         throw new Error("V2 department authority changed concurrently");
       if (account.externallySettled && familyDeltas.has("L48")) defenseAnnualDelta += accountDelta;
+      if (account.externallySettled && familyDeltas.has("L53"))
+        intelligenceAnnualDelta += accountDelta;
     }
     const totalSpendingDelta = enactment.annualAllocationDelta + strandedAnnualDelta;
-    if (totalSpendingDelta !== 0 || defenseAnnualDelta !== 0) {
+    if (totalSpendingDelta !== 0 || defenseAnnualDelta !== 0 || intelligenceAnnualDelta !== 0) {
       const spendingIncrement: Record<string, number> = {
         "spending.total": totalSpendingDelta,
       };
       if (defenseAnnualDelta !== 0) {
         spendingIncrement["spending.byCategory.defense"] = defenseAnnualDelta;
+      }
+      // The intelligence appropriation line reads this category each turn.
+      if (intelligenceAnnualDelta !== 0) {
+        spendingIncrement["spending.byCategory.intelligence"] = intelligenceAnnualDelta;
       }
       const written = await federalBudgetCollection(db).updateOne(
         { countryId: country },
@@ -300,7 +308,7 @@ async function applyRegionalResetLawBillEnactment(
   if (!Number.isSafeInteger(turn) || turn < 1) throw new Error("Invalid v2 enactment turn");
   const resetCountry = country as ResetCountry;
   const receiptId = bill._id.toString();
-  return runRequiredTransaction(async (session) => {
+  return enactmentTransaction(db, async (session) => {
     const receipts = resetLawEnactmentReceiptsCollection<ResetLawEnactmentReceipt>(db);
     const existingReceipt = await receipts.findOne({ _id: receiptId }, { session });
     if (existingReceipt) return { applied: false, programs: existingReceipt.programIds.length };
@@ -366,6 +374,7 @@ async function applyRegionalResetLawBillEnactment(
       turn,
     });
     const programIds: string[] = [];
+    const bookedPrograms: ResetLawProgramDocument[] = [];
     for (const [index, transition] of enactment.transitions.entries()) {
       const provision = frozen[index]!;
       const program: ResetLawProgramDocument = {
@@ -385,7 +394,15 @@ async function applyRegionalResetLawBillEnactment(
         { upsert: true, session }
       );
       programIds.push(program._id);
+      bookedPrograms.push(program);
     }
+    await bookRegionalLawDemand(db, {
+      country: resetCountry,
+      regionId,
+      delta: enactment.annualAllocationDelta,
+      programs: bookedPrograms,
+      session,
+    });
     await applyV2VoterReactions(
       db,
       bill,
@@ -408,4 +425,12 @@ async function applyRegionalResetLawBillEnactment(
     );
     return { applied: true, programs: programIds.length };
   });
+}
+
+async function enactmentTransaction<T>(
+  db: Db,
+  work: (session: import("mongodb").ClientSession) => Promise<T>
+): Promise<T> {
+  const session = boundSession(db);
+  return session ? work(session) : runRequiredTransaction(work, { client: db.client });
 }

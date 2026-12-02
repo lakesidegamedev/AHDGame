@@ -7110,9 +7110,6 @@
     "src/app/api/corporations/[id]/funds/route.ts": {
       "narrativeLines": 1
     },
-    "src/app/api/corporations/[id]/history/route.test.ts": {
-      "narrativeLines": 1
-    },
     "src/app/api/corporations/[id]/history/route.ts": {
       "narrativeLines": 1
     },
@@ -7449,7 +7446,7 @@
     "src/app/congress/bills/[id]/components/VoteTallyTable.tsx": {
       "narrativeLines": 1
     },
-    "src/app/congress/bills/[id]/page.tsx": {
+    "src/app/congress/bills/[id]/BillDetailClient.tsx": {
       "narrativeLines": 1
     },
     "src/app/corporation/[id]/page.test.tsx": {
@@ -9823,7 +9820,7 @@
       "narrativeLines": 1
     },
     "src/lib/settings/resignations.ts": {
-      "narrativeLines": 2
+      "narrativeLines": 1
     },
     "src/lib/settlement/resolvePlays.test.ts": {
       "narrativeLines": 2
@@ -10438,9 +10435,6 @@
       "narrativeLines": 2
     },
     "src/lib/api/commands/banking/corporation/[id]/handlers.ts": {
-      "narrativeLines": 1
-    },
-    "src/lib/api/commands/corporations/[id]/dissolve/handlers.ts": {
       "narrativeLines": 1
     },
     "src/lib/api/commands/admin/config/market/handlers.ts": {

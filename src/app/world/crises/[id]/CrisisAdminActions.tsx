@@ -41,19 +41,19 @@ export default function CrisisAdminActions({
 
   return (
     <div className="flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3">
-      <span className="text-body-sm font-medium text-amber-500">Admin</span>
+      <span className="text-body-sm font-medium text-muted">Admin</span>
       {status === "active" ? (
         <button
           onClick={resolve}
           disabled={busy}
-          className="rounded border border-amber-500 bg-amber-500/10 px-3 py-1 text-sm text-amber-400 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
+          className="rounded border border-amber-500 bg-amber-500/10 px-3 py-1 text-body text-amber-400 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
         >
           {busy ? "Resolving…" : "Resolve crisis"}
         </button>
       ) : (
-        <span className="text-sm text-muted">Crisis already resolved.</span>
+        <span className="text-body text-muted">Crisis already resolved.</span>
       )}
-      {msg && <span className="text-sm text-muted">{msg}</span>}
+      {msg && <span className="text-body text-muted">{msg}</span>}
     </div>
   );
 }

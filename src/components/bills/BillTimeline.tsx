@@ -31,6 +31,7 @@ function getUnicameralTimelineState(status: string): {
       return { filledUpTo: 2, activeNode: null, failed: false };
     case "failed":
       return { filledUpTo: 1, activeNode: null, failed: true };
+    case "floor_denied":
     case "withdrawn":
       return { filledUpTo: 0, activeNode: null, failed: true };
     default:
@@ -67,6 +68,7 @@ function getNationalTimelineState(status: string): {
       return { filledUpTo: 3, activeNode: null, failed: true };
     case "failed":
       return { filledUpTo: 1, activeNode: null, failed: true };
+    case "floor_denied":
     case "withdrawn":
       return { filledUpTo: 0, activeNode: null, failed: true };
     case "veto_override":
@@ -140,6 +142,7 @@ export function BillTimeline({
   originChamber,
   proposedAt,
   votingEndsAt,
+  votingEndsOnTurn = null,
   variant = "national",
   countryId,
   stateStatus,
@@ -149,6 +152,8 @@ export function BillTimeline({
   originChamber: string;
   proposedAt: string;
   votingEndsAt: string | null;
+  /** Game-clock close turn. When set it wins over the wall-clock time, which drifts if turns pause. */
+  votingEndsOnTurn?: number | null;
   /** Use state timeline labels and steps for subnational bills */
   variant?: "national" | "state";
   /** National bill's country — drives unicameral (single-chamber) timeline shape. */
@@ -203,19 +208,25 @@ export function BillTimeline({
           : stateStatus === "override_failed"
             ? "Override failed"
             : null
-      : status === "withdrawn"
-        ? `Withdrawn (${originChamber})`
-        : status === "failed"
-          ? originChamber === "cabinet"
-            ? "Failed"
-            : isUnicameralNational
-              ? "Failed in chamber"
-              : `Failed in ${originChamber === "senate" ? "Senate" : "House"}`
-          : status === "vetoed"
-            ? "Vetoed by President"
-            : null;
+      : status === "floor_denied"
+        ? "Floor vote declined"
+        : status === "withdrawn"
+          ? `Withdrawn (${originChamber})`
+          : status === "failed"
+            ? originChamber === "cabinet"
+              ? "Failed"
+              : isUnicameralNational
+                ? "Failed in chamber"
+                : `Failed in ${originChamber === "senate" ? "Senate" : "House"}`
+            : status === "vetoed"
+              ? "Vetoed by President"
+              : null;
 
   const maxIdx = nodes.length - 1;
+  // A veto is an outcome, not a loss or an error: it reads in neutral ink.
+  const isVeto =
+    (variant === "state" && (stateStatus === "vetoed" || stateStatus === "override_failed")) ||
+    (variant !== "state" && (status === "vetoed" || status === "override_failed"));
 
   return (
     <div className="space-y-1.5">
@@ -238,7 +249,9 @@ export function BillTimeline({
               <div
                 className={`h-2.5 w-2.5 shrink-0 rounded-full transition-all ${
                   isFailedNode
-                    ? "bg-error"
+                    ? isVeto
+                      ? "border border-foreground bg-transparent"
+                      : "bg-error"
                     : isActive
                       ? "bg-primary ring-2 ring-primary/40"
                       : isFilled
@@ -266,7 +279,7 @@ export function BillTimeline({
           return (
             <div
               key={nodeLabel}
-              className={`text-[8px] text-muted leading-none ${
+              className={`text-body-sm text-muted leading-none ${
                 isLast ? "text-right shrink-0" : "flex-1"
               } ${i === 0 ? "text-left" : isLast ? "" : "text-center"}`}
             >
@@ -276,14 +289,26 @@ export function BillTimeline({
         })}
       </div>
 
-      <div className="flex items-center justify-between text-[10px] text-muted pt-0.5">
+      <div className="flex items-center justify-between text-body-sm text-muted pt-0.5">
         <GameMonthTime value={proposedAt} />
-        {failedNote && <span className="text-error/80 font-medium">{failedNote}</span>}
-        {isVoting && votingEndsAt && (
-          <span className="text-yellow-400">
-            Closes{" "}
-            <LocalTime value={votingEndsAt} options={{ dateStyle: "medium", timeStyle: "short" }} />
+        {failedNote && (
+          <span className={`font-medium ${isVeto ? "text-foreground" : "text-error/80"}`}>
+            {failedNote}
           </span>
+        )}
+        {isVoting && votingEndsOnTurn != null ? (
+          <span className="text-yellow-400">Closes on turn {votingEndsOnTurn}</span>
+        ) : (
+          isVoting &&
+          votingEndsAt && (
+            <span className="text-yellow-400">
+              Closes{" "}
+              <LocalTime
+                value={votingEndsAt}
+                options={{ dateStyle: "medium", timeStyle: "short" }}
+              />
+            </span>
+          )
         )}
       </div>
     </div>

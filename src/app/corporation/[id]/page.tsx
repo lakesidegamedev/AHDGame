@@ -104,6 +104,7 @@ import type {
   CorporationDefenceView,
   FinancialFogMeta,
 } from "@/components/corporation/CorporationPageTypes";
+import { shouldShowBankTab } from "./bank/showBankTab";
 
 type CorporationResponseError = Error & {
   code: "CLIENT_ERROR";
@@ -178,12 +179,16 @@ function useCorporationDetailPageContext() {
   const isPendingCeo =
     !!corporation && !!myCharacterId && corporation.pendingCeoCharacterId === myCharacterId;
   const hasLoaded = useRef(false);
+  // Only the newest request may write: a slow earlier response (another view
+  // mode or a turn refresh) must not overwrite what a later one already set.
+  const latestFetchId = useRef(0);
   // Sticky tabs on a phone sit under the site navbar; measured on the page root.
   const navbarRootRef = useSiteNavbarHeight();
 
   // Bond/credit rating state
   const [bondInfo, setBondInfo] = useState<BondInfo | null>(null);
   const [bondDefaultModalOpen, setBondDefaultModalOpen] = useState(false);
+  const [bondInfoFailed, setBondInfoFailed] = useState(false);
   const bondInfoLoadedRef = useRef(false);
   const bondInfoPromiseRef = useRef<Promise<void> | null>(null);
   const [showBankTab, setShowBankTab] = useState(false);
@@ -263,12 +268,15 @@ function useCorporationDetailPageContext() {
 
   const fetchCorporation = useCallback(async () => {
     const url = makeCorpApiUrl();
+    const fetchId = ++latestFetchId.current;
+    const isCurrent = () => latestFetchId.current === fetchId;
 
     // Only show the full-page skeleton on the initial load; refreshes update data silently
     // so that local subtab state (e.g. CEO Office subtab) is not reset on save.
 
     return fetch(url)
       .then(async (res) => {
+        if (!isCurrent()) return;
         if (!res.ok) {
           // A proxy error or deploy restart can return an empty or non-JSON body, so read
           // the error envelope leniently instead of letting res.json() throw.
@@ -285,6 +293,7 @@ function useCorporationDetailPageContext() {
           return;
         }
         const data = await readCorporationResponse(res, url);
+        if (!isCurrent()) return;
         setError("");
         setErrorRef(null);
         setCorporation(data.corporation);
@@ -354,10 +363,11 @@ function useCorporationDetailPageContext() {
     void fetch(`/api/banking/corporation/${id}`)
       .then(async (res) => {
         const json = (await res.json().catch(() => ({}))) as {
+          visible?: boolean;
           charter?: unknown;
           canIssueCharter?: boolean;
         };
-        if (!cancelled) setShowBankTab(!!json.charter || json.canIssueCharter === true);
+        if (!cancelled) setShowBankTab(shouldShowBankTab(json));
       })
       .catch(() => {
         if (!cancelled) setShowBankTab(false);
@@ -515,10 +525,13 @@ function useCorporationDetailPageContext() {
           if (res.ok) {
             const data = await res.json();
             setBondInfo(data);
+            setBondInfoFailed(false);
             bondInfoLoadedRef.current = true;
+          } else {
+            setBondInfoFailed(true);
           }
         } catch {
-          // ignore
+          setBondInfoFailed(true);
         }
       })();
 
@@ -803,28 +816,28 @@ function useCorporationDetailPageContext() {
               accept surface). */}
             {isPendingCeo && (
               <div className="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4">
-                <div className="mb-1 text-sm font-semibold text-warning">
+                <div className="mb-1 text-body font-semibold text-warning">
                   You&apos;ve been appointed CEO of {corporation.name}
                 </div>
-                <p className="mb-3 text-xs text-muted">
+                <p className="mb-3 text-body-sm text-muted">
                   The treasury has nominated you to lead this National Corporation. You may only
                   hold one CEO position at a time.
                 </p>
                 <div className="flex gap-3">
                   <button
                     onClick={handleAcceptCeo}
-                    className="rounded-lg bg-success px-4 py-2 text-sm font-medium text-background transition-colors hover:bg-success/90"
+                    className="rounded-lg bg-success px-4 py-2 text-body font-medium text-background transition-colors hover:bg-success/90"
                   >
                     Accept position
                   </button>
                   <button
                     onClick={handleDeclineCeo}
-                    className="rounded-lg border border-card-border px-4 py-2 text-sm font-medium text-muted transition-colors hover:text-foreground"
+                    className="rounded-lg border border-card-border px-4 py-2 text-body font-medium text-muted transition-colors hover:text-foreground"
                   >
                     Decline
                   </button>
                 </div>
-                <InlineError error={error} className="mt-3 text-xs text-error" />
+                <InlineError error={error} className="mt-3 text-body-sm text-error" />
               </div>
             )}
             <NationalCorporationView corpId={id} />
@@ -841,7 +854,7 @@ function useCorporationDetailPageContext() {
         <div className="min-h-screen bg-background pb-16" data-replay-block>
           <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8">
             <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
-              <h2 className="text-lg font-semibold text-error">
+              <h2 className="text-heading font-semibold text-error">
                 {error || "Corporation not found"}
               </h2>
               {errorRef && (
@@ -858,7 +871,7 @@ function useCorporationDetailPageContext() {
                     setErrorRef(null);
                     void fetchCorporation();
                   }}
-                  className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                  className="rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary/90"
                 >
                   Retry
                 </button>
@@ -981,6 +994,7 @@ function useCorporationDetailPageContext() {
       balanceSheet,
       bondDefaultModalOpen,
       bondInfo,
+      bondInfoFailed,
       canTrade,
       cancelTransitionSectorId,
       ceo,

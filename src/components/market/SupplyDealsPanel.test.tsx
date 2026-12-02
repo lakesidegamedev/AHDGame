@@ -138,10 +138,47 @@ describe("SupplyDealsPanel controls", () => {
     expect(lastQuery().get("side")).toBeNull();
   });
 
+  it("requires an explicit choice when several corporations could take the offer", async () => {
+    response = {
+      ...response,
+      offers: [offer("a", "sell", 50)],
+      myCorporations: [
+        { id: "trader-1", name: "First buyer" },
+        { id: "trader-2", name: "Second buyer" },
+      ],
+    };
+    render(<SupplyDealsPanel />);
+
+    const select = (await screen.findByLabelText("Take with")) as HTMLSelectElement;
+    const take = screen.getByRole<HTMLButtonElement>("button", { name: "Take offer" });
+    expect(select.value).toBe("");
+    expect(take.disabled).toBe(true);
+    expect(screen.queryByRole("link", { name: "Negotiate" })).toBeNull();
+
+    fireEvent.change(select, { target: { value: "trader-2" } });
+    expect(take.disabled).toBe(false);
+    expect(screen.getByRole("link", { name: "Negotiate" }).getAttribute("href")).toContain(
+      "/corporation/trader-2"
+    );
+  });
+
   it("says plainly when there are no offers at all", async () => {
     response = { ...response, offers: [], total: 0, totalAll: 0 };
     render(<SupplyDealsPanel />);
     await screen.findByText("There are no open offers right now.");
     expect(screen.queryByRole("button", { name: "Show all offers" })).toBeNull();
+  });
+
+  it("explains computer-run offer sizing only when computer-run offers are listed", async () => {
+    render(<SupplyDealsPanel />);
+    await screen.findByText("Corp a");
+    expect(screen.queryByTestId("computer-run-offer-note")).toBeNull();
+    cleanup();
+    clearMarketJsonCache();
+    response = { ...response, offers: [{ ...offer("n", "sell", 50), ai: true }] };
+    render(<SupplyDealsPanel />);
+    const note = await screen.findByTestId("computer-run-offer-note");
+    expect(note.textContent).toMatch(/computer-run/);
+    expect(note.textContent).toMatch(/capped at \+20%/);
   });
 });

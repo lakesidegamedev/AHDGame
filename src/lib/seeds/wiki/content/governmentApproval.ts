@@ -59,7 +59,7 @@ Each condition needs all of its metric tests to be true. Effects stack. Here are
 | High Corruption | -3 | Corruption index at least 58 and public trust at most 35 |
 | Fiscal Crisis | -2 | Budget balance at or below -5.0% of GDP |
 
-The other 76 cover economy, health, safety, environment, government, society, infrastructure, media and population. Most are worth 1 point either way. Fiscal Crisis is where the [National Budget](/wiki/national-budget) bites: higher debt bands also cut public trust, and a deficit worse than 5% of GDP can trigger it. Conditions moved by policy feed how people judge the government (see [Policy Effects](/wiki/policy-effects)).
+The other 76 cover economy, health, safety, environment, government, society, infrastructure, media and population. Most are worth 1 point either way. Fiscal Crisis is where the [National Budget](/wiki/national-budget) bites: higher debt bands also cut public trust, and a deficit of 5% of GDP or more can trigger it. National debt and deficits also apply separate approval penalties, and a surplus can earn approval bonuses. Conditions moved by policy feed how people judge the government (see [Policy Effects](/wiki/policy-effects)).
 
 ## The national modifiers
 
@@ -89,6 +89,10 @@ war-exhaustion-curve
 
 Joint statements by [International Organizations](/wiki/international-organizations) add or subtract points while they last, a union ban with a crackdown costs 2 points ([Unions](/wiki/unions)), and an unpopular taking costs approval and legitimacy ([Nationalization](/wiki/nationalization)). A map over its fairness ceiling lowers that state's approval by 2 to 5 points ([US House Redistricting & Gerrymandering](/wiki/us-house-redistricting)). Legislators who voted For an enacted bill see approval shift among population groups ([Bills & Legislation](/wiki/bills-legislation)).
 
+### Country announcements
+
+On the Executive page, including the US White House page, the head of government, cabinet members and the vice president can send a country announcement. Each eligible sender can send one every 12 real hours. The message arrives as an in-game notification for player characters in the sender's country. Government approval changes from the head of government's national address follow the separate rule in the table above.
+
 ### The cabinet bill
 
 A cabinet with 2 of 10 seats empty loses 1.5 points. The acting penalty only exists in presidential countries where cabinet picks need confirmation, since parliamentary and one-party governments fill posts directly. An acting secretary still holds the seat, so they do not count as empty. Five acting secretaries cost 2.5 points. Seat rules are in [Cabinet](/wiki/cabinet).
@@ -106,6 +110,16 @@ War arrives as separate lines, because a war going well and a tired public are d
 When a war ends, the effort and alliance lines vanish that turn; exhaustion heals at a point a year and a defeat penalty fades over three years. See [A War, Start to Finish](/wiki/a-war-start-to-finish).
 
 Active crises can add direct approval effects each turn, on top of the metric score. A major crisis can swing approval by several points a turn. See [Crises](/wiki/crisis-interaction). Favorability changes from [Player Random Events](/wiki/player-events) feed public standing, and most responses to [World Events](/wiki/world-events) move approval up or down.
+
+## Reading the condition badges
+
+On the Approval page, each active condition is a badge that carries up to two numbers.
+
+- **"+1.5 approval"** (or a minus) is how many approval points the condition adds to or takes off the rating. Click a badge to see what it measures, when it started and when it ends.
+- **"+1.1pp"** (percentage points) is the same condition's effect on profit margins for businesses in that region. Conditions about politics or society, such as press freedom or voter turnout, show 0pp because they change approval only. By default a condition's margin effect is 75% of its approval effect, with some conditions weighted higher or lower.
+- **The margin cap.** All of a region's conditions together can move sector margins by at most 3 points either way, so the sum of the pp values on a region can exceed what businesses actually feel. A region's margin total reads between -3pp and +3pp.
+
+Some lines are bookkeeping, not causes, and show no pp value: **Cap on combined positive effects** (positive effects stack only to +8), **Gradual movement toward target** (also called regional smoothing: approval moves at most 2 points a turn toward its target, so this line is the part not yet applied and it shrinks each turn) and **Approval floor or ceiling** (the rating stays between 0 and 100). These make the badges add up to the number shown.
 
 ## What the head of government can do
 

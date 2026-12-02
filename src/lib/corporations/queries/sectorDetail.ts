@@ -1,3 +1,6 @@
+import { loadSectorCrisisEffects } from "@/lib/crises/queries/sectorCrisisEffects";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import { recordedSectorTax } from "@/lib/corporations/rules/sectorTaxes";
 import { corpCanProspect } from "@/lib/constants/prospecting";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
@@ -17,7 +20,6 @@ import {
 } from "@/lib/labour/laborCost";
 import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
 import { buildStateLabourPoolView } from "@/lib/labour/rules/stateLabourPool";
-import type { CorporateSector } from "@/lib/db/types";
 import {
   getTariffBlendWeights,
   buildSectorPresenceKeys,
@@ -34,7 +36,6 @@ import {
 import { loadEconomicModelsByCountry } from "@/lib/economicModels/queries";
 import { type CommodityType } from "@/lib/constants/commodities";
 import type { CountryId } from "@/lib/constants/countries";
-import type { GameConfig } from "@/lib/db/types";
 import { resolveMinWageRatioByCountry } from "@/lib/labour/minimumWageLaws";
 import {
   getEffectiveStrategyRates,
@@ -59,7 +60,6 @@ import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { scaleSiteStatement } from "@/lib/corporations/rules/siteStatement";
 import {
   buildSectorAttackInfo,
-  buildSectorCrisisSection,
   buildSectorForSaleInfo,
   buildSectorStrategySection,
   computeSectorMarginSection,
@@ -149,7 +149,7 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
 
     // Check if requesting user is CEO
     const user = await getAuthUser().catch(() => null);
-    const isCeo = !!user && requireCeo(corporation, user.userId) === null;
+    const isCeo = !!user && requireCeo(corporation, user) === null;
     const {
       allTariffs,
       allSectorsRaw,
@@ -175,6 +175,7 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
       allCorpSectors,
       shouldRedact,
       publicFinancialFog,
+      adminView,
       ceo,
       corporationFxRate,
       viewerCorpFxRate,
@@ -305,7 +306,13 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
       sector.transitionStartTurn,
       currentTurn,
       sectorDetailPreset,
-      gameState?.hardwareInputReliefStartTurn
+      gameState?.hardwareInputReliefStartTurn,
+      // The funded turn buys advertising as a paid input; list it like the engine does.
+      {
+        advertisingInput:
+          gameState?.producerOpening != null &&
+          gameState.producerOpening.worldEpoch === gameState.worldEpochId,
+      }
     );
 
     // Extraction-only: resource capacity and per-resource multipliers ,
@@ -406,12 +413,10 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
 
     // Dynamic crisis effects must feed the same effective margin used for
     // maintenance and profit, not only the explanatory UI.
-    const { crisisMarginPenalty, activeCrises } = await buildSectorCrisisSection(
-      db,
-      sector,
-      sectorCountryId,
-      currentTurn
-    );
+    const crisisEffectsFor = await loadSectorCrisisEffects(db, currentTurn);
+    const crisisEffects = crisisEffectsFor(sector, sectorCountryId);
+    const crisisMarginPenalty = crisisEffects.marginPoints;
+    const activeCrises = crisisEffects.rows.filter((row) => row.marginPoints !== 0);
 
     // Margin modifier stack (commodity blend, tariffs, subsidies, transition,
     // state metrics, regional conditions), see computeSectorMarginSection.
@@ -452,25 +457,24 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
 
     // Apportioned per-sector tax, matches the corp page formula (see
     // computeSectorTaxSection for the full derivation).
-    const {
-      corpLevelCosts,
-      thisRevenueShare,
-      thisSectorTaxable,
-      sectorFederalRate,
-      sectorStateRate,
-      apportionedFederalTax,
-      apportionedStateTax,
-    } = computeSectorTaxSection({
-      allFederalBudgets,
-      allSiblingStateBudgets,
-      corporation,
-      allCorpSectors,
-      sector,
-      profit,
-      sectorCountryId,
-      fxByCurrency: siblingFxByCurrency,
-    });
+    const { corpLevelCosts, thisRevenueShare, sectorFederalRate, sectorStateRate } =
+      computeSectorTaxSection({
+        allFederalBudgets,
+        allSiblingStateBudgets,
+        corporation,
+        allCorpSectors,
+        sector,
+        profit,
+        sectorCountryId,
+        fxByCurrency: siblingFxByCurrency,
+      });
 
+    const recordedTax = isCeo
+      ? recordedSectorTax(
+          sector.corporateTaxAssessment,
+          TURNS_PER_DAY * (resolveCorpLiquidCurrencyCode(corporation) ? corporationFxRate : 1)
+        )
+      : null;
     const r = (v: number | null) => (v != null ? Math.round(v * 10) / 10 : null);
 
     // ─── Plants tier (marketSystemMode >= "plants") ──────────────────────────
@@ -555,12 +559,13 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
       viewerCorporation,
       isCeo,
       viewerCorpFxRate,
+      seller: corporation,
       sellerCurrency: resolveCorpLiquidCurrencyCode(corporation),
       sellerFxRate: corporationFxRate,
     });
     if (forSaleInfo) {
       const outerBlock =
-        !user || !viewerCorporation || requireCeo(viewerCorporation, user.userId) !== null
+        !user || !viewerCorporation || requireCeo(viewerCorporation, user) !== null
           ? ("not_ceo" as const)
           : gameState?.corporationActionsPaused
             ? ("actions_paused" as const)
@@ -685,6 +690,7 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
         name: corporation.name,
         brandColor: corporation.brandColor,
         logoUrl: corporation.logoUrl ?? null,
+        isPrivate: corporation.isPrivate === true,
         // Sector money fields (revenue, growthCost, profit, tax approximations)
         // are denominated in the corp's home currency. UI uses this code with
         // formatAmount so wallet preference still governs final rendering.
@@ -733,6 +739,7 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
         effective: mods.effective,
         crisisMarginPenalty: Math.round(crisisMarginPenalty * 10) / 10,
         activeCrises,
+        crisisEffects,
         commoditySupplyDemandBlendPct: blendPct,
         // Raw metric values for display context
         unemploymentRate: r(metrics.unemploymentRate),
@@ -778,8 +785,8 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
         profit: Math.round(sectorAmountInCorpCurrency(profit)),
         // Rates displayed to the player are whichever side (domestic/foreign) actually applies
         // to THIS sector based on the corp's HQ country vs the sector's country.
-        federalTaxRate: sectorFederalRate,
-        stateTaxRate: sectorStateRate,
+        federalTaxRate: recordedTax?.federalRate ?? sectorFederalRate,
+        stateTaxRate: recordedTax?.stateRate ?? sectorStateRate,
         // Per-sector apportioned tax: matches corp-page math (revenue-weighted share of
         // corp-level overhead allocated to each sector, remainder taxed at country/state
         // rate). Sibling weighting now uses the same realized-preferring basis
@@ -787,16 +794,15 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
         // no longer disagree over a haircut sibling. Sibling profits still use raw margins
         // here (no state-modifier recomputation), so the total can still differ slightly
         // from the corp-page aggregate for that separate reason.
-        federalTaxApprox: Math.round(sectorAmountInCorpCurrency(apportionedFederalTax)),
-        stateTaxApprox: Math.round(sectorAmountInCorpCurrency(apportionedStateTax)),
+        federalTaxApprox: recordedTax?.federalTax ?? null,
+        taxAssessmentTurn: recordedTax?.turn ?? null,
+        stateTaxApprox: recordedTax?.stateTax ?? null,
         // This sector's revenue-weighted share of corp-level overhead (marketing +
         // logistics + CEO salary), and the taxable income that remains after it.
         // Surfaced so a zero tax on a profitable-looking sector is self-explanatory:
         // when overhead exceeds operating profit, taxable income is floored at 0.
-        corpOverheadShare: Math.round(
-          sectorAmountInCorpCurrency(corpLevelCosts * thisRevenueShare)
-        ),
-        taxableIncome: Math.round(sectorAmountInCorpCurrency(thisSectorTaxable)),
+        corpOverheadShare: recordedTax?.overheadShare ?? null,
+        taxableIncome: recordedTax?.taxableProfit ?? null,
       },
       market: {
         totalMarket: effectiveMarket,
@@ -837,6 +843,12 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
         : null,
       forSaleInfo,
       strategy: buildSectorStrategySection({
+        corporationLiquidCode: resolveCorpLiquidCurrencyCode(corporation) ?? undefined,
+        firstFundedTurn:
+          gameState?.producerOpening &&
+          gameState.producerOpening.worldEpoch === gameState.worldEpochId
+            ? gameState.producerOpening.turn + 1
+            : undefined,
         preset: sectorDetailPreset,
         sector,
         sectorType,
@@ -878,7 +890,11 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
     // owning CEO fall through with `hidden: false`, they are never fogged (see
     // `isInsider`); this object exists to explain the OTHER cases, not to add a
     // gate.
-    payload.financialVisibility = { hidden: false, reason: "visible" };
+    payload.financialVisibility = {
+      hidden: false,
+      reason: "visible",
+      ...(adminView ? { adminView: true } : {}),
+    };
 
     // Private corps: redact sensitive financial data but keep attack/split/market
     // info visible so the viewer can still interact with the sector.

@@ -2,7 +2,7 @@ import { formatSectorTypeSlugsInText } from "@/lib/utils/formatSectorTypeSlugsIn
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { badRequest } from "@/lib/api/errors";
 import { ObjectId, type Db } from "mongodb";
-import type { NewsPost, NewsReaction } from "@/lib/db/types";
+import type { NewsPost } from "@/lib/db/types";
 import { withPublicNewsVisibility } from "@/lib/news/publicModeration";
 import {
   serializeNewsPost,
@@ -15,17 +15,20 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { newsReactionsCollection } from "@/lib/db/repositories/newsReactions";
 
+export type NewsSort = "newest" | "popular";
+
 export interface GetNewsFeedInput {
   limit: number;
   offset: number;
   authorId: string | null;
   feed: string | null;
   userId: string | null;
+  sort?: NewsSort;
 }
 
 export async function getNewsFeed(
   db: Db,
-  { limit, offset, authorId, feed, userId }: GetNewsFeedInput
+  { limit, offset, authorId, feed, userId, sort }: GetNewsFeedInput
 ): Promise<{ posts: NewsPostView[] }> {
   const feedParam = feed ?? "article";
   const userOid = userId ? new ObjectId(userId) : null;
@@ -43,12 +46,30 @@ export async function getNewsFeed(
     query.authorId = new ObjectId(authorId);
   }
 
-  const posts = await newsPostsCollection(db)
-    .find(withPublicNewsVisibility(query))
-    .sort({ createdAt: -1 })
-    .skip(offset)
-    .limit(limit)
-    .toArray();
+  const visible = withPublicNewsVisibility(query);
+  const news = newsPostsCollection(db);
+  const posts =
+    feedParam === "article" && sort === "popular"
+      ? await news
+          .aggregate<NewsPost>([
+            { $match: visible },
+            {
+              $set: {
+                popularity: {
+                  $subtract: [
+                    { $ifNull: ["$reactions.agree", 0] },
+                    { $ifNull: ["$reactions.disagree", 0] },
+                  ],
+                },
+              },
+            },
+            { $sort: { popularity: -1, createdAt: -1, _id: -1 } },
+            { $skip: offset },
+            { $limit: limit },
+            { $unset: "popularity" },
+          ])
+          .toArray()
+      : await news.find(visible).sort({ createdAt: -1 }).skip(offset).limit(limit).toArray();
 
   const userReactionMap = await getUserReactionMap(db, posts, userOid);
   const authorPresentationMap = await getAuthorPresentationMap(db, posts);

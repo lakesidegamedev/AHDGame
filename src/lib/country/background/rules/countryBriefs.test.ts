@@ -95,13 +95,16 @@ describe("planBriefs", () => {
         turn: 296,
         fiscalYear: 2029,
         sizeGdpShare: 0.014,
-        taxRise: 0.006,
-        spendingCut: 0.008,
+        taxRise: 12_809_692_289.646,
+        spendingCut: 14_998_877_577.022,
       },
     });
     const first = planBriefs(o, memory());
     expect(first.briefs.map((b) => b.kind).sort()).toEqual(["austerity", "election"]);
-    expect(first.briefs.find((b) => b.kind === "austerity")?.body).toContain("1.4% of GDP");
+    const austerity = first.briefs.find((b) => b.kind === "austerity")?.body;
+    expect(austerity).toContain("1.4% of GDP");
+    expect(austerity).toContain("12.8B EUR in tax increases");
+    expect(austerity).toContain("15.0B EUR in spending cuts");
     expect(planBriefs(o, first.memory).briefs).toEqual([]);
   });
 
@@ -116,7 +119,7 @@ describe("planBriefs", () => {
   it("falls back to a periodic outlook when nothing else happened", () => {
     const quiet = planBriefs(obs(), memory({ lastByKind: { outlook: 100 } }));
     expect(quiet.briefs.map((b) => b.kind)).toEqual(["outlook"]);
-    expect(quiet.briefs[0].body).toContain("growth 1.2%");
+    expect(quiet.briefs[0].body).toContain("steady 1.2%");
     expect(planBriefs(obs(), memory({ lastByKind: { outlook: 250 } })).briefs).toEqual([]);
   });
 
@@ -157,5 +160,30 @@ describe("briefActions", () => {
   it("falls back to the bond market and drops absent actions", () => {
     const actions = briefActions(obs({ bond: null, fund: null, currencyCode: null }));
     expect(actions.map((a) => a.href)).toEqual(["/market?tab=bonds", "/world/trade"]);
+  });
+});
+
+describe("rating moves and wording", () => {
+  it("reports an upgrade as an upgrade, never as debt strain", () => {
+    const plan = planBriefs(obs({ creditRating: "AAA", debtToGdp: 40 }), memory({ rating: "AA" }));
+    expect(plan.briefs).toHaveLength(1);
+    const [brief] = plan.briefs;
+    expect(brief.kind).toBe("rating_upgrade");
+    expect(brief.headline).toBe("France upgraded to AAA");
+    expect(brief.headline).not.toMatch(/strain/);
+    expect(brief.body).toContain("rose from AA to AAA");
+  });
+
+  it("dates the bond price to when the brief was written", () => {
+    const plan = planBriefs(obs({ creditRating: "A" }), memory());
+    expect(plan.briefs[0].body).toContain("traded at 98.0 when this brief was written");
+  });
+
+  it("gives elections in different economies different text", () => {
+    const election = { turn: 299, year: 2027, snap: true, governmentChanged: true };
+    const calm = planBriefs(obs({ election, inflation: 2, growth: 1 }), memory()).briefs[0];
+    const hot = planBriefs(obs({ election, inflation: 23.2 }), memory()).briefs[0];
+    expect(hot.body).toContain("inflation at 23.2%");
+    expect(hot.body).not.toBe(calm.body);
   });
 });

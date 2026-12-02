@@ -29,6 +29,9 @@ export interface PulseData {
     debtToGdpRatio: number | null;
     /** Optional so older payloads and fixtures still type-check. */
     debtTrajectory?: "falling" | "stable" | "rising" | null;
+    primaryBalancePct?: number | null;
+    /** GDP the ratios divide by (smoothed budget GDP), in millions. */
+    ratioGdpMillions?: number | null;
     stabilisingPrimaryBalancePct?: number | null;
     /** Ladder rate the flat-balance figure is priced at, in percent. */
     debtPathBasisPct?: number | null;
@@ -43,6 +46,12 @@ interface PulseStripProps {
 function signed(value: number, digits = 1): string {
   const fixed = value.toFixed(digits);
   return value > 0 ? `+${fixed}` : fixed;
+}
+
+function primaryBalanceLabel(value: number): string {
+  const magnitude = Math.abs(value).toFixed(1);
+  if (magnitude === "0.0") return "a balanced primary budget";
+  return `a primary ${value < 0 ? "deficit" : "surplus"} of ${magnitude}% of budget GDP`;
 }
 
 /** Direction glyph from the last two history points; null when flat/unknown. */
@@ -92,27 +101,24 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
   const prime = pulse.primeRate.value;
   const primeDir = historyDirection(pulse.primeRate.history);
   const credit = pulse.credit;
-  // Which way the ratio is going, and for a rising one, what would stop it.
+  const primaryBalance = credit.primaryBalancePct;
+  const stabilisingBalance = credit.stabilisingPrimaryBalancePct;
   const debtNote =
     credit.debtTrajectory === "rising"
-      ? credit.stabilisingPrimaryBalancePct != null
-        ? `debt rising, flat at ${credit.stabilisingPrimaryBalancePct.toFixed(1)}% primary surplus${
-            credit.debtPathBasisPct != null ? " (ladder rate)" : ""
-          }`
-        : "debt rising"
+      ? "Debt-to-GDP is projected to rise."
       : credit.debtTrajectory === "falling"
-        ? "debt falling"
+        ? "Debt-to-GDP is projected to fall."
         : credit.debtTrajectory === "stable"
-          ? "debt stable"
+          ? "Debt-to-GDP is projected to hold steady."
           : null;
 
   return (
     <div className="grid grid-cols-2 divide-x divide-card-border bg-card-muted/60 lg:grid-cols-5">
       <Cell label="Gross domestic product" className="col-span-2 lg:col-span-1">
-        <span className="font-mono text-lg font-bold leading-tight tabular-nums text-foreground">
+        <span className="font-mono text-heading font-bold leading-tight tabular-nums text-foreground">
           {pulse.gdpMillions > 0 ? formatGDP(pulse.gdpMillions, prefix) : "—"}
         </span>
-        <span className="text-[11px] text-muted">
+        <span className="text-body-sm text-muted">
           per capita{" "}
           <span className="font-mono font-semibold text-foreground">
             {pulse.gdpPerCapita > 0 ? formatCurrencyCompactChip(pulse.gdpPerCapita, prefix) : "—"}
@@ -123,7 +129,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
 
       <Cell label="GDP growth">
         <span
-          className={`font-mono text-lg font-bold leading-tight tabular-nums ${
+          className={`font-mono text-heading font-bold leading-tight tabular-nums ${
             growth == null ? "text-muted" : growth >= 0 ? "text-success" : "text-error"
           }`}
         >
@@ -135,7 +141,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
             "—"
           )}
         </span>
-        <span className="text-[11px] text-muted">central bank · /yr</span>
+        <span className="text-body-sm text-muted">central bank · /yr</span>
         {pulse.gdpGrowth.history.length > 1 && (
           <Sparkline data={pulse.gdpGrowth.history.map((p) => p.rate)} w={116} h={26} />
         )}
@@ -143,7 +149,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
 
       <Cell label="Inflation">
         <span
-          className={`font-mono text-lg font-bold leading-tight tabular-nums ${
+          className={`font-mono text-heading font-bold leading-tight tabular-nums ${
             inflation == null ? "text-muted" : inflationGood ? "text-success" : "text-error"
           }`}
         >
@@ -155,18 +161,18 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
             "—"
           )}
         </span>
-        <span className="text-[11px] text-muted">target {pulse.inflation.target.toFixed(1)}%</span>
+        <span className="text-body-sm text-muted">target {pulse.inflation.target.toFixed(1)}%</span>
         {pulse.inflation.history.length > 1 && (
           <Sparkline data={pulse.inflation.history.map((p) => p.rate)} w={116} h={26} />
         )}
       </Cell>
 
       <Cell label="Prime rate">
-        <span className="font-mono text-lg font-bold leading-tight tabular-nums text-foreground">
+        <span className="font-mono text-heading font-bold leading-tight tabular-nums text-foreground">
           {prime != null ? (
             <>
               {prime.toFixed(2)}%{" "}
-              <span className="text-[11px] font-bold text-muted">
+              <span className="text-body-sm font-bold text-muted">
                 {primeDir ? (primeDir === "up" ? "▲" : "▼") : "──"}
               </span>
             </>
@@ -174,7 +180,7 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
             "—"
           )}
         </span>
-        <span className="text-[11px] text-muted">
+        <span className="text-body-sm text-muted">
           neutral ≈ {pulse.primeRate.neutral.toFixed(0)}%
           {pulse.primeRate.heldTurns != null && <> · held {pulse.primeRate.heldTurns}t</>}
         </span>
@@ -184,14 +190,27 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
       </Cell>
 
       <Cell label="Credit standing">
-        <span className="font-mono text-lg font-bold leading-tight">
+        <span className="font-mono text-heading font-bold leading-tight">
           <span style={{ color: "var(--stat, var(--primary))" }}>{pulse.credit.rating ?? "—"}</span>{" "}
           {pulse.credit.debtToGdpRatio != null && (
-            <span className="text-[11px] font-bold text-muted">
+            <span className="text-body-sm font-bold text-muted">
               {(pulse.credit.debtToGdpRatio * 100).toFixed(1)}% debt-to-GDP
             </span>
           )}
+          {pulse.credit.debtToGdpRatio != null &&
+            pulse.credit.ratioGdpMillions != null &&
+            pulse.credit.ratioGdpMillions > 0 && (
+              <span className="block text-body-sm font-normal text-muted">
+                on budget GDP {formatGDP(pulse.credit.ratioGdpMillions, prefix)}, a smoothed figure
+                that can differ from the GDP shown first
+              </span>
+            )}
         </span>
+        {primaryBalance != null && (
+          <span className="text-body-sm text-muted">
+            Current budget shows {primaryBalanceLabel(primaryBalance)}.
+          </span>
+        )}
         {debtNote && (
           <span
             title={
@@ -199,16 +218,19 @@ export function PulseStrip({ countryId, pulse }: PulseStripProps) {
                 ? `Priced at the ${credit.debtPathBasisPct.toFixed(2)}% ladder rate the year-end rollover uses, before premiums`
                 : undefined
             }
-            className={`text-[11px] ${
+            className={`text-body-sm ${
               credit.debtTrajectory === "rising" ? "text-warning" : "text-muted"
             }`}
           >
             {debtNote}
+            {credit.debtTrajectory === "rising" && stabilisingBalance != null && (
+              <> It would hold steady at {primaryBalanceLabel(stabilisingBalance)}.</>
+            )}
           </span>
         )}
         <Link
           href={budgetUrl(countryId)}
-          className="mt-auto text-[11px] font-semibold text-primary hover:underline"
+          className="mt-auto text-body-sm font-semibold text-primary hover:underline"
         >
           National Budget &rarr;
         </Link>

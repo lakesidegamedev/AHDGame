@@ -78,6 +78,46 @@ describe("MarketMoneyPanel period and scope labels", () => {
   });
 });
 
+it("shows settled offers rather than production when buyers take stock", () => {
+  render(
+    <MarketMoneyPanel
+      plants={{
+        ...plants,
+        producedUnits: 900,
+        settledOffer: { turn: 42, offered: 4000, sold: 3200, ownSites: 800, unsold: 0 },
+      }}
+      sectorType="technology"
+      financials={null}
+      corporation={{ _id: "corp", name: "Test Company" }}
+    />
+  );
+  expect(screen.getByText("Settled turn 42 · quantities per financial day")).toBeTruthy();
+  expect(screen.getByText("4,000")).toBeTruthy();
+  expect(screen.getByText("Sold outside")).toBeTruthy();
+  expect(screen.getByText("3,200")).toBeTruthy();
+  expect(screen.getByText("Sent to own sites")).toBeTruthy();
+  expect(screen.getByText("800")).toBeTruthy();
+  expect(screen.getByText("80% sold, 20% to own sites")).toBeTruthy();
+});
+
+it("rounds the settled split to the displayed offered total", () => {
+  render(
+    <MarketMoneyPanel
+      plants={{
+        ...plants,
+        settledOffer: { turn: 138, offered: 16698.72, sold: 9174.44, ownSites: 7524.28, unsold: 0 },
+      }}
+      sectorType="energy"
+      financials={null}
+      corporation={{ _id: "corp", name: "Test Company" }}
+    />
+  );
+
+  expect(screen.getByText("16,699")).toBeTruthy();
+  expect(screen.getByText("9,175")).toBeTruthy();
+  expect(screen.getByText("7,524")).toBeTruthy();
+});
+
 describe("signed cost lines (ticket 1122)", () => {
   // Same prod newsroom as sectorDetailPlants.test.ts: $322K revenue, $70.6K of
   // wages, a $34K operating credit, $285K of profit. The credit has to be on
@@ -138,14 +178,80 @@ describe("signed cost lines (ticket 1122)", () => {
     );
 
     // The credit reads as money added back, never as "− −$46,378".
-    expect(screen.getByText("+ M46378")).toBeTruthy();
+    expect(screen.getAllByText("+ M46378")).toHaveLength(2);
     expect(screen.queryByText("− M-46378")).toBeNull();
     // Wages still bill in full.
     expect(screen.getByText("− M70562")).toBeTruthy();
-    // All costs = 12,400 + 70,562 − 46,378 = 36,584, and
+    expect(screen.getByText("Gross costs")).toBeTruthy();
+    expect(screen.getByText("− M82962")).toBeTruthy();
+    expect(screen.getByText("Credits against costs")).toBeTruthy();
+    expect(screen.getByText("Net costs after credits")).toBeTruthy();
+    // Net costs = 12,400 + 70,562 − 46,378 = 36,584, and
     // 321,760 − 36,584 = 285,176, the profit printed underneath.
     expect(screen.getByText("− M36584")).toBeTruthy();
     expect(screen.getByText("M285176")).toBeTruthy();
+  });
+});
+
+describe("running costs split into named lines", () => {
+  it("names the overhead credit instead of hiding it in other running costs", () => {
+    const split = {
+      ...(plants as unknown as { pnl: object }).pnl,
+      otherOperatingAnchor: -22_000,
+      otherBreakdown: {
+        overheadAnchor: -30_000,
+        inventoryCarryAnchor: 5_000,
+        eventsAnchor: 3_000,
+        remainderAnchor: 0,
+      },
+    };
+    render(
+      <MarketMoneyPanel
+        plants={{ ...plants, pnl: split } as unknown as PlantsData}
+        sectorType="manufacturing"
+        financials={null}
+        corporation={{ _id: "corp-1", name: "Test Company" }}
+      />
+    );
+    expect(screen.getByText("Overhead credit")).toBeTruthy();
+    expect(screen.getAllByText("+ M30000")).toHaveLength(2);
+    expect(screen.getByText("Stock carrying cost")).toBeTruthy();
+    expect(screen.getByText("Crisis and disaster losses")).toBeTruthy();
+    expect(screen.queryByText("Other running costs, not itemised")).toBeNull();
+  });
+});
+
+describe("funded turn running costs", () => {
+  it("itemises the funded plug into named lines with no unexplained line left", () => {
+    const split = {
+      ...(plants as unknown as { pnl: object }).pnl,
+      otherOperatingAnchor: 17_200,
+      otherBreakdown: {
+        overheadAnchor: 0,
+        inventoryCarryAnchor: 0,
+        eventsAnchor: 0,
+        siteRunningAnchor: 9_000,
+        minorInputPremiumAnchor: 800,
+        inventoryWriteOffAnchor: 400,
+        managementOverheadAnchor: 7_000,
+        managementOverheadRecorded: true,
+        remainderAnchor: 0,
+      },
+    };
+    render(
+      <MarketMoneyPanel
+        plants={{ ...plants, pnl: split } as unknown as PlantsData}
+        sectorType="manufacturing"
+        financials={null}
+        corporation={{ _id: "corp-1", name: "Test Company" }}
+      />
+    );
+    expect(screen.getByText("Site running costs")).toBeTruthy();
+    expect(screen.getByText("Premium for missing minor inputs")).toBeTruthy();
+    expect(screen.getByText("Unused inputs written off")).toBeTruthy();
+    expect(screen.getByText("Management overhead (company size cost)")).toBeTruthy();
+    expect(screen.queryByText(/not itemised/)).toBeNull();
+    expect(screen.queryByText("Rounding and other small items")).toBeNull();
   });
 });
 
@@ -199,7 +305,7 @@ it("shows the internal input credit as a named signed line in the plant account"
     />
   );
   expect(screen.getByText("Internal supply credit")).toBeTruthy();
-  expect(screen.getByText("+ M200")).toBeTruthy();
+  expect(screen.getAllByText("+ M200")).toHaveLength(2);
   expect(screen.getByText("M87900")).toBeTruthy();
 });
 
@@ -317,4 +423,51 @@ describe("own-site deliveries (ticket 1757)", () => {
     expect(screen.getByText(/went free to your company's own sites/)).toBeTruthy();
     expect(screen.getByText(/worth about M4200 at your asking price/)).toBeTruthy();
   });
+});
+
+describe("MarketMoneyPanel unsold note on a mixed-output site", () => {
+  it("names the unsold product instead of calling the whole market oversupplied", () => {
+    const { container } = render(
+      <MarketMoneyPanel
+        plants={{ ...plants, truth: { ...plants.truth!, soldFraction: 0.45 } } as PlantsData}
+        sectorType="technology"
+        financials={null}
+        corporation={{ _id: "corp-1", name: "Campus Co" }}
+        outputCount={2}
+        outputs={[
+          { label: "Electronics & Semiconductors", soldFraction: 0.98 },
+          { label: "Software & IT Services", soldFraction: 0.1 },
+        ]}
+      />
+    );
+    expect(container.textContent).toContain("Most of it was Software & IT Services (10% sold)");
+    expect(container.textContent).toContain("Electronics & Semiconductors (98% sold) found buyers");
+    expect(container.textContent).not.toContain("oversupplied");
+  });
+});
+
+it("shows unavailable recorded tax assessments without inventing zero payments", () => {
+  render(
+    <MarketMoneyPanel
+      plants={plants}
+      sectorType="manufacturing"
+      corporation={{ _id: "corp", name: "Test Company" }}
+      financials={
+        {
+          corpOverheadShare: null,
+          taxableIncome: null,
+          federalTaxApprox: null,
+          stateTaxApprox: null,
+          federalTaxRate: 20,
+          stateTaxRate: 10,
+          taxAssessmentTurn: null,
+        } as never
+      }
+    />
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  expect(screen.getByText("Income tax assessment turn")).toBeTruthy();
+  expect(screen.getByText("Federal tax assessed (20%)")).toBeTruthy();
+  expect(screen.getAllByText("n/a").length).toBeGreaterThanOrEqual(5);
+  expect(screen.queryByText("Mnull")).toBeNull();
 });

@@ -483,6 +483,10 @@ export interface Crisis {
   opportunity?: boolean;
   /** Bounded automatic weather-disaster treasury charge, reconciled by crisis ID. */
   autoDisasterFiscalCost?: number;
+  autoDisasterFiscalPaidLocal?: number;
+  autoDisasterFiscalCurrency?: import("@/lib/constants/currencies").CurrencyCode;
+  /** Unpaid local-currency fiscal loss, retained until funded rather than silently waived. */
+  autoDisasterFiscalUnfundedCost?: number;
   // NEW: interaction definition
   interactionDefinition?: {
     decisionTree: CrisisDecisionNode[];
@@ -524,6 +528,7 @@ export interface CrisisV2Output {
  * consumes a row by stamping `appliedTurn`; rows with a null stamp are pending.
  */
 export interface CrisisLeverUse {
+  attribution?: import("@/lib/crises/v2/types").AccountabilityAttribution;
   _id: ObjectId;
   crisisId: ObjectId;
   leverId: string;

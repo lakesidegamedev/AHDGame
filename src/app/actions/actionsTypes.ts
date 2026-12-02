@@ -33,6 +33,12 @@ export interface ActionCard {
 
 export type ActionsViewMode = "cards" | "compact";
 
+export interface LoadingActionCardProps {
+  card: ActionCard;
+  imageUrl: string | null;
+  loading: true;
+}
+
 /**
  * What one use of an action does to the stat it moves, from the same quote
  * the server executes: e.g. Influence 12.0% to 13.0%. Absent for actions
@@ -42,6 +48,8 @@ export interface ActionProjection {
   label: string;
   from: string;
   to: string;
+  /** Headline for this use, from the same quote as `to`. Replaces the card's base-rate text. */
+  effect?: string;
 }
 
 export interface ActionCardProps {
@@ -81,6 +89,8 @@ export interface ActionCardProps {
   campaignCurrency: CurrencyCode;
   /** Campaign balance for affordability (matches execute when forex is on). */
   displayCampaignFunds: number;
+  /** Final local price from the server. Null means the action could not be priced. */
+  quotedFundCost?: number | null;
   /** Personal spendable balance for convert-cash UI (matches execute when forex is on). */
   displayPersonalWealth: number;
   /** Home state document failed to load — GDP-scaled costs cannot be shown; block those actions. */

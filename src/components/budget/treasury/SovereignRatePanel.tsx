@@ -60,11 +60,11 @@ export function SovereignRatePanel({ current, previous }: SovereignRatePanelProp
   return (
     <div className="rounded-xl border border-card-border bg-card p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <div className="text-sm font-semibold text-foreground">Why this rate</div>
-        <div className="text-[11px] text-muted">current close against the prior fiscal year</div>
+        <div className="text-body font-semibold text-foreground">Why this rate</div>
+        <div className="text-body-sm text-muted">current close against the prior fiscal year</div>
       </div>
 
-      <div className="mt-2 grid grid-cols-[minmax(8rem,1.4fr)_auto_auto_4.5rem] gap-x-3 border-b border-card-border pb-1 text-[11px] text-muted">
+      <div className="mt-2 grid grid-cols-[minmax(8rem,1.4fr)_auto_auto_4.5rem] gap-x-3 border-b border-card-border pb-1 text-body-sm text-muted">
         <span>Component</span>
         <span className="text-right">This close</span>
         <span className="text-right">Prior close</span>
@@ -72,7 +72,7 @@ export function SovereignRatePanel({ current, previous }: SovereignRatePanelProp
       </div>
 
       <Row
-        label={`Ladder (${now.ladderRating})`}
+        label={`Debt-ratio ladder (${now.ladderRating} band)`}
         current={now.ladderRate}
         previous={before?.ladderRate ?? null}
       />
@@ -92,14 +92,16 @@ export function SovereignRatePanel({ current, previous }: SovereignRatePanelProp
         previous={before?.effectiveRate ?? null}
       />
 
-      <div className="mt-2 space-y-0.5 text-[11px] text-muted">
+      <div className="mt-2 space-y-0.5 text-body-sm text-muted">
         {now.imfCapApplied && (
           <p>The IMF programme caps the ladder at {pct(now.afterImfCapRate)}.</p>
         )}
         {now.maxCapApplied && <p>The hard sovereign ceiling trimmed the sum.</p>}
         <p>
-          The ladder prices today&apos;s debt ratio; the other two rows are premiums on top of it. A
-          negative trajectory row is a discount for a ratio that is falling.
+          The ladder band is set by the debt ratio alone. The credit rating shown elsewhere is the
+          rating on record and can sit a notch away. The ladder prices today&apos;s debt ratio; the
+          other two rows are premiums on top of it. A negative trajectory row is a discount for a
+          ratio that is falling.
         </p>
         {!before && <p>No prior close carried enough detail to break down.</p>}
       </div>

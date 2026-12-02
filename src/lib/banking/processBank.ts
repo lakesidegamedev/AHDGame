@@ -28,12 +28,13 @@ import {
 } from "@/lib/banking/insurancePremium";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
 import { npcFlowDelta, perTurnInterest } from "@/lib/banking/rules/loans";
+import { npcBulkCashUnit, truncateNpcBulkCash } from "@/lib/banking/rules/npcBulkCash";
 import { settleLegacyDepositInterest } from "@/lib/banking/legacyDepositInterest";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { oid } from "@/lib/banking/rules/boundary";
 import { playerDepositRatePercent } from "@/lib/banking/rates";
 import { depositCeilingFromSectors, getBankDepositCeiling } from "@/lib/banking/capacityAllocation";
-import { roundSavingsAmount } from "@/lib/currency/savingsInterest";
+import { roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
 
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
@@ -196,9 +197,9 @@ export async function processOneBank(
   // what is not there. What they could not take stays on the book as deposits
   // the bank cannot pay, which is what the solvency pass fails a bank for.
   // Asking the guarded debit for more only refuses the whole flow.
-  const delta = Math.max(
-    npcFlowDelta(npcDeposits, targetNpc),
-    -Math.floor(cashReserves * 100) / 100
+  const delta = truncateNpcBulkCash(
+    Math.max(npcFlowDelta(npcDeposits, targetNpc), -Math.floor(cashReserves * 100) / 100),
+    npcBulkCashUnit(cashReserves, externalBroadMoney)
   );
   if (delta !== 0) {
     // A deposit moves money: debit the central bank's household pool and credit

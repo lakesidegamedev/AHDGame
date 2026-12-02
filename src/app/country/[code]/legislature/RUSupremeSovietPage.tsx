@@ -13,7 +13,7 @@ import {
 
 import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
-import { Avatar } from "@/components/Avatar";
+import { LeaderCard } from "@/components/legislature/LeaderCard";
 import { BillsList } from "@/components/bills/BillsList";
 import { BillListControls, type BillVoteFilter } from "@/components/bills/BillListControls";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -71,7 +71,7 @@ function BillsTab({
   }
 
   if (!bills) {
-    return <p className="text-center text-sm text-muted py-12">Bills data unavailable.</p>;
+    return <p className="text-center text-body text-muted py-12">Bills data unavailable.</p>;
   }
 
   const {
@@ -90,18 +90,18 @@ function BillsTab({
       {(canPropose || hasActiveBill) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">
+            <p className="text-body font-medium text-foreground">
               {adminOverride
                 ? "Admin — propose an NPC bill"
                 : "You are a seated deputy — propose a bill"}
             </p>
-            <p className="text-xs text-muted">
+            <p className="text-body-sm text-muted">
               A bill must clear both chambers of the Supreme Soviet to become law.
             </p>
           </div>
           <button
             onClick={() => setShowModal(true)}
-            className="shrink-0 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
+            className="shrink-0 rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
           >
             Propose bill
           </button>
@@ -119,7 +119,7 @@ function BillsTab({
 
       <BillsList bills={filtered} onVoted={onProposed} />
 
-      <p className="text-xs text-muted">
+      <p className="text-body-sm text-muted">
         {filtered.length} bill{filtered.length !== 1 ? "s" : ""} total
       </p>
 
@@ -147,40 +147,6 @@ function BillsTab({
 }
 
 // ─── Leadership Tab ───────────────────────────────────────────────────────────
-
-function LeaderCard({
-  label,
-  emptyLabel,
-  character,
-}: {
-  label: string;
-  emptyLabel: string;
-  character: LeadersData["primeMinister"];
-}) {
-  return (
-    <div className="rounded-xl border border-card-border bg-card p-5">
-      <p className="text-body-sm font-medium text-muted mb-2">{label}</p>
-      {character ? (
-        <div className="flex items-center gap-3">
-          <Avatar
-            url={character.avatarUrl}
-            name={character.characterName}
-            size="h-12 w-12"
-            className="rounded-lg"
-          />
-          <Link
-            href={`/character/${character.sequentialId ?? character.characterId}`}
-            className="font-semibold hover:text-primary transition-colors"
-          >
-            {character.characterName}
-          </Link>
-        </div>
-      ) : (
-        <p className="text-sm italic text-muted">{emptyLabel}</p>
-      )}
-    </div>
-  );
-}
 
 function LeadershipTab({
   countryId,
@@ -238,7 +204,7 @@ function LeadershipTab({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <LeaderCard
-          label="Premier"
+          title="Premier"
           emptyLabel="No Premier"
           character={leaders?.primeMinister ?? null}
         />
@@ -247,13 +213,15 @@ function LeadershipTab({
           {government?.hosName ? (
             <p className="font-semibold">{government.hosName}</p>
           ) : (
-            <p className="text-sm italic text-muted">Vacant — awaiting election by the chambers</p>
+            <p className="text-body italic text-muted">
+              Vacant — awaiting election by the chambers
+            </p>
           )}
         </div>
       </div>
 
       <div className="rounded-xl border border-card-border/40 bg-card-muted/30 p-4">
-        <p className="text-xs text-muted leading-relaxed">
+        <p className="text-body-sm text-muted leading-relaxed">
           The Premier (Chairman of the Council of Ministers) is nominated by a qualifying party
           chair and confirmed by a vote of seated deputies of the Soviet of the Union. The Chairman
           of the Presidium — the ceremonial head of state — is elected by a joint sitting of both
@@ -280,7 +248,13 @@ function LeadershipTab({
  * (population-apportioned) and the Soviet of Nationalities
  * (republic-weighted, D11) — with the shared bills/leadership machinery.
  */
-export function RUSupremeSovietPage({ countryId }: { countryId: CountryId }) {
+export function RUSupremeSovietPage({
+  countryId,
+  ruColdWarSeats,
+}: {
+  countryId: CountryId;
+  ruColdWarSeats?: number;
+}) {
   const [chamberKey, setChamberKey] = useState<RuChamberKey>("sovietOfTheUnion");
   const { members, bills, leaders, loading, error, refetch } = useLegislatureData(
     countryId,
@@ -332,8 +306,19 @@ export function RUSupremeSovietPage({ countryId }: { countryId: CountryId }) {
   const config = COUNTRY_CLIENT_CONFIGS[countryId];
   const lowerChamber = config.legislature.lowerChamber;
   const upperChamber = config.legislature.upperChamber;
-  const activeChamber =
+  const sourceChamber =
     chamberKey === "sovietOfTheUnion" ? lowerChamber : (upperChamber ?? lowerChamber);
+  const activeChamber =
+    ruColdWarSeats == null
+      ? sourceChamber
+      : {
+          ...sourceChamber,
+          seats: chamberKey === "sovietOfTheUnion" ? ruColdWarSeats : 640,
+          description:
+            chamberKey === "sovietOfTheUnion"
+              ? `${ruColdWarSeats} deputies elected by population to the Soviet of the Union.`
+              : sourceChamber.description,
+        };
 
   const majorityParty = members?.composition[0];
   const headerStats = {
@@ -395,8 +380,10 @@ export function RUSupremeSovietPage({ countryId }: { countryId: CountryId }) {
           <button
             key={key}
             onClick={() => setChamberKey(key)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              chamberKey === key ? "bg-primary text-white" : "text-muted hover:text-foreground"
+            className={`rounded-md px-3 py-1.5 text-body font-medium transition-colors ${
+              chamberKey === key
+                ? "bg-primary text-primary-foreground"
+                : "text-muted hover:text-foreground"
             }`}
           >
             {label}

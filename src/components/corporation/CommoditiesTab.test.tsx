@@ -74,6 +74,13 @@ describe("CommoditiesTab private supply", () => {
     ).toBeTruthy();
   });
 
+  it("says why the charged input price differs from the market price", async () => {
+    render(<CommoditiesTab corpId="buyer" isCeo />);
+    await waitFor(() => expect(screen.getByText("Energy")).toBeTruthy());
+    expect(screen.getByText(/square root of how far the world price sits from base/)).toBeTruthy();
+    expect(screen.queryByText(/price smoothing/)).toBeNull();
+  });
+
   it("reconciles private delivery with consumption and the prior turn", async () => {
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: true,
@@ -115,7 +122,7 @@ describe("CommoditiesTab private supply", () => {
     await waitFor(() => expect(screen.getByText("Advertising & Media")).toBeTruthy());
     // Consumption only: the inputs table carries it, outputs says there are none.
     expect(
-      within(screen.getByRole("table", { name: "Inputs" })).getByText("Consumed")
+      within(screen.getByRole("table", { name: "Inputs" })).getByText("Bought a day")
     ).toBeTruthy();
     expect(screen.getByText("This corporation produces no commodities.")).toBeTruthy();
     expect(
@@ -237,7 +244,7 @@ describe("CommoditiesTab by region", () => {
     render(<CommoditiesTab corpId="7" />);
     await screen.findByText("Pennsylvania");
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers.indexOf("Consumed")).toBeLessThan(headers.indexOf("Output"));
+    expect(headers.indexOf("Bought a day")).toBeLessThan(headers.indexOf("Output"));
     expect(headers.indexOf("Consumes")).toBeLessThan(headers.indexOf("Produces"));
   });
 
@@ -248,7 +255,7 @@ describe("CommoditiesTab by region", () => {
     const row = name.closest("tr")!;
     expect(within(row).getByText("Iron ore 500, Coal 100")).toBeTruthy();
     expect(within(row).getByText("Steel 1,000")).toBeTruthy();
-    // Input cost counts only the priced line; coal has no market price.
+    // Input value counts only the priced line; coal has no market price.
     const cost = within(row).getByText("$9000");
     expect(cost.getAttribute("title")).toBe("Excludes commodities with no market price.");
     expect(within(row).getByText("$31000")).toBeTruthy();
@@ -284,7 +291,7 @@ describe("CommoditiesTab by region", () => {
     render(<CommoditiesTab corpId="7" />);
     const name = await screen.findByRole("button", { name: "West Virginia" });
     const cells = within(name.closest("tr")!).getAllByRole("cell");
-    // State, Consumes, Produces, Input cost, Output value, Net value, toggle.
+    // State, Consumes, Produces, Input value, Output value, Net value, toggle.
     expect(cells[1].textContent).toBe("Coal 50");
     expect(cells[3].textContent).toBe("");
     expect(cells[4].textContent).toBe("");
@@ -393,8 +400,8 @@ describe("CommoditiesTab inputs and outputs", () => {
     render(<CommoditiesTab corpId="7" isCeo />);
     await screen.findByRole("table", { name: "Inputs" });
     // Inputs: (62 + 56) x 10. Outputs: (447 + 12) x 10.
-    expect(screen.getByText("2 commodities, $1180 per turn")).toBeTruthy();
-    expect(screen.getByText("2 commodities, $4590 per turn")).toBeTruthy();
+    expect(screen.getByText("2 commodities, $1180/day at market prices")).toBeTruthy();
+    expect(screen.getByText("2 commodities, $4590/day at market prices")).toBeTruthy();
   });
 
   it("links each row to its market only", async () => {
@@ -403,5 +410,20 @@ describe("CommoditiesTab inputs and outputs", () => {
     expect(within(outputs).getAllByRole("link", { name: "Market" })).toHaveLength(2);
     expect(within(outputs).queryByRole("link", { name: /^Pricing/ })).toBeNull();
     expect(within(outputs).queryByRole("link", { name: "Supply deal" })).toBeNull();
+  });
+});
+
+describe("CommoditiesTab keyed data", () => {
+  it("never shows another corporation's figures while a new one loads", async () => {
+    const { rerender } = render(<CommoditiesTab corpId="first" isCeo />);
+    await waitFor(() => expect(screen.getByText("Energy")).toBeTruthy());
+
+    let release: (value: unknown) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise((resolve) => (release = resolve))));
+    rerender(<CommoditiesTab corpId="second" isCeo />);
+    expect(screen.queryByText("Energy")).toBeNull();
+
+    release({ ok: true, json: async () => ({ commodities: [], regions: [], marketShare: [] }) });
+    await waitFor(() => expect(screen.getByText(/isn't producing or consuming/)).toBeTruthy());
   });
 });

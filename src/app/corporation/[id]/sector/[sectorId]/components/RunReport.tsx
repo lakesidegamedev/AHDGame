@@ -1,12 +1,13 @@
 "use client";
 
+import { getOutputMultiplier } from "@/lib/utils/productionPolicy";
 import { ArrowRight } from "lucide-react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { facilityPlural } from "@/lib/constants/facilityVocabulary";
-import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
+import { TURNS_PER_DAY, type OperatingSectorType } from "@/lib/constants/corporationsClient";
 import type { RunReport as RunReportData } from "@/lib/corporations/queries/sectorRunReport";
 import type { PlantIdleCause } from "../types";
-import { fmtPct, fmtUnits } from "../lib/plants";
+import { fmtPct, fmtUnits, madeShareOfCapacity } from "../lib/plants";
 
 /**
  * What the run did, why, and what to do about it, above the run meter.
@@ -42,11 +43,14 @@ export interface RunReportProps {
   idleCauses: PlantIdleCause[];
   sectorType: OperatingSectorType;
   mothballed?: boolean;
+  /** Production push level, to tell a real push from capacity that shrank since the run. */
+  productionPolicyLevel?: number;
 }
 
 export function runReportHeadline(
   report: RunReportData,
-  sites: string
+  sites: string,
+  sectorType: OperatingSectorType
 ): { pill: string; tone: Tone; sentence: string } {
   switch (report.reason) {
     case "full":
@@ -62,6 +66,14 @@ export function runReportHeadline(
         sentence: `Each unit sold for less than the materials it used, so the game cuts your run each turn to stop the loss growing.`,
       };
     case "no-buyers":
+      if (sectorType === "retail") {
+        return {
+          pill: "Cut back: low sales for planned capacity",
+          tone: "bad",
+          sentence:
+            "Sales were low compared with the planned run. The plan can include capacity that could not operate.",
+        };
+      }
       return {
         pill: "Cut back: no buyers",
         tone: "bad",
@@ -159,11 +171,16 @@ export default function RunReport({
   idleCauses,
   sectorType,
   mothballed = false,
+  productionPolicyLevel = 0,
 }: RunReportProps) {
   const { formatAmount } = useCurrency();
   const sites = facilityPlural(sectorType);
-  const head = runReportHeadline(report, sites);
-  const running = capacityUnits > 0 ? producedUnits / capacityUnits : 0;
+  const head = runReportHeadline(report, sites, sectorType);
+  const running = madeShareOfCapacity(producedUnits, capacityUnits) ?? 0;
+  // Last turn's output is measured against today's capacity. Wear between the
+  // run and now can push the share past what the production push allows; say so
+  // rather than print a figure that contradicts the limit shown beside it.
+  const pastPushCap = running > getOutputMultiplier(productionPolicyLevel) + 0.005;
   const fixes = mothballed ? [] : fixesFor(report, idleCauses, sites, capacityUnits);
   const price = report.unitPrice;
   const costs = [
@@ -185,7 +202,8 @@ export default function RunReport({
   const ownSiteCharge = (report.unitOwnSiteCharge ?? 0) > 0;
   const unitCost = costs.reduce((n, c) => n + c.value, 0);
   const scale = Math.max(unitCost, price ?? 0) * 1.05;
-  const margin = price != null ? price - unitCost : null;
+  const margin = report.profitPerUnit ?? (price != null ? price - unitCost : null);
+  const ownSiteUnits = report.ownSiteUnits ?? 0;
   const nextUp = report.nextShare > report.plannedShare + 0.0005;
   const nextDown = report.nextShare < report.plannedShare - 0.0005;
 
@@ -193,13 +211,18 @@ export default function RunReport({
     <div className="mb-4 space-y-3" data-testid="run-report">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-body-sm text-muted">
-          <span className="text-lg font-semibold tabular-nums text-foreground">
+          <span className="text-heading font-semibold tabular-nums text-foreground">
             {fmtPct(running)}
           </span>{" "}
           of capacity made something last turn
+          {pastPushCap && (
+            <span className="block text-body-sm">
+              Measured against today&apos;s capacity, which is lower than when last turn ran.
+            </span>
+          )}
         </p>
         <span
-          className={`rounded-full border px-2.5 py-0.5 text-body-xs font-semibold ${TONE_PILL[head.tone]}`}
+          className={`rounded-full border px-2.5 py-0.5 text-body-sm font-semibold ${TONE_PILL[head.tone]}`}
         >
           {head.pill}
         </span>
@@ -227,7 +250,9 @@ export default function RunReport({
 
       {price != null && unitCost > 0 && (
         <div data-testid="unit-economics">
-          <p className="mb-1 text-body-xs font-medium text-muted">Each unit sold last turn</p>
+          <p className="mb-1 text-body-sm font-medium text-muted">
+            Each unit sold to outside buyers last turn (materials, wages and site running only)
+          </p>
           <div className="relative h-3 w-full overflow-hidden rounded-full bg-track">
             <div className="flex h-full">
               {costs.map((c) => (
@@ -244,7 +269,7 @@ export default function RunReport({
               aria-hidden
             />
           </div>
-          <p className="mt-1 text-body-xs text-muted">
+          <p className="mt-1 text-body-sm text-muted">
             Sold for <span className="font-semibold text-foreground">{formatAmount(price)}</span>{" "}
             (line). Cost{" "}
             {costs
@@ -254,14 +279,12 @@ export default function RunReport({
             .{" "}
             {margin != null && (
               <span className={`font-semibold ${margin >= 0 ? "text-success" : "text-error"}`}>
-                {margin >= 0 ? "Earns" : "Loses"} {formatAmount(Math.abs(margin))} a unit.
+                {margin >= 0 ? "Earns" : "Loses"} {formatAmount(Math.abs(margin))} a unit sold
+                outside.
               </span>
             )}
             {(report.unsoldShare ?? 0) >= 0.005
               ? ` The cost includes the ${fmtPct(report.unsoldShare ?? 0)} you made but did not sell.`
-              : ""}
-            {report.ownSiteValued
-              ? " Units sent to your own sites are valued at your asking price."
               : ""}
             {ownSiteCharge
               ? " Charged by your sites is what your own farms and mines billed this sector for inputs. It is income to those sites, so your company as a whole is unaffected."
@@ -270,15 +293,26 @@ export default function RunReport({
         </div>
       )}
 
+      {ownSiteUnits > 0 && (
+        <p className="text-body-sm text-muted" data-testid="own-site-line">
+          Sent to your own sites at last turn&apos;s rate: {fmtUnits(ownSiteUnits * TURNS_PER_DAY)}{" "}
+          units a day, worth{" "}
+          <span className="font-semibold text-foreground">
+            {formatAmount((report.ownSiteValueAtAsk ?? 0) * TURNS_PER_DAY)}
+          </span>{" "}
+          a day at your asking price. Not a sale, so not in the per-unit figures above.
+        </p>
+      )}
+
       {fixes.length > 0 && (
         <div className="rounded-lg border border-card-border bg-card/60 p-3">
-          <p className="mb-2 text-body-xs font-semibold uppercase tracking-wide text-muted">
+          <p className="mb-2 text-body-sm font-semibold uppercase tracking-wide text-muted">
             What would run more
           </p>
           <ol className="space-y-2">
             {fixes.map((f, i) => (
               <li key={f.key} className="flex gap-2 text-body-sm">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-track text-body-xs font-semibold text-foreground">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-track text-body-sm font-semibold text-foreground">
                   {i + 1}
                 </span>
                 <span>

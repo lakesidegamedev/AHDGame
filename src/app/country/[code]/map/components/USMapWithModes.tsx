@@ -30,7 +30,10 @@ import { StateLeanPanel } from "./StateLeanPanel";
 import { MapFallback } from "./MapFallback";
 import { useResourceMapData } from "./useResourceMapData";
 import { useFreightDemandData } from "./useFreightDemandData";
+import { registrationCell, useVoterRegistrationData } from "./useVoterRegistrationData";
 import {
+  formatFreightTeu,
+  freightHaulExceedsCapacity,
   freightHaulLoadCaption,
   freightHaulLoadLabel,
   freightHaulLoadTooltip,
@@ -43,11 +46,25 @@ const RegionalGeoMap = dynamic(
   { loading: MapFallback, ssr: false }
 );
 
+/**
+ * Callouts for the north-east's smallest states: their labels sit in the ocean
+ * to the east with a leader line instead of piling up inside the coast.
+ * Offsets are in map units for geoAlbersUsa at scale 1000 on a 960x600 frame.
+ */
+const US_NORTHEAST_CALLOUTS: Record<string, [number, number]> = {
+  RI: [39, 0],
+  CT: [54, 10],
+  NJ: [47, 2],
+  DE: [54, -3],
+  DC: [73, 16],
+};
+
 type USMapMode =
   | "electoralAllocation"
   | "population"
   | "representation"
   | "partyOrg"
+  | "voterRegistration"
   | "senate"
   | "house"
   | "governor"
@@ -85,8 +102,8 @@ function PresidentialResultsPanel({
   return (
     <div className="mt-6 rounded-xl border border-card-border bg-card p-4 sm:p-6">
       <div className="flex items-baseline justify-between mb-4">
-        <h3 className="text-base sm:text-lg font-semibold">Presidential results</h3>
-        <span className="text-xs sm:text-sm text-muted">
+        <h3 className="text-body-lg sm:text-body-lg font-semibold">Presidential results</h3>
+        <span className="text-body-sm sm:text-body text-muted">
           {totalEV} votes · {evNeeded} to win
         </span>
       </div>
@@ -104,7 +121,9 @@ function PresidentialResultsPanel({
                 className="h-full flex items-center justify-center relative group"
                 style={{ width: `${pct}%`, backgroundColor: color }}
               >
-                {pct > 8 && <span className="text-white font-bold text-sm tabular-nums">{ev}</span>}
+                {pct > 8 && (
+                  <span className="text-white font-bold text-body tabular-nums">{ev}</span>
+                )}
                 <div className="absolute inset-0 bg-white/0 group-hover:bg-white/10 transition-colors" />
               </div>
             );
@@ -116,7 +135,7 @@ function PresidentialResultsPanel({
             className="absolute top-0 bottom-0 w-0.5 bg-foreground/40 pointer-events-none"
             style={{ left: `${(evNeeded / totalEV) * 100}%` }}
           >
-            <div className="absolute -top-1 left-1/2 -translate-x-1/2 text-[10px] font-bold text-foreground/60 whitespace-nowrap">
+            <div className="absolute -top-1 left-1/2 -translate-x-1/2 text-body-sm font-bold text-foreground/60 whitespace-nowrap">
               {evNeeded}
             </div>
           </div>
@@ -132,11 +151,11 @@ function PresidentialResultsPanel({
             return (
               <div key={candidateId} className="flex items-center gap-2">
                 <div className="h-3 w-3 rounded-sm shrink-0" style={{ backgroundColor: color }} />
-                <span className="text-sm font-semibold">{name}</span>
-                <span className="text-sm font-bold tabular-nums" style={{ color }}>
+                <span className="text-body font-semibold">{name}</span>
+                <span className="text-body font-bold tabular-nums" style={{ color }}>
                   {ev}
                 </span>
-                {isWinner && <span className="text-yellow-400 text-sm">★</span>}
+                {isWinner && <span className="text-yellow-400 text-body">★</span>}
               </div>
             );
           })}
@@ -200,6 +219,10 @@ export function USMapWithModes({
 
   const resourceData = useResourceMapData(mode, config.id, resourceType);
   const freightData = useFreightDemandData(mode, config.id);
+  const registration = useVoterRegistrationData(mode, config.id);
+  const freightOverCapacity = Object.entries(freightData.states)
+    .filter(([, entry]) => freightHaulExceedsCapacity(entry))
+    .sort(([, a], [, b]) => b.total - (b.capacity ?? 0) - (a.total - (a.capacity ?? 0)));
 
   const { stateData, senateSplitData, senateSplitMode } = useMemo(() => {
     const stateData: Record<string, { color: string; label?: string; tooltip?: string[] }> = {};
@@ -306,7 +329,9 @@ export function USMapWithModes({
       ...Object.keys(presidential),
     ]);
 
-    if (mode === "sectorBonuses") {
+    if (mode === "voterRegistration") {
+      for (const stateId of rosterIds) stateData[stateId] = registrationCell(stateId, registration);
+    } else if (mode === "sectorBonuses") {
       for (const stateId of allStateIds) {
         stateData[stateId] = sectorSpecializationMapEntry(stateId, stateId, mapData);
       }
@@ -441,7 +466,7 @@ export function USMapWithModes({
     }
 
     return { stateData, senateSplitData, senateSplitMode };
-  }, [mapData, mode, leanAxis, resourceData, resourceToggle, freightData, t]);
+  }, [mapData, mode, leanAxis, resourceData, resourceToggle, freightData, registration, t]);
 
   // Live political roster — earlier eras with fewer states (48 under 1953)
   // render correctly. Falls back to the modern 50 while the overview loads.
@@ -493,7 +518,7 @@ export function USMapWithModes({
         <header className="mb-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <BackButton iconOnly />
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+            <h1 className="text-heading sm:text-heading font-bold tracking-tight">
               {t("pageTitle", { country: config.name })}
             </h1>
           </div>
@@ -551,6 +576,7 @@ export function USMapWithModes({
                           "electoralAllocation",
                           "presidential",
                           "partyOrg",
+                          "voterRegistration",
                         ],
                       },
                       {
@@ -730,7 +756,7 @@ export function USMapWithModes({
                         </tbody>
                       </table>
                       {!regions.length && (
-                        <p className="p-6 text-sm text-muted">{t("noResults")}</p>
+                        <p className="p-6 text-body text-muted">{t("noResults")}</p>
                       )}
                     </div>
                   ) : (
@@ -761,6 +787,11 @@ export function USMapWithModes({
                           onZoomChange={setZoom}
                           resetKey={resetKey}
                           showLabels={showLabels}
+                          // Tiny north-east states drop their label until zoomed in
+                          // instead of piling codes on top of each other; hover still
+                          // names them.
+                          hideCrowdedLabels
+                          callouts={US_NORTHEAST_CALLOUTS}
                           splitMode={senateSplitMode}
                           splitData={splitData}
                           highlightColor="var(--primary)"
@@ -803,7 +834,7 @@ export function USMapWithModes({
                             +
                           </button>
                           <button
-                            className="ml-2 text-xs"
+                            className="ml-2 text-body-sm"
                             onClick={() => {
                               setZoom(1);
                               setResetKey((k) => k + 1);
@@ -826,7 +857,7 @@ export function USMapWithModes({
                             </button>
                           ))}
                           {!regions.length && (
-                            <p className="text-xs text-muted">{t("noResults")}</p>
+                            <p className="text-body-sm text-muted">{t("noResults")}</p>
                           )}
                         </div>
                       )}
@@ -863,9 +894,47 @@ export function USMapWithModes({
                     </div>
                   )}
                   {mode === "logistics" && (
-                    <p className="px-5 pb-4 text-xs text-muted">
-                      {freightHaulLoadCaption(Object.keys(freightData.states).length > 0)}
-                    </p>
+                    <div className="space-y-3 px-5 pb-4">
+                      {freightOverCapacity.length > 0 && (
+                        <details open className="text-body">
+                          <summary className="cursor-pointer font-medium text-amber-400">
+                            Haul above capacity ({freightOverCapacity.length})
+                          </summary>
+                          <div className="mt-2 max-h-56 overflow-auto">
+                            <table className="mt-2 w-full tabular-nums">
+                              <thead className="text-left text-body-sm text-muted">
+                                <tr>
+                                  <th scope="col">State</th>
+                                  <th scope="col" className="text-right">
+                                    Haul (TEU/turn)
+                                  </th>
+                                  <th scope="col" className="text-right">
+                                    Capacity (TEU)
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {freightOverCapacity.map(([id, entry]) => (
+                                  <tr key={id}>
+                                    <th scope="row" className="text-left font-normal">
+                                      {mapData?.regions?.find((region) => region.id === id)?.name ??
+                                        id}
+                                    </th>
+                                    <td className="text-right">{formatFreightTeu(entry.total)}</td>
+                                    <td className="text-right">
+                                      {formatFreightTeu(entry.capacity ?? 0)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </details>
+                      )}
+                      <p className="text-body-sm text-muted">
+                        {freightHaulLoadCaption(Object.keys(freightData.states).length > 0)}
+                      </p>
+                    </div>
                   )}
                 </Card>
                 {mode === "lean" && leanDetailId && (
@@ -904,34 +973,42 @@ export function USMapWithModes({
                       mode={mode}
                       cells={stateData}
                       values={
-                        mode === "electoralAllocation"
-                          ? mapData.electoralVotesByState
-                          : mode === "resources"
-                            ? Object.fromEntries(
-                                Object.entries(resourceData).map(([id, entry]) => [
-                                  id,
-                                  resourceToggle === "capacity"
-                                    ? entry.capacity
-                                    : entry[resourceToggle] * 100,
-                                ])
+                        mode === "voterRegistration"
+                          ? Object.fromEntries(
+                              Object.entries(registration.states).flatMap(([id, row]) =>
+                                row.share === null ? [] : [[id, row.share]]
                               )
-                            : mode === "logistics"
+                            )
+                          : mode === "electoralAllocation"
+                            ? mapData.electoralVotesByState
+                            : mode === "resources"
                               ? Object.fromEntries(
-                                  Object.entries(freightData.states).map(([id, entry]) => [
+                                  Object.entries(resourceData).map(([id, entry]) => [
                                     id,
-                                    entry.capacity ?? entry.total,
+                                    resourceToggle === "capacity"
+                                      ? entry.capacity
+                                      : entry[resourceToggle] * 100,
                                   ])
                                 )
-                              : undefined
+                              : mode === "logistics"
+                                ? Object.fromEntries(
+                                    Object.entries(freightData.states).map(([id, entry]) => [
+                                      id,
+                                      entry.capacity ?? entry.total,
+                                    ])
+                                  )
+                                : undefined
                       }
                       valueUnit={
-                        mode === "electoralAllocation"
-                          ? t("electoralVotes")
-                          : mode === "resources"
-                            ? resourceToggle === "capacity"
-                              ? t("unitsPerTurn")
-                              : "%"
-                            : t("freightUnits")
+                        mode === "voterRegistration"
+                          ? "%"
+                          : mode === "electoralAllocation"
+                            ? t("electoralVotes")
+                            : mode === "resources"
+                              ? resourceToggle === "capacity"
+                                ? t("unitsPerTurn")
+                                : "%"
+                              : t("freightUnits")
                       }
                     />
                   )}

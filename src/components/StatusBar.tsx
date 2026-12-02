@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   formatCurrencyCompactChip,
@@ -12,10 +12,13 @@ import {
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useRefetchNav, useHasSession } from "@/contexts/AuthDataContext";
+import { noteServerCharacter } from "@/lib/activeCharacterGuard";
 import { CHARACTER_STATS_UPDATED, CHARACTER_STATS_REFETCH } from "@/lib/characterStatsSync";
 import {
   useCharacterStats,
   buildStatusPatch,
+  buildStatusStats,
+  statusIsForOtherCharacter,
   type CorpHistoryPoint,
 } from "@/contexts/CharacterStatsContext";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
@@ -65,7 +68,12 @@ export function StatusBar({
 }) {
   const pathname = usePathname();
   const isExcludedPath = EXCLUDED_PATHS.includes(pathname) || isLightweightLayoutPath(pathname);
-  const { stats, patchStats } = useCharacterStats();
+  const { stats, setStats, patchStats } = useCharacterStats();
+  const statsRef = useRef(stats);
+  useEffect(() => {
+    statsRef.current = stats;
+  }, [stats]);
+  const router = useRouter();
   const {
     displayCurrencyPreference,
     formatListingPrice,
@@ -215,13 +223,28 @@ export function StatusBar({
     const data = result.data;
     if (!data) return;
     if (data.status === "no-character") return;
+    noteServerCharacter(
+      typeof data.id === "string" ? data.id : null,
+      typeof data.name === "string" ? data.name : null
+    );
+    // Another session switched the active character. Replace the held figures
+    // whole (never merge numbers into the other character's), and bring the
+    // nav and server-rendered page back in step.
+    if (statusIsForOtherCharacter(statsRef.current, data)) {
+      setStats(buildStatusStats(data));
+      prevCashRef.current = typeof data.cashOnHand === "number" ? data.cashOnHand : null;
+      setCashDelta(0);
+      refetchNav();
+      router.refresh();
+      return;
+    }
     if (typeof data.cashOnHand === "number" && prevCashRef.current != null) {
       const delta = data.cashOnHand - prevCashRef.current;
       if (delta !== 0) setCashDelta(delta);
       prevCashRef.current = data.cashOnHand;
     }
     patchStats(buildStatusPatch(data));
-  }, [hasSession, layout, patchStats]);
+  }, [hasSession, layout, patchStats, setStats, refetchNav, router]);
 
   // Trade flows (bonds/shares/forex/savings/transfers) that mutate wallet state
   // but don't echo the new character dispatch CHARACTER_STATS_REFETCH.
@@ -331,6 +354,9 @@ export function StatusBar({
   );
 
   const influence = stats?.politicalInfluence ?? 0;
+  // Until the first stats arrive the chips show a neutral mark, not zeros.
+  const statsPending = !stats;
+  const PENDING_VALUE = "…";
 
   // Elections compact data
   const elStats = stats?.electionStats ?? null;
@@ -348,7 +374,10 @@ export function StatusBar({
 
   // Corp history arrays for sparklines
   const corpHistory: CorpHistoryPoint[] = stats?.corp?.history ?? [];
-  const sharePriceHistory = corpHistory.map((h) => h.sharePrice);
+  const sharePriceHistory = corpHistory.flatMap((h) =>
+    h.sharePrice == null ? [] : [h.sharePrice]
+  );
+  const latestSettledTurn = corpHistory.at(-1)?.turn ?? null;
   const msHistory = corpHistory.map((h) => h.marketingStrength);
   const cashHistory = corpHistory.map((h) => h.liquidCapital);
 
@@ -385,7 +414,7 @@ export function StatusBar({
           {stats?.name ? (
             <Link
               href="/profile"
-              className="truncate max-w-[140px] sm:max-w-none text-sm font-medium text-muted hover:text-foreground transition-colors"
+              className="truncate max-w-[140px] sm:max-w-none text-body font-medium text-muted hover:text-foreground transition-colors"
             >
               {stats.name}
             </Link>
@@ -400,7 +429,7 @@ export function StatusBar({
           {gameState && (
             // sm:shrink-0: on desktop the turn/price row keeps its width instead of
             // shrinking and painting its overflow over the online count beside it.
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted sm:shrink-0 sm:flex-nowrap sm:gap-x-4 sm:text-sm">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-muted sm:shrink-0 sm:flex-nowrap sm:gap-x-4 sm:text-body">
               <span className="shrink-0 tabular-nums text-muted" title="Current turn">
                 Turn {gameState.currentTurn}
               </span>
@@ -413,7 +442,7 @@ export function StatusBar({
                 }
               >
                 {gameState.preIterationActive && (
-                  <span className="mr-1.5 rounded bg-secondary/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-secondary">
+                  <span className="mr-1.5 rounded bg-secondary/15 px-1.5 py-0.5 text-body-sm font-semibold uppercase tracking-wide text-secondary">
                     Founding
                   </span>
                 )}
@@ -425,7 +454,7 @@ export function StatusBar({
               <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
                 {isProcessing ? (
                   <TurnStatusLink enabled={turnStatusLink}>
-                    <span className="inline-flex items-center gap-1 rounded-md bg-secondary/10 px-1.5 py-0.5 text-[11px] font-bold text-secondary sm:gap-1.5 sm:px-2 sm:py-1 sm:text-xs">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-secondary/10 px-1.5 py-0.5 text-body-sm font-bold text-secondary sm:gap-1.5 sm:px-2 sm:py-1 sm:text-body-sm">
                       <svg
                         className="h-2.5 w-2.5 animate-spin sm:h-3 sm:w-3"
                         fill="none"
@@ -491,7 +520,7 @@ export function StatusBar({
               political world keeps turning, prices and corporations hold. Only
               rendered while the window is open. */}
           {gameState?.economyPause?.paused && gameState.economyPause.resumesAtTurn !== null && (
-            <span className="shrink-0 text-xs text-yellow-500">
+            <span className="shrink-0 text-body-sm text-yellow-500">
               Economy paused, resumes turn {gameState.economyPause.resumesAtTurn}
             </span>
           )}
@@ -504,7 +533,7 @@ export function StatusBar({
                 <span className="mx-3 hidden h-4 w-px shrink-0 bg-card-border/60 sm:block sm:mx-4" />
               )}
               <div
-                className={`hidden sm:flex min-w-0 items-center gap-2 text-sm text-muted ${isMinimalLayout ? "shrink-0" : "sm:ml-auto"}`}
+                className={`hidden sm:flex min-w-0 items-center gap-2 text-body text-muted ${isMinimalLayout ? "shrink-0" : "sm:ml-auto"}`}
               >
                 <OnlineStatusDot />
                 {labelledOnlineCount ? (
@@ -547,8 +576,8 @@ export function StatusBar({
                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
               </svg>
             }
-            value={stats?.actions ?? 0}
-            ariaLabel={`${stats?.actions ?? 0} actions`}
+            value={statsPending ? PENDING_VALUE : stats.actions}
+            ariaLabel={statsPending ? "Actions loading" : `${stats.actions} actions`}
           >
             <p className="font-semibold text-foreground mb-2">Actions</p>
             <div className="space-y-1 mb-2">
@@ -588,7 +617,7 @@ export function StatusBar({
               />
               <BreakdownRow label="Cap" value={String(actionCap)} />
             </div>
-            <div className="flex justify-between text-[11px] border-t border-card-border/60 pt-1.5">
+            <div className="flex justify-between text-body-sm border-t border-card-border/60 pt-1.5">
               <span className="text-muted">Remaining</span>
               <span className="font-bold text-primary tabular-nums">{stats?.actions ?? 0}</span>
             </div>
@@ -614,8 +643,12 @@ export function StatusBar({
                 />
               </svg>
             }
-            value={compactFaceHome(stats?.campaignFundsStored ?? 0)}
-            ariaLabel={`Campaign funds: ${compactFaceHome(stats?.campaignFundsStored ?? 0)}`}
+            value={statsPending ? PENDING_VALUE : compactFaceHome(stats.campaignFundsStored ?? 0)}
+            ariaLabel={
+              statsPending
+                ? "Campaign funds loading"
+                : `Campaign funds: ${compactFaceHome(stats.campaignFundsStored ?? 0)}`
+            }
           >
             <div className="flex items-center justify-between mb-2">
               <p className="font-semibold text-foreground">Campaign funds</p>
@@ -660,8 +693,8 @@ export function StatusBar({
                     />
                   )}
                 </div>
-                <div className="flex justify-between text-[11px] border-t border-card-border/60 pt-1.5">
-                  <span className="text-muted font-semibold">Net / hr</span>
+                <div className="flex justify-between text-body-sm border-t border-card-border/60 pt-1.5">
+                  <span className="text-muted font-semibold">Net per turn</span>
                   <span
                     className={`font-bold tabular-nums ${
                       stats.campaignIncomeBreakdown.netPerTurn >= 0
@@ -675,7 +708,7 @@ export function StatusBar({
                 </div>
               </>
             ) : (
-              <p className="text-[11px] text-muted mb-2">
+              <p className="text-body-sm text-muted mb-2">
                 Hourly CF income unavailable — open Profile for details.
               </p>
             )}
@@ -700,8 +733,12 @@ export function StatusBar({
                 />
               </svg>
             }
-            value={compactFaceHome(stats?.personalHomeLiquid ?? 0)}
-            ariaLabel={`Personal cash: ${compactFaceHome(stats?.personalHomeLiquid ?? 0)}`}
+            value={statsPending ? PENDING_VALUE : compactFaceHome(stats.personalHomeLiquid ?? 0)}
+            ariaLabel={
+              statsPending
+                ? "Personal cash loading"
+                : `Personal cash: ${compactFaceHome(stats.personalHomeLiquid ?? 0)}`
+            }
           >
             <div className="flex items-center justify-between mb-2">
               <p className="font-semibold text-foreground">Personal cash</p>
@@ -736,6 +773,13 @@ export function StatusBar({
                   label="Bond coupons"
                   value={`+${compactInternal(stats!.bondIncome)}/turn`}
                   valueClass="text-amber-400"
+                />
+              )}
+              {(stats?.garnishmentLastTurn ?? 0) > 0 && (
+                <BreakdownRow
+                  label="Loan garnishment (last turn)"
+                  value={`−${compactInternal(stats!.garnishmentLastTurn!)}`}
+                  valueClass="text-red-400"
                 />
               )}
             </div>
@@ -783,16 +827,20 @@ export function StatusBar({
                 }
                 value={
                   <>
-                    <span className="hidden sm:inline text-[10px] font-semibold text-indigo-400/60">
+                    <span className="hidden sm:inline text-body-sm font-semibold text-indigo-400/60">
                       PI
                     </span>
-                    {Math.round(influence)}%
+                    {statsPending ? PENDING_VALUE : `${Math.round(influence)}%`}
                   </>
                 }
-                ariaLabel={`Political influence: ${Math.round(influence)}%`}
+                ariaLabel={
+                  statsPending
+                    ? "Political influence loading"
+                    : `Political influence: ${Math.round(influence)}%`
+                }
               >
                 <p className="font-semibold text-foreground mb-2">Political influence</p>
-                <p className="text-[11px] text-muted leading-relaxed">
+                <p className="text-body-sm text-muted leading-relaxed">
                   A proxy for name recognition — how well-known you are as a political figure. High
                   influence is essential to winning elections. Maintaining this stat should be your
                   number one priority.
@@ -830,16 +878,18 @@ export function StatusBar({
                     }
                     value={
                       <>
-                        <span className="hidden sm:inline text-[10px] font-semibold opacity-60">
+                        <span className="hidden sm:inline text-body-sm font-semibold opacity-60">
                           FAV
                         </span>
-                        {Math.round(fav)}%
+                        {statsPending ? PENDING_VALUE : `${Math.round(fav)}%`}
                       </>
                     }
-                    ariaLabel={`Favorability: ${Math.round(fav)}%`}
+                    ariaLabel={
+                      statsPending ? "Favorability loading" : `Favorability: ${Math.round(fav)}%`
+                    }
                   >
                     <p className="font-semibold text-foreground mb-2">Favorability</p>
-                    <p className="text-[11px] text-muted leading-relaxed">
+                    <p className="text-body-sm text-muted leading-relaxed">
                       How popular your politician is with the general public. High favorability
                       improves vote share, demographic appeal, and media coverage. Opponents can
                       attack this stat directly — watch it carefully.
@@ -888,7 +938,7 @@ export function StatusBar({
                           {elStats.myVotePct.toFixed(1)}%
                           {marginStr && (
                             <span
-                              className={`text-[10px] font-semibold ${isLeading ? "text-green-300" : "text-orange-300"}`}
+                              className={`text-body-sm font-semibold ${isLeading ? "text-green-300" : "text-orange-300"}`}
                             >
                               {marginStr}
                             </span>
@@ -914,7 +964,7 @@ export function StatusBar({
                       </div>
                       {voteHistory.length >= 2 && (
                         <div className="mt-1 mb-2">
-                          <p className="text-[10px] text-muted mb-1">
+                          <p className="text-body-sm text-muted mb-1">
                             Vote % (last {voteHistory.length} turns)
                           </p>
                           <Sparkline
@@ -972,7 +1022,7 @@ export function StatusBar({
                       </div>
                       {seatHistory.length >= 2 && (
                         <div className="mt-1 mb-2">
-                          <p className="text-[10px] text-muted mb-1">
+                          <p className="text-body-sm text-muted mb-1">
                             Seats (last {seatHistory.length} turns)
                           </p>
                           <Sparkline data={seatHistory} color="#2dd4bf" width={188} height={30} />
@@ -998,80 +1048,82 @@ export function StatusBar({
                 Corp
               </span>
 
-              {/* Stock price ticker — desktop only */}
-              <StatusChip
-                wrapperClassName="hidden sm:inline-flex"
-                colorClasses={
-                  (stats.corp.priceChange1h ?? 0) >= 0
-                    ? "bg-teal-500/10 text-teal-400 hover:bg-teal-500/20"
-                    : "bg-red-500/10 text-red-400 hover:bg-red-500/20"
-                }
-                icon={
-                  <svg
-                    className="h-3 w-3"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
+              {/* Stock price ticker, desktop only. A private corporation has no market quote. */}
+              {stats.corp.isPrivate !== true && (
+                <StatusChip
+                  wrapperClassName="hidden sm:inline-flex"
+                  colorClasses={
+                    Number((stats.corp.priceChange1h ?? 0).toFixed(1)) < 0
+                      ? "bg-red-500/10 text-red-400 hover:bg-red-500/20"
+                      : "bg-teal-500/10 text-teal-400 hover:bg-teal-500/20"
+                  }
+                  icon={
+                    <svg
+                      className="h-3 w-3"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
+                      />
+                    </svg>
+                  }
+                  value={
+                    <>
+                      <span className="text-muted/70 font-semibold" title={stats.corp.name}>
+                        {stats.corp.tickerSymbol || stats.corp.name}
+                      </span>
+                      <span>{formatListingPrice(stats.corp.sharePrice ?? 0, ceoCorpCurrency)}</span>
+                      <span className={signedChangeTone(stats.corp.priceChange1h ?? 0)}>
+                        {(stats.corp.priceChange1h ?? 0) > 0 ? "+" : ""}
+                        {(stats.corp.priceChange1h ?? 0).toFixed(1)}%
+                      </span>
+                    </>
+                  }
+                  ariaLabel={`${stats.corp.name} stock price`}
+                >
+                  <p className="font-semibold text-foreground mb-2">{stats.corp.name}</p>
+                  <div className="space-y-1 text-body-sm mb-2">
+                    <BreakdownRow
+                      label={`Live share price${ceoCorpCurrency ? ` (${ceoCorpCurrency})` : ""}`}
+                      value={formatListingPrice(stats.corp.sharePrice ?? 0, ceoCorpCurrency)}
                     />
-                  </svg>
-                }
-                value={
-                  <>
-                    <span className="text-muted/70 font-semibold">
-                      {stats.corp.name.length > 10
-                        ? stats.corp.name.slice(0, 10) + "…"
-                        : stats.corp.name}
-                    </span>
-                    <span>{formatListingPrice(stats.corp.sharePrice, ceoCorpCurrency)}</span>
-                    <span
-                      className={
+                    {latestSettledTurn != null && (
+                      <BreakdownRow
+                        label="Last settled close"
+                        value={`Turn ${latestSettledTurn}`}
+                      />
+                    )}
+                    <BreakdownRow
+                      label="Change (1 turn)"
+                      value={`${(stats.corp.priceChange1h ?? 0) >= 0 ? "+" : ""}${(stats.corp.priceChange1h ?? 0).toFixed(2)}%`}
+                      valueClass={
                         (stats.corp.priceChange1h ?? 0) >= 0 ? "text-green-400" : "text-red-400"
                       }
-                    >
-                      {(stats.corp.priceChange1h ?? 0) >= 0 ? "+" : ""}
-                      {(stats.corp.priceChange1h ?? 0).toFixed(1)}%
-                    </span>
-                  </>
-                }
-                ariaLabel={`${stats.corp.name} stock price`}
-              >
-                <p className="font-semibold text-foreground mb-2">{stats.corp.name}</p>
-                <div className="space-y-1 text-[11px] mb-2">
-                  <BreakdownRow
-                    label={`Live share price${ceoCorpCurrency ? ` (${ceoCorpCurrency})` : ""}`}
-                    value={formatListingPrice(stats.corp.sharePrice, ceoCorpCurrency)}
-                  />
-                  <BreakdownRow
-                    label="Change (1 turn)"
-                    value={`${(stats.corp.priceChange1h ?? 0) >= 0 ? "+" : ""}${(stats.corp.priceChange1h ?? 0).toFixed(2)}%`}
-                    valueClass={
-                      (stats.corp.priceChange1h ?? 0) >= 0 ? "text-green-400" : "text-red-400"
-                    }
-                  />
-                </div>
-                {sharePriceHistory.length >= 2 && (
-                  <div className="mt-1 mb-2">
-                    <p className="text-[10px] text-muted mb-1">
-                      Share price (last {sharePriceHistory.length} turns)
-                    </p>
-                    <Sparkline
-                      data={sharePriceHistory}
-                      color={(stats.corp.priceChange1h ?? 0) >= 0 ? "#2dd4bf" : "#f87171"}
-                      width={188}
-                      height={30}
                     />
                   </div>
-                )}
-                <TooltipLink href={`/corporation/${stats.corp.sequentialId}`}>
-                  View corporation
-                </TooltipLink>
-              </StatusChip>
+                  {sharePriceHistory.length >= 2 && (
+                    <div className="mt-1 mb-2">
+                      <p className="text-body-sm text-muted mb-1">
+                        Share price (last {sharePriceHistory.length} turns)
+                      </p>
+                      <Sparkline
+                        data={sharePriceHistory}
+                        color={(stats.corp.priceChange1h ?? 0) >= 0 ? "#2dd4bf" : "#f87171"}
+                        width={188}
+                        height={30}
+                      />
+                    </div>
+                  )}
+                  <TooltipLink href={`/corporation/${stats.corp.sequentialId}`}>
+                    View corporation
+                  </TooltipLink>
+                </StatusChip>
+              )}
 
               <CorpCashStatusChip
                 corp={stats.corp}
@@ -1102,7 +1154,7 @@ export function StatusBar({
                 }
                 value={
                   <>
-                    <span className="hidden sm:inline text-violet-400/60 font-semibold text-[10px]">
+                    <span className="hidden sm:inline text-violet-400/60 font-semibold text-body-sm">
                       MS
                     </span>
                     {stats.corp.marketingStrength >= 1_000_000
@@ -1122,13 +1174,13 @@ export function StatusBar({
                 />
                 {msHistory.length >= 2 && (
                   <div className="mt-2 mb-1">
-                    <p className="text-[10px] text-muted mb-1">
+                    <p className="text-body-sm text-muted mb-1">
                       MS (last {msHistory.length} turns)
                     </p>
                     <Sparkline data={msHistory} color="#a78bfa" width={208} height={30} />
                   </div>
                 )}
-                <p className="text-[11px] text-muted leading-relaxed mt-1">
+                <p className="text-body-sm text-muted leading-relaxed mt-1">
                   Sets how many plants and what odds you get when you split a rival&apos;s sector,
                   against their MS. Grows from daily marketing spend.
                 </p>
@@ -1143,7 +1195,7 @@ export function StatusBar({
           {isFullLayout && onlineStatus && (
             <>
               <div className="hidden sm:block w-px h-4 bg-card-border/60 mx-3 sm:mx-4" />
-              <div className="hidden sm:flex items-center gap-2 text-sm text-muted shrink-0">
+              <div className="hidden sm:flex items-center gap-2 text-body text-muted shrink-0">
                 <OnlineStatusDot />
                 <span>
                   <span className="font-medium text-foreground tabular-nums">
@@ -1158,4 +1210,12 @@ export function StatusBar({
       </div>
     </div>
   );
+}
+
+/** Green for a rise, red for a fall, muted when the rounded change is zero. */
+function signedChangeTone(pct: number): string {
+  const shown = Number(pct.toFixed(1));
+  if (shown > 0) return "text-green-400";
+  if (shown < 0) return "text-red-400";
+  return "text-muted";
 }

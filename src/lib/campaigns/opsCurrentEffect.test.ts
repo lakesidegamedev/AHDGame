@@ -87,14 +87,14 @@ describe("describeOpsCurrentEffect", () => {
     expect(text).not.toContain("everywhere");
   });
 
-  it("sums media favorability across both broadcast branches", () => {
+  it("shows the base media bonus and explains how airtime delivery affects it", () => {
     const text = describeOpsCurrentEffect(
       "mediaSpending",
       { starter: true, a: 1, b: 1, c: 0 },
       "$"
     );
-    expect(text).toContain("1.3%");
-    expect(text).toMatch(/favorability/i);
+    expect(text).toContain("+1.3% base favorability per turn");
+    expect(text).toContain("in proportion to airtime delivered");
   });
 
   it("uses the campaign's own currency symbol", () => {

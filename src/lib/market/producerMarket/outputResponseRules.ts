@@ -12,6 +12,8 @@
  * Pure: last receipt in, run share out.
  */
 
+import { isTemporaryMarginSqueeze } from "./profitabilityRules";
+
 export const OUTPUT_RUN_FLOOR = 0.1;
 /**
  * Probe run kept when gameConfig.producerLowUseCostStage >= 1: a plant that sells
@@ -496,6 +498,11 @@ function planRecoveryRunShareCore(
      * below last turn's sales (see planRecoveryRunShare).
      */
     lossCutBelowSales?: boolean;
+    /**
+     * Consumer-economy resilience: absorb brief margin squeezes (high sell-through
+     * with positive gross value added) without forcing a shrinking-run spiral.
+     */
+    resilientProfitability?: boolean;
   } = {}
 ): number {
   const floor = options.floor ?? OUTPUT_RUN_FLOOR;
@@ -575,7 +582,16 @@ export function planRecoveryRunShare(
     const base = planBaseRunShare(prior, options.floor ?? OUTPUT_RUN_FLOOR);
     const unitCost =
       (signals?.unitMaterials ?? 0) + (signals?.unitWages ?? 0) + (signals?.unitSite ?? 0);
+    const squeeze =
+      options.resilientProfitability === true &&
+      signals != null &&
+      isTemporaryMarginSqueeze({
+        sellThrough: signals.sellThrough,
+        revenue: Number.isFinite(prior.revenue) ? prior.revenue : 0,
+        inputsConsumed: Number.isFinite(prior.inputsConsumed) ? prior.inputsConsumed : 0,
+      });
     if (
+      !squeeze &&
       signals &&
       base != null &&
       finiteSold(prior) > 0 &&

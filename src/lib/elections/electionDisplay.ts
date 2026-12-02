@@ -1,9 +1,10 @@
 import type { ElectionResponse } from "@/lib/elections/resolveElection";
 import type { ElectionDisplay } from "@/lib/db/types";
+import { isCommonsGeneralElection } from "@/lib/utils/electionLabels";
 
 /** Shape of GET /api/elections list responses (country/list mode). */
-export interface ElectionsPageResponse {
-  elections?: ElectionResponse[];
+export interface ElectionsPageResponse<Election = ElectionResponse> {
+  elections?: Election[];
   total?: number;
   page?: number;
 }
@@ -50,6 +51,8 @@ export function toElectionDisplay(e: ElectionResponse): ElectionDisplay {
           name: e.incumbent.name,
           party: e.incumbent.party,
           partyColor: e.incumbent.partyColor ?? undefined,
+          running: e.incumbent.running,
+          notRunningReason: e.incumbent.notRunningReason ?? null,
         }
       : undefined,
     candidates: e.candidates.map((c) => ({
@@ -66,5 +69,55 @@ export function toElectionDisplay(e: ElectionResponse): ElectionDisplay {
         .filter((en) => en.type === "npp" && en.nppId && en.nppName)
         .map((en) => ({ nppId: en.nppId!, nppName: en.nppName! })),
     })),
+  };
+}
+
+/** Keeps only the leader's entry; the list and its map read nothing else. */
+function leaderOnly<T>(map: Record<string, T> | undefined, leaderId: string | null) {
+  if (!map) return map;
+  return leaderId && leaderId in map ? { [leaderId]: map[leaderId] } : {};
+}
+
+/**
+ * Trims a display election to what the country elections list renders: row
+ * cells, section counts, the region map and the viewer's own-race check. Commons
+ * general elections keep their candidates and party maps for the seat carve-up.
+ */
+export function toElectionListDisplay(e: ElectionResponse): ElectionDisplay {
+  const full = toElectionDisplay(e);
+  const commons = isCommonsGeneralElection(full.electionType);
+  const polling = full.polling;
+  const leaderId = polling?.leaderId ?? null;
+  return {
+    ...full,
+    startTime: undefined,
+    endTime: undefined,
+    primaryVotes: undefined,
+    polling: polling
+      ? {
+          ...polling,
+          candidateNames: {},
+          ...(commons
+            ? {}
+            : {
+                candidateParties: leaderOnly(polling.candidateParties, leaderId) ?? {},
+                candidatePartyNames: leaderOnly(polling.candidatePartyNames, leaderId),
+                candidatePartyColors: leaderOnly(polling.candidatePartyColors, leaderId),
+              }),
+        }
+      : undefined,
+    candidates: full.candidates.map((c) =>
+      commons
+        ? {
+            id: c.id,
+            characterId: c.characterId,
+            characterName: c.characterName,
+            party: c.party,
+            partyName: c.partyName,
+            partyColor: c.partyColor,
+            isNPP: c.isNPP,
+          }
+        : { id: c.id, characterId: c.isNPP ? "" : c.characterId, characterName: "", party: "" }
+    ),
   };
 }

@@ -6,7 +6,7 @@ Before you can stand in a primary, vote on a party-line bill or sit in a governm
 
 Each party belongs to one country. It has a name, an abbreviation, a colour, a treasury, a Political Strength reserve, and a position on a two-axis [ideology grid](/wiki/party-ideology) (economic and social, each from -5 to +5). Parties hold seats, run candidates in [primaries](/wiki/primaries), and spend shared resources through their leaders. Who leads, and what they can do, is in [Party Leadership](/wiki/party-leadership).
 
-A party also has a footprint in every state or region. Each **state party** tracks its own members, [organization](/wiki/party-organization), treasury and leaders, so a party can be strong in one state and absent in the next. That footprint matters to you directly: you can only join a party present in or next to your home region, and if you [relocate](/wiki/relocation) outside its reach you may lose membership and your Party Influence.
+A party also has a footprint in every state or region. Each **state party** tracks its own members, [organization](/wiki/party-organization), treasury and leaders, so a party can be strong in one state and absent in the next. That footprint matters to you directly: geographic restrictions may limit which parties you can join, and if you [relocate](/wiki/relocation) outside its reach you may lose membership and your Party Influence.
 
 Each party has a short number used in links, such as \`/parties/1?country=US\`. The number is only unique inside a country, so every party link carries the country.
 
@@ -16,7 +16,7 @@ Open \`/parties\`, pick a country, and open any party page. It shows ideology po
 
 ## Picking a party
 
-Match your character's two positions to the party's, because ideology is a large part of your [primary score](/wiki/party-ideology). Then check that the party is present in or next to your home state, and whether it has an active chair. Joining a built-in party with no chair makes you its chair. A large party gives you more NPP allies; a small one gives you more say in how it is run.
+Match your character's two positions to the party's, because ideology is a large part of your [primary score](/wiki/party-ideology). Then check whether the party accepts members in your home region and whether it has an active chair. If the world enables automatic chair appointments, joining an open built-in party after character creation can fill its vacant chair. A chair election already in its voting phase decides who fills that vacancy. Approval-only parties require an application first and approval does not appoint you chair. A large party gives you more NPP allies; a small one gives you more say in how it is run.
 
 For the mechanics of joining, the 24 hour delay and what happens to your races, see [Party Membership](/wiki/party-membership). Primary access and leadership races both depend on membership, which is why [Player Progression](/wiki/player-progression) treats picking a party as an early step.
 
@@ -71,5 +71,5 @@ Line up your three founders before you draft; the window above is all you get. A
 
 ![Hub diagram with Political Parties in the centre, pages that drive it on the left and pages it affects on the right.](/wiki-images/diagrams/political-parties-connections.svg)
 
-Last checked 2026-10-29, version 1.18.0. Exact rules: [Parties design page](https://docs.lakesidegames.net/design/parties.html)
+Last checked 2026-12-01. Exact rules: [Parties design page](https://docs.lakesidegames.net/design/parties.html)
 `;

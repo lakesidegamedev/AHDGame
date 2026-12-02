@@ -7,6 +7,8 @@ import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { NationalMacroPoint } from "@/lib/economy/rules/macroHistory";
 import { seriesChangePercent } from "@/lib/economy/rules/macroHistory";
+import { pillClass } from "@/components/ui/selectedState";
+import type { CountryMarketHistory } from "@/lib/economy/queries/countryMarketHistory";
 
 export interface CountryMacroHistoryPayload {
   countryId: string;
@@ -16,19 +18,21 @@ export interface CountryMacroHistoryPayload {
   points: NationalMacroPoint[];
 }
 
-type MetricId = "population" | "gdp" | "gdpPerCapita";
+type MetricId = "population" | "gdp" | "gdpPerCapita" | "marketCap";
+type ChartEntry = { point: { turn: number; year: number | null }; value: number };
 
-const METRIC_ORDER: readonly MetricId[] = ["population", "gdp", "gdpPerCapita"];
+const METRIC_ORDER: readonly MetricId[] = ["population", "gdp", "gdpPerCapita", "marketCap"];
 
 /** Series colour per metric; every label comes from the `economyHistory` catalog. */
 const METRIC_COLOR: Record<MetricId, string> = {
   population: "var(--color-secondary, #06b6d4)",
   gdp: "var(--color-success, #22c55e)",
   gdpPerCapita: "var(--color-primary, #ef4444)",
+  marketCap: "var(--color-warning, #f59e0b)",
 };
 
 const WIDTH = 640;
-const HEIGHT = 220;
+const HEIGHT = 280;
 const PAD_LEFT = 56;
 const PAD_RIGHT = 14;
 const PAD_TOP = 14;
@@ -46,7 +50,10 @@ function compactNumber(value: number): string {
   return value.toFixed(0);
 }
 
-function metricValue(point: NationalMacroPoint, metric: MetricId): number | null {
+function metricValue(
+  point: NationalMacroPoint,
+  metric: Exclude<MetricId, "marketCap">
+): number | null {
   if (metric === "population") return point.population;
   if (metric === "gdp") return point.gdpMillions * 1_000_000;
   return point.gdpPerCapita;
@@ -79,9 +86,12 @@ function signedPercent(value: number): string {
 export function NationalHistoryPanel({
   countryId,
   compact = false,
+  liveGdpMillions = null,
 }: {
   countryId: CountryId;
   compact?: boolean;
+  /** Current GDP shown elsewhere on the page; the headline matches it instead of lagging a turn. */
+  liveGdpMillions?: number | null;
 }) {
   const t = useTranslations("economyHistory");
   const [metric, setMetric] = useState<MetricId>("gdp");
@@ -96,6 +106,12 @@ export function NationalHistoryPanel({
     status: "loading" | "error" | "ready";
     data: CountryMacroHistoryPayload | null;
   }>({ status: "loading", data: null });
+
+  const [marketState, setMarketState] = useState<{
+    status: "loading" | "error" | "ready";
+    countryId: string;
+    data: CountryMarketHistory | null;
+  }>({ status: "loading", countryId: "", data: null });
 
   useGameEvents(
     (event) => {
@@ -127,24 +143,65 @@ export function NationalHistoryPanel({
     return () => controller.abort();
   }, [countryId, refreshKey, untilTurn]);
 
-  const prefix = getCurrencyPrefix(countryId);
+  useEffect(() => {
+    if (metric !== "marketCap") return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ turns: "120" });
+    if (untilTurn !== null) query.set("until", String(untilTurn));
+    fetch(`/api/country/${countryId.toLowerCase()}/economy/market-history?${query}`, {
+      signal: controller.signal,
+    })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error("failed"))))
+      .then((payload: CountryMarketHistory) => {
+        if (!controller.signal.aborted)
+          setMarketState({ status: "ready", countryId, data: payload });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setMarketState({ status: "error", countryId, data: null });
+      });
+    return () => controller.abort();
+  }, [countryId, metric, refreshKey, untilTurn]);
+
+  const prefix = metric === "marketCap" ? "₳" : getCurrencyPrefix(countryId);
   const color = METRIC_COLOR[metric];
   // A payload for another country is treated as absent: a refetch for a country
   // the panel has already left must not leak its numbers under the new prefix.
   const data = state.data?.countryId === countryId.toUpperCase() ? state.data : null;
-  const loading = state.status === "loading" || (state.status === "ready" && data === null);
+  const marketData =
+    marketState.countryId === countryId && marketState.data?.countryId === countryId
+      ? marketState.data
+      : null;
+  const activeStatus =
+    metric === "marketCap"
+      ? marketState.countryId === countryId
+        ? marketState.status
+        : "loading"
+      : state.status;
+  const loading =
+    activeStatus === "loading" ||
+    (activeStatus === "ready" && (metric === "marketCap" ? marketData === null : data === null));
 
   const plotted = useMemo(() => {
+    if (metric === "marketCap")
+      return (marketData?.points ?? []).map((point) => ({ point, value: point.marketCap }));
     const points = data?.points ?? [];
     return points
       .map((point) => ({ point, value: metricValue(point, metric) }))
       .filter((entry): entry is { point: NationalMacroPoint; value: number } => {
         return entry.value !== null && Number.isFinite(entry.value);
       });
-  }, [data, metric]);
+  }, [data, marketData, metric]);
 
-  const change = seriesChangePercent(plotted.map((entry) => entry.value));
+  const liveValue =
+    metric === "gdp" && liveGdpMillions != null && Number.isFinite(liveGdpMillions)
+      ? liveGdpMillions * 1_000_000
+      : null;
+  const headlineValues = plotted.map((entry) => entry.value);
+  if (liveValue !== null && headlineValues.length > 0)
+    headlineValues[headlineValues.length - 1] = liveValue;
+  const change = seriesChangePercent(headlineValues);
   const latest = plotted.at(-1) ?? null;
+  const headlineValue = latest ? (liveValue ?? latest.value) : null;
 
   return (
     <section
@@ -154,12 +211,14 @@ export function NationalHistoryPanel({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <h3 className="text-sm font-bold text-foreground">
+          <h3 className="text-body-lg font-bold text-foreground">
             {t("title")} <span className="font-normal text-muted">· {t("recorded")}</span>
           </h3>
           {!compact && (
-            <p className="mt-0.5 text-[11px] text-muted">
-              {t("blurb", { currency: data?.currencyCode ?? t("unit.localCurrency") })}
+            <p className="mt-0.5 text-body-sm text-muted">
+              {metric === "marketCap"
+                ? t("marketBlurb")
+                : t("blurb", { currency: data?.currencyCode ?? t("unit.localCurrency") })}
             </p>
           )}
         </div>
@@ -167,14 +226,14 @@ export function NationalHistoryPanel({
           <div className="flex items-baseline gap-2">
             <span
               className={`font-mono font-bold tabular-nums text-foreground ${
-                compact ? "text-base" : "text-lg"
+                compact ? "text-body-lg" : "text-heading"
               }`}
             >
-              {formatMetricValue(latest.value, metric, prefix, t("unit.people"))}
+              {formatMetricValue(headlineValue ?? latest.value, metric, prefix, t("unit.people"))}
             </span>
             {change !== null && (
               <span
-                className={`text-[11px] font-semibold tabular-nums ${
+                className={`text-body-sm font-semibold tabular-nums ${
                   change >= 0 ? "text-success" : "text-error"
                 }`}
               >
@@ -185,8 +244,14 @@ export function NationalHistoryPanel({
         )}
       </div>
 
+      {latest && (
+        <p className="mt-0.5 text-body-sm text-muted">
+          {t("latestNote", { turn: latest.point.turn })}
+        </p>
+      )}
+
       <div className={`flex flex-wrap items-center gap-1.5 ${compact ? "mt-2" : "mt-3"}`}>
-        {METRIC_ORDER.map((id) => {
+        {METRIC_ORDER.filter((id) => !compact || id !== "marketCap").map((id) => {
           const entryColor = METRIC_COLOR[id];
           const active = id === metric;
           return (
@@ -195,13 +260,9 @@ export function NationalHistoryPanel({
               type="button"
               onClick={() => setMetric(id)}
               aria-pressed={active}
-              className={`rounded-md border font-medium transition-colors ${
-                compact ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs"
-              } ${
-                active
-                  ? "border-card-border bg-card-elevated text-foreground shadow-card"
-                  : "border-transparent text-muted hover:bg-card-muted hover:text-foreground"
-              }`}
+              className={`${
+                compact ? "px-2.5 py-1 text-body-sm" : "px-3 py-1.5 text-body-sm"
+              } ${pillClass(active)}`}
             >
               <span
                 className="mr-1.5 inline-block h-2 w-2 rounded-full"
@@ -215,16 +276,20 @@ export function NationalHistoryPanel({
           );
         })}
         {!compact && (
-          <span className="ml-auto text-[10px] text-muted">
-            {metric === "population" ? t("unit.people") : t("unit.localCurrency")}
+          <span className="ml-auto text-body-sm text-muted">
+            {metric === "population"
+              ? t("unit.people")
+              : metric === "marketCap"
+                ? t("unit.anchor")
+                : t("unit.localCurrency")}
           </span>
         )}
       </div>
 
-      {state.status === "error" ? (
+      {activeStatus === "error" ? (
         <div
           className={`rounded-lg border border-card-border bg-card-muted/40 text-center text-muted ${
-            compact ? "mt-3 px-4 py-4 text-xs" : "mt-4 px-4 py-6 text-sm"
+            compact ? "mt-3 px-4 py-4 text-body-sm" : "mt-4 px-4 py-6 text-body"
           }`}
         >
           {t("error")}
@@ -245,10 +310,10 @@ export function NationalHistoryPanel({
       ) : plotted.length < 2 ? (
         <div
           className={`flex items-center justify-center rounded-lg border border-dashed border-card-border text-center text-muted ${
-            compact ? "mt-3 h-24 px-4 text-xs" : "mt-4 h-40 px-6 text-sm"
+            compact ? "mt-3 h-24 px-4 text-body-sm" : "mt-4 h-40 px-6 text-body"
           }`}
         >
-          {t("empty")}
+          {t(metric === "marketCap" ? "emptyMarket" : "empty")}
         </div>
       ) : (
         <MacroChart
@@ -276,7 +341,7 @@ function MacroChart({
   onHover,
   compact,
 }: {
-  entries: Array<{ point: NationalMacroPoint; value: number }>;
+  entries: ChartEntry[];
   metric: MetricId;
   color: string;
   prefix: string;
@@ -424,8 +489,24 @@ function MacroChart({
           })}
       </svg>
 
+      {/* The plot has no value axis, so its range is printed under it. */}
+      <div className="flex justify-between px-1 pt-1 text-body-sm font-semibold uppercase tracking-[0.12em] text-muted">
+        <span>
+          {t("span", {
+            from: entries[0].point.turn,
+            to: entries[entries.length - 1].point.turn,
+          })}
+        </span>
+        <span className="tabular-nums">
+          {t("range", {
+            low: formatMetricValue(min, metric, prefix, peopleUnit),
+            high: formatMetricValue(max, metric, prefix, peopleUnit),
+          })}
+        </span>
+      </div>
+
       {hoveredEntry && (
-        <div className="pointer-events-none absolute right-2 top-1 rounded-md border border-card-border bg-card px-2.5 py-1.5 text-xs shadow-card">
+        <div className="pointer-events-none absolute right-2 top-1 rounded-md border border-card-border bg-card px-2.5 py-1.5 text-body-sm shadow-card">
           <span className="text-muted">
             {t("turn", { turn: hoveredEntry.point.turn })}
             {hoveredEntry.point.year !== null ? ` · ${hoveredEntry.point.year}` : ""} ·{" "}

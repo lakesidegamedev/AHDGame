@@ -1,3 +1,4 @@
+import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type {
@@ -6,7 +7,6 @@ import type {
   OrgRegLedgerSource,
   OrgRegMetric,
   StatePartyOrg,
-  StateApprovalHistory,
   StateRegistrationPool,
 } from "@/lib/db/types";
 import { POOL_SENTINEL_PARTY_ID } from "@/lib/db/types";
@@ -26,6 +26,8 @@ import {
   PASSIVE_REG_DECAY_RATE,
   PASSIVE_REG_DRIFT_RATE,
   REG_DECAY_LAPSE_TO_POOL_SHARE,
+  REG_CATCH_UP_BAND_PCT,
+  REG_CATCH_UP_MAX_DRIFT,
   REG_DRIFT_CATCH_ELIGIBILITY_ORG_PCT,
   REG_LAG_BELOW_ORG_PCT_BY_COUNTRY,
 } from "./pacingConstants";
@@ -38,6 +40,12 @@ import {
   type SurplusPartyDelta,
   type SurplusPartyView,
 } from "@/lib/parties/surplusSourcing";
+import {
+  buildRegistrationPresence,
+  registrationPresenceKey,
+} from "@/lib/parties/rules/registrationPresence";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { nppsCollection } from "@/lib/db/repositories/npps";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
@@ -62,8 +70,10 @@ export { sourceFromSurplus };
  *   yet landed).
  * - Pool sum must stay 100: clamp negative buckets and renormalize, else the
  *   UI hides negatives (`value > 0` filter) and totals exceed 100%.
- * - Drift moves regPct toward orgPct by `min(PASSIVE_REG_DRIFT_RATE, delta)`,
- *   sourced from Independent+Unregistered first, then from party surplus via
+ * - Base drift moves regPct toward orgPct by `min(PASSIVE_REG_DRIFT_RATE, delta)`.
+ *   A small-party catch-up may add up to 0.01 pp for a locally present party
+ *   below 5%, bounded by its Org target and the band. Both draws are sourced
+ *   from Independent+Unregistered first, then party surplus via
  *   `sourceFromSurplus`. Drift never mints Reg.
  * - Decay loses `PASSIVE_REG_DECAY_RATE` per party, redistributed by
  *   sqrt(orgPct) to parties with `orgPct >= REG_DRIFT_CATCH_ELIGIBILITY_ORG_PCT`;
@@ -356,6 +366,8 @@ interface ProcessStateInput {
    * Absent/0 = the neutral regime, byte-identical to the pre-law behaviour.
    */
   registrationAccessBias?: number | null;
+  /** Live local roster presence; cached chapter flags may be stale. */
+  catchUpPresence?: ReadonlySet<string>;
   /**
    * Override for `REG_DECAY_LAPSE_TO_POOL_SHARE`. Production never sets this;
    * it exists so the balance harness in `scripts/sim/` can replay the
@@ -380,6 +392,53 @@ interface ProcessStateOutput {
   partyUpdates: { rowId: string; newReg: number }[];
   poolUpdate: { newIndependent: number; newUnregistered: number };
   ledgerRows: Omit<OrgRegLedger, "_id">[];
+}
+
+/** Batch the registration-drive presence rule for the parties that can receive catch-up. */
+export async function loadCatchUpPresence(
+  db: Db,
+  parties: StatePartyOrg[],
+  pools: StateRegistrationPool[]
+): Promise<Set<string>> {
+  // The existing drive uses live roster presence, not the stale hasPresence
+  // cache. Limit these projected reads to parties and regions that can use
+  // the bonus; no roster query is needed when nobody is in the band.
+  const catchUpCandidates = parties.filter(
+    (row) =>
+      Number.isFinite(row.organization) &&
+      (row.organization ?? 0) > 0 &&
+      (row.registration ?? 0) >= 0 &&
+      (row.registration ?? 0) < REG_CATCH_UP_BAND_PCT &&
+      (row.registration ?? 0) < (row.organization ?? 0)
+  );
+  let catchUpPresence = new Set<string>();
+  if (catchUpCandidates.length) {
+    const partyIds = [...new Set(catchUpCandidates.map((row) => row.partyId))];
+    const regionIds = [...new Set(catchUpCandidates.map((row) => row.stateId))];
+    const scope = { party: { $in: partyIds } };
+    const [members, npps, officials] = await Promise.all([
+      charactersCollection(db)
+        .find(
+          { ...scope, homeState: { $in: regionIds } },
+          { projection: { party: 1, homeState: 1, countryId: 1 } }
+        )
+        .toArray(),
+      nppsCollection(db)
+        .find(
+          { ...scope, homeState: { $in: regionIds }, retiredAt: null },
+          { projection: { party: 1, homeState: 1, countryId: 1, retiredAt: 1 } }
+        )
+        .toArray(),
+      electedOfficialsCollection(db)
+        .find(
+          { ...scope, state: { $in: regionIds } },
+          { projection: { party: 1, state: 1, countryId: 1 } }
+        )
+        .toArray(),
+    ]);
+    catchUpPresence = buildRegistrationPresence(pools, members, npps, officials);
+  }
+  return catchUpPresence;
 }
 
 /** Pure planner — separated from DB writes so it's easy to test. */
@@ -425,6 +484,28 @@ export function planStateRegDriftDecay(input: ProcessStateInput): ProcessStateOu
   const unregistered = repaired.unregistered;
 
   const { partyDeltas: drift } = computeDriftDeltas(viewsAfterRepair, driftRate, regLag);
+
+  // Extra catch-up applies only to a real local chapter with positive Org and
+  // live local members/officeholders. It never exceeds the remaining Org
+  // target or the 5% band, and joins the same conserved source allocation.
+  for (const party of viewsAfterRepair) {
+    if (
+      !input.catchUpPresence?.has(
+        registrationPresenceKey(input.countryId, party.partyId, input.stateId)
+      )
+    )
+      continue;
+    if (!(party.orgPct > 0) || !(party.regPct >= 0 && party.regPct < REG_CATCH_UP_BAND_PCT))
+      continue;
+    const delta = drift.find((row) => row.partyId === party.partyId);
+    if (!delta) continue;
+    const tapered = REG_CATCH_UP_MAX_DRIFT * (1 - party.regPct / REG_CATCH_UP_BAND_PCT);
+    const orgRemaining = Math.max(0, party.orgPct - regLag - delta.newReg);
+    const bandRemaining = Math.max(0, REG_CATCH_UP_BAND_PCT - delta.newReg);
+    const boost = Math.min(tapered, orgRemaining, bandRemaining);
+    delta.delta += boost;
+    delta.newReg += boost;
+  }
 
   // Governor home-field: an extra upward Reg drift for the executive's party,
   // capped via `govHomeFieldNudge`. Combined with base drift, the draw is then
@@ -598,180 +679,181 @@ function makeLedgerRow(
 /**
  * Apply drift + decay across every state with a registration pool row.
  *
- * Idempotent only in the sense that running twice in the same turn would
- * apply the deltas twice — caller (the turn-phase registry) is responsible
- * for invoking once per turn.
+ * Registration rows, residual pools and their ledger share one turn receipt.
  */
 export async function processRegDriftDecay(
   currentTurn: number,
   now: Date = new Date(),
   injectedDb?: Db
 ): Promise<RegDriftDecayResult> {
-  const db = injectedDb ?? (await getDb());
+  const rootDb = injectedDb ?? (await getDb());
+  return withTurnValueSettlement(rootDb, "party-registration-drift", currentTurn, async (db) => {
+    const result: RegDriftDecayResult = {
+      statesScanned: 0,
+      statesProcessed: 0,
+      partyRowsUpdated: 0,
+      poolRowsUpdated: 0,
+      ledgerRowsWritten: 0,
+    };
 
-  const result: RegDriftDecayResult = {
-    statesScanned: 0,
-    statesProcessed: 0,
-    partyRowsUpdated: 0,
-    poolRowsUpdated: 0,
-    ledgerRowsWritten: 0,
-  };
+    const pools = await stateRegistrationPoolCollection(db).find({}).toArray();
+    result.statesScanned = pools.length;
+    if (pools.length === 0) return result;
 
-  const pools = await stateRegistrationPoolCollection(db).find({}).toArray();
-  result.statesScanned = pools.length;
-  if (pools.length === 0) return result;
+    // Turn length is constant across the turn — load once for tenure→band math
+    // rather than re-reading gameConfig for every state.
+    const turnLengthMinutes = await loadTurnLengthMinutes(db);
 
-  // Turn length is constant across the turn — load once for tenure→band math
-  // rather than re-reading gameConfig for every state.
-  const turnLengthMinutes = await loadTurnLengthMinutes(db);
+    // Enacted registration-access law is national and constant across the turn,
+    // so it joins the once-per-phase reads rather than being fetched per pool.
+    const gs = await gameStateCollection<{
+      _id: string;
+      registrationAccessBias?: number;
+      registrationAccessBiasByCountry?: Partial<Record<string, number>>;
+    }>(db).findOne(
+      { _id: "current" },
+      { projection: { registrationAccessBias: 1, registrationAccessBiasByCountry: 1 } }
+    );
+    /**
+     * Per country — electoral law is national law. The legacy global field is the
+     * fallback so a world written before the map existed still resolves, but a
+     * country with its own entry uses only that.
+     */
+    const accessBiasFor = (countryId: string): number =>
+      gs?.registrationAccessBiasByCountry?.[countryId.toUpperCase()] ??
+      gs?.registrationAccessBias ??
+      0;
 
-  // Enacted registration-access law is national and constant across the turn,
-  // so it joins the once-per-phase reads rather than being fetched per pool.
-  const gs = await gameStateCollection<{
-    _id: string;
-    registrationAccessBias?: number;
-    registrationAccessBiasByCountry?: Partial<Record<string, number>>;
-  }>(db).findOne(
-    { _id: "current" },
-    { projection: { registrationAccessBias: 1, registrationAccessBiasByCountry: 1 } }
-  );
-  /**
-   * Per country — electoral law is national law. The legacy global field is the
-   * fallback so a world written before the map existed still resolves, but a
-   * country with its own entry uses only that.
-   */
-  const accessBiasFor = (countryId: string): number =>
-    gs?.registrationAccessBiasByCountry?.[countryId.toUpperCase()] ??
-    gs?.registrationAccessBias ??
-    0;
+    // Batched: load all statePartyOrg + all regional executives once, plan every
+    // pool in memory, then commit three batched writes (party updates, pool
+    // updates, ledger inserts) instead of per-pool round-trips.
+    const countryIds = Array.from(new Set(pools.map((p) => p.countryId)));
 
-  // Batched: load all statePartyOrg + all regional executives once, plan every
-  // pool in memory, then commit three batched writes (party updates, pool
-  // updates, ledger inserts) instead of per-pool round-trips.
-  const countryIds = Array.from(new Set(pools.map((p) => p.countryId)));
-
-  const allParties = await statePartyOrgCollection(db)
-    .find({ countryId: { $in: countryIds } })
-    .toArray();
-  const partiesByStateKey = new Map<string, StatePartyOrg[]>();
-  for (const row of allParties) {
-    const k = `${row.countryId}:${row.stateId}`;
-    const list = partiesByStateKey.get(k);
-    if (list) list.push(row);
-    else partiesByStateKey.set(k, [row]);
-  }
-
-  // All regional-executive officials in one query (office types are only
-  // "governor" / "ministerPresident"), keyed by country:STATE:officeType with
-  // the most-recently-elected winning ties — mirrors getRegionalExecutive's
-  // `sort({ electedAt: -1 })` pick.
-  const execOfficials = await electedOfficialsCollection(db)
-    .find({
-      countryId: { $in: countryIds },
-      officeType: { $in: ["governor", "ministerPresident"] },
-    })
-    .toArray();
-  const officialByKey = new Map<string, ElectedOfficial>();
-  for (const o of execOfficials) {
-    const k = `${o.countryId}:${(o.state ?? "").toUpperCase()}:${o.officeType}`;
-    const prev = officialByKey.get(k);
-    if (
-      !prev ||
-      (o.electedAt &&
-        (!prev.electedAt || new Date(o.electedAt).getTime() > new Date(prev.electedAt).getTime()))
-    ) {
-      officialByKey.set(k, o);
+    const allParties = await statePartyOrgCollection(db)
+      .find({ countryId: { $in: countryIds } })
+      .toArray();
+    const catchUpPresence = await loadCatchUpPresence(db, allParties, pools);
+    const partiesByStateKey = new Map<string, StatePartyOrg[]>();
+    for (const row of allParties) {
+      const k = `${row.countryId}:${row.stateId}`;
+      const list = partiesByStateKey.get(k);
+      if (list) list.push(row);
+      else partiesByStateKey.set(k, [row]);
     }
-  }
 
-  const approvalRows = await stateApprovalHistoryCollection(db)
-    .find(
-      { countryId: { $in: countryIds } },
-      { projection: { countryId: 1, stateId: 1, approvalRating: 1 } }
-    )
-    .toArray();
-  const approvalByRegion = new Map(
-    approvalRows.map((row) => [`${row.countryId}:${row.stateId ?? row._id}`, row.approvalRating])
-  );
+    // All regional-executive officials in one query (office types are only
+    // "governor" / "ministerPresident"), keyed by country:STATE:officeType with
+    // the most-recently-elected winning ties — mirrors getRegionalExecutive's
+    // `sort({ electedAt: -1 })` pick.
+    const execOfficials = await electedOfficialsCollection(db)
+      .find({
+        countryId: { $in: countryIds },
+        officeType: { $in: ["governor", "ministerPresident"] },
+      })
+      .toArray();
+    const officialByKey = new Map<string, ElectedOfficial>();
+    for (const o of execOfficials) {
+      const k = `${o.countryId}:${(o.state ?? "").toUpperCase()}:${o.officeType}`;
+      const prev = officialByKey.get(k);
+      if (
+        !prev ||
+        (o.electedAt &&
+          (!prev.electedAt || new Date(o.electedAt).getTime() > new Date(prev.electedAt).getTime()))
+      ) {
+        officialByKey.set(k, o);
+      }
+    }
 
-  const partyOps: AnyBulkWriteOperation<StatePartyOrg>[] = [];
-  const poolOps: AnyBulkWriteOperation<StateRegistrationPool>[] = [];
-  const ledgerRows: OrgRegLedger[] = [];
-
-  for (const pool of pools) {
-    const parties = partiesByStateKey.get(`${pool.countryId}:${pool.stateId}`) ?? [];
-
-    const office = resolveExecutiveOffice(pool.countryId as CountryId, pool.stateId);
-    const official = office
-      ? officialByKey.get(`${pool.countryId}:${pool.stateId.toUpperCase()}:${office.officeType}`)
-      : undefined;
-    const executive = regionalExecutiveFromOfficial(
-      pool.countryId as CountryId,
-      pool.stateId,
-      official,
-      now,
-      turnLengthMinutes
+    const approvalRows = await stateApprovalHistoryCollection(db)
+      .find(
+        { countryId: { $in: countryIds } },
+        { projection: { countryId: 1, stateId: 1, approvalRating: 1 } }
+      )
+      .toArray();
+    const approvalByRegion = new Map(
+      approvalRows.map((row) => [`${row.countryId}:${row.stateId ?? row._id}`, row.approvalRating])
     );
 
-    const planned = planStateRegDriftDecay({
-      countryId: pool.countryId,
-      stateId: pool.stateId,
-      parties,
-      pool,
-      turn: currentTurn,
-      now,
-      governor: executive
-        ? {
-            partyId: executive.partyId,
-            sign:
-              executive.sign *
-              earnedOfficeholdingBonus(approvalByRegion.get(`${pool.countryId}:${pool.stateId}`)),
-          }
-        : null,
-      registrationAccessBias: accessBiasFor(pool.countryId),
-    });
-    if (!planned) continue;
+    const partyOps: AnyBulkWriteOperation<StatePartyOrg>[] = [];
+    const poolOps: AnyBulkWriteOperation<StateRegistrationPool>[] = [];
+    const ledgerRows: OrgRegLedger[] = [];
 
-    result.statesProcessed += 1;
+    for (const pool of pools) {
+      const parties = partiesByStateKey.get(`${pool.countryId}:${pool.stateId}`) ?? [];
 
-    for (const u of planned.partyUpdates) {
-      partyOps.push({
-        updateOne: {
-          filter: { _id: u.rowId },
-          update: { $set: { registration: u.newReg, updatedAt: now } },
-        },
+      const office = resolveExecutiveOffice(pool.countryId as CountryId, pool.stateId);
+      const official = office
+        ? officialByKey.get(`${pool.countryId}:${pool.stateId.toUpperCase()}:${office.officeType}`)
+        : undefined;
+      const executive = regionalExecutiveFromOfficial(
+        pool.countryId as CountryId,
+        pool.stateId,
+        official,
+        now,
+        turnLengthMinutes
+      );
+
+      const planned = planStateRegDriftDecay({
+        countryId: pool.countryId,
+        stateId: pool.stateId,
+        parties,
+        pool,
+        turn: currentTurn,
+        now,
+        governor: executive
+          ? {
+              partyId: executive.partyId,
+              sign:
+                executive.sign *
+                earnedOfficeholdingBonus(approvalByRegion.get(`${pool.countryId}:${pool.stateId}`)),
+            }
+          : null,
+        registrationAccessBias: accessBiasFor(pool.countryId),
+        catchUpPresence,
       });
-    }
-    result.partyRowsUpdated += planned.partyUpdates.length;
+      if (!planned) continue;
 
-    poolOps.push({
-      updateOne: {
-        filter: { _id: pool._id },
-        update: {
-          $set: {
-            independent: planned.poolUpdate.newIndependent,
-            unregistered: planned.poolUpdate.newUnregistered,
-            lastUpdatedTurn: currentTurn,
-            updatedAt: now,
+      result.statesProcessed += 1;
+
+      for (const u of planned.partyUpdates) {
+        partyOps.push({
+          updateOne: {
+            filter: { _id: u.rowId },
+            update: { $set: { registration: u.newReg, updatedAt: now } },
+          },
+        });
+      }
+      result.partyRowsUpdated += planned.partyUpdates.length;
+
+      poolOps.push({
+        updateOne: {
+          filter: { _id: pool._id },
+          update: {
+            $set: {
+              independent: planned.poolUpdate.newIndependent,
+              unregistered: planned.poolUpdate.newUnregistered,
+              lastUpdatedTurn: currentTurn,
+              updatedAt: now,
+            },
           },
         },
-      },
-    });
-    result.poolRowsUpdated += 1;
+      });
+      result.poolRowsUpdated += 1;
 
-    for (const r of planned.ledgerRows) ledgerRows.push({ ...r } as OrgRegLedger);
-  }
+      for (const r of planned.ledgerRows) ledgerRows.push({ ...r } as OrgRegLedger);
+    }
 
-  if (partyOps.length > 0) {
-    await statePartyOrgCollection(db).bulkWrite(partyOps);
-  }
-  if (poolOps.length > 0) {
-    await stateRegistrationPoolCollection(db).bulkWrite(poolOps);
-  }
-  if (ledgerRows.length > 0) {
-    await orgRegLedgerCollection(db).insertMany(ledgerRows);
-    result.ledgerRowsWritten += ledgerRows.length;
-  }
+    if (partyOps.length > 0) {
+      await statePartyOrgCollection(db).bulkWrite(partyOps);
+    }
+    if (poolOps.length > 0) {
+      await stateRegistrationPoolCollection(db).bulkWrite(poolOps);
+    }
+    if (ledgerRows.length > 0) {
+      await orgRegLedgerCollection(db).insertMany(ledgerRows);
+      result.ledgerRowsWritten += ledgerRows.length;
+    }
 
-  return result;
+    return result;
+  });
 }

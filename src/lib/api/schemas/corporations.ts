@@ -147,6 +147,15 @@ export const expandSectorSchema = z.object({
     .max(MAX_REGION_ID_LENGTH, "Invalid state ID"),
   /** Operating lane to open; omitted means the corporation's own lane. */
   sectorType: z.enum(OPERATING_SECTOR_TYPES).optional(),
+  strategyId: z.string().min(1).max(80).optional(),
+  preview: z.boolean().optional(),
+  maximumCostLocal: z.number().finite().nonnegative().optional(),
+  quotedStarterUnits: z.number().finite().nonnegative().optional(),
+  quotedBuildTurns: z.number().int().nonnegative().optional(),
+  autopilotProposalId: z
+    .string()
+    .regex(/^[0-9a-f]{24}$/)
+    .optional(),
 });
 
 export const setGrowthRateSchema = z.object({
@@ -158,6 +167,10 @@ export const setGrowthRateSchema = z.object({
 });
 
 export const setDividendRateSchema = z.object({
+  autopilotProposalId: z
+    .string()
+    .regex(/^[0-9a-f]{24}$/)
+    .optional(),
   dividendRate: z
     .number()
     .min(0, "Dividend rate cannot be negative")
@@ -177,6 +190,8 @@ export const buySharesSchema = z.object({
   shares: z.number().int().positive("Must buy at least 1 share"),
   buyAsCorporation: z.boolean().optional().default(false),
   payCurrency: z.enum(ZOD_CURRENCY_ENUM).optional(),
+  /** The CEO confirmed spending company cash below the operating reserve (operatingReserve.ts). */
+  overrideOperatingReserve: z.literal(true).optional(),
 });
 
 export const placeOrderSchema = z.object({
@@ -185,6 +200,8 @@ export const placeOrderSchema = z.object({
   shares: z.number().int().positive("Must be at least 1 share"),
   pricePerShare: z.number().positive("Price must be positive"),
   placeAsCorporation: z.boolean().optional().default(false),
+  /** The CEO confirmed spending company cash below the operating reserve (operatingReserve.ts). */
+  overrideOperatingReserve: z.literal(true).optional(),
 });
 
 export const issueSharesSchema = z.object({
@@ -210,6 +227,8 @@ export const fillOrderSchema = z.object({
   shares: z.number().int().positive("Must fill at least 1 share"),
   /** When true and the open order is a sell (ask), pay from the CEO's corporation liquid capital and credit shares to that corporation. */
   fillAsCorporation: z.boolean().optional().default(false),
+  /** The CEO confirmed spending company cash below the operating reserve (operatingReserve.ts). */
+  overrideOperatingReserve: z.literal(true).optional(),
 });
 
 export const setSectorStrategySchema = z.object({
@@ -318,6 +337,8 @@ export const submitOfferSchema = z.object({
   shares: z.number().int().positive("Must offer at least 1 share"),
   pricePerShare: z.number().positive("Price must be positive"),
   offerAsCorporation: z.boolean().optional().default(false),
+  /** The CEO confirmed spending company cash below the operating reserve (operatingReserve.ts). */
+  overrideOperatingReserve: z.literal(true).optional(),
 });
 
 export const acceptOfferSchema = z.object({
@@ -326,6 +347,8 @@ export const acceptOfferSchema = z.object({
 
 export const hostileTakeoverSchema = z.object({
   parentCorporationId: schemas.objectId,
+  /** The CEO confirmed spending company cash below the operating reserve (operatingReserve.ts). */
+  overrideOperatingReserve: z.literal(true).optional(),
 });
 
 export const parentBondPayoffSchema = z.object({

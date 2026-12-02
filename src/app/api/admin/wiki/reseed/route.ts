@@ -17,7 +17,7 @@ const reseedSchema = z.object({
     .optional(),
 });
 
-// POST /api/admin/wiki/reseed — Upserts wiki pages from the seed list. Non-destructive by default; pages with human edits are skipped unless `force` is true.
+// Force allows overwriting past edits on pages created by the seeder.
 // Auth: requireAdmin
 // Errors: 400, 403
 export async function POST(request: Request) {

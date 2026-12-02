@@ -30,6 +30,7 @@ import {
 } from "./fundFloatSettlement";
 import {
   prepareFundFloatTrade,
+  applyFundFloatPoolCash,
   loadFloatAuditContext,
   type FloatAuditContext,
 } from "./fundFloatTradePlan";
@@ -413,8 +414,7 @@ async function executeOneHoldingSale(
   if (!prepared || !(await claimFundFloatPlan(settlementDb, prepared.fund, prepared.plan)))
     return null;
   if (!(await settleFundFloatPlan(settlementDb, fund._id, prepared.plan))) return null;
-  const pool = pools.get(prepared.currency);
-  if (pool) pool.cashLocal += prepared.poolDelta;
+  applyFundFloatPoolCash(pools, prepared.plan);
   return {
     proceedsAnchor,
     updatedHoldings: prepared.plan.holdingsAfter,

@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { adFundingCampaigns } from "@/lib/campaignTargeting/fundingCampaigns";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { badRequest, handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -24,7 +26,11 @@ export async function GET(request: NextRequest) {
     if (!count.success) throw badRequest("Invalid action count");
     const stateId = parsed.data ?? character.homeState;
     const quote = await quoteStandingAds(db, character, stateId, count.data);
-    return NextResponse.json(quote, { headers: { "Cache-Control": "private, no-store" } });
+    const fundingCampaigns = await adFundingCampaigns(db, character, stateId, quote.currentTurn);
+    return NextResponse.json(
+      { ...quote, fundingCampaigns },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
     return handleRouteError(error);
   }
@@ -37,7 +43,15 @@ export async function POST(request: NextRequest) {
     if (!auth.ok) return auth.response;
     const rate = checkRateLimit(`api/targeted-ads:${auth.user.userId}`, 20, 60_000);
     if (!rate.ok) return rateLimitResponse(rate.retryAfter);
-    const parsed = await parseJsonBody(request, purchaseSchema);
+    const parsed = await parseJsonBody(
+      request,
+      purchaseSchema.extend({
+        fundingCampaignId: z
+          .string()
+          .regex(/^[a-f0-9]{24}$/i)
+          .optional(),
+      })
+    );
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     const result = await purchaseStandingAds(
       await getDb(),

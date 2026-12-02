@@ -18,48 +18,85 @@ import {
   FUND_LINE_TERMS,
   fundLineKind,
 } from "../actionsConstants";
+import { pillClass } from "@/components/ui/selectedState";
 
 const FLIPFLOP_AXIS_LABELS = { economic: "Economic", social: "Social" } as const;
-import type { ActionCardProps } from "../actionsTypes";
+import type { ActionCardProps, LoadingActionCardProps } from "../actionsTypes";
 import ActionExecuteRow from "./ActionExecuteRow";
+import { Delta } from "@/components/ui/Figure";
+import { formatMoney } from "@/lib/ui/numbers";
 
-const ActionCard = memo(function ActionCard({
+const CARD_FRAME =
+  "relative flex flex-col overflow-hidden rounded-xl border border-card-border bg-card transition-colors hover:border-foreground/20";
+const CARD_BODY = "flex flex-col flex-1 p-4 gap-4";
+
+function ActionCardHeading({
   card,
   imageUrl,
-  character,
-  homeState,
-  executing,
-  flash,
-  flipflopStep,
-  flipflopAxis,
-  flipflopDir,
-  onExecute,
-  onOpenCampaignAction,
-  onFlipflop,
-  onFlipflopStepChange,
-  onFlipflopAxisChange,
-  onFlipflopDirChange,
-  campaignActionCost,
-  campaignFundCost,
-  campaignMaxed,
-  advertiseActionCost,
-  advertiseFundCost,
-  fundraiseActionCost,
-  buildDonorBaseActionCost,
-  buildDonorBaseFundCost,
-  fundraiseYield,
-  campaignCurrency,
-  displayCampaignFunds,
-  displayPersonalWealth,
-  blockGdpScaledCosts,
-  forexEnabled,
-  convertCashOpen,
-  convertCashAmount,
-  onConvertCashOpenChange,
-  onConvertCashAmountChange,
-  onConvertCashExecute,
-  projection,
-}: ActionCardProps) {
+  blocked,
+}: {
+  card: ActionCardProps["card"];
+  imageUrl: string | null;
+  blocked?: boolean;
+}) {
+  return (
+    <div className="relative h-36 overflow-hidden bg-card-elevated">
+      {imageUrl && (
+        <Image
+          src={imageUrl}
+          alt={card.imageAlt}
+          fill
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+          loading="lazy"
+          fetchPriority="low"
+          unoptimized={bypassNextImageOptimization(imageUrl)}
+          className={`object-cover transition-[filter] ${blocked ? "grayscale" : ""}`}
+        />
+      )}
+      <div className={`absolute inset-0 bg-gradient-to-t ${CARD_PHOTO_SCRIM}`} />
+      <div className="absolute inset-0 flex flex-col justify-end p-4">
+        <h3 className="text-body-lg font-semibold leading-tight text-white">{card.label}</h3>
+        <p className="mt-0.5 text-body-sm text-white/85">
+          {CATEGORY_LABELS[card.category]} · {card.tagline}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function LoadingDetails({ card }: Pick<LoadingActionCardProps, "card">) {
+  const fundKind = fundLineKind(card.type);
+  return (
+    <>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-card-border pt-3 text-body">
+        <dt className="text-muted">{FUND_LINE_TERMS.cost}</dt>
+        <dd className="text-muted">Checking price</dd>
+        {fundKind !== "cost" && (
+          <>
+            <dt className="text-muted">{FUND_LINE_TERMS[fundKind]}</dt>
+            <dd aria-hidden />
+          </>
+        )}
+        <dt className="text-muted">Effect</dt>
+        <dd className="text-foreground">
+          {card.effect}
+          {card.effectNote && (
+            <span className="mt-0.5 block text-body-sm text-muted">{card.effectNote}</span>
+          )}
+        </dd>
+      </dl>
+      <button
+        disabled
+        type="button"
+        className="mt-auto w-full cursor-not-allowed rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold opacity-50"
+      >
+        {card.label}
+      </button>
+    </>
+  );
+}
+
+const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActionCardProps) {
   const {
     formatAmount,
     toDisplay,
@@ -70,14 +107,62 @@ const ActionCard = memo(function ActionCard({
     inputSymbol,
     baseRates,
   } = useCurrency();
+  // Self-funding requires confirmation of the Infamy cost.
+  const [convertConfirming, setConvertConfirming] = useState(false);
+  if ("loading" in props) {
+    return (
+      <div data-coach={`action-${props.card.type}`} className={CARD_FRAME}>
+        <ActionCardHeading card={props.card} imageUrl={props.imageUrl} />
+        <div className={CARD_BODY}>
+          <p className="flex-1 text-body leading-relaxed text-muted">{props.card.flavor}</p>
+          <LoadingDetails card={props.card} />
+        </div>
+      </div>
+    );
+  }
+  const {
+    card,
+    imageUrl,
+    character,
+    homeState,
+    executing,
+    flash,
+    flipflopStep,
+    flipflopAxis,
+    flipflopDir,
+    onExecute,
+    onOpenCampaignAction,
+    onFlipflop,
+    onFlipflopStepChange,
+    onFlipflopAxisChange,
+    onFlipflopDirChange,
+    campaignActionCost,
+    campaignFundCost,
+    campaignMaxed,
+    advertiseActionCost,
+    advertiseFundCost,
+    fundraiseActionCost,
+    buildDonorBaseActionCost,
+    buildDonorBaseFundCost,
+    fundraiseYield,
+    campaignCurrency,
+    displayCampaignFunds,
+    quotedFundCost,
+    displayPersonalWealth,
+    blockGdpScaledCosts,
+    forexEnabled,
+    convertCashOpen,
+    convertCashAmount,
+    onConvertCashOpenChange,
+    onConvertCashAmountChange,
+    onConvertCashExecute,
+    projection,
+  } = props;
   const personalAnchor = forexEnabled
     ? toInternalFrom(displayPersonalWealth, currencyCode)
     : displayPersonalWealth;
   const politicalLocal = (amount: number) =>
     forexEnabled ? campaignAnchorToLocal(amount, character.countryId ?? "US", baseRates) : amount;
-  // Self-funding confirm step: the player must acknowledge the Infamy cost
-  // before the donation is submitted (server behavior unchanged).
-  const [convertConfirming, setConvertConfirming] = useState(false);
   const isCampaign = card.type === "campaign";
   const isAdvertise = card.type === "advertise";
   const isFundraise = card.type === "fundraise";
@@ -120,6 +205,11 @@ const ActionCard = memo(function ActionCard({
   else if (isConvertCash) {
     effectiveFundLabel =
       displayPersonalWealth > 0 ? `${formatAmount(personalAnchor)} to convert` : "No cash";
+  } else if (quotedFundCost !== undefined) {
+    effectiveFundLabel =
+      quotedFundCost === null
+        ? "Price unavailable"
+        : formatCurrencyFaceAmount(quotedFundCost, campaignCurrency);
   } else effectiveFundLabel = card.fundLabel(character);
   const fundKind = fundLineKind(card.type);
 
@@ -129,7 +219,12 @@ const ActionCard = memo(function ActionCard({
   const fundNeeded = effectiveFundCost;
   // When forex rates are loaded, convert the ₳ cost to home currency so the
   // comparison uses the same units as displayCampaignFunds (stored home currency).
-  const fundNeededConverted = fundNeeded !== null ? politicalLocal(fundNeeded) : fundNeeded;
+  const fundNeededConverted =
+    quotedFundCost !== undefined
+      ? quotedFundCost
+      : fundNeeded !== null
+        ? politicalLocal(fundNeeded)
+        : null;
   const cantAffordFunds =
     fundNeededConverted !== null && displayCampaignFunds < fundNeededConverted;
   const cantAffordActions = character.actions < effectiveActionCost;
@@ -138,34 +233,9 @@ const ActionCard = memo(function ActionCard({
     gdpCostsBlocked || isMaxed || noDonor || noCash || cantAffordFunds || cantAffordActions;
 
   return (
-    <div
-      data-coach={`action-${card.type}`}
-      className="relative flex flex-col overflow-hidden rounded-xl border border-card-border bg-card transition-colors hover:border-foreground/20"
-    >
-      {/* Image Header — period photography, resolved for the live era + country */}
-      <div className="relative h-36 overflow-hidden">
-        {/* unoptimized: static Cloudflare CDN art — routing through the Railway image optimizer would add egress */}
-        <Image
-          src={imageUrl}
-          alt={card.imageAlt}
-          fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-          loading="lazy"
-          unoptimized={bypassNextImageOptimization(imageUrl)}
-          className={`object-cover transition-[filter] ${blocked ? "grayscale" : ""}`}
-        />
-        <div className={`absolute inset-0 bg-gradient-to-t ${CARD_PHOTO_SCRIM}`} />
-
-        <div className="absolute inset-0 flex flex-col justify-end p-4">
-          <h3 className="text-heading font-semibold leading-tight text-white">{card.label}</h3>
-          <p className="mt-0.5 text-body-sm text-white/85">
-            {CATEGORY_LABELS[card.category]} · {card.tagline}
-          </p>
-        </div>
-      </div>
-
-      {/* Content Body */}
-      <div className="flex flex-col flex-1 p-4 gap-4">
+    <div data-coach={`action-${card.type}`} className={CARD_FRAME}>
+      <ActionCardHeading card={card} imageUrl={imageUrl} blocked={blocked} />
+      <div className={CARD_BODY}>
         <p className="flex-1 text-body leading-relaxed text-muted">{card.flavor}</p>
 
         {/* Cost and effect: two plain rows */}
@@ -196,7 +266,7 @@ const ActionCard = memo(function ActionCard({
           )}
           <dt className="text-muted">Effect</dt>
           <dd className="text-foreground">
-            {card.effect}
+            {projection?.effect ?? card.effect}
             {card.effectNote && (
               <span className="mt-0.5 block text-body-sm text-muted">{card.effectNote}</span>
             )}
@@ -261,16 +331,21 @@ const ActionCard = memo(function ActionCard({
             <button
               type="button"
               onClick={() => onOpenCampaignAction(card.type as "canvass" | "targetedAds")}
-              className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold transition-colors hover:bg-card-muted"
+              className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold transition-colors hover:bg-card-muted"
             >
               {card.label}
             </button>
           ) : card.href ? (
             <Link
               href={card.href}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-card-muted"
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold text-foreground transition-colors hover:bg-card-muted"
             >
-              View dashboard
+              {/* Two poll cards share one page; name which poll each opens. */}
+              {card.href === "/actions/poll"
+                ? card.type === "pollLarge"
+                  ? "Open full poll"
+                  : "Open quick poll"
+                : "Open action"}
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
@@ -286,7 +361,7 @@ const ActionCard = memo(function ActionCard({
                 <button
                   onClick={() => onFlipflopStepChange("axis")}
                   disabled={blocked || !!executing}
-                  className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-card-muted disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold text-foreground transition-colors hover:bg-card-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Start flip-flop
                 </button>
@@ -334,22 +409,14 @@ const ActionCard = memo(function ActionCard({
                     <button
                       onClick={() => onFlipflopDirChange(-1)}
                       aria-pressed={flipflopDir === -1}
-                      className={`rounded-md border py-1.5 text-body-sm font-semibold transition-colors ${
-                        flipflopDir === -1
-                          ? "border-foreground/50 bg-card-muted text-foreground"
-                          : "border-card-border bg-card-elevated hover:bg-card-muted"
-                      }`}
+                      className={`py-1.5 text-body-sm ${pillClass(flipflopDir === -1)}`}
                     >
                       Left
                     </button>
                     <button
                       onClick={() => onFlipflopDirChange(1)}
                       aria-pressed={flipflopDir === 1}
-                      className={`rounded-md border py-1.5 text-body-sm font-semibold transition-colors ${
-                        flipflopDir === 1
-                          ? "border-foreground/50 bg-card-muted text-foreground"
-                          : "border-card-border bg-card-elevated hover:bg-card-muted"
-                      }`}
+                      className={`py-1.5 text-body-sm ${pillClass(flipflopDir === 1)}`}
                     >
                       Right
                     </button>
@@ -359,7 +426,7 @@ const ActionCard = memo(function ActionCard({
                     <button
                       onClick={() => onFlipflop(flipflopAxis, flipflopDir)}
                       disabled={!!executing}
-                      className="w-full rounded-lg bg-error px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-error-muted disabled:opacity-50"
+                      className="w-full rounded-lg bg-error px-4 py-2 text-body font-semibold text-white transition-colors hover:bg-error-muted disabled:opacity-50"
                     >
                       {executing === "flipflop" ? "Shifting..." : "Confirm shift"}
                     </button>
@@ -380,7 +447,7 @@ const ActionCard = memo(function ActionCard({
                 <button
                   onClick={() => onConvertCashOpenChange(true)}
                   disabled={blocked || !!executing}
-                  className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-card-muted disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full rounded-lg border border-card-border bg-card-elevated px-4 py-2 text-body font-semibold text-foreground transition-colors hover:bg-card-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Start donation
                 </button>
@@ -410,8 +477,7 @@ const ActionCard = memo(function ActionCard({
                       <div className="flex items-center justify-between px-1">
                         <span className="text-body-sm text-muted">Cash you can convert</span>
                         <span className="text-body-sm font-semibold tabular-nums">
-                          {inputSymbol}
-                          {displayCash.toLocaleString("en-US")}
+                          {formatMoney(displayCash, { symbol: inputSymbol })}
                         </span>
                       </div>
 
@@ -448,15 +514,14 @@ const ActionCard = memo(function ActionCard({
                         <dl className="grid grid-cols-2 gap-2 px-1 text-body-sm">
                           <div>
                             <dt className="text-muted">Campaign funds</dt>
-                            <dd className="font-semibold tabular-nums text-success">
-                              +{inputSymbol}
-                              {previewFunds.toLocaleString("en-US")}
+                            <dd className="font-semibold">
+                              <Delta kind="money" value={previewFunds} symbol={inputSymbol} />
                             </dd>
                           </div>
                           <div>
                             <dt className="text-muted">Infamy</dt>
-                            <dd className="font-semibold tabular-nums text-error">
-                              +{previewInfamy}%
+                            <dd className="font-semibold">
+                              <Delta kind="percent" value={previewInfamy} digits={0} invert />
                             </dd>
                           </div>
                         </dl>
@@ -466,7 +531,7 @@ const ActionCard = memo(function ActionCard({
                         <button
                           onClick={() => setConvertConfirming(true)}
                           disabled={!!executing}
-                          className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
+                          className="w-full rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary-dark disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
                         >
                           {executing === "convertCash" ? "Converting..." : "Confirm donation"}
                         </button>
@@ -515,6 +580,7 @@ const ActionCard = memo(function ActionCard({
           ) : (
             <ActionExecuteRow
               actionType={card.type}
+              actionLabel={card.label}
               character={character}
               homeState={homeState}
               blocked={blocked}

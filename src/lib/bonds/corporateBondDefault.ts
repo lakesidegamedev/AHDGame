@@ -1,3 +1,5 @@
+import { conservedAllocation } from "@/lib/corporations/rules/conservedAllocation";
+import { roundFaceToBondUnits } from "./rules/units";
 /**
  * What happens when a corporation defaults on its bonds. A corp can issue new bonds
  * up to 2x its equity minus existing debt (maxNewIssuanceFaceValue); defaulted
@@ -12,7 +14,7 @@
 
 import type { ObjectId } from "mongodb";
 import type { Bond, CentralBank, Corporation, CorporateSector } from "@/lib/db/types";
-import { BOND_UNIT_FACE_VALUE, type BondMaturityTurns } from "@/lib/db/types/bond";
+import { type BondMaturityTurns } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorpCapitalCurrencyInfo } from "@/lib/currency/corporationCapital";
 import {
@@ -139,10 +141,7 @@ export const sumDefaultedBondPrincipal = (
   );
 
 /** Face value rounded down to whole bond units ($1k each). */
-export function roundFaceToBondUnits(faceValue: number): number {
-  const units = Math.floor(faceValue / BOND_UNIT_FACE_VALUE);
-  return units * BOND_UNIT_FACE_VALUE;
-}
+export { roundFaceToBondUnits } from "./rules/units";
 
 /**
  * Max new face value the corporation can issue under the 2× equity rule (all non-matured bonds count).
@@ -292,14 +291,14 @@ export function previewDissolveSettlement(
    * sectors together with `plantsEnabled: true`; the same salvage fraction then
    * applies to the book figure. Omit entirely for the legacy NPV path.
    */
-  options?: { plantsEnabled?: boolean; sectorBookAnchor?: number }
+  options?: { plantsEnabled?: boolean; sectorBookAnchor?: number; sectorSalvageUsedAnchor?: number }
 ): DissolveSettlementPreview {
   const liabilitiesAnchor = corporateCashArrearsAnchor({
     operatingByCurrency: corp.operatingCashArrearsByCurrency,
     federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
     fxByCurrency,
   });
-  const lc = Math.max(0, liquidCapitalAnchor - liabilitiesAnchor);
+  const lc = liquidCapitalAnchor - liabilitiesAnchor;
   // Sectors are abandoned to the unowned market on dissolution (no buyer), so
   // only a salvage fraction of their value is recoverable as cash. Paying the
   // full value minted the corp's enterprise value (the exploit).
@@ -311,7 +310,7 @@ export function previewDissolveSettlement(
   const salvageBasis =
     options?.plantsEnabled === true ? (options.sectorBookAnchor ?? 0) : sectorNpv;
   const salvagedSectorNpv = DISSOLUTION_SECTOR_SALVAGE_FRACTION * Math.max(0, salvageBasis);
-  const totalAssets = lc + salvagedSectorNpv;
+  const totalAssets = Math.max(0, lc + salvagedSectorNpv - (options?.sectorSalvageUsedAnchor ?? 0));
   const totalBondClaims = sumNonMaturedBondPrincipal(bonds, fxByCurrency);
   const bondRecoveryPool = Math.min(totalAssets, totalBondClaims);
   const shareholderPool = Math.max(0, totalAssets - bondRecoveryPool);
@@ -392,7 +391,7 @@ export function allocateShareholderPool(
   shareholderPool: number,
   nameById: Map<string, string>
 ): ShareholderAllocation {
-  if ((corp.totalShares ?? 0) <= 0 || shareholderPool <= 0) {
+  if (shareholderPool <= 0)
     return {
       characterRows: [],
       corporationRows: [],
@@ -400,23 +399,20 @@ export function allocateShareholderPool(
       nppRows: [],
       publicFloatRow: null,
     };
-  }
-  // Divide by every share on the register, not just the stored total, so a
-  // register that drifted above totalShares cannot pay out more than the pool.
-  const totalShares = Math.max(
-    corp.totalShares ?? 0,
-    (corp.shareholders ?? []).reduce((sum, sh) => sum + Math.max(0, sh.shares), 0) +
-      Math.max(0, corp.publicFloat ?? 0)
-  );
+  const holders = (corp.shareholders ?? []).filter((holder) => holder.shares > 0);
+  const registered = holders.reduce((sum, holder) => sum + holder.shares, 0);
+  const floatShares = Math.max(0, corp.publicFloat ?? 0, (corp.totalShares ?? 0) - registered);
+  const weights = [...holders.map((holder) => holder.shares), floatShares];
+  if (weights.reduce((sum, weight) => sum + weight, 0) === 0) weights[weights.length - 1] = 1;
+  const payouts = conservedAllocation(Math.max(0, shareholderPool), weights);
 
   const characterRows: ShareholderPayoutRow[] = [];
   const corporationRows: CorporateShareholderPayoutRow[] = [];
   const fundRows: FundShareholderPayoutRow[] = [];
   const nppRows: NppShareholderPayoutRow[] = [];
 
-  for (const sh of corp.shareholders ?? []) {
-    if (sh.shares <= 0) continue;
-    const payout = Math.floor((shareholderPool * sh.shares) / totalShares);
+  for (const [index, sh] of holders.entries()) {
+    const payout = payouts[index];
     if (sh.characterId) {
       const id = sh.characterId.toString();
       characterRows.push({
@@ -463,15 +459,16 @@ export function allocateShareholderPool(
         shares: sh.shares,
         payout,
       });
+    } else {
+      throw new Error("Shareholder has no payment account");
     }
   }
 
-  const floatShares = corp.publicFloat ?? 0;
   const publicFloatRow: PublicFloatPayoutRow | null =
-    floatShares > 0
+    payouts[payouts.length - 1] > 0
       ? {
           shares: floatShares,
-          payout: Math.floor((shareholderPool * floatShares) / totalShares),
+          payout: payouts[payouts.length - 1],
         }
       : null;
 

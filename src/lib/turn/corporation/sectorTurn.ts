@@ -367,7 +367,6 @@ function prepareProcessSector(
             ? lookups.rawStateBalances?.get(sector.stateId)?.get(commodity)
             : (lookups.countryClearingBooks?.get(sectorCountryId)?.get(commodity) ??
                 lookups.globalCommodityBalances?.get(commodity)),
-          lookups.latentDemandFactorByCommodity?.get(commodity),
           isStateScopedCommodity(commodity) || !lookups.countryClearingBooks?.has(sectorCountryId)
             ? 0
             : lookups.unmetForeignDemandByCountry?.get(sectorCountryId)?.get(commodity)
@@ -509,6 +508,9 @@ function prepareProcessSector(
     sprawlMod,
     dominanceMarginPenalty,
     fundedSizeLegs,
+    revenueEffectLegs,
+    dominanceCostPct,
+    subsidyMod,
   } = accumulateMarginModifiers({
     corp,
     sector,
@@ -582,7 +584,6 @@ function prepareProcessSector(
     demandThrottleFactor,
     demandFill,
     embargoExportExposure,
-    bankingCommodityScale,
     hourlyRevenue: realizedHourlyRevenue,
     capacityBindingEvent,
   } = resolvePlantsRevenue({
@@ -637,7 +638,6 @@ function prepareProcessSector(
     governorRampTurns: market.governorRampTurns,
     worldGovernorAnchorTurn: market.worldGovernorAnchorTurn,
     governorGlide: market.governorGlide,
-    privateBankingEnabled: env.privateBankingEnabled,
     marketPlantsEnabled: market.plantsEnabled,
     contractProductionTargetBySectorId: market.contractProductionTargetBySectorId,
     // The same market each leg clears and realizes in (see clearing.ts):
@@ -646,15 +646,12 @@ function prepareProcessSector(
       isStateScopedCommodity(commodity)
         ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity)
         : lookups.reachablePriceRatioByCountry?.get(sectorCountryId)?.get(commodity),
-    // The lagged books hold demand capped at 1.5x supply; restore the truncated
-    // share so a plant in a deep shortage ramps toward real unmet demand.
     throttleLegBalance: (commodity) =>
       liftedThrottleBalance(
         isStateScopedCommodity(commodity)
           ? lookups.rawStateBalances?.get(sector.stateId)?.get(commodity)
           : (lookups.countryClearingBooks?.get(sectorCountryId)?.get(commodity) ??
               lookups.globalCommodityBalances?.get(commodity)),
-        lookups.latentDemandFactorByCommodity?.get(commodity),
         // Only a country-scoped book pins an exporter's demand to its supply.
         // Local services never cross a state line, and a single worldwide book
         // already holds every country's demand, so neither adds foreign room.
@@ -670,7 +667,6 @@ function prepareProcessSector(
     throttleWideBalance: (commodity) =>
       liftedThrottleBalance(
         wideCommodityBalances.get(commodity),
-        lookups.latentDemandFactorByCommodity?.get(commodity),
         isStateScopedCommodity(commodity) || !lookups.countryClearingBooks?.has(sectorCountryId)
           ? 0
           : lookups.unmetForeignDemandByCountry?.get(sectorCountryId)?.get(commodity)
@@ -825,12 +821,7 @@ function prepareProcessSector(
       })
     : 1;
   const explicitPayrollBasis =
-    (plantsNameplateRevenue *
-      activeFraction *
-      plantCrew *
-      bankingCommodityScale *
-      staffedShare *
-      fundedShare) /
+    (plantsNameplateRevenue * activeFraction * plantCrew * staffedShare * fundedShare) /
     TURNS_PER_DAY;
 
   const payrollSpecializationMod = isStateOwned(corp)
@@ -1029,6 +1020,9 @@ function prepareProcessSector(
       freightBilling,
       fundedRegulatoryBurdenRate,
       fundedSizeLegs,
+      revenueEffectLegs,
+      subsidyMod,
+      dominanceCostPct,
       healedOpex,
       hourlyGrowthCost,
       hourlyRevenue,

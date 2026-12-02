@@ -17,10 +17,15 @@ import { verifyOpeningProducerPayables, publishProducerPayables } from "./payabl
 import { producerPayableReceiptKeys, type ProducerPayable } from "./payablesRules";
 import { advanceProducerCapacity, type ProducerCapacityState } from "./capacityRules";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
+import { logger } from "@/lib/observability/logger";
 import { advanceProducerEconomy } from "./production";
 import { producerPlanningWarnings } from "./planningRules";
 import { scopeNeutralBook } from "./shadowCarryRules";
-import { producerCashTransition, type ProducerCashBinding } from "./cashSettlementRules";
+import {
+  producerCashTransition,
+  ProducerCashOverdrawError,
+  type ProducerCashBinding,
+} from "./cashSettlementRules";
 import {
   closingProducerCash,
   ProducerCashChanges,
@@ -248,14 +253,29 @@ function inventoryImages(frozen: FrozenProducerTurn, closing: boolean) {
   );
 }
 
-/** An inventory image as JSON, with country-scoped books made comparable (scopeNeutralBook). */
+/** A stock row that holds no units and no value: nothing to carry or settle. */
+function isEmptyStockRow(row: unknown): boolean {
+  if (!row || typeof row !== "object") return false;
+  const { units, value } = row as { units?: unknown; value?: unknown };
+  return units === 0 && (value === undefined || value === 0);
+}
+
+/**
+ * An inventory image as JSON, with country-scoped books made comparable
+ * (scopeNeutralBook) and empty stock rows left out. A plan drops a zero-unit
+ * row for a good the plant no longer handles (a store carries no output
+ * stock), so the stored image may still list it. Leaving it out changes no
+ * units and no value; any row that holds stock still has to match.
+ */
 function comparableInventory(image: unknown): string {
   return JSON.stringify(image, (key, value) =>
-    key === "book" || !value || typeof value !== "object" || Array.isArray(value)
-      ? value
-      : typeof value.book === "string" && typeof value.commodity === "string"
-        ? { ...value, book: scopeNeutralBook(value.book, value.commodity) }
-        : value
+    (key === "inputStock" || key === "outputStock") && Array.isArray(value)
+      ? value.filter((row) => !isEmptyStockRow(row))
+      : key === "book" || !value || typeof value !== "object" || Array.isArray(value)
+        ? value
+        : typeof value.book === "string" && typeof value.commodity === "string"
+          ? { ...value, book: scopeNeutralBook(value.book, value.commodity) }
+          : value
   );
 }
 
@@ -360,14 +380,23 @@ async function verifyPhysicalTargets(
       throw new Error(
         `Producer physical opening changed or was not reconciled: sector ${target.sectorId} (capacity ${sector.producerCapacity?.worldEpoch === frozen.worldEpoch ? `turn ${sector.producerCapacity?.turn} vs ${state.completedTurn}` : "other world"}, stock ${sector.capitalStock} vs ${state.ownedDailyUnits}, queue ${(sector.buildQueue ?? []).length} vs ${(state.buildQueue ?? []).length})`
       );
+    // A store plans with no output stock (it sells nothing of its own), so a
+    // leftover output row on a store must not stop the turn. The check ignores
+    // it; the receipt write still matches the stored image and then clears it.
     const storedInventory = sector.producerInventory;
+    const storeLeftover =
+      target.plantType.sectorType === "retail" && (storedInventory?.outputStock?.length ?? 0) > 0;
+    const comparableInventory =
+      storeLeftover && storedInventory ? { ...storedInventory, outputStock: [] } : storedInventory;
     const expectedInventory = (prior?.turn === turn ? closingInventories : openingInventories).get(
       target.producerId
     );
-    const inventoryMatch = compareProducerInventory(storedInventory, expectedInventory);
+    const inventoryMatch = compareProducerInventory(comparableInventory, expectedInventory);
     if (inventoryMatch === "different")
-      throw new Error("Producer inventory opening changed or was not reconciled");
-    if (inventoryMatch === "equivalent" && prior?.turn !== turn)
+      throw new Error(
+        `Producer inventory opening changed or was not reconciled: sector ${target.sectorId}`
+      );
+    if ((inventoryMatch === "equivalent" || storeLeftover) && prior?.turn !== turn)
       storedOpeningInventory.set(target.producerId, storedInventory);
     if (sector.sectorType !== target.plantType.sectorType)
       throw new Error("Producer physical plant type changed");
@@ -667,78 +696,112 @@ export async function settleProducerTurn(
     };
     clock.lap("capacityMs");
     const electricityPassLimit = production.maximumPlanningPasses;
-    const payload: FrozenProducerTurn = {
-      version: 1,
-      createdAt: new Date().toISOString(),
-      worldEpoch: input.worldEpoch,
-      request: production,
-      bindings: input.bindings,
-      targets: input.targets,
-      capacities,
-      result: (() => {
-        phaseSteps.mark("producerMarket.prepare");
-        const market = advanceProducerEconomy(
-          production,
-          input.planningBudgetMs == null && input.executionBudgetMs == null
-            ? undefined
-            : {
-                maximumElapsedMs: input.planningBudgetMs ?? Number.MAX_VALUE,
-                elapsedMs: () => performance.now() - started,
-                checkBudget,
-              },
-          timings
-        );
-        phaseSteps.mark("producerMarket.advanceEconomy");
-        recordEconomyBreakdown(timings);
-        clock.lap("advanceEconomyMs"); // total; the economy's own stages are itemised by advanceProducerEconomy
-        // Freeze the actual pass count so offline replay does not need a clock.
-        // The requested ceiling and stop reason remain in the diagnostics.
-        if (market.planning) production.maximumPlanningPasses = market.planning.passes;
-        return input.close
-          ? applySettlementClose(
-              market,
-              input.close(market),
-              new Set(input.bindings.map((b) => b.accountId))
-            )
-          : market;
-      })(),
+    // Freeze one market run. Runs again at most once, below, with the
+    // companies a first run would overdraw kept out of buying.
+    const freeze = async () => {
+      const runStarted = performance.now();
+      const payload: FrozenProducerTurn = {
+        version: 1,
+        createdAt: new Date().toISOString(),
+        worldEpoch: input.worldEpoch,
+        request: production,
+        bindings: input.bindings,
+        targets: input.targets,
+        capacities,
+        result: (() => {
+          phaseSteps.mark("producerMarket.prepare");
+          const market = advanceProducerEconomy(
+            production,
+            input.planningBudgetMs == null && input.executionBudgetMs == null
+              ? undefined
+              : {
+                  maximumElapsedMs: input.planningBudgetMs ?? Number.MAX_VALUE,
+                  elapsedMs: () => performance.now() - runStarted,
+                  checkBudget,
+                },
+            timings
+          );
+          phaseSteps.mark("producerMarket.advanceEconomy");
+          recordEconomyBreakdown(timings);
+          clock.lap("advanceEconomyMs"); // total; the economy's own stages are itemised by advanceProducerEconomy
+          // Freeze the actual pass count so offline replay does not need a clock.
+          // The requested ceiling and stop reason remain in the diagnostics.
+          if (market.planning) production.maximumPlanningPasses = market.planning.passes;
+          return input.close
+            ? applySettlementClose(
+                market,
+                input.close(market),
+                new Set(input.bindings.map((b) => b.accountId))
+              )
+            : market;
+        })(),
+      };
+      clock.lap("closeMs");
+      phaseSteps.mark("producerMarket.close");
+      const electricityReport = compareElectricity(
+        production,
+        payload.result,
+        input.targets,
+        electricityPassLimit
+      );
+      clock.lap("electricityComparisonMs");
+      phaseSteps.mark("producerMarket.electricityComparison");
+      validateTargets(payload);
+      clock.lap("validateTargetsMs");
+      phaseSteps.mark("producerMarket.validateTargets");
+      // The market is fully computed here. The execution deadline guards the
+      // expensive clearing only: encoding and staging a finished receipt must not
+      // discard it, because a retry recomputes the same market against the same
+      // ceiling. The phase timeout still bounds this tail and keeps late completion.
+      const encoded = encodeReceipt(payload);
+      phaseSteps.mark("producerMarket.encodeReceipt");
+      clock.lap("encodeReceiptMs");
+      const candidate: ProducerTurnRecord = {
+        _id: key,
+        worldEpoch: input.worldEpoch,
+        turn,
+        status: "frozen",
+        ...(production.electricityNetwork
+          ? { electricityNetwork: production.electricityNetwork }
+          : {}),
+        ...(electricityReport ? { electricityReport } : {}),
+        digest: encoded.digest,
+        payload: encoded.payload,
+      };
+      // Validate native balances and restricted cash targets before claiming any receipt.
+      const verification = await verifyPhysicalTargets(db, payload);
+      return { payload, encoded, candidate, verification };
     };
-    clock.lap("closeMs");
-    phaseSteps.mark("producerMarket.close");
-    const electricityReport = compareElectricity(
-      production,
-      payload.result,
-      input.targets,
-      electricityPassLimit
-    );
-    clock.lap("electricityComparisonMs");
-    phaseSteps.mark("producerMarket.electricityComparison");
-    validateTargets(payload);
-    clock.lap("validateTargetsMs");
-    phaseSteps.mark("producerMarket.validateTargets");
-    // The market is fully computed here. The execution deadline guards the
-    // expensive clearing only: encoding and staging a finished receipt must not
-    // discard it, because a retry recomputes the same market against the same
-    // ceiling. The phase timeout still bounds this tail and keeps late completion.
-    const encoded = encodeReceipt(payload);
-    phaseSteps.mark("producerMarket.encodeReceipt");
-    clock.lap("encodeReceiptMs");
-    const candidate: ProducerTurnRecord = {
-      _id: key,
-      worldEpoch: input.worldEpoch,
-      turn,
-      status: "frozen",
-      ...(production.electricityNetwork
-        ? { electricityNetwork: production.electricityNetwork }
-        : {}),
-      ...(electricityReport ? { electricityReport } : {}),
-      digest: encoded.digest,
-      payload: encoded.payload,
-    };
-    // Validate native balances and restricted cash targets before claiming any receipt.
-    const verification = await verifyPhysicalTargets(db, payload);
-    cashWithLedger(redirectFrozenOwnerCash(payload, verification.cashRedirect), candidate.digest);
+    let frozenRun = await freeze();
+    let isolationWarnings: string[] = [];
+    try {
+      cashWithLedger(
+        redirectFrozenOwnerCash(frozenRun.payload, frozenRun.verification.cashRedirect),
+        frozenRun.candidate.digest
+      );
+    } catch (error) {
+      if (!(error instanceof ProducerCashOverdrawError)) throw error;
+      // One company's bad cash result must not stop every player's turn. Keep
+      // the accounts it names (and any dissolved owners booked onto them) out
+      // of buying and clear again; a second failure stops the turn as before.
+      const named = new Set(error.overdrawn.map((o) => o.accountId));
+      for (const [from, to] of frozenRun.verification.cashRedirect)
+        if (named.has(to)) named.add(from);
+      production.excludedBuyerAccounts = [...named].sort();
+      production.maximumPlanningPasses = electricityPassLimit;
+      isolationWarnings = [
+        `producer settlement isolated ${named.size} account(s) after a cash overdraw; they bought nothing this turn and need review: ${error.message}`,
+      ];
+      logger.warn("Producer Settlement", `turn ${turn}: ${isolationWarnings[0]}`);
+      frozenRun = await freeze();
+      cashWithLedger(
+        redirectFrozenOwnerCash(frozenRun.payload, frozenRun.verification.cashRedirect),
+        frozenRun.candidate.digest
+      );
+    }
+    const { payload, encoded, candidate, verification } = frozenRun;
     candidate.settlementWarnings = [
+      ...isolationWarnings,
       ...verification.turnWarnings,
       ...producerPlanningWarnings(payload.result.planning),
     ];
@@ -896,5 +959,6 @@ export async function resumeProducerTurn(db: Db, input: { worldEpoch: string; tu
     bindings: frozen.bindings,
     targets: frozen.targets,
     openingAccounts: frozen.request.accounts,
+    request: frozen.request,
   };
 }

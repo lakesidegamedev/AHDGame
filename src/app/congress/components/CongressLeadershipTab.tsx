@@ -2,6 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect, useCallback } from "react";
+import { SenateExpulsionPanel } from "./SenateExpulsionPanel";
 import { SpeakerSection } from "./SpeakerSection";
 import { AssignLeaderModal } from "./AssignLeaderModal";
 import { HouseLeadershipRoleSection, SenateLeadershipRoleSection } from "./LeadershipRoleSection";
@@ -17,6 +18,7 @@ import type {
 } from "@/lib/congress/types";
 import type { ChamberTab } from "./CongressConstants";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { CardSkeleton, ListRowSkeleton, Skeleton } from "@/components/ui";
 import { WhipTabs } from "@/components/party/WhipTabs";
 
@@ -265,12 +267,12 @@ export function CongressLeadershipTab({
   return (
     <div className="space-y-5">
       {message && (
-        <div className="rounded-lg bg-success/10 border border-success/30 px-4 py-3 text-sm text-success">
+        <div className="rounded-lg bg-success/10 border border-success/30 px-4 py-3 text-body text-success">
           {message}
         </div>
       )}
       {error && (
-        <div className="rounded-lg bg-error/10 border border-error/30 px-4 py-3 text-sm text-error">
+        <div className="rounded-lg bg-error/10 border border-error/30 px-4 py-3 text-body text-error">
           {error}
         </div>
       )}
@@ -367,6 +369,7 @@ export function CongressLeadershipTab({
         </>
       ) : (
         <>
+          {countryId === COUNTRY_CLIENT_CONFIGS.US.id && <SenateExpulsionPanel />}
           <SenateLeadershipRoleSection
             title="President pro tempore"
             electionState={senateData?.proTempore}
@@ -456,8 +459,8 @@ export function CongressLeadershipTab({
 
       {viewerParty && (
         <section className="mt-6 rounded-lg border border-card-border bg-card p-4">
-          <h3 className="text-sm font-semibold mb-1">Whip room</h3>
-          <p className="text-xs text-muted mb-3">
+          <h3 className="text-body-lg font-semibold mb-1">Whip room</h3>
+          <p className="text-body-sm text-muted mb-3">
             Whip your party on the leadership elections above without leaving this page.
           </p>
           <WhipTabs

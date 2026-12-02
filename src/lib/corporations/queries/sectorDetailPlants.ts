@@ -1,7 +1,9 @@
 /** The plants section of the sector detail view. */
+import { storeLedgerView } from "@/lib/stores/rules/storeLedgerView";
 import type { PlantIdleCause, SectorPlantsSection, PlantBuildOrderView } from "./sectorPlantsTypes";
 import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
 import { COMMODITY_LABELS } from "@/lib/constants/commoditiesCore";
+import type { CommodityType } from "@/lib/constants/commodities";
 import { SOLD_OUT_FILL } from "@/lib/turn/corporation/demandThrottle";
 import { type OperatingSectorType, TURNS_PER_DAY } from "@/lib/constants/corporations";
 import {
@@ -20,15 +22,19 @@ import {
 } from "@/lib/corporations/rules/plantAccountTotals";
 import type { PolicyStackRow } from "@/lib/corporations/plantsPnlBasis";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
+import { settledProductSales } from "@/lib/corporations/rules/settledProductSales";
+import { fundedSaleRecord } from "@/lib/corporations/rules/fundedSaleRecord";
+import { strandedWarning } from "@/lib/corporations/rules/strandedWarning";
 import { ownSiteDeliveries } from "@/lib/corporations/ownSiteDeliveries";
 import {
   activeCapacityFraction,
-  hasSettledOperatingHistory,
+  investmentWithheldReason,
 } from "@/lib/corporations/investment/rules";
-import { bankIdleCapacity } from "@/lib/corporations/rules/bankIdleCapacity";
 import { STRIKE_REVENUE_THROTTLE } from "@/lib/labour/strikes";
+import { unitsSoldShare } from "@/lib/corporations/fundedClearingReading";
 import {
   deliveredFraction,
+  resolveBuildSettledTurn,
   steadyUnitsPerTurn,
   nextArrivalTurn,
   queueUndeliveredCost,
@@ -62,8 +68,8 @@ export { fundedIdleWeights, type IdleWeight } from "./sectorFundedIdle";
  * the prime rate the caller already has to resolve.
  */
 export function buildSectorPlantsSection(args: {
-  /** Commodity-side capacity scale from the corporation's active bank charter. */
-  bankingCommodityScale?: number;
+  /** Sector currency per anchor, for receipts stored in anchor (store ledger). Absent = 1. */
+  localPerAnchor?: number;
   sector: CorporateSector;
   sectorType: OperatingSectorType;
   currentTurn: number;
@@ -105,6 +111,7 @@ export function buildSectorPlantsSection(args: {
   measuredDemandGapUnits?: number | null;
   buildDemand?: import("@/lib/corporations/rules/fundedBuildDemand").BuildDemandRow[];
   buildDemandTurn?: number;
+  strategyBuildRoom?: Record<string, number | null>;
   /** Strategy suggestion when the plant's valuable output is oversupplied (computeRetoolHint). */
   retoolHint?: RetoolHint | null;
   workers: number;
@@ -131,11 +138,14 @@ export function buildSectorPlantsSection(args: {
    */
   fxSpreadRate: number;
   investment?: SectorPlantsSection["investment"];
+  /** `gameState.buildDeliverySettledTurn`: fallback when the sector has no stamp. */
+  worldBuildSettledTurn?: number | null;
 }): SectorPlantsSection {
   const {
     sector,
     sectorType,
     currentTurn,
+    worldBuildSettledTurn,
     currentYear,
     governorCap,
     governorRampTurns,
@@ -175,7 +185,43 @@ export function buildSectorPlantsSection(args: {
 
   // Output handed free to the company's own sites is used, not unsold: a Kanto plant that fed its owner's US mines read "75 units went
   // unsold, the market is oversupplied" on a fully used turn.
-  const ownSite = ownSiteDeliveries(sector.producerSettlement, currentTurn);
+  // The funded settlement, when it is the plant's latest sales record. Every
+  // sales figure below comes from it when present; the legacy market fields are
+  // read only for a plant with no funded record, and labelled as an estimate.
+  const fundedRecord = fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn);
+  const salesTurn = fundedRecord?.turn ?? currentTurn;
+  const ownSite = ownSiteDeliveries(fundedRecord ?? sector.producerSettlement, salesTurn);
+  const settledOfferedPerTurn = num(fundedRecord?.offeredUnits);
+  const settledSoldPerTurn = num(fundedRecord?.soldUnits);
+  const settledOwnPerTurn = ownSite?.units ?? 0;
+  const settledOffer =
+    fundedRecord && settledOfferedPerTurn != null && settledSoldPerTurn != null
+      ? {
+          turn: fundedRecord.turn,
+          offered: settledOfferedPerTurn * TURNS_PER_DAY,
+          sold: settledSoldPerTurn * TURNS_PER_DAY,
+          ownSites: settledOwnPerTurn * TURNS_PER_DAY,
+          unsold:
+            nonNeg(settledOfferedPerTurn - settledSoldPerTurn - settledOwnPerTurn) * TURNS_PER_DAY,
+        }
+      : undefined;
+  const storeReceipt = sector.producerSettlement?.store ? sector.producerSettlement : null;
+  const storeView = storeReceipt?.store
+    ? storeLedgerView({
+        turn: storeReceipt.turn,
+        turnsPerDay: TURNS_PER_DAY,
+        ...(args.localPerAnchor != null ? { localPerAnchor: args.localPerAnchor } : {}),
+        receipt: {
+          store: storeReceipt.store,
+          profit: storeReceipt.profit,
+          labourPaid: storeReceipt.labourPaid,
+          otherOperatingPaid: storeReceipt.otherOperatingPaid,
+          inputsConsumed: storeReceipt.inputsConsumed,
+          producedUnits: storeReceipt.producedUnits,
+          offeredUnits: storeReceipt.offeredUnits,
+        },
+      })
+    : null;
   const ownSiteShare = ownSite?.share ?? 0;
   const ownSiteUnits = producedUnits != null ? nonNeg(producedUnits * ownSiteShare) : null;
   const unsoldUnits =
@@ -184,10 +230,15 @@ export function buildSectorPlantsSection(args: {
       : null;
   const idleUnits =
     capacityUnits != null && producedUnits != null ? nonNeg(capacityUnits - producedUnits) : null;
-  const fillRate =
+  // A settled receipt gives the one sector-level figure: units sold over units
+  // offered, the same share the sector list and the money panel print.
+  const legacyFillRate =
     producedUnits != null && producedUnits > 0 && soldUnits != null
       ? Math.min(1, nonNeg(soldUnits) / producedUnits)
       : null;
+  const fillRate =
+    (settledOffer ? unitsSoldShare(settledOffer.offered, settledOffer.sold) : null) ??
+    legacyFillRate;
 
   // Buyers' room is reported against the plant that would receive the build.
   // A sector its own demand throttle held back last turn already has idle
@@ -208,16 +259,7 @@ export function buildSectorPlantsSection(args: {
   } else if (idleUnits != null && idleUnits > 0 && capacityUnits && capacityUnits > 0) {
     const coldUnits = Math.min(idleUnits, capacityUnits * (1 - activeFraction));
     if (coldUnits > 0) idleCauses.push({ cause: "mothballed", units: coldUnits });
-    const { units: bankUnits, capacityShare: bankShare } = bankIdleCapacity(
-      sectorType,
-      capacityUnits,
-      idleUnits - coldUnits,
-      args.bankingCommodityScale
-    );
-    if (bankUnits > 0) {
-      idleCauses.push({ cause: "bank", units: bankUnits, capacityShare: bankShare });
-    }
-    const idleShare = (idleUnits - coldUnits - bankUnits) / capacityUnits;
+    const idleShare = (idleUnits - coldUnits) / capacityUnits;
     const weights: IdleWeight[] = [];
     const funded = fundedIdleWeights(sector.producerSettlement, currentTurn);
     if (funded) {
@@ -225,7 +267,12 @@ export function buildSectorPlantsSection(args: {
     } else {
       const throughput = num(sector.throughputFactor);
       if (throughput != null && throughput < 1) {
-        weights.push({ cause: "inputs", w: 1 - Math.max(0, throughput) });
+        const bound = sector.throughputBindingInput;
+        weights.push({
+          cause: "inputs",
+          w: 1 - Math.max(0, throughput),
+          ...(bound ? { heldInput: COMMODITY_LABELS[bound as CommodityType] ?? bound } : {}),
+        });
       }
       const demandThrottle = num(sector.demandThrottleFactor);
       if (demandThrottle != null && demandThrottle < 1) {
@@ -257,7 +304,7 @@ export function buildSectorPlantsSection(args: {
     // unmeasured losses under "other"; the resource panel shows constraints.
     const sumW = weights.reduce((s, x) => s + x.w, 0);
     const scale = sumW > 0 ? Math.min(1, idleShare / sumW) : 0;
-    let attributed = coldUnits + bankUnits;
+    let attributed = coldUnits;
     for (const { cause, w, heldInput } of weights) {
       const units = w * scale * capacityUnits;
       if (units <= 0) continue;
@@ -270,10 +317,17 @@ export function buildSectorPlantsSection(args: {
 
   // ─── Build queue ──────────────────────────────────────────────────────────
   const rawQueue: SectorBuildOrder[] = Array.isArray(sector.buildQueue) ? sector.buildQueue : [];
+  const settledTurn = resolveBuildSettledTurn(
+    currentTurn,
+    sector.buildDeliverySettledTurn,
+    worldBuildSettledTurn
+  );
   const buildQueue: PlantBuildOrderView[] = rawQueue.map((o, orderIndex) => {
     // `progress` is the share of capacity actually DELIVERED so far: a linear
     // ramp for a smooth order, a step (0 then 1) for a legacy all-at-once order.
-    const delivered = deliveredFraction(o, currentTurn);
+    // Capped at the settled stamp: when the corporation turn is behind, the
+    // schedule has not actually landed capacity yet.
+    const delivered = deliveredFraction(o, Math.min(currentTurn, settledTurn));
     return {
       orderIndex,
       unitsOrdered: o.unitsOrdered,
@@ -344,12 +398,20 @@ export function buildSectorPlantsSection(args: {
     Number.isFinite(args.fxSpreadRate) && args.fxSpreadRate > 0 ? args.fxSpreadRate : 0;
   const perUnitChargedAnchor = perUnitAnchor * (1 + safeFxSpreadRate);
 
-  const upkeepBasis = sector.plantsUpkeepMarginBasisAnchor;
+  // The anchor is stamped on a sector's first plants turn; until then the live
+  // margin is the basis the turn itself would stamp.
+  const storedMargin = sector.effectiveProfitMargin;
+  const upkeepBasis =
+    typeof sector.plantsUpkeepMarginBasisAnchor === "number" &&
+    Number.isFinite(sector.plantsUpkeepMarginBasisAnchor)
+      ? sector.plantsUpkeepMarginBasisAnchor
+      : typeof storedMargin === "number" && Number.isFinite(storedMargin)
+        ? Math.max(0, 1 - storedMargin / 100)
+        : undefined;
   const upkeepUnitDailyAnchor =
     capacityUnits != null &&
     capacityUnits > 0 &&
     typeof upkeepBasis === "number" &&
-    Number.isFinite(upkeepBasis) &&
     typeof money.nameplateRevenueAnchor === "number"
       ? idleUpkeepUnitPrice({
           mixPrice: money.nameplateRevenueAnchor / capacityUnits,
@@ -392,13 +454,16 @@ export function buildSectorPlantsSection(args: {
   const internalSupplyChargeAnchor = nonNeg(money.internalSupplyChargeAnchor ?? 0);
   const fullMaintenance =
     costBasis > 0 ? (money.maintenanceNetAnchor - internalSupplyChargeAnchor) / costBasis : 0;
+  const funded = money.enginePnl ? null : (money.fundedParts ?? null);
   const upkeepAnchor = money.enginePnl
     ? nonNeg(money.enginePnl.upkeep)
-    : nonNeg(
-        mothballed
-          ? money.maintenanceNetAnchor
-          : fullMaintenance * IDLE_UPKEEP_FRACTION * idleShareForBill
-      );
+    : funded
+      ? funded.idleUpkeepAnchor
+      : nonNeg(
+          mothballed
+            ? money.maintenanceNetAnchor
+            : fullMaintenance * IDLE_UPKEEP_FRACTION * idleShareForBill
+        );
   const complianceAnchor = money.enginePnl
     ? nonNeg(money.enginePnl.compliance)
     : money.fundedComplianceAnchor != null
@@ -457,6 +522,49 @@ export function buildSectorPlantsSection(args: {
   // lowers cost. Rendered as its own row with a drilldown, so a player can see
   // their subsidy or a live crisis as a number in the same units as the wage
   // bill instead of it vanishing inside "other running costs".
+  // The named parts of `otherOperatingAnchor`, so no credit hides inside a cost
+  // line. Only the turn's own lines can be split; the margin-inversion fallback
+  // has nothing to name.
+  const otherBreakdown = funded
+    ? (() => {
+        const siteRunningAnchor = funded.siteRunningAnchor;
+        const minorInputPremiumAnchor = funded.minorInputPremiumAnchor;
+        const inventoryWriteOffAnchor = funded.inventoryWriteOffAnchor;
+        const managementOverheadAnchor = funded.managementOverheadAnchor ?? 0;
+        const dominanceCostAnchor = funded.dominanceCostAnchor ?? 0;
+        return {
+          overheadAnchor: 0,
+          inventoryCarryAnchor: 0,
+          eventsAnchor: 0,
+          siteRunningAnchor,
+          minorInputPremiumAnchor,
+          inventoryWriteOffAnchor,
+          managementOverheadAnchor,
+          dominanceCostAnchor,
+          managementOverheadRecorded: funded.managementOverheadAnchor != null,
+          remainderAnchor:
+            otherOperatingAnchor -
+            siteRunningAnchor -
+            minorInputPremiumAnchor -
+            inventoryWriteOffAnchor -
+            managementOverheadAnchor -
+            dominanceCostAnchor,
+        };
+      })()
+    : engine
+      ? (() => {
+          const overheadAnchor = engine.otherOpex;
+          const inventoryCarryAnchor = engine.inventoryCarry;
+          const eventsAnchor = engine.financialLegs - internalSupplyDiscountAnchor;
+          return {
+            overheadAnchor,
+            inventoryCarryAnchor,
+            eventsAnchor,
+            remainderAnchor:
+              otherOperatingAnchor - overheadAnchor - inventoryCarryAnchor - eventsAnchor,
+          };
+        })()
+      : null;
   const policyAnchor = engine ? engine.policyCredit : 0;
   const policyPp = engine ? engine.policyPp : 0;
   const financialEventsAnchor = engine
@@ -472,8 +580,22 @@ export function buildSectorPlantsSection(args: {
   // One definition: market sales over units made, the same two numbers the
   // Offered / Sold / Unsold rows print. The engine's soldFraction is only the
   // fallback when the unit counts are missing.
-  const soldFraction = fillRate ?? num(sector.soldFraction);
-  const soldByCommodity = Object.entries(sector.soldByCommodity ?? {})
+  const soldFraction = fillRate ?? (fundedRecord ? null : num(sector.soldFraction));
+  const receiptSales = fundedRecord ? settledProductSales(fundedRecord, fundedRecord.turn) : null;
+  const productFractions = receiptSales
+    ? [...receiptSales].flatMap(([commodity, sales]): [string, number][] =>
+        sales.offered > 0 ? [[commodity, sales.sold / sales.offered]] : []
+      )
+    : fundedRecord
+      ? []
+      : Object.entries(sector.soldByCommodity ?? {});
+  let settledOffered = 0;
+  let settledTaken = 0;
+  for (const sales of receiptSales?.values() ?? []) {
+    settledOffered += sales.offered;
+    settledTaken += sales.sold + sales.ownSites;
+  }
+  const soldByCommodity = productFractions
     .filter((e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1]))
     .map(([commodity, fraction]) => ({
       commodity,
@@ -481,17 +603,20 @@ export function buildSectorPlantsSection(args: {
     }));
   // Share of the shortfall that is a DELIVERY failure, not a demand failure.
   // Absent on every sector until the freight pass writes it, so it reads as 0
-  // and the surfaces render nothing extra.
-  const deliveryLimitedFraction = Math.max(
-    0,
-    Math.min(1, num(sector.deliveryLimitedFraction) ?? 0)
-  );
+  // and the surfaces render nothing extra. The legacy pass measures it against
+  // its own fill, which a funded plant was not paid on, so a funded plant shows
+  // none.
+  const deliveryLimitedFraction = fundedRecord
+    ? null
+    : Math.max(0, Math.min(1, num(sector.deliveryLimitedFraction) ?? 0));
   const deliveryLimitedFreightClass =
-    sector.deliveryLimitedFreightClass === "bulk" ||
-    sector.deliveryLimitedFreightClass === "special" ||
-    sector.deliveryLimitedFreightClass === "grid"
+    !fundedRecord &&
+    (sector.deliveryLimitedFreightClass === "bulk" ||
+      sector.deliveryLimitedFreightClass === "special" ||
+      sector.deliveryLimitedFreightClass === "grid")
       ? sector.deliveryLimitedFreightClass
       : null;
+  const legacyLowFillTurns = fundedRecord ? null : (num(sector.lowFillTurns) ?? 0);
   // Full operating bill: maintenanceNet carries inputs, upkeep on idle capacity,
   // compliance and other opex; labour is billed beside it. Floor the SUM, not
   // each leg: maintenanceNet is routinely negative (a credit) under plants, and
@@ -525,12 +650,31 @@ export function buildSectorPlantsSection(args: {
         ? { status: "profitable_now", turns: null }
         : { status: "not_at_current_fills", turns: null };
 
+  // The recurring-return forecast waits on the same ramp the governor shows,
+  // counted from the anchored starts rather than the sector's own birthday.
+  const clearingStart = governorAnchorTurn(
+    num(sector.clearingStartTurn),
+    args.worldGovernorAnchorTurn,
+    args.governorGlide
+  );
+  const withheldReason = investmentWithheldReason({
+    hasUpkeepBasis: upkeepUnitDailyAnchor != null,
+    transitioning: !!sector.transitionFromStrategyId,
+    observedTurn: sector.plantsPnl?.turn,
+    currentTurn: args.currentTurn,
+    plantsStartTurn: plantsStartTurn,
+    clearingStartTurn: clearingStart ?? null,
+    rampTurns: governorRampTurns,
+  });
+
   return {
     plantCount,
     strategyId: sector.strategyId ?? null,
     capacityUnits,
     producedUnits,
     soldUnits,
+    ...(settledOffer ? { settledOffer } : {}),
+    ...(storeView ? { storeLedger: storeView } : {}),
     ownSiteUnits,
     unsoldUnits,
     idleUnits,
@@ -551,15 +695,7 @@ export function buildSectorPlantsSection(args: {
             coldUpkeepDailyAnchor:
               upkeepUnitDailyAnchor * (capacityUnits ?? 0) * MOTHBALL_UPKEEP_FRACTION,
           },
-          ...(args.investment &&
-          !sector.transitionFromStrategyId &&
-          sector.plantsPnl?.turn === args.currentTurn &&
-          hasSettledOperatingHistory({
-            plantsStartTurn: sector.plantsStartTurn,
-            clearingStartTurn: sector.clearingStartTurn,
-            observedTurn: sector.plantsPnl.turn,
-            rampTurns: governorRampTurns,
-          })
+          ...(args.investment && withheldReason === null
             ? {
                 investment: {
                   ...args.investment,
@@ -568,6 +704,7 @@ export function buildSectorPlantsSection(args: {
             : {}),
         }
       : {}),
+    ...(args.investment && withheldReason !== null ? { investmentWithheld: withheldReason } : {}),
     buildQueue,
     constructionInProgressAnchor: cipAnchor,
     depreciationPerTurn: CAPITAL_DEPRECIATION_PER_TURN,
@@ -588,8 +725,11 @@ export function buildSectorPlantsSection(args: {
     measuredDemandGapUnits: roomHeldByOwnIdle ? 0 : (args.measuredDemandGapUnits ?? null),
     buildDemand: args.buildDemand,
     buildDemandTurn: args.buildDemandTurn,
+    strategyBuildRoom: args.strategyBuildRoom,
     roomHeldByOwnIdle,
-    ...(!mothballed && (num(sector.demandIdleTurns) ?? 0) > 0
+    // The idle streak is counted on the legacy fill and a funded plant's
+    // capacity is not retired by it, so a funded plant shows none.
+    ...(!fundedRecord && !mothballed && (num(sector.demandIdleTurns) ?? 0) > 0
       ? {
           idleRetirement: {
             turns: num(sector.demandIdleTurns) ?? 0,
@@ -603,6 +743,7 @@ export function buildSectorPlantsSection(args: {
     buildQuote: {
       unitPriceAnchor: oneUnit.unitPriceAnchor,
       expansionMultiplier: oneUnit.expansionMultiplier,
+      buildPriceScaleMultiplier: oneUnit.buildPriceScaleMultiplier,
       foundingMultiplier: foundingBuildMultiplier(currentYear, preset),
       dominanceMultiplier: oneUnit.dominanceMultiplier,
       localDominanceMultiplier: localQuote.dominanceMultiplier,
@@ -633,12 +774,20 @@ export function buildSectorPlantsSection(args: {
       policyAnchor,
       policyPp,
       otherOperatingAnchor,
+      ...(otherBreakdown ? { otherBreakdown } : {}),
       internalSupplyDiscountAnchor,
       ...((money.internalSupplyIncomeAnchor ?? 0) > 0
         ? { internalSupplyIncomeAnchor: money.internalSupplyIncomeAnchor }
         : {}),
       ...(internalSupplyChargeAnchor > 0 ? { internalSupplyChargeAnchor } : {}),
       ...(ownSiteMemoAnchor > 0 ? { ownSiteMemoAnchor } : {}),
+      ...(money.revenueEffects
+        ? {
+            salesRevenueAnchor: money.salesRevenueAnchor ?? 0,
+            revenueEffects: money.revenueEffects,
+            subsidyReceivedAnchor: money.subsidyReceivedAnchor ?? 0,
+          }
+        : {}),
       freightCostAnchor: money.freightCostAnchor ?? 0,
       freightIncomeAnchor: money.freightIncomeAnchor ?? 0,
       growthAndBuildAnchor: engine ? nonNeg(engineGrowthAnchor) : nonNeg(money.growthCostAnchor),
@@ -656,7 +805,13 @@ export function buildSectorPlantsSection(args: {
       soldByCommodity,
       deliveryLimitedFraction,
       deliveryLimitedFreightClass,
-      lowFillTurns: num(sector.lowFillTurns) ?? 0,
+      salesBasis: fundedRecord ? "settlement" : "estimate",
+      lowFillTurns: legacyLowFillTurns,
+      strandedWarning: strandedWarning({
+        settled: fundedRecord ? { offered: settledOffered, taken: settledTaken } : null,
+        legacyLowFillTurns,
+        soldShare: soldFraction,
+      }),
       sellOutsideFirst: sector.sellOutsideFirst === true,
       inventory: {
         stockpileUnsold: sector.stockpileUnsold === true,

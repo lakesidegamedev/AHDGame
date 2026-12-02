@@ -1,3 +1,4 @@
+import { hasActiveInterimChair } from "@/lib/parties/interimChair";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
@@ -22,7 +23,9 @@ import {
   NATIONAL_PASSIVE_PS_PER_TURN,
   nationalCapForCountry,
 } from "@/lib/turn/politicalStrength/strengthConstants";
+import { effectivePsInvestmentBudget } from "@/lib/parties/rules/nppTreasurySpendDown";
 import { getPartyHex } from "@/lib/utils/politics";
+import { isDisplayedPartyPlayer } from "@/lib/parties/rules/displayedPlayers";
 import {
   calculateTaxAmount,
   projectCharacterGeneration,
@@ -31,16 +34,20 @@ import {
 import { campaignAnchorToLocal, campaignLocalRate } from "@/lib/campaigns/campaignCurrency";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import { isUserActive } from "@/lib/players/playerActivity";
 import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countries";
 import { countDistinctOfficers } from "@/lib/treasury/payoutCapValues";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { stateRolesByPerson } from "@/lib/parties/rules/stateRoles";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
 import type { Document } from "mongodb";
+
+const recordedAxis = (value: number | undefined): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
 
 export async function loadPartyLeaders(
   db: Db,
@@ -96,27 +103,6 @@ export async function loadPartyLeaders(
 }
 
 export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<PartyData> {
-  // Leadership lookup and the turn number are independent reads; issuing them
-  // together removes a round trip from every party hub load (7.3k views/30d).
-  const [leaderById, currentTurn] = await Promise.all([
-    loadPartyLeaders(db, [
-      party.chairId,
-      party.viceChairId,
-      party.treasurerId,
-      ...(party.campaignerIds ?? []),
-    ]),
-    getCurrentTurn(db),
-  ]);
-  const leader = (id: ObjectId | null | undefined) =>
-    id ? (leaderById.get(id.toString()) ?? null) : null;
-  const chair = leader(party.chairId);
-  const viceChair = leader(party.viceChairId);
-  const treasurer = leader(party.treasurerId);
-
-  const campaigners = (party.campaignerIds ?? [])
-    .map((id) => leader(id))
-    .filter((c): c is NonNullable<typeof c> => c !== null);
-
   const partyCountry = party.countryId ?? "US";
   // Party rosters were read as whole documents: `Character` and `NPP` both
   // carry fat policy/audit arrays that this page never renders, so a
@@ -124,7 +110,32 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
   // roster, influence math and generation estimate actually consume, and read
   // the roster, the NPP list, the game config and the turnout divisor together
   // instead of one after another.
-  const [allMembers, npps, gameConfig, regionCount] = await Promise.all([
+  // Nothing below depends on the roster except the member user rows and the
+  // member home states, so every other read is issued in this same batch; the
+  // request then pays for two dependent round trips instead of a long chain.
+  const budgetCollectionPromise = getPartyBudgetCollection();
+  const [
+    leaderById,
+    currentTurn,
+    allMembers,
+    npps,
+    gameConfig,
+    regionCount,
+    stateOrgs,
+    preset,
+    campaignRates,
+    priceLevel,
+    nationalBudget,
+    nationalGdpPerCapita,
+    { presence, frontier },
+  ] = await Promise.all([
+    loadPartyLeaders(db, [
+      party.chairId,
+      party.viceChairId,
+      party.treasurerId,
+      ...(party.campaignerIds ?? []),
+    ]),
+    getCurrentTurn(db),
     charactersCollection(db)
       .find(
         { party: String(party.sequentialId), countryId: partyCountry },
@@ -158,6 +169,8 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
             donorBaseLevel: 1,
             funds: 1,
             countryId: 1,
+            "policies.economic": 1,
+            "policies.social": 1,
           },
         }
       )
@@ -175,11 +188,44 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
           }
         : { countryId: partyCountry }
     ),
+    statePartyOrgCollection(db)
+      .find(
+        { countryId: partyCountry, partyId: String(party.sequentialId) },
+        { projection: { stateId: 1, chairId: 1, viceChairId: 1, treasurerId: 1 } }
+      )
+      .toArray(),
+    getGameStatePresetOrDefault(db),
+    loadCampaignCurrencyRates(db),
+    loadCampaignPriceLevel(db),
+    budgetCollectionPromise.then((collection) =>
+      findPartyBudgetForScope(collection, {
+        countryId: party.countryId,
+        partyId: String(party.sequentialId),
+        scope: "national",
+      })
+    ),
+    loadNationalGdpPerCapita(db, partyCountry),
+    getPartyFrontier(db, partyCountry, String(party.sequentialId)),
   ]);
 
-  const memberUsers =
+  const leader = (id: ObjectId | null | undefined) =>
+    id ? (leaderById.get(id.toString()) ?? null) : null;
+  const chair = leader(party.chairId);
+  const viceChair = leader(party.viceChairId);
+  const treasurer = leader(party.treasurerId);
+  const campaigners = (party.campaignerIds ?? [])
+    .map((id) => leader(id))
+    .filter((c): c is NonNullable<typeof c> => c !== null);
+
+  const uniqueStates = [
+    ...new Set([
+      ...allMembers.map((member) => member.homeState),
+      ...npps.map((npp) => npp.homeState),
+    ]),
+  ];
+  const [memberUsers, states] = await Promise.all([
     allMembers.length > 0
-      ? await usersCollection(db)
+      ? usersCollection(db)
           .find({ _id: { $in: allMembers.map((member) => member.userId) } })
           .project<{ _id: ObjectId; isBanned?: boolean; lastActivity?: Date; createdAt?: Date }>({
             _id: 1,
@@ -188,7 +234,13 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
             createdAt: 1,
           })
           .toArray()
-      : [];
+      : Promise.resolve([]),
+    uniqueStates.length > 0
+      ? statesCollection(db)
+          .find({ _id: { $in: uniqueStates } }, { projection: { population: 1, gdp: 1 } })
+          .toArray()
+      : Promise.resolve([]),
+  ]);
   const allowedMemberUserIds = new Set(
     memberUsers.filter((user) => user.isBanned !== true).map((user) => user._id.toString())
   );
@@ -200,22 +252,27 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
   const now = new Date();
   const activeMemberUserIds = new Set(
     memberUsers
-      .filter(
-        (user) => user.isBanned !== true && isUserActive(user.lastActivity, user.createdAt, now)
-      )
+      .filter((user) => isDisplayedPartyPlayer(user, now))
       .map((user) => user._id.toString())
   );
   const displayMembers = members.filter((member) =>
     activeMemberUserIds.has(member.userId.toString())
   );
 
+  const stateRoles = stateRolesByPerson(stateOrgs);
+
   const characterMembers: PartyMember[] = displayMembers.map((member) => ({
+    ...(stateRoles.has(member._id.toString())
+      ? { stateRoles: stateRoles.get(member._id.toString()) }
+      : {}),
     id: member._id.toString(),
     sequentialId: member.sequentialId,
     name: member.name,
     homeState: member.homeState,
     currentOffice: member.currentOffice,
     partyInfluence: member.partyInfluence ?? 0,
+    economicPosition: recordedAxis(member.policies?.economic),
+    socialPosition: recordedAxis(member.policies?.social),
   }));
 
   const nppMembers: PartyMember[] = npps.map((npp) => ({
@@ -225,30 +282,12 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     homeState: npp.homeState,
     currentOffice: npp.currentOffice,
     isNPP: true,
+    economicPosition: recordedAxis(npp.policies?.economic),
+    socialPosition: recordedAxis(npp.policies?.social),
   }));
 
   const memberList: PartyMember[] = [...characterMembers, ...nppMembers];
 
-  const uniqueStates = [
-    ...new Set([...members.map((member) => member.homeState), ...npps.map((npp) => npp.homeState)]),
-  ];
-  const budgetCollection = await getPartyBudgetCollection();
-  const [states, preset, campaignRates, priceLevel, nationalBudget] = await Promise.all([
-    uniqueStates.length > 0
-      ? statesCollection(db)
-          .find({ _id: { $in: uniqueStates } }, { projection: { population: 1, gdp: 1 } })
-          .toArray()
-      : Promise.resolve([]),
-    getGameStatePresetOrDefault(db),
-    loadCampaignCurrencyRates(db),
-    loadCampaignPriceLevel(db),
-    findPartyBudgetForScope(budgetCollection, {
-      countryId: party.countryId,
-      partyId: String(party.sequentialId),
-      scope: "national",
-    }),
-  ]);
-  const nationalGdpPerCapita = await loadNationalGdpPerCapita(db, partyCountry);
   const statePopMap = new Map(states.map((state) => [state._id, state.population]));
   // Pass raw state.gdp (undefined when absent → country-average scalar 1.0,
   // matching the turn processor; do NOT coalesce to 0, which clamps to 0.9).
@@ -349,7 +388,13 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
   );
   // psInvestmentBudget is debited from treasury each turn in partyActionGeneration
   // but was previously excluded from the net income estimate shown in the UI.
-  const psInvestmentBudgetNational = party.psInvestmentBudget ?? 0;
+  const psInvestmentBudgetNational = effectivePsInvestmentBudget({
+    party,
+    chairBudget: party.psInvestmentBudget ?? 0,
+    treasury: party.treasury ?? 0,
+    ratePerPs: psInvestmentRate(partyCountry, "national"),
+    maxPsPerTurn: PS_INVESTMENT_MAX_TIERS,
+  });
   // Tier-resolved effective PS cap — Major → full national cap; Minor →
   // 100 + 10×earned-regions (clamped). An explicit `politicalStrengthCap`
   // override wins. Mirrors the cap the turn engine actually enforces, so the
@@ -384,6 +429,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     suppressionEstimatedSpend -
     registrationEstimatedSpend -
     estimatedPsInvestmentDebit;
+  const psInvestmentEstimatedSpend = estimatedPsInvestmentDebit;
   const reserveSummary = getTreasuryReserveSummary(party.treasury, effectiveBudget);
   const treasuryForecast = getTreasuryForecast(
     party.treasury,
@@ -396,11 +442,6 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
   // it. That mirrors `isInFrontier`'s fail-open branch exactly, so the client
   // does not have to re-derive the rule. Public data either way, since member
   // lists, NPP rosters and elected officials are all already visible.
-  const { presence, frontier } = await getPartyFrontier(
-    db,
-    partyCountry,
-    String(party.sequentialId)
-  );
   const frontierRegions = presence.size === 0 ? null : [...frontier].sort();
 
   return {
@@ -416,9 +457,20 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     // client shows is the one the server enforces.
     seatedOfficers: countDistinctOfficers([chair?.id, viceChair?.id, treasurer?.id]),
     chair,
+    interimChair: hasActiveInterimChair(party) ? leader(party.interimChair?.characterId) : null,
     viceChair,
     treasurer,
     leadershipTitles: party.leadershipTitles,
+    committeeTitles: party.committeeTitles && {
+      ...party.committeeTitles,
+      byMember: Object.fromEntries(
+        (party.committeeIds ?? []).flatMap((id) => {
+          const key = id.toString();
+          const title = party.committeeTitles?.byMember?.[key];
+          return title ? [[key, title] as const] : [];
+        })
+      ),
+    },
     campaigners,
     committeeIds: (party.committeeIds || []).map((id) => id.toString()),
     treasury: party.treasury ?? 0,
@@ -434,6 +486,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     suppressionTargetGroup,
     registrationBudgetPercent,
     registrationEstimatedSpend,
+    psInvestmentEstimatedSpend,
     transferReserveAmount: reserveSummary.transferReserveAmount,
     memberSupportReserveAmount: reserveSummary.memberSupportReserveAmount,
     nppRecruitmentReserveAmount: reserveSummary.nppRecruitmentReserveAmount,

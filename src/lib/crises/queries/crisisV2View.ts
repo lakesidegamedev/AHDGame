@@ -1,13 +1,16 @@
+import { collectiveSpending } from "../v2/ledgerView";
+import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
+import { crisisScoreFor } from "../rules/crisisRow";
 import { ObjectId, type Db } from "mongodb";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getStatesCollection } from "@/lib/db/collections/states";
 import type { Crisis } from "@/lib/db/types/crisis";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { resolveCrisisDefinition } from "@/lib/turn/crisisV2/ensureContent";
 import { forecastDoNothing, severityTrend, type SeverityTrend } from "@/lib/crises/v2/forecast";
 import { ROLE_LABEL, ledgerView, type LedgerRowView } from "@/lib/crises/v2/ledgerView";
-import { SEVERITY_HISTORY_LIMIT } from "@/lib/crises/v2/severity";
+import { SEVERITY_HISTORY_LIMIT, inactionGraceTurns } from "@/lib/crises/v2/severity";
 import type { CrisisDefinition, CrisisScar, CrisisStage, ScarKind } from "@/lib/crises/v2/types";
 import {
   getAvailableLevers,
@@ -37,7 +40,7 @@ export interface CrisisV2Summary {
   /** Who holds a response to this crisis, whatever the viewer can do. */
   responders: CrisisV2Responder[];
   /** Idle turns tolerated before doing nothing starts to cost severity. */
-  graceTurns: number;
+  graceTurns: number | null;
 }
 
 export interface CrisisV2Responder {
@@ -55,17 +58,19 @@ export interface CrisisV2ScarView {
 }
 
 export interface CrisisV2Detail extends CrisisV2Summary {
+  decisionClosed: boolean;
   ledger: LedgerRowView[];
+  spending: ReturnType<typeof collectiveSpending>;
   scars: CrisisV2ScarView[];
 }
 
-type V2Crisis = Pick<Crisis, "_id" | "countryIds" | "regionIds" | "status"> &
+type V2Crisis = Pick<Crisis, "_id" | "countryIds" | "regionIds" | "status" | "effects"> &
   Required<Pick<Crisis, "v2">>;
 
 const HISTORY_SHOWN = Math.min(24, SEVERITY_HISTORY_LIMIT);
 const CORPORATIONS_SHOWN = 12;
 
-export function hasLiveV2(crisis: Pick<Crisis, "status" | "v2">): crisis is V2Crisis {
+export function hasLiveV2(crisis: Pick<Crisis, "status" | "v2" | "effects">): crisis is V2Crisis {
   return crisis.status === "active" && !!crisis.v2 && crisis.v2.stage !== "resolved";
 }
 
@@ -96,7 +101,8 @@ function summarize(
 ): CrisisV2Summary | null {
   const def = resolveCrisisDefinition(crisis.v2.definitionId);
   if (!def || crisis.v2.stage === "resolved") return null;
-  const history = crisis.v2.severityHistory.slice(-HISTORY_SHOWN).map((s) => s.severity);
+  const score = (severity: number) => crisisScoreFor(crisis, severity);
+  const history = crisis.v2.severityHistory.slice(-HISTORY_SHOWN).map((s) => score(s.severity));
   const levers = (available?.levers ?? []).map(withCorporationFlag);
   const scoped =
     crisis.countryIds.length > 0
@@ -106,17 +112,17 @@ function summarize(
     definitionId: def.id,
     label: def.label,
     stage: crisis.v2.stage,
-    severity: crisis.v2.severity,
-    peakSeverity: crisis.v2.peakSeverity,
+    severity: score(crisis.v2.severity),
+    peakSeverity: score(crisis.v2.peakSeverity),
     history,
     trend: severityTrend(history),
-    forecast: forecastDoNothing(def, crisis.v2, turn),
+    forecast: forecastDoNothing(def, crisis.v2, turn).map(score),
     levers,
     corporations: levers.some((l) => l.needsCorporation)
       ? scoped.map(({ id, name }) => ({ id, name }))
       : [],
     responders: respondersFor(def),
-    graceTurns: def.severity.inaction.graceTurns,
+    graceTurns: inactionGraceTurns(def, crisis.v2.stage),
   };
 }
 
@@ -139,7 +145,7 @@ async function viewerCorporations(db: Db, characterId: ObjectId) {
  */
 export async function loadCrisisV2Summaries(
   db: Db,
-  crises: readonly Pick<Crisis, "_id" | "countryIds" | "regionIds" | "status" | "v2">[],
+  crises: readonly Pick<Crisis, "_id" | "countryIds" | "regionIds" | "status" | "effects" | "v2">[],
   viewerId: ObjectId | null
 ): Promise<Map<string, CrisisV2Summary>> {
   const live = crises.filter(hasLiveV2);
@@ -147,7 +153,7 @@ export async function loadCrisisV2Summaries(
   if (live.length === 0) return result;
 
   const [turn, available, corporations] = await Promise.all([
-    getGameState(db).then((state) => state?.currentTurn ?? 0),
+    getGameStateCore(db).then((state) => state?.currentTurn ?? 0),
     viewerId ? getAvailableLevers(db, viewerId) : Promise.resolve([]),
     viewerId ? viewerCorporations(db, viewerId) : Promise.resolve([]),
   ]);
@@ -205,35 +211,63 @@ export async function loadCrisisV2Detail(
 ): Promise<CrisisV2Detail | null> {
   if (!crisis.v2) return null;
   const def = resolveCrisisDefinition(crisis.v2.definitionId);
-  const turn = (await getGameState(db))?.currentTurn ?? 0;
+  const turn = (await getGameStateCore(db))?.currentTurn ?? 0;
   const live = hasLiveV2(crisis);
   const summary = live
     ? ((await loadCrisisV2Summaries(db, [crisis], viewerId)).get(crisis._id.toString()) ?? null)
     : null;
-  const [names, scars] = await Promise.all([
+  const [names, scars, interaction] = await Promise.all([
     holderNames(
       db,
       crisis.v2.ledger.map((row) => row.holderId)
     ),
     scarViews(db, crisis.v2.scars ?? [], turn),
+    crisisInteractionsCollection(db).findOne(
+      { crisisId: crisis._id },
+      {
+        projection: {
+          currentNodeId: 1,
+          resolvedAt: 1,
+          "contributors.countryId": 1,
+          "contributors.amount": 1,
+        },
+      }
+    ),
   ]);
   const ledger = ledgerView(crisis.v2.ledger, def, names);
-  if (summary) return { ...summary, ledger, scars };
-  const history = crisis.v2.severityHistory.slice(-HISTORY_SHOWN).map((s) => s.severity);
+  const spending = collectiveSpending(interaction?.contributors ?? []);
+  if (summary) {
+    const levers = def?.levers.filter(
+      (l) =>
+        !l.legacy || (!interaction?.resolvedAt && interaction?.currentNodeId === l.legacy.nodeId)
+    );
+    return {
+      ...summary,
+      responders: respondersFor({ levers: levers ?? [] }),
+      decisionClosed: Boolean(interaction?.resolvedAt),
+      ledger,
+      scars,
+      spending,
+    };
+  }
+  const score = (severity: number) => crisisScoreFor(crisis, severity);
+  const history = crisis.v2.severityHistory.slice(-HISTORY_SHOWN).map((s) => score(s.severity));
   return {
     definitionId: crisis.v2.definitionId,
     label: def?.label ?? crisis.name,
     stage: crisis.v2.stage,
-    severity: crisis.v2.severity,
-    peakSeverity: crisis.v2.peakSeverity,
+    severity: score(crisis.v2.severity),
+    peakSeverity: score(crisis.v2.peakSeverity),
     history,
     trend: severityTrend(history),
     forecast: [],
     levers: [],
     corporations: [],
     responders: respondersFor(def),
-    graceTurns: def?.severity.inaction.graceTurns ?? 0,
+    graceTurns: null,
+    decisionClosed: Boolean(interaction?.resolvedAt),
     ledger,
     scars,
+    spending,
   };
 }

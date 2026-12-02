@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from "async_hooks";
 import * as Sentry from "@sentry/nextjs";
 import type {
-  GameState,
   TurnPhaseExecutionStatus,
   TurnPhaseSkipReason,
   TurnPhaseTelemetry,
@@ -77,7 +76,6 @@ const READ_ONLY_PHASES = new Set<string>([
   "ledgerBalanceSnapshot",
   "ledgerReconcile",
   "metricHistory",
-  "approvalSnapshot",
   "interestRateSnapshot",
   "partyHistorySnapshot",
   "researchTelemetry",
@@ -340,6 +338,7 @@ export function createTurnPhaseRuntime(input: {
     // phase, or a completed one without a valid copy, returns null and records why;
     // `requirePhaseResult` turns that into an explicit failure.
     if (
+      name !== "fiscalYear" &&
       name !== "playerIncomeTax" &&
       name !== "incomeTaxBases" &&
       (alreadyApplied?.has(name) || resumed?.completed.has(name) || resumed?.interrupted.has(name))

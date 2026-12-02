@@ -36,7 +36,7 @@ export function leverCooldownText(cooldownTurns: number): string {
 export function forecastText(
   severity: number,
   forecast: readonly number[],
-  graceTurns?: number
+  graceTurns?: number | null
 ): string | null {
   if (forecast.length === 0) return null;
   const end = forecast[forecast.length - 1];
@@ -45,7 +45,7 @@ export function forecastText(
   const later = Math.round(end);
   const grace =
     graceTurns != null && graceTurns > 0
-      ? ` Doing nothing for more than ${graceTurns} ${graceTurns === 1 ? "turn" : "turns"} makes it worse.`
+      ? ` After ${graceTurns} idle ${graceTurns === 1 ? "turn" : "turns"}, inaction can add to severity.`
       : "";
   if (Math.abs(later - now) < 1)
     return `If nobody acts: holds near ${now} for ${turns} turns.${grace}`;
@@ -58,12 +58,18 @@ export interface ResponderView {
 }
 
 /** Why the viewer has no lever here, and who does. */
-export function noResponseText(responders: readonly ResponderView[]): string {
+export function noResponseText(
+  responders: readonly ResponderView[],
+  decisionClosed = false
+): string {
   if (responders.length === 0) {
+    if (decisionClosed) {
+      return "The response decision is closed. The crisis and its effects can continue.";
+    }
     return "Nobody can respond to this crisis directly. It runs its course and eases as its causes fade.";
   }
   const who = responders.map((r) => `${r.role.toLowerCase()} (${r.actions.join(", ")})`);
   const list =
     who.length === 1 ? who[0] : `${who.slice(0, -1).join("; ")} and ${who[who.length - 1]}`;
-  return `Your office has no response to this crisis. It can be answered by the ${list}. If none of them acts, it keeps escalating.`;
+  return `Your office has no response to this crisis. It can be answered by the ${list}.`;
 }

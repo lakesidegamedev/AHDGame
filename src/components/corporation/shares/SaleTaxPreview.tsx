@@ -2,11 +2,13 @@
 import { useEffect, useState } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { HoldingTerm } from "@/lib/corporations/rules/holdingTerms";
+import type { SaleTaxBreakdown } from "@/lib/corporations/rules/saleTaxBreakdown";
 
 interface SaleQuote {
   grossProceeds: number;
   withheldTax: number;
   netProceeds: number;
+  taxBreakdown?: SaleTaxBreakdown | null;
   outstandingArrears: number;
   turn: number;
 }
@@ -61,7 +63,10 @@ export function SaleTaxPreview({
     };
   }, [corpId, shares, holdingTerm, pricePerShare, inputKey]);
   return (
-    <div className="rounded-lg border border-card-border p-3 text-sm space-y-2" aria-live="polite">
+    <div
+      className="rounded-lg border border-card-border p-3 text-body space-y-2"
+      aria-live="polite"
+    >
       <p>
         Tax is withheld from share-sale profits before cash reaches your wallet. Cost basis is
         deducted first; the selected holding term and your current tax tier determine the rates.
@@ -70,6 +75,9 @@ export function SaleTaxPreview({
         <dl className="grid grid-cols-2 gap-1">
           <dt>Estimated gross proceeds</dt>
           <dd className="text-right">{formatAmount(quote.grossProceeds)}</dd>
+          {quote.taxBreakdown && (
+            <TaxBreakdownRows breakdown={quote.taxBreakdown} formatAmount={formatAmount} />
+          )}
           <dt>Tax withheld</dt>
           <dd className="text-right">{formatAmount(quote.withheldTax)}</dd>
           <dt>Estimated cash received</dt>
@@ -83,7 +91,7 @@ export function SaleTaxPreview({
           separate from the tax withheld on this sale.
         </p>
       )}
-      <p className="text-xs text-muted">
+      <p className="text-body-sm text-muted">
         {unavailable
           ? "The estimate is unavailable. Check your selected shares and try again. "
           : ""}
@@ -91,5 +99,49 @@ export function SaleTaxPreview({
         when they execute.
       </p>
     </div>
+  );
+}
+
+const pct = (n: number) => `${Math.round(n * 100) / 100}%`;
+
+function TaxBreakdownRows({
+  breakdown,
+  formatAmount,
+}: {
+  breakdown: SaleTaxBreakdown;
+  formatAmount: (n: number) => string;
+}) {
+  return (
+    <>
+      <dt>Cost basis of the shares sold</dt>
+      <dd className="text-right">{formatAmount(breakdown.costBasis)}</dd>
+      {breakdown.shortTermGain > 0 && (
+        <>
+          <dt>
+            Short-term gain at {pct(breakdown.shortTermRatePct)} (income rate, held under 48 turns)
+          </dt>
+          <dd className="text-right">
+            {formatAmount(breakdown.shortTermGain)} gives {formatAmount(breakdown.shortTermTax)}
+          </dd>
+        </>
+      )}
+      {breakdown.longTermGain > 0 && (
+        <>
+          <dt>
+            Long-term gain at {pct(breakdown.longTermRatePct)} (capital gains rate, held 48 turns or
+            more)
+          </dt>
+          <dd className="text-right">
+            {formatAmount(breakdown.longTermGain)} gives {formatAmount(breakdown.longTermTax)}
+          </dd>
+        </>
+      )}
+      {breakdown.shortTermGain <= 0 && breakdown.longTermGain <= 0 && (
+        <>
+          <dt>Gain</dt>
+          <dd className="text-right">None, so no tax</dd>
+        </>
+      )}
+    </>
   );
 }

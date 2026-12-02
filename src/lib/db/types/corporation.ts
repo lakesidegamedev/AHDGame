@@ -6,6 +6,7 @@ import type {
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { ShareHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import type { ObjectId } from "mongodb";
+import type { QualityPillars } from "@/lib/market/brandQuality";
 import type {
   ManufacturingDevelopmentCashReceiptV2,
   ManufacturingProductAdvertisingObligationV2,
@@ -113,6 +114,23 @@ export interface ShareOrder {
   escrowAnchor?: number;
   status: "open" | "filled" | "cancelled";
   /**
+   * Corporate buy orders: the CEO confirmed placing it below the operating
+   * reserve, so the turn does not give its escrow back to restore the reserve.
+   */
+  operatingReserveOverride?: boolean;
+  /**
+   * Corporate buy orders: the last turn the order gave escrow back so the
+   * company kept its operating reserve, and why.
+   */
+  operatingReserveTrim?: {
+    turn: number;
+    sharesReleased: number;
+    releasedLocal: number;
+    reason: string;
+  };
+  /** Why the order was cancelled, when the game cancelled it. */
+  cancelReason?: string;
+  /**
    * Idempotency key of the latest fill attempt, stamped atomically by the
    * order-claim write. Lets the next fill resume a crashed attempt's audit rows.
    */
@@ -204,8 +222,37 @@ export interface CorpAutopilotAdvisory {
   subject?: string;
 }
 
+export type CorpAutopilotProposal =
+  | {
+      id: string;
+      kind: "found";
+      issuedTurn: number;
+      ceoId: string;
+      userId: string;
+      stateId: string;
+      countryId: string;
+      sectorType: string;
+      strategyId?: string;
+      maxCostLocal: number;
+    }
+  | {
+      id: string;
+      kind: "dividends";
+      issuedTurn: number;
+      ceoId: string;
+      userId: string;
+      fromRate: number;
+      lastChangeMs: number | null;
+      rate: number;
+    };
+
 interface CorporationAutopilot {
   enabledTurn: number;
+  /** Distinguishes two sessions opened in the same turn; absent on legacy sessions. */
+  sessionId?: string;
+  proposals?: Partial<Record<"found" | "dividends", CorpAutopilotProposal>>;
+  /** Latest budget change autopilot made per lever. */
+  budgetChanges?: import("@/lib/corporations/rules/autopilotBudgetRule").AutopilotBudgetChanges;
   advisories?: CorpAutopilotAdvisory[];
   /** Last turn the owner was notified about each advisory kind (throttle). */
   notifiedTurn?: Partial<Record<CorpAutopilotAdvisoryKind, number>>;
@@ -264,6 +311,14 @@ export interface CorporationCeoPay {
 }
 
 export interface Corporation {
+  /** Explicit direct counterparties this company will not newly trade with. */
+  blockedTradeCorporationIds?: string[];
+  /** Policy frozen before the first edit during this in-flight turn. */
+  inFlightTradePolicy?: { turn: number; worldEpoch: string | null; blockedIds: string[] };
+  /** Shared write fence for policy changes and newly signed supply agreements. */
+  tradePolicyRevision?: number;
+  /** Revision fencing quoted share orders against treasury redenomination. */
+  shareMarketRevision?: number;
   /** Unified producer market: creditor claims, written only once the new market settles. */
   producerPayables?: import("./producerEconomy").ProducerPayablesState;
   /** Frozen migration fallback for unrecorded legacy personal cost basis. */
@@ -577,6 +632,8 @@ export interface Corporation {
    * Absent on legacy corps that have not yet completed a turn.
    */
   fundamentalSharePrice?: number;
+  /** CAS generation for consuming an observed order-flow window exactly once. */
+  priceMultiplierRevision?: number;
   /**
    * Carried order-flow multiplier from the previous 15-minute interval.
    * 1.0 = neutral. Decays 20% toward 1.0 each interval.
@@ -722,6 +779,14 @@ export interface Corporation {
    * Owner-enabled autopilot. The player stays CEO: `ceoType:"character"` and manual commands still work. Each turn the cautious NPP brain runs budgets, dividends, capacity and divestment, and records moves it judged worthwhile but will not make as `advisories`. Absent means the player runs the corp.
    */
   autopilot?: CorporationAutopilot;
+  /** Dedicated staff identity; retained when autopilot is switched off. */
+  autopilotAssistant?: {
+    id: string;
+    name: string;
+    hiredTurn: number;
+    trackRecord: import("./npp").NppCeoTrackRecord;
+    lastSampleTurn?: number;
+  };
   /** Owner limits on the NPP operator running this corporation. */
   operatorPolicy?: CorporationOperatorPolicy;
   /** Banked tax losses offsetting up to 80% of later taxable profit (anchor). */
@@ -881,6 +946,8 @@ export interface Corporation {
    * into corporationHistory. Absent until quality pillars (Package B) are live.
    */
   averageQuality?: number;
+  /** Pillar scores behind `averageQuality`, set in memory each turn for the history snapshot; not persisted on this document. */
+  qualityPillars?: QualityPillars;
   /** Project-bound cash receipt written beside the R&D cash debit while product lines v2 is on. */
   manufacturingProductDevelopmentReceiptV2?: ManufacturingDevelopmentCashReceiptV2;
   manufacturingProductAdvertisingObligationsV2?: ManufacturingProductAdvertisingObligationV2[];
@@ -917,6 +984,9 @@ export interface Corporation {
    * dividends, and CEO pay while active.
    */
   imfBailoutActive?: boolean;
+  /** Native interest evidence stamped with each loan debit and copied to turn history. */
+  bankLoanInterestPaidByTurn?: Record<string, number>;
+  bankLoanInterestCurrencyByTurn?: Record<string, CurrencyCode>;
   /** Canonical IMF institution corporation that receives equity and facility remittances. */
   imfBailoutImfCorporationId?: ObjectId;
   /** Target IMF fully diluted ownership % set at bailout (0, 100). */
@@ -1045,8 +1115,52 @@ export interface Corporation {
   parentDividendFloorSetByCorpId?: ObjectId;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
   lastSpinOffTurn?: number;
+  /** Pending parent proposal to move specified sites into this subsidiary. */
+  subsidiarySectorTransfer?: {
+    id: ObjectId;
+    parentId: ObjectId;
+    parentUserId: ObjectId;
+    parentCharacterId?: string | null;
+    recipientUserId: ObjectId;
+    recipientCeoId: ObjectId;
+    recipientCeoHistoryLength: number;
+    parentCeoHistoryLength: number;
+    sectorType: import("@/lib/constants/corporationsClient").OperatingSectorType;
+    sectorTypes: import("@/lib/constants/corporationsClient").OperatingSectorType[];
+    sites: Array<{
+      id: ObjectId;
+      name: string;
+      sectorType: OperatingSectorType;
+      stateId: string;
+      countryId: string;
+      claimId?: string;
+      loanId?: string;
+      loanOutstanding?: number;
+      loanCurrency?: string;
+    }>;
+    createdTurn: number;
+    expiresTurn: number;
+  } | null;
+  lastSubsidiarySectorTransferId?: ObjectId | null;
   /** Per-subsidiary cooldown anchor for parent capital injections into this corp. */
   lastCapitalInjectionTurn?: number;
+  /** Frozen capital-transfer quote retained for interruption recovery and same-turn retries. */
+  capitalInjectionIntent?: {
+    key: string;
+    parentId: string;
+    turn: number;
+    completed?: boolean;
+    amountParent: number;
+    amountSubsidiary: number;
+    parentCurrency?: CurrencyCode;
+    subsidiaryCurrency?: CurrencyCode;
+    parentStampedCurrency?: CurrencyCode;
+    subsidiaryStampedCurrency?: CurrencyCode;
+    parentRate: number;
+    subsidiaryRate: number;
+    createdAt: Date;
+    turnLengthMinutes: number;
+  };
   /**
    * Divestiture ordered as the remedy on a cleared-with-conditions merger (C3).
    * Satisfied by spinning off the named industry; overdue it fines this corp

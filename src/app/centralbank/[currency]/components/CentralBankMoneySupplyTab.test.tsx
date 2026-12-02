@@ -104,6 +104,67 @@ describe("CentralBankMoneySupplyTab", () => {
     expect(screen.getByText(/^qe$/i)).toBeTruthy();
   });
 
+  it("says what lending reserves and net money creation are", () => {
+    render(
+      <CentralBankMoneySupplyTab
+        countryId="US"
+        data={data}
+        canOperate={false}
+        onChanged={() => {}}
+      />
+    );
+
+    expect(screen.getByText(/Lending reserves are what commercial banks hold/)).toBeTruthy();
+    expect(
+      screen.getByText(/Net explicit money creation is money this bank has created/)
+    ).toBeTruthy();
+  });
+
+  it("shows new household income as its own rows, explained, only once it exists", () => {
+    const { rerender } = render(
+      <CentralBankMoneySupplyTab
+        countryId="US"
+        data={{ ...data, newHouseholdIncomeTurn: 1234, newHouseholdIncomeLifetime: 56789 }}
+        canOperate={false}
+        onChanged={() => {}}
+      />
+    );
+    expect(screen.getByText("New household income, last turn")).toBeTruthy();
+    expect(screen.getByText("New household income, since the world began")).toBeTruthy();
+    expect(screen.getByText(/twice the annual real growth rate/)).toBeTruthy();
+    rerender(
+      <CentralBankMoneySupplyTab
+        countryId="US"
+        data={data}
+        canOperate={false}
+        onChanged={() => {}}
+      />
+    );
+    expect(screen.queryByText("New household income, last turn")).toBeNull();
+  });
+
+  it("shows the spending power top-up as its own rows, only once it exists", () => {
+    const { rerender } = render(
+      <CentralBankMoneySupplyTab
+        countryId="US"
+        data={{ ...data, householdSpendingPowerTurn: 77, householdSpendingPowerLifetime: 999 }}
+        canOperate={false}
+        onChanged={() => {}}
+      />
+    );
+    expect(screen.getByText("Household spending power top-up, last turn")).toBeTruthy();
+    expect(screen.getByText("Household spending power top-up, since the world began")).toBeTruthy();
+    rerender(
+      <CentralBankMoneySupplyTab
+        countryId="US"
+        data={data}
+        canOperate={false}
+        onChanged={() => {}}
+      />
+    );
+    expect(screen.queryByText("Household spending power top-up, last turn")).toBeNull();
+  });
+
   it("shows all four policy tools to an authorized chair", () => {
     render(
       <CentralBankMoneySupplyTab countryId="US" data={data} canOperate onChanged={() => {}} />

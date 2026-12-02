@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/contexts/ToastContext";
 import { useGameClock } from "@/contexts/useGameClock";
+import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { LocalTime } from "@/components/time/LocalTime";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -20,7 +21,13 @@ interface NominationDisplay {
 interface RoleState {
   role: "speaker_ng_reps" | "president_ng_senate";
   label: string;
-  leader: { characterId: string | null; characterName: string; party: string | null } | null;
+  leader: {
+    characterId: string | null;
+    characterName: string;
+    party: string | null;
+    avatarUrl?: string;
+    profileHref?: string;
+  } | null;
   election: {
     status: string;
     startedAt: string;
@@ -126,20 +133,23 @@ export function NgChamberLeadershipPanel({ countryId }: { countryId: CountryId }
             className="rounded-xl border border-card-border/40 bg-card-muted/30 p-4 space-y-3"
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-body-sm font-medium text-muted">{r.label}</p>
-                <p className="text-base font-semibold text-foreground mt-0.5">
-                  {r.leader?.characterName ?? "Vacant"}
-                </p>
-                {r.leader?.party && (
-                  <p className="text-xs text-muted">{r.leader.party.toUpperCase()}</p>
-                )}
-              </div>
+              <OfficeholderPortrait
+                compact
+                role={r.label}
+                detail={r.leader?.party?.toUpperCase()}
+                holder={
+                  r.leader && {
+                    name: r.leader.characterName,
+                    avatarUrl: r.leader.avatarUrl,
+                    href: r.leader.profileHref,
+                  }
+                }
+              />
               {viewer.isAdmin && !isElectionActive && (
                 <button
                   onClick={() => postAction(r.role, "start_election")}
                   disabled={busy}
-                  className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-1.5 text-xs font-semibold text-warning hover:bg-warning/20 disabled:opacity-40 transition-colors"
+                  className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-1.5 text-body-sm font-semibold text-warning hover:bg-warning/20 disabled:opacity-40 transition-colors"
                 >
                   Admin · open election
                 </button>
@@ -148,7 +158,7 @@ export function NgChamberLeadershipPanel({ countryId }: { countryId: CountryId }
 
             {isElectionActive && (
               <div className="space-y-2">
-                <p className="text-xs text-muted">
+                <p className="text-body-sm text-muted">
                   Election open — closes <LocalTime value={r.election!.endsAt} />.{" "}
                   {r.eligibilityLabel.replace(/^./, (c) => c.toUpperCase())} may declare and vote.
                 </p>
@@ -157,7 +167,7 @@ export function NgChamberLeadershipPanel({ countryId }: { countryId: CountryId }
                   <button
                     onClick={() => postAction(r.role, "declare")}
                     disabled={busy}
-                    className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20 disabled:opacity-40 transition-colors"
+                    className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-body-sm font-semibold text-primary hover:bg-primary/20 disabled:opacity-40 transition-colors"
                   >
                     Declare for this office
                   </button>
@@ -166,7 +176,7 @@ export function NgChamberLeadershipPanel({ countryId }: { countryId: CountryId }
                   <button
                     onClick={() => postAction(r.role, "withdraw")}
                     disabled={busy}
-                    className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-xs text-muted hover:text-foreground disabled:opacity-40 transition-colors"
+                    className="rounded-lg border border-card-border bg-card px-3 py-1.5 text-body-sm text-muted hover:text-foreground disabled:opacity-40 transition-colors"
                   >
                     Withdraw your nomination
                   </button>
@@ -183,10 +193,10 @@ export function NgChamberLeadershipPanel({ countryId }: { countryId: CountryId }
                           className="flex items-center justify-between gap-3 rounded-lg border border-card-border/60 bg-background/40 px-3 py-2"
                         >
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground truncate">
+                            <p className="text-body font-medium text-foreground truncate">
                               {n.nomineeName}
                             </p>
-                            <p className="text-[10px] text-muted">
+                            <p className="text-body-sm text-muted">
                               {(n.nomineeParty ?? "").toUpperCase()} · {n.votesFor} votes
                             </p>
                           </div>
@@ -194,7 +204,7 @@ export function NgChamberLeadershipPanel({ countryId }: { countryId: CountryId }
                             <button
                               onClick={() => postAction(r.role, "vote", n._id)}
                               disabled={busy || isMyVote}
-                              className={`shrink-0 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                              className={`shrink-0 rounded-lg px-3 py-1 text-body-sm font-semibold transition-colors ${
                                 isMyVote
                                   ? "border border-success/40 bg-success/10 text-success"
                                   : "border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
@@ -208,13 +218,13 @@ export function NgChamberLeadershipPanel({ countryId }: { countryId: CountryId }
                     })}
                   </ul>
                 ) : (
-                  <p className="text-xs text-muted/70">No nominations yet.</p>
+                  <p className="text-body-sm text-muted/70">No nominations yet.</p>
                 )}
               </div>
             )}
 
             {!isElectionActive && r.leader?.characterId == null && (
-              <p className="text-xs text-muted/70">
+              <p className="text-body-sm text-muted/70">
                 No presiding officer seated. An admin can open an election.
               </p>
             )}

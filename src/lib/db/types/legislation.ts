@@ -42,6 +42,7 @@ export type BillStatus =
   | "proposed"
   | "active"
   | "passed_origin"
+  | "floor_denied"
   | "active_other"
   /**
    * Both chambers voting AT ONCE, each into its own tally; passes only if every chamber
@@ -457,7 +458,32 @@ export function isPolicyProvision(p: BillProvision): p is PolicyProvision {
   );
 }
 
+export interface BillLifecycleReceipt {
+  turn: number;
+  fromStatus: string;
+  toStatus: string;
+  chamber?: string;
+  category?: string;
+  provisionFamily?: string;
+  voteMargin: number;
+  counters: {
+    billsProcessed: number;
+    billsPassed: number;
+    billsFailed: number;
+    billsVetoed: number;
+  };
+  enactedCategories: string[];
+  transitionedTo: Record<string, number>;
+}
+
 export interface Bill {
+  confidenceDesignation?: {
+    pmCharacterId: ObjectId;
+    formedAt: Date;
+    formedTurn: number | null;
+    designatedAt: Date;
+  };
+  lifecycleReceipts?: BillLifecycleReceipt[];
   _id: ObjectId;
   title: string;
   summary: string;
@@ -473,6 +499,9 @@ export interface Bill {
   nppSponsored?: boolean;
   coSponsors?: { characterId: ObjectId; characterName: string }[];
   status: BillStatus;
+  /** Ordinary US bill awaits its chamber majority leader before opening each vote. */
+  floorLeadershipGate?: boolean;
+  floorDenial?: { chamber: "house" | "senate"; leaderId: ObjectId; decidedAt: Date };
   votesFor: number;
   votesAgainst: number;
   votesAbstain: number;

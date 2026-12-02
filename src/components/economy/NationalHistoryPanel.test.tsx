@@ -43,11 +43,19 @@ function mockFetch(response: unknown) {
   return fetchMock;
 }
 
-function renderPanel(props: { countryId: "US" | "JP"; compact?: boolean }) {
+function renderPanel(props: {
+  countryId: "US" | "JP";
+  compact?: boolean;
+  liveGdpMillions?: number | null;
+}) {
   return render(panel(props));
 }
 
-function panel(props: { countryId: "US" | "JP"; compact?: boolean }) {
+function panel(props: {
+  countryId: "US" | "JP";
+  compact?: boolean;
+  liveGdpMillions?: number | null;
+}) {
   return (
     <NextIntlClientProvider locale="en" messages={en}>
       <NationalHistoryPanel {...props} />
@@ -66,6 +74,102 @@ describe("NationalHistoryPanel", () => {
     vi.unstubAllGlobals();
   });
 
+  it("loads market history only when selected and labels the recorded anchor currency", async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL) =>
+        new Response(
+          JSON.stringify(
+            String(input).includes("market-history")
+              ? {
+                  countryId: "US",
+                  exchange: "nyse",
+                  turns: 120,
+                  points: [
+                    { turn: 1, year: null, marketCap: 100 },
+                    { turn: 3, year: null, marketCap: 150 },
+                  ],
+                }
+              : payload
+          ),
+          { status: 200 }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel({ countryId: "US" });
+    await screen.findByText("$1.20T");
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("market-history"))).toBe(
+      false
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Stock market capitalization/ }));
+    expect(await screen.findByText("₳150")).toBeTruthy();
+    expect(screen.getByText(/\+50.0% over window/)).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes("market-history?turns=120"))
+    ).toBe(true);
+    expect(screen.getByText("anchor currency (₳)")).toBeTruthy();
+  });
+
+  it("refetches the selected market series at the newly completed turn", async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL) =>
+        new Response(
+          JSON.stringify(
+            String(input).includes("market-history")
+              ? {
+                  countryId: "US",
+                  exchange: "nyse",
+                  turns: 120,
+                  points: [
+                    { turn: 1, year: null, marketCap: 100 },
+                    { turn: 3, year: null, marketCap: 150 },
+                  ],
+                }
+              : payload
+          ),
+          { status: 200 }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderPanel({ countryId: "US" });
+    await screen.findByText("$1.20T");
+    fireEvent.click(screen.getByRole("button", { name: /Stock market capitalization/ }));
+    await screen.findByText("₳150");
+    await act(async () => {
+      gameEvents.handler?.({ type: "turn_complete", payload: { turn: 4 }, timestamp: "" });
+    });
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).includes("market-history?turns=120&until=4")
+        )
+      ).toBe(true)
+    );
+  });
+
+  it("shows an honest empty stock history instead of a zero", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (input: RequestInfo | URL) =>
+          new Response(
+            JSON.stringify(
+              String(input).includes("market-history")
+                ? { countryId: "US", exchange: null, turns: 120, points: [] }
+                : payload
+            ),
+            { status: 200 }
+          )
+      )
+    );
+    renderPanel({ countryId: "US" });
+    await screen.findByText("$1.20T");
+    fireEvent.click(screen.getByRole("button", { name: /Stock market capitalization/ }));
+    expect(
+      await screen.findByText(/Not enough recorded market capitalization history/)
+    ).toBeTruthy();
+    expect(screen.queryByText("₳0")).toBeNull();
+  });
+
   it("shows the newest value for the default GDP series", async () => {
     renderPanel({ countryId: "US" });
     expect(await screen.findByText("$1.20T")).toBeTruthy();
@@ -73,11 +177,17 @@ describe("NationalHistoryPanel", () => {
     expect(screen.getByRole("button", { name: /GDP per capita/ })).toBeTruthy();
   });
 
+  it("shows the live GDP figure as the headline so it matches the rest of the page", async () => {
+    renderPanel({ countryId: "US", liveGdpMillions: 1_260_000 });
+    expect(await screen.findByText("$1.26T")).toBeTruthy();
+    expect(screen.getByText(/\+26.0% over window/)).toBeTruthy();
+  });
+
   it("switches to population and reports its own window change", async () => {
     renderPanel({ countryId: "US" });
     await screen.findByText("$1.20T");
     fireEvent.click(screen.getByRole("button", { name: /Population/ }));
-    expect(await screen.findByText(/102\.00M people/)).toBeTruthy();
+    expect((await screen.findAllByText(/102\.00M people/)).length).toBeGreaterThan(0);
     expect(screen.getByText(/\+2.0% over window/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Population/ }).getAttribute("aria-pressed")).toBe(
       "true"
@@ -123,14 +233,14 @@ describe("NationalHistoryPanel", () => {
 
     const { rerender } = renderPanel({ countryId: "US" });
     rerender(panel({ countryId: "JP" }));
-    expect(await screen.findByText(/9\.99T/)).toBeTruthy();
+    expect((await screen.findAllByText(/9\.99T/)).length).toBeGreaterThan(0);
 
     // The country the panel moved away from resolves after the switch.
     await act(async () => {
       deferred.resolve(new Response(JSON.stringify(payload), { status: 200 }));
     });
     expect(screen.queryByText(/1\.20T/)).toBeNull();
-    expect(screen.getByText(/9\.99T/)).toBeTruthy();
+    expect(screen.getAllByText(/9\.99T/).length).toBeGreaterThan(0);
   });
 
   it("explains a thin series instead of drawing a flat zero line", async () => {

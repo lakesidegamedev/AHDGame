@@ -97,6 +97,7 @@ import type {
 } from "@/components/navbar/experimentalNavTypes";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { announceCharacterSwitch } from "@/lib/characterSwitchSignal";
 
 const NavCustomizeDialog = dynamic(
   () =>
@@ -114,7 +115,7 @@ const DesktopMegaMenu = dynamic(
 export interface ExperimentalNavbarProps {
   navigationVariant?: "a" | "b";
   desktopLayout?: DesktopNavigationLayout | null;
-  /** Phone layout for experimental users; null keeps the standard menu. */
+  /** Phone layout; null keeps the standard menu. */
   mobileLayout?: MobileNavigationLayout | null;
   /** Saved pins and group order; used by the grouped-cards layout only. */
   navCustomization?: unknown;
@@ -210,8 +211,9 @@ function useExperimentalNavbarContext({
   const dropdownPanelRef = useRef<HTMLDivElement>(null);
 
   // Grouped cards is the layout that carries the customisable bar: wide
-  // container, gear menu, pinned destinations and per-group order.
-  const customizableNav = desktopLayout === "cards";
+  // container, gear menu, pinned destinations and per-group order. Pins and
+  // order save to the account, so signed-out visitors see the cards without them.
+  const customizableNav = desktopLayout === "cards" && !!user;
   const { showToast } = useToast();
   const refetchNav = useRefetchNav();
   const widgetSetup = useWidgetSetup();
@@ -370,14 +372,20 @@ function useExperimentalNavbarContext({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ characterId }),
         });
-        if (res.ok) window.location.reload();
+        if (res.ok) {
+          announceCharacterSwitch({
+            characterId,
+            name: adminCharacters?.find((c) => c.id === characterId)?.name ?? null,
+          });
+          window.location.reload();
+        }
       } catch {
         /* ignore */
       } finally {
         setSwitchingCharacter(false);
       }
     },
-    [switchingCharacter]
+    [switchingCharacter, adminCharacters]
   );
 
   const handleSwitchImperial = useCallback(
@@ -470,6 +478,7 @@ function useExperimentalNavbarContext({
       : null;
 
   const nationalDetailSections = buildNationalDetailsSections(pageCountry as CountryId, {
+    homeState,
     activePresidentElection,
     charters: charterEntry,
     hasActiveReferendumCampaign,
@@ -477,6 +486,7 @@ function useExperimentalNavbarContext({
   });
 
   const worldSubItems = visibleWorldNavItems({
+    cabinetOffice,
     myCorporationHasGroup,
     countryId: pageCountry,
     myCorporationId,
@@ -524,7 +534,7 @@ function useExperimentalNavbarContext({
                   <span className="text-body-sm font-medium text-muted">
                     {t("menus.world.headers.leaderboard")}
                   </span>
-                  <span className="rounded-full bg-warning/15 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-warning">
+                  <span className="rounded-full bg-warning/15 px-1.5 py-px text-body-sm font-semibold uppercase tracking-wide text-warning">
                     {t("menus.world.headers.beta")}
                   </span>
                 </div>
@@ -552,7 +562,7 @@ function useExperimentalNavbarContext({
               dot={item.primary ? "bg-primary" : undefined}
               nested={item.parentId != null}
               meta={item.badge ? String(item.badge > 9 ? "9+" : item.badge) : undefined}
-              metaClass="rounded-full bg-error px-1.5 text-[10px] font-semibold text-white"
+              metaClass="rounded-full bg-error px-1.5 text-body-sm font-semibold text-white"
             >
               {t(item.labelKey)}
             </MenuRow>
@@ -619,7 +629,7 @@ function useExperimentalNavbarContext({
                     }))
                   }
                   aria-expanded={isExpanded}
-                  className="flex w-full items-center justify-between px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted/80 transition-colors hover:text-foreground"
+                  className="flex w-full items-center justify-between px-2.5 pb-1 pt-2 text-body-sm font-semibold uppercase tracking-wider text-muted/80 transition-colors hover:text-foreground"
                 >
                   {t(section.titleKey)}
                   {/* Explicit `text-muted` — same fix as CollapsibleNavSection
@@ -671,7 +681,7 @@ function useExperimentalNavbarContext({
         >
           <span className="flex min-w-0 flex-col gap-0.5">
             <span>{item.label}</span>
-            <span className="text-[12px] font-normal leading-snug text-muted">
+            <span className="text-body-sm font-normal leading-snug text-muted">
               {item.description}
             </span>
           </span>
@@ -767,7 +777,7 @@ function useExperimentalNavbarContext({
         target="_blank"
         rel="noopener noreferrer"
         onClick={closeAll}
-        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-fg-2 transition-colors hover:bg-white/5"
+        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-body-sm text-fg-2 transition-colors hover:bg-white/5"
       >
         Discord
       </a>
@@ -776,7 +786,7 @@ function useExperimentalNavbarContext({
         target="_blank"
         rel="noopener noreferrer"
         onClick={closeAll}
-        className="store-purchase-cta flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-fg-2 transition-colors hover:bg-white/5"
+        className="store-purchase-cta flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-body-sm text-fg-2 transition-colors hover:bg-white/5"
       >
         {t("help.patreon")}
       </a>
@@ -785,14 +795,14 @@ function useExperimentalNavbarContext({
         target="_blank"
         rel="noopener noreferrer"
         onClick={closeAll}
-        className="store-purchase-cta flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-fg-2 transition-colors hover:bg-white/5"
+        className="store-purchase-cta flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-body-sm text-fg-2 transition-colors hover:bg-white/5"
       >
         {t("help.supporterWall")}
       </a>
       <a
         href={HELP_SUPPORT_EMAIL}
         onClick={closeAll}
-        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-fg-2 transition-colors hover:bg-white/5"
+        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-body-sm text-fg-2 transition-colors hover:bg-white/5"
       >
         {t("help.emailSupport")}
       </a>
@@ -804,7 +814,7 @@ function useExperimentalNavbarContext({
             onOpenFeedback();
           }}
           disabled={feedbackCapturing}
-          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-fg-2 transition-colors hover:bg-white/5 disabled:cursor-wait disabled:opacity-70"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-body-sm text-fg-2 transition-colors hover:bg-white/5 disabled:cursor-wait disabled:opacity-70"
         >
           {feedbackCapturing ? t("common.capturingScreenshot") : t("common.quickSuggest")}
         </button>
@@ -835,7 +845,7 @@ function useExperimentalNavbarContext({
             target="_blank"
             rel="noopener noreferrer"
             onClick={closeAll}
-            className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-fg-2 transition-colors hover:bg-white/5"
+            className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-body-sm text-fg-2 transition-colors hover:bg-white/5"
           >
             {t(item.labelKey)}
           </a>
@@ -1042,6 +1052,7 @@ function useExperimentalNavbarContext({
       imperialCharacter,
       isImperialMode,
       justiceOffice,
+      desktopMenus,
       megaPanel,
       mobileDock,
       mobileMenuOpen,

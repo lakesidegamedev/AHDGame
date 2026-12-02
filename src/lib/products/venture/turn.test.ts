@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import { newVenture, referenceFundingPerTurn } from "./engine";
 import { settleCancelledVentureReceipt } from "./refund";
-import { loadVentureBoostBySectorId, processProductVentures } from "./turn";
+import { hitLiftSentence, loadVentureBoostBySectorId, processProductVentures } from "./turn";
 import type { ProductVenture } from "./types";
 
 const corpId = new ObjectId();
@@ -55,6 +55,26 @@ function setup(cash = 1_000_000, ventures: ProductVenture[] = []) {
         find: () => ({ toArray: async () => [{ ...corpRow }] }),
         findOne: async () => ({ ...corpRow }),
         updateOne: async (filter: Record<string, unknown>, update: Record<string, any>) => {
+          if (Array.isArray(update)) {
+            const amountKey = Object.keys(filter).find((k) => k.endsWith(".localAmount"))!;
+            const id = amountKey.split(".")[1];
+            const receipt = (
+              corpRow.productVentureDebitsV1 as Record<
+                string,
+                { turn: number; localAmount?: number }
+              >
+            )[id];
+            if (
+              !receipt ||
+              !(receipt.localAmount! > 0) ||
+              (filter[`productVentureDebitsV1.${id}.turn`] !== undefined &&
+                receipt.turn !== filter[`productVentureDebitsV1.${id}.turn`])
+            )
+              return { matchedCount: 0 };
+            corpRow.liquidCapital = Number(corpRow.liquidCapital) + receipt.localAmount!;
+            delete (corpRow.productVentureDebitsV1 as Record<string, unknown>)[id];
+            return { matchedCount: 1 };
+          }
           corpUpdates.push(update);
           const receipts = (corpRow.productVentureDebitsV1 ?? {}) as Record<string, any>;
           const key = Object.keys(filter).find((k) => k.endsWith(".turn"));
@@ -277,5 +297,16 @@ describe("loadVentureBoostBySectorId", () => {
       enabled: { media: true, manufacturing: true },
     });
     expect(none.get(sectorId.toString())).toBeUndefined();
+  });
+});
+
+describe("hitLiftSentence", () => {
+  it("names the cap only when the business outgrew the product", () => {
+    expect(hitLiftSentence(0.15, 1)).toBe(
+      "Revenue across your matching sectors rises 15% for the next three days."
+    );
+    expect(hitLiftSentence(0.005, 0.05)).toContain("rises 0.5%");
+    expect(hitLiftSentence(0.005, 0.05)).toContain("business size the product was developed for");
+    expect(hitLiftSentence(0.0002, 0.001)).toContain("less than 0.1%");
   });
 });

@@ -4,7 +4,7 @@ import type { NotificationType } from "@/lib/db/types/notifications";
 export const ACTION_TYPES: ReadonlySet<NotificationType> = new Set([
   "bill_vote_open",
   "party_whip_issued",
-  "crisis",
+  // Crisis notices go to affected players. The live Crisis Board shows which ones need a response.
   "player_event",
   "ceo_vote_offer",
   "corp_vote_opened",
@@ -21,6 +21,7 @@ export const ACTION_TYPES: ReadonlySet<NotificationType> = new Set([
   "corp_supply_agreement_offer",
   "corp_product_event",
   "election_opened",
+  "running_mate_invite",
   "leadership_election_opened",
   "national_leadership_election_opened",
   "committee_election_opened",

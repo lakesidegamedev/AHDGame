@@ -1,3 +1,4 @@
+import { writeParentBranding } from "@/lib/corporations/subsidiaries/parentBrandingWrite";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -5,7 +6,11 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { updateCorporationSettingsSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeo,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import { getGameState } from "@/lib/gameState";
 import { evaluateCeoSalaryVote, openCeoSalaryVote } from "@/lib/corporations/ceoSalaryVote";
 import { loadValuationFxRates } from "@/lib/currency/corporationCapital";
@@ -57,9 +62,19 @@ export async function updateCorporationSettings(request: Request, { params }: Ro
     if (!resolved.ok) return resolved.response;
     const { corporation } = resolved;
 
-    // Only CEO can modify settings
-    const ceoCheck = requireCeo(corporation, auth.user.userId);
-    if (ceoCheck) return ceoCheck;
+    // Parent direction is limited to the banner; other settings remain CEO-only.
+    const ceoCheck = requireCeo(corporation, auth.user);
+    let directingParentId = null;
+    if (ceoCheck) {
+      if (
+        Object.keys(parsed.data).some((key) => key !== "headerImageUrl") ||
+        parsed.data.headerImageUrl === undefined
+      )
+        return ceoCheck;
+      const authorization = await requireCeoOrDirectingParent(db, corporation, auth.user);
+      if (!authorization.ok) return authorization.response;
+      directingParentId = authorization.directingParentId;
+    }
 
     if (
       corporation.imfBailoutActive &&
@@ -311,7 +326,20 @@ export async function updateCorporationSettings(request: Request, { params }: Ro
     if (techUnset && Object.keys(techUnset).length > 0) updateDoc.$unset = techUnset;
     if (techInc && Object.keys(techInc).length > 0) updateDoc.$inc = techInc;
 
-    await corporationsCollection(db).updateOne({ _id: corporation._id }, updateDoc);
+    if (directingParentId) {
+      const saved = await writeParentBranding(
+        db,
+        auth.user,
+        corporation._id,
+        directingParentId,
+        { headerImageUrl: corporation.headerImageUrl ?? null },
+        { $set: updates }
+      );
+      if (!saved)
+        return errorResponse(409, "The subsidiary or parent CEO changed. Refresh and try again.");
+    } else {
+      await corporationsCollection(db).updateOne({ _id: corporation._id }, updateDoc);
+    }
 
     return NextResponse.json({
       success: true,

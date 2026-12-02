@@ -31,7 +31,10 @@ export interface PersonalIncomeData {
    */
   ceoSalaryCurrencyCode?: string | null;
   bondIncomePerTurn?: number;
+  /** Expected dividends per turn if every company pays what it last paid. A forecast. */
   dividendIncomePerTurn?: number;
+  /** Dividends actually credited on the newest payout turn (anchor units). */
+  dividendsReceived?: { turn: number; amountAnchor: number } | null;
   /** Per-currency wallet balances (post-forex). Personal is liquid; savings is high-yield. */
   forexBalances?: {
     personal: Partial<Record<CurrencyCode, number>>;
@@ -329,7 +332,8 @@ function CashPanel({
         {/* Income flows that credit to personal cash */}
         {(ceoSalaryPerHour > 0 ||
           (personalIncome.bondIncomePerTurn ?? 0) > 0 ||
-          (personalIncome.dividendIncomePerTurn ?? 0) > 0) && (
+          (personalIncome.dividendIncomePerTurn ?? 0) > 0 ||
+          personalIncome.dividendsReceived != null) && (
           <div
             className={`space-y-1.5${forexCurrencies.length > 0 ? " border-t border-card-border pt-1.5" : ""}`}
           >
@@ -353,15 +357,26 @@ function CashPanel({
                 </span>
               </div>
             )}
-            {(personalIncome.dividendIncomePerTurn ?? 0) > 0 && (
+            {personalIncome.dividendsReceived != null ? (
               <div className="flex justify-between">
-                <span className="text-muted">{t("dividendIncome")}</span>
+                <span className="text-muted">
+                  {t("dividendsReceived", { turn: personalIncome.dividendsReceived.turn })}
+                </span>
                 <span className="text-success tabular-nums">
-                  {t("plusPerTurn", {
-                    amount: formatFull(personalIncome.dividendIncomePerTurn!, currencyCode),
-                  })}
+                  +{formatFull(personalIncome.dividendsReceived.amountAnchor, currencyCode)}
                 </span>
               </div>
+            ) : (
+              (personalIncome.dividendIncomePerTurn ?? 0) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted">{t("dividendExpected")}</span>
+                  <span className="text-success tabular-nums">
+                    {t("plusPerTurn", {
+                      amount: formatFull(personalIncome.dividendIncomePerTurn!, currencyCode),
+                    })}
+                  </span>
+                </div>
+              )
             )}
           </div>
         )}
@@ -436,12 +451,23 @@ export function FinancialStrip({
   const donorValue = (
     <span className="text-heading font-semibold tabular-nums text-foreground">
       {t("level", { level: donorLevel })}
-      <span className="ml-1 text-body font-normal text-muted">/ {maxDonorLevel}</span>
+      {/* The ceiling is the donor network's top level, not a 10-point stat. */}
+      <span
+        className="ml-1 text-body font-normal text-muted"
+        title={`Donor network levels run up to ${maxDonorLevel}.`}
+      >
+        / {maxDonorLevel} max
+      </span>
     </span>
   );
+  // Same compact style as personal cash beside it; the exact amount is on hover.
+  const campaignSymbol = CURRENCY_SYMBOLS[currencyCode] ?? currencyCode;
   const campaignValue = (
-    <span className="text-heading font-semibold tabular-nums text-foreground">
-      {formatCurrencyFaceAmount(campaignFunds, currencyCode)}
+    <span
+      className="text-heading font-semibold tabular-nums text-foreground"
+      title={formatCurrencyFaceAmount(campaignFunds, currencyCode)}
+    >
+      {`${campaignSymbol}${formatCompactNumber(campaignFunds)}`}
     </span>
   );
   const personalValue = (
@@ -574,7 +600,7 @@ function Figure({
           <span className="text-body-sm text-muted">
             {label}
             {expandable && (
-              <span aria-hidden className="ml-1.5 text-body-xs">
+              <span aria-hidden className="ml-1.5 text-body-sm">
                 {open ? "\u25B2" : "\u25BC"}
               </span>
             )}

@@ -7,9 +7,9 @@
 import type { BankCharter } from "@/lib/db/types/bank";
 
 /**
- * Default share of financial-sector capacity allocated to the branch network
- * (vs commodity `financial_services` output) when the CEO has not set one.
- * Provisional - flagged for user review.
+ * Default share of financial-sector capacity that backs the branch network's
+ * deposit ceiling when the CEO has not set one. Backing deposits never takes
+ * capacity away from financial-services output.
  */
 export const DEFAULT_BRANCH_CAPACITY_SHARE = 0.5;
 

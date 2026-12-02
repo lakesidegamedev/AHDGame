@@ -1,8 +1,14 @@
+import { Suspense } from "react";
+import { CountryCrisisNotice } from "@/components/crises/CountryCrisisNotice";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { countImplementedSuggestions } from "@/lib/suggestions/completionAnnouncement";
 import { resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
-import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
-import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
+import {
+  campaignLocalRate,
+  loadCampaignCurrencyRates,
+  loadCampaignPriceLevel,
+} from "@/lib/campaigns/campaignCurrency";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -18,7 +24,7 @@ import { loadCharacterRoleBonuses } from "@/lib/actions/characterRoleBonuses";
 import { resolveProfilePositionLabels } from "@/lib/profilePositionLabels";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { resolveGameYear } from "@/lib/era/era";
-import { fundraiseYieldLocal } from "@/lib/actions";
+import { fundraiseYieldLocal, makeFundsFormatter, quoteCampaignAction } from "@/lib/actions";
 import { resolveStartingCountryId } from "@/lib/utils/profileDemographics";
 import type { CountryId } from "@/lib/constants/countries";
 import type {
@@ -58,6 +64,7 @@ import {
   computeInfamyPenalty,
   computeTurnGain,
   computeBonusActions,
+  loadLeadershipBonusOptions,
 } from "@/lib/parties/influenceQueries";
 import { PolicyDemographicsCard } from "./components/PolicyDemographicsCard";
 import { CharacterStatsPanel } from "./components/CharacterStatsPanel";
@@ -75,6 +82,7 @@ import { getMilitaryCommands } from "@/lib/db/collections/militaryCommands";
 import { resolveGeneralEra } from "@/lib/military/currentGeneralEra";
 import { PoliticalStanding } from "./components/PoliticalStanding";
 import { FinancialStrip } from "./components/FinancialStrip";
+import { MoneyHistoryPanel } from "./components/MoneyHistoryPanel";
 import { CareerHistory } from "./components/CareerHistory";
 import {
   fetchPartyHistory,
@@ -87,7 +95,7 @@ import { CeoCorporationCard } from "./components/CeoCorporationCard";
 import { ReplayTutorialButton } from "@/components/tutorial/ReplayTutorialButton";
 import { OnboardingFlaggedCard } from "./components/OnboardingFlaggedCard";
 import { isOnboardingDismissed, loadOnboardingChecklist } from "@/lib/onboarding/checklist";
-import { recordOnboardingProgress } from "@/lib/onboarding/stepStamps";
+import { isWithinOnboardingWindow, recordOnboardingProgress } from "@/lib/onboarding/stepStamps";
 import { loadFirstDays, type FirstDaysData } from "@/lib/onboarding/firstDays";
 import { FirstDaysPanel } from "./components/FirstDaysPanel";
 import { partiesUrl } from "@/lib/urls";
@@ -116,6 +124,7 @@ import { unionContributionIncomePerTurn } from "@/lib/unions/unionContributionIn
 import { ACTION_HOARDING_THRESHOLD } from "@/lib/actions/recommendationsConstants";
 import { isPatreonActive } from "@/lib/db/types";
 import { resolveMemberSince } from "@/lib/character/memberSince";
+import { isAdditionalCharacter } from "@/lib/character/additionalCharacter";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -133,7 +142,7 @@ import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtS
 
 const MIN_BASE_ACTIONS_PER_TURN = 4;
 
-async function getCharacterData() {
+async function getCharacterData(firstStepsRequested: boolean) {
   const user = await getAuthUser();
   if (!user) return null;
 
@@ -218,11 +227,12 @@ async function getCharacterData() {
   // No-op once a character is past its onboarding window.
   after(() => recordOnboardingProgress(db, character));
 
-  // First-days panel for a new character (null once past the first days or
-  // every goal is done). Never let it break the profile.
-  const firstDaysPromise: Promise<FirstDaysData | null> = loadFirstDays(db, character).catch(
-    () => null
-  );
+  const firstDaysPromise: Promise<FirstDaysData | null> = loadFirstDays(
+    db,
+    character,
+    new Date(),
+    firstStepsRequested ? "requested" : "automatic"
+  ).catch(() => null);
 
   // New-player onboarding checklist: derive step completion only while the
   // card is actually shown (not dismissed, reward not yet claimed).
@@ -391,6 +401,7 @@ async function getCharacterData() {
     firstDays,
     onboardingChecklist,
     fundDistribution,
+    nationalGdpPerCapita,
     [topNPI, topDonor],
     nationalNpiOrdinalRank,
     conflictExtras,
@@ -398,6 +409,7 @@ async function getCharacterData() {
     firstDaysPromise,
     onboardingChecklistPromise,
     fundDistributionPromise,
+    nationalGdpPerCapitaPromise,
     topPromise,
     nationalNpiOrdinalRankPromise,
     conflictExtrasPromise,
@@ -426,6 +438,7 @@ async function getCharacterData() {
       accountCreatedAt: userDoc?.createdAt,
       profileCreatedAt: character.createdAt,
       historyStartedAt: gameState?.singleplayerConfig ? null : gameState?.createdAt,
+      additionalCharacter: await isAdditionalCharacter(db, character),
     }),
     // Gate on active status exactly as the public profile does, or the owner
     // keeps badges and colors after the pledge lapses that others cannot see.
@@ -440,6 +453,7 @@ async function getCharacterData() {
     partyHistory,
     ceoCorporation,
     forexEnabled,
+    nationalGdpPerCapita,
     onboardingChecklist,
     firstDays,
     nationalNpiOrdinalRank,
@@ -454,9 +468,17 @@ async function getCharacterData() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-export default async function ProfilePage() {
-  const [t, locale] = await Promise.all([getTranslations("profile"), getLocale()]);
-  const data = await getCharacterData();
+export default async function ProfilePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ firstSteps?: string | string[] }>;
+} = {}) {
+  const [t, locale, query] = await Promise.all([
+    getTranslations("profile"),
+    getLocale(),
+    searchParams,
+  ]);
+  const data = await getCharacterData(query?.firstSteps === "1");
   if (!data) {
     // `getCharacterData` returns null for both "not authenticated" and
     // "authenticated but no character". Disambiguate so an authenticated
@@ -474,7 +496,13 @@ export default async function ProfilePage() {
     loadCampaignCurrencyRates(db),
     loadCampaignPriceLevel(db),
   ]);
-  const { corporation, bondIncomePerTurn, dividendIncomePerTurn, fxRatesRecord } = financialData;
+  const {
+    corporation,
+    bondIncomePerTurn,
+    dividendIncomePerTurn,
+    dividendsReceived,
+    fxRatesRecord,
+  } = financialData;
 
   const {
     character,
@@ -502,6 +530,7 @@ export default async function ProfilePage() {
     partyHistory,
     ceoCorporation,
     forexEnabled,
+    nationalGdpPerCapita,
     onboardingChecklist,
     firstDays,
     nationalNpiOrdinalRank,
@@ -529,6 +558,7 @@ export default async function ProfilePage() {
       economic: party.economicPosition,
       social: party.socialPosition,
       label: t("positions.markerParty"),
+      kind: "party",
       color: COMPASS_PARTY_MARKER,
     });
   }
@@ -537,6 +567,7 @@ export default async function ProfilePage() {
       economic: homeState.cachedEconomicLean,
       social: homeState.cachedSocialLean,
       label: t("positions.markerState"),
+      kind: "state",
       color: COMPASS_STATE_MARKER,
     });
   }
@@ -696,7 +727,11 @@ export default async function ProfilePage() {
       party.economicPosition,
       party.socialPosition
     );
-    const lBonus = computeLeadershipBonus(character._id, party);
+    const lBonus = computeLeadershipBonus(
+      character._id,
+      party,
+      await loadLeadershipBonusOptions(await getDb(), character._id)
+    );
     const piMaxPenalty = gameConfig?.partyInfluenceMaxPenalty ?? 4;
     const piPenalty = computeInfamyPenalty(infamy, piMaxPenalty);
     const piBaseRate = gameConfig?.partyInfluenceBaseRate ?? 3;
@@ -781,6 +816,37 @@ export default async function ProfilePage() {
   );
   const currentOfficeLabel = getOfficeLabel(character.currentOffice, character.countryId);
 
+  const firstCampaign =
+    firstDays && firstDays.campaigns < firstDays.campaignGoal
+      ? quoteCampaignAction(
+          {
+            politicalInfluence: character.politicalInfluence,
+            charisma: character.stats?.charisma,
+            intellect: character.stats?.intellect,
+          },
+          homeState && nationalGdpPerCapita !== undefined
+            ? {
+                gdpMillions: homeState.gdp,
+                population: homeState.population,
+                countryId: character.countryId,
+                preset,
+                nationalGdpPerCapita,
+              }
+            : undefined,
+          campaignPriceLevel
+        )
+      : null;
+  const campaignCost = firstCampaign?.ok
+    ? {
+        actions: firstCampaign.apCost,
+        funds: makeFundsFormatter(
+          getHomeCurrency(character, preset),
+          campaignLocalRate(character.countryId ?? "US", campaignRates, preset),
+          forexEnabled
+        )(firstCampaign.fundCostAnchor),
+      }
+    : null;
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-background pb-16" data-replay-block>
       <ProfileTabs
@@ -820,16 +886,30 @@ export default async function ProfilePage() {
         notices={
           <>
             <ConstituencySelector />
-            {firstDays && (
+            <Suspense fallback={null}>
+              <CountryCrisisNotice
+                countryId={character.countryId ?? "US"}
+                regionId={character.homeState}
+              />
+            </Suspense>
+            {firstDays ? (
               <FirstDaysPanel
+                key={character._id.toString()}
                 data={firstDays}
                 year={gameYear}
+                campaignCost={campaignCost}
                 partiesHref={partiesUrl(character.countryId)}
               />
+            ) : (
+              <Link href="/profile?firstSteps=1#first-steps" className={PROFILE_LINK_CLASS}>
+                {t("firstDays.link")}
+              </Link>
             )}
             <OnboardingFlaggedCard
-              checklist={onboardingChecklist}
-              bannerDismissed={!!character.onboardingDismissed}
+              checklist={isWithinOnboardingWindow(character) ? onboardingChecklist : null}
+              bannerDismissed={
+                !!character.onboardingDismissed || !isWithinOnboardingWindow(character)
+              }
             />
             {/* Persistent reminder when the one-time stat allocation was set aside */}
             {!character.statsAllocated && character.statAllocationDismissed && (
@@ -913,6 +993,7 @@ export default async function ProfilePage() {
                   ceoSalaryCurrencyCode: corporation?.liquidCurrencyCode ?? null,
                   bondIncomePerTurn,
                   dividendIncomePerTurn,
+                  dividendsReceived,
                   forexBalances: character.currencyBalances
                     ? {
                         personal: character.currencyBalances.personal,
@@ -922,6 +1003,7 @@ export default async function ProfilePage() {
                 }}
                 portfolioHref="/portfolio"
               />
+              <MoneyHistoryPanel />
             </section>
 
             <ProfileAchievements

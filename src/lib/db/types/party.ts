@@ -4,6 +4,12 @@ import type { CountryId } from "../../constants/countries";
 export type PartyLeadershipTitleKey = "chair" | "viceChair" | "treasurer";
 export type PartyLeadershipTitles = Partial<Record<PartyLeadershipTitleKey, string | null>>;
 
+export interface PartyCommitteeTitles {
+  name?: string | null;
+  member?: string | null;
+  byMember?: Record<string, string>;
+}
+
 /**
  * A single Shadow Cabinet appointment — the character
  * the Leader of the Opposition has named to shadow one cabinet post. A member
@@ -21,6 +27,7 @@ export interface ShadowCabinetAppointment {
 }
 
 export interface PoliticalParty {
+  stateProxyBuildRevision?: number;
   _id: ObjectId;
   /** Sequential ID for URLs - unique per country (e.g., /parties/1?country=us) */
   sequentialId: number;
@@ -35,10 +42,15 @@ export interface PoliticalParty {
   economicPosition: number;
   socialPosition: number;
   chairId: ObjectId | null;
+  /** Open only following a successful committee vote removing the chair. */
+  interimChairVacancy?: { removalId: ObjectId; openedAtTurn: number } | null;
+  /** Committee choice for the remainder of the current chair-election cycle. */
+  interimChair?: { characterId: ObjectId; vacancyId: ObjectId; electionId: ObjectId } | null;
   viceChairId: ObjectId | null;
   treasurerId: ObjectId | null;
   /** Optional display-only titles; absent or null values use the country default. */
   leadershipTitles?: PartyLeadershipTitles;
+  committeeTitles?: PartyCommitteeTitles;
   /**
    * Up to 3 chair-assigned campaigner characters. Campaigners gain auth to
    * spend party PS to Build Org on any state-party row owned by this party.
@@ -181,6 +193,8 @@ export interface PoliticalParty {
     electionDuration?: { lockedUntilTurn: number };
     removeOfficeHolder?: { lockedUntilTurn: number };
     transactionApprovalMode?: { lockedUntilTurn: number };
+    fundsApprovalPolicyRequest?: { lockedUntilTurn: number };
+    fundsApprovalPolicySend?: { lockedUntilTurn: number };
   };
   /**
    * Transaction approval mode for "Send to Member" and "Transfer to
@@ -196,6 +210,15 @@ export interface PoliticalParty {
    * the new default lights up retroactively on next read.
    */
   transactionApprovalMode?: "single" | "double";
+  fundsApprovalPolicies?: Partial<
+    Record<
+      "request" | "send",
+      {
+        threshold: number;
+        method: "committee_vote" | "leadership" | "leadership_or_committee" | "leadership_or_vote";
+      }
+    >
+  >;
   /**
    * Regime status when the country's governmentType is "onePartyState".
    * - "ruling": the single party allowed to form government, field executive

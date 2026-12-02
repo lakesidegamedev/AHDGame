@@ -1,3 +1,8 @@
+vi.mock("./foundingStrategies", () => ({ loadFoundingStrategies: vi.fn() }));
+vi.mock("@/lib/db/sessionDb", () => ({
+  boundSession: () => undefined,
+  withSessionDb: async (db: Db, work: (tx: Db) => Promise<unknown>) => work(db),
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
@@ -386,5 +391,59 @@ describe("expandSector — non-plants path is unchanged", () => {
     await expandSector(request(), { params });
 
     expect(emitBuildCapexTx).not.toHaveBeenCalled();
+  });
+});
+
+describe("selected founding strategy", () => {
+  it("quotes and builds one selected plant at the same price", async () => {
+    await wireMocks(true);
+    const { loadFoundingStrategies } = await import("./foundingStrategies");
+    vi.mocked(loadFoundingStrategies).mockResolvedValue([
+      { id: "vehicle_assembly", name: "Vehicles", description: "", locked: false, reason: null },
+    ]);
+    const body = { stateId: STATE_ID, sectorType: "manufacturing", strategyId: "vehicle_assembly" };
+    const createRequest = (extra: object) =>
+      new Request("http://localhost/api/corporations/1/sectors", {
+        method: "POST",
+        body: JSON.stringify({ ...body, ...extra }),
+      });
+    const preview = await expandSector(createRequest({ preview: true }), { params });
+    expect(preview.status).toBe(200);
+    const quote = await preview.json();
+    expect(quote.starterUnits).toBe(1);
+    expect(db.collectionMocks.corporateSectors.insertOne).not.toHaveBeenCalled();
+    const built = await expandSector(createRequest({ maximumCostLocal: quote.totalCostLocal }), {
+      params,
+    });
+    expect(built.status).toBe(201);
+    const sector = insertedSector();
+    expect(sector.strategyId).toBe("vehicle_assembly");
+    expect(sector.buildQueue).toEqual([
+      expect.objectContaining({
+        strategyId: "vehicle_assembly",
+        unitsOrdered: 1,
+        costPaidAnchor: quote.starterBuildLocal,
+      }),
+    ]);
+    expect(chargedAnchor()).toBeCloseTo(quote.totalCostLocal);
+  });
+  it("rejects unavailable strategies and a stale price before charging", async () => {
+    await wireMocks(true);
+    const { loadFoundingStrategies } = await import("./foundingStrategies");
+    vi.mocked(loadFoundingStrategies).mockResolvedValue([
+      { id: "locked", name: "Locked", description: "", locked: true, reason: "Research required" },
+    ]);
+    const createRequest = (strategyId: string, maximumCostLocal: number) =>
+      new Request("http://localhost/api/corporations/1/sectors", {
+        method: "POST",
+        body: JSON.stringify({ stateId: STATE_ID, strategyId, maximumCostLocal }),
+      });
+    expect((await expandSector(createRequest("unknown", 1000000), { params })).status).toBe(400);
+    expect((await expandSector(createRequest("locked", 1000000), { params })).status).toBe(400);
+    vi.mocked(loadFoundingStrategies).mockResolvedValue([
+      { id: "vehicle_assembly", name: "Vehicles", description: "", locked: false, reason: null },
+    ]);
+    expect((await expandSector(createRequest("vehicle_assembly", 0), { params })).status).toBe(409);
+    expect(db.collectionMocks.corporateSectors.insertOne).not.toHaveBeenCalled();
   });
 });

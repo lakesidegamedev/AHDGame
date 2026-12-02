@@ -24,6 +24,7 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   primary_win: "Primary result",
   primary_loss: "Primary result",
   general_win: "Election result",
+  running_mate_invite: "Running mate invitation",
   general_loss: "Election result",
   election_opened: "Election open",
   leadership_election_opened: "Leadership election",
@@ -37,6 +38,7 @@ const TYPE_LABELS: Partial<Record<NotificationType, string>> = {
   committee_elected: "Committee result",
   committee_lost: "Committee result",
   wire_received: "Wire received",
+  corp_sector_attacked: "Sector attack",
   corp_bond_due_soon: "Maturity warning",
   corp_credit_rating_change: "Credit update",
   corp_nationalization_risk: "Nationalization risk",
@@ -82,8 +84,8 @@ export function notificationLabel(type: NotificationType): string {
 }
 
 const URGENT_TYPES: ReadonlySet<NotificationType> = new Set([
-  "crisis",
   "player_attack",
+  "corp_sector_attacked",
   "corp_nationalization_risk",
   "corp_hostile_takeover_available",
   "corp_nationalization_notice",
@@ -114,8 +116,14 @@ const SOCIAL_TYPES: ReadonlySet<NotificationType> = new Set([
   "coalition_chair_transferred",
 ]);
 
-export function notificationUrgency(type: NotificationType, action: boolean): InboxUrgency {
-  if (URGENT_TYPES.has(type)) return "urgent";
+export function notificationUrgency(
+  type: NotificationType,
+  action: boolean,
+  metadata?: Record<string, unknown>
+): InboxUrgency {
+  const advisory = metadata?.advisory;
+  if (URGENT_TYPES.has(type) || (type === "corp_autopilot_advisory" && advisory === "distress"))
+    return "urgent";
   if (SOCIAL_TYPES.has(type)) return "social";
   if (action || ACTION_TYPES.has(type)) return "decision";
   return "update";
@@ -174,6 +182,7 @@ export function notificationMeta(
 
   addMeta(meta, "Position", metadata.position);
   addMeta(meta, "Chamber", metadata.chamber);
+  addMeta(meta, "Crisis start turn", metadata.crisisStartTurn);
   addMeta(meta, "Turn", turn ?? metadata.turn);
 
   return meta.length > 0 ? meta.slice(0, 4) : undefined;

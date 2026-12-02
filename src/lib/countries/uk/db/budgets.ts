@@ -1,3 +1,5 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
+import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db, ObjectId } from "mongodb";
 import type { UKBudget, UKBudgetStatus } from "@/lib/db/types/ukBudget";
 import type { Bill, BillProvision } from "@/lib/db/types/legislation";
@@ -173,7 +175,7 @@ export async function createBudgetBill(
     createdAt: args.now,
     updatedAt: args.now,
   };
-  const res = await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+  const res = await insertOpenBill(db, bill);
   return res.insertedId;
 }
 
@@ -184,6 +186,13 @@ export async function createBudgetBill(
  * fiscal-year bill before deciding whether rollback is safe.
  */
 export async function tableBudgetWithBill(
+  db: Db,
+  args: Parameters<typeof createBudgetBill>[1]
+): Promise<TabledBudgetResult> {
+  return withAtomicResult(db, (db) => tableBudgetWithBillInTransaction(db, args));
+}
+
+async function tableBudgetWithBillInTransaction(
   db: Db,
   args: Parameters<typeof createBudgetBill>[1]
 ): Promise<TabledBudgetResult> {
@@ -231,6 +240,19 @@ export interface BudgetResolution {
  * majority). Sets status and, on defeat, fires the budgetDefeat confidence hit.
  */
 export async function applyBudgetOutcome(
+  db: Db,
+  args: {
+    fiscalYear: number;
+    passed: boolean;
+    votesFor?: number;
+    votesAgainst?: number;
+    now: Date;
+  }
+): Promise<BudgetResolution> {
+  return withAtomicResult(db, (db) => applyBudgetOutcomeInTransaction(db, args));
+}
+
+async function applyBudgetOutcomeInTransaction(
   db: Db,
   args: {
     fiscalYear: number;

@@ -112,45 +112,6 @@ export default function CountryComparePanel({ fullscreen = false }: { fullscreen
     };
   }, [pairKey]);
 
-  // Recent paths come from the same economy payload the economy page reads, one
-  // fetch per pick. Two nations only, and the effect is keyed on the pair so a
-  // changed side refetches instead of showing the previous nation's line.
-  const [outlooks, setOutlooks] = useState<Record<string, CountryEconomyOutlook | null>>({});
-  const pairKey = compareCountryIds.slice(0, SLOT_COUNT).join(",");
-  useEffect(() => {
-    const ids = pairKey ? pairKey.split(",") : [];
-    if (ids.length < SLOT_COUNT) {
-      setOutlooks({});
-      return;
-    }
-    let cancelled = false;
-    const controller = new AbortController();
-    Promise.allSettled(
-      ids.map((id) =>
-        fetchJson<CountryEconomyOutlook>(`/api/country/${id.toLowerCase()}/economy`, {
-          feature: "world-compare-economy",
-          signal: controller.signal,
-        })
-      )
-    ).then((results) => {
-      if (cancelled) return;
-      // A nation without a stored economy document is a normal empty side, and
-      // settled results keep the other side's series when one fetch fails.
-      setOutlooks(
-        Object.fromEntries(
-          ids.map((id, index) => [
-            id,
-            results[index]?.status === "fulfilled" ? results[index].value : null,
-          ])
-        )
-      );
-    });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [pairKey]);
-
   // Every national document, keyed by country id. The ISO-keyed map is a subset
   // and only fills gaps in the by-id payload.
   const byId = useMemo(() => {
@@ -408,8 +369,8 @@ export default function CountryComparePanel({ fullscreen = false }: { fullscreen
       )}
       {chartPair && (
         <div className="mt-4">
-          <h3 className="text-body-sm font-semibold">Recent path</h3>
-          <p className="mt-0.5 text-[11px] text-muted">
+          <h3 className="text-body-lg font-semibold">Recent path</h3>
+          <p className="mt-0.5 text-body-sm text-muted">
             Both nations on one scale per series, positioned by turn.
           </p>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
@@ -600,7 +561,7 @@ function SeriesChart({
     <div className="rounded-lg border border-card-border bg-card px-3 py-2">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-body-sm font-medium text-muted">{title}</span>
-        <span className="text-[10px] tabular-nums text-muted">
+        <span className="text-body-sm tabular-nums text-muted">
           {chart.min.toFixed(1)} to {chart.max.toFixed(1)}%
         </span>
       </div>
@@ -630,7 +591,7 @@ function SeriesChart({
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted">
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-body-sm text-muted">
         {[chart.latestA, chart.latestB].map((latest, index) => (
           <span key={index} className="flex items-center gap-1">
             <span

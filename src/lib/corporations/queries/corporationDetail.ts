@@ -1,7 +1,16 @@
+import { loadMethodOpeningYears } from "@/lib/corporations/techTree/diffusion";
+import { getStrategyAvailability } from "@/lib/constants/techTree/strategyAvailability";
+import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
+import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { loadSectorCrisisEffects } from "@/lib/crises/queries/sectorCrisisEffects";
+import { IMF_INSTITUTION_PLAYER_DESCRIPTION } from "@/lib/imf/constants";
 import { insiderConcentrationPenaltyApplies } from "@/lib/corporations/ceoOwnership";
+import { viewerRunsCorporation } from "@/lib/corporations/ceoActor";
+import { displayedMarketDepth } from "@/lib/equities/displayedDepth";
 import type { Db } from "mongodb";
 import { loadPoolSellPacing } from "@/lib/equities/blockPacing";
-import type { Corporation, GameState, ShareListing, ShareOrder } from "@/lib/db/types";
+import type { Corporation } from "@/lib/db/types";
+import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import {
   indexFundOwnershipFraction,
   qualifiesForIndexInclusionBenefit,
@@ -40,6 +49,19 @@ import { loadPortfolioHoldings } from "./corporationDetail/portfolioHoldings";
 import { computeIncomeStatement } from "./corporationDetail/incomeStatement";
 import { loadSubsidiaryContext } from "./corporationDetail/subsidiaryContext";
 import { buildFinancials } from "./corporationDetail/financials";
+import { withoutOwnedTechAdvisory } from "@/lib/corporations/autopilot";
+import { getTreeForType } from "@/lib/constants/techTree";
+import {
+  lastQualityChangeFromHistory,
+  qualityPillarsView,
+  type QualityHistoryRow,
+} from "@/lib/corporations/rules/qualityChange";
+import {
+  lastTurnStrengthChange,
+  type StrengthHistoryRow,
+} from "@/lib/corporations/rules/strengthRealizedChange";
+import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { loadLastTurnReconciliation } from "./corporationDetail/lastTurnReconciliation";
 import { loadArrearsView } from "./corporationDetail/arrears";
 import { buildShareholderList, loadShareholderContext } from "./corporationDetail/shareholders";
 import { buildPhysicalPnl } from "./corporationDetail/physicalPnl";
@@ -49,13 +71,26 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
 
+/** Names of the technologies the corporation already owns, for stale-advisory filtering. */
+function ownedTechNames(
+  corporation: Pick<Corporation, "type" | "unlockedTechNodeIds">
+): Set<string> {
+  const owned = new Set(corporation.unlockedTechNodeIds ?? []);
+  return new Set(
+    getTreeForType(corporation.type as OperatingSectorType)
+      .filter((node) => owned.has(node.id))
+      .map((node) => node.name)
+  );
+}
+
 export async function loadCorporationDetailView(args: {
   db: Db;
   corporation: Corporation;
   currentTurn: number;
   viewerUserId?: string | null;
+  viewerCharacterId?: string | null;
 }) {
-  const { db, corporation, currentTurn, viewerUserId } = args;
+  const { db, corporation, currentTurn, viewerUserId, viewerCharacterId } = args;
 
   const refDataPromise = getTurnReferenceData(db, currentTurn);
   // Funded-market transition window, for the sector rows' transition panel.
@@ -68,7 +103,30 @@ export async function loadCorporationDetailView(args: {
     );
   const equityQuotePromise = loadEquityQuote(db, corporation);
   const sellPacingPromise = loadPoolSellPacing(db, corporation._id);
-  const viewerOwnsCorporation = !!viewerUserId && corporation.userId?.toString() === viewerUserId;
+  const qualityHistoryPromise =
+    corporation.averageQuality != null
+      ? corporationHistoryCollection<QualityHistoryRow>(db)
+          .find(
+            { corporationId: corporation._id, averageQuality: { $exists: true } },
+            {
+              sort: { turn: -1 },
+              limit: 12,
+              projection: { turn: 1, averageQuality: 1, qualityPillars: 1 },
+            }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  const strengthHistoryPromise = corporationHistoryCollection<StrengthHistoryRow>(db)
+    .find(
+      { corporationId: corporation._id },
+      {
+        sort: { turn: -1 },
+        limit: 2,
+        projection: { turn: 1, marketingStrength: 1, logisticsStrength: 1, rdScore: 1 },
+      }
+    )
+    .toArray();
+  const viewerOwnsCorporation = viewerRunsCorporation(corporation, viewerUserId, viewerCharacterId);
   const bankingPolicyPromise =
     corporation.bankCharter || viewerOwnsCorporation
       ? loadBankingPolicy(db)
@@ -100,7 +158,8 @@ export async function loadCorporationDetailView(args: {
     corporation,
     viewerUserId,
     isImperialCeo,
-    currentTurn
+    currentTurn,
+    viewerCharacterId
   );
 
   const { refData, sectors, blendPresenceKeys, ftaCoverage } = await loadReferenceSectors(
@@ -122,6 +181,18 @@ export async function loadCorporationDetailView(args: {
   const stateCtx = await loadStateViewContext(db, corporation, sectors, allStates);
   const { states, stateNameMap, stateCountryMap, uniqueStateIds, federalBudgets, gameState } =
     stateCtx;
+
+  const methodOpenings = await loadMethodOpeningYears(
+    db,
+    gameState?.preset,
+    sectors
+      .map((sector) => sector.countryId)
+      .filter((countryId): countryId is NonNullable<typeof countryId> => !!countryId),
+    corporation.ceoType === "npp" ? "npp" : "player"
+  );
+  const methodYear =
+    gameState?.currentYear ??
+    STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
 
   // Live rates plus the engine's authored fallback: cross-border sector money
   // is stored in the host's era currency (FRF, ITL, ...), which has no live row.
@@ -168,6 +239,7 @@ export async function loadCorporationDetailView(args: {
       corporation,
       sectors,
       currentTurn,
+      worldBuildSettledTurn: gameState?.buildDeliverySettledTurn,
       transitionFirstFundedTurn: await openingPromise,
       plantsMode,
       commandEconomyEnabled,
@@ -179,11 +251,19 @@ export async function loadCorporationDetailView(args: {
       stateCtx,
       marketCtx,
       // Same test the CEO-only routes apply (requireCeo).
-      viewerIsCeo:
-        !!viewerUserId &&
-        corporation.ceoVacant !== true &&
-        corporation.userId?.toString() === viewerUserId,
+      viewerIsCeo: viewerOwnsCorporation,
     });
+
+  const crisisEffectsFor = await loadSectorCrisisEffects(db, currentTurn);
+  const crisisEffectsBySector = new Map(
+    sectors.map((sector) => [
+      sector._id.toString(),
+      crisisEffectsFor(
+        sector,
+        sector.countryId ?? stateCountryMap.get(sector.stateId) ?? corporation.countryId
+      ),
+    ])
+  );
 
   const portfolio = await loadPortfolioHoldings(db, corporation, currentTurn, fxByCurrency);
 
@@ -208,7 +288,8 @@ export async function loadCorporationDetailView(args: {
     corporationForControl,
     corporation,
     viewerUserId,
-    currentTurn
+    currentTurn,
+    viewerCharacterId
   );
 
   const financials = buildFinancials({
@@ -240,7 +321,7 @@ export async function loadCorporationDetailView(args: {
   // norm are owner-only intel. Everyone else gets the hidden 5-label scale, never
   // the number. Absent ⇒ feature disabled for this corp; omit entirely so the UI
   // hides the indicator rather than showing a misleading 0.
-  const brandLoyaltyFields = buildBrandLoyaltyFields(corporation, viewerUserId);
+  const brandLoyaltyFields = buildBrandLoyaltyFields(corporation, viewerUserId, viewerCharacterId);
 
   // Corp-level physical P&L rollup (plants only). One object rather than eight
   // loose keys so a client can test `physical != null` as its plants switch and
@@ -263,12 +344,22 @@ export async function loadCorporationDetailView(args: {
         corporation.averageQuality != null
           ? Math.round(corporation.averageQuality * 10) / 10
           : undefined,
+      averageQualityPillars:
+        corporation.averageQuality != null
+          ? qualityPillarsView(await qualityHistoryPromise)
+          : undefined,
+      averageQualityChange:
+        corporation.averageQuality != null
+          ? lastQualityChangeFromHistory(corporation.averageQuality, await qualityHistoryPromise)
+          : undefined,
       ceoShareWindow,
       _id: corporation._id.toString(),
       sequentialId: corporation.sequentialId,
       name: corporation.name,
       tickerSymbol: corporation.tickerSymbol ?? undefined,
-      description: corporation.description,
+      description: corporation.imfInstitution
+        ? IMF_INSTITUTION_PLAYER_DESCRIPTION
+        : corporation.description,
       type: corporation.type,
       countryId: corporation.countryId,
       secondaryType: corporation.secondaryType ?? null,
@@ -314,6 +405,7 @@ export async function loadCorporationDetailView(args: {
       rdBudget: corporation.rdBudget ?? 0,
       rdScore: Math.round(income.currentRdScore * 1000) / 1000,
       rdScoreNetChange: Math.round(income.rdScoreNetChange * 1000) / 1000,
+      lastTurnStrengthChange: lastTurnStrengthChange(await strengthHistoryPromise) ?? undefined,
       rdDevelopmentProjects: income.rdDevelopmentProjects,
       marketCapitalization: Math.round(income.marketCapitalization),
       logoUrl: corporation.logoUrl,
@@ -325,13 +417,15 @@ export async function loadCorporationDetailView(args: {
       // Bid depth is the smaller of the pool's cash and this turn's block-pacing
       // allowance for the company, so the trade modal never offers a market
       // sell the server will refuse.
-      marketDepthShares:
+      marketDepthShares: displayedMarketDepth(
         equityQuote.active && equityQuote.bidPriceLocal > 0
           ? Math.min(
               equityQuote.bidDepthShares,
               Math.floor(sellPacing.remainingLocal / equityQuote.bidPriceLocal)
             )
           : equityQuote.bidDepthShares,
+        income.totalShares
+      ),
       totalShares: income.totalShares,
       publicFloat: corporation.publicFloat ?? 0,
       pendingIpoShares: unplacedIpoShares(corporation),
@@ -394,7 +488,13 @@ export async function loadCorporationDetailView(args: {
         viewerOwnsCorporation && corporation.autopilot
           ? {
               enabledTurn: corporation.autopilot.enabledTurn,
-              advisories: corporation.autopilot.advisories ?? [],
+              assistant: corporation.autopilotAssistant ?? null,
+              proposals: corporation.autopilot.proposals ?? {},
+              budgetChanges: corporation.autopilot.budgetChanges ?? {},
+              advisories: withoutOwnedTechAdvisory(
+                corporation.autopilot.advisories ?? [],
+                ownedTechNames(corporation)
+              ),
             }
           : null,
       // Turns left on the post-reclaim cooldown before a new caretaker may be installed.
@@ -475,20 +575,50 @@ export async function loadCorporationDetailView(args: {
               db,
               corporation,
               viewerUserId,
+              viewerCharacterId,
               rates: fxByCurrency,
               turn: portfolio.latestCorpIncomeRow?.turn ?? currentTurn,
             }),
           }
         : {}),
+      // Cash movements outside the income statement are the owner's own books.
+      ...(viewerOwnsCorporation && corporation.ceoVacant !== true
+        ? { lastTurnReconciliation: await loadLastTurnReconciliation(db, corporation) }
+        : {}),
     },
     sectors: sectorDetails.map((sd) => {
       const tax = income.perSectorTax.get(sd._id.toString());
+      const openings = sd.countryId ? methodOpenings.get(sd.countryId) : undefined;
+      const methodLocks = (SECTOR_STRATEGIES[sd.sectorType] ?? []).flatMap<
+        readonly [
+          string,
+          { reason: "era" | "sunset" | "tech" } | { reason: "diffusion"; opensYear: number },
+        ]
+      >((method) => {
+        const { reason } = getStrategyAvailability(corporation, method, methodYear, true);
+        if (
+          reason === "era" ||
+          reason === "sunset" ||
+          (reason === "tech" && (viewerOwnsCorporation || subsidiary.canDirectAsParent))
+        ) {
+          return [[method.id, { reason }] as const];
+        }
+        const opensYear = openings?.[method.id];
+        return opensYear != null && opensYear > methodYear
+          ? [[method.id, { reason: "diffusion", opensYear }] as const]
+          : [];
+      });
       return {
         ...sd,
-        federalTaxPaid: tax?.federalTaxPaid ?? 0,
-        stateTaxPaid: tax?.stateTaxPaid ?? 0,
-        federalTaxRate: tax?.federalTaxRate ?? 0,
-        stateTaxRate: tax?.stateTaxRate ?? 0,
+        ...(methodLocks.length ? { methodLocks: Object.fromEntries(methodLocks) } : {}),
+        crisisEffects: crisisEffectsBySector.get(sd._id.toString()),
+        federalTaxPaid: sd.recordedTax?.federalTax,
+        taxAssessmentTurn: sd.recordedTax?.turn,
+        federalTaxForecast: tax?.federalTaxPaid,
+        stateTaxPaid: sd.recordedTax?.stateTax,
+        stateTaxForecast: tax?.stateTaxPaid,
+        federalTaxRate: sd.recordedTax?.federalRate ?? tax?.federalTaxRate ?? 0,
+        stateTaxRate: sd.recordedTax?.stateRate ?? tax?.stateTaxRate ?? 0,
       };
     }),
     balanceSheet: income.balanceSheet,

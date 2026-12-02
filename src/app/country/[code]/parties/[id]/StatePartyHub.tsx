@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -44,6 +44,7 @@ import type { MainTab as StateMainTab } from "@/app/country/[code]/region/[id]/p
 import type { StatePartyAnalyticsPayload } from "@/lib/partyAnalytics";
 
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { pillClass } from "@/components/ui/selectedState";
 
 export type PartyHubScope =
   | { kind: "national"; countryCode: string; partyId: string }
@@ -95,13 +96,11 @@ export function ScopeSwitcher({
   const isNational = scope.kind === "national";
 
   return (
-    <div className="mt-4 inline-flex rounded-lg border border-card-border p-1">
+    <div className="mt-4 inline-flex gap-1 rounded-full bg-card-muted p-0.5">
       <Link
         href={nationalHref}
         aria-current={isNational ? "page" : undefined}
-        className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors ${
-          isNational ? "bg-card-elevated text-foreground" : "text-muted hover:text-foreground"
-        }`}
+        className={`px-3 py-1.5 text-body-sm ${pillClass(isNational)}`}
       >
         National
       </Link>
@@ -109,14 +108,12 @@ export function ScopeSwitcher({
         <Link
           href={regionHref}
           aria-current={!isNational ? "page" : undefined}
-          className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors ${
-            !isNational ? "bg-card-elevated text-foreground" : "text-muted hover:text-foreground"
-          }`}
+          className={`px-3 py-1.5 text-body-sm ${pillClass(!isNational)}`}
         >
           {regionLabel}
         </Link>
       ) : (
-        <span className="cursor-not-allowed rounded-md px-3 py-1.5 text-body-sm font-medium text-muted/50">
+        <span className="cursor-not-allowed rounded-full px-3 py-1.5 text-body-sm font-medium text-muted/50">
           {regionLabel}
         </span>
       )}
@@ -266,7 +263,7 @@ export function PartyHubChrome({
         </header>
 
         {msg ? (
-          <div className={`mb-4 rounded-lg p-3 text-sm ${getMessageStyle(msg)}`}>{msg}</div>
+          <div className={`mb-4 rounded-lg p-3 text-body ${getMessageStyle(msg)}`}>{msg}</div>
         ) : null}
         {defunctBanner}
         <div className="mb-8 empty:hidden">{agendaBanner}</div>
@@ -389,9 +386,15 @@ export function StatePartyHub({ scope }: { scope: Extract<PartyHubScope, { kind:
     };
   }, [canViewExtendedTabsEarly, countryCode, stateId, partyId]);
 
+  // The URL tab is applied once per distinct query string. Re-applying it on
+  // every stateParty refetch (each treasury/loyalty save refetches) yanked the
+  // player back to the tab named in the URL after they had clicked elsewhere.
+  const appliedRouteTabKey = useRef<string | null>(null);
   useEffect(() => {
     const tabParam = searchParams.get("tab");
     if (!tabParam || !stateParty) return;
+    const routeKey = searchParams.toString();
+    if (appliedRouteTabKey.current === routeKey) return;
     const allowedTabs = canViewExtendedTabsEarly
       ? new Set<StateMainTab>([
           "overview",
@@ -407,6 +410,9 @@ export function StatePartyHub({ scope }: { scope: Extract<PartyHubScope, { kind:
     if (canViewExtendedTabsEarly && canInfluenceEarly) allowedTabs.add("actions");
     if (canViewExtendedTabsEarly && user?.isAdmin) allowedTabs.add("admin");
     const subParam = searchParams.get("sub");
+    if (allowedTabs.has(tabParam as StateMainTab)) {
+      appliedRouteTabKey.current = routeKey;
+    }
     queueMicrotask(() => {
       if (allowedTabs.has(tabParam as StateMainTab)) {
         setActiveTab(tabParam as StateMainTab);
@@ -556,12 +562,6 @@ export function StatePartyHub({ scope }: { scope: Extract<PartyHubScope, { kind:
       countryId={stateParty.countryId}
       regimeStatus={stateParty.regimeStatus}
       tierLabel={isMember ? "Member" : null}
-      headerExtra={
-        <p className="mt-3 text-body text-muted">
-          {stateParty.stateName} electorate:{" "}
-          <span className="font-medium text-foreground">{leanLabel.label}</span>
-        </p>
-      }
       statsStrip={
         <PartyStatsRow>
           <PartyStat label="Organization" detail={orgLabel.label}>

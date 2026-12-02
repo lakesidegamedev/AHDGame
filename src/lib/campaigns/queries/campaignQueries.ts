@@ -5,6 +5,7 @@ import {
 } from "@/lib/campaigns/campaignCurrency";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { campaignActionBankCap, campaignActionsPerTurn } from "@/lib/campaigns/actions";
+import { latestMediaSpendingReceipt } from "./mediaSpendingReceipt";
 import { buildCampaignBudgetPreview } from "@/lib/campaigns/rules/budgetPreview";
 import { isCampaignEligibleElection } from "@/lib/campaigns/isCampaignEligible";
 import { getEffectiveUpgradeCost } from "@/lib/campaigns/upgradeCosts";
@@ -206,11 +207,19 @@ export async function getCampaignDetail(
   // tickets only, so down-ballot races skip both lookups entirely.
   let runningMateName: string | null = null;
   let runningMateCharacterId: string | null = null;
+  let pendingRunningMateName: string | null = null;
   if (election?.electionType === "president") {
     const ticketRow = await electionCandidatesCollection(db).findOne(
       { electionId: campaign.electionId, characterId: campaign.candidateId },
-      { projection: { runningMateId: 1 } }
+      { projection: { runningMateId: 1, pendingRunningMateId: 1 } }
     );
+    if (ticketRow?.pendingRunningMateId) {
+      const invited = await charactersCollection<{ name?: string }>(db).findOne(
+        { _id: ticketRow.pendingRunningMateId },
+        { projection: { name: 1 } }
+      );
+      pendingRunningMateName = invited?.name ?? null;
+    }
     if (ticketRow?.runningMateId) {
       const mate = await charactersCollection<{ name?: string }>(db).findOne(
         { _id: ticketRow.runningMateId },
@@ -282,6 +291,7 @@ export async function getCampaignDetail(
     runningMateName,
     statePresence,
     runningMateCharacterId,
+    pendingRunningMateName,
     oppositionTargetId: canSeeExact ? campaign.oppositionTargetId?.toString() || null : null,
     oppositionTargetName: canSeeExact ? campaign.oppositionTargetName : null,
     ...(canSeeExact && election
@@ -407,23 +417,28 @@ export async function getCampaignDetail(
   // same four endorsement sources and hands them to the same function rather
   // than re-deriving the rule. Re-deriving it is what let this panel advertise
   // 15 actions a turn against an engine crediting 8.
-  const [gameConfigForActions, governorEndorsementCount, executiveEndorsementCount] =
-    await Promise.all([
-      gameConfigCollection<{ _id: string; baseActionsPerTurn?: number }>(db).findOne(
-        { _id: "default" },
-        { projection: { baseActionsPerTurn: 1 } }
-      ),
-      governorEndorsementsCollection<Document>(db).countDocuments({
-        electionId: campaign.electionId,
-        candidateId: campaign.candidateId,
-        isActive: true,
-      }),
-      executiveEndorsementsCollection<Document>(db).countDocuments({
-        electionId: campaign.electionId,
-        candidateId: campaign.candidateId,
-        isActive: true,
-      }),
-    ]);
+  const [
+    gameConfigForActions,
+    governorEndorsementCount,
+    executiveEndorsementCount,
+    mediaSpendingReceipt,
+  ] = await Promise.all([
+    gameConfigCollection<{ _id: string; baseActionsPerTurn?: number }>(db).findOne(
+      { _id: "default" },
+      { projection: { baseActionsPerTurn: 1 } }
+    ),
+    governorEndorsementsCollection<Document>(db).countDocuments({
+      electionId: campaign.electionId,
+      candidateId: campaign.candidateId,
+      isActive: true,
+    }),
+    executiveEndorsementsCollection<Document>(db).countDocuments({
+      electionId: campaign.electionId,
+      candidateId: campaign.candidateId,
+      isActive: true,
+    }),
+    latestMediaSpendingReceipt(db, campaign._id),
+  ]);
   const grossActionsPerTurn = campaignActionsPerTurn({
     nppEndorsements: nppEndorsementCount,
     playerEndorsements: playerEndorsementCount,
@@ -636,6 +651,7 @@ export async function getCampaignDetail(
     },
     nextUpgradeCosts,
     opsTrees,
+    ...(mediaSpendingReceipt ? { mediaSpendingReceipt } : {}),
   };
 }
 

@@ -33,6 +33,13 @@ import {
   productDevelopmentDailyAnchor,
   remainingDevelopmentAnchor,
 } from "@/lib/corporations/strengthProjection";
+import { AUTOPILOT_MODIFIERS } from "@/lib/corporations/autopilot";
+import {
+  AUTOPILOT_BUDGET_MARGIN_STRONG,
+  AUTOPILOT_BUDGET_MARGIN_THIN,
+  AUTOPILOT_BUDGET_SHARES,
+  type AutopilotBudgetBand,
+} from "@/lib/corporations/rules/autopilotBudgetRule";
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CorporationDetail, Financials } from "../CorporationPageTypes";
 import {
@@ -62,6 +69,21 @@ export function parseDisplayDigits(text: string): number {
   } catch {
     return 0;
   }
+}
+
+const AUTOPILOT_LEVERS = [
+  ["marketing", "Marketing"],
+  ["logistics", "Logistics"],
+  ["rd", "R&D"],
+] as const;
+
+function pctText(share: number): string {
+  return `${Math.round(share * 1000) / 10}%`;
+}
+
+function sharesText(band: AutopilotBudgetBand): string {
+  const s = AUTOPILOT_BUDGET_SHARES[band];
+  return `marketing ${pctText(s.marketing * AUTOPILOT_MODIFIERS.marketingMult)}, logistics ${pctText(s.logistics)}, R&D ${pctText(s.rd * AUTOPILOT_MODIFIERS.rdMult)}`;
 }
 
 type BudgetKey = "marketing" | "logistics" | "rd" | "ceo";
@@ -232,7 +254,7 @@ export default function CeoBudgetPanel({
     const changed = daily[key] !== stored[key];
     return (
       <span className="inline-flex items-center gap-1">
-        <span className="text-xs text-muted">{symbol}</span>
+        <span className="text-body-sm text-muted">{symbol}</span>
         <input
           type="text"
           inputMode="numeric"
@@ -252,7 +274,7 @@ export default function CeoBudgetPanel({
               });
             }
           }}
-          className={`h-7 w-32 rounded-md border bg-background px-2 text-right text-[13px] tabular-nums text-foreground focus:border-foreground focus:outline-none ${
+          className={`h-7 w-32 rounded-md border bg-background px-2 text-right text-body-sm tabular-nums text-foreground focus:border-foreground focus:outline-none ${
             changed ? "border-foreground/70" : "border-card-border"
           }`}
         />
@@ -277,7 +299,7 @@ export default function CeoBudgetPanel({
     <DenseSection
       id="ceo-budget"
       title="Budget and income"
-      meta={MONEY_PERIOD_PER_LABEL[periodView]}
+      meta={`${MONEY_PERIOD_PER_LABEL[periodView]}, forecast`}
       actions={
         <>
           <WikiHelpLink screen="corporation-budget" />
@@ -294,10 +316,36 @@ export default function CeoBudgetPanel({
       }
     >
       {corporation.autopilot != null && (
-        <p className="pb-2 text-xs text-muted" data-testid="budget-autopilot-note">
-          Autopilot sets these budgets every turn, so changes you save here are reset on the next
-          turn. Turn autopilot off to set them yourself.
-        </p>
+        <div className="space-y-1 pb-2 text-body-sm text-muted" data-testid="budget-autopilot-note">
+          <p>
+            Autopilot sets these budgets every turn, so changes you save here are reset on the next
+            turn. Turn autopilot off to set them yourself.
+          </p>
+          <p data-testid="budget-autopilot-rule">
+            The rule: autopilot sizes each budget as a share of revenue after overhead, by margin.
+            Under {AUTOPILOT_BUDGET_MARGIN_THIN}%: {sharesText("thin")}. From{" "}
+            {AUTOPILOT_BUDGET_MARGIN_THIN}% to {AUTOPILOT_BUDGET_MARGIN_STRONG}%:{" "}
+            {sharesText("healthy")}. {AUTOPILOT_BUDGET_MARGIN_STRONG}% and over:{" "}
+            {sharesText("strong")}. Losing money or short of cash: {sharesText("distress")}.
+            Marketing and R&D are scaled by {AUTOPILOT_MODIFIERS.marketingMult} and{" "}
+            {AUTOPILOT_MODIFIERS.rdMult} for the cautious style.
+          </p>
+          <p>
+            Current targets: marketing {money.fmt(scale(corporation.marketingBudget ?? 0))},
+            logistics {money.fmt(scale(corporation.logisticsBudget ?? 0))}, R&amp;D{" "}
+            {money.fmt(scale(corporation.rdBudget ?? 0))} {suffix}.
+          </p>
+          {AUTOPILOT_LEVERS.map(([lever, label]) => {
+            const change = corporation.autopilot?.budgetChanges?.[lever];
+            if (!change) return null;
+            return (
+              <p key={lever} data-testid={`budget-autopilot-change-${lever}`}>
+                Autopilot set {label} to {money.fmt(scale(change.to))} {suffix} (
+                {(change.pctOfRevenue * 100).toFixed(1)}% of revenue) on turn {change.turn}.
+              </p>
+            );
+          })}
+        </div>
       )}
       <StatementTable>
         <StatementLine
@@ -519,11 +567,11 @@ export default function CeoBudgetPanel({
             amount={money.fmt(scale(financials.governmentBondSubsidy))}
           />
         )}
-        {financials.imfFacilityPaymentDaily > 0 && (
+        {financials.imfFacilityInterestPaidDaily > 0 && (
           <StatementLine
             indent
-            label="IMF facility payment"
-            amount={cost(financials.imfFacilityPaymentDaily)}
+            label="IMF facility interest"
+            amount={cost(financials.imfFacilityInterestPaidDaily)}
           />
         )}
         {financials.bondCouponIncome > 0 && (
@@ -533,11 +581,11 @@ export default function CeoBudgetPanel({
             amount={money.fmt(scale(financials.bondCouponIncome))}
           />
         )}
-        {financials.imfFacilityReceiptsDaily > 0 && (
+        {financials.imfFacilityInterestReceivedDaily > 0 && (
           <StatementLine
             indent
-            label="IMF facility receipts"
-            amount={money.fmt(scale(financials.imfFacilityReceiptsDaily))}
+            label="IMF interest income"
+            amount={money.fmt(scale(financials.imfFacilityInterestReceivedDaily))}
           />
         )}
         {financials.dividendIncomeReceived > 0 && (

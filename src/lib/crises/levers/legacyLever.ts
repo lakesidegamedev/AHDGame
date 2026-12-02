@@ -20,10 +20,13 @@ import type { LegacyLeverRef } from "@/lib/crises/v2/types";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import type { Character } from "@/lib/db/types";
 import type { Crisis, CrisisInteraction } from "@/lib/db/types/crisis";
+import { optionsForGlobalResponder } from "@/lib/livingConflict/globalResponse";
 import { logger } from "@/lib/observability/logger";
 import {
   checkLeverEligibility,
   commitLeverUse,
+  withLeverTransaction,
+  abortLeverTransaction,
   fail,
   pullLever,
   type LeverResult,
@@ -52,7 +55,7 @@ function rejected(error: unknown): LeverResult<never> | null {
  * contribution) once the pull is claimed and charged; if that code refuses, the
  * pull is refunded and freed so nothing is left half done.
  */
-export async function pullLeverWithDecision(
+async function pullLeverWithDecisionInTransaction(
   db: Db,
   input: PullLegacyLeverInput
 ): Promise<LeverResult<LeverUseSummary>> {
@@ -72,9 +75,12 @@ export async function pullLeverWithDecision(
   if (!crisis || !interaction || !character || !actor.countryId) {
     return fail("not_found", "This response is no longer open");
   }
-  if (interaction.resolvedAt || interaction.currentNodeId !== ref.nodeId) {
-    return fail("rejected", "This decision has already been made");
-  }
+  if (interaction.resolvedAt) return fail("rejected", "This crisis decision is closed.");
+  if (interaction.currentNodeId !== ref.nodeId)
+    return fail(
+      "rejected",
+      "This option is unavailable at the current decision step. Refresh to see the available responses."
+    );
   const node = interaction.decisionTree.find((candidate) => candidate.nodeId === ref.nodeId);
   if (!node) return fail("not_found", "This response is no longer open");
 
@@ -87,7 +93,10 @@ export async function pullLeverWithDecision(
     return fail("out_of_jurisdiction", "This decision is not yours to make");
   }
 
-  const option = ref.optionId ? node.options?.find((o) => o.optionId === ref.optionId) : undefined;
+  const nodeOptions = crisis.globalResponse
+    ? optionsForGlobalResponder(crisis, node, actor.countryId)
+    : node.options;
+  const option = ref.optionId ? nodeOptions?.find((o) => o.optionId === ref.optionId) : undefined;
   if (ref.kind !== "aid" && !option) return fail("not_found", "No such option on this decision");
   if (option?.requiredApproval) {
     const approval = await governmentApprovalsCollection<{ approvalRating?: number }>(db).findOne({
@@ -103,6 +112,13 @@ export async function pullLeverWithDecision(
     lever,
     holderId: actor._id,
     countryId: actor.countryId,
+    attribution: {
+      countryId: actor.countryId,
+      ...(character.party ? { partyId: character.party } : {}),
+      ...(character.currentOffice && "state" in character.currentOffice
+        ? { stateId: character.currentOffice.state }
+        : {}),
+    },
     intensity: 1,
     turn,
   });
@@ -121,7 +137,7 @@ export async function pullLeverWithDecision(
   } catch (error) {
     await committed.undo();
     const refusal = rejected(error);
-    if (refusal) return refusal;
+    if (refusal) abortLeverTransaction(refusal);
     logger.error(COMPONENT, "lever decision failed; pull refunded", error, {
       crisisId: input.crisisId.toString(),
       leverId: lever.id,
@@ -174,4 +190,8 @@ async function runDecision(db: Db, ref: LegacyLeverRef, run: DecisionRun): Promi
   } else {
     await answerChoiceNode(context);
   }
+}
+
+export async function pullLeverWithDecision(db: Db, input: PullLegacyLeverInput) {
+  return withLeverTransaction(db, (tx) => pullLeverWithDecisionInTransaction(tx, input));
 }

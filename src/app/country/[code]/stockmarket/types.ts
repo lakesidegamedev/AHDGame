@@ -1,3 +1,4 @@
+import type { PriceCapBasis } from "@/lib/market/priceCapBasis";
 import type { SovereignRiskDisclosure } from "@/lib/bonds/sovereignRiskDisclosure";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { NationalBalanceSource } from "@/lib/market/producerMarket/fundedCountryViewRules";
@@ -21,15 +22,17 @@ export interface StockListing {
   sharePrice: number;
   totalShares: number;
   marketCap: number;
-  totalRevenue: number;
-  income: number;
+  totalRevenue: number | null;
+  income: number | null;
+  incomeBasis?: "settled" | "estimate" | "unavailable";
+  incomeTurn?: number;
   /** Currency code for sharePrice/marketCap/totalRevenue/income (v0.2.6). */
   liquidCurrencyCode?: string | null;
   /** ₳-normalized mirrors used for cross-currency sorting. */
   sharePriceAnchor?: number;
   marketCapAnchor?: number;
-  totalRevenueAnchor?: number;
-  incomeAnchor?: number;
+  totalRevenueAnchor?: number | null;
+  incomeAnchor?: number | null;
   priceChange1h: number;
   priceChange24h: number;
   priceChange48h: number;
@@ -87,12 +90,25 @@ export interface CommodityData {
   colors: string;
   unit: string;
   basePrice: number;
+  /** Highest price the market can publish (base times the price ceiling multiple). */
+  priceCeiling?: number;
+  /** The multiple and inflation index the ceiling is built from. */
+  priceCapBasis?: PriceCapBasis;
   globalPrice: number;
   globalSupply: number;
+  /** Of the world supply, plants' unsold stock from earlier turns; per turn. */
+  carriedStock?: number;
+  /** Of the world totals, what the background economy sold and bought; per turn. */
+  backgroundEconomy?: { sold: number; bought: number };
   globalDemand: number;
+  /** What the price reads: world supply without the background economy's sales; per turn. Not world supply. */
+  pricingSupply?: number;
+  /** What the price reads for demand; per turn. */
+  pricingDemand?: number;
   exchangeSupply: number;
   exchangeDemand: number;
   priceChange: number;
+  lastTurnPriceChange?: number | null;
   recentPriceChange?: number | null;
   annualPriceChange?: number;
   /** Additive price explanation from the pricing engine (global scope). */

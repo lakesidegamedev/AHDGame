@@ -1,5 +1,7 @@
 "use client";
 
+import { SectorCrisisEffects } from "@/components/crises/SectorCrisisEffects";
+import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { abandonSectorRequest } from "@/lib/corporations/abandonSectorClient";
 import { useEffect, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
@@ -7,7 +9,7 @@ import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
-import { Skeleton } from "@/components/ui";
+import { Button, Skeleton } from "@/components/ui";
 import BackButton from "@/components/BackButton";
 import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
 import type { CountryId } from "@/lib/constants/countriesCore";
@@ -16,17 +18,26 @@ import { regionApiSubUrl, regionUrl } from "@/lib/urls";
 import type { StateResources, ExtractionCapacityRow, ResourceOpportunity } from "./types";
 import { MAX_GROWTH_RATE, MIN_GROWTH_RATE } from "@/lib/constants/corporationsClient";
 import { useToast } from "@/contexts/ToastContext";
+import { useCurrency } from "@/contexts/CurrencyContext";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { useSectorPageState } from "./useSectorPageState";
 import HeroCard from "./components/HeroCard";
 import FinancialVisibilityNotice from "./components/FinancialVisibilityNotice";
+import AdminViewLabel from "@/components/corporation/AdminViewLabel";
 import FinancialsPanel from "./sections/FinancialsPanel";
 import MarketPositionPanel from "./sections/MarketPositionPanel";
 import AttackPanel from "./sections/AttackPanel";
 import { EditorialStancePanel } from "@/components/corporation/EditorialStancePanel";
 import PlantPanel from "./sections/PlantPanel";
 import MarketMoneyPanel from "./sections/MarketMoneyPanel";
+import StoreLedgerPanel from "./sections/StoreLedgerPanel";
 import { useGameTurnStatus } from "@/hooks/useGameEvents";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Hammer } from "lucide-react";
+import {
+  capitalizeFacility,
+  facilityPlural,
+  facilityVocabulary,
+} from "@/lib/constants/facilityVocabulary";
 import { apiErrorText } from "@/lib/errors/catalog";
 import SectorWorkspaceTabs, { type WorkspaceTab } from "./components/SectorWorkspaceTabs";
 
@@ -73,6 +84,8 @@ const ResourceCapacityPanel = dynamic(() => import("./sections/ResourceCapacityP
 const InputsOutputsPanel = dynamic(() => import("./sections/InputsOutputsPanel"), {
   loading: PanelFallback,
 });
+type StrategySiteActions = import("./components/StrategySiteBuildDialog").StrategySiteActions;
+type StrategySiteQuote = import("./components/StrategySiteBuildDialog").StrategySiteQuote;
 const BuildCapacityDialog = dynamic(() => import("./components/BuildCapacityDialog"), {
   ssr: false,
 });
@@ -111,6 +124,10 @@ export default function SectorDetailPage() {
   const searchParams = useSearchParams();
   const [buildOpen, setBuildOpen] = useState(searchParams.get("build") === "1");
   const [capacityBusy, setCapacityBusy] = useState(false);
+  const [listQuote, setListQuote] = useState<{ priceAnchor: number; npvAnchor: number } | null>(
+    null
+  );
+  const [listQuoteError, setListQuoteError] = useState<string | null>(null);
   const [reviewStrategyId, setReviewStrategyId] = useState<string | null>(null);
   const [capacityMessage, setCapacityMessage] = useState("");
   // The build the operating reserve refused, ready to resend with the override.
@@ -294,7 +311,11 @@ export default function SectorDetailPage() {
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           setBuildOpen(false);
-          await fetchData();
+          if (typeof data.newSiteId === "string") {
+            router.push(`/corporation/${corpId}/sector/${data.newSiteId}`);
+          } else {
+            await fetchData();
+          }
           return true;
         }
         setCapacityMessage((data as { error?: string }).error ?? "That did not work. Try again.");
@@ -305,14 +326,38 @@ export default function SectorDetailPage() {
           setReserveRetry({ ...body, overrideOperatingReserve: true });
         return false;
       } catch {
-        setCapacityMessage("Network error. Nothing was changed.");
+        setCapacityMessage(
+          body.newSite ? "Network error. Retry to check your build." : "Network error."
+        );
         return false;
       } finally {
         setCapacityBusy(false);
       }
     },
-    [corpId, sectorId, fetchData]
+    [corpId, sectorId, fetchData, router]
   );
+
+  const strategySiteActions: StrategySiteActions = {
+    quote: async (units, newSite) => {
+      const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/build`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "build", units, newSite, preview: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.totalCostAnchor !== "number") {
+        throw new Error(apiErrorText(data, "Could not quote that build."));
+      }
+      return data as StrategySiteQuote;
+    },
+    build: (units, newSite, useReserve) =>
+      runCapacityAction({
+        action: "build",
+        units,
+        newSite,
+        ...(useReserve ? { overrideOperatingReserve: true } : {}),
+      }),
+  };
 
   const handleSavePolicy = async () => {
     dispatch({ type: "SET_POLICY_SAVING", value: true });
@@ -339,6 +384,21 @@ export default function SectorDetailPage() {
       dispatch({ type: "SET_POLICY_SAVING", value: false });
     }
   };
+
+  const { formatAmount, toInternalFrom } = useCurrency();
+  const liquidCode = (corporation?.liquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
+  // Wage bill per turn: plants carry it in anchor money, the older panel in the
+  // company's own currency. Both are stored per financial day.
+  const wageBillPerTurn =
+    plants?.pnl?.labourAnchor != null
+      ? plants.pnl.labourAnchor / TURNS_PER_DAY
+      : financials?.laborCost != null
+        ? financials.laborCost / TURNS_PER_DAY
+        : null;
+  const formatWageBill = (perTurn: number) =>
+    plants?.pnl?.labourAnchor != null
+      ? formatAmount(perTurn)
+      : formatAmount(liquidCode ? toInternalFrom(perTurn, liquidCode) : perTurn, liquidCode);
 
   const handleSaveWage = async () => {
     dispatch({ type: "SET_WAGE_SAVING", value: true });
@@ -548,12 +608,27 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleListForSale = async () => {
+  const handleRequestListQuote = async () => {
+    setListQuote(null);
+    setListQuoteError(null);
+    try {
+      const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/list`);
+      const result = await res.json();
+      if (res.ok) setListQuote({ priceAnchor: result.priceAnchor, npvAnchor: result.npvAnchor });
+      else setListQuoteError(apiErrorText(result, "Could not work out the listing price"));
+    } catch {
+      setListQuoteError("Network error");
+    }
+  };
+
+  const handleListForSale = async (priceAnchor?: number) => {
     dispatch({ type: "SET_LISTING_FOR_SALE", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
     try {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/list`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priceAnchor }),
       });
       const result = await res.json();
       if (res.ok) {
@@ -602,7 +677,7 @@ export default function SectorDetailPage() {
     }
   };
 
-  const handleBuySector = async () => {
+  const handleBuySector = async (expectedPriceAnchor: number) => {
     if (!forSaleInfo) return;
     dispatch({ type: "SET_BUYING_SECTOR", value: true });
     dispatch({ type: "SET_FOR_SALE_MESSAGE", value: null });
@@ -611,7 +686,10 @@ export default function SectorDetailPage() {
       const res = await fetch(`/api/corporations/${corpId}/sectors/${sectorId}/buy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buyerCorporationId: forSaleInfo.viewerCorporationId }),
+        body: JSON.stringify({
+          buyerCorporationId: forSaleInfo.viewerCorporationId,
+          expectedPriceAnchor,
+        }),
       });
       const result = await res.json();
       if (res.ok) {
@@ -650,7 +728,7 @@ export default function SectorDetailPage() {
       <div className="min-h-screen bg-background pb-16">
         <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8">
           <div className="rounded-xl border border-error/30 bg-error/10 p-6 text-center">
-            <h2 className="text-lg font-semibold text-error">{error || "Sector not found"}</h2>
+            <h2 className="text-heading font-semibold text-error">{error || "Sector not found"}</h2>
             <BackButton />
           </div>
         </main>
@@ -677,17 +755,39 @@ export default function SectorDetailPage() {
         >
           <Link
             href={`${corpHref}?tab=sectors`}
-            className="inline-flex items-center gap-2 rounded-lg border border-card-border bg-card px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated"
+            className="inline-flex items-center gap-2 rounded-lg border border-card-border bg-card px-3 py-2 text-body font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-card-elevated"
           >
             <ArrowLeft className="h-4 w-4 text-primary" />
             All {corporation.name} sectors
           </Link>
-          <Link
-            href={`/stockmarket/${exchange}?tab=stocks`}
-            className="text-xs font-medium text-muted transition-colors hover:text-foreground"
-          >
-            Listed on {exchangeLabel}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {corporation.isPrivate ? (
+              <span className="text-body-sm font-medium text-muted">Private, not listed</span>
+            ) : (
+              <Link
+                href={`/stockmarket/${exchange}?tab=stocks`}
+                className="text-body-sm font-medium text-muted transition-colors hover:text-foreground"
+              >
+                Listed on {exchangeLabel}
+              </Link>
+            )}
+            {/* The CEO's main action on this page, first in reading order. The
+                plant panel keeps a secondary copy beside the capacity figures. */}
+            {plantsEnabled && plants && isCeo && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setCapacityMessage("");
+                  setBuildOpen(true);
+                }}
+                disabled={capacityBusy}
+              >
+                <Hammer className="mr-1.5 h-4 w-4" aria-hidden />{" "}
+                {capitalizeFacility(facilityVocabulary(sector.sectorType).buildVerb)} more{" "}
+                {facilityPlural(sector.sectorType)}
+              </Button>
+            )}
+          </div>
         </nav>
 
         {/* Hero card */}
@@ -727,6 +827,7 @@ export default function SectorDetailPage() {
                   leaving an unexplained gap that reads as "this sector is
                   broken". This notice fills that gap with the reason. Never
                   shown to the owner or an admin (hidden === false for them). */}
+              <AdminViewLabel show={financialVisibility.adminView} />
               {financialVisibility.hidden && (
                 <FinancialVisibilityNotice reason={financialVisibility.reason} />
               )}
@@ -749,6 +850,7 @@ export default function SectorDetailPage() {
                     plants={plants}
                     marketSupplies={commodities?.supplies ?? []}
                     freightState={commodities?.freightState}
+                    productionPolicyLevel={sector.productionPolicyLevel ?? 0}
                     sectorType={sector.sectorType}
                     mediaAdvertisingCampaignFactor={sector.mediaAdvertisingCampaignFactor}
                     unionId={sector.unionId}
@@ -772,12 +874,19 @@ export default function SectorDetailPage() {
                       runCapacityAction({ action: "resize", activePercent })
                     }
                   />
+                  {sector.sectorType === "retail" && plants.storeLedger && (
+                    <StoreLedgerPanel
+                      ledger={plants.storeLedger}
+                      liquidCurrencyCode={corporation.liquidCurrencyCode}
+                    />
+                  )}
                   <MarketMoneyPanel
                     plants={plants}
                     sectorType={sector.sectorType}
                     financials={financials}
                     corporation={corporation}
                     outputCount={commodities?.supplies.length}
+                    outputs={commodities?.supplies}
                   />
                 </>
               )}
@@ -796,11 +905,13 @@ export default function SectorDetailPage() {
               )}
             </div>
             <div className="space-y-6 lg:sticky lg:top-20">
+              <SectorCrisisEffects effects={margins?.crisisEffects} />
               <MarketPositionPanel
                 market={market}
                 sector={sector}
                 corporation={corporation}
                 financials={financials}
+                supplies={commodities?.supplies ?? []}
                 capitalEnabled={!!capital}
                 clearingEnabled={!!pricing}
                 room={
@@ -809,6 +920,12 @@ export default function SectorDetailPage() {
                         demandGapUnits: plants.demandGapUnits,
                         measuredDemandGapUnits: plants.measuredDemandGapUnits,
                         roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
+                        buildDemand:
+                          sector.sectorType === "logistics" ? undefined : plants.buildDemand,
+                        unitsPerFacility: plantSizeForSector({
+                          sectorType: sector.sectorType,
+                          strategyId: plants.strategyId,
+                        }),
                       }
                     : null
                 }
@@ -849,13 +966,13 @@ export default function SectorDetailPage() {
         {activeTab === "operations" && (
           <div className="mx-auto max-w-3xl space-y-6" role="tabpanel">
             <div>
-              <h2 className="text-xl font-bold text-foreground">Run the sector</h2>
-              <p className="mt-1 text-sm text-muted">
+              <h2 className="text-heading font-bold text-foreground">Run the sector</h2>
+              <p className="mt-1 text-body text-muted">
                 Set strategy, output, investment and pricing from one workspace.
               </p>
             </div>
             {parentDirection && (
-              <p className="rounded border border-card-border bg-card px-4 py-3 text-sm text-muted">
+              <p className="rounded border border-card-border bg-card px-4 py-3 text-body text-muted">
                 Managed by{" "}
                 <Link
                   href={`/corporation/${parentDirection.parentPathId}`}
@@ -923,11 +1040,11 @@ export default function SectorDetailPage() {
 
             {plants?.truth && (
               <StrandedPlantBanner
-                lowFillTurns={plants.truth.lowFillTurns ?? 0}
-                soldFraction={plants.truth.soldFraction}
+                warning={plants.truth.strandedWarning}
                 deliveryLimitedFraction={plants.truth.deliveryLimitedFraction ?? 0}
                 deliveryLimitedFreightClass={plants.truth.deliveryLimitedFreightClass ?? null}
                 isCeo={isCeo}
+                outputs={commodities?.supplies}
               />
             )}
 
@@ -967,8 +1084,8 @@ export default function SectorDetailPage() {
         {activeTab === "market" && (
           <div className="mx-auto max-w-3xl space-y-6" role="tabpanel">
             <div>
-              <h2 className="text-xl font-bold text-foreground">Market & supply chain</h2>
-              <p className="mt-1 text-sm text-muted">
+              <h2 className="text-heading font-bold text-foreground">Market & supply chain</h2>
+              <p className="mt-1 text-body text-muted">
                 Trace margin pressure from inputs through to competitors.
               </p>
             </div>
@@ -1001,6 +1118,7 @@ export default function SectorDetailPage() {
             {commodities &&
               (plantsEnabled && plants ? (
                 <InputsOutputsPanel
+                  isCeo={isCeo}
                   commodities={commodities}
                   plants={plants}
                   countryId={sectorCountryId}
@@ -1008,6 +1126,8 @@ export default function SectorDetailPage() {
                   isExtraction={sector.sectorType === "extraction"}
                   forexEnabled={forexEnabled}
                   exchangeRates={exchangeRates}
+                  stateId={sector.stateId}
+                  stateName={sector.stateName}
                 />
               ) : (
                 <CommoditiesPanel
@@ -1024,8 +1144,8 @@ export default function SectorDetailPage() {
         {labourEnabled && activeTab === "people" && (
           <div className="mx-auto max-w-3xl space-y-6" role="tabpanel">
             <div>
-              <h2 className="text-xl font-bold text-foreground">People</h2>
-              <p className="mt-1 text-sm text-muted">
+              <h2 className="text-heading font-bold text-foreground">People</h2>
+              <p className="mt-1 text-body text-muted">
                 Workforce policy and labour relations, without the financial noise.
               </p>
             </div>
@@ -1039,12 +1159,14 @@ export default function SectorDetailPage() {
                 wageError={wageError}
                 onWageChange={(v) => dispatch({ type: "SET_WAGE_DRAFT", value: v })}
                 onSave={handleSaveWage}
+                labourCostPerTurn={wageBillPerTurn}
+                formatCost={formatWageBill}
               />
             )}
             {labourFullEnabled && sector.undergroundUnrest && (
               <div
                 role="status"
-                className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning"
+                className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-body text-warning"
               >
                 Underground labor unrest is elevated in this sector while unions are banned.
               </div>
@@ -1079,8 +1201,8 @@ export default function SectorDetailPage() {
             <ManagementPanel>
               {/* Sector Name editor */}
               <div>
-                <label className="block text-sm font-semibold text-foreground">Sector name</label>
-                <p className="mt-1 text-xs text-muted">
+                <label className="block text-body font-semibold text-foreground">Sector name</label>
+                <p className="mt-1 text-body-sm text-muted">
                   Give this sector a custom display name. Leave blank to use the default type label.
                 </p>
                 <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -1090,18 +1212,18 @@ export default function SectorDetailPage() {
                     onChange={(e) => dispatch({ type: "SET_NAME_DRAFT", value: e.target.value })}
                     maxLength={40}
                     placeholder={sector.sectorLabel}
-                    className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary/60 focus:outline-none"
+                    className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground focus:border-primary/60 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={handleSaveName}
                     disabled={nameSaving}
-                    className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+                    className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-body font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
                   >
                     {nameSaving ? "Saving..." : "Save name"}
                   </button>
                 </div>
-                {nameMessage && <p className="mt-3 text-sm text-muted">{nameMessage}</p>}
+                {nameMessage && <p className="mt-3 text-body text-muted">{nameMessage}</p>}
               </div>
 
               {/* Sell on the secondary market */}
@@ -1114,6 +1236,9 @@ export default function SectorDetailPage() {
                 unlisting={unlistingForSale}
                 buying={false}
                 message={forSaleMessage}
+                listQuote={listQuote}
+                listQuoteError={listQuoteError}
+                onRequestListQuote={handleRequestListQuote}
                 onList={handleListForSale}
                 onUnlist={handleUnlistForSale}
                 onBuy={handleBuySector}
@@ -1141,8 +1266,11 @@ export default function SectorDetailPage() {
             plants={plants}
             stateLabourMarket={sector.stateLabourMarket}
             stateName={sector.stateName}
+            freightState={commodities?.freightState}
             sectorType={sector.sectorType}
             sectorLabel={sector.displayName || sector.sectorLabel}
+            strategy={strategy}
+            strategySiteActions={strategySiteActions}
             submitting={capacityBusy}
             errorMessage={capacityMessage}
             onWithdrawFinancing={(claimId) =>
@@ -1153,6 +1281,9 @@ export default function SectorDetailPage() {
             }
             onOverrideReserve={
               reserveRetry ? () => void runCapacityAction(reserveRetry) : undefined
+            }
+            reserveOverrideUnits={
+              typeof reserveRetry?.units === "number" ? reserveRetry.units : undefined
             }
           />
         )}

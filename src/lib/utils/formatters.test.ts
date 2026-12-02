@@ -15,6 +15,7 @@ import {
   formatPopulation,
   formatSharePrice,
   formatSharePriceOrder,
+  formatSharePriceFine,
   formatEffectiveCouponPct,
   formatRealTimeCountdown,
   formatTimeRemaining,
@@ -432,6 +433,17 @@ describe("pastRealTimestampToLarpDate", () => {
     ).toBe(turnToLarpDate(100, 1991));
   });
 
+  it("shifts a raw turn onto the display calendar when the world burned founding turns", () => {
+    // Raw turn 160 is calendar turn 112 once 48 founding turns are removed.
+    const sixteenHoursAgo = new Date("2026-06-11T20:00:00Z");
+    expect(
+      pastRealTimestampToLarpDate(sixteenHoursAgo, 160, lastTurnProcessed, 2027, {
+        preIterationTurns: 48,
+      })
+    ).toBe(turnToLarpDate(96, 2027));
+    expect(turnToLarpDate(96, 2027)).toBe("December, Week 4, 2028");
+  });
+
   it("never maps before turn 1", () => {
     const longAgo = new Date("2020-01-01T00:00:00Z");
     expect(pastRealTimestampToLarpDate(longAgo, 5, lastTurnProcessed, 1991)).toBe(
@@ -562,7 +574,8 @@ describe("getTimerUrgencyStyle", () => {
     expect(getTimerUrgencyStyle("critical")).toContain("red");
     expect(getTimerUrgencyStyle("warning")).toContain("yellow");
     expect(getTimerUrgencyStyle("ended")).toContain("gray");
-    expect(getTimerUrgencyStyle("normal")).toContain("green");
+    // A deadline that is not close renders as plain text, not green.
+    expect(getTimerUrgencyStyle("normal")).toBe("text-foreground");
   });
 });
 
@@ -653,5 +666,15 @@ describe("formatSignedPercent (ticket 1701)", () => {
     expect(formatSignedPercent(110067.17852128079)).toBe("+110,067.2%");
     expect(formatSignedPercent(-12.04)).toBe("-12.0%");
     expect(formatSignedPercent(0)).toBe("+0.0%");
+  });
+});
+
+describe("formatSharePriceFine", () => {
+  it("keeps four significant digits on a per-share rate", () => {
+    expect(formatSharePriceFine(0.7005)).toBe("$0.7005");
+    expect(formatSharePriceFine(12.3)).toBe("$12.30");
+    expect(formatSharePriceFine(1234.5678)).toBe("$1,234.57");
+    expect(formatSharePriceFine(0.00123456)).toBe("$0.001235");
+    expect(formatSharePriceFine(0)).toBe("$0.00");
   });
 });

@@ -72,6 +72,51 @@ describe("owned producer capacity", () => {
     expect(advance(state).deliveredDailyUnits).toBe(0);
   });
 
+  it("keeps a current-turn paid order intact until delivery begins", () => {
+    const order = {
+      unitsOrdered: 12,
+      costPaidAnchor: 30,
+      startTurn: 7,
+      onlineTurn: 9,
+      deliveryBaseFraction: 0,
+      constructionLoanId: "loan",
+      constructionClaimId: "claim",
+    };
+    const next = advance({
+      completedTurn: 6,
+      ownedDailyUnits: 0,
+      paidBookAnchor: 0,
+      buildQueue: [order],
+    });
+    expect(next.capacityUnits).toBe(0);
+    expect(next.deliveredDailyUnits).toBe(0);
+    expect(next.deliveredPaidCostAnchor).toBe(0);
+    expect(next.state.paidBookAnchor).toBe(0);
+    expect(next.constructionInProgressAnchor).toBe(30);
+    expect(next.state.buildQueue).toEqual([order]);
+    expect(next.state.buildQueue[0]).toBe(order);
+
+    const firstDelivery = advance(next.state);
+    expect(firstDelivery.deliveredDailyUnits).toBe(6);
+    expect(firstDelivery.deliveredPaidCostAnchor).toBe(15);
+    expect(firstDelivery.constructionInProgressAnchor).toBe(15);
+  });
+
+  it.each([
+    { startTurn: 8, onlineTurn: 9, deliveryBaseFraction: 0 },
+    { startTurn: 7, onlineTurn: 7, deliveryBaseFraction: 0 },
+    { startTurn: 7, onlineTurn: 9, deliveryBaseFraction: 0.25 },
+  ])("refuses a future or already delivering new schedule: %j", (schedule) => {
+    expect(() =>
+      advance({
+        completedTurn: 6,
+        ownedDailyUnits: 0,
+        paidBookAnchor: 0,
+        buildQueue: [{ unitsOrdered: 12, costPaidAnchor: 30, ...schedule }],
+      })
+    ).toThrow("schedule");
+  });
+
   it("parks output without deleting stock, and applies retool ratios only to operation", () => {
     const opening = { completedTurn: 2, ownedDailyUnits: 240, paidBookAnchor: 100, buildQueue: [] };
     const active = advance(opening, 1, 3);
@@ -151,14 +196,14 @@ describe("owned producer capacity", () => {
     expect(advance(next.state).state.completedTurn).toBe(563);
   });
 
-  it("still refuses an order started after the previous turn when catching up", () => {
+  it("still refuses an order started after the target turn when catching up", () => {
     expect(() =>
       advanceProducerCapacity({
         state: {
           completedTurn: 560,
           ownedDailyUnits: 0,
           paidBookAnchor: 0,
-          buildQueue: [{ unitsOrdered: 1, costPaidAnchor: 1, startTurn: 562, onlineTurn: 570 }],
+          buildQueue: [{ unitsOrdered: 1, costPaidAnchor: 1, startTurn: 563, onlineTurn: 570 }],
         },
         turn: 562,
         activeFraction: 1,
@@ -208,4 +253,39 @@ describe("whole plants: the delivered part of a plant under construction produce
     const next = advance(wholeState(), 0.5);
     expect(next.activeUnits).toBeCloseTo((next.capacityUnits * 1) / 2, 12);
   });
+});
+
+it("keeps a newly paid order intact while catching up older construction", () => {
+  const old = { unitsOrdered: 40, costPaidAnchor: 1000, startTurn: 0, onlineTurn: 4, smooth: true };
+  const fresh = {
+    unitsOrdered: 20,
+    costPaidAnchor: 800,
+    startTurn: 2,
+    onlineTurn: 5,
+    smooth: true,
+    constructionLoanId: "loan",
+    constructionClaimId: "claim",
+  };
+  const result = advanceProducerCapacity({
+    state: { completedTurn: 0, ownedDailyUnits: 0, paidBookAnchor: 0, buildQueue: [old, fresh] },
+    turn: 2,
+    activeFraction: 1,
+    operatingRecipeRatio: 1,
+    recessionCapacityFactor: 1,
+  });
+  expect(result.deliveredDailyUnits).toBe(20);
+  expect(result.state.buildQueue).toEqual([old, fresh]);
+  expect(
+    result.state.paidBookAnchor + result.constructionInProgressAnchor + result.depreciationAnchor
+  ).toBeCloseTo(1800);
+  const invalid = { ...fresh, costPaidAnchor: 0 };
+  expect(() =>
+    advanceProducerCapacity({
+      state: { completedTurn: 0, ownedDailyUnits: 0, paidBookAnchor: 0, buildQueue: [invalid] },
+      turn: 2,
+      activeFraction: 1,
+      operatingRecipeRatio: 1,
+      recessionCapacityFactor: 1,
+    })
+  ).toThrow("Invalid unsettled construction schedule");
 });

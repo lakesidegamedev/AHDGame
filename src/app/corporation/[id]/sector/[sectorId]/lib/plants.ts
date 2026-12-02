@@ -1,5 +1,7 @@
 import type { PlantIdleCauseKey } from "../types";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
+import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomy";
+import { formatFundsCompact } from "@/lib/utils/formattersCore";
 import { facilityVocabulary } from "@/lib/constants/facilityVocabulary";
 
 /**
@@ -15,10 +17,30 @@ export function fmtUnits(n: number | null | undefined, digits = 0): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }).format(n);
 }
 
+/** A TEU estimate that never reads "0" for a real, small need. */
+export function fmtTeuEstimate(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  if (n < 0.1) return "less than 0.1";
+  if (n < 10) return fmtUnits(n, 1);
+  return fmtUnits(n);
+}
+
 /** Format a 0–1 share as a whole percent. */
 export function fmtPct(n: number | null | undefined, digits = 0): string {
   if (n == null || !Number.isFinite(n)) return "n/a";
   return `${(n * 100).toFixed(digits)}%`;
+}
+
+/** Units made over the sector's capacity, unclamped so a production push can pass 1. Null with no capacity. */
+export function madeShareOfCapacity(
+  producedUnits: number | null | undefined,
+  capacityUnits: number | null | undefined
+): number | null {
+  if (producedUnits == null || capacityUnits == null) return null;
+  if (!Number.isFinite(producedUnits) || !Number.isFinite(capacityUnits) || capacityUnits <= 0) {
+    return null;
+  }
+  return Math.max(0, producedUnits / capacityUnits);
 }
 
 /** Format a multiplier leg for the cost breakdown, e.g. "1.12x". */
@@ -59,7 +81,6 @@ function localMarketNote(outputs: string[]): string {
 
 export function idleCauseMeta(
   sectorType: OperatingSectorType | string | null | undefined,
-  bankCapacityShare?: number,
   localMarketOutputs: string[] = []
 ): Record<PlantIdleCauseKey, IdleCauseMeta> {
   const v = facilityVocabulary(sectorType);
@@ -114,12 +135,7 @@ export function idleCauseMeta(
     staffing: {
       label: "Stopped: short of workers",
       tone: "warning",
-      help: `Your ${sites} did not have enough workers for a full run. Every employer in this state hires from the same pool of workers; the shortage note under Workforce shows how big it is.`,
-    },
-    bank: {
-      label: "Reserved for your bank network",
-      tone: "info",
-      help: `Your active bank charter allocates ${fmtPct(bankCapacityShare)} of financial capacity to deposit-taking branches, set by its branch capacity share. This capacity is not lost: it backs your bank's deposit ceiling.`,
+      help: `Your ${sites} did not have enough workers for a full run. Every employer in this state hires from the same pool of workers; the shortage note under Workforce shows how big it is. Raising the wage level (People tab) fills more jobs.`,
     },
     deposits: {
       label: "Deposits ran short",
@@ -178,7 +194,6 @@ export const IDLE_CAUSE_FILL: Record<PlantIdleCauseKey, string> = {
   disaster: "bg-fuchsia-600/55",
   policy: "bg-indigo-400/55",
   staffing: "bg-orange-600/60",
-  bank: "bg-teal-400/55",
   deposits: "bg-lime-500/55",
   mothballed: "bg-muted/45",
   other: "bg-slate-500/30",
@@ -190,3 +205,32 @@ export const IDLE_CAUSE_FILL: Record<PlantIdleCauseKey, string> = {
  */
 export const PLANTS_CLOCK_NOTE =
   "Totals cover one financial day (24 turns). Per-unit figures are averages across the same day's output. One game year is 48 turns.";
+
+/**
+ * Money on one build order, all in anchor currency from the stored paid amount.
+ * `stillToArrive` is the unfinished share of what was paid and `refund` is what
+ * cancelling returns on it, the same terms the cancel command applies.
+ */
+export function buildOrderMoney(order: { costPaidAnchor: number; progress: number }): {
+  paid: number;
+  stillToArrive: number;
+  refund: number;
+} {
+  const paid = Math.max(0, Number.isFinite(order.costPaidAnchor) ? order.costPaidAnchor : 0);
+  const remaining = Math.min(
+    1,
+    Math.max(0, 1 - (Number.isFinite(order.progress) ? order.progress : 0))
+  );
+  const stillToArrive = paid * remaining;
+  return { paid, stillToArrive, refund: stillToArrive * CAPACITY_BUILD_CANCEL_REFUND };
+}
+
+/**
+ * A paid or refunded amount is stored in the anchor currency and re-priced at
+ * today's exchange rate, so the shown figure drifts with the rate. Pair it with
+ * the stored anchor amount, which never moves.
+ */
+export function withAnchorAmount(shown: string, anchorAmount: number): string {
+  if (shown.includes("₳")) return shown;
+  return `${shown} at today's rates, ${formatFundsCompact(anchorAmount, "₳")} when paid`;
+}

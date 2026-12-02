@@ -35,7 +35,9 @@ export interface CandidateDetail {
   politicalInfluence: number;
   nationalInfluence: number;
   primaryScore: number;
+  primaryScoreBreakdown?: import("@/lib/primaryScore").RegionalPrimaryScoreBreakdown;
   sharePct: number;
+  primaryVotesCounted?: number;
   enteredAt: string;
   endorsements: Endorsement[];
   isYou: boolean;
@@ -45,6 +47,10 @@ export interface CandidateDetail {
   runningMateCharacterId?: string | null;
   /** President: running mate name */
   runningMateName?: string | null;
+  /** President: character invited as running mate who has not accepted yet */
+  pendingRunningMateCharacterId?: string | null;
+  /** President: name of the invited running mate */
+  pendingRunningMateName?: string | null;
   /** Campaign ID if a campaign exists for this candidate */
   campaignId?: string | null;
   /** Campaign cash on hand (funds) */
@@ -80,6 +86,7 @@ export interface PartyGroup {
   partySocial: number;
   hasCompetitivePrimary: boolean;
   candidates: CandidateDetail[];
+  primaryShareBasis?: "counted" | "estimate";
 
   /**
    * Presidential primaries only: projected delegates per candidate id, awarded
@@ -203,6 +210,13 @@ export type ElectionType =
   | "nationalAssembly";
 
 export interface ElectionDetail {
+  /** Sitting officeholder of a single-seat race, and whether they are on the ballot. */
+  incumbent?: {
+    name: string;
+    party: string;
+    running?: boolean;
+    notRunningReason?: string | null;
+  } | null;
   /** Seats decided district by district (see ElectionResponse). */
   seatsDecidedByDistrict?: boolean;
   id: string;

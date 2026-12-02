@@ -20,7 +20,8 @@ export async function seedRuBudgets(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset: string
+  preset: string,
+  includeRepublics = false
 ) {
   // The 1991 RSFSR budget is seeded with the other transition republics below.
   // This legacy seeder also creates Soviet enacted laws and command SOEs.
@@ -52,7 +53,10 @@ export async function seedRuBudgets(
   const suFiscalYear =
     getNationalBudgetSeedConfigsForPreset(preset).find((c) => c.countryId === "RU")?.fiscalYear ??
     1979;
-  const suNationalBudget = presetBudgets.find((b) => b.countryId === "RU");
+  const suNationalBudget =
+    includeRepublics && (preset === "1953-default" || preset === "1979-default")
+      ? (await import("./data/coldWarUnionBalanceSheet")).buildColdWarUnionOpeningBudget(preset)
+      : presetBudgets.find((b) => b.countryId === "RU");
   if (!suNationalBudget) {
     log(`[SU] no national budget config for preset ${preset} — skipping`);
     return;

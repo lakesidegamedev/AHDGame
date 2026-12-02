@@ -60,12 +60,12 @@ When making personal purchases in a foreign currency:
 Income from foreign corporations is handled differently by type:
 
 - **Dividends:** Automatically converted to your home currency at the market-maker rate (1% spread), so a foreign dividend arrives a little smaller. There is no per-holding preference: this conversion is automatic. See [Stock Market](/wiki/stock-market).
-- **Bond coupons:** Character coupons are paid in the bond's currency and deposited straight into that personal balance with no conversion; only corporation holders' foreign coupons convert at the market-maker spread. [Corporate Bonds](/wiki/corporate-bonds) pay in the issuer's currency, and [Sovereign Bonds](/wiki/sovereign-bonds) coupons and returns convert at the market-maker rate.
+- **Bond payments:** The bond's own denomination determines the original amount. When the Treasury funds sovereign debt payments from cash, your sovereign coupons and maturity payments land in that currency. Corporate bond payments and sovereign payments in worlds using the older budget model convert to a regular character's home currency at the market-maker base spread. Corporate holders receive payments in their corporation's liquid-capital currency. See [Corporate Bonds](/wiki/corporate-bonds) and [Sovereign Bonds](/wiki/sovereign-bonds).
 - **CEO salary:** Paid in the corporation's home currency and deposited directly into your personal balance in that currency. No auto-conversion.
 
 ## What moves a rate
 
-Every currency has a rate against an internal anchor unit. Cross-rates are derived from these (USD/JPY = JPY rate / USD rate). Each turn a rate moves under four forces: a drift toward a target set by the country's economy, pressure from recent trading, small random noise and a 12-turn directional regime. The more a country's rates, inflation, growth and trade stray from neutral, the more its currency drifts.
+Every currency has a rate against the game's shared accounting unit, the anchor unit, written ₳. It is the symbol you see on prices and balances that compare across countries, and it is not pegged to any real currency. Cross-rates are derived from these (USD/JPY = JPY rate / USD rate). Each turn a rate moves under four forces: a drift toward a target set by the country's economy, pressure from recent trading, small random noise and a 12-turn directional regime. The more a country's rates, inflation, growth and trade stray from neutral, the more its currency drifts.
 
 ### The macro target
 
@@ -120,7 +120,7 @@ Many currencies are active in forex trading. The table above shows the main mode
 starts GBP at 0.357, JPY at 360, and NGN at 0.357 per anchor unit. Intermediate
 start years interpolate geometrically between authored anchors.
 
-Rates are measured against an internal "anchor" unit, not directly against each other. Cross-rates are derived: USD/JPY = jpyRate / usdRate.
+Rates are measured against the anchor unit (₳, the shared accounting unit), not directly against each other. Cross-rates are derived: USD/JPY = jpyRate / usdRate.
 
 ## Where forex shows up elsewhere
 

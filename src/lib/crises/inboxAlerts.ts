@@ -24,7 +24,8 @@ interface AlertStateRow {
 const COPY: Record<AlertKind, (name: string) => { title: string; message: string }> = {
   decision: (name) => ({
     title: `${name}: new decision`,
-    message: "A decision is open. Review the options and respond before the window closes.",
+    message:
+      "A decision opened. Check the crisis page to see who can respond and whether it is still open.",
   }),
   stage: (name) => ({
     title: `${name}: developments`,
@@ -129,7 +130,12 @@ export async function notifyCrisisChanges(db: Db, turn: number): Promise<number>
       type: "crisis" as const,
       title: copy.title,
       message: copy.message,
-      metadata: { crisisId: crisis._id.toString(), alertTurn: turn, alertKind: kind },
+      metadata: {
+        crisisId: crisis._id.toString(),
+        crisisStartTurn: crisis.startTurn,
+        alertTurn: turn,
+        alertKind: kind,
+      },
     }));
   });
   await createNotifications(notifications);

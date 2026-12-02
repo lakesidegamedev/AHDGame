@@ -1,3 +1,5 @@
+import { recordedSectorTax } from "@/lib/corporations/rules/sectorTaxes";
+import { storeGoodsResoldDaily } from "@/lib/stores/rules/storeRevenueDisplay";
 import { loadOwnTruckTeuByState } from "@/lib/corporations/ownTruckHaul";
 import { ownSiteDeliveries } from "@/lib/corporations/ownSiteDeliveries";
 import type { CountryOperatingTotals } from "./countryStatements";
@@ -8,7 +10,7 @@ import {
   TRANSITION_WINDOW_TURNS,
 } from "@/lib/market/producerMarket/transitionRules";
 import type { Db } from "mongodb";
-import type { Corporation, CorporateSector, GameConfig } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import type { FtaCoverage } from "@/lib/tariffs/ftaOverrides";
 import type { StateViewContext } from "./stateViewContext";
@@ -41,8 +43,13 @@ import {
   computeCorpRealizedGrowthRate,
 } from "@/lib/corporations/realizedGrowth";
 import { computeFillRate, fillRateBand } from "@/lib/corporations/financialFogOfWar";
+import { settledOfferedUnits, soldShareForList } from "@/lib/corporations/fundedClearingReading";
 import { summarizeBuildQueue } from "@/lib/corporations/sectorBuildQueue";
-import { queueUndeliveredCost } from "@/lib/corporations/buildDelivery";
+import {
+  orderedOnTurnCost,
+  queueUndeliveredCost,
+  resolveBuildSettledTurn,
+} from "@/lib/corporations/buildDelivery";
 import { readPlantsPnl } from "@/lib/corporations/plantsPnlBasis";
 import { sectorDailyRevenueBasis } from "@/lib/corporations/dailyRevenueBasis";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
@@ -82,6 +89,7 @@ import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { fundedSaleRecord } from "@/lib/corporations/rules/fundedSaleRecord";
 
 /**
  * Advertising counted from one news-media sector's exact commodity ledger
@@ -190,6 +198,8 @@ export interface SectorRowContext {
   corporation: Corporation;
   sectors: CorporateSector[];
   currentTurn: number;
+  /** `gameState.buildDeliverySettledTurn`: fallback for a sector with no delivery stamp. */
+  worldBuildSettledTurn?: number | null;
   /** First funded turn of the market transition; absent before the funded market. */
   transitionFirstFundedTurn?: number;
   plantsMode: boolean;
@@ -230,16 +240,32 @@ export interface SectorFinancialTotals {
   totalMaintenanceCosts: number;
   totalGrowthCosts: number;
   totalSubsidyBenefit: number;
+  /** Government subsidy credited to the company on funded sectors, its own money line. */
+  totalSubsidyReceived: number;
+  /** Named revenue effects summed over funded sectors, already inside revenue. */
+  revenueEffects: { key: string; label: string; amount: number }[];
+  /** State dominance cost summed over funded sectors, already inside maintenance. */
+  totalDominanceCost: number;
   totalRegulatoryBurden: number;
   totalLaborCosts: number;
   totalFreightCosts?: number;
   totalFreightIncome?: number;
+  /** Stores: wholesale value of goods resold, inside totalRevenue and charged as its own cost. */
+  totalStoreGoodsCost?: number;
 }
 
 export interface PhysicalRollups {
   totalCapacityUnits: number;
   totalProducedUnits: number;
   totalSoldUnits: number;
+  /** Sum of each sector's shown sold share times its offered units, and those units. */
+  soldShareWeighted?: number;
+  soldShareWeight?: number;
+  settledSold?: number;
+  settledOffered?: number;
+  missingSettledSales?: boolean;
+  /** Units handed to the company's own sites, summed over sectors. */
+  totalOwnSiteUnits: number;
   totalConstructionInProgressAnchor: number;
   mothballedSectorCount: number;
   buildingSectorCount: number;
@@ -299,9 +325,13 @@ export function buildSectorDetails(ctx: SectorRowContext) {
   const byCountry: Record<string, CountryOperatingTotals> = {};
   let totalGrowthCosts = 0;
   let totalSubsidyBenefit = 0;
+  let totalSubsidyReceived = 0;
+  let totalDominanceCost = 0;
+  const revenueEffectsByKey = new Map<string, { key: string; label: string; amount: number }>();
   let totalRegulatoryBurden = 0;
   let totalLaborCosts = 0;
   let totalFreightCosts = 0;
+  let totalStoreGoodsCost = 0;
   let totalFreightIncome = 0;
   const wageBillAnchorPerTurnBySectorId = new Map<string, number>();
 
@@ -311,6 +341,12 @@ export function buildSectorDetails(ctx: SectorRowContext) {
   let totalCapacityUnits = 0;
   let totalProducedUnits = 0;
   let totalSoldUnits = 0;
+  let soldShareWeighted = 0;
+  let soldShareWeight = 0;
+  let settledSold = 0;
+  let settledOffered = 0;
+  let missingSettledSales = false;
+  let totalOwnSiteUnits = 0;
   let totalConstructionInProgressAnchor = 0;
   let mothballedSectorCount = 0;
   let buildingSectorCount = 0;
@@ -503,6 +539,16 @@ export function buildSectorDetails(ctx: SectorRowContext) {
     const freightCost = sectorFieldToCorpCcy(sector.freightBillingCharge ?? 0, sector);
     const freightIncome = revenueBasis.freightIncomeLocal;
     const financialRevenue = revenueBasis.financialRevenueLocal;
+    // A store's revenue is shown at the full value of the goods it sold to
+    // households, with what it paid producers as
+    // its own cost line, so profit is still the markup less running costs.
+    // The engine's economic revenue stays the markup: compliance, overhead and
+    // revenue effects are charged on it, and nothing here changes them.
+    const storeGoodsCost = sectorFieldToCorpCcy(
+      storeGoodsResoldDaily(sector, TURNS_PER_DAY, sectorFieldToAnchor(1, sector)),
+      sector
+    );
+    const shownRevenue = financialRevenue + storeGoodsCost;
     // Ownership terms the turn applies inside the margin stack: SOE efficiency
     // (spec §11.3), expropriation risk (spec §12.4 feed 1), economic-model
     // alignment (§6.2). Same shared functions and inputs as the turn.
@@ -660,7 +706,8 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       ? sectorFieldToCorpCcy(enginePnl.compliance, sector)
       : (fundedCompliance ?? financialRevenue * regulatoryBurdenRate);
     // Freight settles alongside plantsPnl, so neither leg is in its totals.
-    totalRevenue += financialRevenue;
+    totalRevenue += shownRevenue;
+    totalStoreGoodsCost += storeGoodsCost;
     totalFreightCosts += freightCost;
     totalFreightIncome += freightIncome;
     totalMaintenanceCosts += maintenance;
@@ -684,11 +731,13 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       maintenance: 0,
       labor: 0,
       freightCosts: 0,
+      storeGoodsCost: 0,
       growthCosts: 0,
       regulatoryBurden: 0,
     });
     country.sectorCount += 1;
-    country.revenue += financialRevenue;
+    country.revenue += shownRevenue;
+    country.storeGoodsCost = (country.storeGoodsCost ?? 0) + storeGoodsCost;
     country.freightIncome += freightIncome;
     country.maintenance += maintenance;
     if (sectorLaborCostLocal != null && sectorLaborCostLocal > 0) {
@@ -697,7 +746,25 @@ export function buildSectorDetails(ctx: SectorRowContext) {
     country.freightCosts += freightCost;
     country.growthCosts += sectorGrowthCostLocal;
     country.regulatoryBurden += sectorRegulatoryBurden;
-    totalSubsidyBenefit += financialRevenue * (subsidyMod / 100);
+    // A funded sector is paid its subsidy in money; the margin estimate only
+    // describes sectors the legacy pass still runs.
+    const subsidyPaid =
+      sector.plantsPnl?.source === "funded" && typeof sector.plantsPnl.subsidyReceived === "number"
+        ? sectorFieldToCorpCcy(sector.plantsPnl.subsidyReceived, sector)
+        : null;
+    if (subsidyPaid != null) totalSubsidyReceived += subsidyPaid;
+    if (sector.plantsPnl?.source === "funded") {
+      totalDominanceCost += sectorFieldToCorpCcy(sector.plantsPnl.dominanceCost ?? 0, sector);
+      for (const effect of sector.plantsPnl.revenueEffects ?? []) {
+        const line = revenueEffectsByKey.get(effect.key) ?? {
+          key: effect.key,
+          label: effect.label,
+          amount: 0,
+        };
+        line.amount += sectorFieldToCorpCcy(effect.amount, sector);
+        revenueEffectsByKey.set(effect.key, line);
+      }
+    } else totalSubsidyBenefit += financialRevenue * (subsidyMod / 100);
 
     // ── Plants-tier physicals ────────────────────────────────────────────
     // `capitalStock`, `producedUnits` and `soldUnits` share one basis: output
@@ -747,21 +814,45 @@ export function buildSectorDetails(ctx: SectorRowContext) {
           )
         )
       : null;
-    const buildQueueSummary = plantsMode
-      ? summarizeBuildQueue(sector.buildQueue, currentTurn)
+    const constructionOrderedAnchor = plantsMode
+      ? orderedOnTurnCost(Array.isArray(sector.buildQueue) ? sector.buildQueue : [], currentTurn)
       : null;
-    const sectorFillRate = computeFillRate(producedUnits, soldUnits);
+    const buildQueueSummary = plantsMode
+      ? summarizeBuildQueue(
+          sector.buildQueue,
+          currentTurn,
+          resolveBuildSettledTurn(
+            currentTurn,
+            sector.buildDeliverySettledTurn,
+            ctx.worldBuildSettledTurn
+          )
+        )
+      : null;
+    // The settled receipt is the record of what buyers took of what was offered,
+    // the same reading the sector page uses. Units sold from stock count on both
+    // sides, so a plant selling its stock cannot read 100% here and less there.
+    const legacyFillRate = computeFillRate(producedUnits, soldUnits);
+    const sectorFillRate = plantsMode
+      ? soldShareForList(
+          fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn),
+          currentTurn,
+          legacyFillRate
+        )
+      : legacyFillRate;
     // Share of the fill shortfall that is a DELIVERY failure, not a demand
     // failure. The row shows one fill number and a player reads every point of
     // missing fill as "nobody wanted it", which is the opposite instruction
     // from what a freight-limited sector needs. Null outside plants and when
-    // the freight pass has written nothing.
+    // the freight pass has written nothing. The legacy pass measures it against
+    // its own fill, so a plant with a funded sale record shows none.
+    const legacyDelivery =
+      plantsMode && !fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn);
     const deliveryLimitedFraction =
-      plantsMode && Number.isFinite(sector.deliveryLimitedFraction)
+      legacyDelivery && Number.isFinite(sector.deliveryLimitedFraction)
         ? Math.max(0, Math.min(1, sector.deliveryLimitedFraction as number))
         : null;
     const deliveryLimitedFreightClass =
-      plantsMode &&
+      legacyDelivery &&
       (sector.deliveryLimitedFreightClass === "bulk" ||
         sector.deliveryLimitedFreightClass === "special" ||
         sector.deliveryLimitedFreightClass === "grid")
@@ -795,9 +886,37 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       sectorNetMargin == null ? null : Math.round(sectorNetMargin * 10) / 10;
 
     if (plantsMode) {
+      const receipt = fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn);
+      if (
+        receipt &&
+        receipt.turn === currentTurn &&
+        typeof receipt.offeredUnits === "number" &&
+        Number.isFinite(receipt.offeredUnits) &&
+        receipt.offeredUnits >= 0 &&
+        typeof receipt.soldUnits === "number" &&
+        Number.isFinite(receipt.soldUnits) &&
+        receipt.soldUnits >= 0
+      ) {
+        settledOffered += receipt.offeredUnits;
+        settledSold += receipt.soldUnits;
+      } else {
+        missingSettledSales = true;
+      }
       totalCapacityUnits += capacityUnits ?? 0;
       totalProducedUnits += producedUnits ?? 0;
       totalSoldUnits += soldUnits ?? 0;
+      if (sectorFillRate != null) {
+        const weight =
+          settledOfferedUnits(
+            fundedSaleRecord(sector.producerSettlement, sector.soldByCommodityTurn),
+            currentTurn
+          ) ?? producedUnits;
+        if (weight != null && weight > 0) {
+          soldShareWeighted += sectorFillRate * weight;
+          soldShareWeight += weight;
+        }
+      }
+      totalOwnSiteUnits += (producedUnits ?? 0) * (ownSite?.share ?? 0);
       totalConstructionInProgressAnchor += constructionInProgressAnchor ?? 0;
       if (mothballed) mothballedSectorCount += 1;
       if (buildQueueSummary) {
@@ -822,13 +941,18 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       // Suspended by a total embargo the operating country has against this
       // corp's nation — surfaced so the $0 reads as a suspension, not a bug.
       embargoSuspended: sector.embargoSuspended ?? false,
-      financialRevenue: Math.round(financialRevenue),
+      financialRevenue: Math.round(shownRevenue),
+      /** Store only: wholesale value of the goods resold, inside `financialRevenue`. */
+      storeGoodsCost: Math.round(storeGoodsCost),
       // Exact realized revenue when persisted (null on not-yet-reprocessed
       // sectors, where financialRevenue used the blended-ratio fallback).
       realizedRevenue:
-        sectorRealizedRevenueLocal != null ? Math.round(sectorRealizedRevenueLocal) : null,
+        sectorRealizedRevenueLocal != null
+          ? Math.round(sectorRealizedRevenueLocal + storeGoodsCost)
+          : null,
       profitMargin: sector.profitMargin,
       effectiveProfitMargin,
+      effectiveMarginModelled: sector.effectiveMarginModelled === true,
       // "physical": effectiveProfitMargin is the engine's derived margin and
       // `physicalCosts` explains it; "additive": legacy stack recompute.
       marginBasis: physicalCosts != null ? ("physical" as const) : ("additive" as const),
@@ -845,6 +969,12 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       commoditySupplyDemandBlendPct,
       profit: Math.round(profit),
       siteStatement: supplyView,
+      recordedTax: ctx.viewerIsCeo
+        ? recordedSectorTax(
+            sector.corporateTaxAssessment,
+            TURNS_PER_DAY * (restatement.corpCurrency ? restatement.corpRate : 1)
+          )
+        : null,
       // Profit with internal supply income and charges counted, display only.
       // Null when there are no internal lines, so the row shows `profit`.
       managementProfit:
@@ -910,6 +1040,7 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       mothballed,
       buildQueueSummary,
       constructionInProgressAnchor,
+      constructionOrderedAnchor,
     };
   });
 
@@ -921,16 +1052,26 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       totalMaintenanceCosts,
       totalGrowthCosts,
       totalSubsidyBenefit,
+      totalSubsidyReceived,
+      revenueEffects: [...revenueEffectsByKey.values()],
+      totalDominanceCost,
       totalRegulatoryBurden,
       totalLaborCosts,
       totalFreightCosts,
       totalFreightIncome,
+      totalStoreGoodsCost,
     },
     wageBillAnchorPerTurnBySectorId,
     physicalRollups: {
       totalCapacityUnits,
       totalProducedUnits,
       totalSoldUnits,
+      soldShareWeighted,
+      soldShareWeight,
+      settledSold,
+      settledOffered,
+      missingSettledSales,
+      totalOwnSiteUnits,
       totalConstructionInProgressAnchor,
       mothballedSectorCount,
       buildingSectorCount,

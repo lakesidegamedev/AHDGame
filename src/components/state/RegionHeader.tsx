@@ -1,3 +1,4 @@
+import { isPremierLabel, PREMIER_ELECTION_NOTE } from "@/lib/states/premierElectionNote";
 import Image from "next/image";
 import Link from "next/link";
 import { RegionalHeroActions } from "./RegionalHeroActions";
@@ -139,6 +140,10 @@ export function RegionHeader(props: RegionHeaderProps) {
   const holderHref = executive ? executiveHref(executive) : null;
   const european = usesEuropeanLeanColours(countryId);
   const executiveName = executive && holderHref ? (executive.characterName ?? "Unknown") : null;
+  const mobileBannerSrc =
+    bannerSrc === "/heroes/illinois-chicago-river.webp"
+      ? "/heroes/illinois-chicago-river-mobile.webp"
+      : undefined;
 
   return (
     <header className="rounded-xl border border-card-border bg-card">
@@ -150,11 +155,13 @@ export function RegionHeader(props: RegionHeaderProps) {
           {bannerSrc && (
             <HeroImage
               src={bannerSrc}
+              mobileSrc={mobileBannerSrc}
               alt=""
               fill
               className="object-cover object-center"
               sizes="(max-width: 1280px) 100vw, 1280px"
               priority
+              fetchPriority="high"
             />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/30" />
@@ -206,7 +213,7 @@ export function RegionHeader(props: RegionHeaderProps) {
               <p className="text-body text-white/75">{descriptor}</p>
               <h1
                 data-coach="nav-region"
-                className="truncate text-display font-bold leading-tight tracking-tight text-white sm:text-[2.25rem]"
+                className="truncate text-display font-bold leading-tight tracking-tight text-white sm:text-display"
               >
                 {regionName}
               </h1>
@@ -248,8 +255,16 @@ export function RegionHeader(props: RegionHeaderProps) {
           <Fact label="Lean">
             <Tooltip
               content={
-                <span className="text-body-sm tabular-nums">
-                  {`Economic ${formatLeanValue(leans.economicLean)}, social ${formatLeanValue(leans.socialLean)}`}
+                <span className="block max-w-xs text-body-sm">
+                  <span className="block tabular-nums">
+                    {`Economic ${formatLeanValue(leans.economicLean)}, social ${formatLeanValue(leans.socialLean)}`}
+                  </span>
+                  {leanDisplay && (
+                    <span className="mt-1 block text-muted">
+                      How the voters&apos; economic views compare with the two main party platforms.
+                      It does not track who currently holds seats here.
+                    </span>
+                  )}
                 </span>
               }
             >
@@ -341,6 +356,9 @@ export function RegionHeader(props: RegionHeaderProps) {
             </span>
           )}
         </Fact>
+        {isPremierLabel(executiveLabel) && executive && (
+          <p className="col-span-2 text-body-sm text-muted">{PREMIER_ELECTION_NOTE}</p>
+        )}
         {comprising && comprising.length > 0 && (
           <div className="col-span-2 min-w-0">
             <dt className="text-body-sm text-muted">Comprising</dt>

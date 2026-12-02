@@ -1,3 +1,11 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (_db: unknown, work: (db: unknown) => Promise<unknown>) => work(_db),
+  afterCommit: (_db: unknown, effect: () => Promise<unknown>) => effect(),
+  unboundDb: (db: unknown) => db,
+  boundSession: () => undefined,
+}));
+
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
@@ -12,11 +20,13 @@ import {
   attemptResolution,
   castVote,
   checkResolution,
+  expireOpenProposals,
   clampPosition,
   isPositionShiftLocked,
   isProposalTypeLocked,
   processMergeProposal,
   setProposalCooldown,
+  withdrawVote,
 } from "./proposals";
 import type { PoliticalParty } from "@/lib/db/types";
 import { POSITION_SHIFT_COOLDOWN_TURNS, PROPOSAL_COOLDOWN_TURNS } from "./proposalConstants";
@@ -24,6 +34,7 @@ import type { CommitteeProposal } from "@/lib/db/types/committeeProposal";
 import * as gameTimeModule from "@/lib/time/gameTime";
 import { getPartyNppCapacity } from "@/lib/npp/partyCapacity";
 import { assertMergeEligibility } from "./mergeEligibility";
+import { notifyRemovedByCommittee } from "./officeRemovalNotifications";
 
 vi.mock("./mergeEligibility", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./mergeEligibility")>()),
@@ -31,6 +42,9 @@ vi.mock("./mergeEligibility", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/npp/partyCapacity", () => ({ getPartyNppCapacity: vi.fn() }));
+vi.mock("./officeRemovalNotifications", () => ({
+  notifyRemovedByCommittee: vi.fn().mockResolvedValue(undefined),
+}));
 beforeEach(() => {
   vi.mocked(assertMergeEligibility).mockResolvedValue(undefined);
   vi.mocked(getPartyNppCapacity).mockResolvedValue({
@@ -614,6 +628,43 @@ describe("applyRemoveOfficeHolderEffect", () => {
     expect(update.$pull.campaignerIds).toBe(targetId);
   });
 
+  it("tells the removed holder once the seat is actually cleared", async () => {
+    vi.mocked(notifyRemovedByCommittee).mockClear();
+    const partyId = makePartyId();
+    const proposalId = new ObjectId();
+    const targetId = new ObjectId();
+    const { db } = makeDbStub({});
+    await applyRemoveOfficeHolderEffect(db, {
+      _id: proposalId,
+      type: "removeOfficeHolder",
+      partyId,
+      removeOfficeHolder: { role: "chair", targetCharacterId: targetId },
+    } as unknown as CommitteeProposal);
+    expect(notifyRemovedByCommittee).toHaveBeenCalledTimes(1);
+    expect(notifyRemovedByCommittee).toHaveBeenCalledWith({
+      partyId,
+      proposalId,
+      role: "chair",
+      targetCharacterId: targetId,
+    });
+  });
+
+  it("sends nothing when the seat had already changed hands", async () => {
+    vi.mocked(notifyRemovedByCommittee).mockClear();
+    const db = {
+      collection: vi.fn().mockReturnValue({
+        updateOne: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
+      }),
+    } as unknown as Db;
+    await applyRemoveOfficeHolderEffect(db, {
+      _id: new ObjectId(),
+      type: "removeOfficeHolder",
+      partyId: makePartyId(),
+      removeOfficeHolder: { role: "treasurer", targetCharacterId: new ObjectId() },
+    } as unknown as CommitteeProposal);
+    expect(notifyRemovedByCommittee).not.toHaveBeenCalled();
+  });
+
   it("throws when proposal is not a removeOfficeHolder", async () => {
     const { db } = makeDbStub({});
     await expect(
@@ -1154,7 +1205,7 @@ describe("processMergeProposal (NPP recruitment-cap enforcement)", () => {
     merge: { targetPartyId: targetId },
   } as unknown as CommitteeProposal;
 
-  it("hard-deletes incoming NPPs that exceed the surviving party's per-state cap", async () => {
+  it("retires incoming NPPs that exceed the surviving party's per-state cap", async () => {
     // DUB post-merge org 0 → 2 slots; target has none → 2 remaining. Three
     // incoming NPPs → the weakest (influence 5) is culled.
     const strong = {
@@ -1169,10 +1220,11 @@ describe("processMergeProposal (NPP recruitment-cap enforcement)", () => {
     const db = setup({ proposingActiveNpps: [strong, mid, weak] });
     await processMergeProposal(db as unknown as Db, proposal, 120);
 
-    const del = db.collectionMocks.npps!.deleteMany.mock.calls.find(
+    const del = db.collectionMocks.npps!.updateMany.mock.calls.find(
       (c) => (c[0] as { _id?: { $in?: ObjectId[] } })._id?.$in
     );
     expect(del).toBeTruthy();
+    expect(del![1]).toMatchObject({ $set: { retiredAt: expect.any(Date), currentOffice: null } });
     const deletedIds = (del![0] as { _id: { $in: ObjectId[] } })._id.$in.map((i) => i.toString());
     expect(deletedIds).toEqual([weak._id.toString()]);
 
@@ -1224,7 +1276,7 @@ describe("processMergeProposal (NPP recruitment-cap enforcement)", () => {
     const db = setup({ proposingActiveNpps: [a, b] });
     await processMergeProposal(db as unknown as Db, proposal, 120);
 
-    const del = db.collectionMocks.npps!.deleteMany.mock.calls.find(
+    const del = db.collectionMocks.npps!.updateMany.mock.calls.find(
       (c) => (c[0] as { _id?: { $in?: ObjectId[] } })._id?.$in
     );
     expect(del).toBeFalsy();
@@ -1262,7 +1314,9 @@ describe("processMergeProposal (NPP recruitment-cap enforcement)", () => {
     expect(db.collectionMocks.characters!.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
       capacity.mock.invocationCallOrder[0]
     );
-    expect(db.collectionMocks.npps!.deleteMany).toHaveBeenCalledWith({ _id: { $in: [weak._id] } });
+    expect(db.collectionMocks.npps!.updateMany.mock.calls.map((call) => call[0])).toContainEqual({
+      _id: { $in: [weak._id] },
+    });
     const moved = db.collectionMocks.electionCandidates!.updateMany.mock.calls[0][0] as {
       characterId: { $in: ObjectId[] };
     };
@@ -1297,7 +1351,7 @@ describe("processMergeProposal (NPP recruitment-cap enforcement)", () => {
     const db = setup({ proposingActiveNpps: [incoming], targetActiveNpps: own });
     db.collection("electedOfficials").find.mockReturnValue(makeCursor([seat]));
     await processMergeProposal(db as unknown as Db, proposal, 120);
-    expect(db.collectionMocks.npps!.deleteMany).toHaveBeenCalledWith({
+    expect(db.collectionMocks.npps!.updateMany.mock.calls.map((call) => call[0])).toContainEqual({
       _id: { $in: [incoming._id] },
     });
     expect(db.collectionMocks.electedOfficials!.deleteMany).toHaveBeenCalledWith({
@@ -1329,14 +1383,16 @@ describe("processMergeProposal (NPP recruitment-cap enforcement)", () => {
     });
     await processMergeProposal(db as unknown as Db, proposal, 120);
     const removed = [blocked._id, nationalOverflow._id];
-    expect(db.collectionMocks.npps!.deleteMany).toHaveBeenCalledWith({ _id: { $in: removed } });
+    expect(db.collectionMocks.npps!.updateMany.mock.calls.map((call) => call[0])).toContainEqual({
+      _id: { $in: removed },
+    });
     expect(db.collectionMocks.npps!.updateMany).toHaveBeenCalledWith(
       { party: "1", countryId: "IE", _id: { $nin: removed } },
       { $set: { party: "3" } }
     );
   });
 
-  it("deletes all incoming active NPPs at zero national capacity but still transfers retired history", async () => {
+  it("retires all incoming active NPPs at zero national capacity but still transfers retired history", async () => {
     vi.mocked(getPartyNppCapacity).mockResolvedValue({
       activeMemberCount: 0,
       maxNpps: 0,
@@ -1350,7 +1406,7 @@ describe("processMergeProposal (NPP recruitment-cap enforcement)", () => {
     };
     const db = setup({ proposingActiveNpps: [incoming] });
     await processMergeProposal(db as unknown as Db, proposal, 120);
-    expect(db.collectionMocks.npps!.deleteMany).toHaveBeenCalledWith({
+    expect(db.collectionMocks.npps!.updateMany.mock.calls.map((call) => call[0])).toContainEqual({
       _id: { $in: [incoming._id] },
     });
     expect(db.collectionMocks.npps!.find).toHaveBeenCalledWith(
@@ -1605,9 +1661,9 @@ describe("castVote — one entry per voter", () => {
  * any effect or status write.
  */
 describe("attemptResolution — atomic resolution claim", () => {
-  function passingRenameProposal(partyId: ObjectId) {
-    const yesVotes = Array.from({ length: 6 }, () => ({
-      voterId: new ObjectId(),
+  function passingRenameProposal(partyId: ObjectId, voters: ObjectId[]) {
+    const yesVotes = voters.slice(0, 6).map((voterId) => ({
+      voterId,
       vote: "yes",
       votedAt: new Date(),
     }));
@@ -1637,12 +1693,16 @@ describe("attemptResolution — atomic resolution claim", () => {
    * proposalFirstMatched controls the FIRST committeeProposals.updateOne
    * result — the resolution claim. Later calls (markResolved) always match.
    */
-  function makeResolutionDb(partyId: ObjectId, opts: { proposalFirstMatched: number }) {
+  function makeResolutionDb(
+    party: ReturnType<typeof nineVoterParty>,
+    opts: { proposalFirstMatched: number }
+  ) {
     const calls: Array<{ collection: string; kind: string; filter: Record<string, unknown> }> = [];
     let proposalUpdateCall = 0;
     const collection = vi.fn().mockImplementation((name: string) => {
       if (name === "committeeProposals") {
         return {
+          findOne: vi.fn().mockResolvedValue(null),
           updateOne: vi.fn().mockImplementation((filter: Record<string, unknown>) => {
             proposalUpdateCall += 1;
             const kind = proposalUpdateCall === 1 ? "claim" : "status";
@@ -1654,7 +1714,7 @@ describe("attemptResolution — atomic resolution claim", () => {
       }
       if (name === "politicalParties") {
         return {
-          findOne: vi.fn().mockResolvedValue(nineVoterParty(partyId)),
+          findOne: vi.fn().mockResolvedValue(party),
           updateOne: vi.fn().mockImplementation((filter: Record<string, unknown>) => {
             calls.push({ collection: name, kind: "effect", filter });
             return Promise.resolve({ matchedCount: 1, modifiedCount: 1 });
@@ -1668,8 +1728,9 @@ describe("attemptResolution — atomic resolution claim", () => {
 
   it("claims the open proposal before applying any effect", async () => {
     const partyId = makePartyId();
-    const proposal = passingRenameProposal(partyId);
-    const { db, calls } = makeResolutionDb(partyId, { proposalFirstMatched: 1 });
+    const party = nineVoterParty(partyId);
+    const proposal = passingRenameProposal(partyId, party.committeeIds);
+    const { db, calls } = makeResolutionDb(party, { proposalFirstMatched: 1 });
 
     await attemptResolution(db, proposal, 100);
 
@@ -1685,13 +1746,383 @@ describe("attemptResolution — atomic resolution claim", () => {
 
   it("applies nothing when the claim is already taken", async () => {
     const partyId = makePartyId();
-    const proposal = passingRenameProposal(partyId);
-    const { db, calls } = makeResolutionDb(partyId, { proposalFirstMatched: 0 });
+    const party = nineVoterParty(partyId);
+    const proposal = passingRenameProposal(partyId, party.committeeIds);
+    const { db, calls } = makeResolutionDb(party, { proposalFirstMatched: 0 });
 
     await attemptResolution(db, proposal, 100);
 
     expect(calls).toHaveLength(1);
     expect(calls[0]!.collection).toBe("committeeProposals");
     expect(calls[0]!.filter.resolutionInProgressAt).toEqual({ $exists: false });
+  });
+});
+
+describe("removal votes stay open at least 24 hours", () => {
+  const HOUR = 60 * 60 * 1000;
+  const CREATED = new Date("2026-01-10T03:09:52.000Z");
+
+  function partyWithTreasurer(partyId: ObjectId, treasurerId: ObjectId) {
+    return {
+      _id: partyId,
+      sequentialId: 1,
+      countryId: "US",
+      committeeIds: Array.from({ length: 6 }, () => new ObjectId()),
+      chairId: new ObjectId(),
+      viceChairId: new ObjectId(),
+      treasurerId,
+    };
+  }
+
+  /** The eight voters left once the treasurer (the target) is excluded. */
+  function votersOf(party: ReturnType<typeof partyWithTreasurer>): ObjectId[] {
+    return [...party.committeeIds, party.chairId, party.viceChairId];
+  }
+
+  /** Eight voters once the target is excluded, so five yes votes pass. */
+  function removalProposal(
+    party: ReturnType<typeof partyWithTreasurer>,
+    targetId: ObjectId,
+    votes: { yes: number; no?: number },
+    extra: Record<string, unknown> = {}
+  ) {
+    const voters = votersOf(party);
+    const yes = voters.slice(0, votes.yes);
+    const no = voters.slice(votes.yes, votes.yes + (votes.no ?? 0));
+    const ballot = (voterId: ObjectId, vote: "yes" | "no") => ({ voterId, vote, votedAt: CREATED });
+    return {
+      _id: new ObjectId(),
+      type: "removeOfficeHolder",
+      status: "open",
+      partyId: party._id,
+      createdAt: CREATED,
+      createdAtTurn: 171,
+      expiresAtTurn: 195,
+      proposingVotes: [...yes.map((id) => ballot(id, "yes")), ...no.map((id) => ballot(id, "no"))],
+      removeOfficeHolder: { role: "treasurer", targetCharacterId: targetId },
+      ...extra,
+    } as unknown as CommitteeProposal;
+  }
+
+  function makeDb(party: Record<string, unknown>, open: CommitteeProposal[] = []) {
+    const proposalUpdates: Array<{ filter: Record<string, unknown>; update: unknown }> = [];
+    const partyUpdates: Array<{ filter: Record<string, unknown>; update: unknown }> = [];
+    const findFilters: Array<Record<string, unknown>> = [];
+    const collection = vi.fn().mockImplementation((name: string) => {
+      if (name === "committeeProposals") {
+        return {
+          find: vi.fn().mockImplementation((filter: Record<string, unknown>) => {
+            findFilters.push(filter);
+            return { toArray: () => Promise.resolve(open) };
+          }),
+          findOne: vi.fn().mockResolvedValue(null),
+          updateOne: vi.fn().mockImplementation((filter: Record<string, unknown>, update) => {
+            proposalUpdates.push({ filter, update });
+            return Promise.resolve({ matchedCount: 1, modifiedCount: 1 });
+          }),
+        };
+      }
+      if (name === "politicalParties") {
+        return {
+          findOne: vi.fn().mockResolvedValue(party),
+          updateOne: vi.fn().mockImplementation((filter: Record<string, unknown>, update) => {
+            partyUpdates.push({ filter, update });
+            return Promise.resolve({ matchedCount: 1, modifiedCount: 1 });
+          }),
+        };
+      }
+      return {};
+    });
+    return { db: { collection } as unknown as Db, proposalUpdates, partyUpdates, findFilters };
+  }
+
+  const statusWrites = (updates: Array<{ update: unknown }>) =>
+    updates
+      .map((u) => (u.update as { $set?: { status?: string } }).$set?.status)
+      .filter((status): status is string => typeof status === "string");
+
+  it("does not pass at the threshold before 24 hours, on a vote", async () => {
+    const partyId = makePartyId();
+    const target = new ObjectId();
+    const party = partyWithTreasurer(partyId, target);
+    const { db, proposalUpdates, partyUpdates } = makeDb(party);
+    const proposal = removalProposal(party, target, { yes: 5 });
+
+    await attemptResolution(db, proposal, 172, { now: new Date(CREATED.getTime() + HOUR) });
+
+    expect(proposalUpdates).toHaveLength(0);
+    expect(partyUpdates).toHaveLength(0);
+  });
+
+  it("does not pass at expiry when the expiry turn comes before 24 hours", async () => {
+    const partyId = makePartyId();
+    const target = new ObjectId();
+    const party = partyWithTreasurer(partyId, target);
+    const { db, proposalUpdates, partyUpdates } = makeDb(party);
+    const proposal = removalProposal(party, target, { yes: 5 });
+
+    await attemptResolution(db, proposal, 195, {
+      expired: true,
+      now: new Date(CREATED.getTime() + 24 * HOUR - 60_000),
+    });
+
+    expect(proposalUpdates).toHaveLength(0);
+    expect(partyUpdates).toHaveLength(0);
+  });
+
+  it("passes at the threshold once 24 hours have passed and removes the holder", async () => {
+    const partyId = makePartyId();
+    const target = new ObjectId();
+    const party = partyWithTreasurer(partyId, target);
+    const { db, proposalUpdates, partyUpdates } = makeDb(party);
+    const proposal = removalProposal(party, target, { yes: 5 });
+
+    await attemptResolution(db, proposal, 196, { now: new Date(CREATED.getTime() + 24 * HOUR) });
+
+    expect(statusWrites(proposalUpdates)).toEqual(["passed"]);
+    expect(partyUpdates[0]!.filter.treasurerId).toBe(target);
+  });
+
+  it("still rejects at expiry when the votes fall short, as before", async () => {
+    const partyId = makePartyId();
+    const target = new ObjectId();
+    const party = partyWithTreasurer(partyId, target);
+    const { db, proposalUpdates, partyUpdates } = makeDb(party);
+    const proposal = removalProposal(party, target, { yes: 4 });
+
+    await attemptResolution(db, proposal, 196, {
+      expired: true,
+      now: new Date(CREATED.getTime() + 25 * HOUR),
+    });
+
+    expect(statusWrites(proposalUpdates)).toEqual(["rejected"]);
+    expect(partyUpdates).toHaveLength(0);
+  });
+
+  it("rejects at once inside the window when yes can no longer reach the threshold", async () => {
+    const partyId = makePartyId();
+    const target = new ObjectId();
+    const party = partyWithTreasurer(partyId, target);
+    const { db, proposalUpdates, partyUpdates } = makeDb(party);
+    const proposal = removalProposal(party, target, { yes: 1, no: 4 });
+
+    await attemptResolution(db, proposal, 172, { now: new Date(CREATED.getTime() + HOUR) });
+
+    expect(statusWrites(proposalUpdates)).toEqual(["rejected"]);
+    expect(partyUpdates).toHaveLength(0);
+  });
+
+  const ALL_TYPES = [
+    ["electionMethod", { electionMethod: { method: "committee" } }],
+    ["electionDuration", { electionDuration: { durationTurns: 200 } }],
+    ["transactionApprovalMode", { transactionApprovalMode: { mode: "single" } }],
+    ["positionShift", { positionShift: { axis: "economic", direction: 1 } }],
+    ["rename", { rename: { newName: "Renamed", newAbbreviation: "RNM" } }],
+    ["merge", { merge: { targetPartyId: new ObjectId() }, targetVotes: [] }],
+    ["campaignerAppointment", { campaignerAppointment: { targetCharacterId: new ObjectId() } }],
+  ] as const;
+
+  function yesProposal(
+    party: ReturnType<typeof partyWithTreasurer>,
+    type: string,
+    fields: Record<string, unknown>
+  ) {
+    const voters = [...party.committeeIds, party.chairId, party.viceChairId, party.treasurerId];
+    return {
+      _id: new ObjectId(),
+      type,
+      status: "open",
+      partyId: party._id,
+      createdAt: CREATED,
+      proposingVotes: voters
+        .slice(0, 7)
+        .map((voterId) => ({ voterId, vote: "yes", votedAt: CREATED })),
+      ...fields,
+    } as unknown as CommitteeProposal;
+  }
+
+  it.each(ALL_TYPES)("holds a %s proposal open inside 24 hours", async (type, fields) => {
+    const party = partyWithTreasurer(makePartyId(), new ObjectId());
+    const { db, proposalUpdates, partyUpdates } = makeDb(party);
+
+    await attemptResolution(db, yesProposal(party, type, fields), 172, {
+      now: new Date(CREATED.getTime() + 23 * HOUR),
+    });
+
+    expect(proposalUpdates).toHaveLength(0);
+    expect(partyUpdates).toHaveLength(0);
+  });
+
+  it.each(
+    ALL_TYPES.filter(([type]) =>
+      ["electionMethod", "transactionApprovalMode", "positionShift", "rename"].includes(type)
+    )
+  )("passes a %s proposal once 24 hours have passed", async (type, fields) => {
+    const party = partyWithTreasurer(makePartyId(), new ObjectId());
+    const { db, proposalUpdates } = makeDb(party);
+
+    await attemptResolution(db, yesProposal(party, type, fields), 196, {
+      now: new Date(CREATED.getTime() + 24 * HOUR),
+    });
+
+    expect(statusWrites(proposalUpdates)).toEqual(["passed"]);
+  });
+
+  it("the turn sweep picks up removal votes whose window has ended and passes them", async () => {
+    const partyId = makePartyId();
+    const target = new ObjectId();
+    const party = partyWithTreasurer(partyId, target);
+    const proposal = removalProposal(party, target, { yes: 5 });
+    const { db, proposalUpdates, findFilters } = makeDb(party, [proposal]);
+    const now = new Date(CREATED.getTime() + 24 * HOUR + 5 * 60_000);
+
+    await expireOpenProposals(db, 180, now);
+
+    const filter = findFilters[0] as { status: string; $or: Array<Record<string, unknown>> };
+    expect(filter.status).toBe("open");
+    expect(filter.$or).toContainEqual({ expiresAtTurn: { $lte: 180 } });
+    expect(filter.$or).toContainEqual({
+      createdAt: { $lte: new Date(now.getTime() - 24 * HOUR) },
+    });
+    // Not expired yet (turn 180 < 195), so it passes on the threshold, not on abstentions.
+    expect(statusWrites(proposalUpdates)).toEqual(["passed"]);
+  });
+
+  it("counts the window from the proposal's createdAt, so a reopened vote keeps its clock", async () => {
+    const partyId = makePartyId();
+    const target = new ObjectId();
+    const party = partyWithTreasurer(partyId, target);
+    const { db, proposalUpdates } = makeDb(party);
+    // Reopened long after it was resolved: updatedAt is recent, createdAt is not.
+    const proposal = removalProposal(
+      party,
+      target,
+      { yes: 5 },
+      {
+        updatedAt: new Date(CREATED.getTime() + 20 * HOUR),
+      }
+    );
+
+    await attemptResolution(db, proposal, 190, {
+      now: new Date(CREATED.getTime() + 23 * HOUR + 59 * 60_000),
+    });
+    expect(proposalUpdates).toHaveLength(0);
+
+    await attemptResolution(db, proposal, 191, { now: new Date(CREATED.getTime() + 24 * HOUR) });
+    expect(statusWrites(proposalUpdates)).toEqual(["passed"]);
+  });
+});
+
+describe("withdrawVote", () => {
+  it("pulls only the caller's vote from an open proposal that is not being resolved", async () => {
+    const updateOne = vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    const db = { collection: vi.fn().mockReturnValue({ updateOne }) } as unknown as Db;
+    const proposalId = new ObjectId();
+    const voterId = new ObjectId();
+
+    await expect(withdrawVote(db, proposalId, voterId, "proposing")).resolves.toBe(true);
+
+    const [filter, update] = updateOne.mock.calls[0]!;
+    expect(filter).toMatchObject({
+      _id: proposalId,
+      status: "open",
+      resolutionInProgressAt: { $exists: false },
+      "proposingVotes.voterId": voterId,
+    });
+    expect(update.$pull).toEqual({ proposingVotes: { voterId } });
+  });
+
+  it("reports false when there was no vote to withdraw", async () => {
+    const updateOne = vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+    const db = { collection: vi.fn().mockReturnValue({ updateOne }) } as unknown as Db;
+
+    await expect(withdrawVote(db, new ObjectId(), new ObjectId(), "target")).resolves.toBe(false);
+    expect(updateOne.mock.calls[0]![0]).toHaveProperty("targetVotes.voterId");
+  });
+});
+
+describe("only voters still eligible at resolution count", () => {
+  const HOUR = 60 * 60 * 1000;
+  const CREATED = new Date("2026-01-10T03:00:00.000Z");
+  const AFTER_WINDOW = new Date(CREATED.getTime() + 25 * HOUR);
+
+  function nineSeatParty(partyId: ObjectId) {
+    return {
+      _id: partyId,
+      sequentialId: 1,
+      countryId: "US",
+      committeeIds: Array.from({ length: 6 }, () => new ObjectId()),
+      chairId: new ObjectId(),
+      viceChairId: new ObjectId(),
+      treasurerId: new ObjectId(),
+    };
+  }
+
+  function dbFor(party: Record<string, unknown>) {
+    const statuses: string[] = [];
+    const collection = vi.fn().mockImplementation((name: string) => {
+      if (name === "committeeProposals") {
+        return {
+          findOne: vi.fn().mockResolvedValue(null),
+          updateOne: vi.fn().mockImplementation((_filter: unknown, update) => {
+            const status = (update as { $set?: { status?: string } }).$set?.status;
+            if (status) statuses.push(status);
+            return Promise.resolve({ matchedCount: 1, modifiedCount: 1 });
+          }),
+        };
+      }
+      return {
+        findOne: vi.fn().mockResolvedValue(party),
+        updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
+      };
+    });
+    return { db: { collection } as unknown as Db, statuses };
+  }
+
+  function methodProposal(partyId: ObjectId, yesVoters: ObjectId[]) {
+    return {
+      _id: new ObjectId(),
+      type: "electionMethod",
+      status: "open",
+      partyId,
+      createdAt: CREATED,
+      proposingVotes: yesVoters.map((voterId) => ({ voterId, vote: "yes", votedAt: CREATED })),
+      electionMethod: { method: "committee" },
+    } as unknown as CommitteeProposal;
+  }
+
+  it("drops the vote of a member who left the committee before resolution", async () => {
+    const partyId = makePartyId();
+    const party = nineSeatParty(partyId);
+    const departed = new ObjectId();
+    // Five current members plus one who has left: 5 of 9 is short of the 6 needed.
+    const proposal = methodProposal(partyId, [...party.committeeIds.slice(0, 5), departed]);
+    const { db, statuses } = dbFor(party);
+
+    await attemptResolution(db, proposal, 200, { now: AFTER_WINDOW });
+
+    expect(statuses).toEqual([]);
+  });
+
+  it("counts the same six votes once all six voters are still seated", async () => {
+    const partyId = makePartyId();
+    const party = nineSeatParty(partyId);
+    const proposal = methodProposal(partyId, party.committeeIds.slice(0, 6));
+    const { db, statuses } = dbFor(party);
+
+    await attemptResolution(db, proposal, 200, { now: AFTER_WINDOW });
+
+    expect(statuses).toEqual(["passed"]);
+  });
+
+  it("at expiry a departed member's yes does not save the proposal", async () => {
+    const partyId = makePartyId();
+    const party = nineSeatParty(partyId);
+    const proposal = methodProposal(partyId, [...party.committeeIds.slice(0, 5), new ObjectId()]);
+    const { db, statuses } = dbFor(party);
+
+    await attemptResolution(db, proposal, 200, { expired: true, now: AFTER_WINDOW });
+
+    expect(statuses).toEqual(["rejected"]);
   });
 });

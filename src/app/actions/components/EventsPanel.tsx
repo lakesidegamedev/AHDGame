@@ -61,7 +61,7 @@ const ORDER: Record<EventStatus, string> = {
 
 /** Accent colors per tone: icon tile and kind label. */
 export const EVENT_TONES = {
-  rose: { tile: "bg-rose-500/15 text-rose-300 ring-rose-400/30", text: "text-rose-300" },
+  rose: { tile: "bg-error/15 text-error ring-error/30", text: "text-error" },
   amber: { tile: "bg-amber-500/15 text-amber-300 ring-amber-400/30", text: "text-amber-300" },
   zinc: { tile: "bg-zinc-400/15 text-zinc-300 ring-zinc-400/30", text: "text-zinc-300" },
   sky: { tile: "bg-sky-500/15 text-sky-300 ring-sky-400/30", text: "text-sky-300" },
@@ -138,11 +138,11 @@ export function EventItem({
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className={`text-body-xs font-semibold tracking-wider uppercase ${t.text}`}>
+                <span className={`text-body-sm font-semibold tracking-wider uppercase ${t.text}`}>
                   {label}
                 </span>
                 {status === "decision" && (
-                  <span className="rounded-full bg-warning/15 px-2 py-0.5 text-body-xs font-semibold text-warning">
+                  <span className="rounded-full bg-warning/15 px-2 py-0.5 text-body-sm font-semibold text-warning">
                     Your decision
                   </span>
                 )}
@@ -199,10 +199,10 @@ export function EventOutcomeRow({
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-body-xs font-semibold tracking-wider text-muted uppercase">
+          <span className="text-body-sm font-semibold tracking-wider text-muted uppercase">
             Recent {label.toLowerCase()}
           </span>
-          {when && <span className="text-body-xs text-muted">· {when}</span>}
+          {when && <span className="text-body-sm text-muted">· {when}</span>}
         </div>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-body font-medium text-foreground">{title}</span>

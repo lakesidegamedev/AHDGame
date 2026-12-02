@@ -53,7 +53,7 @@ Actions are your activity budget. Campaigning, ads, polls, sponsored news posts 
 action-stockpile-hoarding
 \`\`\`
 
-**Office pools.** Ministerial, Vice President, justice and gubernatorial actions are separate pools, not part of your main balance. Ministerial actions return 1 every 6 turns up to 4. Vice President and Supreme Court actions return 1 every 12 turns up to 2. A governor holds up to 3. Once per turn per pool, you can pay **10 main actions to buy 1 office action**, up to that pool's cap.
+**Office pools.** Ministerial, Vice President, justice and gubernatorial actions are separate pools, not part of your main balance. Ministerial actions refill to 4 at midnight Eastern Time. Vice President and Supreme Court actions return 1 every 12 turns up to 2. A governor holds up to 3. Once per turn per pool, you can pay **10 main actions to buy 1 office action**, up to that pool's cap.
 
 ## Two pools of money
 
@@ -78,11 +78,11 @@ Cash on Hand grows from dividends, CEO salary, bond coupons, share sales and wir
 | Number | Value |
 | --- | --- |
 | Base actions per turn | 4 |
-| Starting actions | 25 |
+| Starting actions | 25 (a world setting) |
 | Action cap | 200 (Energy 1) to 250 (Energy 10) |
 | Hoard threshold, penalty | 100 (Energy 1) to 125 (Energy 10), 4 actions per turn |
 | Office pool top-up | 10 main actions for 1 office action, once per turn per pool |
-| Starting Campaign Funds | ₳250,000 |
+| Starting Campaign Funds | ₳250,000 at 2019 prices, scaled to the world's era: about ₳345,000 in a 2027 world, less in earlier eras |
 | Starting Cash on Hand | ₳1,000,000, ₳2,500,000 or ₳5,000,000 by wealth background, lower in earlier eras |
 
 ## What happens inside a turn

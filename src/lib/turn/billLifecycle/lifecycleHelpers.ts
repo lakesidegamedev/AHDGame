@@ -1,3 +1,4 @@
+import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 /**
  * Shared helpers for the bill-lifecycle engine and the (legacy) US processor.
  * Extracted from billLifecycle.ts so both it and the unified engine can use them
@@ -78,18 +79,22 @@ export async function notifyPresidentBillAwaitingSignature(
   );
   if (!presidentChar?.userId) return;
 
-  await createNotifications([
-    {
-      userId: presidentChar.userId,
-      type: "bill_enrolled",
-      title: "Bill Awaiting Your Signature",
-      message: `"${bill.title}" passed Congress and is on your desk. Sign or veto it before the deadline, or it may become law without your signature.`,
-      metadata: {
-        billId: bill._id.toString(),
-        recipientCharacterId: presidentOfficial.characterId.toString(),
+  await afterCommit(db, () =>
+    createNotifications([
+      {
+        userId: presidentChar.userId,
+        type: "bill_enrolled",
+        title: "Bill Awaiting Your Signature",
+        message: `"${bill.title}" passed Congress and is on your desk. Sign or veto it before the deadline, or it may become law without your signature.`,
+        metadata: {
+          billId: bill._id.toString(),
+          countryId: bill.countryId ?? "US",
+          action: "sign_or_veto",
+          recipientCharacterId: presidentOfficial.characterId!.toString(),
+        },
       },
-    },
-  ]);
+    ])
+  );
 }
 
 /** Notify all seated members of a chamber that a bill vote has opened. */
@@ -125,23 +130,26 @@ export async function notifyChambersVoteOpen(
   // Harmless while only the US reached this; PR3 fans it across a whole bloc.
   const chamberName = chamberNameForOfficeType(bill.countryId ?? "US", chamberType);
 
-  await createNotifications(
-    chars.map((c) => ({
-      userId: c.userId,
-      type: "bill_vote_open",
-      title: "Vote Now Open",
-      message: `Voting on "${bill.title}" is now open in the ${chamberName}.`,
-      metadata: { billId: bill._id.toString(), recipientCharacterId: c._id.toString() },
-    }))
+  await afterCommit(db, () =>
+    createNotifications(
+      chars.map((c) => ({
+        userId: c.userId,
+        type: "bill_vote_open",
+        title: "Vote Now Open",
+        message: `Voting on "${bill.title}" is now open in the ${chamberName}.`,
+        metadata: { billId: bill._id.toString(), recipientCharacterId: c._id.toString() },
+      }))
+    )
   );
 }
 
 /** Notify the voting chambers for several newly opened bills with bounded reads. */
-export async function notifyBillsVoteOpen(
+export async function buildBillVoteOpenNotifications(
   db: LifecycleDb,
-  openings: Array<{ bill: Bill; chamberType: string }>
-): Promise<void> {
-  if (openings.length === 0) return;
+  openings: Array<{ bill: Pick<Bill, "_id" | "countryId" | "title">; chamberType: string }>,
+  stateId?: string
+) {
+  if (openings.length === 0) return [];
   const chamberFilters = [
     ...new Map(
       openings.map(({ bill, chamberType }) => [
@@ -154,6 +162,7 @@ export async function notifyBillsVoteOpen(
     .find(
       {
         $or: chamberFilters,
+        ...(stateId ? { state: stateId } : {}),
         characterId: { $ne: null },
         isNPP: { $ne: true },
       },
@@ -183,30 +192,42 @@ export async function notifyBillsVoteOpen(
     characterIdsByChamber.set(key, recipientIds);
   }
 
-  await createNotifications(
-    openings.flatMap(({ bill, chamberType }) => {
-      const recipientIds =
-        characterIdsByChamber.get(`${bill.countryId ?? "US"}:${chamberType}`) ?? [];
-      const chamberName = chamberNameForOfficeType(bill.countryId ?? "US", chamberType);
-      return [...recipientIds].flatMap((characterId) => {
-        const character = characterById.get(characterId);
-        return character?.userId
-          ? [
-              {
-                userId: character.userId,
-                type: "bill_vote_open" as const,
-                title: "Vote Now Open",
-                message: `Voting on "${bill.title}" is now open in the ${chamberName}.`,
-                metadata: {
-                  billId: bill._id.toString(),
-                  recipientCharacterId: character._id.toString(),
-                },
+  return openings.flatMap(({ bill, chamberType }) => {
+    const recipientIds =
+      characterIdsByChamber.get(`${bill.countryId ?? "US"}:${chamberType}`) ?? [];
+    const chamberName = stateId
+      ? (getCountryConfig(bill.countryId ?? "US")?.subNationalChamber?.name ??
+        "regional legislature")
+      : chamberNameForOfficeType(bill.countryId ?? "US", chamberType);
+    return [...recipientIds].flatMap((characterId) => {
+      const character = characterById.get(characterId);
+      return character?.userId
+        ? [
+            {
+              userId: character.userId,
+              type: "bill_vote_open" as const,
+              title: "Vote Now Open",
+              message: `Voting on "${bill.title}" is now open in the ${chamberName}.`,
+              metadata: {
+                billId: bill._id.toString(),
+                countryId: bill.countryId ?? "US",
+                ...(stateId ? { stateId } : {}),
+                chamberOfficeType: chamberType,
+                recipientCharacterId: character._id.toString(),
               },
-            ]
-          : [];
-      });
-    })
-  );
+            },
+          ]
+        : [];
+    });
+  });
+}
+
+export async function notifyBillsVoteOpen(
+  db: LifecycleDb,
+  openings: Array<{ bill: Bill; chamberType: string }>
+): Promise<void> {
+  const inputs = await buildBillVoteOpenNotifications(db, openings);
+  if (inputs.length) await afterCommit(db, () => createNotifications(inputs, unboundDb(db)));
 }
 
 /** Notify the sponsor (and co-sponsors) of a bill outcome. */
@@ -282,6 +303,11 @@ export async function notifySponsor(
           ? `"${bill.title}" failed. A bill before both chambers has to clear both, and at least one voted it down.`
           : `"${bill.title}" failed to pass the ${bill.currentChamber === "house" ? "House" : "Senate"}.`,
     },
+    floor_denied: {
+      nType: "bill_failed_chamber",
+      title: "Floor Vote Declined",
+      message: `The majority leader declined a floor vote on "${bill.title}".`,
+    },
     proposed: { nType: "bill_passed_chamber", title: "", message: "" },
     active: { nType: "bill_passed_chamber", title: "", message: "" },
     withdrawn: { nType: "bill_passed_chamber", title: "", message: "" },
@@ -308,14 +334,16 @@ export async function notifySponsor(
   const info = notifMap[type];
   if (!info?.title) return;
 
-  await createNotifications(
-    chars.map((c) => ({
-      userId: c.userId,
-      type: info.nType,
-      title: info.title,
-      message: info.message,
-      metadata: { billId: bill._id.toString(), recipientCharacterId: c._id.toString() },
-    }))
+  await afterCommit(db, () =>
+    createNotifications(
+      chars.map((c) => ({
+        userId: c.userId,
+        type: info.nType,
+        title: info.title,
+        message: info.message,
+        metadata: { billId: bill._id.toString(), recipientCharacterId: c._id.toString() },
+      }))
+    )
   );
 }
 

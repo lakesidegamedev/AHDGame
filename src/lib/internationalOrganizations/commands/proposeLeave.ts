@@ -1,3 +1,5 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
+import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
@@ -65,7 +67,15 @@ function buildFtaWithdrawalBill(
   };
 }
 
-export async function proposeInternationalOrganizationLeave(params: {
+export async function proposeInternationalOrganizationLeave(
+  params: Parameters<typeof proposeInternationalOrganizationLeaveInTransaction>[0]
+) {
+  return withAtomicResult(params.db, (db) =>
+    proposeInternationalOrganizationLeaveInTransaction({ ...params, db })
+  );
+}
+
+async function proposeInternationalOrganizationLeaveInTransaction(params: {
   db: Db;
   countryId: CountryId;
   orgId: string;
@@ -218,7 +228,7 @@ export async function proposeInternationalOrganizationLeave(params: {
 
   const billId = new ObjectId();
   try {
-    await billsCollection(db).insertOne({
+    await insertOpenBill(db, {
       _id: billId,
       countryId,
       stateId: nationalStateId,

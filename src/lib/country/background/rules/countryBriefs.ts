@@ -11,12 +11,21 @@
  * Pure: plain data in, plain data out.
  */
 
+import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";
+
 export type BriefKind =
-  "debt_stress" | "election" | "currency_move" | "austerity" | "restructuring" | "outlook";
+  | "debt_stress"
+  | "rating_upgrade"
+  | "election"
+  | "currency_move"
+  | "austerity"
+  | "restructuring"
+  | "outlook";
 
 /** Turns between two briefs of the same kind for one country. */
 export const BRIEF_COOLDOWN_TURNS: Record<BriefKind, number> = {
   debt_stress: 24,
+  rating_upgrade: 0,
   election: 0,
   currency_move: 36,
   austerity: 0,
@@ -62,6 +71,7 @@ export interface BriefObservation {
     turn: number;
     fiscalYear: number;
     sizeGdpShare: number;
+    /** Amounts in the country's currency. */
     taxRise: number;
     spendingCut: number;
   } | null;
@@ -115,7 +125,81 @@ export function currencyMovePercent(
   return (anchor.value / fx.rate - 1) * 100;
 }
 
+const RATING_ORDER = ["AAA", "AA", "A", "BBB", "BB", "B", "CCC", "CC", "C", "D"];
+
+/** Positive when `to` is a better rating than `from`; null when either is unknown. */
+export function ratingDirection(from: string, to: string): number | null {
+  const a = RATING_ORDER.indexOf(from);
+  const b = RATING_ORDER.indexOf(to);
+  if (a < 0 || b < 0) return null;
+  return a - b;
+}
+
 const pct = (value: number, digits = 1): string => `${value.toFixed(digits)}%`;
+
+/**
+ * One sentence about what the figures say, chosen from the data so two
+ * countries with different economies do not read alike.
+ */
+export function economyRead(obs: BriefObservation): string | null {
+  const { inflation, growth, debtToGdp } = obs;
+  if (inflation !== null && inflation >= 8)
+    return `Prices are the pressing problem, with inflation at ${pct(inflation)}.`;
+  if (growth !== null && growth < 0) return `The economy is shrinking, at ${pct(growth)} growth.`;
+  if (debtToGdp !== null && debtToGdp >= DEBT_STRESS_RATIO_PERCENT)
+    return `Debt is heavy at ${pct(debtToGdp, 0)} of GDP.`;
+  if (growth !== null && growth >= 4) return `Growth is strong, at ${pct(growth)}.`;
+  return null;
+}
+
+export interface OutlookFigures {
+  countryName: string;
+  growth: number | null;
+  inflation: number | null;
+  debtToGdp: number | null;
+  creditRating: string | null;
+}
+
+/**
+ * The outlook as short prose. Each sentence is picked from the country's own
+ * figures, so economies in different shape read differently, not as one
+ * template with the names swapped.
+ */
+export function outlookProse(f: OutlookFigures): string {
+  const out: string[] = [];
+  const { growth, inflation, debtToGdp, creditRating } = f;
+  if (growth !== null) {
+    if (growth < 0)
+      out.push(`${f.countryName}'s economy is shrinking, down ${pct(Math.abs(growth))}.`);
+    else if (growth < 1) out.push(`${f.countryName} is barely growing, at ${pct(growth)}.`);
+    else if (growth < 3) out.push(`${f.countryName} is growing at a steady ${pct(growth)}.`);
+    else out.push(`${f.countryName} is growing fast, at ${pct(growth)}.`);
+  }
+  if (inflation !== null) {
+    if (inflation >= 15)
+      out.push(
+        `Inflation of ${pct(inflation)} is eroding wages and savings faster than they can adjust.`
+      );
+    else if (inflation >= 8)
+      out.push(
+        `Inflation at ${pct(inflation)} is well above comfort and squeezes household budgets.`
+      );
+    else if (inflation >= 3)
+      out.push(`Inflation sits at ${pct(inflation)}, higher than ideal but manageable.`);
+    else out.push(`Prices are calm, with inflation at ${pct(inflation)}.`);
+  }
+  if (debtToGdp !== null) {
+    const rated = creditRating ? `, and lenders rate it ${creditRating}` : "";
+    if (debtToGdp >= DEBT_STRESS_RATIO_PERCENT)
+      out.push(`Debt of ${pct(debtToGdp, 0)} of GDP leaves little room for error${rated}.`);
+    else if (debtToGdp >= 60)
+      out.push(`Debt of ${pct(debtToGdp, 0)} of GDP is a drag but still serviceable${rated}.`);
+    else out.push(`Debt is light at ${pct(debtToGdp, 0)} of GDP${rated}.`);
+  } else if (creditRating) {
+    out.push(`Lenders rate it ${creditRating}.`);
+  }
+  return out.length > 0 ? out.join(" ") : `${f.countryName} has no new figures this period.`;
+}
 
 export function briefActions(obs: BriefObservation): BriefAction[] {
   const code = obs.countryId.toLowerCase();
@@ -146,7 +230,7 @@ export function briefActions(obs: BriefObservation): BriefAction[] {
 
 function bondLine(obs: BriefObservation): string {
   return obs.bond
-    ? ` Its nearest bond pays ${obs.bond.couponRate.toFixed(2)}% and trades at ${(obs.bond.marketPrice * 100).toFixed(1)}.`
+    ? ` Its nearest bond has a fixed coupon of ${obs.bond.couponRate.toFixed(2)}%, set when it was issued, and traded at ${(obs.bond.marketPrice * 100).toFixed(1)} when this brief was written. Several bonds can mature together; the Invest list shows live prices for each.`
     : "";
 }
 
@@ -197,8 +281,25 @@ export function planBriefs(obs: BriefObservation, memory: BriefMemory | null): B
       `${obs.countryName} could no longer carry its interest bill and has restructured its sovereign debt: bondholders take a haircut, maturities are extended and the market is closed to new issues for a while. Holders of its bonds and funds are marked down.${bondLine(obs)}`
     );
   } else {
-    const downgraded =
-      memory.rating !== null && obs.creditRating !== null && obs.creditRating !== memory.rating;
+    const direction =
+      memory.rating !== null && obs.creditRating !== null && obs.creditRating !== memory.rating
+        ? ratingDirection(memory.rating, obs.creditRating)
+        : null;
+    const downgraded = direction !== null && direction < 0;
+    if (
+      direction !== null &&
+      direction > 0 &&
+      memory.rating !== null &&
+      obs.creditRating !== null
+    ) {
+      emit(
+        "rating_upgrade",
+        `${obs.countryName} upgraded to ${obs.creditRating}`,
+        `${obs.countryName}'s credit rating rose from ${memory.rating} to ${obs.creditRating}, which reflects a lighter debt burden against GDP${
+          obs.debtToGdp !== null ? ` (now ${pct(obs.debtToGdp, 0)})` : ""
+        }. The rating does not change the fixed coupons on bonds already issued.${bondLine(obs)}`
+      );
+    }
     const spiralWorse = obs.interestSpiralYears > memory.spiralYears;
     const stressed = obs.debtToGdp !== null && obs.debtToGdp >= DEBT_STRESS_RATIO_PERCENT;
     if (
@@ -234,7 +335,7 @@ export function planBriefs(obs: BriefObservation, memory: BriefMemory | null): B
       }`,
       `${outcome} in ${obs.countryName}'s ${obs.election.year} ${obs.election.snap ? "snap " : ""}national election.${
         obs.headName ? ` ${obs.headName} leads the government.` : ""
-      } Markets reprice the new fiscal stance through bonds, the index and the currency.`
+      }${economyRead(obs) ? ` ${economyRead(obs)}` : ""} Markets reprice the new fiscal stance through bonds, the index and the currency.`
     );
   }
 
@@ -243,10 +344,12 @@ export function planBriefs(obs: BriefObservation, memory: BriefMemory | null): B
     (memory.packageTurn === null || obs.lastPackage.turn > memory.packageTurn)
   ) {
     const pkg = obs.lastPackage;
+    const local = (amount: number) =>
+      `${formatFundsCompact1dp(amount, "")} ${obs.currencyCode ?? "in local currency"}`;
     emit(
       "austerity",
       `${obs.countryName} announces an austerity package`,
-      `${obs.countryName} will consolidate its budget by ${pct(pkg.sizeGdpShare * 100)} of GDP in fiscal year ${pkg.fiscalYear}: tax rises of ${pct(pkg.taxRise * 100)} of GDP and spending cuts of ${pct(pkg.spendingCut * 100)} of GDP. Expect a weaker economy and a hit to the government's approval, and a stronger budget for bondholders.${bondLine(obs)}`
+      `${obs.countryName} plans a budget adjustment equal to ${pct(pkg.sizeGdpShare * 100)} of GDP in fiscal year ${pkg.fiscalYear}. The package includes ${local(pkg.taxRise)} in tax increases and ${local(pkg.spendingCut)} in spending cuts. Expect slower growth and lower government approval.${bondLine(obs)}`
     );
   }
 
@@ -269,16 +372,7 @@ export function planBriefs(obs: BriefObservation, memory: BriefMemory | null): B
   }
 
   if (briefs.length === 0 && ready(memory, "outlook", obs.turn)) {
-    const bits: string[] = [];
-    if (obs.growth !== null) bits.push(`growth ${pct(obs.growth)}`);
-    if (obs.inflation !== null) bits.push(`inflation ${pct(obs.inflation)}`);
-    if (obs.debtToGdp !== null) bits.push(`debt ${pct(obs.debtToGdp, 0)} of GDP`);
-    if (obs.creditRating) bits.push(`rated ${obs.creditRating}`);
-    emit(
-      "outlook",
-      `${obs.countryName} outlook`,
-      `${obs.countryName}: ${bits.length > 0 ? bits.join(", ") : "no new figures"}.${bondLine(obs)}`
-    );
+    emit(`outlook`, `${obs.countryName} outlook`, `${outlookProse(obs)}${bondLine(obs)}`);
   }
 
   return { briefs, memory: next };

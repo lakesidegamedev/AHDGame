@@ -1,3 +1,6 @@
+vi.mock("@/lib/db/sessionDb", async () =>
+  (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
+);
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 
@@ -16,6 +19,7 @@ function makeMockDb(seed: { currentTurn: number }) {
   const collections: Record<string, unknown> = {
     gameState: {
       findOne: vi.fn().mockResolvedValue({ _id: "current", currentTurn: seed.currentTurn }),
+      updateOne: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
     },
     governorAddresses: {
       find: vi.fn(() => ({
@@ -60,6 +64,29 @@ describe("deliverAddress — Discord country Game Events", () => {
     expect(countryArg).toBe("UK");
     expect(embedArg.title).toContain("A New Dawn");
     expect(embedArg.description).toContain("My fellow citizens.");
+  });
+
+  it("preserves the address when the country webhook is on cooldown", async () => {
+    const db = makeMockDb({ currentTurn: 100 });
+    vi.mocked(db.collection("gameState").updateOne).mockResolvedValueOnce({
+      modifiedCount: 0,
+    } as never);
+    const result = await deliverAddress(db, {
+      countryId: "UK",
+      stateId: "uk_national",
+      character: { _id: new ObjectId(), name: "PM Jane Smith" },
+      title: "A New Dawn",
+      emphasizedCategories: ["economic"],
+    });
+    expect(result.status).toBe(200);
+    expect(sendCountryGameEvent).not.toHaveBeenCalled();
+    expect(db.collection("governorAddresses").insertOne).toHaveBeenCalledOnce();
+    expect(db.collection("gameState").updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: "current", $or: expect.any(Array) }),
+      expect.objectContaining({
+        $set: expect.objectContaining({ "nationalAddressWebhookAt.UK": expect.any(Date) }),
+      })
+    );
   });
 
   it("does NOT post a regional (governor) address to the country game-events webhook", async () => {

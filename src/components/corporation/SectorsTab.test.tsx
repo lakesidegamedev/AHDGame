@@ -136,6 +136,29 @@ describe("media advertising output on corporation sector cards", () => {
     expect(screen.getByText("137/day (10% factor)")).toBeTruthy();
   });
 
+  it("marks a modifier-stack margin as an estimate and leaves realized margins alone", () => {
+    const { rerender } = render(
+      <SectorsTab
+        {...baseProps}
+        sectors={[
+          sector({ _id: "m1", sectorType: "manufacturing", effectiveMarginModelled: true }),
+        ]}
+        isCeo={false}
+      />
+    );
+    expect(screen.getAllByTestId("modelled-margin-mark").length).toBeGreaterThan(0);
+    rerender(
+      <SectorsTab
+        {...baseProps}
+        sectors={[
+          sector({ _id: "m1", sectorType: "manufacturing", effectiveMarginModelled: false }),
+        ]}
+        isCeo={false}
+      />
+    );
+    expect(screen.queryByTestId("modelled-margin-mark")).toBeNull();
+  });
+
   it("shows zero planned-economy campaign output and its factor", () => {
     const { container } = render(
       <SectorsTab
@@ -233,6 +256,46 @@ function pickType(value: string) {
 describe("SectorsTab type select and dossier", () => {
   afterEach(() => {
     cleanup();
+  });
+
+  it.each([
+    {
+      lock: { reason: "diffusion", opensYear: 2036 } as const,
+      label: " (Opens in Canada in 2036)",
+    },
+    { lock: { reason: "tech" } as const, label: " (Requires research)" },
+    { lock: undefined, label: "" },
+  ])("shows the right availability for a production method ($label)", ({ lock, label }) => {
+    const onStrategyChange = vi.fn();
+    render(
+      <SectorsTab
+        {...baseProps}
+        isCeo
+        onStrategyChange={onStrategyChange}
+        sectors={[
+          sector({
+            sectorType: "logistics",
+            _id: "ontario-logistics",
+            stateId: "ON",
+            stateName: "Ontario",
+            countryId: "CA",
+            strategyId: "standard",
+            methodLocks: lock ? { autonomous_freight: lock } : undefined,
+          }),
+        ]}
+      />
+    );
+
+    const pickers = screen.getAllByRole("combobox", { name: /Operating strategy/ });
+    for (const picker of pickers) {
+      const option = within(picker).getByRole("option", {
+        name: `Autonomous Freight${label}`,
+      });
+      expect((option as HTMLOptionElement).disabled).toBe(!!lock);
+      fireEvent.change(picker, { target: { value: "autonomous_freight" } });
+      expect((picker as HTMLSelectElement).value).toBe(lock ? "standard" : "autonomous_freight");
+    }
+    expect(onStrategyChange).not.toHaveBeenCalled();
   });
 
   it("lists every owned type and shows every sector until one is picked", () => {
@@ -646,5 +709,59 @@ describe("SectorsTab plants total reconciliation", () => {
       />
     );
     expect(screen.queryByTestId("sector-total-reconciliation")).toBeNull();
+  });
+
+  describe("sprawl rules sentence", () => {
+    const manySectors = Array.from({ length: 16 }, (_, i) =>
+      sector({ _id: `s${i}`, sectorType: "manufacturing", displayName: `Plant ${i}` })
+    );
+
+    it.each([undefined, null, Number.NaN])(
+      "never prints NaN when logistics strength is %s",
+      (value) => {
+        const { container } = render(
+          <SectorsTab
+            {...baseProps}
+            isCeo={false}
+            sectors={manySectors}
+            logisticsStrength={value as number | null | undefined}
+          />
+        );
+        const text = container.textContent ?? "";
+        expect(text).toContain("raises the threshold");
+        expect(text).not.toContain("NaN");
+        expect(text).not.toContain("now ");
+      }
+    );
+
+    it("shows the corporation's own threshold and rate when strength is known", () => {
+      const { container } = render(
+        <SectorsTab {...baseProps} isCeo={false} sectors={manySectors} logisticsStrength={100} />
+      );
+      const text = container.textContent ?? "";
+      expect(text).toContain("threshold is now 23");
+      expect(text).toContain("the base of 15, plus 8 from your Logistics & Operations strength");
+      expect(text).toContain("with 16 owned");
+      expect(text).not.toContain("NaN");
+    });
+  });
+});
+
+describe("SectorsTab primary action placement", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("puts the CEO's new-sector button ahead of the lead panels", () => {
+    render(
+      <SectorsTab
+        {...baseProps}
+        isCeo
+        leadPanels={<section data-testid="lead-panel">Product studio</section>}
+      />
+    );
+    const action = screen.getByRole("button", { name: /New sector/ });
+    const panel = screen.getByTestId("lead-panel");
+    expect(action.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

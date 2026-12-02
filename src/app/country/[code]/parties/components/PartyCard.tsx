@@ -53,7 +53,7 @@ export function PartyCard({
             countryId={party.countryId}
           />
           <div className="min-w-0">
-            <h3 className="flex items-baseline gap-2 text-heading-sm font-semibold text-foreground">
+            <h3 className="flex items-baseline gap-2 text-body-lg font-semibold text-foreground">
               <PartySwatch color={party.color} className="self-center" />
               <span className="line-clamp-2 break-words group-hover:underline group-hover:underline-offset-4">
                 {party.name}
@@ -63,11 +63,17 @@ export function PartyCard({
               <span className="font-medium text-foreground">{party.abbreviation}</span>
               {regimeLabel && <> · {regimeLabel}</>}
               {tier === "major" ? " · Major party" : " · Minor party"}
+              {party.memberCount === 0 && " · Dormant, no members"}
             </p>
             {party.isDefault && <DefaultPartyBadge />}
           </div>
         </Link>
-        <DiscordInviteButton inviteUrl={party.discordInviteUrl} entityName={party.name} />
+        {/* No invite: say so in words rather than show an icon that goes nowhere. */}
+        {party.discordInviteUrl ? (
+          <DiscordInviteButton inviteUrl={party.discordInviteUrl} entityName={party.name} />
+        ) : (
+          <span className="shrink-0 text-body-sm text-muted">No Discord server</span>
+        )}
       </div>
 
       <div className="mt-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

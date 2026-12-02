@@ -6,6 +6,7 @@ import type { CommodityType } from "@/lib/constants/commoditiesCore";
 import { formatCurrencyPrecise } from "@/lib/utils/formatters";
 import BackButton from "@/components/BackButton";
 import { formatUnits } from "../lib/helpers";
+import { formatWholeUnits } from "../lib/marketRows";
 import type { CommodityDetail } from "../types";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
@@ -17,8 +18,12 @@ import {
   getCommodityDisplayCurrency,
 } from "@/lib/commodity-map/commodityPriceDisplay";
 import { postImportBalance } from "@/lib/trade/postImportGap";
+import { fundedCountryTradeTotals } from "@/lib/market/producerMarket/fundedCountryViewRules";
 import type { CommodityMarketScope } from "../lib/marketScope";
 import { useMemo } from "react";
+import { atPriceCap } from "@/lib/market/overviewPreview";
+import { priceCapBasisText } from "@/lib/market/priceCapBasis";
+import { cappedGoodNote, cappedGoodTarget } from "@/lib/market/cappedGoodTarget";
 import { useTranslations } from "next-intl";
 import { WatchButton } from "@/components/sidebarWidgets/WatchButton";
 
@@ -26,7 +31,7 @@ interface HeroPanelProps {
   data: CommodityDetail;
   marketScope: CommodityMarketScope;
   activeCountry: CountryId | null;
-  forexEnabled: boolean;
+  forexEnabled: boolean | null;
   exchangeRates: Partial<Record<CurrencyCode, number>>;
   onSelectExchange: (countryId: CountryId | null) => void;
 }
@@ -57,6 +62,25 @@ export default function HeroPanel({
         })),
     [registered]
   );
+  const capBasis = data.priceCapBasis;
+  const atCap =
+    !!capBasis &&
+    atPriceCap({
+      globalPrice: marketScope.marketPrice,
+      priceCeiling: data.basePrice * capBasis.multiplier * capBasis.nominalIndex,
+    });
+  const capNote = atCap ? priceCapBasisText(capBasis) : null;
+  const capTarget =
+    atCap && !activeCountry
+      ? cappedGoodTarget({
+          basePrice: data.basePrice,
+          globalPrice: data.globalPrice,
+          // What it takes to come off the cap is a question for the price's own input.
+          globalSupply: data.pricingSupply ?? data.globalSupply,
+          globalDemand: data.pricingDemand ?? data.globalDemand,
+          priceAttribution: data.priceAttribution,
+        })
+      : null;
   const heroSlug = COMMODITY_HERO_SLUGS[data.commodity as CommodityType];
   const heroAlt = COMMODITY_HERO_ALTS[data.commodity as CommodityType] ?? data.label;
   const selectedCurrency = activeCountry ? getCommodityDisplayCurrency(activeCountry) : null;
@@ -67,20 +91,22 @@ export default function HeroPanel({
     ? formatCommodityPrice(data.basePrice, selectedCurrency, forexEnabled, exchangeRates)
     : formatCurrencyPrecise(data.basePrice);
 
-  // National and state figures count imports that reach the market, so a gap
-  // imports already fill is not reported as a shortage.
+  const priceBasisLabel = selectedCurrency
+    ? t("priceBasisMarket", { market: marketScope.marketLabel, currency: selectedCurrency })
+    : t("priceBasisWorld");
+
+  // A funded country book carries trade both ways: show what local producers
+  // actually sold. Without one, show the plain gap between offers and orders.
+  // Never label a gap "surplus": exports and shipments to other states can
+  // absorb it, which is what made an exporting country read as a glut.
+  const funded = marketScope.fundedMarket;
+  const trade = funded ? fundedCountryTradeTotals(funded) : null;
   const importsKnown = marketScope.imports !== null;
-  const balance = importsKnown
+  const gap = importsKnown
     ? postImportBalance(marketScope.supply, marketScope.demand, marketScope.imports).balance
     : marketScope.balance;
-  const afterImports = importsKnown ? " after imports" : "";
-  const balanceLabel =
-    balance > 0
-      ? "Surplus" + afterImports
-      : balance < 0
-        ? "Shortage" + afterImports
-        : "Balanced" + afterImports;
-  const balanceColor = balance > 0 ? "text-success" : balance < 0 ? "text-error" : "text-muted";
+  const soldShare =
+    trade?.sold != null && funded && funded.supply > 0 ? trade.sold / funded.supply : null;
 
   return (
     <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg mb-6">
@@ -109,7 +135,7 @@ export default function HeroPanel({
             <div className="flex items-center gap-2 flex-wrap justify-end">
               <button
                 onClick={() => onSelectExchange(null)}
-                className={`rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${
+                className={`rounded-lg border px-3 py-1 text-body-sm font-bold transition-colors ${
                   activeCountry === null
                     ? "bg-white/20 border-white/40 text-white"
                     : "bg-black/50 border-white/10 text-white/80 hover:text-white"
@@ -121,7 +147,7 @@ export default function HeroPanel({
                 <button
                   key={countryId}
                   onClick={() => onSelectExchange(countryId)}
-                  className={`rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${
+                  className={`rounded-lg border px-3 py-1 text-body-sm font-bold transition-colors ${
                     activeCountry === countryId
                       ? "bg-white/20 border-white/40 text-white"
                       : "bg-black/50 border-white/10 text-white/80 hover:text-white"
@@ -136,15 +162,15 @@ export default function HeroPanel({
           {/* Bottom row */}
           <div className="flex items-end gap-3">
             <span
-              className={`inline-flex items-center justify-center w-11 h-11 rounded-xl border text-base font-bold shadow-md ${data.colors}`}
+              className={`inline-flex items-center justify-center w-11 h-11 rounded-xl border text-body-lg font-bold shadow-md ${data.colors}`}
             >
               {data.icon}
             </span>
             <div className="min-w-0">
-              <p className="text-xs text-white/70 drop-shadow italic mb-0.5">
+              <p className="text-body-sm text-white/70 drop-shadow italic mb-0.5">
                 Base: {basePriceDisplay}/{data.unit.replace(/s$/, "")}
               </p>
-              <h1 className="text-xl font-bold tracking-tight text-white drop-shadow-md sm:text-3xl">
+              <h1 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-display">
                 {data.label}
               </h1>
             </div>
@@ -157,10 +183,10 @@ export default function HeroPanel({
       {/* Stats strip */}
       <div className="flex items-center overflow-x-auto divide-x divide-card-border border-t border-card-border">
         <div className="flex flex-1 flex-col px-5 py-3 min-w-max">
-          <span className="text-body-sm font-medium text-muted">Market price</span>
-          <span className="text-base font-bold tabular-nums">{priceDisplay}</span>
+          <span className="text-body-sm font-medium text-muted">{priceBasisLabel}</span>
+          <span className="text-body-lg font-bold tabular-nums">{priceDisplay}</span>
           <span
-            className={`text-xs tabular-nums ${
+            className={`text-body-sm tabular-nums ${
               marketScope.priceChange > 0
                 ? "text-error"
                 : marketScope.priceChange < 0
@@ -169,9 +195,13 @@ export default function HeroPanel({
             }`}
           >
             {marketScope.priceChange > 0 ? "+" : ""}
-            {marketScope.priceChange}% vs base
+            {marketScope.priceChange}% vs original base
           </span>
-          <span className="mt-1 text-[10px] text-muted">{marketScope.marketCaption}</span>
+          {capNote && <span className="text-body-sm text-muted">At cap: {capNote}</span>}
+          {capTarget && (
+            <span className="text-body-sm text-muted">At cap: {cappedGoodNote(capTarget)}</span>
+          )}
+          <span className="mt-1 text-body-sm text-muted">{marketScope.marketCaption}</span>
         </div>
         <div className="flex flex-1 flex-col px-5 py-3 min-w-max">
           <span className="text-body-sm font-medium text-muted">
@@ -179,17 +209,17 @@ export default function HeroPanel({
           </span>
           {activeCountry ? (
             <>
-              <span className="text-base font-bold tabular-nums text-foreground">
+              <span className="text-body-lg font-bold tabular-nums text-foreground">
                 {marketScope.regionCount}
               </span>
-              <span className="text-xs text-muted">
+              <span className="text-body-sm text-muted">
                 {COUNTRY_DISPLAY_LABELS[activeCountry].regionLabelPlural}
               </span>
             </>
           ) : (
             <>
               <span
-                className={`text-base font-bold tabular-nums ${
+                className={`text-body-lg font-bold tabular-nums ${
                   data.annualPriceChange > 0
                     ? "text-success"
                     : data.annualPriceChange < 0
@@ -200,7 +230,7 @@ export default function HeroPanel({
                 {data.annualPriceChange > 0 ? "+" : ""}
                 {data.annualPriceChange.toFixed(2)}%
               </span>
-              <span className="text-xs text-muted">48-turn annualized</span>
+              <span className="text-body-sm text-muted">48-turn annualized</span>
             </>
           )}
         </div>
@@ -208,45 +238,79 @@ export default function HeroPanel({
           <span className="text-body-sm font-medium text-muted">
             {activeCountry ? "National supply" : "Global supply"}
           </span>
-          <span className="text-base font-bold tabular-nums text-success">
-            {formatUnits(marketScope.supply, data.unit)}
+          <span className="text-body-lg font-bold tabular-nums text-success">
+            {formatWholeUnits(marketScope.supply, data.unit)}
           </span>
-          <span className="text-xs text-muted">{t("supplyOfferedPerDay")}</span>
-          <span className="text-[10px] text-muted" title={t("supplyOfferedExplanation")}>
+          <span className="text-body-sm text-muted">{t("supplyOfferedPerDay")}</span>
+          <span className="text-body-sm text-muted" title={t("supplyOfferedExplanation")}>
             {t("supplyIncludesStock")}
           </span>
+          {!activeCountry && (
+            <span className="text-body-sm text-muted">{t("supplyWorldIncludes")}</span>
+          )}
+          {funded && funded.imports > 0 ? (
+            <span className="text-body-sm text-muted">
+              plus {formatUnits(funded.imports, data.unit)} imported
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-1 flex-col px-5 py-3 min-w-max">
           <span className="text-body-sm font-medium text-muted">
             {activeCountry ? "National demand" : "Global demand"}
           </span>
-          <span className="text-base font-bold tabular-nums text-error">
-            {formatUnits(marketScope.demand, data.unit)}
+          <span className="text-body-lg font-bold tabular-nums text-error">
+            {formatWholeUnits(marketScope.demand, data.unit)}
           </span>
-          <span className="text-xs text-muted">
-            {marketScope.demandBasis === "funded_orders" ? "ordered per day" : "per day"}
+          <span className="text-body-sm text-muted">
+            {marketScope.demandBasis === "funded_orders" ? "ordered per turn" : "per turn"}
           </span>
+          {funded && funded.exports > 0 ? (
+            <span className="text-body-sm text-muted">
+              plus {formatUnits(funded.exports, data.unit)} exported
+            </span>
+          ) : null}
           {marketScope.filled !== null ? (
-            <span className="text-[10px] text-muted">
+            <span className="text-body-sm text-muted">
               {formatUnits(marketScope.filled, data.unit)} received
             </span>
           ) : null}
           {marketScope.spilloverRequested > 0 ? (
-            <span className="text-[10px] text-muted" title={t("substitutionOrdersExplanation")}>
+            <span className="text-body-sm text-muted" title={t("substitutionOrdersExplanation")}>
               {t("substitutionOrders", {
                 units: formatUnits(marketScope.spilloverRequested, data.unit),
               })}
             </span>
           ) : null}
         </div>
-        <div className="flex flex-1 flex-col px-5 py-3 min-w-max">
-          <span className="text-body-sm font-medium text-muted">Balance</span>
-          <span className={`text-base font-bold tabular-nums ${balanceColor}`}>
-            {balance > 0 ? "+" : ""}
-            {formatUnits(Math.abs(balance), data.unit)}
-          </span>
-          <span className={`text-xs ${balanceColor}`}>{balanceLabel}</span>
-        </div>
+        {trade?.sold != null && soldShare != null ? (
+          <div className="flex flex-1 flex-col px-5 py-3 min-w-max" data-testid="hero-sold">
+            <span className="text-body-sm font-medium text-muted">Local producers sold</span>
+            <span className="text-body-lg font-bold tabular-nums text-foreground">
+              {formatUnits(trade.sold, data.unit)}
+            </span>
+            <span className="text-body-sm text-muted">
+              {Math.round(soldShare * 100)}% of offers, at home and abroad
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-1 flex-col px-5 py-3 min-w-max" data-testid="hero-gap">
+            <span className="text-body-sm font-medium text-muted">Offers vs orders</span>
+            <span className="text-body-lg font-bold tabular-nums text-foreground">
+              {gap === 0 ? "Even" : formatUnits(Math.abs(gap), data.unit)}
+            </span>
+            <span className="text-body-sm text-muted">
+              {gap > 0
+                ? importsKnown
+                  ? "more offered, counting imports"
+                  : "more offered than ordered"
+                : gap < 0
+                  ? importsKnown
+                    ? "more ordered, counting imports"
+                    : "more ordered than offered"
+                  : "offers matched orders"}
+            </span>
+          </div>
+        )}
       </div>
     </header>
   );

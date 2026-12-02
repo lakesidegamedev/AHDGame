@@ -10,6 +10,8 @@ import { PendingBoardOverridesPanel } from "@/components/imf/PendingBoardOverrid
 import { GlobalBondMarketDemandPanel } from "@/components/imf/GlobalBondMarketDemandPanel";
 import { fetchJson, HttpError } from "@/lib/observability/fetchJson";
 
+type ImfOfficial = { characterId: string; name: string; sequentialId: number | null };
+
 interface OverviewResponse {
   currentTurn: number | null;
   imfCorp: {
@@ -18,7 +20,10 @@ interface OverviewResponse {
     liquidCapital: number;
     liquidCurrencyCode: string;
   } | null;
-  boardMembers: Array<{ characterId: string; name: string; sequentialId: number | null }>;
+  boardMembers: ImfOfficial[];
+  managingDirector: ImfOfficial | null;
+  viewerIsBoardMember: boolean;
+  viewerIsManagingDirector: boolean;
   totalReceivedAnchor: number;
   activeSovereignBailouts: Array<{
     countryCode: string;
@@ -50,22 +55,15 @@ function formatCapital(value: number, code: string): string {
 export function ImfInternationalPageClient() {
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [currentCharacterId, setCurrentCharacterId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const [overview, me] = await Promise.all([
-          fetchJson<OverviewResponse>("/api/imf/overview", { feature: "imf-overview" }),
-          fetchJson<{ user?: { character?: { id?: string } } }>("/api/auth/me", {
-            feature: "imf-auth-me",
-          }).catch((): { user?: { character?: { id?: string } } } => ({})),
-        ]);
-        if (!cancelled) {
-          setData(overview);
-          setCurrentCharacterId(me.user?.character?.id ?? null);
-        }
+        const overview = await fetchJson<OverviewResponse>("/api/imf/overview", {
+          feature: "imf-overview",
+        });
+        if (!cancelled) setData(overview);
       } catch (e) {
         if (!cancelled) {
           setError(
@@ -106,20 +104,19 @@ export function ImfInternationalPageClient() {
       </div>
     );
 
-  const isBoardMember = data.boardMembers.some((b) => b.characterId === currentCharacterId);
-
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <ImfHero data={data} />
-      <ActiveSovereignBailoutsPanel bailouts={data.activeSovereignBailouts} />
       <PendingBoardOverridesPanel
         overrides={data.pendingBoardOverrides}
         currentTurn={data.currentTurn}
-        isBoardMember={isBoardMember}
+        isBoardMember={data.viewerIsBoardMember}
+        isManagingDirector={data.viewerIsManagingDirector}
         onActioned={() => {
           window.location.reload();
         }}
       />
+      <ActiveSovereignBailoutsPanel bailouts={data.activeSovereignBailouts} />
       <GlobalBondMarketDemandPanel />
     </div>
   );
@@ -159,13 +156,13 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
                 (e.currentTarget as HTMLImageElement).style.visibility = "hidden";
               }}
             />
-            <h1 className="text-2xl font-bold tracking-tight text-white drop-shadow-md sm:text-3xl">
+            <h1 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-display">
               International Monetary Fund
             </h1>
             {data?.imfCorp ? (
               <Link
                 href={`/corporation/${data.imfCorp.sequentialId ?? data.imfCorp.id}`}
-                className="ml-1 inline-flex items-center gap-1 rounded-full border border-white/30 bg-black/70 px-2.5 py-1 text-xs font-medium text-white/95 transition-colors hover:bg-black/50"
+                className="ml-1 inline-flex items-center gap-1 rounded-full border border-white/30 bg-black/70 px-2.5 py-1 text-body-sm font-medium text-white/95 transition-colors hover:bg-black/50"
                 title="Open IMF corporation page"
               >
                 <svg
@@ -182,7 +179,7 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
               </Link>
             ) : null}
           </div>
-          <p className="mt-2 max-w-2xl text-sm text-white/90 drop-shadow sm:text-base">
+          <p className="mt-2 max-w-2xl text-body text-white/90 drop-shadow sm:text-body-lg">
             Sovereign-bailout facility, board oversight, and global crisis response.
           </p>
         </div>
@@ -191,19 +188,34 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
       <HeroStatsStrip variant="overlay">
         <div className="flex min-w-[140px] flex-col justify-between p-4">
           <span className="text-body-sm font-medium text-muted">Liquid capital</span>
-          <span className="text-lg font-bold tabular-nums text-foreground">{liquid ?? "—"}</span>
+          <span className="text-heading font-bold tabular-nums text-foreground">
+            {liquid ?? "—"}
+          </span>
+        </div>
+        <div className="flex min-w-[160px] flex-col justify-between p-4">
+          <span className="text-body-sm font-medium text-muted">Managing director</span>
+          {data?.managingDirector ? (
+            <Link
+              href={`/character/${data.managingDirector.sequentialId ?? data.managingDirector.characterId}`}
+              className="text-body font-semibold text-foreground hover:text-primary"
+            >
+              {data.managingDirector.name}
+            </Link>
+          ) : (
+            <span className="text-body text-muted">{data?.imfCorp ? "Vacant" : "—"}</span>
+          )}
         </div>
         <div className="flex min-w-[180px] flex-1 flex-col justify-between p-4">
           <span className="text-body-sm font-medium text-muted">Board members</span>
           {board.length === 0 ? (
-            <span className="text-sm italic text-muted">None seeded</span>
+            <span className="text-body italic text-muted">None seeded</span>
           ) : (
             <div className="mt-1 flex flex-wrap items-center gap-2">
               {board.map((b) => (
                 <Link
                   key={b.characterId}
                   href={`/character/${b.sequentialId ?? b.characterId}`}
-                  className="inline-flex items-center rounded-full border border-card-border bg-card-elevated px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
+                  className="inline-flex items-center rounded-full border border-card-border bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary"
                 >
                   {b.name}
                 </Link>
@@ -213,19 +225,19 @@ function ImfHero({ data }: { data: OverviewResponse | null }) {
         </div>
         <div className="flex min-w-[120px] flex-col justify-between p-4">
           <span className="text-body-sm font-medium text-muted">Active bailouts</span>
-          <span className="text-lg font-bold tabular-nums text-foreground">
+          <span className="text-heading font-bold tabular-nums text-foreground">
             {data?.activeSovereignBailouts.length ?? 0}
           </span>
         </div>
         <div className="flex min-w-[120px] flex-col justify-between p-4">
-          <span className="text-body-sm font-medium text-muted">Pending board votes</span>
-          <span className="text-lg font-bold tabular-nums text-foreground">
+          <span className="text-body-sm font-medium text-muted">Open board decisions</span>
+          <span className="text-heading font-bold tabular-nums text-foreground">
             {data?.pendingBoardOverrides.length ?? 0}
           </span>
         </div>
         <div className="flex min-w-[160px] flex-col justify-between p-4">
           <span className="text-body-sm font-medium text-muted">Lifetime received</span>
-          <span className="text-lg font-bold tabular-nums text-foreground">
+          <span className="text-heading font-bold tabular-nums text-foreground">
             {data?.totalReceivedAnchor ? formatCapital(data.totalReceivedAnchor, "USD") : "—"}
           </span>
         </div>

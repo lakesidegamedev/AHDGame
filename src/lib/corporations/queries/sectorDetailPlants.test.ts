@@ -1,10 +1,9 @@
+import { siteStatement } from "@/lib/corporations/rules/siteStatement";
 import { describe, it, expect } from "vitest";
-import { NET_MARGIN_FLOOR_PCT } from "@/lib/corporations/rules/netMargin";
+import { soldShareForList, unitsSoldShare } from "@/lib/corporations/fundedClearingReading";
 import { ObjectId } from "mongodb";
 import { buildSectorPlantsSection } from "./sectorDetailSections";
 import type { CorporateSector } from "@/lib/db/types";
-import { commodityProductionCapacityScale } from "@/lib/banking/capacityAllocation";
-import type { BankCharter } from "@/lib/db/types/bank";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 
 function sectorFixture(patch: Partial<CorporateSector> = {}): CorporateSector {
@@ -88,6 +87,44 @@ describe("buildSectorPlantsSection", () => {
         (s.pnl.internalSupplyChargeAnchor ?? 0)
     ).toBeCloseTo(s.pnl.profitAnchor, 8);
   });
+  it("itemises a funded turn's running costs from the settled record, leaving no plug", () => {
+    // totalCost 1000 = inputs 300 + wages 200 + site bill 180 (60 idle) + premium 20
+    // + write-off 10 + management overhead 150 + growth 90 + compliance 50.
+    const statement = siteStatement({ turn: 5, revenue: 1200, totalCost: 1000 });
+    const s = buildSectorPlantsSection({
+      ...BASE_ARGS,
+      eraUnitScale: 1,
+      sector: sectorFixture(),
+      money: {
+        ...BASE_ARGS.money,
+        statement,
+        realizedRevenueAnchor: 1200,
+        maintenanceNetAnchor: 0,
+        inputsAnchor: 300,
+        labourAnchor: 200,
+        growthCostAnchor: 90,
+        profitAnchor: 200,
+        fundedComplianceAnchor: 50,
+        fundedParts: {
+          idleUpkeepAnchor: 60,
+          siteRunningAnchor: 120,
+          minorInputPremiumAnchor: 20,
+          inventoryWriteOffAnchor: 10,
+          managementOverheadAnchor: 150,
+          growthAnchor: 90,
+        },
+      },
+    });
+    expect(s.pnl.upkeepAnchor).toBe(60);
+    expect(s.pnl.otherBreakdown).toMatchObject({
+      siteRunningAnchor: 120,
+      minorInputPremiumAnchor: 20,
+      inventoryWriteOffAnchor: 10,
+      managementOverheadAnchor: 150,
+      managementOverheadRecorded: true,
+    });
+    expect(s.pnl.otherBreakdown?.remainderAnchor).toBeCloseTo(0, 8);
+  });
   it("keeps a free supplier estimate separate from its actual loss on legacy payloads", () => {
     // Everything went to own sites for free: no revenue, the whole bill booked.
     const money = {
@@ -111,14 +148,14 @@ describe("buildSectorPlantsSection", () => {
       sector: sectorFixture({ soldUnits: 0 }),
       money,
     });
-    expect(booked.truth.fillAdjustedMarginPct).toBe(NET_MARGIN_FLOOR_PCT);
+    expect(booked.truth.fillAdjustedMarginPct).toBeNull();
     expect(booked.pnl.ownSiteMemoAnchor).toBeUndefined();
     const s = buildSectorPlantsSection({ ...BASE_ARGS, eraUnitScale: 1, sector: supplier, money });
     // 5 units a turn at 20, over a 24-turn day.
     expect(s.pnl.ownSiteMemoAnchor).toBe(2400);
     expect(s.pnl.revenueAnchor).toBe(0);
     expect(s.pnl.profitAnchor).toBe(-850);
-    expect(s.truth.fillAdjustedMarginPct).toBe(NET_MARGIN_FLOOR_PCT);
+    expect(s.truth.fillAdjustedMarginPct).toBeNull();
   });
   it("adds no memo once the deliveries were priced", () => {
     const s = buildSectorPlantsSection({
@@ -219,6 +256,97 @@ describe("buildSectorPlantsSection", () => {
     expect(s.ownSiteUnits).toBeCloseTo(75.23, 1);
     expect(s.unsoldUnits).toBeCloseTo(0, 1);
     expect(s.idleCauses.some((c) => c.cause === "demand")).toBe(false);
+  });
+
+  describe("sales record", () => {
+    const settlement = (turn: number, soldUnits: number, revenue = soldUnits * 100) =>
+      ({
+        turn,
+        offeredUnits: 20,
+        producedUnits: 20,
+        soldUnits,
+        products: [
+          {
+            commodity: "healthcare_services",
+            book: "state:CA",
+            producedUnits: 20,
+            offeredUnits: 20,
+            soldUnits,
+            internalDeliveredUnits: 0,
+            revenue,
+          },
+        ],
+      }) as unknown as CorporateSector["producerSettlement"];
+    // The legacy pass says this plant has sold under half for 101 turns, is
+    // idle on demand and freight limited; the settlement says it sold out.
+    const legacy = {
+      lowFillTurns: 101,
+      soldFraction: 0,
+      soldByCommodity: { healthcare_services: 0 },
+      soldByCommodityTurn: 108,
+      demandIdleTurns: 7,
+      deliveryLimitedFraction: 0.3,
+      deliveryLimitedFreightClass: "bulk" as const,
+    };
+    const build = (patch: Partial<CorporateSector>, currentTurn = 111) =>
+      buildSectorPlantsSection({
+        eraUnitScale: 1,
+        ...BASE_ARGS,
+        currentTurn,
+        sector: sectorFixture({ ...legacy, ...patch }),
+      });
+
+    it("shows a settled plant selling everything no legacy streak, idle line or freight limit", () => {
+      const s = build({
+        producerSettlement: settlement(108, 20),
+        producedUnits: 20,
+        soldUnits: 20,
+      });
+      expect(s.truth.salesBasis).toBe("settlement");
+      expect(s.truth.strandedWarning).toBeNull();
+      expect(s.truth.lowFillTurns).toBeNull();
+      expect(s.truth.deliveryLimitedFraction).toBeNull();
+      expect(s.truth.deliveryLimitedFreightClass).toBeNull();
+      expect(s.idleRetirement).toBeUndefined();
+      expect(s.truth.soldByCommodity).toEqual([{ commodity: "healthcare_services", fraction: 1 }]);
+    });
+
+    it("warns a settled plant under half on its latest turn without stating a streak", () => {
+      const s = build({ producerSettlement: settlement(108, 6), producedUnits: 20, soldUnits: 6 });
+      expect(s.truth.strandedWarning).toEqual({
+        basis: "settlement",
+        takenShare: 0.3,
+        turnsInRow: null,
+      });
+      expect(s.truth.lowFillTurns).toBeNull();
+    });
+
+    it("reads the settlement, not the legacy figures, when a settlement exists", () => {
+      const s = build({
+        producerSettlement: settlement(108, 20),
+        producedUnits: undefined,
+        soldUnits: undefined,
+        soldFraction: 0.4,
+      });
+      expect(s.truth.soldFraction).toBe(1);
+    });
+
+    it("keeps the legacy figures, as an estimate, where there is no funded record", () => {
+      const s = build({ producerSettlement: undefined });
+      expect(s.truth.salesBasis).toBe("estimate");
+      expect(s.truth.lowFillTurns).toBe(101);
+      expect(s.truth.strandedWarning).toMatchObject({ basis: "estimate", turnsInRow: 101 });
+      expect(s.truth.deliveryLimitedFraction).toBe(0.3);
+      expect(s.idleRetirement?.turns).toBe(7);
+      expect(s.truth.soldByCommodity).toEqual([{ commodity: "healthcare_services", fraction: 0 }]);
+    });
+
+    it("reads the legacy figures when the settlement is older than them", () => {
+      const s = build({ producerSettlement: settlement(107, 20) });
+      expect(s.truth.salesBasis).toBe("estimate");
+      expect(s.truth.lowFillTurns).toBe(101);
+      expect(s.truth.strandedWarning?.basis).toBe("estimate");
+    });
   });
 
   it("says a sold-out run cut by an input is held by it, not ramping (ticket 1765)", () => {
@@ -533,6 +661,30 @@ describe("buildSectorPlantsSection", () => {
     expect(s.buildTurns).toBe(36); // manufacturing
   });
 
+  it("credits delivery only up to the settled turn, not the schedule", () => {
+    const order = { unitsOrdered: 1000, costPaidAnchor: 4000, startTurn: 110, onlineTurn: 143 };
+    const at = (settled: number | undefined, world?: number) =>
+      buildSectorPlantsSection({
+        eraUnitScale: 1,
+        ...BASE_ARGS,
+        currentTurn: 130,
+        worldBuildSettledTurn: world,
+        sector: sectorFixture({
+          buildQueue: [{ ...order, smooth: true, deliveryBaseFraction: 0 }],
+          buildDeliverySettledTurn: settled,
+        }),
+      }).buildQueue[0];
+    const caught = at(130);
+    expect(caught.unitsDelivered).toBeGreaterThan(0);
+    const lagging = at(110);
+    expect(lagging.unitsDelivered).toBe(0);
+    expect(lagging.progress).toBe(0);
+    // Sector stamp absent: the world stamp applies.
+    expect(at(undefined, 110).unitsDelivered).toBe(0);
+    // Forward ramp still describes the schedule.
+    expect(lagging.unitsPerTurn).toBe(caught.unitsPerTurn);
+  });
+
   it("turns the build queue into countdowns the panel can render", () => {
     const s = buildSectorPlantsSection({
       eraUnitScale: 1,
@@ -542,6 +694,7 @@ describe("buildSectorPlantsSection", () => {
           { unitsOrdered: 40, costPaidAnchor: 4000, startTurn: 90, onlineTurn: 162 },
           { unitsOrdered: 10, costPaidAnchor: 1000, startTurn: 40, onlineTurn: 100 },
         ],
+        buildDeliverySettledTurn: BASE_ARGS.currentTurn,
       }),
     });
     expect(s.buildQueue[0]).toMatchObject({ orderIndex: 0, turnsRemaining: 62 });
@@ -600,6 +753,35 @@ describe("buildSectorPlantsSection", () => {
       expect(s.truth.fillAdjustedMarginPct).toBeCloseTo((150 / 1000) * 100, 6);
     });
 
+    it("one receipt gives one sold share on the list row, sector headline and money panel", () => {
+      const receipt = {
+        turn: 99,
+        offeredUnits: 1852,
+        soldUnits: 1385,
+        revenue: 1000,
+        products: [
+          { commodity: "software", offeredUnits: 1000, soldUnits: 750, askingUnitPrice: 1 },
+          { commodity: "electronics", offeredUnits: 852, soldUnits: 635, askingUnitPrice: 1 },
+        ],
+      };
+      const s = buildSectorPlantsSection({
+        eraUnitScale: 1,
+        ...BASE_ARGS,
+        sector: sectorFixture({
+          producedUnits: 1750,
+          soldUnits: 1385,
+          producerSettlement: receipt as unknown as CorporateSector["producerSettlement"],
+        }),
+      });
+      const expected = 1385 / 1852;
+      const list = soldShareForList(receipt, 100, 0.5);
+      const money = unitsSoldShare(s.settledOffer?.offered, s.settledOffer?.sold);
+      expect(list).toBeCloseTo(expected, 6);
+      expect(s.truth.soldFraction).toBeCloseTo(expected, 6);
+      expect(s.fillRate).toBeCloseTo(expected, 6);
+      expect(money).toBeCloseTo(expected, 6);
+    });
+
     it("ticket 1773: stored 100% beside 139 sold of 195 made reads 71%, not 100%", () => {
       const s = buildSectorPlantsSection({
         eraUnitScale: 1,
@@ -645,7 +827,7 @@ describe("buildSectorPlantsSection", () => {
       expect(s.truth.costPerUnitAnchor).toBeNull();
       // Nothing sold but costs still exist: the net margin reads as the floor
       // rather than null, and there is no path to profit at this fill.
-      expect(s.truth.fillAdjustedMarginPct).toBe(NET_MARGIN_FLOOR_PCT);
+      expect(s.truth.fillAdjustedMarginPct).toBeNull();
       expect(s.truth.breakEven).toEqual({ status: "not_at_current_fills", turns: null });
     });
 
@@ -772,6 +954,79 @@ describe("sector investment quote context", () => {
     });
     expect(result.investment).toBeUndefined();
   });
+  it("builds the forecast inputs for a small sector founded after the world ramp ended", () => {
+    // A funded sector carries a booked P&L with no cost breakdown and was
+    // founded recently; the world's market support ramp ended long before.
+    const result = buildSectorPlantsSection({
+      ...BASE_ARGS,
+      currentTurn: 166,
+      eraUnitScale: 1,
+      worldGovernorAnchorTurn: 1,
+      money: { ...BASE_ARGS.money, nameplateRevenueAnchor: 1000 },
+      sector: sectorFixture({
+        capitalStock: 1.3258,
+        operatingCapacityUnits: 1.3258,
+        producedUnits: 1.3902,
+        soldUnits: 1.4452,
+        effectiveProfitMargin: 50,
+        plantsStartTurn: 160,
+        clearingStartTurn: undefined,
+        plantsPnl: {
+          turn: 166,
+          source: "funded",
+          revenue: 85861.4,
+          profit: 43148.1,
+          totalCost: 42713.3,
+          compliance: 0,
+          stockAddedAtCost: 0,
+          transitionSupport: 0,
+        } as unknown as NonNullable<CorporateSector["plantsPnl"]>,
+      }),
+      investment: { overheadDailyAnchor: 10, taxRatePercent: 25 },
+    });
+    expect(result.investment).toBeDefined();
+    expect(result.investmentWithheld).toBeUndefined();
+  });
+
+  it("names the missing input when the forecast is withheld", () => {
+    const base = {
+      ...BASE_ARGS,
+      eraUnitScale: 1,
+      money: { ...BASE_ARGS.money, nameplateRevenueAnchor: 1000 },
+      investment: { overheadDailyAnchor: 10, taxRatePercent: 25 },
+    };
+    const pnl = { turn: BASE_ARGS.currentTurn } as NonNullable<CorporateSector["plantsPnl"]>;
+    const common = { plantsStartTurn: 1, clearingStartTurn: 1, effectiveProfitMargin: 35 };
+    expect(
+      buildSectorPlantsSection({
+        ...base,
+        sector: sectorFixture({ ...common, plantsPnl: { turn: 1 } as typeof pnl }),
+      }).investmentWithheld
+    ).toBe("stale");
+    expect(
+      buildSectorPlantsSection({
+        ...base,
+        sector: sectorFixture({ ...common, plantsPnl: pnl, transitionFromStrategyId: "x" }),
+      }).investmentWithheld
+    ).toBe("transition");
+    expect(
+      buildSectorPlantsSection({
+        ...base,
+        sector: sectorFixture({
+          ...common,
+          effectiveProfitMargin: undefined,
+          plantsPnl: pnl,
+        }),
+      }).investmentWithheld
+    ).toBe("upkeepBasis");
+    expect(
+      buildSectorPlantsSection({
+        ...base,
+        sector: sectorFixture({ ...common, plantsStartTurn: 90, plantsPnl: pnl }),
+      }).investmentWithheld
+    ).toBe("ramp");
+  });
+
   it("withholds investment estimates when the operating figures are stale", () => {
     const result = buildSectorPlantsSection({
       ...BASE_ARGS,
@@ -833,158 +1088,5 @@ describe("buildSectorPlantsSection: room to build agrees with the engine (ticket
       sector: sectorFixture({ demandThrottleFactor: 0.1, mothballed: true }),
     });
     expect(s.roomHeldByOwnIdle).toBe(false);
-  });
-});
-
-describe("bank branch capacity attribution", () => {
-  const charter: BankCharter = {
-    type: "retail",
-    status: "active",
-    currency: "USD",
-    charteredTurn: 1,
-    postedCapital: 1,
-    depositOffset: 0,
-    lendingOffset: 0,
-    branchCapacityShare: 0.6,
-  };
-  const args = {
-    ...BASE_ARGS,
-    eraUnitScale: 1,
-    sectorType: "financial" as const,
-    sector: sectorFixture({
-      sectorType: "financial",
-      operatingCapacityUnits: 1978.1,
-      producedUnits: 773.44,
-      soldUnits: 773.44,
-      throughputFactor: 0.85,
-      productionPolicyLevel: 25,
-    }),
-  };
-
-  it("names the reserved 60% before fitting input losses to the remaining idle capacity", () => {
-    const result = buildSectorPlantsSection({
-      ...args,
-      bankingCommodityScale: commodityProductionCapacityScale(charter, true),
-    });
-    expect(result.idleCauses[0]).toEqual({ cause: "bank", units: 1186.86, capacityShare: 0.6 });
-    expect(result.idleCauses.find((c) => c.cause === "inputs")?.units).toBeCloseTo(
-      2.966666666666667,
-      6
-    );
-    expect(result.idleCauses.find((c) => c.cause === "staffing")?.units).toBeCloseTo(
-      14.833333333333334,
-      6
-    );
-    expect(result.idleCauses.find((c) => c.cause === "other")?.units ?? 0).toBeLessThan(0.001);
-    expect(result.idleCauses.reduce((sum, c) => sum + c.units, 0)).toBeCloseTo(
-      result.idleUnits!,
-      8
-    );
-  });
-
-  it("fits multiple named causes into capacity left after the bank reservation", () => {
-    const result = buildSectorPlantsSection({
-      ...args,
-      bankingCommodityScale: commodityProductionCapacityScale(charter, true),
-      sector: { ...args.sector, throughputFactor: 0.8, demandThrottleFactor: 0.8, soldUnits: 0 },
-    });
-    expect(result.idleCauses.map((cause) => cause.cause)).toEqual([
-      "bank",
-      "inputs",
-      "demand",
-      "staffing",
-    ]);
-    expect(result.idleCauses.find((cause) => cause.cause === "inputs")?.units).toBeCloseTo(
-      3.0956521739130435,
-      6
-    );
-    expect(result.idleCauses.find((cause) => cause.cause === "demand")?.units).toBeCloseTo(
-      3.0956521739130435,
-      6
-    );
-    expect(result.idleCauses.find((cause) => cause.cause === "staffing")?.units).toBeCloseTo(
-      11.608695652173914,
-      6
-    );
-    expect(result.idleCauses.reduce((sum, cause) => sum + cause.units, 0)).toBeCloseTo(
-      result.idleUnits!,
-      8
-    );
-  });
-
-  it("keeps unmeasured idle capacity under other limits after the bank reservation", () => {
-    const result = buildSectorPlantsSection({
-      ...args,
-      bankingCommodityScale: commodityProductionCapacityScale(charter, true),
-      sector: {
-        ...args.sector,
-        operatingCapacityUnits: 200,
-        producedUnits: 60,
-        throughputFactor: 1,
-        labourStaffingFactor: 1,
-      },
-    });
-    expect(result.idleCauses).toEqual([
-      { cause: "bank", units: 120, capacityShare: 0.6 },
-      { cause: "other", units: 20 },
-    ]);
-    expect(result.idleCauses.reduce((sum, cause) => sum + cause.units, 0)).toBe(result.idleUnits);
-  });
-
-  it.each([
-    ["investment-only charter", { ...charter, type: "investment" as const }, true],
-    ["no charter", undefined, true],
-    ["banking disabled", charter, false],
-    ["revoked charter", { ...charter, status: "revoked" as const }, true],
-  ])("preserves existing attribution for %s", (_label, bankCharter, enabled) => {
-    const before = buildSectorPlantsSection(args);
-    const after = buildSectorPlantsSection({
-      ...args,
-      bankingCommodityScale: commodityProductionCapacityScale(bankCharter, enabled),
-    });
-    expect(after.idleCauses).toEqual(before.idleCauses);
-    expect(after.idleCauses.map((cause) => cause.cause)).toEqual(["inputs", "staffing"]);
-    expect(after.idleCauses.find((cause) => cause.cause === "inputs")?.units).toBeCloseTo(
-      200.77666666666667,
-      6
-    );
-    expect(after.idleCauses.find((cause) => cause.cause === "staffing")?.units).toBeCloseTo(
-      1003.8833333333333,
-      6
-    );
-    expect(after.idleCauses.reduce((sum, cause) => sum + cause.units, 0)).toBeCloseTo(
-      after.idleUnits!,
-      8
-    );
-  });
-
-  it("leaves non-financial sectors unchanged", () => {
-    const ordinary = {
-      ...args,
-      sectorType: "manufacturing" as const,
-      sector: { ...args.sector, sectorType: "manufacturing" as const },
-    };
-    expect(
-      buildSectorPlantsSection({ ...ordinary, bankingCommodityScale: 0.4 }).idleCauses
-    ).toEqual(buildSectorPlantsSection(ordinary).idleCauses);
-  });
-
-  it.each([
-    ["partial mothball", { activeCapacityPercent: 25, producedUnits: 40 }, ["mothballed", "bank"]],
-    ["full mothball", { mothballed: true, producedUnits: 0 }, ["mothballed"]],
-    ["less idle than reserved", { producedUnits: 1900 }, ["bank"]],
-  ])("caps bank attribution after %s and reconciles the idle total", (_label, patch, causes) => {
-    const result = buildSectorPlantsSection({
-      ...args,
-      bankingCommodityScale: 0.4,
-      sector: { ...args.sector, ...patch },
-    });
-    expect(result.idleCauses.map((c) => c.cause)).toEqual(causes);
-    expect(result.idleCauses.reduce((sum, c) => sum + c.units, 0)).toBeCloseTo(
-      result.idleUnits!,
-      8
-    );
-    const bank = result.idleCauses.find((c) => c.cause === "bank");
-    if (bank) expect(bank.capacityShare).toBe(0.6);
   });
 });

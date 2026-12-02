@@ -496,10 +496,11 @@ export function settleSectorAccounts(context: ProcessSectorStageContext): Sector
   // ratio to derive from — profit ÷ 0 is not "0% margin", it is undefined. Such
   // a sector keeps reporting the modifier stack, which is what its margin WOULD
   // be if it ran, and is what the P3a mothball-upkeep pricing already reads.
-  const reportedEffectiveMargin =
-    physicalPnl && context.hourlyRevenue > 0
-      ? physicalPnl.derivedMarginPct
-      : context.effectiveMargin;
+  const marginIsRealized = Boolean(physicalPnl) && context.hourlyRevenue > 0;
+  const reportedEffectiveMargin = marginIsRealized
+    ? (physicalPnl as NonNullable<typeof physicalPnl>).derivedMarginPct
+    : context.effectiveMargin;
+  sectorUpdate.effectiveMarginModelled = !marginIsRealized;
   if (context.market.plantsEnabled)
     sectorUpdate.internalSupplyReceipt = {
       ...(context.market.internalSupplyReceiptsBySectorId?.get(context.sectorId) ?? {
@@ -740,6 +741,19 @@ export function settleSectorAccounts(context: ProcessSectorStageContext): Sector
         context.freightBilling.charge,
     /** P3a: idle-capacity (or mothball) upkeep charged this turn, ₳/turn. */
     plantsUpkeepCost: context.plantsUpkeepCost,
+    workers: context.computedWorkers,
+    ...(physicalPnl && !context.embargoLegacyMothball
+      ? {
+          costParts: {
+            wages: physicalPnl.laborCost,
+            inputs: physicalPnl.inputsCost,
+            maintenance: Math.max(0, physicalPnl.otherOpex) + physicalPnl.upkeep,
+            managementOverhead: 0,
+            dominanceCost: 0,
+            freight: context.freightBilling.charge,
+          },
+        }
+      : {}),
     /** P3a: ₳ of paid-but-not-yet-delivered build orders after this turn. */
     constructionInProgressAnchor: context.constructionInProgressAnchor,
     npvContribution: context.market.capitalEnabled ? Math.round(capitalBookAnchor) : sectorNPV,
@@ -769,7 +783,21 @@ export function settleSectorAccounts(context: ProcessSectorStageContext): Sector
     fundedRegulatoryBurdenRate: context.embargoLegacyMothball
       ? 0
       : context.fundedRegulatoryBurdenRate,
-    fundedDominancePenaltyPp: context.fundedSizeLegs.dominance,
+    fundedDominancePenaltyPp:
+      context.dominanceCostPct > 0 ? -context.dominanceCostPct : context.fundedSizeLegs.dominance,
+    // Revenue effects and the dominance cost: absent when off.
+    ...(!context.embargoLegacyMothball &&
+    (context.lookups.revenueEffects?.enabled === true ||
+      context.lookups.revenueEffects?.monopolyCharge === true)
+      ? {
+          fundedRevenueLegs: context.revenueEffectLegs,
+          fundedSubsidyPp:
+            context.lookups.revenueEffects?.enabled === true ? context.subsidyMod : 0,
+        }
+      : {}),
+    ...(!context.embargoLegacyMothball && context.dominanceCostPct > 0
+      ? { fundedDominanceCostPct: context.dominanceCostPct }
+      : {}),
     nameplateHourlyGrowthCost: context.embargoLegacyMothball
       ? 0
       : context.nameplateHourlyGrowthCost,

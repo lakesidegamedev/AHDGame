@@ -74,6 +74,7 @@ export async function POST(request: Request) {
     const charging = seatPositionId != null && minister.auth.positionId === seatPositionId;
     const membersCol = getCabinetMembersCollection(db);
     let chargedMember: UnifiedCabinetMember | null = null;
+    let chargedDay: string | null = null;
     if (charging) {
       const member = await membersCol.findOne({
         countryId: sourceCountry,
@@ -92,6 +93,7 @@ export async function POST(request: Request) {
         throw badRequest("No cabinet actions remaining to impose an embargo this turn.");
       }
       chargedMember = member;
+      chargedDay = spend.spentDay;
     }
 
     const currentTurn = await getCurrentTurn(db);
@@ -111,8 +113,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, embargoId: result.embargoId.toString() });
     } catch (err) {
       // Refund the cabinet action — the embargo was rejected or failed to enact.
-      if (chargedMember) {
-        await refundMinisterialAction(db, sourceCountry, chargedMember);
+      if (chargedMember && chargedDay) {
+        await refundMinisterialAction(db, sourceCountry, chargedMember, chargedDay);
       }
       throw err;
     }

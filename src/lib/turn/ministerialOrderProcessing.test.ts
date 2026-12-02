@@ -1,10 +1,10 @@
+vi.mock("@/lib/db/sessionDb", async () =>
+  (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
+);
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import {
-  MINISTERIAL_ACTION_ACCRUAL_TURNS,
-  MINISTERIAL_ACTION_CAP,
-} from "@/lib/constants/cabinetMechanicsTypes";
+import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
 import { ALL_COUNTRY_IDS } from "@/lib/constants/countries";
 import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
 
@@ -215,43 +215,22 @@ describe("processMinisterialOrders tier effect resolution", () => {
     db.collectionMocks.centralBanks!.find.mockReturnValue(cursorReturning([{ _id: "US" }]));
   }
 
-  function rowAccrualCalls() {
-    return db.collectionMocks.cabinetMembers!.updateMany.mock.calls.filter(
-      ([, update]) => (update as { $inc?: Record<string, number> }).$inc?.ministerialActions === 1
+  it("uses the effective time passed by the turn for a guarded daily refill", async () => {
+    setupEmptyOrderWorld();
+    const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
+    const now = new Date("2026-03-08T05:00:00Z");
+    await processMinisterialOrders(240, now);
+    expect(db.collectionMocks.cabinetMembers!.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        $or: expect.arrayContaining([{ lastMinisterialActionResetDay: { $lt: "2026-03-08" } }]),
+      }),
+      {
+        $set: {
+          ministerialActions: MINISTERIAL_ACTION_CAP,
+          lastMinisterialActionResetDay: "2026-03-08",
+        },
+      }
     );
-  }
-
-  it("accrues +1 ministerial action below cap on an accrual turn (every 6 turns)", async () => {
-    setupEmptyOrderWorld();
-    db.collectionMocks.cabinetMembers!.updateMany.mockResolvedValue({ modifiedCount: 3 });
-
-    const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
-    const result = await processMinisterialOrders(MINISTERIAL_ACTION_ACCRUAL_TURNS * 40);
-
-    expect(result.actionsRegenerated).toBe(3);
-    const calls = rowAccrualCalls();
-    expect(calls).toHaveLength(1);
-    const [filter, update] = calls[0]!;
-    expect(filter).toEqual({
-      ministerialActions: { $lt: MINISTERIAL_ACTION_CAP },
-      lastMinisterialActionAccrualTurn: { $ne: MINISTERIAL_ACTION_ACCRUAL_TURNS * 40 },
-      $nor: [{ countryId: "UK", characterId: { $ne: null } }],
-    });
-    expect(update).toEqual({
-      $inc: { ministerialActions: 1 },
-      $set: { lastMinisterialActionAccrualTurn: MINISTERIAL_ACTION_ACCRUAL_TURNS * 40 },
-    });
-    expect(db.collectionMocks.cabinetMembers!.bulkWrite).not.toHaveBeenCalled();
-  });
-
-  it("does not accrue ministerial actions between accrual turns", async () => {
-    setupEmptyOrderWorld();
-
-    const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
-    const result = await processMinisterialOrders(MINISTERIAL_ACTION_ACCRUAL_TURNS * 40 + 1);
-
-    expect(result.actionsRegenerated).toBe(0);
-    expect(rowAccrualCalls()).toHaveLength(0);
   });
 });
 

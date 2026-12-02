@@ -23,6 +23,8 @@ const UpcomingElectionView = dynamic(
   () => import("./UpcomingElectionView").then((m) => m.UpcomingElectionView),
   { loading: PhaseFallback }
 );
+import { RunningMateInvitationPanel } from "./RunningMateInvitationPanel";
+
 const GeneralPhaseView = dynamic(
   () => import("./GeneralPhaseView").then((m) => m.GeneralPhaseView),
   { loading: PhaseFallback }
@@ -44,6 +46,7 @@ import { isNightWindow } from "../night/nightModel";
 import { captureProductEvent } from "@/lib/analytics/capture";
 import { getStoredConsent } from "@/components/CookieConsent";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
+import { closedFilingLine } from "@/components/elections/raceEntry/entryCard";
 import { useRaceEntry } from "@/components/elections/raceEntry/useRaceEntry";
 import { RaceModeProvider } from "../blend/raceMode/RaceModeContext";
 import { useRaceMode } from "../blend/raceMode/useRaceMode";
@@ -421,7 +424,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   const stageRailTop = (
     <div>
       <ElectionNavigation election={election} showLiveLink={presidentialResultsLive(election)} />
-      <p className="mb-1 text-xs text-muted">
+      <p className="mb-1 text-body-sm text-muted">
         <Link href="/wiki/reference-offices" className="text-primary hover:underline">
           What the presidency can do
         </Link>
@@ -435,14 +438,18 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
 
   // The reader's own action on the race sits in a strip under the masthead,
   // above the map, so it is not buried under the map on a phone.
-  const stageActions =
+  // A pending running-mate invitation for the reader.
+  const invitationPanel = (
+    <RunningMateInvitationPanel election={election} electionId={id} onAnswered={fetchElection} />
+  );
+  const entryActions =
     election.myCharId && !localIsEnded && (canEnter || canWithdraw) ? (
       <div className="flex gap-2">
         {canEnter && (
           <button
             onClick={handleEnter}
             disabled={actionLoading}
-            className="flex-1 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
+            className="flex-1 rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
           >
             {actionLoading ? "…" : "Enter race"}
           </button>
@@ -451,12 +458,31 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
           <button
             onClick={handleWithdraw}
             disabled={actionLoading}
-            className="flex-1 rounded-lg border border-error/50 bg-error/10 px-4 py-2 text-sm font-semibold text-error transition-colors hover:bg-error/20 disabled:opacity-50"
+            className="flex-1 rounded-lg border border-error/50 bg-error/10 px-4 py-2 text-body font-semibold text-error transition-colors hover:bg-error/20 disabled:opacity-50"
           >
             {actionLoading ? "…" : "Withdraw"}
           </button>
         )}
       </div>
+    ) : election.myCharId &&
+      !localIsEnded &&
+      !localIsUpcoming &&
+      raceEntry.entryBlock === "nominationsUnavailable" ? (
+      <p className="text-body-sm text-muted">
+        {closedFilingLine(election.primaryEndTurn)} Open races in your home region are listed under
+        your country&apos;s elections.
+      </p>
+    ) : null;
+  const hasInvitation =
+    !!election.myCharId &&
+    !localIsEnded &&
+    election.allCandidates.some((c) => c.pendingRunningMateCharacterId === election.myCharId);
+  const stageActions =
+    hasInvitation || entryActions ? (
+      <>
+        {hasInvitation ? invitationPanel : null}
+        {entryActions}
+      </>
     ) : null;
 
   // Below the stage only what the stage does not already show: the race
@@ -680,6 +706,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
           </aside>
 
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            {invitationPanel}
             <PrimaryPhaseNote
               election={election}
               localInPrimary={localInPrimary}

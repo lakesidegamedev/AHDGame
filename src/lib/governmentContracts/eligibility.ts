@@ -1,3 +1,4 @@
+import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 /** Corporate bids must be deliverable by an authorized CEO's eligible plant and respect existing contract prices. */
 import { extractionBidError, defenceBidError } from "./rules";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
@@ -5,7 +6,7 @@ import { isNppOwned } from "@/lib/corporations/nppOwned";
 import { getDefenceContractAvailability } from "@/lib/db/collections/defenceProcurementAllocations";
 import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
 import { ObjectId, type Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
+
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { resolveFillEligibility, FILL_REASON_TEXT } from "@/lib/military/defenceFillEligibility";
@@ -41,12 +42,12 @@ export async function validateBid(
 ) {
   const corp = await corporationsCollection(db).findOne({ _id: new ObjectId(bid.corporationId) });
   if (!corp) throw new ContractError("Corporation not found.", 404);
-  if (user && requireCeo(corp, user.userId))
+  if (user && requireCeo(corp, user))
     throw new ContractError("Only this corporation's CEO may bid.", 403);
   if (
     !user &&
     !(bid.system && (isStateOwned(corp) || isNppOwned(corp))) &&
-    requireCeo(corp, bid.userId)
+    requireCeo(corp, { userId: bid.userId })
   )
     throw new ContractError("The bid is no longer authorized by this corporation's CEO.");
   if (t.terms.type === "extraction") {
@@ -83,6 +84,7 @@ export async function validateBid(
     corp,
     sector,
     countryId: t.countryId,
+    paymentCurrency: resolveCountryCurrencyCode(budget) ?? null,
     currentYear: year,
     component: t.terms.component,
   });

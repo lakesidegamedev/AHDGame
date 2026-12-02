@@ -10,10 +10,10 @@ import HeroPanel from "./HeroPanel";
 
 // Resolve copy from the real English catalog so a missing key fails here.
 vi.mock("next-intl", () => ({
-  useTranslations: () => (key: string) => {
+  useTranslations: () => (key: string, params?: Record<string, string>) => {
     const copy = (enCorporations.corporations.commodityMarket as Record<string, string>)[key];
     if (copy === undefined) throw new Error(`Missing commodityMarket message: ${key}`);
-    return copy;
+    return copy.replace(/\{(\w+)\}/g, (_, name: string) => params?.[name] ?? "");
   },
 }));
 vi.mock("@/components/HeroImage", () => ({ HeroImage: () => null }));
@@ -61,9 +61,94 @@ describe("HeroPanel supply card", () => {
     );
 
     expect(screen.getByText("Global supply")).toBeTruthy();
-    expect(screen.getByText("offered per day")).toBeTruthy();
+    expect(screen.getByText("offered per turn")).toBeTruthy();
+    expect(screen.getByText("Player and AI companies plus the background economy")).toBeTruthy();
     const note = screen.getByText("includes unsold stock");
     expect(note.getAttribute("title")).toMatch(/counted again every turn/);
+  });
+});
+
+describe("HeroPanel price basis", () => {
+  it("labels the global figure as a world average", () => {
+    render(
+      <HeroPanel
+        data={data}
+        marketScope={scope}
+        activeCountry={null}
+        forexEnabled={false}
+        exchangeRates={{}}
+        onSelectExchange={() => {}}
+      />
+    );
+    expect(screen.getByText("World average price")).toBeTruthy();
+  });
+
+  it("names the country market and its currency", () => {
+    render(
+      <HeroPanel
+        data={data}
+        marketScope={{ ...scope, marketLabel: "US Market" } as unknown as CommodityMarketScope}
+        activeCountry="US"
+        forexEnabled={false}
+        exchangeRates={{}}
+        onSelectExchange={() => {}}
+      />
+    );
+    expect(screen.getByText("US Market price (USD)")).toBeTruthy();
+  });
+});
+
+describe("HeroPanel balance cell", () => {
+  it("shows local producer sales instead of a surplus for an exporting country", () => {
+    render(
+      <HeroPanel
+        data={data}
+        marketScope={
+          {
+            ...scope,
+            supply: 164_700,
+            demand: 74_700,
+            balance: 90_000,
+            imports: 5_800,
+            demandBasis: "funded_orders",
+            filled: 76_200,
+            spilloverRequested: 1_500,
+            fundedMarket: {
+              supply: 164_700,
+              demand: 74_700,
+              spilloverRequested: 1_500,
+              filled: 76_200,
+              funded: 65_400,
+              imports: 5_800,
+              exports: 91_500,
+            },
+          } as unknown as CommodityMarketScope
+        }
+        activeCountry="US"
+        forexEnabled={false}
+        exchangeRates={{}}
+        onSelectExchange={() => {}}
+      />
+    );
+    expect(screen.getByTestId("hero-sold").textContent).toContain("161.9K units");
+    expect(screen.getByTestId("hero-sold").textContent).toContain("98% of offers");
+    expect(screen.getByText("plus 91.5K units exported")).toBeTruthy();
+    expect(screen.queryByText(/surplus/i)).toBeNull();
+  });
+
+  it("describes a plain gap without calling it a surplus", () => {
+    render(
+      <HeroPanel
+        data={data}
+        marketScope={scope}
+        activeCountry={null}
+        forexEnabled={false}
+        exchangeRates={{}}
+        onSelectExchange={() => {}}
+      />
+    );
+    expect(screen.getByTestId("hero-gap").textContent).toContain("more offered than ordered");
+    expect(screen.queryByText(/surplus/i)).toBeNull();
   });
 });
 

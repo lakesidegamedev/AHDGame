@@ -168,7 +168,6 @@ export async function loadCorporationLookupInputs({
             nationalSupply: 1,
             nationalDemand: 1,
             reachablePrices: 1,
-            demandTruncatedUnits: 1,
           },
         }
       )
@@ -189,6 +188,8 @@ export async function loadCorporationLookupInputs({
           projection: {
             countryId: 1,
             "economicFactors.inflationRate": 1,
+            // Annual real growth sizes new household income (newHouseholdIncomeRules).
+            "economicFactors.gdpGrowth": 1,
             debtToGdpRatio: 1,
             surplus: 1,
             gdp: 1,
@@ -209,6 +210,8 @@ export async function loadCorporationLookupInputs({
             // be projected here or those builders silently see every budget
             // as absent/neutral.
             minimumWageKaitzRatio: 1,
+            // Wider-economy buyer: deflates state GDP to real GDP.
+            priceIndex: 1,
             unionLawBias: 1,
             unionsBanned: 1,
             // Producer market shadow: public buyers are funded from the budget
@@ -231,6 +234,10 @@ export async function loadCorporationLookupInputs({
         {
           projection: {
             _id: 1,
+            stateId: 1,
+            countryId: 1,
+            incomeTaxShares: 1,
+            "spending.byCategory": 1,
             "taxRates.domesticCorporateTax": 1,
             "taxRates.foreignCorporateTax": 1,
             "taxRates.incomeTaxHigh": 1,
@@ -248,6 +255,7 @@ export async function loadCorporationLookupInputs({
           projection: {
             _id: 1,
             countryId: 1,
+            population: 1,
             gdp: 1,
             sectorSpecializations: 1,
             ...(options?.mediaEditorialEnabled === true
@@ -262,7 +270,18 @@ export async function loadCorporationLookupInputs({
       .find({}, { projection: { currencyCode: 1, rate: 1 } })
       .toArray() as Promise<ExchangeRate[]>,
     stateResourceCapacityCollection(db)
-      .find({}, { projection: { stateId: 1, resources: 1 } })
+      .find(
+        {},
+        {
+          projection: {
+            stateId: 1,
+            resources: 1,
+            extractedUnits: 1,
+            extractionDepletionTurn: 1,
+            extractionOpeningUnits: 1,
+          },
+        }
+      )
       .toArray(),
     loadActiveFtaPairs(db),
     // Latest trade-flow snapshot (prev turn) → per-country export intensity for

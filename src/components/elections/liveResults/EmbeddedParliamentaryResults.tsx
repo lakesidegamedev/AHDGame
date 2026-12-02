@@ -10,8 +10,12 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ParliamentaryResultsView } from "@/app/elections/[id]/results/components/ParliamentaryResultsView";
 import { useElectionNightLoad, useElectionNightPoll } from "@/hooks/useElectionNight";
-import { electionNightTitle } from "@/lib/elections/liveResults/electionNight";
+import {
+  electionNightBoardState,
+  electionNightTitle,
+} from "@/lib/elections/liveResults/electionNightChrome";
 import type { ElectionResultsResponse } from "@/lib/elections/liveResults/types";
+import { EMBEDDED_RESULTS_PLACEHOLDER_CLASS } from "./embeddedResultsPlaceholder";
 
 export function EmbeddedParliamentaryResults({
   electionId,
@@ -29,12 +33,12 @@ export function EmbeddedParliamentaryResults({
     title ?? (electionType ? electionNightTitle(electionType) : t("embeddedResults.electionNight"));
 
   if (state.kind === "loading") {
-    return <div className="mb-6 h-40 animate-pulse rounded-xl border border-card-border bg-card" />;
+    return <div className={EMBEDDED_RESULTS_PLACEHOLDER_CLASS} aria-hidden />;
   }
   if (state.kind === "disabled") return null;
   if (state.kind === "error") {
     return (
-      <div className="mb-6 rounded-xl border border-card-border bg-card p-4 text-center text-sm text-muted">
+      <div className="mb-6 rounded-xl border border-card-border bg-card p-4 text-center text-body text-muted">
         {state.message}{" "}
         <button type="button" className="underline" onClick={reload}>
           {t("embeddedResults.retry")}
@@ -64,13 +68,17 @@ function EmbeddedParliamentaryResultsReady({
   const t = useTranslations("elections");
   const { data } = useElectionNightPoll(electionId, initialData);
 
+  // Nothing is counting yet: a board of zeros says nothing. The race list
+  // already carries the voting dates, and a finished race keeps its result.
+  if (electionNightBoardState(data) === "idle") return null;
+
   return (
     <div className="mb-6 space-y-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-muted">{title}</h2>
+        <h2 className="text-body font-semibold text-muted">{title}</h2>
         <Link
           href={`/elections/${electionId}/results`}
-          className="text-xs font-medium text-primary hover:underline"
+          className="text-body-sm font-medium text-primary hover:underline"
         >
           {t("embeddedResults.fullElectionNight")}
         </Link>

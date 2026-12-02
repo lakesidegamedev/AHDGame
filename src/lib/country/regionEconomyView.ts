@@ -1,4 +1,7 @@
-import { getStrategy } from "@/lib/constants/sectorStrategies";
+import { loadSectorCrisisEffects } from "@/lib/crises/queries/sectorCrisisEffects";
+import { fullMixBuildRoom } from "@/lib/corporations/rules/buildDemandCapacity";
+import { getEffectiveStrategyRates, getStrategy } from "@/lib/constants/sectorStrategies";
+import { weightedRecipeMix } from "@/lib/country/rules/plantInputMix";
 import { NextResponse } from "next/server";
 import { loadWorkforceSkillByState } from "@/lib/politicalLegislation/workforceSkillLoader";
 import { ObjectId } from "mongodb";
@@ -18,7 +21,7 @@ import {
   corpLiquidCapitalToAnchor,
   fxRateForSectorHostFromMap,
   getCorpFxRate,
-  loadFxRatesByCurrency,
+  loadValuationFxRates,
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
@@ -27,6 +30,8 @@ import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,
   ATTACK_OWNED_CONTESTED_FRACTION,
+  STATE_PRIMARY_SECTOR_MARGIN_BONUS,
+  STATE_SECONDARY_SECTOR_MARGIN_BONUS,
   calculateWorkers,
   getDominanceAttackEaseMultiplier,
   getUnderdogAttackAmplifier,
@@ -62,6 +67,25 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
 
 type AuthedViewer = Awaited<ReturnType<typeof getAuthUser>>;
+
+type RegionCorporationRow = Pick<
+  Corporation,
+  | "_id"
+  | "name"
+  | "ceoId"
+  | "ceoType"
+  | "ceoVacant"
+  | "sequentialId"
+  | "brandColor"
+  | "logoUrl"
+  | "marketingStrength"
+  | "countryOwnerId"
+  | "countryId"
+  | "liquidCurrencyCode"
+  | "isPrivate"
+  | "userId"
+  | "caretakerCeo"
+>;
 
 export interface RegionEconomyArgs {
   countryId: CountryId;
@@ -203,7 +227,7 @@ export async function buildRegionEconomyResponse({
     corpIds.length > 0
       ? await corporationsCollection(db)
           .find({ _id: { $in: corpIds } })
-          .project({
+          .project<RegionCorporationRow>({
             _id: 1,
             name: 1,
             ceoId: 1,
@@ -218,6 +242,7 @@ export async function buildRegionEconomyResponse({
             liquidCurrencyCode: 1,
             isPrivate: 1,
             userId: 1,
+            caretakerCeo: 1,
           })
           .toArray()
       : [];
@@ -226,7 +251,7 @@ export async function buildRegionEconomyResponse({
   // Sector economic fields are stored in the HOST market's currency, not
   // the owner's home currency. Normalize host -> ₳ before aggregating mixed
   // domestic/foreign ownership in this regional market.
-  const fxByCurrency = await loadFxRatesByCurrency(db);
+  const fxByCurrency = await loadValuationFxRates(db);
   const sectorRevenueAnchorById = new Map<string, number>();
   for (const s of sectors) {
     const owner = corpMap.get(s.corporationId.toString());
@@ -308,6 +333,32 @@ export async function buildRegionEconomyResponse({
   const countryQueuedByLane = buildRoom
     ? await loadCountryQueuedUnitsByLane(db, state.countryId ?? countryId, buildQueueTurn)
     : new Map<OperatingSectorType, number>();
+  // What the plants here actually run, not the sector type's default recipe.
+  const plantMixes = (
+    rows: typeof sectors,
+    sectorType: (typeof OPERATING_SECTOR_TYPES)[number]
+  ) => {
+    const recipes = rows.map((s) => {
+      const rates = getEffectiveStrategyRates(
+        sectorType,
+        s.strategyId ?? "standard",
+        s.transitionFromStrategyId,
+        s.transitionStartTurn,
+        buildQueueTurn
+      );
+      const weight = sectorRevenueAnchorById.get(s._id.toString()) ?? 0;
+      return { weight, supply: rates.supply ?? {}, demand: rates.demand ?? {} };
+    });
+    return {
+      plantSupplyMix: weightedRecipeMix(
+        recipes.map((r) => ({ weight: r.weight, rates: r.supply }))
+      ),
+      plantDemandMix: weightedRecipeMix(
+        recipes.map((r) => ({ weight: r.weight, rates: r.demand }))
+      ),
+    };
+  };
+  const crisisEffectsFor = await loadSectorCrisisEffects(db, growthGameState?.currentTurn ?? 0);
   const economySectors = OPERATING_SECTOR_TYPES.map((sectorType) => {
     const typeSectors = sectorsByType.get(sectorType) ?? [];
     const ownedRevenue = typeSectors.reduce(
@@ -379,6 +430,7 @@ export async function buildRegionEconomyResponse({
         targetGrowthRate: s.targetGrowthRate ?? s.currentGrowthRate ?? s.growthRate ?? 0,
         currentGrowthRate: s.currentGrowthRate ?? s.growthRate ?? 0,
         productionLevel: s.productionPolicyLevel ?? 0,
+        crisisEffects: crisisEffectsFor(s, countryId),
         defenderMarketingStrength: roundMarketingStrength(corp?.marketingStrength ?? 0),
         isNatcorp,
         isNpp: corp?.ceoType === "npp",
@@ -443,10 +495,11 @@ export async function buildRegionEconomyResponse({
       const redact =
         !!corp &&
         shouldRedactCorporation(
-          { isPrivate: corp.isPrivate, userId: corp.userId },
+          corp,
           viewerUserId,
           viewerIsAdmin,
-          modViewEnabled
+          modViewEnabled,
+          user?.activeCharacterId
         );
       if (!redact) return o;
       return {
@@ -459,20 +512,26 @@ export async function buildRegionEconomyResponse({
 
     // Plants-tier room to build in output units/day: buyers not being served,
     // less capacity already under construction.
-    let room: { units: number; scope: "state" | "country" } | null = null;
+    let room: {
+      units: number | null;
+      scope: "state" | "country";
+    } | null = null;
     if (buildRoom) {
       const supplyMix = getStrategy(sectorType, "standard").supply ?? {};
       const countryShared = supplyMixSharesCountryDemand(supplyMix, buildRoom?.funded);
+      const scopedRows = buildRoom.demandRows?.(supplyMix, stateId, state.countryId ?? countryId);
       room = {
-        units: buildRoomUnits(
-          buildRoom.demandGapUnits(supplyMix, stateId, state.countryId ?? countryId),
-          countryShared
-            ? (countryQueuedByLane.get(sectorType) ?? 0)
-            : typeSectors.reduce(
-                (sum, s) => sum + queuedUndeliveredUnits(s.buildQueue, buildQueueTurn),
-                0
-              )
-        ),
+        units: scopedRows
+          ? fullMixBuildRoom(scopedRows)
+          : buildRoomUnits(
+              buildRoom.demandGapUnits(supplyMix, stateId, state.countryId ?? countryId),
+              countryShared
+                ? (countryQueuedByLane.get(sectorType) ?? 0)
+                : typeSectors.reduce(
+                    (sum, s) => sum + queuedUndeliveredUnits(s.buildQueue, buildQueueTurn),
+                    0
+                  )
+            ),
         scope: countryShared ? "country" : "state",
       };
     }
@@ -488,6 +547,7 @@ export async function buildRegionEconomyResponse({
       // "country" when the figure above is shared by every state in the country.
       roomToBuildScope: room?.scope ?? null,
       owners: redactedOwners,
+      ...(plantsMode && typeSectors.length > 0 ? plantMixes(typeSectors, sectorType) : {}),
     };
   });
 
@@ -521,10 +581,10 @@ export async function buildRegionEconomyResponse({
       ? {
           primary: state.sectorSpecializations.primary,
           primaryLabel: OPERATING_SECTOR_TYPE_LABELS[state.sectorSpecializations.primary],
-          primaryBonus: 10,
+          primaryBonus: STATE_PRIMARY_SECTOR_MARGIN_BONUS,
           secondary: state.sectorSpecializations.secondary,
           secondaryLabel: OPERATING_SECTOR_TYPE_LABELS[state.sectorSpecializations.secondary],
-          secondaryBonus: 5,
+          secondaryBonus: STATE_SECONDARY_SECTOR_MARGIN_BONUS,
         }
       : null,
     sectors: economySectors,

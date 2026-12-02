@@ -52,6 +52,21 @@ describe("US budget publication", () => {
     expect(body.grantBreakdownBasis).toBe("current-formula-estimate");
     expect(body.grantBreakdownNote).toMatch(/estimate/i);
   });
+  it("reads current state cash separately from the last financing snapshot", async () => {
+    await db.collection("stateBudgets").updateOne(
+      { _id: "TX" as never },
+      {
+        $set: {
+          balance: 0,
+          financing: { principal: 769, cash: 40, annualInterest: 38 },
+        },
+      }
+    );
+    const body = await (await request()).json();
+    expect(body.budget.balance).toBe(0);
+    expect(body.budget.financing.principal).toBe(769);
+    expect(body.budget.financing.annualInterest).toBe(38);
+  });
   it("does not substitute cash when annual surplus is zero", async () => {
     await db
       .collection("stateBudgets")
@@ -61,3 +76,54 @@ describe("US budget publication", () => {
     expect(body.budget.balance).toBe(125);
   });
 });
+
+it("publishes regional debt, cash and interest without losing authorized service costs", async () => {
+  await db
+    .collection("states")
+    .insertOne({ _id: "LON" as never, countryId: "UK", population: 100, gdp: 100 });
+  await db.collection("regionalBudgets").insertOne({
+    _id: "LON" as never,
+    countryId: "UK",
+    totalBudget: 120,
+    enactedBillCosts: 100,
+    interestPayments: 5,
+    surplus: 15,
+    councilTaxRevenue: 70,
+    businessRatesRevenue: 30,
+    westminsterGrant: 20,
+    financing: { principal: 100, cash: 25 },
+  });
+  const response = await GET(new Request("http://localhost/api/country/UK/region/LON/budget"), {
+    params: Promise.resolve({ code: "UK", id: "LON" }),
+  });
+  expect(response.status).toBe(200);
+  const { budget } = await response.json();
+  expect(budget.balance).toBe(25);
+  expect(budget.financing.principal).toBe(100);
+  expect(budget.spending.interestPayments).toBe(5);
+  expect(budget.spending.total).toBe(105);
+  expect(
+    Object.values(budget.spending.byCategory).reduce((sum: number, value) => sum + Number(value), 0)
+  ).toBe(100);
+});
+
+it.each(["FR", "IT", "AT", "ES", "FI", "GR"])(
+  "inherits the explicit EUR denomination for %s",
+  async (countryId) => {
+    await db
+      .collection("federalBudget")
+      .insertOne({ _id: countryId as never, countryId, currencyCode: "EUR" });
+    await db.collection("stateBudgets").insertOne({
+      _id: "region" as never,
+      countryId,
+      balance: 100,
+      revenue: { total: 20, federalGrants: 0 },
+      spending: { total: 5, byCategory: {} },
+    });
+    const response = await GET(new Request("http://localhost"), {
+      params: Promise.resolve({ code: countryId, id: "region" }),
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).currencyCode).toBe("EUR");
+  }
+);

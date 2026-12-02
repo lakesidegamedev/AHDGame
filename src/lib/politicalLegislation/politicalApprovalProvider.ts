@@ -1,19 +1,17 @@
+import { loadNationalFiscalApprovalModifiers } from "@/lib/approval/nationalFiscal";
+import { loadRegionalDebtApprovalModifiers } from "@/lib/budget/regionalDebtApproval";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import { resetApprovalDirections } from "@/lib/resetMetrics/rules/approval";
 /**
  * Government approval bases and named conditions share one version-aware loader.
- * Metrics v2 compares current owner outcomes with the country's regional mean;
+ * Metrics v2 compares owner outcomes with frozen opening references;
  * v1 retains its hybrid political board. Surfaces apply conditions and damping
  * through the shared scorer after loading these inputs once per country.
  */
 
 import { isResetV2Country } from "@/lib/resetVersions/rules";
-import type { GameState } from "@/lib/db/types/gameState";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { loadResetApprovalModifiers } from "@/lib/resetMetrics/loadApprovalModifiers";
 import type { Db } from "mongodb";
-import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
-import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
 import { resolveGameYear } from "@/lib/era/era";
 import {
@@ -25,7 +23,7 @@ import {
 } from "@/lib/utils/governmentApproval";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
 import { NON_PLAYABLE_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
-import { approvalComponent, electorateLean } from "./politicalApproval";
+import { approvalComponent, approvalNeutralFor, electorateLean } from "./politicalApproval";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
@@ -66,6 +64,12 @@ export interface PoliticalApprovalBases {
   byRegion: Map<string, number>;
   /** Owner-derived named conditions when Metrics v2 is active. */
   modifiersByRegion?: Map<string, ActiveModifier[]>;
+  regionalModifiersByRegion?: Map<string, ActiveModifier[]>;
+  /**
+   * National treasury fiscal conditions (deficit, debt) under Metrics v2. They
+   * judge national approval only; governors answer for their own budgets.
+   */
+  nationalModifiers?: ActiveModifier[];
   /** Population-weighted national base (same rounding). */
   national: number;
 }
@@ -108,10 +112,19 @@ export async function loadPoliticalApprovalBases(
     statesCollection(db)
       .find(
         { countryId },
-        { projection: { _id: 1, population: 1, cachedEconomicLean: 1, cachedSocialLean: 1 } }
+        {
+          projection: { _id: 1, population: 1, cachedEconomicLean: 1, cachedSocialLean: 1, gdp: 1 },
+        }
       )
       .toArray(),
   ]);
+  const debtModifiers = await loadRegionalDebtApprovalModifiers(db, countryId, states);
+  let legacyNationalModifiers: ActiveModifier[] = [];
+  const withDebt = (result: PoliticalApprovalBases): PoliticalApprovalBases => ({
+    ...result,
+    regionalModifiersByRegion: debtModifiers,
+    nationalModifiers: result.nationalModifiers ?? legacyNationalModifiers,
+  });
   const resetInputs = await loadResetApprovalModifiers(
     db,
     countryId,
@@ -120,21 +133,7 @@ export async function loadPoliticalApprovalBases(
     turn
   );
   if (resetInputs) {
-    const averages = computeNationalAveragesFromMetrics(resetInputs.metrics);
-    const year = gameState ? resolveGameYear(gameState) : null;
-    const byRegion = new Map(
-      resetInputs.metrics.map((metrics) => [
-        String(metrics._id),
-        computeStateApprovalBase(
-          metrics,
-          averages,
-          undefined,
-          gameState?.preset,
-          year,
-          resetApprovalDirections
-        ),
-      ])
-    );
+    const byRegion = resetInputs.basesByRegion;
     const totalPop = states.reduce((sum, state) => sum + Math.max(0, state.population ?? 0), 0);
     const national =
       totalPop > 0
@@ -148,8 +147,14 @@ export async function loadPoliticalApprovalBases(
             ) / totalPop
           )
         : BASE_APPROVAL;
-    return { byRegion, national, modifiersByRegion: resetInputs.modifiersByRegion };
+    return withDebt({
+      byRegion,
+      national,
+      modifiersByRegion: resetInputs.modifiersByRegion,
+      nationalModifiers: resetInputs.nationalModifiers,
+    });
   }
+  legacyNationalModifiers = await loadNationalFiscalApprovalModifiers(db, countryId);
   // Successors in a v1 world still use the original relative metric scorer.
   // Opting approval into successor routing must not replace that base with 50.
   if (isResetV2Country(countryId) && !isPoliticalApprovalCountry(countryId)) {
@@ -187,7 +192,7 @@ export async function loadPoliticalApprovalBases(
             ) / totalPop
           )
         : BASE_APPROVAL;
-    return { byRegion, national };
+    return withDebt({ byRegion, national });
   }
   const docs = await politicalMetricsCollection(db).find({ countryId }).toArray();
   if (docs.length === 0) return null;
@@ -201,7 +206,15 @@ export async function loadPoliticalApprovalBases(
     if (!state) continue;
     const lean = state ? electorateLean(state) : 0;
     const base = round1(
-      clamp100(BASE_APPROVAL + approvalComponent(doc.values, lean, countryId, gameState?.preset))
+      clamp100(
+        BASE_APPROVAL +
+          approvalComponent(
+            { ...doc.values, "economy.fiscal": approvalNeutralFor(countryId, gameState?.preset) },
+            lean,
+            countryId,
+            gameState?.preset
+          )
+      )
     );
     byRegion.set(doc._id, base);
     const pop = state?.population ?? 0;
@@ -211,5 +224,5 @@ export async function loadPoliticalApprovalBases(
     }
   }
   const national = totalPop > 0 ? round1(clamp100(weighted / totalPop)) : BASE_APPROVAL;
-  return { byRegion, national };
+  return withDebt({ byRegion, national });
 }

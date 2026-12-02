@@ -1,4 +1,12 @@
-import { describe, it, expect } from "vitest";
+vi.mock("./withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: Db,
+    _phase: string,
+    _turn: number,
+    work: (db: Db) => Promise<unknown>
+  ) => work(db),
+}));
+import { describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { processCommandEconomyTurn } from "./commandEconomyTurn";
 
@@ -61,7 +69,6 @@ function makeDb(
   config: {
     commandEconomyEnabled?: boolean;
     commandEconomySecondEconomyTolerance?: number;
-    marketSystemMode?: string;
   } | null,
   budgets: BudgetDoc[],
   commodityFlows: Array<{ turn: number; byCountry: Record<string, unknown> }> = []
@@ -69,6 +76,10 @@ function makeDb(
   const updateOnes: UpdateOneCall[] = [];
   const federalBudget = {
     find: () => ({ toArray: async () => budgets }),
+    bulkWrite: async (ops: { updateOne: UpdateOneCall }[]) => {
+      updateOnes.push(...ops.map((op) => op.updateOne));
+      return { matchedCount: ops.length, modifiedCount: ops.length };
+    },
     updateOne: async (
       filter: { _id: ObjectId },
       update: { $set: Record<string, number>; $unset?: Record<string, string> }
@@ -218,11 +229,7 @@ describe("processCommandEconomyTurn", () => {
         },
       },
     ];
-    const { db, updateOnes } = makeDb(
-      { commandEconomyEnabled: true, marketSystemMode: "ledger" },
-      [cn, ru],
-      flows
-    );
+    const { db, updateOnes } = makeDb({ commandEconomyEnabled: true }, [cn, ru], flows);
 
     await processCommandEconomyTurn(db, TURN + 1, YEAR_1953);
 
@@ -255,7 +262,7 @@ describe("processCommandEconomyTurn", () => {
       },
     });
     const { db, updateOnes } = makeDb(
-      { commandEconomyEnabled: true, marketSystemMode: "ledger" },
+      { commandEconomyEnabled: true },
       [cn],
       [decoy(TURN - 1), prior, decoy(TURN + 1)]
     );
@@ -278,7 +285,7 @@ describe("processCommandEconomyTurn", () => {
     });
     // No doc for the prior turn (TURN): only an older doc and a same-turn doc.
     const { db, updateOnes } = makeDb(
-      { commandEconomyEnabled: true, marketSystemMode: "ledger" },
+      { commandEconomyEnabled: true },
       [cn],
       [stale(TURN - 1), stale(TURN + 1)]
     );
@@ -407,6 +414,10 @@ function makeSoeDb(
       if (name === "federalBudget")
         return {
           find: () => ({ toArray: async () => budgets }),
+          bulkWrite: async (ops: { updateOne: { update: { $set: Record<string, number> } } }[]) => {
+            for (const op of ops) budgetSets.push(op.updateOne.update.$set);
+            return { matchedCount: ops.length };
+          },
           updateOne: async (_f: unknown, u: { $set: Record<string, number> }) => {
             budgetSets.push(u.$set);
             return { matchedCount: 1 };
@@ -422,6 +433,10 @@ function makeSoeDb(
         return { find: () => ({ toArray: async () => sectors }), updateOne: async () => ({}) };
       // Registered-country gate — nothing dissolved in these fixtures.
       if (name === "countryGameStates") return { find: () => ({ toArray: async () => [] }) };
+      if (name === "commodityFlows") return { find: () => ({ toArray: async () => [] }) };
+      if (name === "exchangeRates")
+        return { find: () => ({ toArray: async () => [{ currencyCode: "SUR", rate: 1 }] }) };
+      if (name === "gameState") return { findOne: async () => null };
       throw new Error(`unexpected collection: ${name}`);
     },
   } as unknown as Db;
@@ -522,6 +537,10 @@ function makeGovDb(
       if (name === "federalBudget")
         return {
           find: () => ({ toArray: async () => budgets }),
+          bulkWrite: async (ops: { updateOne: { update: { $set: Record<string, number> } } }[]) => {
+            for (const op of ops) budgetSets.push(op.updateOne.update.$set);
+            return { matchedCount: ops.length };
+          },
           updateOne: async (_f: unknown, u: { $set: Record<string, number> }) => {
             budgetSets.push(u.$set);
             return { matchedCount: 1 };
@@ -537,6 +556,10 @@ function makeGovDb(
         return { find: () => ({ toArray: async () => sectors }), updateOne: async () => ({}) };
       // Registered-country gate — nothing dissolved in these fixtures.
       if (name === "countryGameStates") return { find: () => ({ toArray: async () => [] }) };
+      if (name === "commodityFlows") return { find: () => ({ toArray: async () => [] }) };
+      if (name === "exchangeRates")
+        return { find: () => ({ toArray: async () => [{ currencyCode: "SUR", rate: 1 }] }) };
+      if (name === "gameState") return { findOne: async () => null };
       throw new Error(`unexpected collection: ${name}`);
     },
   } as unknown as Db;

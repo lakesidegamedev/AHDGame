@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { Avatar } from "@/components/Avatar";
+import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { formatPartyState } from "./CongressShared";
 
 export type LeaderDisplay = {
@@ -35,38 +34,35 @@ function LeaderRow({
 }) {
   return (
     <div className="flex items-center gap-3 border-b border-card-border/30 py-2 last:border-0">
-      <Avatar
-        url={leader.avatarUrl}
-        name={leader.characterName}
-        size="h-10 w-10"
-        borderKey={leader.borderKey}
-        tintColor={leader.tintColor}
-      />
       <div className="min-w-0 flex-1">
-        <span className="text-sm font-medium text-foreground">{leader.label}</span>
-        {leader.isVacant ? (
-          <span className="ml-2 text-xs italic text-muted/60">Vacant</span>
-        ) : (
-          <span className="ml-2 text-xs" style={{ color: leader.partyColor }}>
-            <Link
-              href={`/character/${leader.sequentialId ?? leader.characterId}`}
-              className="hover:underline"
-            >
-              {leader.characterName}
-            </Link>
-            <span className="text-muted">
-              {" "}
-              {formatPartyState(leader.party, leader.state, leader.partyName)}
-            </span>
-          </span>
-        )}
+        <OfficeholderPortrait
+          compact
+          role={leader.label}
+          detail={
+            !leader.isVacant
+              ? formatPartyState(leader.party, leader.state, leader.partyName)
+              : undefined
+          }
+          holder={
+            leader.isVacant
+              ? null
+              : {
+                  ...leader,
+                  name: leader.characterName,
+                  href:
+                    leader.sequentialId != null || leader.characterId
+                      ? `/character/${leader.sequentialId ?? leader.characterId}`
+                      : undefined,
+                }
+          }
+        />
       </div>
       {showAssign && (
         <div className="shrink-0 flex items-center gap-1">
           <button
             type="button"
             onClick={onAssign}
-            className="rounded border border-card-border bg-card px-2 py-1 text-xs text-muted hover:text-foreground"
+            className="rounded border border-card-border bg-card px-2 py-1 text-body-sm text-muted hover:text-foreground"
           >
             Assign
           </button>
@@ -74,7 +70,7 @@ function LeaderRow({
             <button
               type="button"
               onClick={onClear}
-              className="rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-xs text-red-400"
+              className="rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-body-sm text-red-400"
             >
               Clear
             </button>
@@ -109,11 +105,11 @@ function PartyPanel({
   return (
     <div className="overflow-hidden rounded-xl border border-card-border bg-card">
       <div className="border-b border-card-border bg-card/80 px-4 py-3">
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="mt-0.5 text-xs text-muted">
+        <h3 className="text-body-lg font-semibold text-foreground">{title}</h3>
+        <p className="mt-0.5 text-body-sm text-muted">
           {subtitle} - {seats} seats
         </p>
-        {detail ? <p className="mt-1 text-xs text-muted/80">{detail}</p> : null}
+        {detail ? <p className="mt-1 text-body-sm text-muted/80">{detail}</p> : null}
       </div>
       <div className="space-y-0 p-4">
         {leaders.map((leader) => (

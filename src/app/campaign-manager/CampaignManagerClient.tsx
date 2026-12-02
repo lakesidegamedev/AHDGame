@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { BlendShell } from "@/components/blend/BlendShell";
@@ -23,7 +24,6 @@ import { useSeatHistory } from "./useSeatHistory";
 import { SeatNav } from "./components/SeatNav";
 import { PastRaces } from "./components/PastRaces";
 import { RaceEntryButtons } from "./components/RaceEntryButtons";
-import { RaceAdmin } from "./components/RaceAdmin";
 import { CountryPicker } from "./components/CountryPicker";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import {
@@ -38,13 +38,28 @@ import { RaceFinder } from "./components/RaceFinder";
 import { RaceView } from "./components/RaceView";
 import { TargetPanel } from "./components/TargetPanel";
 import { MyMovesPanel } from "./components/MyMovesPanel";
+import { LoadingBlock } from "./components/LoadingBlock";
 import { useActionsController } from "@/app/actions/useActionsController";
 import { raceTitle } from "./raceLabels";
 import { useElementWidth } from "./useElementWidth";
 import { CampaignMap } from "./map/CampaignMap";
-import { BottomSheet, MobileRaceStrip, MobileTabs } from "./components/MobileCampaignManager";
+import {
+  BottomSheet,
+  MobileRaceStrip,
+  MobileRaceStripLoading,
+  MobileTabs,
+} from "./components/MobileCampaignManager";
 import { useIsDesktop } from "./useIsDesktop";
-import { CampaignActionModal } from "@/app/actions/components/CampaignActionModal";
+
+const CampaignActionModal = dynamic(() =>
+  import("@/app/actions/components/CampaignActionModal").then(
+    (module) => module.CampaignActionModal
+  )
+);
+
+const RaceAdmin = dynamic(() =>
+  import("./components/RaceAdmin").then((module) => module.RaceAdmin)
+);
 
 export interface CampaignManagerClientProps {
   countryId: string;
@@ -431,8 +446,8 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
       >
         <section
           ref={centreRef}
+          className="p-4 lg:px-6 lg:py-5"
           style={{
-            padding: isDesktop ? "20px 24px" : "16px",
             display: "flex",
             flexDirection: "column",
             gap: 18,
@@ -440,8 +455,10 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
           }}
           aria-busy={loading}
         >
-          <h1 style={{ fontSize: 26, fontWeight: 700, margin: 0 }}>{t("title")}</h1>
-          {loading ? <p style={{ color: BLEND.muted, margin: 0 }}>{t("loading")}</p> : null}
+          <h1 style={{ fontSize: 30, fontWeight: 700, margin: 0 }}>{t("title")}</h1>
+          <div className="lg:hidden">
+            <MobileTabs tab={mobileTab} onTab={setMobileTab} />
+          </div>
           {!loading && error ? (
             <p role="alert" style={{ color: BLEND.negative, margin: 0 }}>
               {t("loadError")}{" "}
@@ -450,7 +467,6 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
               </button>
             </p>
           ) : null}
-          {!isDesktop ? <MobileTabs tab={mobileTab} onTab={setMobileTab} /> : null}
           {!loading && !error && races.length === 0 ? (
             <div role="status" style={{ color: BLEND.muted }}>
               <p>{t("noRaces", { country: props.countryName })}</p>
@@ -460,17 +476,25 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
               </button>
             </div>
           ) : null}
-          {!isDesktop && mobileTab === "races" && filter ? (
-            <MobileRaceStrip
-              countryId={props.countryId}
-              races={races}
-              filter={filter}
-              onFilter={updateFilter}
-              selectedKey={selected?.key ?? null}
-              onSelect={selectRace}
-              watched={watched}
-              countryPicker={<CountryPicker countryId={props.countryId} />}
-            />
+          {mobileTab === "races" && (loading || (!isDesktop && filter)) ? (
+            <div className="lg:hidden">
+              {loading ? (
+                <MobileRaceStripLoading
+                  countryPicker={<CountryPicker countryId={props.countryId} />}
+                />
+              ) : filter ? (
+                <MobileRaceStrip
+                  countryId={props.countryId}
+                  races={races}
+                  filter={filter}
+                  onFilter={updateFilter}
+                  selectedKey={selected?.key ?? null}
+                  onSelect={selectRace}
+                  watched={watched}
+                  countryPicker={<CountryPicker countryId={props.countryId} />}
+                />
+              ) : null}
+            </div>
           ) : null}
           {!isDesktop && mobileTab === "self" && !props.characterId ? readOnlyNotice : null}
           {!isDesktop && mobileTab === "self" && props.characterId ? (
@@ -496,6 +520,9 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
                 : { display: "flex", flexDirection: "column", gap: 18 }
             }
           >
+            {loading && (isDesktop || mobileTab === "races") ? (
+              <LoadingBlock label={t("loading")} minHeight={320} />
+            ) : null}
             {!loading && filter && (isDesktop || mobileTab === "races") ? (
               <CampaignMap
                 countryId={props.countryId}
@@ -531,6 +558,20 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
                       canEnter={entry.canEnter}
                       canWithdraw={entry.canWithdraw}
                       busy={entry.busy}
+                      entryMessage={
+                        entry.entryBlock
+                          ? entry.entryBlock === "nominationsUnavailable" &&
+                            selected?.stage !== "upcoming" &&
+                            entryElection?.primaryEndTurn != null
+                            ? t("race.nominationsClosedAt", { turn: entryElection.primaryEndTurn })
+                            : t(
+                                entry.entryBlock === "nominationsUnavailable" &&
+                                  selected?.stage === "upcoming"
+                                  ? "race.nominationsUpcoming"
+                                  : `race.${entry.entryBlock}`
+                              )
+                          : undefined
+                      }
                       onEnter={() => void entry.enter()}
                       onWithdraw={() => void entry.withdraw()}
                     />
@@ -558,10 +599,10 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
                   </>
                 }
                 admin={
-                  selected && detail.full?.id === selected.electionId ? (
+                  selected && detail.full?.isAdmin && detail.full.id === selected.electionId ? (
                     <RaceAdmin
                       electionId={selected.electionId}
-                      isAdmin={detail.full.isAdmin}
+                      isAdmin
                       inPrimary={detail.full.inPrimary}
                       isEnded={detail.full.isEnded}
                       candidates={detail.full.candidates.map((c) => ({
@@ -599,7 +640,7 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
         </BottomSheet>
       ) : null}
       {confirmNode}
-      {actions.character ? (
+      {actions.campaignAction && actions.character ? (
         <CampaignActionModal
           action={actions.campaignAction}
           character={actions.character}

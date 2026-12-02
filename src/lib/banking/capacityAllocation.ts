@@ -1,14 +1,9 @@
 import type { Db, ObjectId } from "mongodb";
 import type { BankCharter } from "@/lib/db/types/bank";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
-import { COMMODITY_BASE_PRICES } from "@/lib/constants/commodities";
-import { defaultSupplyRates } from "@/lib/constants/capacityEconomy";
-import { impliedOutputUnits } from "@/lib/market/capital";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
-import { getStrategy } from "@/lib/constants/sectorStrategies";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
-import { charterMay } from "@/lib/banking/rules/capabilities";
 
 export {
   DEFAULT_BRANCH_CAPACITY_SHARE,
@@ -36,23 +31,8 @@ export type SetBranchCapacityShareResult =
  * the sector's revenue and effective supply mix (same map capacityEconomy /
  * sectorTurn use via {@link impliedOutputUnits}).
  */
-export function financialSectorCapacityUnits(
-  sector: Pick<CorporateSector, "capitalStock" | "revenue" | "strategyId" | "sectorType">,
-  eraUnitScale: number
-): number {
-  const stock = sector.capitalStock;
-  if (typeof stock === "number" && Number.isFinite(stock) && stock > 0) {
-    return stock;
-  }
-  const revenue =
-    typeof sector.revenue === "number" && Number.isFinite(sector.revenue)
-      ? Math.max(0, sector.revenue)
-      : 0;
-  if (!(revenue > 0)) return 0;
-  const strategy = getStrategy("financial", sector.strategyId ?? "standard");
-  const supply = strategy?.supply ?? defaultSupplyRates("financial");
-  return impliedOutputUnits(revenue, supply, COMMODITY_BASE_PRICES, eraUnitScale);
-}
+export { financialSectorCapacityUnits } from "./rules/financialCapacity";
+import { financialSectorCapacityUnits } from "./rules/financialCapacity";
 
 /**
  * Sum of the corp's financial-sector capacity × branch share × ceiling factor.
@@ -145,24 +125,6 @@ export async function abandonBankImpact(
     lastFinancialSector: remaining.length === 0,
     deposits,
   };
-}
-
-/**
- * Commodity-side production scale for a financial sector: the share of capacity
- * NOT allocated to the branch network. 1 when banking is off or the corp is
- * unchartered (zero behaviour change).
- */
-export function commodityProductionCapacityScale(
-  charter: BankCharter | null | undefined,
-  privateBankingEnabled: boolean
-): number {
-  if (!privateBankingEnabled || charter?.status !== "active") return 1;
-  // Only a DEPOSIT-TAKING charter runs a branch network, so only it pays for
-  // one. Applying it to a non-deposit charter (e.g. an investment bank) would
-  // surrender up to half its financial sector's commodity output to branches it
-  // is legally barred from running.
-  if (!charterMay(charter, "branchNetwork")) return 1;
-  return Math.max(0, 1 - getBranchCapacityShare(charter));
 }
 
 /**

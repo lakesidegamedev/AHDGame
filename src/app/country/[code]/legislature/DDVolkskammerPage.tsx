@@ -13,7 +13,7 @@ import {
 
 import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
-import { Avatar } from "@/components/Avatar";
+import { LeaderCard } from "@/components/legislature/LeaderCard";
 import { BillsList } from "@/components/bills/BillsList";
 import { BillListControls, type BillVoteFilter } from "@/components/bills/BillListControls";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -74,7 +74,7 @@ function BillsTab({
   }
 
   if (!bills) {
-    return <p className="text-center text-sm text-muted py-12">Bills data unavailable.</p>;
+    return <p className="text-center text-body text-muted py-12">Bills data unavailable.</p>;
   }
 
   const {
@@ -93,18 +93,18 @@ function BillsTab({
       {(canPropose || hasActiveBill) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">
+            <p className="text-body font-medium text-foreground">
               {adminOverride
                 ? "Admin — propose an NPC bill"
                 : "You are a seated deputy — propose a bill"}
             </p>
-            <p className="text-xs text-muted">
+            <p className="text-body-sm text-muted">
               A bill must pass the Volkskammer to become the law of the Republic.
             </p>
           </div>
           <button
             onClick={() => setShowModal(true)}
-            className="shrink-0 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
+            className="shrink-0 rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
           >
             Propose bill
           </button>
@@ -122,7 +122,7 @@ function BillsTab({
 
       <BillsList bills={filtered} onVoted={onProposed} />
 
-      <p className="text-xs text-muted">
+      <p className="text-body-sm text-muted">
         {filtered.length} bill{filtered.length !== 1 ? "s" : ""} total
       </p>
 
@@ -147,40 +147,6 @@ function BillsTab({
 }
 
 // ─── Leadership Tab ───────────────────────────────────────────────────────────
-
-function LeaderCard({
-  label,
-  emptyLabel,
-  character,
-}: {
-  label: string;
-  emptyLabel: string;
-  character: LeadersData["primeMinister"];
-}) {
-  return (
-    <div className="rounded-xl border border-card-border bg-card p-5">
-      <p className="text-body-sm font-medium text-muted mb-2">{label}</p>
-      {character ? (
-        <div className="flex items-center gap-3">
-          <Avatar
-            url={character.avatarUrl}
-            name={character.characterName}
-            size="h-12 w-12"
-            className="rounded-lg"
-          />
-          <Link
-            href={`/character/${character.sequentialId ?? character.characterId}`}
-            className="font-semibold hover:text-primary transition-colors"
-          >
-            {character.characterName}
-          </Link>
-        </div>
-      ) : (
-        <p className="text-sm italic text-muted">{emptyLabel}</p>
-      )}
-    </div>
-  );
-}
 
 function LeadershipTab({
   countryId,
@@ -240,7 +206,7 @@ function LeadershipTab({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <LeaderCard
-          label="General secretary"
+          title="General secretary"
           emptyLabel="No General Secretary"
           character={leaders?.primeMinister ?? null}
         />
@@ -251,13 +217,15 @@ function LeadershipTab({
           {(headOfState?.characterName ?? government?.hosName) ? (
             <p className="font-semibold">{headOfState?.characterName ?? government?.hosName}</p>
           ) : (
-            <p className="text-sm italic text-muted">Vacant because the SED chair is not seated</p>
+            <p className="text-body italic text-muted">
+              Vacant because the SED chair is not seated
+            </p>
           )}
         </div>
       </div>
 
       <div className="rounded-xl border border-card-border/40 bg-card-muted/30 p-4">
-        <p className="text-xs text-muted leading-relaxed">
+        <p className="text-body-sm text-muted leading-relaxed">
           The General Secretary is nominated by a qualifying party chair and confirmed by a vote of
           seated Volkskammer deputies. The Chairman of the Council of State is the presiding officer
           of the collective head of state and is automatically kept in sync with the SED chair. The{" "}

@@ -20,6 +20,13 @@ interface Target {
 }
 
 interface Quote {
+  fundingCampaigns?: {
+    id: string;
+    office: string;
+    region: string;
+    actions: number;
+    funds: number;
+  }[];
   enabled: boolean;
   message?: string;
   stateId: string;
@@ -63,6 +70,7 @@ export function TargetedAdsPanel({
   const endpoint = campaignId ? `/api/campaigns/${campaignId}/targeted-ads` : "/api/targeted-ads";
   const { formatFull } = useCurrency();
   const t = useTranslations("elections.campaignTargeting");
+  const [fundingId, setFundingId] = useState("");
   const [region, setRegion] = useState("");
   const [targetKey, setTargetKey] = useState("");
   const [count, setCount] = useState(1);
@@ -103,8 +111,15 @@ export function TargetedAdsPanel({
     setCount((value) => Math.min(value, maxCount));
   }, [maxCount]);
 
+  const funding = quote?.fundingCampaigns?.find((c) => c.id === fundingId);
+  const unavailable =
+    !!fundingId &&
+    (!funding ||
+      (!!target &&
+        (funding.actions < (quote?.actionCost ?? 0) * count ||
+          funding.funds < target.cost * count)));
   async function buy() {
-    if (!quote || !target || loading || busy) return;
+    if (!quote || !target || loading || busy || unavailable) return;
     setBusy(true);
     setMessage("");
     try {
@@ -112,6 +127,7 @@ export function TargetedAdsPanel({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(fundingId && { fundingCampaignId: fundingId }),
           stateId: quote.stateId,
           dimension: target.dimension,
           bucket: target.bucket,
@@ -136,12 +152,39 @@ export function TargetedAdsPanel({
 
   return (
     <section className="rounded-lg border border-card-border bg-card p-6 space-y-4">
-      <h3 className="text-xl font-bold">{t("title")}</h3>
-      <p className="text-sm text-muted">{t("description")}</p>
+      <h3 className="text-body-lg font-bold">{t("title")}</h3>
+      <p className="text-body text-muted">{t("description")}</p>
       {loading && <p role="status">{t("loading")}</p>}
       {quote && !quote.enabled && <p>{quote.message}</p>}
       {quote?.enabled && (
         <>
+          {(!!quote.fundingCampaigns?.length || !!fundingId) && (
+            <label className="block">
+              {t("fundingSource")}
+              <select
+                className="block w-full border rounded p-2 bg-background"
+                value={fundingId}
+                disabled={busy || loading}
+                onChange={(event) => {
+                  setFundingId(event.target.value);
+                  setMessage("");
+                }}
+              >
+                <option value="">{t("personalFunding")}</option>
+                {fundingId && !funding && <option value={fundingId}>{t("closedFunding")}</option>}
+                {quote.fundingCampaigns?.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {t("raceFunding", {
+                      office: label(c.office),
+                      region: c.region,
+                      actions: c.actions,
+                      funds: formatFull(c.funds),
+                    })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="block">
             {t("region")}
             <select
@@ -203,7 +246,7 @@ export function TargetedAdsPanel({
             </select>
           </label>
           {target && (
-            <div className="space-y-2 text-sm" aria-live="polite">
+            <div className="space-y-2 text-body" aria-live="polite">
               <p>
                 {t("reach", {
                   count: target.eligibleAudience.toLocaleString(),
@@ -217,7 +260,7 @@ export function TargetedAdsPanel({
                 })}
               </p>
               <p>
-                {t("cost", {
+                {t(fundingId ? "campaignCost" : "cost", {
                   funds: formatFull(target.cost * count),
                   actions: quote.actionCost * count,
                 })}
@@ -225,18 +268,29 @@ export function TargetedAdsPanel({
               {!target.available && <p>{t("atCap")}</p>}
             </div>
           )}
-          <p className="text-sm text-muted">{t("decay")}</p>
+          {!target && quote.targets[0] && (
+            <p className="text-body">
+              {t(fundingId ? "campaignUnitCost" : "unitCost", {
+                funds: formatFull(quote.targets[0].cost),
+                actions: quote.actionCost,
+              })}
+            </p>
+          )}
+          {unavailable && <p role="status">{t("fundingUnavailable")}</p>}
+          <p className="text-body text-muted">{t("decay")}</p>
           <button
             type="button"
-            className="rounded bg-primary text-white px-4 py-2 disabled:opacity-50"
-            disabled={busy || loading || !target?.available || count > quote.maxCount}
+            className="rounded bg-primary text-primary-foreground px-4 py-2 disabled:bg-card-border disabled:text-muted"
+            disabled={
+              busy || loading || unavailable || !target?.available || count > quote.maxCount
+            }
             onClick={buy}
           >
             {t(busy ? "buying" : "buy")}
           </button>
         </>
       )}
-      <p role="status" className="text-sm">
+      <p role="status" className="text-body">
         {message}
       </p>
       {!loading && !quote && (

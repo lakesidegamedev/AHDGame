@@ -1,22 +1,31 @@
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { loadHouseholdChannel } from "@/lib/stores/loadStoreSales";
+import { commodityDetailPerTurn } from "./perTurnUnits";
+import { settledCompanyVolumes } from "./settledCompanyVolumes";
+import { worldFundedMarket } from "@/lib/market/producerMarket/fundedCountryViewRules";
+import {
+  companyBooksId,
+  producerMarketCompanyBooksCollection,
+  type ProducerMarketCompanyBooksDoc,
+} from "@/lib/db/repositories/producerMarketCompanyBooks";
+import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { loadReachableBooks, reachableBooksFor } from "@/lib/trade/queries/loadReachableBooks";
 import { getDb } from "@/lib/mongodb";
-import { withFundedNationalBalances } from "@/lib/market/producerMarket/loadFundedCountryBooks";
+import {
+  loadWorldBookTotals,
+  withFundedNationalBalances,
+} from "@/lib/market/producerMarket/loadFundedCountryBooks";
+import { flowsFromWorldMarket, worldSupplyFigures } from "./worldSupplyRules";
 import { fundedReachableBookEntries } from "@/lib/market/producerMarket/fundedCountryViewRules";
 import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import type { CommodityFlow as CommodityFlowDoc } from "@/lib/db/types/commodityFlow";
 import type { SourcingNetworkDoc } from "@/lib/logistics/sourcingLedger";
 import { getGameState } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
-import { getEconomyVisibleCountryIds } from "@/lib/countryAccess";
+import { getAllCountryAccess, getEconomyVisibleCountryIds } from "@/lib/countryAccess";
 import type { CountryId } from "@/lib/constants/countries";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import type {
-  CommodityPrice,
-  CommodityPriceHistory,
-  Corporation,
-  CorporateSector,
-  State,
-} from "@/lib/db/types";
+import type { CommodityPriceHistory, Corporation, CorporateSector, State } from "@/lib/db/types";
 import {
   COMMODITY_LABELS,
   COMMODITY_ICONS,
@@ -27,16 +36,12 @@ import {
   EXTRACTABLE_RESOURCES,
   SECTOR_SUPPLY,
   SECTOR_DEMAND,
-  GOVT_HEALTHCARE_DEMAND_RATE,
-  GOVT_HEALTHCARE_BUDGET_CATEGORIES,
-  govtSpendForCategory,
   dollarsToUnits,
   getCommodityStabilizer,
   computeMarketPrice,
   blendPrice,
 } from "@/lib/constants/commodities";
 import type { ExtractableResource } from "@/lib/constants/commodities";
-import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
 import type { CorporationType, OperatingSectorType } from "@/lib/constants/corporations";
@@ -50,6 +55,10 @@ import {
   resolveSectorHostCurrencyCode,
   withAuthoredEraRates,
 } from "@/lib/currency/corporationCapital";
+import {
+  budgetFxRateForCountry,
+  govtHealthcareLatentUnits,
+} from "@/lib/commodities/govtHealthcareLatentDemand";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { eraRateForCurrency } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -76,11 +85,14 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { buildScarcityBreakdown } from "@/lib/market/priceBreakdownRules";
+import { loadPriceCapBasis } from "@/lib/market/priceCapBasisLoad";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
 import { commodityFlowsCollection } from "@/lib/db/repositories/commodityFlows";
 import { commodityPriceHistoryCollection } from "@/lib/db/repositories/commodityPriceHistory";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
+import { loadFundedBuyerSources } from "@/lib/commodities/fundedBuyerSources";
 
 /** Sector-type flow rows for the Production Flow panel: base tables plus strategies that add commodities not present in the base map. */
 function buildSectorFlowRows(
@@ -184,6 +196,7 @@ export async function getCommodityDetailData(
       oldestHistory,
       freightStateSupplyDocs,
       latestSourcingNetwork,
+      priceConfigDoc,
     ] = await Promise.all([
       commodityPricesCollection(db).findOne({ commodity }),
       commodityPriceHistoryCollection(db)
@@ -217,14 +230,40 @@ export async function getCommodityDetailData(
             .limit(1)
             .toArray()
         : Promise.resolve([] as SourcingNetworkDoc[]),
+      gameConfigCollection<{ _id: string; producerPriceMaxMove?: number }>(db).findOne(
+        { _id: "default" },
+        { projection: { producerPriceMaxMove: 1 } }
+      ),
     ]);
     // Country views read the funded country book of the price row's turn when
     // there is one: stored nationalDemand misses buyers with no state (public,
     // military and investment orders). See fundedCountryViewRules.
-    const nationalView =
-      includeHeavy && currentPrice
-        ? (await withFundedNationalBalances(db, [currentPrice], gameState?.worldEpochId))[0]
+    const nationalView = currentPrice
+      ? (await withFundedNationalBalances(db, [currentPrice], gameState?.worldEpochId))[0]
+      : null;
+    // The world market as the sum of the country books, so its rows (who
+    // offered and who bought, imports and exports) add up to the totals shown.
+    const worldMarket = nationalView?.fundedCountryBooks
+      ? worldFundedMarket(nationalView.fundedCountryBooks)
+      : undefined;
+    // Each company's settled part of those books, when the turn recorded it.
+    const companyBooks =
+      includeHeavy && worldMarket && gameState?.worldEpochId && currentPrice
+        ? await producerMarketCompanyBooksCollection<ProducerMarketCompanyBooksDoc>(db).findOne({
+            _id: companyBooksId(gameState.worldEpochId, currentPrice.turn, commodity),
+          })
         : null;
+
+    // World supply and demand on the chart: the traded market (the country
+    // books, background economy included) on every turn that has one.
+    const historyWorld = worldMarket
+      ? await loadWorldBookTotals(db, {
+          commodities: [commodity],
+          fromTurn: Math.min(...history.map((h) => h.turn)),
+          toTurn: Math.max(...history.map((h) => h.turn)),
+          worldEpochId: gameState?.worldEpochId,
+        })
+      : null;
 
     let allSectors: CorporateSector[] = [];
     let allCorps: Pick<
@@ -297,13 +336,26 @@ export async function getCommodityDetailData(
       );
     }
 
-    // Filter a state-keyed map to only include accessible states
-    const filterStateMap = (map: Record<string, number>): Record<string, number> => {
-      if (!allowedStateIds) return map;
-      return Object.fromEntries(
-        Object.entries(map).filter(([stateId]) => allowedStateIds!.has(stateId))
-      );
-    };
+    // Commodity figures are public for registered countries, without widening
+    // access to company details or any other route. Only add regions with both
+    // recorded figures; missing data is not a zero-valued market.
+    let commodityStateIds = allowedStateIds;
+    if (includeHeavy && allowedStateIds) {
+      const registered = await getAllCountryAccess(db);
+      commodityStateIds = new Set(allowedStateIds);
+      for (const [stateId, countryId] of Object.entries(stateCountryMap)) {
+        if (
+          registered[countryId as CountryId]?.registered &&
+          currentPrice?.stateSupply?.[stateId] != null &&
+          currentPrice?.stateDemand?.[stateId] != null
+        )
+          commodityStateIds.add(stateId);
+      }
+    }
+    const filterCommodityStateMap = (map: Record<string, number>): Record<string, number> =>
+      commodityStateIds
+        ? Object.fromEntries(Object.entries(map).filter(([id]) => commodityStateIds!.has(id)))
+        : map;
 
     const synthesizeCompositeStatePrices = (
       stateIds: string[],
@@ -344,6 +396,8 @@ export async function getCommodityDetailData(
     // Per-corp FX normalizes sector revenue to ₳ for retail demand and
     // realized producer/consumer volumes. Unused on the light header path.
     const fxByCurrency = includeHeavy ? await loadFxRatesByCurrency(db) : new Map();
+    const worldPreset = includeHeavy ? await loadWorldPreset(db) : "modern";
+    if (includeHeavy) withAuthoredEraRates(fxByCurrency, worldPreset);
     const fxByCorpId = new Map<string, { code: CurrencyCode | undefined; rate: number }>();
     for (const c of allCorps) {
       fxByCorpId.set(c._id.toString(), {
@@ -367,7 +421,6 @@ export async function getCommodityDetailData(
     // scope as the corporation tab). Loaded once; the leaderboard aggregation
     // below runs every sector through `computeSectorCommodityUnits`, the exact
     // chain `computeCorpCommodityFlows` uses.
-    const worldPreset = includeHeavy ? await loadWorldPreset(db) : "modern";
     const eraUnitScale = getEraUnitScale(worldPreset);
     const [gameConfigDoc, gameStateDoc, stateResourceDocs] = includeHeavy
       ? await Promise.all([
@@ -393,12 +446,6 @@ export async function getCommodityDetailData(
             .toArray(),
         ])
       : [null, null, [] as { stateId: string; resources?: Record<string, number> | null }[]];
-    // Command-economy currencies are deliberately untraded and have no
-    // exchangeRates row; fill only the absent ones from the authored preset,
-    // exactly like the corporation commodities route. Live rates win.
-    if (includeHeavy) {
-      withAuthoredEraRates(fxByCurrency, worldPreset);
-    }
     const marketingBudgets =
       includeHeavy && commodity === "advertising"
         ? allCorps
@@ -600,8 +647,34 @@ export async function getCommodityDetailData(
       for (const [countryId, unitsByCorp] of corpDemandByCountry.entries()) {
         topConsumersByCountry[countryId] = buildCorpVolumeRows(unitsByCorp.entries(), corpMap);
       }
+      // Settled company books replace the estimates: what each company offered
+      // and ordered on the market, the units the totals above are made of.
+      if (companyBooks) {
+        const settled = settledCompanyVolumes(companyBooks.rows);
+        topProducers.splice(
+          0,
+          topProducers.length,
+          ...buildCorpVolumeRows(settled.offered, corpMap)
+        );
+        topConsumers.splice(
+          0,
+          topConsumers.length,
+          ...buildCorpVolumeRows(settled.requested, corpMap)
+        );
+        for (const key of Object.keys(topProducersByCountry))
+          delete topProducersByCountry[key as CountryId];
+        for (const key of Object.keys(topConsumersByCountry))
+          delete topConsumersByCountry[key as CountryId];
+        for (const [countryId, units] of settled.offeredByCountry)
+          topProducersByCountry[countryId as CountryId] = buildCorpVolumeRows(units, corpMap);
+        for (const [countryId, units] of settled.requestedByCountry)
+          topConsumersByCountry[countryId as CountryId] = buildCorpVolumeRows(units, corpMap);
+      }
 
-      totalCorporateDemand = [...corpDemand.values()].reduce((sum, units) => sum + units, 0);
+      // Company demand is per turn; the market totals it is netted against are
+      // on the price phase's basis, so scale it before subtracting.
+      totalCorporateDemand =
+        [...corpDemand.values()].reduce((sum, units) => sum + units, 0) * TURNS_PER_DAY;
       const nonCorporateDemand = Math.max(0, totalDemand - totalCorporateDemand);
       nonCorporateDemandShare =
         totalDemand > 0 ? Math.round((nonCorporateDemand / totalDemand) * 1000) / 10 : 0;
@@ -718,14 +791,23 @@ export async function getCommodityDetailData(
             }
           : {}),
       };
-    } else if (commodity === "retail") {
-      demandDriver = {
-        type: "consumer",
-        label: "Baseline Consumer Demand",
-        description:
-          "Driven by GDP growth. Consumer demand scales with a blend of 50% national and 50% regional GDP growth, ranging from 0.5x to 2.0x the baseline.",
-      };
     }
+
+    // A funded turn names its real non-company buyers; formula rows are not buyers there.
+    const fundedBuyerSources = await loadFundedBuyerSources(
+      db,
+      commodity,
+      currentPrice?.turn,
+      gameState?.worldEpochId
+    );
+
+    // Households buy some goods through stores and the rest direct; the page shows the split.
+    const householdChannel = await loadHouseholdChannel(
+      db,
+      gameState?.worldEpochId,
+      currentPrice?.turn,
+      commodity
+    );
 
     // ── Synthetic demand sources for display ──────────────────────────────────
     const syntheticDemandSources: {
@@ -842,32 +924,30 @@ export async function getCommodityDetailData(
     }
 
     // Government healthcare expenditure (national budgets: Medicare, NHS, etc.)
-    if (commodity === "healthcare_services") {
+    if (commodity === "healthcare_services" && fundedBuyerSources == null) {
       const federalBudgets = await federalBudgetCollection(db)
         // Whole category map, and alias-resolved below, so this panel reports
         // the same number the turn books. UK/CN/IE spell the category `health`
         // and were silently contributing nothing here too.
-        .find({}, { projection: { "spending.byCategory": 1 } })
+        .find({}, { projection: { countryId: 1, "spending.byCategory": 1 } })
         .toArray();
 
-      let govtHealthcareUnits = 0;
-      const turnsPerYear = 48;
-      for (const budget of federalBudgets) {
-        const annualSpend = govtSpendForCategory(
-          budget.spending?.byCategory,
-          GOVT_HEALTHCARE_BUDGET_CATEGORIES
-        );
-        if (annualSpend <= 0) continue;
-        govtHealthcareUnits +=
-          (annualSpend / turnsPerYear / basePrice) * GOVT_HEALTHCARE_DEMAND_RATE;
-      }
+      const govtFx = includeHeavy ? fxByCurrency : await loadFxRatesByCurrency(db);
+      const govtPreset = includeHeavy ? worldPreset : await loadWorldPreset(db);
+      withAuthoredEraRates(govtFx, govtPreset);
+      const govtHealthcareUnits = govtHealthcareLatentUnits(
+        federalBudgets,
+        basePrice,
+        (countryId) => budgetFxRateForCountry(countryId, govtFx, govtPreset),
+        TURNS_PER_YEAR
+      );
       if (govtHealthcareUnits > 0) {
         syntheticDemandSources.push({
-          name: "Government Healthcare Expenditure",
+          name: "Government Healthcare Budget (latent)",
           type: "system",
           units: Math.round(govtHealthcareUnits * 100) / 100,
           description:
-            "Demand generated by national healthcare budgets (Medicare/Medicaid, NHS, etc.). Represents government-funded healthcare consumption as a fraction of total public health expenditure.",
+            "Latent demand implied by national healthcare budgets (Medicare/Medicaid, NHS, etc.), converted to anchor currency. This is the uncapped figure. The market books only the part that fits within a multiple of last turn's supply, so booked demand can be much lower.",
         });
       }
     }
@@ -911,18 +991,36 @@ export async function getCommodityDetailData(
       }
     }
 
-    return {
+    const detail = {
       commodity,
-      flows,
+      flows: flows && worldMarket ? flowsFromWorldMarket(flows, worldMarket) : flows,
       label: COMMODITY_LABELS[commodity],
       icon: COMMODITY_ICONS[commodity],
       colors: COMMODITY_COLORS[commodity],
       unit: COMMODITY_UNITS[commodity],
       basePrice,
+      priceCapBasis: await loadPriceCapBasis(db).catch(() => null),
       globalPrice: currentPrice?.globalPrice ?? basePrice,
-      globalSupply: currentPrice?.globalSupply ?? 0,
-      globalDemand: currentPrice?.globalDemand ?? 0,
+      // One world supply figure on every screen: the traded market. The price
+      // still reads the stored figure, which leaves out background sales; it
+      // is kept apart as the pricing input, never shown as world supply.
+      ...worldSupplyFigures(
+        { supply: currentPrice?.globalSupply ?? 0, demand: currentPrice?.globalDemand ?? 0 },
+        worldMarket
+      ),
       priceAttribution: currentPrice?.priceAttribution ?? null,
+      scarcityBreakdown: buildScarcityBreakdown({
+        scarcityMult: currentPrice?.scarcityMult,
+        previousScarcityMult: history.find(
+          (h: CommodityPriceHistory) =>
+            h.turn < (currentPrice?.turn ?? 0) && typeof h.scarcityMult === "number"
+        )?.scarcityMult,
+        supply: currentPrice?.globalSupply ?? 0,
+        demand: currentPrice?.globalDemand ?? 0,
+        attribution: currentPrice?.priceAttribution ?? null,
+        configuredMaxMove: priceConfigDoc?.producerPriceMaxMove,
+        ...(worldMarket ? { shownSupply: worldMarket.supply } : {}),
+      }),
       priceChange:
         Math.round((((currentPrice?.globalPrice ?? basePrice) - basePrice) / basePrice) * 10000) /
         100,
@@ -935,9 +1033,9 @@ export async function getCommodityDetailData(
         });
       })(),
       stateCountryMap:
-        includeHeavy && allowedStateIds
+        includeHeavy && commodityStateIds
           ? Object.fromEntries(
-              Object.entries(stateCountryMap).filter(([stateId]) => allowedStateIds!.has(stateId))
+              Object.entries(stateCountryMap).filter(([stateId]) => commodityStateIds!.has(stateId))
             )
           : includeHeavy
             ? stateCountryMap
@@ -945,17 +1043,17 @@ export async function getCommodityDetailData(
       statePrices: includeHeavy
         ? synthesizeCompositeStatePrices(
             Object.keys(
-              includeHeavy && allowedStateIds
+              includeHeavy && commodityStateIds
                 ? Object.fromEntries(
                     Object.entries(stateCountryMap).filter(([stateId]) =>
-                      allowedStateIds!.has(stateId)
+                      commodityStateIds!.has(stateId)
                     )
                   )
                 : stateCountryMap
             ),
-            filterStateMap(currentPrice?.statePrices ?? {}),
-            filterStateMap(currentPrice?.stateSupply ?? {}),
-            filterStateMap(currentPrice?.stateDemand ?? {}),
+            filterCommodityStateMap(currentPrice?.statePrices ?? {}),
+            filterCommodityStateMap(currentPrice?.stateSupply ?? {}),
+            filterCommodityStateMap(currentPrice?.stateDemand ?? {}),
             currentPrice?.globalPrice ?? basePrice,
             basePrice,
             currentPrice?.nationalPrices ?? {},
@@ -963,8 +1061,8 @@ export async function getCommodityDetailData(
             COMMODITIES_NATIONAL_REGIONAL_PRICE_BLEND.has(commodity)
           )
         : {},
-      stateSupply: includeHeavy ? filterStateMap(currentPrice?.stateSupply ?? {}) : {},
-      stateDemand: includeHeavy ? filterStateMap(currentPrice?.stateDemand ?? {}) : {},
+      stateSupply: includeHeavy ? filterCommodityStateMap(currentPrice?.stateSupply ?? {}) : {},
+      stateDemand: includeHeavy ? filterCommodityStateMap(currentPrice?.stateDemand ?? {}) : {},
       ...(freightNetwork ? { freightNetwork } : {}),
       nationalPrices: includeHeavy ? (currentPrice?.nationalPrices ?? {}) : {},
       nationalSupply: nationalView?.nationalSupply ?? {},
@@ -982,12 +1080,15 @@ export async function getCommodityDetailData(
           ? reachableBooksFor(reachableBooks, commodity)
           : undefined,
       turn: currentPrice?.turn ?? 0,
-      history: history.map((h: CommodityPriceHistory) => ({
-        turn: h.turn,
-        price: h.globalPrice,
-        supply: h.globalSupply,
-        demand: h.globalDemand,
-      })),
+      history: history.map((h: CommodityPriceHistory) => {
+        const world = historyWorld?.get(`${commodity}:${h.turn}`);
+        return {
+          turn: h.turn,
+          price: h.globalPrice,
+          supply: world ? world.supply : h.globalSupply,
+          demand: world ? world.demand : h.globalDemand,
+        };
+      }),
       suppliers,
       consumers,
       topProducers,
@@ -999,6 +1100,8 @@ export async function getCommodityDetailData(
       // commodity tab (see `realizedCommodityBasis`). Same turn, same
       // geographic scope; per-corp volumes round to
       // REALIZED_COMMODITY_ROUNDING_DECIMALS decimals.
+      ...(worldMarket ? { worldMarket } : {}),
+      volumeSource: companyBooks ? ("settled" as const) : ("estimated" as const),
       volumeBasis: {
         basis: "realized_physical_units" as const,
         turn: currentTurn,
@@ -1008,10 +1111,68 @@ export async function getCommodityDetailData(
         advertisingBudgetSeparate: commodity === "advertising",
       },
       demandDriver,
-      syntheticDemandSources,
+      syntheticDemandSources: fundedBuyerSources ?? syntheticDemandSources,
+      ...(householdChannel ? { householdChannel } : {}),
       capacityByState,
       totalCapacity,
     };
+    // Shown per turn, the unit company production is measured in (perTurnUnits).
+    const regionalGovernmentPurchases =
+      includeHeavy &&
+      commodity === "healthcare_services" &&
+      currentPrice &&
+      nationalView?.regionalGovernmentPurchases
+        ? (() => {
+            const { byState, unlocated } = nationalView.regionalGovernmentPurchases;
+            const visible = Object.fromEntries(
+              Object.entries(byState).filter(([id]) => id in detail.stateCountryMap)
+            );
+            const otherRegional = Object.entries(byState).reduce(
+              (sum, [id, units]) => sum + (id in visible ? 0 : units),
+              0
+            );
+            return { turn: currentPrice.turn, byState: visible, otherRegional, unlocated };
+          })()
+        : null;
+    const politicalAdvertising =
+      includeHeavy && commodity === "advertising" && currentPrice
+        ? await bankMoneyMovesCollection(db)
+            .aggregate<{
+              _id: string;
+              orders: number;
+              requested: number;
+              spent: number;
+              refunded: number;
+            }>([
+              {
+                $match: {
+                  kind: "political-media-order",
+                  status: "applied",
+                  "politicalMediaOrder.settlementPlan.plannedTurn": currentPrice.turn,
+                  "politicalMediaOrder.status": "settled",
+                  ...(allowedStateIds
+                    ? {
+                        "politicalMediaOrder.identity.countryId": {
+                          $in: [...new Set([...allowedStateIds].map((id) => stateCountryMap[id]))],
+                        },
+                      }
+                    : {}),
+                },
+              },
+              {
+                $group: {
+                  _id: "$politicalMediaOrder.identity.countryId",
+                  orders: { $sum: 1 },
+                  requested: { $sum: "$politicalMediaOrder.identity.requestedAnchor" },
+                  spent: { $sum: "$politicalMediaOrder.settlementPlan.deliveredAnchor" },
+                  refunded: { $sum: "$politicalMediaOrder.settlementPlan.unfilledAnchor" },
+                },
+              },
+              { $sort: { _id: 1 } },
+            ])
+            .toArray()
+        : undefined;
+    return { ...commodityDetailPerTurn(detail), regionalGovernmentPurchases, politicalAdvertising };
   } catch (error) {
     throw error;
   }

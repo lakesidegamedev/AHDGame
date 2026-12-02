@@ -6,6 +6,8 @@ export const NOTIFICATION_TYPES = [
   "primary_loss",
   "general_win",
   "general_loss",
+  /** Invited to join a presidential slate as running mate; must accept or decline. */
+  "running_mate_invite",
   "impeachment_filed",
   "impeachment_convicted",
   "player_attack",
@@ -25,6 +27,8 @@ export const NOTIFICATION_TYPES = [
   "national_leadership_lost",
   "national_leadership_appointed",
   "national_leadership_removed",
+  /** A committee vote to remove the recipient from a party office has opened. */
+  "office_removal_vote_opened",
   "national_leadership_candidacy",
   "national_leadership_election_opened",
   "committee_election_opened",
@@ -195,6 +199,7 @@ export interface NotificationSnoozedEntry {
 export interface NotificationPreferences {
   /** Silence direct-message badges; delivery and inbox access stay available. Defaults to false. */
   muteMail?: boolean;
+  mutePageAlerts?: boolean;
   mutedTypes?: NotificationType[];
   snoozedTypes?: NotificationSnoozedEntry[];
 }

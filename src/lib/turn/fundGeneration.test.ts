@@ -1,3 +1,11 @@
+vi.mock("./withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: Db,
+    _phase: string,
+    _turn: number,
+    work: (db: Db) => Promise<unknown>
+  ) => work(db),
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { processFundGeneration } from "./fundGeneration";
 import type { Db } from "mongodb";
@@ -29,15 +37,20 @@ import { emitTxBulk } from "@/lib/financialTxLog/emit";
 
 describe("fundGeneration", () => {
   let db: MockDb;
+  let cohort: Character[] = [];
 
   beforeEach(async () => {
     db = createMockDb();
+    cohort = [];
+    db.collection("characters").find.mockImplementation(
+      () => ({ toArray: async () => cohort }) as never
+    );
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
     vi.clearAllMocks();
   });
 
-  const createCharacter = (overrides?: Partial<Character>): Character =>
-    ({
+  const createCharacter = (overrides?: Partial<Character>): Character => {
+    const character = {
       _id: new ObjectId(),
       name: "Test Character",
       homeState: "US-CA",
@@ -47,7 +60,10 @@ describe("fundGeneration", () => {
       currentOffice: null,
       funds: 0,
       ...overrides,
-    }) as Character;
+    } as Character;
+    cohort.push(character);
+    return character;
+  };
 
   const createState = (id: string, population: number): State =>
     ({
@@ -158,6 +174,31 @@ describe("fundGeneration", () => {
       expect(result.totalGenerated).toBe(1000);
       expect(result.totalStateTaxes).toBeGreaterThan(0);
       expect(result.totalNationalTaxes).toBeGreaterThan(0);
+    });
+
+    it("records the character credit even when the party-side write fails", async () => {
+      const character = createCharacter({ party: "1", countryId: "US" });
+      const party = createParty(1, "US");
+      party.nationalTaxRate = 10;
+      vi.mocked(projectCharacterGeneration).mockReturnValue(1000);
+      vi.mocked(calculateTaxAmount).mockImplementation((amount, rate) =>
+        Math.floor(amount * (rate / 100))
+      );
+      setupCollection<State>("states", [createState("US-CA", 100000)]);
+      setupCollection<PoliticalParty>("politicalParties", [party]);
+      setupCollection<StatePartyOrg>("statePartyOrg", []);
+      db.collectionMocks["politicalParties"]!.bulkWrite = vi
+        .fn()
+        .mockRejectedValue(new Error("party write failed"));
+
+      await expect(
+        processFundGeneration([character], new Date(), undefined, true, 137)
+      ).rejects.toThrow("party write failed");
+
+      const calls = vi.mocked(emitTxBulk).mock.calls;
+      const rows = calls.flatMap((c) => c[1] as Array<{ type: string; turn: number }>);
+      expect(rows.filter((r) => r.type === "office_income")).toHaveLength(1);
+      expect(rows.find((r) => r.type === "office_income")?.turn).toBe(137);
     });
 
     it("uses preloaded state map when provided", async () => {
@@ -279,11 +320,13 @@ describe("fundGeneration", () => {
       setupCollection<StatePartyOrg>("statePartyOrg", [statePartyOrg]);
 
       let releaseEmission: (() => void) | undefined;
-      vi.mocked(emitTxBulk).mockReturnValue(
-        new Promise<void>((resolve) => {
-          releaseEmission = resolve;
-        })
-      );
+      vi.mocked(emitTxBulk)
+        .mockResolvedValueOnce(undefined)
+        .mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            releaseEmission = resolve;
+          })
+        );
 
       let phaseFinished = false;
       const processing = processFundGeneration([character], new Date(), undefined, true, 91).then(
@@ -293,8 +336,8 @@ describe("fundGeneration", () => {
         }
       );
 
-      await vi.waitFor(() => expect(emitTxBulk).toHaveBeenCalledOnce());
-      const entries = vi.mocked(emitTxBulk).mock.calls[0]![1];
+      await vi.waitFor(() => expect(emitTxBulk).toHaveBeenCalledTimes(2));
+      const entries = vi.mocked(emitTxBulk).mock.calls[1]![1];
       expect(entries).toEqual(
         expect.arrayContaining([
           expect.objectContaining({

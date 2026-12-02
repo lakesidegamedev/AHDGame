@@ -271,24 +271,36 @@ describe("computeBonusActions", () => {
 });
 
 describe("processPartyInfluenceTurn", () => {
+  let storedCharacters: Character[] = [];
   const mockBulkWrite = vi.fn().mockResolvedValue({ modifiedCount: 1 });
   const mockPartiesFind = vi.fn();
   const mockStatePartyOrgFind = vi.fn();
   const mockCaucusesFind = vi.fn();
+  const mockMembershipAggregate = vi.fn();
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    storedCharacters = [];
     vi.resetModules();
     mockStatePartyOrgFind.mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
     mockCaucusesFind.mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
+    mockMembershipAggregate.mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue({
       collection: vi.fn().mockImplementation((name: string) => {
+        if (name === "characters")
+          return {
+            find: () => ({ toArray: async () => storedCharacters }),
+            bulkWrite: mockBulkWrite,
+          };
         if (name === "statePartyOrg") {
           return { find: mockStatePartyOrgFind, bulkWrite: mockBulkWrite };
         }
         if (name === "caucuses") {
           return { find: mockCaucusesFind, bulkWrite: mockBulkWrite };
+        }
+        if (name === "caucusMemberships") {
+          return { aggregate: mockMembershipAggregate };
         }
         if (name === "gameState") {
           return { findOne: vi.fn().mockResolvedValue({ currentTurn: 77 }) };
@@ -299,7 +311,7 @@ describe("processPartyInfluenceTurn", () => {
   });
 
   function makeChar(overrides: Partial<Character> = {}): Character {
-    return {
+    const character = {
       _id: new ObjectId(),
       userId: new ObjectId(),
       name: "Test Player",
@@ -320,6 +332,8 @@ describe("processPartyInfluenceTurn", () => {
       updatedAt: new Date(),
       ...overrides,
     } as Character;
+    storedCharacters.push(character);
+    return character;
   }
 
   function makeParty(overrides: Partial<PoliticalParty> = {}): PoliticalParty {
@@ -544,8 +558,12 @@ describe("processPartyInfluenceTurn", () => {
     const charId = new ObjectId();
     const party = makeParty({ sequentialId: 1, countryId: "US", chairId: null });
     mockPartiesFind.mockReturnValue({ toArray: vi.fn().mockResolvedValue([party]) });
+    const caucusId = new ObjectId();
     mockCaucusesFind.mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([{ chairId: charId, viceChairId: null }]),
+      toArray: vi.fn().mockResolvedValue([{ _id: caucusId, chairId: charId, viceChairId: null }]),
+    });
+    mockMembershipAggregate.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: caucusId, members: 5 }]),
     });
 
     const char = makeChar({
@@ -571,3 +589,63 @@ describe("processPartyInfluenceTurn", () => {
     expect(mockBulkWrite).not.toHaveBeenCalled();
   });
 });
+
+describe("loadLeadershipBonusOptions", () => {
+  it("reads state and caucus roles so previews match the turn's bonus", async () => {
+    const { loadLeadershipBonusOptions, computeLeadershipBonus } =
+      await import("./partyInfluenceTurn");
+    const me = new ObjectId();
+    const caucusId = new ObjectId();
+    const rows: Record<string, unknown[]> = {
+      statePartyOrg: [{ chairId: me, viceChairId: null }],
+      caucuses: [{ _id: caucusId, chairId: new ObjectId(), viceChairId: me }],
+      caucusMemberships: [{ _id: caucusId, members: 5 }],
+    };
+    const db = {
+      collection: (name: string) => ({
+        find: () => ({ toArray: async () => rows[name] ?? [] }),
+        aggregate: () => ({ toArray: async () => rows[name] ?? [] }),
+      }),
+    } as never;
+    const options = await loadLeadershipBonusOptions(db, me);
+    expect(options).toEqual({
+      isStateChair: true,
+      isStateViceChair: false,
+      isCaucusChair: false,
+      isCaucusViceChair: true,
+    });
+    const party = { chairId: null, viceChairId: me, treasurerId: null, committeeIds: [] };
+    // National vice chair +2, state chair +2, caucus vice chair +1.
+    expect(computeLeadershipBonus(me, party, options)).toBe(5);
+  });
+});
+
+describe("caucus leadership bonus minimum size", () => {
+  it("pays no caucus bonus while the caucus has fewer than 5 active members", async () => {
+    const { loadLeadershipBonusOptions } = await import("./partyInfluenceTurn");
+    const me = new ObjectId();
+    const caucusId = new ObjectId();
+    const rows: Record<string, unknown[]> = {
+      statePartyOrg: [],
+      caucuses: [{ _id: caucusId, chairId: me, viceChairId: null }],
+      caucusMemberships: [{ _id: caucusId, members: 1 }],
+    };
+    const db = {
+      collection: (name: string) => ({
+        find: () => ({ toArray: async () => rows[name] ?? [] }),
+        aggregate: () => ({ toArray: async () => rows[name] ?? [] }),
+      }),
+    } as never;
+    const options = await loadLeadershipBonusOptions(db, me);
+    expect(options.isCaucusChair).toBe(false);
+  });
+});
+// Formula fixture; recurrence tests use the real atomic phase.
+vi.mock("./withTurnValueSettlement", () => ({
+  withTurnValueSettlement: async (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown
+  ) => work(db),
+}));

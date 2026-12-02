@@ -147,7 +147,8 @@ const parliamentarySurface: ParliamentaryExecutiveSurface = {
   headPlaque: {
     title: "Prime Minister",
     sealGlyph: "総",
-    vacancyNote: "A qualifying party or coalition chair may nominate a Prime Minister.",
+    vacancyNote:
+      "A Shūgiin member or qualifying party or coalition chair may nominate a Prime Minister.",
   },
   oppositionPlaque: {
     title: "Leader of the Opposition",

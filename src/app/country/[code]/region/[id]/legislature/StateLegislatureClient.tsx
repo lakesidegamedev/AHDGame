@@ -1,5 +1,6 @@
 "use client";
 
+import { displayChamberTotal } from "./displayChamberTotal";
 import ImpeachmentPanel from "@/app/whitehouse/ImpeachmentPanel";
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
@@ -7,7 +8,10 @@ import Link from "next/link";
 import { UK_NATIONS, UK_REGIONS, getUKCouncilName } from "@/lib/constants/uk";
 import { regionUrl, regionApiSubUrl } from "@/lib/urls";
 import { type CountryId, isParliamentarySystem } from "@/lib/constants/countriesCore";
-import { getCountryOfficeConfig } from "@/lib/constants/countryOfficesClient";
+import {
+  getCountryOfficeConfig,
+  getRegionalBillAssentTitleForState,
+} from "@/lib/constants/countryOfficesClient";
 import type { BillChamber } from "@/lib/db/types/legislation";
 import { LegislatureData, StateBillDisplay } from "./legislatureTypes";
 import { BillsTab } from "./components/BillsTab";
@@ -63,7 +67,7 @@ function mapToCompositionData(
   return {
     members,
     composition,
-    totalSeats,
+    totalSeats: displayChamberTotal(totalSeats, data.state.filledSeats),
     filledSeats: data.state.filledSeats,
   };
 }
@@ -79,6 +83,7 @@ export function StateLegislatureClient({
   legislationVersion,
   canProposeViaPartyNpp = false,
   partyNppUnavailable = false,
+  partyNppUsesStateStrength = false,
 }: {
   stateId: string;
   countryId: string;
@@ -90,6 +95,7 @@ export function StateLegislatureClient({
   legislationVersion: "v1" | "v2";
   canProposeViaPartyNpp?: boolean;
   partyNppUnavailable?: boolean;
+  partyNppUsesStateStrength?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<TabId>("bills");
   const [data, setData] = useState<LegislatureData | null>(null);
@@ -205,7 +211,7 @@ export function StateLegislatureClient({
       <main className="mx-auto max-w-7xl px-4 py-8">
         {/* Hero */}
         <div className="rounded-2xl border border-card-border bg-card p-6 mb-6">
-          <div className="flex items-center gap-2 text-sm text-muted mb-2">
+          <div className="flex items-center gap-2 text-body text-muted mb-2">
             <Link
               href={ukContext ? ukContext.backHref : regionUrl(countryId, stateId)}
               className="hover:text-primary"
@@ -215,14 +221,14 @@ export function StateLegislatureClient({
             <span>/</span>
             <span>Legislature</span>
           </div>
-          <h1 className="text-2xl font-bold text-foreground mb-2">{chamberLabel}</h1>
+          <h1 className="text-heading font-bold text-foreground mb-2">{chamberLabel}</h1>
           <p className="text-muted">
-            {totalSeats} Seats
+            {data ? displayChamberTotal(totalSeats, data.state.filledSeats) : totalSeats} Seats
             {data && ` · ${data.state.filledSeats} Filled`}
           </p>
           {!ukContext && data?.governor && (
-            <p className="text-sm text-muted mt-1">
-              Governor:{" "}
+            <p className="text-body text-muted mt-1">
+              {getRegionalBillAssentTitleForState(countryId as CountryId, stateId)}:{" "}
               {data.governor.characterId ? (
                 <Link
                   href={`/character/${data.governor.sequentialId ?? data.governor.characterId}`}
@@ -256,10 +262,10 @@ export function StateLegislatureClient({
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+              className={`rounded-full px-4 py-2 text-body font-medium transition-colors ${
                 activeTab === tab.id
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted hover:text-foreground"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted hover:text-foreground hover:bg-card-elevated"
               }`}
             >
               {tab.label}
@@ -303,6 +309,7 @@ export function StateLegislatureClient({
             legislationVersion={legislationVersion}
             canProposeViaPartyNpp={canProposeViaPartyNpp}
             partyNppUnavailable={partyNppUnavailable}
+            partyNppUsesStateStrength={partyNppUsesStateStrength}
             bills={bills}
             canPropose={canPropose}
             canVote={canPropose}

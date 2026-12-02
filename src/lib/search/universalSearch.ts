@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getGameStateCollection } from "@/lib/db/collections";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
@@ -26,6 +27,12 @@ import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { legislatureUrl } from "@/lib/urls";
 import type { SearchResult } from "@/lib/search/types";
 import { US_STATE_NAMES } from "@/lib/constants/usStateNames";
+import { dedupeByLabel } from "@/lib/search/dedupeResults";
+import { nearMatches } from "@/lib/search/nearMatch";
+import { annotatePartialWordMatch, titleHasQueryWord } from "@/lib/search/partialWordMatch";
+import { loadSuggestionVocabulary } from "@/lib/search/suggestionVocabulary";
+import { searchRetiredLives } from "@/lib/search/retiredLives";
+import { retiredCharactersCollection } from "@/lib/db/repositories/retiredCharacters";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -36,6 +43,7 @@ import { legislationTypesCollection } from "@/lib/db/repositories/legislationTyp
 import { usersCollection } from "@/lib/db/repositories/users";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
+import { billsCollection } from "@/lib/db/repositories/bills";
 import { legislationCollection } from "@/lib/db/repositories/legislation";
 
 /**
@@ -127,11 +135,14 @@ export async function runUniversalSearch({
   isResultsPage,
   isAdmin,
   isModerator,
+  relaxed = false,
 }: {
   query: string;
   isResultsPage: boolean;
   isAdmin: boolean;
   isModerator: boolean;
+  /** Set on the single-word retry, which never retries again. */
+  relaxed?: boolean;
 }): Promise<SearchResult[]> {
   const enabledCountries = isAdmin ? undefined : await getEnabledCountryIds();
 
@@ -170,6 +181,10 @@ export async function runUniversalSearch({
       });
     }
   }
+  // Retired lives still rank on the Legacy leaderboard, so players search for them.
+  const liveNames = new Set(results.map((r) => r.title.toLowerCase()));
+  for (const life of await searchRetiredLives(db, searchRegex, enabledCountries))
+    if (!liveNames.has(life.title.toLowerCase())) results.push(life);
 
   // Search users by discordUsername — when someone types a Discord handle,
   // find their characters and surface them in results (unless already found by name).
@@ -317,14 +332,23 @@ export async function runUniversalSearch({
     });
   }
 
-  // Search federal bills (legislation collection)
+  // Congress stores current bills separately from the older legislation index.
   const billQuery: Record<string, unknown> = {
     $or: [{ title: searchRegex }, { summary: searchRegex }, { sponsorName: searchRegex }],
   };
   if (enabledCountries) {
     billQuery.countryId = { $in: enabledCountries };
   }
-  const bills = await legislationCollection(db).find(billQuery).limit(5).toArray();
+  const projection = { title: 1, status: 1, sponsorName: 1 };
+  const [currentBills, indexedBills] = await Promise.all([
+    billsCollection(db).find(billQuery, { projection }).limit(5).toArray(),
+    legislationCollection(db).find(billQuery, { projection }).limit(5).toArray(),
+  ]);
+  const currentIds = new Set(currentBills.map((bill) => bill._id.toString()));
+  const bills = [
+    ...currentBills,
+    ...indexedBills.filter((bill) => !currentIds.has(bill._id.toString())),
+  ];
 
   for (const bill of bills) {
     const statusLabel = bill.status.replace(/_/g, " ");
@@ -674,12 +698,13 @@ export async function runUniversalSearch({
     if (enabledCountries) {
       bondQuery.countryId = { $in: enabledCountries };
     }
-    const bonds = await bondsCollection(db).find(bondQuery).limit(5).toArray();
+    const bonds = await bondsCollection(db).find(bondQuery).limit(25).toArray();
     const corpNameById = new Map(bondCorpMatches.map((c) => [c._id.toString(), c.name]));
 
+    const bondResults: SearchResult[] = [];
     for (const bond of bonds) {
       const corpName = corpNameById.get(bond.corporationId.toString()) || "Unknown Corp";
-      results.push({
+      bondResults.push({
         type: "bond",
         id: bond._id.toString(),
         title: `${corpName} Bond`,
@@ -687,6 +712,7 @@ export async function runUniversalSearch({
         href: `/bond/${bond._id.toString()}`,
       });
     }
+    results.push(...dedupeByLabel(bondResults).slice(0, 5));
   }
 
   // NPPs appended last — player characters, corps, seats, elections, bills, commodities,
@@ -849,7 +875,102 @@ export async function runUniversalSearch({
     if (idx !== -1) return 2 + idx / 100;
     return 5;
   };
-  const rankedResults = [...results].sort((a, b) => scoreResult(a) - scoreResult(b));
+  const nothingNamed = !results.some((r) => titleHasQueryWord(r.title, query));
+  if (!relaxed && nothingNamed && !results.some((r) => r.type === "politician")) {
+    const nameQuery: Record<string, unknown> = {};
+    if (enabledCountries) nameQuery.countryId = { $in: enabledCountries };
+    const nameCandidates = await charactersCollection(db)
+      .find(nameQuery)
+      .project<{
+        _id: ObjectId;
+        userId: ObjectId;
+        name: string;
+        party: string;
+        homeState: string;
+        sequentialId?: number;
+      }>({
+        name: 1,
+        userId: 1,
+        party: 1,
+        homeState: 1,
+        sequentialId: 1,
+      })
+      .limit(5000)
+      .toArray();
+    const retiredNames = await retiredCharactersCollection(db).distinct("snapshot.name", {
+      "snapshot.isSynthetic": { $ne: true },
+      ...(enabledCountries ? { "snapshot.countryId": { $in: enabledCountries } } : {}),
+    });
+    const liveCandidateNames = new Set(nameCandidates.map((c) => c.name.toLowerCase()));
+    const closeRetired = nearMatches(
+      query,
+      retiredNames
+        .filter((name): name is string => typeof name === "string")
+        .filter((name) => !liveCandidateNames.has(name.toLowerCase()))
+        .map((name) => ({ name })),
+      3
+    );
+    for (const { name } of closeRetired) {
+      const exact = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+      for (const life of await searchRetiredLives(db, exact, enabledCountries, 1))
+        results.push({ ...life, subtitle: `Did you mean this? · ${life.subtitle}` });
+    }
+    const close = nearMatches(query, nameCandidates, 5);
+    if (close.length > 0) {
+      const closeUsers = await usersCollection(db)
+        .find({ _id: { $in: close.map((c) => c.userId) }, isBanned: true })
+        .project<User>({ _id: 1 })
+        .toArray();
+      const closeBanned = new Set(closeUsers.map((u) => u._id.toString()));
+      for (const character of close) {
+        if (closeBanned.has(character.userId.toString())) continue;
+        results.push({
+          type: "politician",
+          id: character._id.toString(),
+          title: character.name,
+          subtitle: `Did you mean this? · ${character.party} · ${character.homeState}`,
+          href: `/character/${character.sequentialId ?? character._id.toString()}`,
+        });
+      }
+    }
+  }
+
+  if (!relaxed && !results.some((r) => titleHasQueryWord(r.title, query))) {
+    const vocabulary = await loadSuggestionVocabulary(db, enabledCountries, isAdmin || isModerator);
+    const known = new Set(results.map((r) => r.href));
+    for (const entry of nearMatches(query, vocabulary, 5)) {
+      if (known.has(entry.result.href)) continue;
+      known.add(entry.result.href);
+      results.push({
+        ...entry.result,
+        subtitle: `Did you mean this? · ${entry.result.subtitle}`,
+      });
+    }
+  }
+
+  if (!relaxed && results.length === 0) {
+    const words = query
+      .split(/\s+/)
+      .filter((w) => w.length >= 3)
+      .sort((a, b) => b.length - a.length);
+    if (words.length > 1) {
+      const partial = await runUniversalSearch({
+        query: words[0],
+        isResultsPage,
+        isAdmin,
+        isModerator,
+        relaxed: true,
+      });
+      return partial.map((r) => ({
+        ...r,
+        subtitle: `${r.subtitle} · matches only "${words[0]}" from your search`,
+      }));
+    }
+  }
+
+  const rankedResults = [...results]
+    .sort((a, b) => scoreResult(a) - scoreResult(b))
+    .map((r) => annotatePartialWordMatch(r, query));
   const limitedResults = rankedResults.slice(0, isResultsPage ? 50 : 10);
 
   return limitedResults;

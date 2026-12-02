@@ -1,4 +1,7 @@
 "use client";
+import { operatingReserveRefusalText, useOperatingReserveConfirm } from "./OperatingReserveConfirm";
+import { isOperatingReserveRefusal } from "@/lib/corporations/rules/operatingReserve";
+import { wholeNumberInput } from "@/lib/utils/rules/wholeNumberInput";
 import { renderSharePurchaseModalView } from "./SharePurchaseModal.view";
 
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -121,7 +124,8 @@ function useSharePurchaseModalContext({
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [ceoVacateConfirm, setCeoVacateConfirm] = useState<{ message: string } | null>(null);
-  /** Raw digits while focused — `type="number"` spinners / wheel nudging corrupt large share counts. */
+  const reserveConfirm = useOperatingReserveConfirm();
+  /** Preserve the complete draft so invalid input stays available for correction. */
   const [quantityDraft, setQuantityDraft] = useState<string | null>(null);
   const [selectedPayCurrency, setSelectedPayCurrency] = useState<CurrencyCode>(
     (myHomeCurrency ??
@@ -134,14 +138,8 @@ function useSharePurchaseModalContext({
     setQuantityDraft(null);
   }
 
-  function parseQtyDigits(raw: string, max?: number): number {
-    const digits = raw.replace(/[^0-9]/g, "");
-    const n = digits === "" ? 0 : Math.floor(Number(digits));
-    let q = Math.max(0, n);
-    if (max !== undefined && Number.isFinite(max) && max >= 0) {
-      q = Math.min(q, max);
-    }
-    return q;
+  function parseShareQuantity(raw: string): number {
+    return wholeNumberInput(raw) ?? 0;
   }
 
   // ─── Currency / rates ─────────────────────────────────────────────────────────
@@ -603,7 +601,7 @@ function useSharePurchaseModalContext({
     quantity > 0 &&
     !(atMarketSide === "buy" && ratesNeededButMissing) &&
     (atMarketSide === "buy"
-      ? !floatInsufficient && !floatFundsShort
+      ? quantity <= maxBuyableShares && !floatInsufficient && !floatFundsShort
       : !sellAtMarketInsufficient && !marketDepthInsufficient);
 
   const canSubmitLimit =
@@ -646,7 +644,7 @@ function useSharePurchaseModalContext({
   }
 
   // ─── API handlers ─────────────────────────────────────────────────────────────
-  async function handleBuyAtMarket() {
+  async function handleBuyAtMarket(confirmReserve = false) {
     if (!canSubmitFloat) return;
     setError("");
     setLoading(true);
@@ -677,10 +675,15 @@ function useSharePurchaseModalContext({
           shares: quantity,
           buyAsCorporation: buyAsCorp,
           ...(myCurrencyBalances && !buyAsCorp ? { payCurrency: selectedPayCurrency } : {}),
+          ...(confirmReserve ? { overrideOperatingReserve: true } : {}),
         }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
+        if (buyAsCorp && !confirmReserve && isOperatingReserveRefusal(data)) {
+          reserveConfirm.ask(operatingReserveRefusalText(data), () => handleBuyAtMarket(true));
+          return;
+        }
         setError(apiErrorText(data, "Purchase failed"));
         return;
       }
@@ -762,7 +765,7 @@ function useSharePurchaseModalContext({
     }
   }
 
-  async function handlePlaceLimitOrder() {
+  async function handlePlaceLimitOrder(confirmReserve = false) {
     if (!canSubmitLimit) return;
     setError("");
     setSuccessMsg("");
@@ -781,6 +784,7 @@ function useSharePurchaseModalContext({
             : toInternal(limitPrice),
           placeAsCorporation: limitAsCorp,
           ...(orderSide === "sell" && !limitAsCorp ? { holdingTerm } : {}),
+          ...(confirmReserve ? { overrideOperatingReserve: true } : {}),
         }),
       });
       const data = (await res.json()) as {
@@ -793,6 +797,10 @@ function useSharePurchaseModalContext({
         escrowAmount?: number;
       };
       if (!res.ok) {
+        if (limitAsCorp && !confirmReserve && isOperatingReserveRefusal(data)) {
+          reserveConfirm.ask(operatingReserveRefusalText(data), () => handlePlaceLimitOrder(true));
+          return;
+        }
         setError(apiErrorText(data, "Failed to place order"));
         return;
       }
@@ -900,7 +908,7 @@ function useSharePurchaseModalContext({
       orderbookAsks,
       orderbookBids,
       orderbookCount,
-      parseQtyDigits,
+      parseShareQuantity,
       personalAfterPurchase,
       personalBudgetLabel,
       personalBudgetValue,
@@ -909,6 +917,7 @@ function useSharePurchaseModalContext({
       quantity,
       quantityDraft,
       ratesNeededButMissing,
+      reserveConfirm,
       resetQuantity,
       selectedPayCurrency,
       sellAsCorp,

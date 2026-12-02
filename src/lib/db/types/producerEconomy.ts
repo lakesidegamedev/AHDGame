@@ -17,6 +17,8 @@ export interface ProducerEconomyAccount {
     | "operatingPayee"
     /** A background country's macro economy trading in the funded market. */
     | "backgroundEconomy"
+    /** The rest of a plant country's economy buying spare output (wideEconomyStage). */
+    | "wideEconomy"
     /** Import tariffs collected for one country this turn, swept to its treasury (producerTariffStage). */
     | "tariffCollector";
   countryId: string;
@@ -31,6 +33,8 @@ export interface ProducerEconomyAccount {
 
 /** The sector's authoritative, per-turn, anchor-valued operating receipt. */
 export interface ProducerSectorSettlement extends ProducerOperatingResult {
+  /** Host publication counts the zero-sales streak once per operating receipt. */
+  zeroSalesCounted?: boolean;
   worldEpoch: string;
   turn: number;
 }

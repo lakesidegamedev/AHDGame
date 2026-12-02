@@ -111,6 +111,20 @@ export /**
  */
 const SETTLEMENT_DUST_ANCHOR = 1e-9;
 
+export function hasSellerCashDust(plan: PoliticalMediaSettlementPlan): boolean {
+  return plan.sellers.some((seller) => seller.amountAnchor <= SETTLEMENT_DUST_ANCHOR);
+}
+
+export function politicalMediaRefundAnchor(
+  requestedAnchor: number,
+  plan: PoliticalMediaSettlementPlan
+): number {
+  const sellerAnchor = plan.sellers.reduce((sum, seller) => sum + seller.amountAnchor, 0);
+  const fallbackAnchor = Math.max(0, plan.fallbackSpend?.amountAnchor ?? 0);
+  const residual = requestedAnchor - sellerAnchor - fallbackAnchor;
+  return residual > SETTLEMENT_DUST_ANCHOR ? residual : 0;
+}
+
 export interface BuiltSettlementMove {
   move: MoneyMove;
   /** Leg index carrying each plan seller's credit, in plan order, or -1 if it has no target. */
@@ -138,7 +152,8 @@ function settlementMove(
     settlementPlan: PoliticalMediaSettlementPlan;
   },
   turn: number,
-  missing: ReadonlySet<string>
+  missing: ReadonlySet<string>,
+  omitSellerCashDust = false
 ): BuiltSettlementMove {
   const { orderId, identity } = order;
   const plan = order.settlementPlan;
@@ -147,9 +162,15 @@ function settlementMove(
   const payerId = persistedId(payer.documentId, payer.documentIdIsObjectId);
   const fallback = plan.fallbackSpend;
   const fallbackAnchor = fallback && fallback.amountAnchor > 0 ? fallback.amountAnchor : 0;
-  const sellerAnchor = plan.sellers.reduce((sum, seller) => sum + seller.amountAnchor, 0);
-  const residual = identity.requestedAnchor - sellerAnchor - fallbackAnchor;
-  const refundAnchor = residual > SETTLEMENT_DUST_ANCHOR ? residual : 0;
+  const refundAnchor = politicalMediaRefundAnchor(
+    identity.requestedAnchor,
+    omitSellerCashDust
+      ? {
+          ...plan,
+          sellers: plan.sellers.filter((seller) => seller.amountAnchor > SETTLEMENT_DUST_ANCHOR),
+        }
+      : plan
+  );
 
   const intents: { target: string; leg: MoneyMoveLeg }[] = [];
   const sellerIntent: number[] = [];
@@ -157,6 +178,10 @@ function settlementMove(
   // currency are one transfer carrying both allocations' receipts.
   const payeeIntent = new Map<string, number>();
   for (const seller of plan.sellers) {
+    if (omitSellerCashDust && seller.amountAnchor <= SETTLEMENT_DUST_ANCHOR) {
+      sellerIntent.push(-1);
+      continue;
+    }
     const sellerId = persistedId(seller.corporationId, ObjectId.isValid(seller.corporationId));
     const payeeKey = `${seller.corporationId}\u0000${seller.sellerCurrencyCode}\u0000${seller.sellerLocalPerAnchor}`;
     const existing = payeeIntent.get(payeeKey);
@@ -245,10 +270,21 @@ function settlementMove(
   const kept = cut >= 0 ? intents.slice(0, cut) : intents;
   const credits = kept.map((intent) => intent.leg);
   const sellerLegIndex = sellerIntent.map((index) => (kept[index] ? index + 1 : -1));
-  const debitAmount = credits.reduce(
+  const creditAnchor = credits.reduce(
     (sum, leg) => sum + leg.amount / (leg.valuation?.localPerAnchor ?? 1),
     0
   );
+  // Converting each credit back to anchor can overshoot the funded escrow by
+  // floating point noise (2e-12 on a 12,000 order). The escrow debit is guarded
+  // by a sufficiency filter, so that noise refused the settlement for good.
+  // Spend at most the escrow; the difference is far inside the money move's
+  // net tolerance.
+  const debitAmount =
+    creditAnchor > identity.requestedAnchor &&
+    creditAnchor - identity.requestedAnchor <=
+      SETTLEMENT_DUST_ANCHOR * Math.max(1, identity.requestedAnchor)
+      ? identity.requestedAnchor
+      : creditAnchor;
 
   const quoteIdentity = {
     orderId,
@@ -294,7 +330,9 @@ function settlementMove(
   return {
     truncated: cut >= 0,
     move: {
-      key: politicalMediaSettlementKey(orderId, plan.plannedTurn),
+      key:
+        politicalMediaSettlementKey(orderId, plan.plannedTurn) +
+        (omitSellerCashDust ? ":cash-dust" : ""),
       kind: "political-media-settlement",
       turn,
       quoteIdentity,

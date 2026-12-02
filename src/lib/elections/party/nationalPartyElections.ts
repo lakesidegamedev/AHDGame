@@ -1,3 +1,5 @@
+import { committeeBallotClause, leadershipEligibilityFilters } from "./leadershipVoterFilter";
+import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { processCaucusChairElections } from "@/lib/elections/party/caucusChairElections";
@@ -5,11 +7,8 @@ import { getBannedCharacterIds } from "@/lib/utils/bannedCharacters";
 import type {
   NationalPartyElection,
   NationalPartyElectionPosition,
-  NationalPartyVote,
   NationalPartyCandidate,
   PoliticalParty,
-  GameState,
-  User,
 } from "@/lib/db/types";
 import { type CountryId } from "@/lib/constants/countries";
 import { createTurnBackedWindow } from "@/lib/time/turnBackedWindow";
@@ -83,9 +82,10 @@ export async function createMissingNationalElections(
   currentTurn: number,
   durationTurns = NATIONAL_ELECTION_DURATION_TURNS,
   effectiveNow = new Date(),
-  countryId?: CountryId
+  countryId?: CountryId,
+  providedDb?: Db
 ): Promise<number> {
-  const db = await getDb();
+  const db = providedDb ?? (await getDb());
   const now = new Date(effectiveNow);
 
   // Founding branch: while the pre-iteration founding phase is active, parties
@@ -410,6 +410,24 @@ export async function processCompletedNationalElections(
   countryId?: CountryId
 ): Promise<number> {
   const db = await getDb();
+  const pending = await nationalPartyElectionsCollection(db)
+    .find(
+      applyOptionalCountryScope({ status: "voting", endTurn: { $lte: currentTurn } }, countryId),
+      { projection: { _id: 1 } }
+    )
+    .toArray();
+  if (pending.length === 0) return 0;
+  return withSessionDb(db, (tx) =>
+    processCompletedNationalElectionsInTransaction(tx, currentTurn, effectiveNow, countryId)
+  );
+}
+
+async function processCompletedNationalElectionsInTransaction(
+  db: import("mongodb").Db,
+  currentTurn: number,
+  effectiveNow = new Date(),
+  countryId?: CountryId
+): Promise<number> {
   const now = new Date(effectiveNow);
 
   // Turn-based resolution only. The wall-clock endTime branch was removed: under
@@ -442,14 +460,28 @@ export async function processCompletedNationalElections(
   const bannedCharacterIds = await getBannedCharacterIds(db);
   const bannedVoterObjectIds = [...bannedCharacterIds].map((id) => new ObjectId(id));
 
-  const voteMatch: Record<string, unknown> = { electionId: { $in: electionIds } };
+  const { voterFilter, candidateFilter } = await leadershipEligibilityFilters(db, endedElections);
+  const voteMatch: Record<string, unknown> = { electionId: { $in: electionIds }, ...voterFilter };
   if (bannedVoterObjectIds.length > 0) {
     voteMatch.voterId = { $nin: bannedVoterObjectIds };
   }
 
-  const [allCandidatesRaw, voteCountsByElection, parties] = await Promise.all([
+  // Parties first: the committee method decides which ballots the tally reads.
+  const parties =
+    sequentialPartyIds.length > 0
+      ? await politicalPartiesCollection(db)
+          .find({ sequentialId: { $in: sequentialPartyIds }, countryId: { $in: countryIds } })
+          .toArray()
+      : ([] as PoliticalParty[]);
+  const partyMap = new Map(parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p]));
+  const committeeClause = committeeBallotClause(endedElections, (partyId, country) =>
+    partyMap.get(`${country}:${partyId}`)
+  );
+  const tallyMatch = committeeClause ? { $and: [voteMatch, committeeClause] } : voteMatch;
+
+  const [allCandidatesRaw, voteCountsByElection] = await Promise.all([
     nationalPartyCandidatesCollection(db)
-      .find({ electionId: { $in: electionIds }, status: "active" })
+      .find({ electionId: { $in: electionIds }, status: "active", ...candidateFilter })
       .toArray(),
     nationalPartyVotesCollection(db)
       .aggregate<{
@@ -458,7 +490,7 @@ export async function processCompletedNationalElections(
         count: number;
         partyInfluenceSum: number;
       }>([
-        { $match: voteMatch },
+        { $match: tallyMatch },
         { $sort: { votedAt: -1, _id: -1 } },
         {
           $group: {
@@ -485,11 +517,6 @@ export async function processCompletedNationalElections(
         },
       ])
       .toArray(),
-    sequentialPartyIds.length > 0
-      ? politicalPartiesCollection(db)
-          .find({ sequentialId: { $in: sequentialPartyIds }, countryId: { $in: countryIds } })
-          .toArray()
-      : Promise.resolve([] as PoliticalParty[]),
   ]);
 
   const allCandidates = allCandidatesRaw.filter(
@@ -517,8 +544,6 @@ export async function processCompletedNationalElections(
     }
     set.add(c.characterId.toString());
   }
-
-  const partyMap = new Map(parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p]));
 
   // Build a map of electionId → whether to use partyInfluence-weighted scoring
   const useInfluenceByElection = new Map<string, boolean>();
@@ -689,12 +714,14 @@ export async function processCompletedNationalElections(
         if (currentHolder && (currentHolder as ObjectId).equals(r.winnerId)) {
           setUpdates[otherField] = null;
           notifications.push(
-            notifyNationalLeadershipVacatedForNewRole(
-              r.winnerId,
-              r.election.partyId,
-              otherPos,
-              r.election.position,
-              r.election.countryId
+            afterCommit(db, () =>
+              notifyNationalLeadershipVacatedForNewRole(
+                r.winnerId,
+                r.election.partyId,
+                otherPos,
+                r.election.position,
+                r.election.countryId
+              )
             )
           );
           if (otherPos === "chair") {
@@ -715,36 +742,50 @@ export async function processCompletedNationalElections(
       const previousHolderId = party[field] ?? null;
 
       notifications.push(
-        notifyNationalLeadershipElected(winnerId, partyId, position, winnerName, election.countryId)
+        afterCommit(db, () =>
+          notifyNationalLeadershipElected(
+            winnerId,
+            partyId,
+            position,
+            winnerName,
+            election.countryId
+          )
+        )
       );
       notifications.push(
-        import("@/lib/achievements")
-          .then(async ({ awardAchievement, resolveUserIdFromCharacter }) => {
-            const winnerUserId = await resolveUserIdFromCharacter(winnerId);
-            if (winnerUserId) await awardAchievement(winnerUserId, "party_leader", winnerId);
-          })
-          .catch((e) => console.error("Achievement check failed:", e))
+        afterCommit(db, () =>
+          import("@/lib/achievements")
+            .then(async ({ awardAchievement, resolveUserIdFromCharacter }) => {
+              const winnerUserId = await resolveUserIdFromCharacter(winnerId);
+              if (winnerUserId) await awardAchievement(winnerUserId, "party_leader", winnerId);
+            })
+            .catch((e) => console.error("Achievement check failed:", e))
+        )
       );
       if (previousHolderId && !(previousHolderId as ObjectId).equals(winnerId)) {
         notifications.push(
-          notifyNationalLeadershipRemoved(
-            previousHolderId as ObjectId,
-            partyId,
-            position,
-            election.countryId
+          afterCommit(db, () =>
+            notifyNationalLeadershipRemoved(
+              previousHolderId as ObjectId,
+              partyId,
+              position,
+              election.countryId
+            )
           )
         );
       }
       for (const cand of candidates) {
         if (!cand.characterId.equals(winnerId)) {
           notifications.push(
-            notifyNationalLeadershipLost(
-              cand.characterId,
-              partyId,
-              position,
-              cand.characterName,
-              winnerName,
-              election.countryId
+            afterCommit(db, () =>
+              notifyNationalLeadershipLost(
+                cand.characterId,
+                partyId,
+                position,
+                cand.characterName,
+                winnerName,
+                election.countryId
+              )
             )
           );
         }
@@ -780,7 +821,9 @@ export async function processCompletedNationalElections(
         chairChanges.push({ partyOid: party._id as ObjectId, newChairId: null });
       }
       notifications.push(
-        notifyNationalLeadershipNotReStood(holderId, partyId, position, party.countryId)
+        afterCommit(db, () =>
+          notifyNationalLeadershipNotReStood(holderId, partyId, position, party.countryId)
+        )
       );
     }
     partyOps.push({
@@ -789,6 +832,48 @@ export async function processCompletedNationalElections(
   }
 
   await nationalPartyElectionsCollection(db).bulkWrite(electionOps);
+
+  // Clear only vacancies that existed before this chair election ended. This
+  // runs in the same transaction as the election result and ordinary seat write.
+  const endedChairs = endedElections.filter((e) => {
+    if (e.position !== "chair") return false;
+    const party = partyMap.get(`${e.countryId ?? "US"}:${e.partyId}`);
+    return !!party?.interimChairVacancy && party.interimChairVacancy.openedAtTurn < e.endTurn;
+  });
+  if (endedChairs.length) {
+    await politicalPartiesCollection<Document>(db).bulkWrite(
+      endedChairs.map((election) => ({
+        updateOne: {
+          filter: {
+            countryId: election.countryId,
+            sequentialId: Number(election.partyId),
+            "interimChairVacancy.openedAtTurn": { $lt: election.endTurn },
+          },
+          update: [
+            {
+              $set: {
+                chairId: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $ne: ["$interimChair", null] },
+                        { $eq: ["$chairId", "$interimChair.characterId"] },
+                      ],
+                    },
+                    null,
+                    "$chairId",
+                  ],
+                },
+                interimChair: null,
+                interimChairVacancy: null,
+                updatedAt: now,
+              },
+            },
+          ],
+        },
+      }))
+    );
+  }
 
   // Terminalize the resolved elections' candidacies. The candidate docs are
   // read for the tally above (status:"active"), so this must run afterward.
@@ -802,6 +887,15 @@ export async function processCompletedNationalElections(
 
   if (partyOps.length > 0) {
     await politicalPartiesCollection(db).bulkWrite(partyOps);
+  }
+
+  // A candidate who stood in a no-winner election normally keeps their seat.
+  // An interim term still ends, so synchronize the coalition even in that case.
+  for (const election of endedChairs) {
+    const party = partyMap.get(`${election.countryId ?? "US"}:${election.partyId}`);
+    if (party?.chairId && party.interimChair?.characterId.equals(party.chairId)) {
+      chairChanges.push({ partyOid: party._id, newChairId: null });
+    }
   }
 
   // Sync coalition chairCharacterId when the leading party's chair changes.
@@ -835,6 +929,16 @@ export async function processCompletedNationalElections(
 }
 
 export async function vacateInactiveNationalLeadership(
+  db: Db,
+  currentTurn: number,
+  effectiveNow: Date = new Date()
+): Promise<number> {
+  return withSessionDb(db, (tx) =>
+    vacateInactiveNationalLeadershipInTransaction(tx, currentTurn, effectiveNow)
+  );
+}
+
+async function vacateInactiveNationalLeadershipInTransaction(
   db: Db,
   currentTurn: number,
   effectiveNow: Date = new Date()
@@ -921,11 +1025,13 @@ export async function vacateInactiveNationalLeadership(
       vacated += 1;
       if (position === "chair") vacatedChairPartyOids.push(party._id);
       notifications.push(
-        notifyNationalLeadershipVacatedInactive(
-          holder,
-          String(party.sequentialId),
-          position,
-          party.countryId
+        afterCommit(db, () =>
+          notifyNationalLeadershipVacatedInactive(
+            holder,
+            String(party.sequentialId),
+            position,
+            party.countryId
+          )
         )
       );
       console.log(
@@ -935,12 +1041,26 @@ export async function vacateInactiveNationalLeadership(
     }
     if (Object.keys(setUpdates).length > 0) {
       setUpdates.updatedAt = now;
-      partyOps.push({ updateOne: { filter: { _id: party._id }, update: { $set: setUpdates } } });
+      partyOps.push({
+        updateOne: {
+          filter: {
+            _id: party._id,
+            ...Object.fromEntries(
+              Object.keys(setUpdates)
+                .filter((key) => key !== "updatedAt")
+                .map((key) => [key, party[key as keyof PoliticalParty]])
+            ),
+          },
+          update: { $set: setUpdates },
+        },
+      });
     }
   }
 
   if (partyOps.length > 0) {
-    await politicalPartiesCollection(db).bulkWrite(partyOps);
+    const cleared = await politicalPartiesCollection(db).bulkWrite(partyOps);
+    if (cleared.matchedCount !== partyOps.length)
+      throw new Error("Party leadership changed during inactivity cleanup");
     // Coalition chair follows the party chair (same as the chairChanges sync):
     // when the party chair is vacated for inactivity, null the led coalition's
     // chairCharacterId so it doesn't dangle on a departed leader.

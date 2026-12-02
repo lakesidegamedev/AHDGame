@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { MONEY_PERIOD_SUFFIX, scaleMoney, type MoneyPeriod } from "@/lib/constants/moneyTimescale";
-import { formatEffectiveCouponPct } from "@/lib/utils/formatters";
+import { formatEffectiveCouponPct } from "@/lib/utils/formattersCore";
 import { KVList, KVRow, signTone, type useCorpMoney } from "../dense/DenseKit";
 import { Delta, DivergingBar, Meter, TEXT_TONE, gradeTone, toneOfSign } from "../dense/InlineViz";
 import { CompareBars } from "../ledger/CompareBars";
@@ -17,7 +17,7 @@ import type {
   CorporationDetail,
   Financials,
 } from "../CorporationPageTypes";
-import { revenueSplit } from "./keyStatisticsModel";
+import { perShareFigure, recordedRevenueSplit, revenueSplit } from "./keyStatisticsModel";
 
 export interface KeyStatisticsProps {
   corporation: CorporationDetail;
@@ -27,6 +27,8 @@ export interface KeyStatisticsProps {
   currentGrowthRate: number | null;
   balanceSheet: BalanceSheet | null;
   bondInfo: BondInfo | null;
+  bondInfoFailed?: boolean;
+  onRetryBondInfo?: () => void;
   leverageRating: string | null;
   creditComposite: number | null;
   activeBonds: number;
@@ -47,7 +49,7 @@ function RowLink({ onClick, children }: { onClick: () => void; children: ReactNo
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 text-xs text-muted underline decoration-card-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+      className="shrink-0 text-body-sm text-muted underline decoration-card-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
     >
       {children}
     </button>
@@ -71,15 +73,15 @@ function Column({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-3.5 border-b border-card-border pb-4 pt-4 md:border-b-0 md:border-l md:px-5 md:first:border-l-0 md:first:pl-0 md:last:pr-0">
-      <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">{title}</h3>
+      <h3 className="text-body-lg font-semibold uppercase tracking-[0.12em] text-muted">{title}</h3>
       {lead != null && (
         <div>
           <div
-            className={`font-mono text-[28px] font-semibold leading-none tracking-tight tabular-nums ${leadClass}`}
+            className={`font-mono text-display font-semibold leading-none tracking-tight tabular-nums ${leadClass}`}
           >
             {lead}
           </div>
-          {leadNote != null && <div className="mt-1.5 text-xs text-muted">{leadNote}</div>}
+          {leadNote != null && <div className="mt-1.5 text-body-sm text-muted">{leadNote}</div>}
         </div>
       )}
       {chart}
@@ -101,6 +103,8 @@ export function KeyStatistics({
   currentGrowthRate,
   balanceSheet,
   bondInfo,
+  bondInfoFailed,
+  onRetryBondInfo,
   leverageRating,
   creditComposite,
   activeBonds,
@@ -120,10 +124,24 @@ export function KeyStatistics({
   const floatPct =
     corporation.totalShares > 0 ? (corporation.publicFloat / corporation.totalShares) * 100 : null;
   const bookValue = balanceSheet?.equity.bookValue ?? null;
+  const isPrivate = corporation.isPrivate === true;
   const priceToBook =
-    bookValue != null && bookValue > 0 ? corporation.marketCapitalization / bookValue : null;
+    !isPrivate && bookValue != null && bookValue > 0
+      ? corporation.marketCapitalization / bookValue
+      : null;
+  const perShare = perShareFigure({
+    isPrivate,
+    sharePrice: corporation.sharePrice,
+    bookValue,
+    totalShares: corporation.totalShares,
+  });
 
-  const split = basis ? revenueSplit(financials, basis) : null;
+  const recorded = financials.lastTurnReconciliation?.statement ?? null;
+  const recordedTurn = financials.lastTurnReconciliation?.turn;
+  // A recorded turn is drawn from its own books end to end; otherwise the forecast is used throughout.
+  const recordedSplit = basis?.isRealized && recorded ? recordedRevenueSplit(recorded) : null;
+  const splitRevenue = recordedSplit ? (recorded?.revenue ?? 0) : financials.totalRevenue;
+  const split = recordedSplit ?? (basis ? revenueSplit(financials, basis) : null);
   const splitSegments: LedgerSegment[] = split
     ? (
         [
@@ -137,7 +155,7 @@ export function KeyStatistics({
         label,
         value,
         tone,
-        display: `${Math.round((value / financials.totalRevenue) * 100)}%`,
+        display: `${Math.round((value / splitRevenue) * 100)}%`,
       }))
     : [];
 
@@ -148,11 +166,11 @@ export function KeyStatistics({
         lead={canSeeMarket ? fmt(corporation.marketCapitalization) : null}
         leadNote={
           canSeeMarket
-            ? `Market cap${priceToBook != null ? `, ${priceToBook.toFixed(2)} times book` : ""}`
+            ? `${isPrivate ? "Valuation" : "Market cap"}${priceToBook != null ? `, ${priceToBook.toFixed(2)} times book` : ""}`
             : undefined
         }
         chart={
-          canSeeMarket && bookValue != null && bookValue > 0 ? (
+          canSeeMarket && !isPrivate && bookValue != null && bookValue > 0 ? (
             <CompareBars
               label={`Market cap ${fmt(corporation.marketCapitalization)} against book value ${est(fmt(bookValue))}`}
               rows={[
@@ -176,10 +194,11 @@ export function KeyStatistics({
         }
       >
         <KVList>
-          {canSeeMarket && (
+          {canSeeMarket && perShare.amount != null && (
             <KVRow
-              label="Share price"
-              value={fmtPrice(corporation.sharePrice)}
+              label={perShare.label}
+              title={perShare.title}
+              value={isPrivate ? est(fmtPrice(perShare.amount)) : fmtPrice(perShare.amount)}
               action={onTrade ? <RowLink onClick={onTrade}>Trade</RowLink> : undefined}
             />
           )}
@@ -216,12 +235,17 @@ export function KeyStatistics({
           <KVRow
             label="Dividend"
             value={
-              financials.effectiveDividendRate > 0 ? `${financials.effectiveDividendRate}%` : "None"
+              (financials.dividendPolicyRate ?? financials.effectiveDividendRate) > 0
+                ? `${financials.dividendPolicyRate ?? financials.effectiveDividendRate}%`
+                : "None"
             }
             hint={
-              financials.effectiveDividendRate > (corporation.dividendRate ?? 0)
-                ? "legal floor"
-                : undefined
+              financials.effectiveDividendRate === 0 && (financials.dividendPolicyRate ?? 0) > 0
+                ? "none at a forecast loss"
+                : (financials.dividendPolicyRate ?? financials.effectiveDividendRate) >
+                    (corporation.dividendRate ?? 0)
+                  ? "legal floor"
+                  : undefined
             }
             action={isCeo ? <RowLink onClick={() => onTabChange("ceo")}>Set</RowLink> : undefined}
           />
@@ -242,8 +266,10 @@ export function KeyStatistics({
         chart={
           split ? (
             <div>
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Where revenue goes
+              <div className="mb-1.5 text-body-sm font-semibold uppercase tracking-[0.12em] text-muted">
+                {recordedSplit && recordedTurn != null
+                  ? `Where revenue went, turn ${recordedTurn}`
+                  : "Where revenue goes"}
               </div>
               <StackBar label="Where revenue goes" segments={splitSegments} />
             </div>
@@ -251,9 +277,15 @@ export function KeyStatistics({
         }
       >
         <KVList>
-          <KVRow lead label={`Revenue${suffix}`} value={est(fmt(scale(financials.totalRevenue)))} />
+          <KVRow
+            lead
+            label={`Revenue${suffix}`}
+            value={est(fmt(scale(financials.totalRevenue)))}
+            hint={basis?.isRealized ? "forecast" : undefined}
+          />
           <KVRow
             label={`Operating income${suffix}`}
+            hint={basis?.isRealized ? "forecast" : undefined}
             value={
               <span className={signTone(financials.operatingIncome)}>
                 {est(fmtSigned(scale(financials.operatingIncome)))}
@@ -270,7 +302,13 @@ export function KeyStatistics({
                   {est(fmtSigned(scale(basis.netIncome)))}
                 </span>
               }
-              hint={basis.isRealized ? undefined : "projected"}
+              hint={
+                basis.isRealized
+                  ? recordedTurn != null
+                    ? `recorded, turn ${recordedTurn}`
+                    : "recorded"
+                  : "projected"
+              }
             />
           )}
           {basis && basis.dividendPaid > 0 && (
@@ -288,7 +326,7 @@ export function KeyStatistics({
           )}
           {netMargin != null && (
             <KVRow
-              label="Net margin"
+              label="Net margin, whole company"
               mark={<DivergingBar value={netMargin} />}
               value={<span className={signTone(netMargin)}>{netMargin.toFixed(1)}%</span>}
             />
@@ -396,11 +434,26 @@ export function KeyStatistics({
           ) : (
             <KVRow
               label="Leverage"
-              value={<span className="text-muted">Loading</span>}
+              value={
+                bondInfoFailed ? (
+                  <span className="text-muted">Could not load</span>
+                ) : (
+                  <span className="text-muted">Loading</span>
+                )
+              }
+              action={
+                bondInfoFailed && onRetryBondInfo ? (
+                  <RowLink onClick={onRetryBondInfo}>Retry</RowLink>
+                ) : undefined
+              }
               mono={false}
             />
           )}
-          <KVRow label={`Costs${suffix}`} value={est(fmt(scale(financials.totalCosts)))} />
+          <KVRow
+            label={`Costs${suffix}`}
+            value={est(fmt(scale(financials.totalCosts)))}
+            title="Operating costs plus bond interest. Tax is not included."
+          />
         </KVList>
       </Column>
     </div>

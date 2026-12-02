@@ -7,7 +7,6 @@ import { requireCeo, resolveCorporation } from "@/lib/api/corporations/resolveQu
 import { proposeSupplyAgreement } from "@/lib/corporations/commands/supplyAgreements";
 import {
   contractCancelEffectiveTurn,
-  CONTRACT_OVERCOMMIT_TOLERANCE,
   type SupplyAgreementOffer,
   type SupplyAgreement,
 } from "@/lib/db/types/supplyAgreement";
@@ -19,8 +18,11 @@ import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFla
 import {
   computeSupplierCommodityAchievableUnits,
   computeSupplierCommodityCapacityUnits,
+  maxContractableUnits,
   supplyAgreementSectorStates,
 } from "@/lib/corporations/supplyAgreementCapacity";
+import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { contractReferenceUnitPrice } from "@/lib/corporations/supplyExchange/rules/contractPricing";
 import { supportsCorporationWideSupplyAgreement } from "@/lib/market/commodityMarketScope";
 import { buyerCommodityUse } from "@/lib/corporations/supplyExchange/rules/deliveryReach";
 import type { State } from "@/lib/db/types/state";
@@ -63,7 +65,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const db = await getDb();
     const resolved = await resolveCorporation(db, id);
     if (!resolved.ok) return resolved.response;
-    const ceoError = requireCeo(resolved.corporation, auth.user.userId);
+    const ceoError = requireCeo(resolved.corporation, auth.user);
     if (ceoError) return ceoError;
     const corp = resolved.corporation;
     const corpId = corp._id;
@@ -171,7 +173,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         });
         return {
           currentCapacityUnits,
-          maxContractUnits: currentCapacityUnits * CONTRACT_OVERCOMMIT_TOLERANCE,
+          maxContractUnits: maxContractableUnits(currentCapacityUnits, achievableUnits),
           achievableUnits,
         };
       };
@@ -202,7 +204,23 @@ export async function GET(_request: Request, { params }: RouteParams) {
         ).states.map((stateId) => ({ id: stateId, name: stateNameById.get(stateId) ?? stateId }));
       }
     }
+    const priceRows = await commodityPricesCollection(db)
+      .find({}, { projection: { commodity: 1, globalPrice: 1 } })
+      .toArray();
+    const contractReferencePrices: Partial<Record<CommodityType, number>> = {};
+    const contractMarketPrices: Partial<Record<CommodityType, number>> = {};
+    for (const row of priceRows) {
+      if (typeof row.globalPrice === "number" && row.globalPrice > 0) {
+        contractMarketPrices[row.commodity as CommodityType] = row.globalPrice;
+      }
+      contractReferencePrices[row.commodity as CommodityType] = contractReferenceUnitPrice(
+        row.commodity as CommodityType,
+        row.globalPrice
+      );
+    }
     return NextResponse.json({
+      contractReferencePrices,
+      contractMarketPrices,
       agreements: agreements.map((a) => ({
         supplierCorpName:
           counterpartyById.get(a.supplierCorpId.toString())?.name ?? "Unknown corporation",

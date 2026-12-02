@@ -3,7 +3,7 @@
 import { useEffect, useCallback, useReducer, useState } from "react";
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
-import { Avatar } from "@/components/Avatar";
+import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { Skeleton, Button } from "@/components/ui";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { useToast } from "@/contexts/ToastContext";
@@ -319,7 +319,7 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
     <>
       <div className="min-h-screen bg-background pb-16">
         <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden">
-          <nav className="flex flex-wrap items-center gap-2 text-sm">
+          <nav className="flex flex-wrap items-center gap-2 text-body">
             <Link
               href={governmentLinkPath}
               className="text-muted hover:text-foreground transition-colors"
@@ -343,10 +343,10 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                 aria-hidden
               />
               <div className="absolute inset-0 flex flex-col justify-end px-5 pb-4 sm:px-6 sm:pb-5">
-                <h1 className="text-xl font-bold tracking-tight text-white drop-shadow-md sm:text-2xl">
+                <h1 className="text-heading font-bold tracking-tight text-white drop-shadow-md sm:text-heading">
                   {heroTitle}
                 </h1>
-                <p className="mt-1 text-sm text-white/90 drop-shadow sm:text-base">
+                <p className="mt-1 text-body text-white/90 drop-shadow sm:text-body-lg">
                   {hero.tagline}
                 </p>
               </div>
@@ -354,9 +354,9 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
             <div className="flex items-center overflow-x-auto divide-x divide-card-border border-t border-card-border">
               <div className="flex flex-col px-5 py-3 min-w-[110px]">
                 <span className="text-body-sm font-medium text-muted">Positions</span>
-                <span className="text-base font-bold tabular-nums">
+                <span className="text-body-lg font-bold tabular-nums">
                   {filledCount}
-                  <span className="text-xs font-normal text-muted">
+                  <span className="text-body-sm font-normal text-muted">
                     {" "}
                     / {state.data.positions.length} filled
                   </span>
@@ -387,10 +387,10 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
 
           {activeTab === "overview" && (
             <>
-              <p className="text-sm text-muted mb-6 max-w-2xl">{description}</p>
+              <p className="text-body text-muted mb-6 max-w-2xl">{description}</p>
 
               <section>
-                <h2 className="text-sm font-semibold text-muted mb-4">Cabinet positions</h2>
+                <h2 className="text-body font-semibold text-muted mb-4">Cabinet positions</h2>
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                   {/* Render the API roster — it is year-resolved (era-gated
                       seats filtered, era names substituted), unlike the static
@@ -407,8 +407,47 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                         key={pos.id}
                         className="rounded-xl border border-card-border bg-card p-4 shadow-card"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-semibold text-foreground">{pos.name}</h3>
+                        <OfficeholderPortrait
+                          role={<h3 className="font-semibold text-muted">{pos.name}</h3>}
+                          holder={
+                            member && {
+                              ...member,
+                              name: member.characterName,
+                              href: member.characterId
+                                ? `/character/${member.sequentialId ?? member.characterId}`
+                                : undefined,
+                            }
+                          }
+                          detail={member && !member.characterId ? "(NPP)" : undefined}
+                        />
+                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                          {member?.partyName && member.partyColor && (
+                            <PartyChip
+                              partyName={member.partyName}
+                              partyColor={member.partyColor}
+                              partyId={member.party}
+                              logoUrl={member.partyLogoUrl}
+                              countryId={countryId}
+                            />
+                          )}
+                          {isOnCooldown && !member && (
+                            <span className="text-amber-600 text-body">
+                              Cooldown: {formatCooldownRemaining(cooldownUntil!)}
+                            </span>
+                          )}
+                          {state.data!.isPrimeMinister &&
+                            !member &&
+                            !isOnCooldown &&
+                            positionData &&
+                            !positionData.isHeadOfGovernment && (
+                              <Button
+                                variant="secondary"
+                                onClick={() => handleOpenAppointModal(positionData)}
+                                disabled={isLoading}
+                              >
+                                {isLoading ? "..." : "Appoint"}
+                              </Button>
+                            )}
                           {state.data!.isPrimeMinister &&
                             member &&
                             !positionData?.isHeadOfGovernment && (
@@ -440,71 +479,12 @@ export default function ParliamentaryCabinetClient({ config }: Props) {
                             )}
                         </div>
 
-                        {member ? (
-                          <div className="mt-2 flex items-center gap-2">
-                            <Avatar
-                              url={member.avatarUrl}
-                              name={member.characterName}
-                              size="h-8 w-8"
-                              className="rounded-lg shrink-0"
-                              borderKey={member.borderKey}
-                              tintColor={member.tintColor}
-                            />
-                            {member.characterId ? (
-                              <Link
-                                href={`/character/${member.sequentialId ?? member.characterId}`}
-                                className="text-sm text-primary hover:underline truncate"
-                              >
-                                {member.characterName}
-                              </Link>
-                            ) : (
-                              // NPP-held seat — no player profile to link to.
-                              <span className="text-sm text-foreground truncate">
-                                {member.characterName}
-                                <span className="ml-1 text-xs text-muted">(NPP)</span>
-                              </span>
-                            )}
-                            {member.partyName && member.partyColor && (
-                              <PartyChip
-                                partyName={member.partyName}
-                                partyColor={member.partyColor}
-                                partyId={member.party}
-                                logoUrl={member.partyLogoUrl}
-                                countryId={countryId}
-                              />
-                            )}
-                          </div>
-                        ) : (
-                          <>
-                            {isOnCooldown ? (
-                              <span className="text-amber-600 text-sm">
-                                Cooldown: {formatCooldownRemaining(cooldownUntil!)}
-                              </span>
-                            ) : (
-                              <p className="text-sm text-muted italic">Vacant</p>
-                            )}
-                            {state.data!.isPrimeMinister &&
-                              !isOnCooldown &&
-                              positionData &&
-                              !positionData.isHeadOfGovernment && (
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => handleOpenAppointModal(positionData)}
-                                  disabled={isLoading}
-                                  className="mt-2"
-                                >
-                                  {isLoading ? "..." : "Appoint"}
-                                </Button>
-                              )}
-                          </>
-                        )}
-
                         {/* The head-of-government seat is auto-assigned, not a
                         portfolio ministry — it has no ministerial office page. */}
                         {!positionData?.isHeadOfGovernment && (
                           <Link
                             href={`${governmentLinkPath}/cabinet/${pos.id}/office`}
-                            className="mt-2 block text-xs text-primary hover:underline"
+                            className="mt-2 block text-body-sm text-primary hover:underline"
                           >
                             View office →
                           </Link>

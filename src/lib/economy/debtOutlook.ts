@@ -9,7 +9,6 @@
  * Pure: budget ratios in, display percentages out.
  */
 
-import type { SovereignRiskAnchor } from "@/lib/db/types/budget";
 import { explainSovereignRate, type SovereignRateInputs } from "@/lib/budget/rules/sovereignRate";
 import {
   nominalGrowthFromReal,
@@ -19,18 +18,6 @@ import {
 
 /** How far the comparison card projects. */
 export const DEBT_OUTLOOK_HORIZON_YEARS = 5;
-
-export interface DebtOutlookInputs {
-  /** Debt/GDP as a ratio: 1.2 is 120% of GDP. */
-  debtToGdpRatio: number;
-  /** Primary balance as a share of GDP: +0.02 is a 2% surplus. */
-  primaryBalanceToGdp: number;
-  realGrowthPct: number | null | undefined;
-  inflationPct: number | null | undefined;
-  investorConfidence: number | null | undefined;
-  imfBailoutActive: boolean | null | undefined;
-  sovereignRiskAnchor?: SovereignRiskAnchor;
-}
 
 export interface DebtOutlook {
   /** What the sovereign pays today, after confidence and trajectory premiums. */
@@ -44,30 +31,19 @@ export interface DebtOutlook {
   basisRatePct: number;
 }
 
-const finite = (value: number | null | undefined): number =>
-  typeof value === "number" && Number.isFinite(value) ? value : 0;
-
-export function buildDebtOutlook(inputs: DebtOutlookInputs): DebtOutlook | null {
-  const debtToGdpRatio = finite(inputs.debtToGdpRatio);
-  if (!(debtToGdpRatio > 0)) return null;
-
-  const rateInputs: SovereignRateInputs = {
-    debtToGdpRatio,
-    primaryBalanceToGdp: finite(inputs.primaryBalanceToGdp),
-    realGrowthPct: inputs.realGrowthPct,
-    inflationPct: inputs.inflationPct,
-    investorConfidence: inputs.investorConfidence,
-    imfBailoutActive: inputs.imfBailoutActive,
-    sovereignRiskAnchor: inputs.sovereignRiskAnchor,
-  };
-  const rate = explainSovereignRate(rateInputs);
+export function buildDebtOutlook(
+  inputs: SovereignRateInputs,
+  rate = explainSovereignRate(inputs)
+): DebtOutlook | null {
+  const debtToGdpRatio = inputs.debtToGdpRatio;
+  if (!Number.isFinite(debtToGdpRatio) || debtToGdpRatio <= 0) return null;
 
   // Rollover priced at the path's own basis, not the premium-laden effective
   // rate: premiums signal direction, they are not a compounding cost.
   const horizon = projectDebtPathHorizon(
     {
       debtToGdp: debtToGdpRatio,
-      primaryBalanceToGdp: rateInputs.primaryBalanceToGdp,
+      primaryBalanceToGdp: inputs.primaryBalanceToGdp,
       nominalGrowthPct: nominalGrowthFromReal(inputs.realGrowthPct, inputs.inflationPct),
       interestRatePct: rate.afterImfCapRate * 100,
     },

@@ -12,11 +12,11 @@ import {
   type ReactNode,
 } from "react";
 import {
-  COUNTRY_CURRENCY_MAP,
   FOREX_ACTIVE_CURRENCIES,
   getEraAwareCurrencySymbol,
   type CurrencyCode,
 } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/currencyRates";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useAuthMe } from "@/contexts/AuthDataContext";
@@ -26,6 +26,7 @@ import {
   formatCurrencyCompactChip,
   formatSharePrice,
   formatSharePriceOrder,
+  formatSharePriceFine,
   formatCurrencyFull,
   type DisplayCurrencyPreference,
 } from "@/lib/utils/formattersCore";
@@ -217,6 +218,8 @@ interface CurrencyContextValue {
    * Accepts an internal-unit amount and optional native currency code for "local" mode.
    */
   formatPriceOrder: (internalAmount: number, nativeCurrencyCode?: CurrencyCode) => string;
+  /** Per-share rate with at least four significant digits (payout and buyout rates). */
+  formatPriceFine: (internalAmount: number, nativeCurrencyCode?: CurrencyCode) => string;
   /**
    * Format a share price ALWAYS in the given currency, ignoring the viewer's
    * `displayCurrencyPreference`. Use for shares that trade on a specific
@@ -271,6 +274,7 @@ const USD_FALLBACK: CurrencyContextValue = {
   formatPrice: (x) => formatSharePrice(x, "₳"),
   formatFull: (x) => formatCurrencyFull(x, "₳"),
   formatPriceOrder: (x) => formatSharePriceOrder(x, "₳"),
+  formatPriceFine: (x) => formatSharePriceFine(x, "₳"),
   formatPriceIn: (x) => formatSharePrice(x, "₳"),
   formatListingPrice: (x) => formatSharePrice(x, "₳"),
   ratesLoading: false,
@@ -309,7 +313,7 @@ export function CurrencyProvider({
     navData?.characterCountryId ??
     null;
   const currencyCode: CurrencyCode = countryId
-    ? (COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP] ?? "USD")
+    ? (getSeedCurrencyCode(countryId as CountryId, worldFlags.preset) ?? "USD")
     : "USD";
   const currencySymbol =
     getEraAwareCurrencySymbol(
@@ -348,7 +352,10 @@ export function CurrencyProvider({
     dispatchRates({ type: "FETCH_START" });
     fetch("/api/forex/rates", { credentials: "same-origin", cache: "no-store" })
       .then((res) => {
-        if (!res.ok) return null;
+        // Only a 403 means forex is off. Any other failure (rate limit, 5xx)
+        // keeps the cached rates so prices do not flip to the anchor symbol.
+        if (res.status === 403) return null;
+        if (!res.ok) throw new Error(`forex rates ${res.status}`);
         return res.json() as Promise<{
           rates: Partial<Record<CurrencyCode, number>>;
           baseRates?: Partial<Record<CurrencyCode, number>>;
@@ -414,11 +421,11 @@ export function CurrencyProvider({
 
   const convert = useCallback(
     (internalAmount: number): number => {
-      if (!effectiveRates) return internalAmount;
-      const rate = effectiveRates[currencyCode] ?? 1;
-      return internalAmount * rate;
+      if (!forexEnabled) return internalAmount;
+      const rate = effectiveRates?.[currencyCode];
+      return validDisplayRate(rate) ? internalAmount * rate : Number.NaN;
     },
-    [effectiveRates, currencyCode]
+    [effectiveRates, currencyCode, forexEnabled]
   );
 
   const quoteDisplay = useCallback(
@@ -453,33 +460,34 @@ export function CurrencyProvider({
 
   const toInternalFrom = useCallback(
     (amount: number, fromCurrency: CurrencyCode): number => {
-      if (!effectiveRates) return amount;
-      const rate = effectiveRates[fromCurrency] ?? 1;
-      return rate > 0 ? amount / rate : amount;
+      if (!forexEnabled) return amount;
+      const rate = effectiveRates?.[fromCurrency];
+      return validDisplayRate(rate) ? amount / rate : Number.NaN;
     },
-    [effectiveRates]
+    [effectiveRates, forexEnabled]
   );
 
   const toLocalOf = useCallback(
     (displayAmount: number, targetCurrency: CurrencyCode): number => {
-      if (!effectiveRates) return displayAmount;
+      if (!forexEnabled) return displayAmount;
       const sourceRate = quoteDisplay().rate;
-      const targetRate = effectiveRates[targetCurrency] ?? 1;
-      if (sourceRate <= 0) return displayAmount;
+      const targetRate = effectiveRates?.[targetCurrency];
+      if (!validDisplayRate(sourceRate) || !validDisplayRate(targetRate)) return Number.NaN;
       return (displayAmount / sourceRate) * targetRate;
     },
-    [effectiveRates, quoteDisplay]
+    [effectiveRates, quoteDisplay, forexEnabled]
   );
 
   const convertFrom = useCallback(
     (amount: number, fromCurrency: CurrencyCode): number => {
-      if (!effectiveRates) return amount;
-      const fromRate = effectiveRates[fromCurrency] ?? 1;
-      const toRate = effectiveRates[currencyCode] ?? 1;
-      // amount / fromRate = internal units; internal * toRate = home currency
-      return (amount / fromRate) * toRate;
+      if (!forexEnabled || fromCurrency === currencyCode) return amount;
+      const fromRate = effectiveRates?.[fromCurrency];
+      const toRate = effectiveRates?.[currencyCode];
+      return validDisplayRate(fromRate) && validDisplayRate(toRate)
+        ? (amount / fromRate) * toRate
+        : Number.NaN;
     },
-    [effectiveRates, currencyCode]
+    [effectiveRates, currencyCode, forexEnabled]
   );
 
   const resolveDisplay = useCallback(
@@ -615,6 +623,14 @@ export function CurrencyProvider({
     [resolveDisplay]
   );
 
+  const formatPriceFineFn = useCallback(
+    (internalAmount: number, nativeCurrencyCode?: CurrencyCode): string => {
+      const { value, symbol } = resolveDisplay(internalAmount, nativeCurrencyCode);
+      return formatSharePriceFine(value, symbol);
+    },
+    [resolveDisplay]
+  );
+
   const setDisplayCurrencyPreference = useCallback((pref: DisplayCurrencyPreference) => {
     setPrefOverride(pref);
     // Persist to server (fire-and-forget; optimistic update already applied above)
@@ -657,6 +673,7 @@ export function CurrencyProvider({
       formatListingPrice: formatListingPriceFn,
       formatFull: formatFullFn,
       formatPriceOrder: formatPriceOrderFn,
+      formatPriceFine: formatPriceFineFn,
       ratesLoading: ratesState.loading,
       baseRates: effectiveBaseRates,
       forexRates: effectiveRates,
@@ -686,6 +703,7 @@ export function CurrencyProvider({
       formatListingPriceFn,
       formatFullFn,
       formatPriceOrderFn,
+      formatPriceFineFn,
       ratesState.loading,
       ratesState.spreadStrengths,
       effectiveBaseRates,

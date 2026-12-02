@@ -9,15 +9,19 @@ import { issueBondSchema } from "@/lib/api/schemas/bonds";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getGameState } from "@/lib/gameState";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import type { Corporation, Bond } from "@/lib/db/types";
 import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import { withCorpLock } from "@/lib/corporations/corpMoneyLock";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
+import { wholeBondUnits } from "@/lib/bonds/rules/issuanceUnits";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
 import {
+  corporateUnderwritingCapacityLocal,
   debitPoolForPrimary,
   planCorporateUnderwriting,
   readPoolForPrimary,
+  UNSOLD_PLACEMENT_SHARE_PER_TURN,
 } from "@/lib/bonds/primaryMarket";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import {
@@ -199,7 +203,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     let isCeo = false;
     const user = await getAuthUser();
     if (user) {
-      isCeo = corporation.userId?.toString() === user.userId;
+      isCeo = isCeoActor(corporation, user);
     }
     const modViewEnabled =
       !user?.isAdmin &&
@@ -216,10 +220,16 @@ export async function GET(request: Request, { params }: RouteParams) {
       corporation,
       user?.userId,
       user?.isAdmin === true,
-      modViewEnabled
+      modViewEnabled,
+      user?.activeCharacterId
     );
     if (redact && user?.userId) {
-      redact = !(await isSittingCeoOfControllingParent(db, corporation, user.userId));
+      redact = !(await isSittingCeoOfControllingParent(
+        db,
+        corporation,
+        user.userId,
+        user.activeCharacterId
+      ));
     }
     if (redact) {
       return NextResponse.json({
@@ -352,6 +362,41 @@ export async function GET(request: Request, { params }: RouteParams) {
       )
     );
 
+    // What the currency's bond market pool would fund at issuance. The slider
+    // ceiling above is a legal borrowing limit, not cash the pool has: an issue
+    // larger than this places the remainder over later turns, and the CEO is
+    // told which is which before they start the cooldown.
+    const bondCurrencyCode = resolveCorpLiquidCurrencyCode(corporation);
+    const poolCurrency = bondPoolCurrency({ currencyCode: bondCurrencyCode ?? undefined });
+    const primaryPool = await readPoolForPrimary(db, poolCurrency);
+    const primaryCapacityLocal = primaryPool
+      ? corporateUnderwritingCapacityLocal({
+          poolCashLocal: primaryPool.cashLocal,
+          poolM2Local: primaryPool.m2Local,
+          poolLiquidityTargetLocal: primaryPool.liquidityTargetLocal,
+          rating: creditRating.rating,
+        })
+      : null;
+    // Whole ₳1,000 units, then into the corp's capital units: the same rounding
+    // POST applies, so the quote is not a figure the issue cannot reach.
+    const primaryMarket = {
+      hasPool: primaryPool !== null,
+      poolCurrency,
+      // Null means no pool for this currency, in which case POST funds the
+      // whole issue at par.
+      fundableNowAnchor:
+        primaryCapacityLocal === null
+          ? null
+          : Math.round(
+              corpCapitalToAnchor(
+                Math.floor(primaryCapacityLocal / BOND_UNIT_FACE_VALUE) * BOND_UNIT_FACE_VALUE,
+                bondCurrencyCode,
+                corpFxRate
+              )
+            ),
+      unsoldPlacementSharePerTurn: UNSOLD_PLACEMENT_SHARE_PER_TURN,
+    };
+
     const imfBailoutActive = corporation.imfBailoutActive === true;
     const imfFacility = imfBailoutActive
       ? {
@@ -426,7 +471,9 @@ export async function GET(request: Request, { params }: RouteParams) {
       // the three rules is currently binding.
       exitEquity: Math.round(exitEquityAnchor),
       debtHeadroom: Math.round(debtHeadroom),
+      bondUnitFaceAnchor: corpCapitalToAnchor(BOND_UNIT_FACE_VALUE, bondCurrencyCode, corpFxRate),
       issuanceLimitedBy,
+      primaryMarket,
       isCeo,
       cooldownTurnsRemaining,
       currentTurn,
@@ -467,7 +514,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     const { corporation } = resolved;
 
     // CEO check
-    const ceoCheck = requireCeo(corporation, auth.user.userId);
+    const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
     if (corporation.imfBailoutActive) {
@@ -546,7 +593,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       sectorNPV +
       sumCorporateSectorConstructionInProgress(sectors, corporation._id, currentTurn);
 
-    // Per-issuance cap: 25% of annual revenue, floored at $100M
+    // Per-issuance cap: 25% of annual revenue, never below MIN_BOND_ISSUANCE_PER_ISSUE
     const annualRevenuePost = sumCorporateSectorAnnualRevenue(
       sectors,
       corporation._id,
@@ -694,7 +741,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     // `totalIssued` must be LOCAL to match its `currencyCode` tag.
     const corpCurrencyCode = resolveCorpLiquidCurrencyCode(corporation);
     const faceValueLocal = anchorToCorpCapital(faceValue, corpCurrencyCode, postCorpFxRate);
-    const totalUnits = Math.floor(faceValueLocal / BOND_UNIT_FACE_VALUE);
+    const totalUnits = wholeBondUnits(faceValueLocal, BOND_UNIT_FACE_VALUE);
     const actualFaceValueLocal = totalUnits * BOND_UNIT_FACE_VALUE;
     // ₳ mirror for wire + response payload (matches request's faceValue units).
     const actualFaceValueAnchor = corpLiquidCapitalToAnchor(

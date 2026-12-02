@@ -2,7 +2,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import FinancialsTab from "./FinancialsTab";
-import type { CorporationDetail, Financials, FinancialFogMeta } from "./CorporationPageTypes";
+import type {
+  CorporationDetail,
+  Financials,
+  FinancialFogMeta,
+  SectorDetail,
+} from "./CorporationPageTypes";
 import messages from "../../../messages/en/corporations.json";
 
 vi.mock("next-intl", () => ({
@@ -14,7 +19,7 @@ vi.mock("next-intl", () => ({
 vi.mock("@/contexts/CurrencyContext", () => ({
   useCurrency: () => ({
     formatAmount: (n: number) => `M${Math.round(n)}`,
-    toInternalFrom: (n: number) => n,
+    toInternalFrom: (n: number, code: string) => (code === "CAD" ? n / 2 : n),
   }),
 }));
 vi.mock("./GroupOverviewCard", () => ({ GroupOverviewCard: () => null }));
@@ -47,8 +52,8 @@ const financials = {
   bondCouponIncome: 0,
   dividendIncomeReceived: 0,
   governmentBondSubsidy: 0,
-  imfFacilityPaymentDaily: 0,
-  imfFacilityReceiptsDaily: 0,
+  imfFacilityInterestPaidDaily: 0,
+  imfFacilityInterestReceivedDaily: 0,
   totalCosts: 201100,
   income: -73100,
   realizedIncome: -79500,
@@ -59,6 +64,23 @@ const financials = {
 } as Financials;
 
 describe("corporation income statement", () => {
+  it("does not convert anchor-denominated unpaid settlement as Canadian cash", () => {
+    render(
+      <FinancialsTab
+        corporation={{ countryId: "CA", liquidCurrencyCode: "CAD" } as CorporationDetail}
+        financials={{ ...financials, supplyAgreementUnpaidAnchor: 700 }}
+        balanceSheet={null}
+        bondInfo={null}
+        corpId="test"
+        periodView="turn"
+        onPeriodViewChange={vi.fn()}
+        sectors={[]}
+      />
+    );
+    const row = screen.getByText("Unpaid settlement, last turn").closest("tr");
+    expect(row).toBeTruthy();
+    expect(within(row!).getByText("M700")).toBeTruthy();
+  });
   it("shows arrears separately without annualizing the balance or last-turn payment", () => {
     const props = {
       corporation: {
@@ -92,6 +114,61 @@ describe("corporation income statement", () => {
     view.rerender(<FinancialsTab {...props} financials={financials} />);
     expect(screen.queryByText("Arrears remaining")).toBeNull();
   });
+  it("labels a fogged statement as an estimate in the header, not only in a tooltip", () => {
+    const props = {
+      corporation: { countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail,
+      financials,
+      balanceSheet: null,
+      bondInfo: null,
+      corpId: "test",
+      periodView: "daily" as const,
+      onPeriodViewChange: vi.fn(),
+      sectors: [],
+    };
+    const live = render(<FinancialsTab {...props} />);
+    expect(screen.queryByTestId("fog-estimate-label")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Income statement" })).toBeTruthy();
+    live.unmount();
+    render(
+      <FinancialsTab
+        {...props}
+        financialFogOfWar={{ isFinancialFogOfWar: true, maxDeviation: 0.1 } as FinancialFogMeta}
+      />
+    );
+    expect(screen.getByTestId("fog-estimate-label").textContent).toContain(
+      "Estimate from the last quarterly report, within about 10%"
+    );
+    expect(screen.getByRole("heading", { name: "Income statement (estimate)" })).toBeTruthy();
+  });
+  it("always lists construction ordered and in progress outside the costs", () => {
+    const props = {
+      corporation: { countryId: "US", liquidCurrencyCode: "USD" } as CorporationDetail,
+      financials,
+      balanceSheet: null,
+      bondInfo: null,
+      corpId: "test",
+      periodView: "daily" as const,
+      onPeriodViewChange: vi.fn(),
+    };
+    const none = render(<FinancialsTab {...props} sectors={[]} />);
+    expect(screen.getByText("Construction ordered on the latest turn")).toBeTruthy();
+    expect(screen.getByText("Construction in progress (paid, still to arrive)")).toBeTruthy();
+    expect(screen.getAllByText("M0").length).toBeGreaterThanOrEqual(2);
+    none.unmount();
+    render(
+      <FinancialsTab
+        {...props}
+        sectors={[
+          {
+            constructionInProgressAnchor: 11_000,
+            constructionOrderedAnchor: 4_000,
+          } as unknown as SectorDetail,
+        ]}
+      />
+    );
+    expect(screen.getByText("M11000")).toBeTruthy();
+    expect(screen.getByText("M4000")).toBeTruthy();
+  });
   it("shows the estimate-to-recorded change before a retained loss", () => {
     render(
       <FinancialsTab
@@ -107,10 +184,10 @@ describe("corporation income statement", () => {
     );
     expect(screen.getAllByText("Freight charges")).toHaveLength(2);
     expect(screen.getByText("Freight revenue")).toBeTruthy();
-    expect(screen.getByText("Net income, current estimate")).toBeTruthy();
-    expect(screen.getByText("Difference from current estimate")).toBeTruthy();
+    expect(screen.getByText("Net income, forecast")).toBeTruthy();
+    expect(screen.getByText("Difference from forecast")).toBeTruthy();
     expect(screen.getByText("-M6400")).toBeTruthy();
-    expect(screen.getByText(/Current estimates use today's sectors and budgets/)).toBeTruthy();
+    expect(screen.getByText(/Forecast figures use today's sectors and budgets/)).toBeTruthy();
   });
   it("shows the federal tax charged on bond coupon income under Federal tax", () => {
     const props = {

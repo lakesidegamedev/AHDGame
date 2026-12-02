@@ -79,6 +79,20 @@ describe("ProfileAchievements", () => {
     );
   });
 
+  it("says how many achievements the whole account has when this character has fewer", async () => {
+    fetchJson.mockResolvedValue({
+      highlighted: [],
+      allAchievements: [earned],
+      totalEarned: 1,
+      accountTotalEarned: 49,
+      totalAchievements: 67,
+    });
+    renderAchievements();
+
+    await waitFor(() => expect(screen.getByText("1/67")).toBeTruthy());
+    expect(screen.getByText(/49 across all of this player's characters/)).toBeTruthy();
+  });
+
   it("offers highlight editing only on the player's own profile", async () => {
     fetchJson.mockResolvedValue({
       highlighted: [],
@@ -93,5 +107,56 @@ describe("ProfileAchievements", () => {
     renderAchievements(false);
     await waitFor(() => expect(screen.getAllByText("Founding Father").length).toBeGreaterThan(0));
     expect(screen.queryByText("Edit highlights")).toBeNull();
+  });
+
+  it("does not list locked badges in the showcase while the counter reads zero", async () => {
+    fetchJson.mockResolvedValue({
+      highlighted: [],
+      allAchievements: [{ ...earned, earned: false, earnedAt: null }],
+      totalEarned: 0,
+      totalAchievements: 67,
+    });
+    renderAchievements();
+
+    await waitFor(() => expect(screen.getByText("0/67")).toBeTruthy());
+    expect(screen.queryByText("Founding Father")).toBeNull();
+    expect(screen.getByText("No achievements earned yet.")).toBeTruthy();
+  });
+
+  it("names the earlier character on an award earned under another name", async () => {
+    fetchJson.mockResolvedValue({
+      highlighted: [],
+      allAchievements: [{ ...earned, earnedAs: "Ronald Reagan" }],
+      totalEarned: 1,
+      totalAchievements: 67,
+    });
+    renderAchievements();
+
+    await waitFor(() => expect(screen.getAllByText("Earned as Ronald Reagan").length).toBe(1));
+  });
+
+  it("adds no earned-as line when the award was earned under this name", async () => {
+    fetchJson.mockResolvedValue({
+      highlighted: [],
+      allAchievements: [{ ...earned, earnedAs: null }],
+      totalEarned: 1,
+      totalAchievements: 67,
+    });
+    renderAchievements();
+
+    await waitFor(() => expect(screen.getByText("1/67")).toBeTruthy());
+    expect(screen.queryByText(/Earned as/)).toBeNull();
+  });
+
+  it("counts the earned badges it lists", async () => {
+    fetchJson.mockResolvedValue({
+      highlighted: [],
+      allAchievements: [earned],
+      totalEarned: 0,
+      totalAchievements: 67,
+    });
+    renderAchievements();
+
+    await waitFor(() => expect(screen.getByText("1/67")).toBeTruthy());
   });
 });

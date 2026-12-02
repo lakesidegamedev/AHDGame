@@ -1,9 +1,16 @@
+import { directSupplyShares } from "./wholePurchaseReservations";
 import { electricityMarketAdapter } from "@/lib/electricityNetwork/rules/marketAdapter";
 import type { ProducerMarketResult } from "@/lib/market/producerMarket/rules";
-import type { ProducerOffer, PurchaseOrder } from "@/lib/market/producerMarket/producerQuotes";
+import type {
+  ProducerOffer,
+  ProducerTradeReceipt,
+  PurchaseOrder,
+} from "@/lib/market/producerMarket/producerQuotes";
 import { eligibleSetOf, compareId } from "@/lib/market/producerMarket/producerQuotes";
 import { ProducerSupplyPool } from "@/lib/market/producerMarket/supplyPoolRules";
 import { bookKey } from "@/lib/market/producerMarket/bookKey";
+import { reconcileWholeHouseholdPurchases } from "./wholeHouseholdPurchases";
+import { curveSegments, type CurveSegment } from "@/lib/market/producerMarket/curveSegments";
 
 import { sortFundedCountryBookRows } from "@/lib/market/producerMarket/fundedBookRules";
 import { capSharedShares, proRataShares } from "@/lib/market/producerMarket/publicFairShareRules";
@@ -57,7 +64,8 @@ export function settleProducerOrders(
     });
     type Member = (typeof members)[number];
     const key = bookKey(group[0].commodity, group[0].book);
-    const routed = members.some((m) => m.eligible);
+    const pairRouted = members.some((m) => context.hasRestrictions(m.order));
+    const routed = pairRouted || members.some((m) => m.eligible);
     // Reachability depends on route classes, not the number of plants sharing
     // each class. Reuse member cohorts across every supplier and price level.
     const classes = [...new Set(members.map((m) => m.eligible))];
@@ -68,11 +76,18 @@ export function settleProducerOrders(
       let result = reachability.get(supplier.id);
       if (!result) {
         const indices = classes.flatMap((set, i) => (!set || set.has(supplier.id) ? [i] : []));
-        const key = JSON.stringify(indices);
+        const allowed = new Set(indices);
+        const eligibleMembers = pairRouted
+          ? members.filter(
+              (m) => allowed.has(classOf.get(m.eligible)!) && context.mayTrade(m.order, supplier)
+            )
+          : undefined;
+        const key = JSON.stringify(
+          eligibleMembers ? eligibleMembers.map((m) => m.order.id) : indices
+        );
         let live = cohortMembers.get(key);
         if (!live) {
-          const allowed = new Set(indices);
-          live = members.filter((m) => allowed.has(classOf.get(m.eligible)!));
+          live = eligibleMembers ?? members.filter((m) => allowed.has(classOf.get(m.eligible)!));
           cohortMembers.set(key, live);
         }
         result = { key, live };
@@ -80,7 +95,34 @@ export function settleProducerOrders(
       }
       return result;
     };
-    for (const [price, pool] of context.sortedPoolsByBook.get(key) ?? []) {
+    // With the seller preference curve on, the group first draws each
+    // (price, preference) seller group by its curve share; the cheapest-first
+    // levels then clear whatever the members could not take there (budgets and
+    // limit prices differ per member, and routes limit who reaches whom).
+    const pools = context.sortedPoolsByBook.get(key) ?? [];
+    const curveFirst = context.input.demandCurve
+      ? curveSegments({
+          pools,
+          offersByPool: context.offersByPool,
+          remaining: context.remaining,
+          wanted: members.reduce((sum, m) => sum + Math.max(0, m.wanted), 0),
+          maximumUnitPrice: Math.max(...members.map((m) => m.order.maximumUnitPrice)),
+          budget: Number.MAX_VALUE,
+          curve: context.input.demandCurve,
+          ...(routed
+            ? { reachable: (offer: ProducerOffer) => reachable(offer).live.length > 0 }
+            : {}),
+        })
+      : null;
+    const segments = [
+      ...(curveFirst ?? []).map((segment) => ({
+        price: segment.price,
+        pool: segment.pool,
+        curve: segment as CurveSegment | undefined,
+      })),
+      ...pools.map(([price, pool]) => ({ price, pool, curve: undefined })),
+    ];
+    for (const { price, pool, curve } of segments) {
       context.input.checkBudget?.();
       // What a member could still buy at this level: target, reservation group,
       // limit price, and the order, account and spend-group budgets.
@@ -101,7 +143,7 @@ export function settleProducerOrders(
       // Group them once rather than retaining an order-by-supplier fill matrix.
       const cohorts = new Map<string, { suppliers: ProducerOffer[]; live: Member[] }>();
       if (routed) {
-        for (const supplier of context.offersByPool.get(pool) ?? []) {
+        for (const supplier of curve ? curve.offers : (context.offersByPool.get(pool) ?? [])) {
           const { key, live } = reachable(supplier);
           if (live.length === 0) continue;
           const cohort = cohorts.get(key) ?? {
@@ -112,7 +154,9 @@ export function settleProducerOrders(
           cohorts.set(key, cohort);
         }
       }
-      const levels = routed ? [...cohorts.values()] : [{ suppliers: undefined, live: members }];
+      const levels: { suppliers: readonly ProducerOffer[] | undefined; live: Member[] }[] = routed
+        ? [...cohorts.values()]
+        : [{ suppliers: curve && !curve.wholePool ? curve.offers : undefined, live: members }];
       // Within one price/reachability cohort every purchase draws the same
       // pro-rata seller mix. Use the existing lazy stock primitive instead of
       // walking every seller for every buyer. Flush once before another price
@@ -146,16 +190,31 @@ export function settleProducerOrders(
           internal,
         });
       }
+      // A curve segment sells at most its curve share. Every proposal at this
+      // level shares that cap, so routed cohorts split it the same way they
+      // split a level's stock today.
+      const segmentLimit = curve ? { left: curve.units } : undefined;
       const supplyOf = (suppliers: readonly ProducerOffer[] | undefined) =>
-        suppliers ? routedPools.get(suppliers)!.stock.total : pool.total;
+        Math.min(
+          suppliers ? routedPools.get(suppliers)!.stock.total : pool.total,
+          segmentLimit?.left ?? Infinity
+        );
       for (let round = 0; round <= members.length + cohorts.size; round++) {
+        // Nothing is bought until the proposals are set, so each member's cap
+        // is read once per round; purchases below read it afresh.
+        const openingCap = new Map<Member, number>();
+        const capAtOpen = (m: Member): number => {
+          let cap = openingCap.get(m);
+          if (cap === undefined) openingCap.set(m, (cap = capOf(m)));
+          return cap;
+        };
         const proposals = levels.flatMap(({ suppliers, live: candidates }) => {
           const supply = supplyOf(suppliers);
           if (!(supply > 0)) return [];
-          const live = candidates.filter((m) => capOf(m) > 0);
+          const live = candidates.filter((m) => capAtOpen(m) > 0);
           const shares = proRataShares(
             supply,
-            live.map((m) => ({ weight: m.wanted, cap: capOf(m) }))
+            live.map((m) => ({ weight: m.wanted, cap: capAtOpen(m) }))
           );
           return live.map((m, i) => ({ m, suppliers, units: shares[i] }));
         });
@@ -163,7 +222,7 @@ export function settleProducerOrders(
         const shares = capSharedShares(
           proposals.map((p) => p.units),
           proposals.map(({ m }) => [
-            { id: m.orderLimitId, units: capOf(m) },
+            { id: m.orderLimitId, units: capAtOpen(m) },
             {
               id: m.accountLimitId,
               units: price > 0 ? context.budgets.get(m.order.accountId)! / price : Infinity,
@@ -179,6 +238,7 @@ export function settleProducerOrders(
             ...(m.order.quantityGroup
               ? [{ id: m.quantityLimitId!, units: m.quantityGroup!.remaining }]
               : []),
+            ...(segmentLimit ? [{ id: "segment", units: segmentLimit.left }] : []),
           ])
         );
         let short = false;
@@ -198,6 +258,7 @@ export function settleProducerOrders(
             routedPools.get(suppliers)
           );
           moved += take;
+          if (segmentLimit) segmentLimit.left = Math.max(0, segmentLimit.left - take);
           m.wanted = Math.max(0, m.wanted - take);
           if (m.quantityGroup)
             m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
@@ -247,12 +308,54 @@ export function settleProducerOrders(
       : (order.maximumSpend ?? Number.MAX_VALUE);
     const eligible = eligibleSetOf(order) ?? null;
     const key = bookKey(order.commodity, order.book);
-    if (!eligible && !order.supplierOfferId && order.contractUnitPrice == null) {
+    if (
+      !eligible &&
+      !order.supplierOfferId &&
+      order.contractUnitPrice == null &&
+      !context.hasRestrictions(order)
+    ) {
       const ownTake = (0, context.fillOwnStock)(order, wanted);
       wanted = Math.max(0, wanted - ownTake);
       if (quantityGroup && ownTake > 0)
         quantityGroup.remaining = Math.max(0, quantityGroup.remaining - ownTake);
-      for (const [price, pool] of context.sortedPoolsByBook.get(key) ?? []) {
+      const pools = context.sortedPoolsByBook.get(key) ?? [];
+      const curve =
+        context.input.demandCurve && wanted > 0
+          ? curveSegments({
+              pools,
+              offersByPool: context.offersByPool,
+              remaining: context.remaining,
+              wanted,
+              maximumUnitPrice: order.maximumUnitPrice,
+              budget: Math.min(
+                context.budgets.get(order.accountId)!,
+                orderBudget,
+                (0, context.groupBudget)(order)
+              ),
+              curve: context.input.demandCurve,
+            })
+          : null;
+      if (curve) {
+        for (const segment of curve) {
+          const take = Math.min(segment.units, wanted);
+          if (!(take > 0)) continue;
+          const amount = segment.wholePool
+            ? (0, context.buyFromPool)(order, segment.price, segment.pool, take)
+            : (0, context.buyFromPool)(
+                order,
+                segment.price,
+                segment.pool,
+                take,
+                segment.offers,
+                segment.total
+              );
+          wanted = Math.max(0, wanted - take);
+          if (quantityGroup) quantityGroup.remaining = Math.max(0, quantityGroup.remaining - take);
+          orderBudget = Math.max(0, orderBudget - amount);
+        }
+        return;
+      }
+      for (const [price, pool] of pools) {
         if (!(wanted > 0) || price > order.maximumUnitPrice) break;
         const budget = Math.min(
           context.budgets.get(order.accountId)!,
@@ -273,6 +376,7 @@ export function settleProducerOrders(
         (offer.accountId === order.accountId ||
           (order.contractUnitPrice ?? offer.unitPrice) <= order.maximumUnitPrice) &&
         (!order.supplierOfferId || order.supplierOfferId === offer.id) &&
+        context.mayTrade(order, offer) &&
         (!eligible || eligible.has(offer.id))
     );
     const tiers = new Map<number, ProducerOffer[]>();
@@ -297,18 +401,22 @@ export function settleProducerOrders(
         );
         const take = Math.min(wanted, total, internal || price === 0 ? wanted : budget / price);
         if (!(take > 0) || !(total > 0)) continue;
-        context.fills.push(
-          (0, context.fillsWithCountries)(
-            order,
-            {
-              orderId: order.id,
-              kind: internal ? "internalTransfer" : "sale",
-              unitPrice: internal ? 0 : price,
-              units: take,
-            },
-            group
-          )
+        const fill = context.fillsWithCountries(
+          order,
+          {
+            orderId: order.id,
+            kind: internal ? "internalTransfer" : "sale",
+            unitPrice: internal ? 0 : price,
+            units: take,
+          },
+          group
         );
+        context.fills.push(fill);
+        if (!internal && order.wholeUnits) {
+          context.wholePurchases.record(order, fill, () =>
+            directSupplyShares(group, context.remaining.get, total)
+          );
+        }
         for (const offer of group) {
           const available = context.remaining.get(offer.id)!;
           const units = Math.min(available, (take / total) * available);
@@ -354,6 +462,7 @@ export function settleProducerOrders(
           if (internal) {
             seller.internalDeliveredUnits += units;
             (0, context.recordInternal)(offer, order, units);
+            buyer.internalDeliveredUnits = (buyer.internalDeliveredUnits ?? 0) + units;
           } else seller.soldUnits += units;
           seller.deliveredUnits += units;
           seller.revenue += amount;
@@ -372,8 +481,10 @@ export function settleProducerOrders(
       : []
   );
   const deferred: PurchaseOrder[] = [];
+  const afterMarket: PurchaseOrder[] = [];
   for (const order of context.orders) {
-    if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId))
+    if (order.afterMarket) afterMarket.push(order);
+    else if (context.marketFirst.has(order.accountId) || outsideFirstAccounts.has(order.accountId))
       deferred.push(order);
     else clearOrder(order);
   }
@@ -382,7 +493,7 @@ export function settleProducerOrders(
   // wants is offered to leftover supply in its neighbouring states' books.
   for (const order of context.orders) {
     if (electricity && order.commodity === "energy") continue;
-    if (!order.spillBooks?.length) continue;
+    if (order.afterMarket || !order.spillBooks?.length) continue;
     if (order.supplierOfferId || order.contractUnitPrice != null) continue;
     if (order.quantityGroup || order.eligibleOfferIds) continue;
     let wanted = order.units - (context.orderResults.get(order.id)?.deliveredUnits ?? 0);
@@ -405,6 +516,62 @@ export function settleProducerOrders(
       }));
     }
   }
+  // Wider-economy seller: what an order still wants after every pass above may
+  // come from its fallback offers, which sit on their own book, so a real
+  // seller always sells first.
+  const fallbackOffers = new Map<string, ProducerOffer>();
+  {
+    const wanted = new Set<string>();
+    for (const order of context.orders)
+      for (const id of order.fallbackOfferIds ?? []) wanted.add(id);
+    if (wanted.size > 0)
+      for (const offer of context.input.offers)
+        if (wanted.has(offer.id)) fallbackOffers.set(offer.id, offer);
+  }
+  // Buyers in the seller's own country come first; export orders (a
+  // background country's imports) take what is left in a second pass.
+  const fallbackPass = (home: boolean) => {
+    for (const order of fallbackOffers.size > 0 ? context.orders : []) {
+      if (order.afterMarket || !order.fallbackOfferIds?.length) continue;
+      if (electricity && order.commodity === "energy") continue;
+      const settled = context.orderResults.get(order.id)!;
+      const quantityGroup =
+        order.quantityGroup && context.quantityGroups.get(order.quantityGroup.id);
+      const wanted = Math.min(
+        order.units - settled.deliveredUnits,
+        quantityGroup ? quantityGroup.remaining : Number.MAX_VALUE
+      );
+      // Rounding dust left on a filled order is not demand.
+      if (!(wanted > 1e-9 * Math.max(1, order.units))) continue;
+      const byPrice = new Map<number, ProducerOffer[]>();
+      let book: string | undefined;
+      for (const id of order.fallbackOfferIds) {
+        const offer = fallbackOffers.get(id);
+        if (!offer || offer.commodity !== order.commodity) continue;
+        if ((offer.countryId === order.countryId) !== home) continue;
+        book ??= offer.book;
+        if (offer.book !== book) continue;
+        const level = byPrice.get(offer.unitPrice) ?? [];
+        level.push(offer);
+        byPrice.set(offer.unitPrice, level);
+      }
+      if (!book) continue;
+      const spendLeft = Math.max(0, (order.maximumSpend ?? Number.MAX_VALUE) - settled.cost);
+      context.fillLocalOffers(
+        order,
+        wanted,
+        order.fallbackCashOnly
+          ? Math.min(spendLeft, Math.max(0, context.cash.get(order.accountId) ?? 0))
+          : spendLeft,
+        byPrice,
+        { spillBook: book }
+      );
+    }
+  };
+  fallbackPass(true);
+  fallbackPass(false);
+  // After-market orders take only what every other buyer left.
+  for (const order of afterMarket) clearOrder(order);
   for (const offer of context.input.offers) {
     if (!context.poolByOffer.get(offer.id)!.hasPooledSales) continue;
     const seller = context.offerResults.get(offer.id)!;
@@ -415,6 +582,26 @@ export function settleProducerOrders(
     seller.revenue += amount;
     context.cash.set(offer.accountId, (0, context.credited)(offer.accountId, amount));
   }
+  const tradeReceipt: ProducerTradeReceipt = {
+    turn: context.input.turn,
+    offers: context.input.offers,
+    orders: context.input.orders,
+    ...(context.input.blockedAccountPairs?.size
+      ? {
+          blockedAccountPairs: [...context.input.blockedAccountPairs].map(
+            ([account, blocked]) => [account, [...blocked]] as const
+          ),
+        }
+      : {}),
+    ...(context.input.blockedAccountPairs?.size &&
+    context.input.electricityNetwork?.mode === "enforced"
+      ? { pairRestrictionExemptCommodities: ["energy"] }
+      : {}),
+    fills: context.fills,
+    tradeCount: context.tradeCount,
+  };
+  const electricitySummary = electricity?.summary();
+  reconcileWholeHouseholdPurchases(context, tradeReceipt, electricitySummary);
   if (context.tracked) {
     for (const order of context.input.orders) {
       const row = (0, context.regionalBookRow)(order);
@@ -441,17 +628,11 @@ export function settleProducerOrders(
     }
   }
   return {
-    ...(electricity ? { electricity: electricity.summary() } : {}),
+    ...(electricitySummary ? { electricity: electricitySummary } : {}),
     accounts: [...context.cash]
       .sort(([a], [b]) => compareId(a, b))
       .map(([id, value]) => ({ id, cash: value })),
-    tradeReceipt: {
-      turn: context.input.turn,
-      offers: context.input.offers,
-      orders: context.input.orders,
-      fills: context.fills,
-      tradeCount: context.tradeCount,
-    },
+    tradeReceipt,
     offers: [...context.offerResults.values()].sort((a, b) => compareId(a.id, b.id)),
     orders: [...context.orderResults.values()].sort((a, b) => compareId(a.id, b.id)),
     ...(context.internalDeliveries

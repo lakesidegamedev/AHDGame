@@ -1,4 +1,8 @@
-import { getCharactersCollection } from "@/lib/db/collections/characters";
+import type { NationalCrisisApprovalEffect } from "@/lib/approval/nationalCrisisApproval";
+import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
+import { loadAccountabilityAttributions } from "./attribution";
+import { regionalApprovalFilter } from "@/lib/approval/rules/regionalIdentity";
+import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 import { createHash } from "node:crypto";
 import {
   ObjectId,
@@ -53,22 +57,13 @@ const WITNESS_CAP = 200;
  * Approval is additive, so the effect and its witness land in one document
  * update: the filter refuses a write whose witness is already on the document.
  */
-function witnessedApproval(delta: number, witness: string) {
-  return [
-    {
-      $set: {
-        approvalRating: {
-          $max: [0, { $min: [100, { $add: [{ $ifNull: ["$approvalRating", 50] }, delta] }] }],
-        },
-        appliedCrisisEffects: {
-          $slice: [
-            { $concatArrays: [{ $ifNull: ["$appliedCrisisEffects", []] }, [witness]] },
-            -WITNESS_CAP,
-          ],
-        },
-      },
-    },
-  ];
+function approvalWitness(witness: string) {
+  return {
+    $slice: [
+      { $concatArrays: [{ $ifNull: ["$appliedCrisisEffects", []] }, [witness]] },
+      -WITNESS_CAP,
+    ],
+  };
 }
 
 function shiftId(crisisId: ObjectId, countryId: string, partyId: string, region: string): ObjectId {
@@ -91,10 +86,22 @@ async function writeReceipted<T extends Document>(
 ): Promise<void> {
   if (items.length === 0) return;
   try {
-    await collection.bulkWrite(
+    const written = await collection.bulkWrite(
       items.map((item) => item.op),
       { ordered: true }
     );
+    if (typeof written?.matchedCount === "number" && written.matchedCount < items.length) {
+      const identities = items.map(({ op }) => {
+        if (!("updateOne" in op)) throw new Error("Approval delivery requires updates");
+        const { appliedCrisisEffects: _witness, ...identity } = op.updateOne.filter;
+        return identity;
+      });
+      const existing = await collection.countDocuments({
+        $or: identities,
+      } as import("mongodb").Filter<T>);
+      if (existing < items.length)
+        throw new Error("Approval delivery needs an initialized regional snapshot");
+    }
   } catch (error) {
     const failedAt = (error as { writeErrors?: { index?: number }[] }).writeErrors?.[0]?.index;
     for (const item of items.slice(0, failedAt ?? 0)) receipts?.mark(item.key);
@@ -123,51 +130,65 @@ export async function settleCrisisConsequences(
   if (verdicts.length === 0) return result;
 
   const holderIds = verdicts
-    .filter((v) => ObjectId.isValid(v.holderId))
+    .filter((v) => v.attribution === undefined && ObjectId.isValid(v.holderId))
     .map((v) => new ObjectId(v.holderId));
-  const characters = await (
-    await getCharactersCollection(db)
-  )
-    .find({ _id: { $in: holderIds } }, { projection: { party: 1, countryId: 1, currentOffice: 1 } })
-    .toArray();
-  const byId = new Map(characters.map((character) => [character._id.toString(), character]));
+  const actors = await loadAccountabilityAttributions(
+    db,
+    holderIds.map((id) => id.toString())
+  );
 
-  const nationalApproval = new Map<string, number>();
-  const stateApproval = new Map<string, { countryId: string; delta: number }>();
+  const lastHeadAction = new Map<string, number>();
+  for (const entry of instance.ledger) {
+    if (entry.role === "headOfState") {
+      lastHeadAction.set(
+        entry.holderId,
+        Math.max(entry.turn, lastHeadAction.get(entry.holderId) ?? 0)
+      );
+    }
+  }
+  const nationalApproval = new Map<string, NationalCrisisApprovalEffect[]>();
+  const stateApproval = new Map<string, { countryId: string; stateId: string; delta: number }>();
   const partyShift = new Map<string, { countryId: string; partyId: string; pct: number }>();
 
   for (const verdict of verdicts) {
-    const character = byId.get(verdict.holderId);
-    if (!character?.countryId) continue;
-    const countryId = character.countryId as string;
+    const actor =
+      verdict.attribution === undefined ? actors.get(verdict.holderId) : verdict.attribution;
+    if (!actor?.countryId) continue;
+    const countryId = actor.countryId;
 
     if (verdict.role === "headOfState") {
-      nationalApproval.set(
-        countryId,
-        (nationalApproval.get(countryId) ?? 0) + verdict.approvalDelta
-      );
+      const effects = nationalApproval.get(countryId) ?? [];
+      effects.push({
+        holderId: verdict.holderId,
+        holderTurn: lastHeadAction.get(verdict.holderId)!,
+        delta: verdict.approvalDelta,
+        startsAtTurn: turn,
+        expiresAtTurn: turn + ELECTION_SHIFT_TURNS,
+      });
+      nationalApproval.set(countryId, effects);
     } else if (verdict.role === "stateGovernor") {
-      const state = (character.currentOffice as { state?: string } | null)?.state;
+      const state = actor.stateId;
       if (state) {
-        const key = state.toUpperCase();
-        const row = stateApproval.get(key) ?? { countryId, delta: 0 };
+        const stateId = state.toUpperCase();
+        const key = `${countryId}:${stateId}`;
+        const row = stateApproval.get(key) ?? { countryId, stateId, delta: 0 };
         row.delta += verdict.approvalDelta;
         stateApproval.set(key, row);
       }
     }
 
-    if (ELECTORAL_ROLES.has(verdict.role) && character.party) {
-      const key = `${countryId}|${character.party}`;
-      const row = partyShift.get(key) ?? { countryId, partyId: character.party, pct: 0 };
+    if (ELECTORAL_ROLES.has(verdict.role) && actor.partyId) {
+      const key = `${countryId}|${actor.partyId}`;
+      const row = partyShift.get(key) ?? { countryId, partyId: actor.partyId, pct: 0 };
       row.pct += partyElectionPct(verdict.approvalDelta);
       partyShift.set(key, row);
     }
   }
 
   const nationalOps: { key: string; op: AnyBulkWriteOperation<GovernmentApproval> }[] = [];
-  for (const [countryId, delta] of nationalApproval) {
+  for (const [countryId, effects] of nationalApproval) {
     const key = `national:${countryId}`;
-    if (Math.abs(delta) < 0.01 || receipts?.done.has(key)) continue;
+    if (receipts?.done.has(key)) continue;
     const witness = `${targets.crisisId.toHexString()}:${key}`;
     nationalOps.push({
       key,
@@ -177,30 +198,40 @@ export async function settleCrisisConsequences(
             _id: countryId as GovernmentApproval["_id"],
             appliedCrisisEffects: { $ne: witness },
           },
-          update: witnessedApproval(delta, witness),
+          update: [
+            {
+              $set: {
+                [`nationalCrisisApproval.settlement_${targets.crisisId.toHexString()}`]: effects,
+                appliedCrisisEffects: approvalWitness(witness),
+              },
+            },
+          ],
         },
       },
     });
   }
   const stateOps: { key: string; op: AnyBulkWriteOperation<StateApprovalHistory> }[] = [];
-  for (const [stateId, { countryId, delta }] of stateApproval) {
-    const key = `state:${stateId}`;
-    if (Math.abs(delta) < 0.01 || receipts?.done.has(key)) continue;
+  for (const { stateId, countryId, delta } of stateApproval.values()) {
+    const key = `state:${countryId}:${stateId}`;
+    if (Math.abs(delta) < 0.01 || receipts?.done.has(key) || receipts?.done.has(`state:${stateId}`))
+      continue;
     const witness = `${targets.crisisId.toHexString()}:${key}`;
     stateOps.push({
       key,
       op: {
         updateOne: {
           filter: {
-            _id: stateId,
-            countryId: countryId as StateApprovalHistory["countryId"],
-            appliedCrisisEffects: { $ne: witness },
+            ...regionalApprovalFilter(countryId, stateId),
+            appliedCrisisEffects: {
+              $nin: [witness, `${targets.crisisId.toHexString()}:state:${stateId}`],
+            },
           },
-          update: witnessedApproval(delta, witness),
+          update: approvalDeltaUpdate(delta, { appliedCrisisEffects: approvalWitness(witness) }),
         },
       },
     });
   }
+  await ensureGovernmentApproval(db, [...nationalApproval.keys()]);
   await writeReceipted(governmentApprovalsCollection(db), nationalOps, receipts);
   await writeReceipted(stateApprovalHistoryCollection(db), stateOps, receipts);
   result.approvalWrites = nationalOps.length + stateOps.length;

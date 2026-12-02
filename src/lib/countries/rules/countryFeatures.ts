@@ -15,6 +15,9 @@ import { UI_FEATURES } from "./features/ui";
 export const COUNTRY_FEATURES = {
   /** Seeded Commons MPs can lead the official opposition without a player chair. */
   nppOppositionLeader: ["CA"],
+  guidedUnionLaw: ["CA"],
+  /** Seated lower-house members may independently nominate a prime minister. */
+  pmNominationByLowerMember: ["JP"],
   /** The head of government must retain an elected lower-chamber seat. */
   pmRequiresLowerSeat: ["UK", "CA"],
   /** A pinned singleplayer PM may keep the scenario office without a Commons seat. */
@@ -23,6 +26,8 @@ export const COUNTRY_FEATURES = {
   ukDevolutionAndConference: ["UK"],
   /** Commons recall petitions. */
   ukRecall: ["UK"],
+  /** National impeachment of vice presidents and confirmed cabinet members. */
+  impeachmentVicePresidentAndCabinet: ["US"],
   /** Supreme Court case docket and justice actions. */
   supremeCourtDocket: ["US"],
   /** Landesliste (state list) party management. */

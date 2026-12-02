@@ -1,3 +1,4 @@
+import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { ApiError, badRequest, forbidden, notFound } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
 import { clearWhippedFromVote } from "@/lib/congress/clearWhippedVote";
@@ -16,12 +17,17 @@ import {
   getPMAppointmentVotesCollection,
 } from "@/lib/db/collections/governmentFormation";
 import { getParliamentaryCountryConfig } from "@/lib/government/parliamentaryCountry";
-import { activeAppointmentVoteFilter } from "@/lib/government/appointmentVoteDedup";
+import {
+  activeAppointmentVoteFilter,
+  activeMemberPmVoteFilter,
+} from "@/lib/government/appointmentVoteDedup";
+import { pmMemberNominationSeat } from "@/lib/government/pmMemberNomination";
+import { tallySeatsByParty } from "@/lib/turn/parliamentaryGovernment";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { canTriggerNoConfidence } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
-import { ObjectId, type Db } from "mongodb";
-import type { Character, ElectedOfficial, PoliticalParty } from "@/lib/db/types";
+import { ObjectId, type Db, type Document } from "mongodb";
+import type { Character } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -91,24 +97,15 @@ export async function proposePmAppointment(
       nominator._id,
       govFormation.majorityThreshold
     );
-    if (!eligibility.eligible) {
+    const memberSeat = await pmMemberNominationSeat(
+      db,
+      countryId,
+      nominator._id,
+      offices.lowerOfficeType
+    );
+    if (!eligibility.eligible && !memberSeat) {
       throw forbidden(
         "Only an eligible Party Chair or Coalition Chair can nominate a PM candidate"
-      );
-    }
-
-    // PM votes only — an active head-of-state vote (shared collection,
-    // office: "headOfState") must not block a PM nomination.
-    const existingVote = await getPMAppointmentVotesCollection(db).findOne(
-      activeAppointmentVoteFilter(countryId, eligibility, nominator._id, "primeMinister")
-    );
-    if (existingVote) {
-      throw badRequest(
-        existingVote.nominatedByCharacterId?.equals(nominator._id)
-          ? "You already have an active appointment vote"
-          : eligibility.coalitionId != null
-            ? "Your coalition already has an active appointment vote"
-            : "Your party already has an active appointment vote"
       );
     }
 
@@ -128,6 +125,7 @@ export async function proposePmAppointment(
       characterId: nomineeId,
       countryId,
       officeType: lowerChamberKey,
+      isNPP: { $ne: true },
     });
     if (!nomineeOfficial) {
       throw badRequest(
@@ -137,13 +135,43 @@ export async function proposePmAppointment(
 
     const nomineePartyStr = nomineeOfficial.party ?? nomineeChar.party ?? "";
     const nomineePartyId = parseInt(nomineePartyStr, 10);
-    if (!eligibility.qualifyingPartyIds.includes(nomineePartyId)) {
+    const chairCanNominate =
+      eligibility.eligible && eligibility.qualifyingPartyIds.includes(nomineePartyId);
+    let memberPath = !!memberSeat && !chairCanNominate;
+    if (memberSeat && chairCanNominate && eligibility.eligible) {
+      const existingChairVote = await getPMAppointmentVotesCollection(db).findOne(
+        activeAppointmentVoteFilter(countryId, eligibility, nominator._id, "primeMinister")
+      );
+      if (existingChairVote && !existingChairVote.nominatedByCharacterId?.equals(nominator._id))
+        memberPath = true;
+    }
+    if (!chairCanNominate && !memberPath) {
       throw forbidden(
-        eligibility.coalitionId != null
+        eligibility.eligible && eligibility.coalitionId != null
           ? "Nominee must be a member of one of the coalition parties"
           : "Nominee must be a member of your party"
       );
     }
+    const existingFilter = memberPath
+      ? activeMemberPmVoteFilter(countryId, nominator._id)
+      : activeAppointmentVoteFilter(
+          countryId,
+          eligibility as Extract<typeof eligibility, { eligible: true }>,
+          nominator._id,
+          "primeMinister"
+        );
+    const existingVote = await getPMAppointmentVotesCollection(db).findOne(existingFilter);
+    if (existingVote) {
+      throw badRequest(
+        existingVote.nominatedByCharacterId?.equals(nominator._id) || memberPath
+          ? "You already have an active appointment vote"
+          : eligibility.eligible && eligibility.coalitionId != null
+            ? "Your coalition already has an active appointment vote"
+            : "Your party already has an active appointment vote"
+      );
+    }
+    const partyForVote = memberPath ? (nomineeOfficial.party ?? "") : nomineePartyStr;
+    const formationType = eligibility.eligible ? eligibility.formationType : "minority";
 
     const now = new Date(gameTime.effectiveNow);
     const closesAt = new Date(now.getTime() + PM_VOTE_DURATION_HOURS * 3_600_000);
@@ -152,11 +180,16 @@ export async function proposePmAppointment(
       countryId,
       nomineeCharacterId: nomineeId,
       nomineeName: nomineeChar.name,
-      nomineePartyId: nomineePartyStr,
+      nomineePartyId: partyForVote,
       nominatedByCharacterId: nominator._id,
-      formationType: eligibility.formationType,
-      coalitionId: eligibility.coalitionId,
-      coalitionPartyIds: eligibility.coalitionPartyIds,
+      formationType,
+      coalitionId: memberPath ? null : eligibility.eligible ? eligibility.coalitionId : null,
+      coalitionPartyIds: memberPath
+        ? null
+        : eligibility.eligible
+          ? eligibility.coalitionPartyIds
+          : null,
+      ...(memberPath ? { nominationMode: "member" as const } : {}),
       votesFor: 0,
       votesAgainst: 0,
       votes: {} as Record<string, "aye" | "nay">,
@@ -169,6 +202,83 @@ export async function proposePmAppointment(
       updatedAt: now,
     };
 
+    if (memberPath && memberSeat) {
+      return await withSessionDb(db, async (tx) => {
+        const currentFormation = await getGovernmentFormationsCollection(tx).findOneAndUpdate(
+          { _id: countryId, pmAppointmentNominationLockId: nominationLockId },
+          { $inc: { pmAppointmentNominationRevision: 1 } },
+          { returnDocument: "after" }
+        );
+        if (!currentFormation) throw new ApiError(409, "The nomination changed. Try again.");
+        if (currentFormation.status !== "pending") {
+          const activeVote = await getNoConfidenceVotesCollection(tx).findOneAndUpdate(
+            { countryId, status: "active" },
+            { $inc: { pmAppointmentNominationRevision: 1 } },
+            { returnDocument: "after" }
+          );
+          if (!activeVote)
+            throw badRequest(
+              "PM appointment is only available when government formation is pending or a vote of no confidence is active"
+            );
+        }
+        const seats = electedOfficialsCollection<Document>(tx);
+        const uniqueIds = [
+          ...new Set([memberSeat._id.toString(), nomineeOfficial._id.toString()]),
+        ].map((id) => new ObjectId(id));
+        const guarded = await seats.updateMany(
+          {
+            _id: { $in: uniqueIds },
+            countryId,
+            officeType: offices.lowerOfficeType,
+            isNPP: { $ne: true },
+          },
+          { $inc: { pmNominationFence: 1 } }
+        );
+        if (guarded.matchedCount !== uniqueIds.length)
+          throw forbidden("The filer or nominee no longer holds a lower-house seat");
+        const stillNominee = await seats.findOne({
+          _id: nomineeOfficial._id,
+          characterId: nomineeId,
+          countryId,
+          officeType: offices.lowerOfficeType,
+          party: nomineeOfficial.party ?? null,
+        });
+        const stillFiler = await seats.findOne({
+          _id: memberSeat._id,
+          characterId: nominator._id,
+          countryId,
+          officeType: offices.lowerOfficeType,
+        });
+        if (!stillNominee || !stillFiler)
+          throw forbidden("The filer or nominee no longer holds a lower-house seat");
+        if (
+          await getPMAppointmentVotesCollection(tx).findOne(
+            activeMemberPmVoteFilter(countryId, nominator._id)
+          )
+        )
+          throw badRequest("You already have an active appointment vote");
+        if (
+          await getPMAppointmentVotesCollection(tx).findOne({
+            countryId,
+            status: "active",
+            office: { $exists: false },
+            nominationMode: "member",
+            nomineeCharacterId: nomineeId,
+          })
+        )
+          throw badRequest("This nominee already has an active member appointment vote");
+        const currentSeats = await tallySeatsByParty(tx, countryId);
+        const memberFormation =
+          (currentSeats[partyForVote] ?? 0) >= currentFormation.majorityThreshold
+            ? "majority"
+            : "minority";
+        const voteResult = await getPMAppointmentVotesCollection(tx).insertOne({
+          ...voteDoc,
+          formationType: memberFormation,
+        });
+        return { success: true as const, voteId: voteResult.insertedId.toString() };
+      });
+    }
     const voteResult = await getPMAppointmentVotesCollection(db).insertOne(voteDoc);
     return { success: true, voteId: voteResult.insertedId.toString() };
   } finally {
@@ -415,6 +525,17 @@ export async function proposeNoConfidence(
   proposerUserId: string,
   proposer: Pick<Character, "_id" | "name">
 ): Promise<{ success: true; voteId: string }> {
+  return withSessionDb(db, (tx) =>
+    proposeNoConfidenceInTransaction(tx, countryId, proposerUserId, proposer)
+  );
+}
+
+async function proposeNoConfidenceInTransaction(
+  db: Db,
+  countryId: CountryId,
+  proposerUserId: string,
+  proposer: Pick<Character, "_id" | "name">
+): Promise<{ success: true; voteId: string }> {
   getParliamentaryCountryConfig(countryId);
   const offices = await loadRuntimeCountryOffices(db, countryId);
   const countryConfig = offices.config;
@@ -508,7 +629,13 @@ export async function proposeNoConfidence(
 
   const voteResult = await getNoConfidenceVotesCollection(db).insertOne(voteDoc);
   const claimResult = await getGovernmentFormationsCollection(db).findOneAndUpdate(
-    { _id: countryId, activeVoteId: null },
+    {
+      _id: countryId,
+      activeVoteId: null,
+      status: "formed",
+      pmCharacterId: govFormation.pmCharacterId ?? null,
+      pmNppId: govFormation.pmNppId ?? null,
+    },
     { $set: { activeVoteId: voteResult.insertedId, updatedAt: now } }
   );
   if (!claimResult) {
@@ -516,16 +643,18 @@ export async function proposeNoConfidence(
     throw badRequest("A no-confidence vote is already in progress");
   }
 
-  await notifyNoConfidenceParticipants(
-    db,
-    countryId,
-    proposerUserId,
-    proposer.name,
-    govFormation.pmCharacterId,
-    targetPmName,
-    offices.lowerOfficeType,
-    countryConfig.legislature.lowerChamber.shortName,
-    countryConfig.executiveTitle
+  await afterCommit(db, () =>
+    notifyNoConfidenceParticipants(
+      unboundDb(db),
+      countryId,
+      proposerUserId,
+      proposer.name,
+      govFormation.pmCharacterId,
+      targetPmName,
+      offices.lowerOfficeType,
+      countryConfig.legislature.lowerChamber.shortName,
+      countryConfig.executiveTitle
+    )
   );
 
   return { success: true, voteId: voteResult.insertedId.toString() };
@@ -597,6 +726,21 @@ export async function castNoConfidenceVote(
 }
 
 export async function triggerPrimeMinisterSnapElection(
+  db: Db,
+  countryId: CountryId,
+  character: Pick<Character, "_id" | "name">
+): Promise<{
+  success: true;
+  message: string;
+  snapElectionsUsed: number;
+  snapElectionsRemaining: number;
+}> {
+  return withSessionDb(db, (tx) =>
+    triggerPrimeMinisterSnapElectionInTransaction(tx, countryId, character)
+  );
+}
+
+async function triggerPrimeMinisterSnapElectionInTransaction(
   db: Db,
   countryId: CountryId,
   character: Pick<Character, "_id" | "name">

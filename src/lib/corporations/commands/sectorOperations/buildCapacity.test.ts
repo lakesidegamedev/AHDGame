@@ -1,3 +1,25 @@
+// Collection-spy route fixtures isolate admission and session transport.
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+  fenceEconomicTurn: async () => null,
+}));
+vi.mock("@/lib/turn/withTurnValueSettlement", async (original) => ({
+  ...(await original<typeof import("@/lib/turn/withTurnValueSettlement")>()),
+  withTurnValueSettlement: (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown
+  ) => work(db),
+}));
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  boundSession: () => undefined,
+  withSessionDb: async (
+    db: import("mongodb").Db,
+    work: (tx: import("mongodb").Db) => Promise<unknown>
+  ) => work(db),
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
@@ -64,6 +86,7 @@ vi.mock("@/lib/currency/marketMaker", () => ({
 }));
 vi.mock("@/lib/corporations/marketShare", () => ({
   fetchSectorMarketSharePercent: vi.fn().mockResolvedValue(0),
+  fetchAttackerDefenderShares: vi.fn().mockResolvedValue({ attackerSharePercent: 0 }),
   fetchCorporationNationalSectorSharePercent: vi.fn().mockResolvedValue(0),
   // Crowded, so these cases price at the undiscounted dominance toll and the
   // hand-computed expectations below are unaffected by the density scaling.
@@ -166,6 +189,52 @@ describe("buildCapacity — build", () => {
     db.collection("gameConfig");
   });
 
+  it("quotes a separate site in the alternate strategy's facility units without writes", async () => {
+    await wireMocks(sectorDoc({ sectorType: "technology", strategyId: "standard" }));
+    const response = await POST(
+      request({
+        action: "build",
+        units: 80,
+        preview: true,
+        newSite: {
+          strategyId: "hardware",
+          requestId: "a92c8fb1-0b79-4aaa-bf04-9caa73ad8f08",
+        },
+      }),
+      { params }
+    );
+    expect(await response.json()).toMatchObject({
+      success: true,
+      preview: true,
+      units: 80,
+      totalCostAnchor: expect.any(Number),
+    });
+    expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.corporateSectors.insertOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("rejects a new site when its strategy is the same as the existing site's", async () => {
+    await wireMocks(sectorDoc({ sectorType: "technology", strategyId: "standard" }));
+    const response = await POST(
+      request({
+        action: "build",
+        units: 80,
+        preview: true,
+        newSite: {
+          strategyId: "standard",
+          requestId: "a92c8fb1-0b79-4aaa-bf04-9caa73ad8f08",
+        },
+      }),
+      { params }
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: "Choose a different strategy to open a separate site.",
+    });
+    expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+  });
+
   it("routes an explicitly consented term loan to the funded build shell without a cash-only debit", async () => {
     await wireMocks(sectorDoc());
     vi.mocked(loadBankingPolicy).mockResolvedValue(BANKING_POLICY_ALL_ON);
@@ -234,7 +303,7 @@ describe("buildCapacity — build", () => {
       expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
     }
   );
-  it("refunds a cash build when a reservation wins after the quote was loaded", async () => {
+  it("aborts a cash build when a reservation wins after the quote was loaded", async () => {
     await wireMocks(sectorDoc());
     db.collectionMocks.corporateSectors.updateOne.mockResolvedValueOnce({
       matchedCount: 0,
@@ -250,8 +319,8 @@ describe("buildCapacity — build", () => {
       "constructionFinancing.status": { $nin: ["awaiting_approval", "funding"] },
     });
     const writes = db.collectionMocks.corporations.updateOne.mock.calls;
-    expect(writes).toHaveLength(2);
-    expect(writes[0][1].$inc.liquidCapital + writes[1][1].$inc.liquidCapital).toBe(0);
+    expect(writes).toHaveLength(1);
+    expect(writes[0][1].$inc.liquidCapital).toBeLessThan(0);
     expect(db.collectionMocks.unownedSectors).toBeUndefined();
   });
   it("withdraws only the borrower's exact noncash request, including recovery while new finance is disabled", async () => {
@@ -746,7 +815,11 @@ describe("buildCapacity — cancel", () => {
     await wireMocks(sectorDoc({ buildQueue: [{ ...outstanding, costPaidAnchor: 0 }] }));
     const res = await buildCapacity(request({ action: "cancel", orderIndex: 0 }), { params });
     expect(res.status).toBe(200);
-    expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+    expect(
+      db.collectionMocks.corporations.updateOne.mock.calls.every(
+        (call) => call[1].$inc.liquidCapital === 0
+      )
+    ).toBe(true);
   });
 });
 

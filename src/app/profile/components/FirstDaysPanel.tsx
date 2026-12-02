@@ -10,6 +10,7 @@ import { captureProductEvent } from "@/lib/analytics/capture";
 import { apiErrorText } from "@/lib/errors/catalog";
 import type { FirstDaysData } from "@/lib/onboarding/firstDays";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
+import { useGameTurnStatus } from "@/hooks/useGameEvents";
 
 /**
  * "Your first days" panel on the profile of a new character.
@@ -22,10 +23,12 @@ import { campaignManagerHref } from "@/lib/campaignManager/links";
 export function FirstDaysPanel({
   data,
   year,
+  campaignCost,
   partiesHref,
 }: {
   data: FirstDaysData;
   year: number | null;
+  campaignCost: { actions: number; funds: string } | null;
   partiesHref: string;
 }) {
   const t = useTranslations("profile.firstDays");
@@ -33,6 +36,11 @@ export function FirstDaysPanel({
   const [campaigning, setCampaigning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastGain, setLastGain] = useState<string | null>(null);
+  const [confirmedCampaigns, setConfirmedCampaigns] = useState(0);
+  const campaignInFlight = useRef(false);
+  // While a turn processes a click can take seconds to confirm; say so, or a
+  // landed click reads as lost and players click again and pay twice.
+  const turnProcessing = useGameTurnStatus()?.isProcessing === true;
   const viewed = useRef(false);
 
   useEffect(() => {
@@ -46,28 +54,45 @@ export function FirstDaysPanel({
     });
   }, [data]);
 
-  const campaignDone = data.campaigns >= data.campaignGoal;
+  const campaigns = Math.max(data.campaigns, confirmedCampaigns);
+  const campaignDone = campaigns >= data.campaignGoal;
 
   async function campaign() {
+    if (campaignInFlight.current || campaignDone) return;
+    campaignInFlight.current = true;
     setCampaigning(true);
     setError(null);
+    setLastGain(null);
     try {
       const res = await fetch("/api/actions/execute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ actionType: "campaign" }),
       });
-      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(apiErrorText(body, t("campaignFailed")));
+        const body = await res.json().catch(() => ({}));
+        setError(
+          res.status >= 500 ? t("campaignUnconfirmed") : apiErrorText(body, t("campaignFailed"))
+        );
         return;
       }
-      setLastGain(typeof body.message === "string" ? body.message : null);
-      void captureProductEvent("first_days_campaigned", { campaigns: data.campaigns + 1 });
+      const body = await res.json();
+      setConfirmedCampaigns(campaigns + 1);
+      setLastGain(
+        typeof body.message === "string"
+          ? t("campaignLanded", {
+              done: campaigns + 1,
+              goal: data.campaignGoal,
+              message: body.message,
+            })
+          : t("campaignLandedPlain", { done: campaigns + 1, goal: data.campaignGoal })
+      );
+      void captureProductEvent("first_days_campaigned", { campaigns: campaigns + 1 });
       router.refresh();
     } catch {
-      setError(t("campaignFailed"));
+      setError(t("campaignUnconfirmed"));
     } finally {
+      campaignInFlight.current = false;
       setCampaigning(false);
     }
   }
@@ -75,7 +100,7 @@ export function FirstDaysPanel({
   const step = (done: boolean, n: number) => (
     <span
       aria-hidden
-      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-card-border text-body-xs font-semibold ${
+      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-card-border text-body-sm font-semibold ${
         done ? "text-foreground" : "text-muted"
       }`}
     >
@@ -85,15 +110,16 @@ export function FirstDaysPanel({
 
   return (
     <section
+      id="first-steps"
       aria-label={t("aria")}
       className="rounded-md border border-primary/30 bg-primary/5"
       data-coach="first-days"
     >
       <div className="px-4 pt-3">
-        <h2 className="text-heading-sm font-semibold text-foreground">
+        <h2 className="text-heading font-semibold text-foreground">
           {year ? t("titleYear", { year }) : t("title")}
         </h2>
-        <p className="mt-0.5 text-body-xs text-muted">{t("intro")}</p>
+        <p className="mt-0.5 text-body-sm text-muted">{t("intro")}</p>
       </div>
 
       <ol className="mt-2 divide-y divide-card-border/60">
@@ -102,23 +128,46 @@ export function FirstDaysPanel({
           {step(campaignDone, 1)}
           <div className="min-w-0 flex-1">
             <p className="text-body-sm font-medium text-foreground">
-              {t("campaignTitle", { done: data.campaigns, goal: data.campaignGoal })}
+              {t("campaignTitle", { done: campaigns, goal: data.campaignGoal })}
             </p>
-            <p className="mt-0.5 text-body-xs leading-relaxed text-muted">
+            <p className="mt-0.5 text-body-sm leading-relaxed text-muted">
               {t("campaignBody", { influence: data.influence.toFixed(1) })}
             </p>
             {!campaignDone && (
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <Button size="sm" onClick={campaign} isLoading={campaigning}>
-                  {t("campaignButton")}
-                </Button>
-                <Link href="/actions" className="text-body-xs text-muted hover:underline">
+                {campaignCost ? (
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={campaign}
+                      disabled={campaigning}
+                      aria-busy={campaigning}
+                    >
+                      {t(campaigning ? "campaignInProgress" : "campaignButton")}
+                    </Button>
+                    <span className="text-body-sm text-muted">
+                      {t("campaignCost", campaignCost)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-body-sm text-muted">{t("campaignCostUnavailable")}</span>
+                )}
+                <Link href="/actions" className="text-body-sm text-muted hover:underline">
                   {t("allActions")}
                 </Link>
               </div>
             )}
-            {lastGain && <p className="mt-1 text-body-xs text-success">{lastGain}</p>}
-            <InlineError error={error} className="mt-1 text-body-xs text-error" />
+            {turnProcessing && !campaignDone && (
+              <p className="mt-1 text-body-sm text-muted" role="status">
+                {t("turnProcessing")}
+              </p>
+            )}
+            {lastGain && (
+              <p role="status" className="mt-1 text-body-sm text-success">
+                {lastGain}
+              </p>
+            )}
+            <InlineError error={error} className="mt-1 text-body-sm text-error" />
           </div>
         </li>
 
@@ -136,7 +185,7 @@ export function FirstDaysPanel({
                 >
                   {t("partyTitle")} <span aria-hidden>→</span>
                 </Link>
-                <p className="mt-0.5 text-body-xs leading-relaxed text-muted">{t("partyBody")}</p>
+                <p className="mt-0.5 text-body-sm leading-relaxed text-muted">{t("partyBody")}</p>
               </>
             )}
           </div>
@@ -152,10 +201,15 @@ export function FirstDaysPanel({
               <>
                 <p className="text-body-sm font-medium text-foreground">{t("raceTitle")}</p>
                 {data.races.length === 0 ? (
-                  <p className="mt-0.5 text-body-xs text-muted">{t("raceNone")}</p>
+                  <p className="mt-0.5 text-body-sm text-muted">
+                    {t("raceNone")}{" "}
+                    <Link href="/elections" className="text-primary hover:underline">
+                      {t("browseRaces")}
+                    </Link>
+                  </p>
                 ) : (
                   <>
-                    <p className="mt-0.5 text-body-xs leading-relaxed text-muted">
+                    <p className="mt-0.5 text-body-sm leading-relaxed text-muted">
                       {t("raceBody")}
                     </p>
                     <ul className="mt-1.5 space-y-1">
@@ -167,7 +221,7 @@ export function FirstDaysPanel({
                           >
                             {race.label}
                           </Link>
-                          <span className="text-body-xs text-muted">
+                          <span className="text-body-sm text-muted">
                             {race.closesInHours === null
                               ? t("raceCandidates", { count: race.candidates })
                               : t("raceCloses", {
@@ -186,17 +240,15 @@ export function FirstDaysPanel({
         </li>
       </ol>
 
-      {data.skippedTutorial && (
-        <p className="border-t border-card-border/60 px-4 py-2 text-body-xs text-muted">
-          {t.rich("skippedTour", {
-            link: (chunks) => (
-              <Link href="/tutorial" className="text-primary hover:underline">
-                {chunks}
-              </Link>
-            ),
-          })}
-        </p>
-      )}
+      <p className="border-t border-card-border/60 px-4 py-2 text-body-sm text-muted">
+        {t.rich(data.skippedTutorial ? "skippedTour" : "tutorial", {
+          link: (chunks) => (
+            <Link href="/tutorial" className="text-primary hover:underline">
+              {chunks}
+            </Link>
+          ),
+        })}
+      </p>
     </section>
   );
 }

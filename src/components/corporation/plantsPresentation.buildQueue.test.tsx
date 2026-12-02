@@ -59,7 +59,7 @@ describe("BuildQueueBadge", () => {
   });
 
   it("counts plants and shows per-turn arrival when given a plant size", () => {
-    // 3.4 plants of 25 units on order, half still to land, ramping in 2 a turn.
+    // 3 whole plants of 25 units on order, one fully arrived, ramping in 2 a turn.
     render(
       <BuildQueueBadge
         queue={{
@@ -74,10 +74,11 @@ describe("BuildQueueBadge", () => {
         plantUnits={25}
       />
     );
-    expect(screen.getByText(/\+1\.7 building/)).toBeTruthy();
+    expect(screen.getByText(/\+2 building/)).toBeTruthy();
     expect(screen.getByText(/done turn 539/)).toBeTruthy();
-    expect(screen.getByText(/1\.7 of 3\.4 in/)).toBeTruthy();
-    expect(screen.getByText(/about 0\.5 a turn/)).toBeTruthy();
+    expect(screen.getByText(/1 of 3 finished/)).toBeTruthy();
+    // Half a plant a turn reads as a whole plant every other turn, never "about 0".
+    expect(screen.getByText(/1 every 2 turns/)).toBeTruthy();
   });
 
   it("shows no per-turn rate for an order that lands whole (ticket 1753)", () => {
@@ -94,7 +95,7 @@ describe("BuildQueueBadge", () => {
     render(
       <BuildQueueBadge queue={queue} plantUnits={250} plantSingular="mine" plantPlural="mines" />
     );
-    expect(screen.getByText(/\+0\.8 building/)).toBeTruthy();
+    expect(screen.getByText(/\+1 building/)).toBeTruthy();
     expect(screen.getByText(/done turn 614/)).toBeTruthy();
     expect(screen.queryByText(/a turn/)).toBeNull();
     const label = buildProgressLabel(queue, 250, "mine", "mines");
@@ -122,5 +123,14 @@ describe("BuildQueueBadge", () => {
     expect(buildProgressLabel(queue, 100, "plant", "plants")).toContain(
       "Capacity arrives in a slice every turn"
     );
+  });
+});
+
+describe("arrival pace wording", () => {
+  it("says one every N turns when the pace is below one per turn", () => {
+    const slow = { ...QUEUE, unitsOrdered: 100, unitsRemaining: 100, unitsPerTurn: 100 / 24 };
+    const label = buildProgressLabel(slow, 100, "campus", "campuses");
+    expect(label).toContain("About 1 campus arrives every 24 turns.");
+    expect(label).not.toContain("About 0");
   });
 });

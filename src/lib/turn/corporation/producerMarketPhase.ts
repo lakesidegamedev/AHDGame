@@ -25,8 +25,8 @@ export const LIVE_PLANNING_PASSES = 64;
 /**
  * Cooperative budget includes market preparation (~20 s live); final clearing
  * still completes. 30 s allowed one ~15 s planning pass, leaving 6,500+ plans
- * still moving 40-65% (turn 746); 90 s allows about four within the 450 s
- * execution budget of the ten-minute corporation window. Owner 2026-11-08.
+ * still moving 40-65% (turn 746); 90 s allows about four within the market
+ * execution budget. Owner 2026-11-08.
  */
 export const LIVE_PLANNING_BUDGET_MS = 90_000;
 /**
@@ -92,6 +92,8 @@ export async function runCorporationProducerMarket(
   input: {
     worldEpoch: string;
     turn: number;
+    /** The funded host already checked for a frozen receipt under the turn fence. */
+    recoveryChecked?: boolean;
     corporations: readonly Corporation[];
     deferCorporateCreditsFor?: ReadonlySet<string>;
     prepare: () => readonly PreparedSector[];
@@ -103,13 +105,20 @@ export async function runCorporationProducerMarket(
       | "households"
       | "externalOrders"
       | "externalOffers"
+      | "residualOrders"
+      | "residualOffers"
+      | "residualExportBuyers"
+      | "residualBoostOffers"
       | "inputReservations"
       | "eligibleOffersByOrder"
       | "spilloverShare"
+      | "storeMarkup"
       | "ownSitesFirst"
+      | "demandCurve"
       | "marketFirstAccounts"
       | "stockCoverTurns"
       | "clearingPriceByLane"
+      | "postureAnchorByLane"
       | "countryOfProducer"
       | "trackCountryBooks"
       | "credit"
@@ -125,7 +134,7 @@ export async function runCorporationProducerMarket(
     close?: Parameters<typeof settleProducerTurn>[1]["close"];
   }
 ) {
-  const resumed = await resumeProducerTurn(db, input);
+  const resumed = input.recoveryChecked ? null : await resumeProducerTurn(db, input);
   if (resumed) return publishHostState(db, input.corporations, resumed);
   const timings: StageTimings = {};
   const clock = stageClock(timings);
@@ -146,7 +155,14 @@ export async function runCorporationProducerMarket(
     corporationsCollection(db)
       .find(
         { _id: { $in: [...corporationIds].map((id) => new ObjectId(id)) } },
-        { projection: { liquidCapital: 1, liquidCurrencyCode: 1, producerPayables: 1 } }
+        {
+          projection: {
+            liquidCapital: 1,
+            liquidCurrencyCode: 1,
+            producerPayables: 1,
+            blockedTradeCorporationIds: 1,
+          },
+        }
       )
       .toArray(),
     producerEconomyAccountsCollection(db)
@@ -204,6 +220,11 @@ export async function runCorporationProducerMarket(
       maximumPlanningPasses: LIVE_PLANNING_PASSES,
       turn: input.turn,
       accounts: openingAccounts,
+      blockedAccountPairs: corporations.flatMap((corp) =>
+        corp.blockedTradeCorporationIds?.length
+          ? [[corp._id.toHexString(), corp.blockedTradeCorporationIds] as const]
+          : []
+      ),
       payables: [...corporations, ...wallets].flatMap((row) => row.producerPayables?.claims ?? []),
       producers: prepared.map((row) => row.plan),
     },
@@ -226,9 +247,9 @@ export async function runCorporationProducerMarket(
   return published;
 }
 
-type SettledContext = NonNullable<Awaited<ReturnType<typeof resumeProducerTurn>>>;
+type SettledContext = Omit<NonNullable<Awaited<ReturnType<typeof resumeProducerTurn>>>, "request">;
 
-async function publishHostState(
+export async function publishHostState(
   db: Db,
   corporations: readonly Corporation[],
   settled: SettledContext

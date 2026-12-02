@@ -1,4 +1,6 @@
+import type { SectorCrisisEffects } from "@/lib/crises/rules/sectorCrisisEffects";
 import type { SiteStatement } from "@/lib/corporations/rules/siteStatement";
+import type { SettledProductSales } from "@/lib/corporations/rules/settledProductSales";
 import type { UnsoldReading } from "@/lib/corporations/rules/unsoldReason";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetricMarginTypes";
@@ -85,6 +87,8 @@ export interface CorporationRef {
   countryId?: string;
   brandColor?: string;
   logoUrl?: string | null;
+  /** Private corporations are not on any exchange. */
+  isPrivate?: boolean;
   /** Currency code for sector.revenue / maintenance / growthCost / tax (v0.2.6). */
   liquidCurrencyCode?: string;
   /** True when the owning corp is a National Corporation, market actions (attack) are blocked. */
@@ -151,12 +155,28 @@ export interface CommodityFlow {
    */
   inputAvailability?: number;
   /**
+   * Demand rows with a settled receipt: this plant's own needed, arrived and
+   * missing units a day for last settled turn, and the blocker when short.
+   * Unlike `inputAvailability` (the whole world market), this is the plant.
+   */
+  inputReceipt?: import("@/lib/corporations/rules/inputShortageReading").InputShortageReading;
+  /**
    * Market clearing (marketSystemMode >= "clearing"), supply rows only: the
    * share of THIS output that actually sold last turn (0, 1). The Pricing
    * panel's headline blends every output together, so this is what tells a
    * multi-output sector which commodity is the one sitting unsold.
    */
   soldFraction?: number;
+  /**
+   * Where `soldFraction` came from: the funded settlement, or the legacy market
+   * estimate for a plant with no funded record. Absent on older payloads.
+   */
+  soldFractionBasis?: "settlement" | "estimate";
+  /** CEO-only physical settlement, per turn. */
+  settledSales?: SettledProductSales;
+  settledLanePrices?: { book: string; price: number }[];
+  /** CEO-only: who bought outside sales (market-wide) and why the price sat where it did. */
+  outsideBuyers?: import("@/lib/corporations/rules/outsideBuyerReading").OutsideBuyerReading;
   /**
    * Supply rows, CEO only: output this plant handed to the company's own other
    * sites last turn. Not a sale, so no revenue; `valueAnchor` is the units at
@@ -185,6 +205,12 @@ export interface CommodityFlow {
    * average sale price into a price per product on a multi-output sector.
    */
   revenueShare?: number;
+  /**
+   * Supply rows with a funded sale record: what each unit of this output sold
+   * for last settled turn (its settled revenue over units sold), in ₳. Absent
+   * when none sold.
+   */
+  settledUnitPrice?: number;
   /**
    * Extraction sectors only. Ratio of actual to theoretical output (0, 1).
    * 0 = no deposits in this state. undefined = not applicable or uncapped.
@@ -265,13 +291,33 @@ export interface PricingData {
   pricingMode?: "market" | "costPlus";
   /** CEO-posted posture (−0.2…0.2) or null = automatic. */
   posture: number | null;
-  /** Posture actually used last turn (auto sectors included). */
+  /**
+   * Posture the legacy market pass used last turn (auto sectors included).
+   * Null for a plant with a funded sale record, which sells at its asking price.
+   */
   effectivePosture: number | null;
+  /** Funded settlement or legacy market estimate; absent on older payloads. */
+  salesBasis?: "settlement" | "estimate";
+  /**
+   * CEO only: last turn's asking price per output, what this plant was paid on
+   * average, and its lane's clearing price, anchor per unit.
+   */
+  asks?: {
+    commodity: string;
+    askingUnitPrice: number;
+    paidUnitPrice: number | null;
+    marketUnitPrice: number | null;
+    /** Cost-plus basis of the ask; no unitCost = no cost history, so it asked the market. */
+    costPlus?: { markup: number; unitCost?: number; capped?: true };
+  }[];
   /** Share of output that found a buyer last turn. */
   soldFraction: number | null;
   /** Share of output handed to the company's own sites last turn (CEO only). Not a sale. */
   ownSiteFraction?: number | null;
-  /** Ramped clearing multiplier applied to realized revenue last turn. */
+  /**
+   * Funded: revenue over what the units put up for outside sale would have
+   * earned at the asking price. Estimate: the legacy ramped clearing multiplier.
+   */
   clearingFactor: number | null;
   /**
    * Corp's established price-identity norm, owner/CEO only, drives the gouging
@@ -396,6 +442,7 @@ export interface Margins {
   /** Active-crisis margin penalty (decaying disaster/infrastructure effects on
    *  sectors in this state). Negative pp; matches the turn-engine blend. */
   crisisMarginPenalty?: number;
+  crisisEffects?: SectorCrisisEffects;
   /** Active crises driving `crisisMarginPenalty`, for linking to the crisis page. */
   activeCrises?: { id: string; name: string }[];
   /** Strategy-aware state metric total. */
@@ -447,13 +494,14 @@ export interface Financials {
    * Actual per-turn deduction apportions corp-level overhead across sectors by revenue
    * share, see corporation Financials tab for exact totals.
    */
-  federalTaxApprox: number;
+  federalTaxApprox: number | null;
+  taxAssessmentTurn?: number | null;
   /** Same as federalTaxApprox but for the sector's state/regional rate. */
-  stateTaxApprox: number;
+  stateTaxApprox: number | null;
   /** This sector's revenue-weighted share of corp-level overhead (marketing + logistics + CEO salary). */
-  corpOverheadShare: number;
+  corpOverheadShare: number | null;
   /** Net Profit minus the overhead share, floored at zero, the base the tax rates apply to. */
-  taxableIncome: number;
+  taxableIncome: number | null;
 }
 
 export interface Competitor {
@@ -515,6 +563,8 @@ export type FinancialVisibilityReason = "visible" | "private-corp" | "public-riv
 export interface FinancialVisibility {
   hidden: boolean;
   reason: FinancialVisibilityReason;
+  /** Figures are shown only because the viewer is an admin. */
+  adminView?: boolean;
 }
 
 // Extractable resource capacities for this sector's state (units/turn).
@@ -585,6 +635,7 @@ export interface ForSaleInfo {
     | "insufficient_funds"
     | "merge_blocked"
     | "strategy_mismatch"
+    | "related_price"
     | "construction"
     | "not_ceo"
     | "actions_paused"
@@ -610,7 +661,6 @@ export type PlantIdleCauseKey =
   | "disaster"
   | "policy"
   | "staffing"
-  | "bank"
   | "deposits"
   | "mothballed"
   | "other";
@@ -618,8 +668,6 @@ export type PlantIdleCauseKey =
 export interface PlantIdleCause {
   cause: PlantIdleCauseKey;
   units: number;
-  /** Configured branch share, before idle and mothball caps. Only for bank. */
-  capacityShare?: number;
   /** The input that cut the run, as a label. Only for held; absent means cash held it. */
   heldInput?: string;
 }
@@ -657,6 +705,17 @@ export interface PlantsData {
   capacityUnits: number | null;
   producedUnits: number | null;
   soldUnits: number | null;
+  /** Daily-equivalent sales quantities from one settled turn, including offers from stock. */
+  settledOffer?: {
+    turn: number;
+    offered: number;
+    sold: number;
+    ownSites: number;
+    unsold: number;
+  };
+
+  /** A store's settled turn: goods bought, sold to households, markup, running costs. */
+  storeLedger?: import("@/lib/stores/rules/storeLedgerView").StoreLedgerView;
   /** Units handed free to the company's own sites; not sales and not unsold. */
   ownSiteUnits?: number | null;
   unsoldUnits: number | null;
@@ -698,6 +757,7 @@ export interface PlantsData {
   measuredDemandGapUnits?: number | null;
   buildDemand?: import("@/lib/corporations/rules/fundedBuildDemand").BuildDemandRow[];
   buildDemandTurn?: number;
+  strategyBuildRoom?: Record<string, number | null>;
   /** This sector's own demand throttle bound last turn, so its room to build reads 0. */
   roomHeldByOwnIdle?: boolean;
   /** Unsold-capacity retirement status. Absent when the plant is not glutted. */
@@ -707,6 +767,8 @@ export interface PlantsData {
   currentTurn: number;
   activeCapacityPercent?: number;
   capacityRecovery?: { coldUpkeepFraction: number; coldUpkeepDailyAnchor: number };
+  /** Names the missing input when no investment forecast could be built. */
+  investmentWithheld?: import("@/lib/corporations/investment/rules").InvestmentWithheldReason;
   investment?: {
     overheadDailyAnchor: number;
     /** One turn of company running costs; null when liabilities or current costs are unknown. */
@@ -722,6 +784,7 @@ export interface PlantsData {
     financing?: import("@/lib/banking/rules/constructionRequest").ConstructionFinanceView;
     unitPriceAnchor: number;
     expansionMultiplier?: number;
+    buildPriceScaleMultiplier?: number;
     /** Price share charged for the first facility in a new market (1 = no discount). */
     foundingMultiplier?: number;
     dominanceMultiplier: number;
@@ -767,8 +830,32 @@ export interface PlantsData {
     /** The same stack in percentage points of revenue. */
     policyPp?: number;
     otherOperatingAnchor: number;
+    /**
+     * `otherOperatingAnchor` split into named parts: overheads (signed, a
+     * negative value is a credit), stock carrying cost, disaster and crisis
+     * losses, and what none of them explain. They sum to `otherOperatingAnchor`.
+     * Absent on the fallback path.
+     */
+    otherBreakdown?: {
+      overheadAnchor: number;
+      inventoryCarryAnchor: number;
+      eventsAnchor: number;
+      remainderAnchor: number;
+      siteRunningAnchor?: number;
+      minorInputPremiumAnchor?: number;
+      inventoryWriteOffAnchor?: number;
+      managementOverheadAnchor?: number;
+      dominanceCostAnchor?: number;
+      managementOverheadRecorded?: boolean;
+    };
     internalSupplyDiscountAnchor?: number;
     internalSupplyIncomeAnchor?: number;
+    /** Funded turn: sales before revenue effects, ₳ per day. */
+    salesRevenueAnchor?: number;
+    /** Funded turn: the revenue effects that applied, in money. Sales plus these is revenue. */
+    revenueEffects?: { key: string; label: string; anchor: number }[];
+    /** Funded turn: government subsidy paid beside profit, ₳ per day. */
+    subsidyReceivedAnchor?: number;
     internalSupplyChargeAnchor?: number;
     /** Free transfers: own-site deliveries at this site's ask, ₳ per day. Not booked. */
     ownSiteMemoAnchor?: number;
@@ -795,13 +882,18 @@ export interface PlantsData {
     /**
      * Share of offered output no freight network could place. Separates a
      * delivery failure from a demand failure, which call for opposite
-     * responses. Optional for payloads predating it; absent reads as 0.
+     * responses. Optional for payloads predating it; absent reads as 0. Null
+     * for a plant with a funded sale record.
      */
-    deliveryLimitedFraction?: number;
+    deliveryLimitedFraction?: number | null;
     /** Cargo class behind the delivery-limited output leg. */
     deliveryLimitedFreightClass?: "bulk" | "special" | "grid" | null;
-    /** Consecutive turns under half fill; optional for payloads predating it. */
-    lowFillTurns?: number;
+    /** Funded settlement or legacy market estimate; absent on older payloads. */
+    salesBasis?: "settlement" | "estimate";
+    /** Legacy consecutive turns under half fill; null for a plant with a funded sale record. */
+    lowFillTurns?: number | null;
+    /** The not-selling warning to show, or null. Absent on older payloads. */
+    strandedWarning?: import("@/lib/corporations/rules/strandedWarning").StrandedWarning | null;
     /** Opt-in to sell to outside buyers before the company's own plants. */
     sellOutsideFirst?: boolean;
     /** Unsold-output inventory (§6); optional for payloads predating it. */

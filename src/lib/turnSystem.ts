@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { localTurnLock } from "@/lib/turn/turnInitialization";
 import type { ObjectId } from "mongodb";
 export { toggleFastMode } from "@/lib/turn/turnFastMode";
@@ -344,6 +345,7 @@ async function processTurnImpl(
     ).findOneAndUpdate(
       {
         _id: "current",
+        resetAdmissionId: null,
         processingKind: { $nin: ["stockTaxMigration", "economyReset"] },
         // A held turn waits for a person; no path takes the lock over.
         processingHoldReason: null,
@@ -383,7 +385,7 @@ async function processTurnImpl(
     localTurnLock.held = true;
     // With the fast takeover on, a holder that lost its lock must not write over
     // the new holder's state: every lock-owner write below is conditional on it.
-    setTurnLockFence(resilienceStage >= 1 ? TURN_HOLDER_ID : null);
+    setTurnLockFence(TURN_HOLDER_ID, lockResult);
 
     const gameState = lockResult;
     activeIteration = gameState.iteration ? { ...gameState.iteration } : undefined;
@@ -446,7 +448,10 @@ async function processTurnImpl(
       if (reset) {
         await (
           await getGameStateCollection(db)
-        ).updateOne({ _id: "current", isProcessing: true }, { $set: reset });
+        ).updateOne(
+          { _id: "current", isProcessing: true, ...turnLockFenceFilter() },
+          { $set: reset }
+        );
       }
     }
 
@@ -454,6 +459,7 @@ async function processTurnImpl(
     gameState.currentTurn = repairedClock.currentTurn;
     gameState.currentYear = repairedClock.currentYear;
     gameState.lastTurnProcessed = repairedClock.lastTurnProcessed;
+    setTurnLockFence(TURN_HOLDER_ID, gameState);
 
     // Population vectors, totals and readouts can land in separate writes.
     // Repair their frozen receipt before any resumed phase reads the context.
@@ -502,7 +508,7 @@ async function processTurnImpl(
     await (
       await getGameStateCollection(db)
     ).updateOne(
-      { _id: "current", isProcessing: true },
+      { _id: "current", isProcessing: true, ...turnLockFenceFilter() },
       {
         $set: {
           processingTargetTurn: nextTurnNumber,
@@ -692,6 +698,14 @@ async function processTurnImpl(
 
     invalidateGameTimeCache();
     invalidateGameStateCache();
+
+    try {
+      const { reconcileFundsVoteSettlements } =
+        await import("@/lib/parties/reconcileFundsVoteSettlements");
+      await reconcileFundsVoteSettlements(db, context.newTurn);
+    } catch (error) {
+      logger.error("party-funds", "Could not retry approved funding votes after the turn", error);
+    }
 
     const turnLog: Omit<TurnLog, "_id"> = {
       turn: context.newTurn,

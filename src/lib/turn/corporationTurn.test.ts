@@ -1,3 +1,8 @@
+// Collection-spy fixtures isolate transport; native and atomic suites test transaction recovery.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 /**
  * Unit tests for processCorporationTurn — corporation revenue, income, and share price processing.
  * Focuses on return value shape and key processing behaviors since the function is very large.
@@ -323,14 +328,15 @@ describe("processCorporationTurn", () => {
     db.collectionMocks["shareOrders"]!.find.mockReturnValue(makeCursor([]));
 
     const { processCorporationTurn } = await import("./corporationTurn");
-    await processCorporationTurn(1);
+    const turnResult = await processCorporationTurn(1);
+    expect(turnResult.turnWarnings).toEqual([]);
 
     // Sectors should be updated via bulkWrite
     expect(db.collectionMocks["corporateSectors"]!.bulkWrite).toHaveBeenCalled();
     // Corps should be updated via bulkWrite
     expect(db.collectionMocks["corporations"]!.bulkWrite).toHaveBeenCalled();
     // History snapshots should be inserted
-    expect(db.collectionMocks["corporationHistory"]!.insertMany).toHaveBeenCalled();
+    expect(db.collectionMocks["corporationHistory"]!.bulkWrite).toHaveBeenCalled();
   });
 
   it("updates federal budget taxBases.corporateProfits with blended value when a profitable corp exists", async () => {
@@ -865,30 +871,35 @@ describe("processCorporationTurn", () => {
     );
 
     const { processCorporationTurn } = await import("./corporationTurn");
-    await processCorporationTurn(1);
+    const turnResult = await processCorporationTurn(1);
+    expect(turnResult.turnWarnings).toEqual([]);
 
-    const insertCalls = db.collectionMocks["corporationHistory"]!.insertMany.mock.calls;
+    const insertCalls = db.collectionMocks["corporationHistory"]!.bulkWrite.mock.calls;
     expect(insertCalls.length).toBe(1);
-    const doc = (insertCalls[0][0] as Array<Record<string, unknown>>)[0];
+    const doc = (
+      insertCalls[0][0] as Array<{
+        updateOne: { update: { $setOnInsert: Record<string, unknown> } };
+      }>
+    )[0].updateOne.update.$setOnInsert;
 
     // Two sectors (US, JP), profitMargin:100 with no overhead. Two engine effects
     // shape the taxed base: (1) the effective margin is soft-capped, so each sector
     // realizes just under 100% instead of a hard-clamped exactly-100; (2) captured
     // revenue is scaled by market share, which is now measured over real market
     // revenue rather than an unowned pool (PR #1145). Together these land pre-tax
-    // income at ~180 with the specialized operating saving (size costs capped at
+    // income at ~186 with the specialized operating saving (size costs capped at
     // 7.5pp since 2026-10-22), and each jurisdiction
     // taxes its own share. Values are the
     // deterministic engine output; rates (20/6, 23/1.5) are unchanged. Aggregate
     // totals and the jurisdiction breakdowns are rounded independently, so they
-    // can differ by a unit (39 vs 18+20 for federal tax).
-    expect(doc.corporateTaxPaid).toBe(46);
-    expect(doc.federalTaxPaid).toBe(39);
+    // can differ by a unit (40 vs 19+21 for federal tax).
+    expect(doc.corporateTaxPaid).toBe(47);
+    expect(doc.federalTaxPaid).toBe(40);
     expect(doc.stateTaxPaid).toBe(7);
-    expect(doc.incomePreDividends).toBeCloseTo(180, 0);
-    expect((doc.taxPaidByCountry as Record<string, number>).US).toBe(18);
-    expect((doc.taxPaidByCountry as Record<string, number>).JP).toBe(20);
-    expect((doc.taxPaidByState as Record<string, number>).US_CA).toBe(5);
+    expect(doc.incomePreDividends).toBeCloseTo(186, 0);
+    expect((doc.taxPaidByCountry as Record<string, number>).US).toBe(19);
+    expect((doc.taxPaidByCountry as Record<string, number>).JP).toBe(21);
+    expect((doc.taxPaidByState as Record<string, number>).US_CA).toBe(6);
     expect((doc.taxPaidByState as Record<string, number>).KNS).toBe(1);
   });
 

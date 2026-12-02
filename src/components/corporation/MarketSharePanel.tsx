@@ -87,7 +87,7 @@ export function MarketSharePanel({
   if (series.length === 0) {
     return (
       <DenseSection title="Market share">
-        <p className="py-2 text-xs text-muted">
+        <p className="py-2 text-body-sm text-muted">
           No historical output data yet. Your share of global commodity supply will appear here
           after a few turns of activity. Check the Commodities tab for current flows.
         </p>
@@ -122,14 +122,18 @@ export function MarketSharePanel({
   const lines: LineSeries[] = [
     {
       label:
-        mode === "share" ? "Your share" : mode === "stockpile" ? "Global stockpile" : "Your output",
+        mode === "share"
+          ? "Your share"
+          : mode === "stockpile"
+            ? "Global stockpile"
+            : "Your output per turn",
       values: points.map(getPrimary),
       tone: "text-foreground",
     },
   ];
   if (mode === "output") {
     lines.push({
-      label: "Global supply",
+      label: "Global supply per turn",
       values: points.map((p) => p.globalSupplyUnits ?? 0),
       tone: "text-muted",
       dashed: true,
@@ -157,20 +161,21 @@ export function MarketSharePanel({
         />
       }
     >
-      <p className="py-1 text-xs text-muted">
+      <p className="py-1 text-body-sm text-muted">
         Your corporation&rsquo;s share of global commodity output over time, by physical units
-        produced, not industry revenue. Output compares your production with global supply;
-        stockpile is the global shadow inventory from the market ledger.
+        produced, not industry revenue. Output compares your production with global supply, both per
+        turn; stockpile is the global shadow inventory from the market ledger.
       </p>
 
       {basisChange && (
-        <p className="py-1 text-xs text-foreground">
+        <p className="py-1 text-body-sm text-foreground">
           <span className="font-semibold text-warning">
             Reporting basis changed at turn {basisChange.turn}.
           </span>{" "}
-          Earlier points estimated output from revenue. From this turn onward, the chart uses
-          measured plant output. A step at this marker is a reporting correction, not production
-          disappearing.
+          {basisChange.to === "market-receipts-per-turn-v1"
+            ? "Earlier points were model estimates on their own scale, so they show no share. From this turn onward, output is what you offered on the market, per turn, the same unit as global supply."
+            : "Earlier points estimated output from revenue. From this turn onward, the chart uses measured plant output."}{" "}
+          A step at this marker is a reporting correction, not production disappearing.
         </p>
       )}
 
@@ -213,7 +218,7 @@ export function MarketSharePanel({
             }}
           />
         ) : (
-          <p className="py-2 text-xs text-muted">
+          <p className="py-2 text-body-sm text-muted">
             Need at least two turns of data for {active?.label ?? "this commodity"}.
           </p>
         )}
@@ -224,8 +229,8 @@ export function MarketSharePanel({
             <tr>
               <Th>Commodity</Th>
               <Th align="right">Share</Th>
-              <Th align="right">Your output</Th>
-              <Th align="right">Global supply</Th>
+              <Th align="right">Your output per turn</Th>
+              <Th align="right">Global supply per turn</Th>
             </tr>
           </thead>
           <tbody>

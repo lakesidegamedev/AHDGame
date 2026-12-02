@@ -87,7 +87,7 @@ export function ShadowCabinetSection({
 
   return (
     <section className="rounded-2xl border border-card-border bg-card p-6 shadow-card">
-      <SectionLabel as="h3">Shadow cabinet</SectionLabel>
+      <SectionLabel>Shadow cabinet</SectionLabel>
       <p className="-mt-2 mb-4 text-body-sm text-muted">
         {oppositionLeaderName ? (
           <>
@@ -105,7 +105,13 @@ export function ShadowCabinetSection({
       <InlineError error={error} className="mb-3 text-body-sm text-error" />
 
       <ul className="space-y-2">
-        {positions.map((position) => {
+        {/* Everyone but the opposition leader sees the filled posts as rows and
+            the vacant ones named on one line: sixteen rows reading "Vacant" told
+            a reader nothing. The leader keeps a row per post to appoint into. */}
+        {(viewerIsOppositionLeader
+          ? positions
+          : positions.filter((position) => appointees[position.id])
+        ).map((position) => {
           const appointee = appointees[position.id];
           const isBusy = busyPositionId === position.id;
           const selectableCharacters = eligibleCharacters.filter(
@@ -173,7 +179,7 @@ export function ShadowCabinetSection({
                             characterId: selected[position.id]!,
                           })
                         }
-                        className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
+                        className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
                       >
                         {isBusy ? "Appointing…" : "Appoint"}
                       </button>
@@ -185,6 +191,15 @@ export function ShadowCabinetSection({
           );
         })}
       </ul>
+      {!viewerIsOppositionLeader && filledCount < positions.length && (
+        <p className="mt-3 text-body-sm text-muted">
+          <span className="font-medium text-foreground">Vacant: </span>
+          {positions
+            .filter((position) => !appointees[position.id])
+            .map((position) => position.name.replace(/^Minister (of|for) /, ""))
+            .join(", ")}
+        </p>
+      )}
     </section>
   );
 }

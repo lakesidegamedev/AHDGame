@@ -1,8 +1,13 @@
 "use client";
+
+import SubsidiarySectorTransferOffer from "@/components/corporation/SubsidiarySectorTransferOffer";
+import { TradeBlocksSection } from "@/components/corporation/TradeBlocksSection";
+import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import type { ReactNode } from "react";
 import type { CorporationDetailPageViewContext } from "./page";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { ContractOpportunityBanner } from "@/components/governmentContracts/ContractOpportunityBanner";
 
 import BackButton from "@/components/BackButton";
@@ -10,15 +15,16 @@ import BackButton from "@/components/BackButton";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { CorporationMasthead } from "@/components/corporation/CorporationMasthead";
 import { ParentDirectionNote } from "@/components/corporation/ParentDirectionNote";
+import AdminViewLabel from "@/components/corporation/AdminViewLabel";
 
 import { HostileTakeoverCard } from "@/components/corporation/HostileTakeoverCard";
-import { SubsidiaryManagementCard } from "@/components/corporation/SubsidiaryManagementCard";
 import { PrivatizationVotePanel } from "@/components/corporation/PrivatizationVotePanel";
 import { ManagePrivateShareholdersPanel } from "@/components/corporation/ManagePrivateShareholdersPanel";
-import IndexCommitteePanel from "@/components/corporation/IndexCommitteePanel";
 import { NationalizationStatusCard } from "@/components/corporation/NationalizationStatusCard";
 import { CorpLedgerProvider } from "@/components/corporation/ledger/LedgerContext";
+import { SwitchToCeoCharacterNotice } from "@/components/corporation/SwitchToCeoCharacterNotice";
 import { NoticeStrip } from "@/components/corporation/ledger/NoticeStrip";
+import { StaleTurnNotice } from "@/components/corporation/StaleTurnNotice";
 
 import BondMaturityNotice from "@/components/corporation/BondMaturityNotice";
 import PrivateNotListedNotice from "@/components/corporation/PrivateNotListedNotice";
@@ -26,7 +32,11 @@ import PrivateNotListedNotice from "@/components/corporation/PrivateNotListedNot
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
 
 import { SuperTabNav } from "@/components/nav/SuperTabNav";
-import { CORP_LEGACY_TAB_MAP, corpTabIdFor } from "@/components/corporation/CorporationTabGroups";
+import {
+  CORP_LEGACY_TAB_MAP,
+  corpTabIdFor,
+  isCeoOfficeBlocked,
+} from "@/components/corporation/CorporationTabGroups";
 
 import { AutopilotCard } from "@/components/corporation/AutopilotCard";
 import {
@@ -50,8 +60,20 @@ import {
   DefenceContractsTab,
   SupplyAgreementsSection,
   DefaultedBondCrisisModal,
+  TabFallback,
 } from "@/components/corporation/CorporationPageTabs";
 import { EditorialStancePanel } from "@/components/corporation/EditorialStancePanel";
+
+const SubsidiaryManagementCard = dynamic(
+  () =>
+    import("@/components/corporation/SubsidiaryManagementCard").then(
+      (module) => module.SubsidiaryManagementCard
+    ),
+  { loading: TabFallback }
+);
+const IndexCommitteePanel = dynamic(() => import("@/components/corporation/IndexCommitteePanel"), {
+  loading: TabFallback,
+});
 
 export function renderCorporationDetailPageView(
   context: CorporationDetailPageViewContext
@@ -69,6 +91,7 @@ export function renderCorporationDetailPageView(
     balanceSheet,
     bondDefaultModalOpen,
     bondInfo,
+    bondInfoFailed,
     canTrade,
     cancelTransitionSectorId,
     ceo,
@@ -140,20 +163,29 @@ export function renderCorporationDetailPageView(
           className="mx-auto max-w-7xl space-y-6 overflow-x-clip px-4 py-6 sm:px-6"
         >
           {/* Breadcrumb */}
-          <nav className="flex items-center gap-1.5 text-xs text-muted" aria-label="Breadcrumb">
-            <Link
-              href={`/stockmarket/${exchange}?tab=stocks`}
-              className="hover:text-foreground transition-colors"
-            >
-              {exchangeLabel}
-            </Link>
-            <span aria-hidden>/</span>
-            <Link
-              href={`/stockmarket/${exchange}?tab=stocks`}
-              className="hover:text-foreground transition-colors"
-            >
-              Corporations
-            </Link>
+          <nav
+            className="flex items-center gap-1.5 text-body-sm text-muted"
+            aria-label="Breadcrumb"
+          >
+            {corporation.isPrivate ? (
+              <span>Private corporation</span>
+            ) : (
+              <>
+                <Link
+                  href={`/stockmarket/${exchange}?tab=stocks`}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {exchangeLabel}
+                </Link>
+                <span aria-hidden>/</span>
+                <Link
+                  href={`/stockmarket/${exchange}?tab=stocks`}
+                  className="hover:text-foreground transition-colors"
+                >
+                  Corporations
+                </Link>
+              </>
+            )}
             <span aria-hidden>/</span>
             <span className="text-foreground font-medium truncate">{corporation.name}</span>
           </nav>
@@ -164,7 +196,14 @@ export function renderCorporationDetailPageView(
             isCeo={isCeo}
             corpId={id}
             exchangeLabel={exchangeLabel}
-            creditRating={corporation.creditRatingSnapshot ?? bondInfo?.creditRating?.rating}
+            bookValuePerShare={
+              balanceSheet && corporation.totalShares > 0
+                ? balanceSheet.equity.bookValue / corporation.totalShares
+                : null
+            }
+            creditRating={
+              resolveCreditStanding(corporation, bondInfo?.creditRating).rating ?? undefined
+            }
             // Retained income after dividends, from the shared basis. Realized figures are already net of payout, so netting `dividendDistribution` again shows a loss on a profitable corp.
             retainedDaily={financials != null ? corpIncomeBasis(financials).retained : null}
             revenueGrowth={
@@ -176,7 +215,9 @@ export function renderCorporationDetailPageView(
                 : null
             }
             netIncomeDaily={financials != null ? corpIncomeBasis(financials).netIncome : null}
-            effectiveDividendRate={financials?.effectiveDividendRate ?? null}
+            effectiveDividendRate={
+              financials?.dividendPolicyRate ?? financials?.effectiveDividendRate ?? null
+            }
             periodView={periodView}
             financialFogOfWar={financialFogOfWar}
             ceoIsInactive={ceoIsInactive}
@@ -187,6 +228,7 @@ export function renderCorporationDetailPageView(
 
           {corporation.canDirectAsParent && corporation.parentCorporation && (
             <ParentDirectionNote
+              corporation={corporation}
               corpId={id}
               parent={corporation.parentCorporation}
               onRefresh={fetchCorporation}
@@ -257,19 +299,29 @@ export function renderCorporationDetailPageView(
             />
           )}
 
+          <StaleTurnNotice dataTurn={corporation.currentTurn} />
+
+          {!isCeo &&
+            corporation.viewerAccountRunsCorporation &&
+            ceo?.characterId &&
+            !ceo.isNpp &&
+            !ceo.isImperial && (
+              <SwitchToCeoCharacterNotice characterId={ceo.characterId} characterName={ceo.name} />
+            )}
+
           {corporation.isPrivate && !isCeo && (isModerator || isAdmin) && (
             <NoticeStrip
               tone="info"
               tag="Moderator"
               action={
                 modViewEnabled ? (
-                  <span className="text-xs font-medium text-info">Mod view active</span>
+                  <span className="text-body-sm font-medium text-info">Mod view active</span>
                 ) : (
                   <button
                     type="button"
                     onClick={enableModView}
                     disabled={modViewLoading}
-                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-card-border px-2.5 text-xs font-medium text-foreground hover:bg-card-elevated disabled:opacity-50"
+                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-card-border px-2.5 text-body-sm font-medium text-foreground hover:bg-card-elevated disabled:opacity-50"
                   >
                     {modViewLoading ? "Enabling" : "Mod view"}
                   </button>
@@ -324,8 +376,8 @@ export function renderCorporationDetailPageView(
           {corporation.isPrivate && !isCeo && myCharacterId && (
             <section className="space-y-1">
               <div className="flex flex-wrap items-baseline gap-x-2 border-b border-card-border pb-1.5">
-                <h2 className="text-sm font-semibold text-foreground">Private sale</h2>
-                <p className="text-xs text-muted">
+                <h2 className="text-body font-semibold text-foreground">Private sale</h2>
+                <p className="text-body-sm text-muted">
                   Open listings from current owners. An offer escrows the funds until the seller
                   accepts.
                 </p>
@@ -388,7 +440,7 @@ export function renderCorporationDetailPageView(
           )}
 
           {error && (
-            <p role="alert" className="text-sm text-error">
+            <p role="alert" className="text-body text-error">
               {error}
             </p>
           )}
@@ -404,7 +456,7 @@ export function renderCorporationDetailPageView(
                   <button
                     type="button"
                     onClick={() => setBondDefaultModalOpen(true)}
-                    className="inline-flex h-7 shrink-0 items-center rounded-[calc(var(--corp-rad)-2px)] border border-error bg-error px-2.5 text-xs font-medium text-background hover:bg-error/90"
+                    className="inline-flex h-7 shrink-0 items-center rounded-[calc(var(--corp-rad)-2px)] border border-error bg-error px-2.5 text-body-sm font-medium text-background hover:bg-error/90"
                   >
                     Open resolution
                   </button>
@@ -424,14 +476,14 @@ export function renderCorporationDetailPageView(
                   <button
                     type="button"
                     onClick={handleAcceptCeo}
-                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-success bg-success px-2.5 text-xs font-medium text-background hover:bg-success/90"
+                    className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad)-2px)] border border-success bg-success px-2.5 text-body-sm font-medium text-background hover:bg-success/90"
                   >
                     Accept
                   </button>
                   <button
                     type="button"
                     onClick={handleDeclineCeo}
-                    className="inline-flex h-7 items-center rounded-md border border-card-border px-2.5 text-xs font-medium text-muted hover:text-foreground"
+                    className="inline-flex h-7 items-center rounded-md border border-card-border px-2.5 text-body-sm font-medium text-muted hover:text-foreground"
                   >
                     Decline
                   </button>
@@ -443,6 +495,14 @@ export function renderCorporationDetailPageView(
               </span>{" "}
               <span className="text-muted">
                 Shareholders voted you their first choice. You can hold one CEO seat at a time.
+              </span>
+            </NoticeStrip>
+          )}
+
+          {!!myCharacterId && isCeoOfficeBlocked(searchParams.get("tab"), isCeo) && (
+            <NoticeStrip tone="warning" tag="CEO Office">
+              <span className="text-muted">
+                The CEO Office is only open to this corporation&apos;s CEO.
               </span>
             </NoticeStrip>
           )}
@@ -485,6 +545,8 @@ export function renderCorporationDetailPageView(
                         financials={financials}
                         balanceSheet={balanceSheet}
                         bondInfo={bondInfo}
+                        bondInfoFailed={bondInfoFailed}
+                        onRetryBondInfo={() => void fetchBondInfo({ force: true })}
                         sectors={sectors}
                         corpId={id}
                         periodView={periodView}
@@ -511,6 +573,9 @@ export function renderCorporationDetailPageView(
                   )}
 
                   {tab === "financials" && financials && (
+                    <AdminViewLabel show={corporation.adminView} />
+                  )}
+                  {tab === "financials" && financials && (
                     <FinancialsTab
                       corporation={corporation}
                       financials={financials}
@@ -526,20 +591,26 @@ export function renderCorporationDetailPageView(
 
                   {tab === "sectors" && (
                     <div className="space-y-6">
-                      {isCeo && (
-                        <LegacyProductProjects
-                          corporationId={id}
-                          currencyCode={corporation.liquidCurrencyCode}
-                        />
-                      )}
-                      <ProductStudio corporationId={id} onUpdate={fetchCorporation} />
-                      {isCeo && corporation.mediaOperatingModelsEnabled === true && (
-                        <AdvertisingAgreementsPanel
-                          corpId={id}
-                          ownsMediaSector={sectors.some((sector) => sector.sectorType === "media")}
-                        />
-                      )}
                       <SectorsTab
+                        leadPanels={
+                          <>
+                            {isCeo && (
+                              <LegacyProductProjects
+                                corporationId={id}
+                                currencyCode={corporation.liquidCurrencyCode}
+                              />
+                            )}
+                            <ProductStudio corporationId={id} onUpdate={fetchCorporation} />
+                            {isCeo && corporation.mediaOperatingModelsEnabled === true && (
+                              <AdvertisingAgreementsPanel
+                                corpId={id}
+                                ownsMediaSector={sectors.some(
+                                  (sector) => sector.sectorType === "media"
+                                )}
+                              />
+                            )}
+                          </>
+                        }
                         sectors={sectors}
                         isCeo={isCeo}
                         corpId={id}
@@ -595,6 +666,7 @@ export function renderCorporationDetailPageView(
                   {tab === "commodities" && (
                     <div className="space-y-6">
                       <CommoditiesTab corpId={id} isCeo={isCeo} modViewEnabled={modViewEnabled} />
+                      {isCeo && <TradeBlocksSection corpId={corporation._id} />}
                       {showSupplyAgreements && (
                         <SupplyAgreementsSection
                           corpId={corporation._id}
@@ -633,7 +705,7 @@ export function renderCorporationDetailPageView(
                       const creditPanel = (
                         <CreditRatingTab
                           bondInfo={bondInfo}
-                          bondLoading={!bondInfo && tab === "credit"}
+                          bondLoading={!bondInfo && !bondInfoFailed && tab === "credit"}
                           corporation={corporation}
                           corpId={id}
                           modViewEnabled={modViewEnabled}
@@ -644,7 +716,7 @@ export function renderCorporationDetailPageView(
                         <div id="corp-bonds" className="scroll-mt-24">
                           <BondsTab
                             bondInfo={bondInfo}
-                            bondLoading={!bondInfo && tab === "credit"}
+                            bondLoading={!bondInfo && !bondInfoFailed && tab === "credit"}
                             corpId={id}
                             corporation={corporation}
                             financials={financials}
@@ -720,14 +792,12 @@ export function renderCorporationDetailPageView(
 
                   {tab === "structure" && (
                     <div className="space-y-6">
+                      {isCeo && corporation.isFormalizedSubsidiary && (
+                        <SubsidiarySectorTransferOffer corpId={id} />
+                      )}
                       <SubsidiaryManagementCard
                         corporation={corporation}
-                        sectorOptions={Object.entries(
-                          sectors.reduce<Record<string, number>>((acc, sec) => {
-                            acc[sec.sectorType] = (acc[sec.sectorType] ?? 0) + 1;
-                            return acc;
-                          }, {})
-                        ).map(([type, count]) => ({ type, count }))}
+                        sectors={sectors}
                         onChanged={() => fetchCorporation()}
                       />
                     </div>

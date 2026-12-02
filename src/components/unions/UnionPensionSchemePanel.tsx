@@ -7,6 +7,7 @@
  * bargained a pension has not got an empty fund, it has not got a fund, and a
  * panel full of zeroes would suggest otherwise.
  */
+import { AnchorUnitNote } from "@/components/currency/AnchorUnit";
 
 export interface UnionPensionScheme {
   /** Cash only. `totalAssetsAnchor` is the number the funding ratio is built on. */
@@ -98,7 +99,7 @@ export function UnionPensionSchemePanel({ scheme }: { scheme: UnionPensionScheme
   return (
     <div className="rounded-xl border border-card-border bg-card p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-heading-sm font-semibold text-foreground">Pension scheme</h3>
+        <h3 className="text-body-lg font-semibold text-foreground">Pension scheme</h3>
         <span
           className={`rounded-full px-2.5 py-1 text-body-sm font-semibold ${BAND_STYLE[scheme.band]}`}
         >
@@ -107,6 +108,7 @@ export function UnionPensionSchemePanel({ scheme }: { scheme: UnionPensionScheme
       </div>
 
       <p className="text-body text-muted">{scheme.explanation}</p>
+      <AnchorUnitNote />
 
       {benefitCut && (
         <p

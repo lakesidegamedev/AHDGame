@@ -1,3 +1,21 @@
+// Collection-spy route fixtures isolate admission and session transport.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+  fenceEconomicTurn: async () => null,
+}));
+vi.mock("@/lib/turn/withTurnValueSettlement", async (original) => ({
+  ...(await original<typeof import("@/lib/turn/withTurnValueSettlement")>()),
+  withTurnValueSettlement: (
+    db: unknown,
+    _phase: string,
+    _turn: number,
+    work: (db: unknown) => unknown
+  ) => work(db),
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import { createMockDb, assertCalledWithFilter, type MockDb } from "@/lib/test-utils/mockDb";
@@ -191,7 +209,10 @@ describe("POST /api/congress/bills", () => {
     expect(res.status).toBe(201);
     const json = await res.json();
     expect(json.id).toBe(insertedId.toString());
-    expect(json.message).toContain("voting is now open");
+    expect(json.message).toBe("Bill proposed; awaiting a floor vote.");
+    expect(db.collectionMocks["bills"]!.insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "proposed", floorLeadershipGate: true })
+    );
     // Perf regression guard (audit 2026-08-03): one batched $in fetch for
     // legislation types, never a per-provision findOne.
     expect(db.collectionMocks["legislationTypes"]!.findOne).not.toHaveBeenCalled();

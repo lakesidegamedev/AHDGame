@@ -1,3 +1,7 @@
+import {
+  consolidatedTaxScale,
+  type SectorTaxAssessment,
+} from "@/lib/corporations/rules/sectorTaxes";
 import { closeCorporationAccount } from "@/lib/turn/corporation/closeCorporationAccount";
 
 import {
@@ -34,6 +38,7 @@ import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 
 import { fundedSectorResult } from "@/lib/market/producerMarket/fundedSectorRules";
 import { processSector } from "@/lib/turn/corporation/sectorTurn";
+import type { SectorTurnResult } from "@/lib/turn/corporation/sectorTurnTypes";
 import { fundedSectorValuation } from "@/lib/turn/corporation/fundedSectorValuation";
 import {
   perTurnIssuerBondInterestExpense,
@@ -42,6 +47,11 @@ import {
 
 import { settledMediaAdvertisingAnchor } from "@/lib/products/rules/mediaProductRules";
 import { allocateProductDevelopmentBudget } from "@/lib/products/rules/productBudgets";
+import {
+  addSiteCostParts,
+  buildCostBreakdown,
+  emptySiteCostParts,
+} from "@/lib/corporations/rules/costBreakdown";
 
 import {
   blendedOwnerRate,
@@ -71,6 +81,11 @@ function prepareProcessCorporationAccount(
   let corpGrowthNumer = 0;
   let corpGrowthDenom = 0;
   let corpCosts = 0;
+  // Government subsidy credited on funded turns. Not sales revenue: it carries
+  // no tax base and sits beside revenue in income.
+  let corpSubsidyReceived = 0;
+  const siteCostParts = emptySiteCostParts();
+  let corpHeadcount = 0;
   // Worker-morale accumulators (#84): revenue-weighted average sector wageLevel
   // drives an R&D-efficiency multiplier below. Neutral (avg 1) when labour off.
   let corpWageWeighted = 0;
@@ -78,6 +93,8 @@ function prepareProcessCorporationAccount(
   let corpSectorNPV = 0; // Sum of sector NPVs for balance sheet price
   // Funded valuation: units sold at base prices, for the real growth premium.
   let corpRealOutput = 0;
+  // Stores' goods resold (anchor per turn): reported revenue and cost of goods, outside every economic base.
+  let corpStoreGoods = 0;
   // Diagnostic accumulators (revenue-weighted)
   let diagWeightedMargin = 0;
   let diagWeightedCommodityInput = 0;
@@ -90,6 +107,7 @@ function prepareProcessCorporationAccount(
   // Per-sector records for territorial tax apportionment (fed rate by sector country,
   // state rate by sector state) and for tax-base blending (Tasks 3 and 4).
   const sectorResults: Array<{
+    sectorId: typeof corp._id;
     hourlyRevenue: number;
     effectiveMargin: number;
     stateId: string;
@@ -120,9 +138,12 @@ function prepareProcessCorporationAccount(
         sectorFxRate
       );
     const fundedReceipt = context.funded?.receiptsBySectorId.get(sectorIdStr);
-    const r = fundedReceipt ? fundedSectorResult(legacyResult, fundedReceipt) : legacyResult;
-    if (fundedReceipt) {
-      context.fundedResults.set(sectorIdStr, r);
+    const fundedResult = fundedReceipt
+      ? fundedSectorResult<SectorTurnResult>(legacyResult, fundedReceipt)
+      : null;
+    const r: SectorTurnResult = fundedResult ?? legacyResult;
+    if (fundedResult) {
+      context.fundedResults.set(sectorIdStr, fundedResult);
       context.fundedDaily.set(sectorIdStr, (anchorPerTurn: number) =>
         writeCorpEconomicLocal(anchorPerTurn * TURNS_PER_DAY, sectorCurrencyCode, sectorFxRate)
       );
@@ -142,6 +163,7 @@ function prepareProcessCorporationAccount(
             eraUnitScale: context.lookups.eraUnitScale,
           })
         : null;
+    if (fundedValue) context.fundedProfitHistory.set(sectorIdStr, fundedValue.profitHistory);
     corpSectorNPV += fundedValue ? fundedValue.valueAnchor : r.npvContribution;
     corpRealOutput += fundedValue?.realOutputAnchor ?? 0;
 
@@ -154,6 +176,8 @@ function prepareProcessCorporationAccount(
     }
 
     corpRevenue += r.hourlyRevenue;
+    corpStoreGoods += r.storeGoodsResold ?? 0;
+    corpSubsidyReceived += r.fundedSubsidyReceived ?? 0;
     // Weight worker morale (wageLevel) by sector revenue for the R&D factor.
     corpWageWeighted += r.hourlyRevenue * (sector.wageLevel ?? 1);
     corpWageWeight += r.hourlyRevenue;
@@ -165,6 +189,9 @@ function prepareProcessCorporationAccount(
     // Suspended (embargoed foreign) sectors are mothballed: no operating cost
     // either, so the corp neither earns nor bleeds while dormant.
     corpCosts += r.costs;
+    if (r.costParts) addSiteCostParts(siteCostParts, r.costParts);
+    const crew = r.workers ?? sector.workers;
+    corpHeadcount += typeof crew === "number" && Number.isFinite(crew) ? Math.max(0, crew) : 0;
     context.sectorsProcessed++;
 
     // Accumulate revenue-weighted diagnostic data for margin breakdown
@@ -179,6 +206,7 @@ function prepareProcessCorporationAccount(
 
     // Record per-sector metrics for tax apportionment and base blending (Tasks 3/4).
     sectorResults.push({
+      sectorId: sector._id,
       hourlyRevenue: r.hourlyRevenue,
       effectiveMargin: r.effectiveMargin,
       stateId: r.stateId,
@@ -333,7 +361,7 @@ function prepareProcessCorporationAccount(
     (context.lookups.productLinesV2Enabled || context.lookups.mediaProductSlatesEnabled
       ? genericResearchSpend
       : hourlyRd);
-  const incomeBeforeCeo = corpRevenue - costsBeforeCeo;
+  const incomeBeforeCeo = corpRevenue + corpSubsidyReceived - costsBeforeCeo;
   const corpCountryId = corp.countryId;
 
   // Cap CEO salary: only pay what the corp can cover without going below zero.
@@ -368,7 +396,12 @@ function prepareProcessCorporationAccount(
   }
 
   const totalCorpCosts = costsBeforeCeo + actualCeoSalary;
-  const incomePreDividends = corpRevenue - totalCorpCosts;
+  const costBreakdown = buildCostBreakdown(
+    siteCostParts,
+    totalCorpCosts - corpCosts,
+    totalCorpCosts
+  );
+  const incomePreDividends = corpRevenue + corpSubsidyReceived - totalCorpCosts;
 
   // Corporate tax (territorial, per-sector): each sector pays its country's federal rate and its state's rate on its revenue-weighted apportioned share of corp income. Corp-level overhead is allocated across sectors by revenue share. Losing sectors pay 0; profitable sectors pay even if corp total is negative (nexus-based). Loss-making corps with all-negative sectors pay 0 in both tiers.
   let sectorMaintenanceTotal = 0;
@@ -424,24 +457,28 @@ function prepareProcessCorporationAccount(
   // scale every sector's taxable income by consolidated ÷ gross-positive.
   // Per-sector state/country ATTRIBUTION is preserved proportionally; a
   // corp with no losing sectors has scale = 1 and is byte-identical.
-  let grossPositiveTaxable = 0;
   let consolidatedNet = 0;
   for (const s of sectorResults) {
     const revenueShare = corpRevenue > 0 ? s.hourlyRevenue / corpRevenue : 0;
     const sectorNetIncome =
       s.hourlyRevenue * (s.effectiveMargin / 100) - corpLevelTaxCosts * revenueShare;
     consolidatedNet += sectorNetIncome;
-    if (sectorNetIncome > 0) grossPositiveTaxable += sectorNetIncome;
   }
-  const lossOffsetScale =
-    grossPositiveTaxable > 0 ? Math.max(0, Math.min(1, consolidatedNet / grossPositiveTaxable)) : 0;
+  const lossOffsetScale = consolidatedTaxScale(
+    sectorResults.map(
+      (s) =>
+        s.hourlyRevenue * (s.effectiveMargin / 100) -
+        corpLevelTaxCosts * (corpRevenue > 0 ? s.hourlyRevenue / corpRevenue : 0)
+    )
+  );
+  const sectorTaxAssessments = new Map<string, SectorTaxAssessment>();
 
   for (const s of sectorResults) {
     const revenueShare = corpRevenue > 0 ? s.hourlyRevenue / corpRevenue : 0;
     const sectorOpIncome = s.hourlyRevenue * (s.effectiveMargin / 100);
     const sectorNetIncome = sectorOpIncome - corpLevelTaxCosts * revenueShare;
     const sectorTaxable = Math.max(0, sectorNetIncome) * lossOffsetScale;
-    if (sectorTaxable <= 0) continue;
+
     // Domestic = corp HQ'd in the same country as this sector.
     // Foreign = corp HQ'd elsewhere; pays the host country's foreign rate.
     const isDomestic = corp.countryId === s.countryId;
@@ -455,6 +492,15 @@ function prepareProcessCorporationAccount(
       (isDomestic
         ? (context.lookups.domesticStateCorpTaxRateByState.get(s.stateId) ?? 0)
         : (context.lookups.foreignStateCorpTaxRateByState.get(s.stateId) ?? 0));
+    sectorTaxAssessments.set(s.sectorId.toHexString(), {
+      turn: context.currentTurn,
+      national: (sectorTaxable * federalRate) / 100,
+      regional: (sectorTaxable * stateRate) / 100,
+      taxableProfit: sectorTaxable,
+      overheadShare: corpLevelTaxCosts * revenueShare,
+      nationalRate: federalRate,
+      regionalRate: stateRate,
+    });
     const fedTax = sectorTaxable * (federalRate / 100);
     const stTax = sectorTaxable * (stateRate / 100);
     totalFederalTax += fedTax;
@@ -557,11 +603,13 @@ function prepareProcessCorporationAccount(
 
   // Tax loss carryforward: bank this turn's loss, or offset part of this
   // turn's profit with banked losses (scaling every tax line alike).
+  let finalCarryScale = isStateOwned(corp) ? 0 : 1;
   if (!isStateOwned(corp)) {
     const carry = applyLossCarryforward(
       consolidatedNet + Math.max(0, perTurnBondCouponIncome),
       openingCarryforward(corp.taxLossCarryforward, context.currentTurn)
     );
+    finalCarryScale = carry.taxScale;
     if (carry.taxScale < 1) {
       totalFederalTax *= carry.taxScale;
       totalStateTax *= carry.taxScale;
@@ -584,6 +632,17 @@ function prepareProcessCorporationAccount(
         before: opening,
       });
     }
+  }
+
+  for (const s of sectorResults) {
+    const assessment = sectorTaxAssessments.get(s.sectorId.toHexString());
+    if (!assessment) continue;
+    context.sectorTaxAssessmentsById.set(s.sectorId.toHexString(), {
+      ...assessment,
+      national: assessment.national * finalCarryScale,
+      regional: assessment.regional * finalCarryScale,
+      taxableProfit: assessment.taxableProfit * finalCarryScale,
+    });
   }
 
   const corporateTaxOwed = totalFederalTax + totalStateTax;
@@ -643,6 +702,7 @@ function prepareProcessCorporationAccount(
       corpId,
       corpLegalStructure,
       corpRealOutput,
+      corpStoreGoods,
       corpRevenue,
       corpSectorNPV,
       corpWageWeight,
@@ -679,6 +739,8 @@ function prepareProcessCorporationAccount(
       shouldZeroCeoSalary,
       taxPaidByCountry,
       totalCorpCosts,
+      costBreakdown,
+      corpHeadcount,
       totalFederalTax,
       totalStateTax,
       incomePreDividends,

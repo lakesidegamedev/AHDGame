@@ -1,3 +1,4 @@
+import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import type { Db } from "@/lib/mongodb";
 import { markCongressLeadershipHeld } from "@/lib/wiki/markCongressLeadership";
 import {
@@ -9,18 +10,21 @@ import { sendCountryGameEvent, DISCORD_COLORS } from "@/lib/discordWebhooks";
 import { leadershipRoleLabel } from "@/lib/congress/leadership/electionRoleMap";
 import { computeCongressLeadershipTally } from "@/lib/congress/governmentVoteBreakdown";
 import { claimStatusTransition } from "@/lib/turn/atomicClaim";
-import type {
-  CongressLeader,
-  SpeakerElection,
-  SpeakerNomination,
-  PoliticalParty,
-} from "@/lib/db/types";
+import type { PoliticalParty } from "@/lib/db/types";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { speakerElectionsCollection } from "@/lib/db/repositories/speakerElections";
 import { speakerNominationsCollection } from "@/lib/db/repositories/speakerNominations";
 
 export async function resolveSpeakerElection(
+  db: Db,
+  _partyMap: Map<string, PoliticalParty>,
+  force = false
+): Promise<boolean> {
+  return withSessionDb(db, (tx) => resolveSpeakerElectionInTransaction(tx, _partyMap, force));
+}
+
+async function resolveSpeakerElectionInTransaction(
   db: Db,
   _partyMap: Map<string, PoliticalParty>,
   force = false
@@ -39,18 +43,9 @@ export async function resolveSpeakerElection(
     .sort({ votesFor: -1 })
     .toArray();
 
-  if (candidacies.length === 0) {
-    await vacateCongressLeadershipRole(db, "speaker_of_the_house", now);
-    await speakerElectionsCollection(db).updateOne(
-      { _id: "current" },
-      { $set: { status: "closed", updatedAt: now } }
-    );
-    return true;
-  }
-
-  // Declare the winner by the seat-scoped seat-weighted count (not the
-  // cached `votesFor`, which can include de-seated voters) so the resolved
-  // Speaker matches what the leadership page displays.
+  const rejectionCount = election.rejectionVotes
+    ? (await computeCongressLeadershipTally(db, "house", election.rejectionVotes)).votesFor
+    : 0;
   const countedCandidacies = await Promise.all(
     candidacies.map(async (c) => ({
       nom: c,
@@ -60,6 +55,27 @@ export async function resolveSpeakerElection(
   countedCandidacies.sort(
     (a, b) => b.count - a.count || a.nom.createdAt.getTime() - b.nom.createdAt.getTime()
   );
+  if (
+    candidacies.length === 0 ||
+    (rejectionCount > 0 && rejectionCount >= countedCandidacies[0]!.count)
+  ) {
+    await speakerNominationsCollection(db).updateMany(
+      { status: { $in: ["open", "voting"] } },
+      { $set: { status: "failed", updatedAt: now } }
+    );
+    await vacateCongressLeadershipRole(db, "speaker_of_the_house", now);
+    await speakerElectionsCollection(db).updateOne(
+      { _id: "current" },
+      {
+        $set: { status: "closed", outcome: rejectionCount > 0 ? "rejected" : null, updatedAt: now },
+      }
+    );
+    return true;
+  }
+
+  // Declare the winner by the seat-scoped seat-weighted count (not the
+  // cached `votesFor`, which can include de-seated voters) so the resolved
+  // Speaker matches what the leadership page displays.
   const winner = countedCandidacies[0]!.nom;
   await speakerNominationsCollection(db).updateOne(
     { _id: winner._id },
@@ -85,8 +101,10 @@ export async function resolveSpeakerElection(
     },
     { upsert: true }
   );
-  markCongressLeadershipHeld(db, winner.nomineeId.toString(), now).catch((err) =>
-    console.error("[Speaker] Failed to mark congress leadership:", err)
+  await afterCommit(db, () =>
+    markCongressLeadershipHeld(unboundDb(db), winner.nomineeId.toString(), now).catch((err) =>
+      console.error("[Speaker] Failed to mark congress leadership:", err)
+    )
   );
   // Atomically claim the close so a concurrent resolver (turn phase racing a
   // real-time action, or two containers overlapping on redeploy) cannot also
@@ -106,14 +124,16 @@ export async function resolveSpeakerElection(
         { projection: { avatarUrl: 1 } }
       )
     )?.avatarUrl;
-    sendCountryGameEvent("US", {
-      title: `Leadership Election Result — ${roleLabel}`,
-      description: `**${winner.nomineeName}** has been elected as **${roleLabel}**.`,
-      color: DISCORD_COLORS.leadership,
-      footer: { text: "A House Divided" },
-      timestamp: now.toISOString(),
-      ...(nomineeAvatarUrl ? { thumbnail: { url: nomineeAvatarUrl } } : {}),
-    }).catch(() => {});
+    await afterCommit(db, () =>
+      sendCountryGameEvent("US", {
+        title: `Leadership Election Result: ${roleLabel}`,
+        description: `**${winner.nomineeName}** has been elected as **${roleLabel}**.`,
+        color: DISCORD_COLORS.leadership,
+        footer: { text: "A House Divided" },
+        timestamp: now.toISOString(),
+        ...(nomineeAvatarUrl ? { thumbnail: { url: nomineeAvatarUrl } } : {}),
+      }).catch(() => {})
+    );
   }
 
   return true;

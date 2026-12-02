@@ -62,6 +62,8 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import type { Document } from "mongodb";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -472,7 +474,11 @@ async function checkRegions(db: Db, expect: SeedExpectations): Promise<SeedDiagn
   // Structural region checks for every seeded country (not just readiness set).
   for (const countryId of expect.seededCountryIds) {
     const regionCount = await statesCollection<Document>(db).countDocuments({ countryId });
-    const expectedCount = expectedRegionCount(countryId, expect.preset);
+    const expectedCount = expectedRegionCount(
+      countryId,
+      expect.preset,
+      expect.ruColdWarRepublicRegions
+    );
 
     if (expectedCount != null) {
       checks.push(
@@ -762,7 +768,8 @@ async function checkDemographics(db: Db, expect: SeedExpectations): Promise<Seed
 
   for (const countryId of expect.seededCountryIds) {
     const regionCount = await statesCollection<Document>(db).countDocuments({ countryId });
-    const expectedDemo = expectedRegionCount(countryId, expect.preset) ?? regionCount;
+    const expectedDemo =
+      expectedRegionCount(countryId, expect.preset, expect.ruColdWarRepublicRegions) ?? regionCount;
     const demoCount = await stateDemographicsCollection<Document>(db).countDocuments({ countryId });
 
     if (expectedDemo > 0) {
@@ -942,7 +949,10 @@ export function checkMissingScotusSeedDefinition(
       "1953-default",
       "1979-default",
       "1991-default",
+      "1999-default",
+      "2007-default",
       "2019-default",
+      "2023-default",
       "2027-default",
     ]).has(preset);
     if (!required) return [];
@@ -1088,6 +1098,27 @@ export async function runConformanceChecks(
   const preset =
     opts?.preset ?? (typeof gs?.preset === "string" ? gs.preset : null) ?? DEFAULT_SEED_PRESET;
   const expect = buildSeedExpectations(preset);
+  if (preset === "1953-default" || preset === "1979-default") {
+    const union = await countryGameStatesCollection<{
+      _id: string;
+      ruColdWarRepublicRegions?: boolean;
+    }>(db).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } });
+    if (union?.ruColdWarRepublicRegions) {
+      expect.ruColdWarRepublicRegions = true;
+      const { buildColdWarUnionBalanceSheet } =
+        await import("@/lib/countries/ru/data/coldWarUnionBalanceSheet");
+      const opening = buildColdWarUnionBalanceSheet(preset);
+      const budget = expect.nationalBudgets.find((row) =>
+        countryHasFeature("ruAdmin", row.countryId as CountryId)
+      );
+      if (budget)
+        Object.assign(budget, {
+          gdp: opening.gdp,
+          population: opening.population,
+          debtPrincipal: opening.debt.principal,
+        });
+    }
+  }
   const worldsimBootstrap = opts?.trigger === "worldsim-post-bootstrap";
   const noStartingParties =
     preset === "2019-no-parties" ||

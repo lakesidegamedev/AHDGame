@@ -2,6 +2,18 @@ import { describe, it, expect } from "vitest";
 import { buildNationalDetailsSections } from "./nationDetailsSections";
 
 describe("buildNationalDetailsSections", () => {
+  it("links Elections to the matching home region and falls back for guests and foreign countries", () => {
+    const href = (country: "US" | "UK" | "CA", homeState?: { id: string; countryId: string }) =>
+      buildNationalDetailsSections(country, { homeState })
+        .flatMap((section) => section.items)
+        .find((item) => item.id === "elections")!.href;
+    expect(href("US", { id: "NY", countryId: "US" })).toBe("/country/us/elections?state=NY");
+    expect(href("CA", { id: "CA_NT", countryId: "CA" })).toBe("/country/ca/elections?state=NT");
+    expect(href("US")).toBe("/country/us/elections");
+    expect(href("UK", { id: "NY", countryId: "US" })).toBe("/country/uk/elections");
+    expect(href("US", { id: "", countryId: "US" })).toBe("/country/us/elections");
+  });
+
   it("groups the always-on links into four ordered sections", () => {
     const s = buildNationalDetailsSections("UK");
     // Section and item order is traffic-derived, not taxonomic — see the

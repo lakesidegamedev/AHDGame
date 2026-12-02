@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useLocalCurrency } from "@/hooks/useLocalCurrency";
 import { resolveCorpDisplayCurrency } from "@/lib/corporations/resolveCorpDisplayCurrency";
@@ -8,6 +8,7 @@ import type { FillRateBand } from "@/lib/corporations/financialFogOfWar";
 import { ROW_ACCENT, type Tone } from "./InlineViz";
 import { useCorpLedger } from "../ledger/LedgerContext";
 import { ProportionBar } from "../ledger/ProportionBar";
+import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { FILL_BAND_TEXT, fillBandSentence, fillBandShort, formatFillPercent } from "../fillBand";
 
 /**
@@ -56,12 +57,12 @@ export function DenseSection({
           )}
           <h2
             className={`truncate font-semibold text-foreground ${
-              ledger ? "text-[17px] tracking-tight" : "text-sm"
+              ledger ? "text-body-lg tracking-tight" : "text-body"
             }`}
           >
             {title}
           </h2>
-          {meta != null && <span className="text-xs text-muted">{meta}</span>}
+          {meta != null && <span className="text-body-sm text-muted">{meta}</span>}
         </div>
         {actions != null && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
       </div>
@@ -109,8 +110,12 @@ export function KVRow({
       title={title}
     >
       <dt
-        className={`truncate text-xs ${lead ? "text-foreground/80" : "text-muted"} ${
-          ledger ? "min-w-0 shrink" : "min-w-0"
+        // Labels wrap onto a second line rather than truncating; the figure
+        // beside them never shrinks. The label keeps a minimum width so a long
+        // note beside the figure wraps instead of squeezing the label to one
+        // letter per line.
+        className={`min-w-[6.5rem] break-words text-body-sm leading-tight ${lead ? "text-foreground/80" : "text-muted"} ${
+          ledger ? "shrink" : ""
         }`}
       >
         {label}
@@ -122,17 +127,28 @@ export function KVRow({
           className="min-w-3 flex-1 -translate-y-1 self-end border-b border-dotted border-card-border"
         />
       )}
-      <dd className="flex min-w-0 items-center justify-end gap-2 text-right">
+      {/* A headline row puts its note under the figure: beside it, the larger
+          figure plus the note squeezed both the label and the value into an
+          ellipsis in narrow columns. */}
+      <dd
+        className={`flex min-w-0 justify-end text-right ${
+          lead && hint != null
+            ? "flex-col items-end gap-0 shrink-0"
+            : "flex-wrap items-center gap-x-2"
+        }`}
+      >
         {mark}
         <span
-          className={`truncate font-medium tabular-nums text-foreground ${
-            lead ? "text-[15px] font-semibold tracking-tight" : "text-[13px]"
+          // A figure never truncates; the label gives way first (it keeps its
+          // full text on hover through the row title where one is set).
+          className={`whitespace-nowrap font-medium tabular-nums text-foreground ${
+            lead ? "text-body font-semibold tracking-tight" : "text-body-sm"
           } ${mono ? "font-mono" : ""}`}
         >
           {value}
         </span>
         {hint != null && (
-          <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">{hint}</span>
+          <span className="min-w-0 font-mono text-body-sm tabular-nums text-muted">{hint}</span>
         )}
         {action}
       </dd>
@@ -173,7 +189,7 @@ export function Th({
         } ${sorted ? "text-foreground" : ""}`}
       >
         <span>{children}</span>
-        <span aria-hidden className="w-2 text-[9px]">
+        <span aria-hidden className="w-2 text-body-sm">
           {sorted === "asc" ? "▲" : sorted === "desc" ? "▼" : ""}
         </span>
       </button>
@@ -187,7 +203,7 @@ export function Th({
       title={title}
       aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
       className={`whitespace-nowrap border-b border-card-border px-2 py-1.5 font-medium text-muted ${
-        ledger ? "text-[10px] uppercase tracking-[0.1em]" : "text-[11px]"
+        ledger ? "text-body-sm uppercase tracking-[0.1em]" : "text-body-sm"
       } ${alignClass} ${className}`}
     >
       {content}
@@ -223,7 +239,7 @@ export function Td({
     <td
       title={title}
       colSpan={colSpan}
-      className={`${wrap ? "" : "whitespace-nowrap"} border-b border-card-border/60 px-2 py-1.5 text-[13px] tabular-nums ${numeric ? "font-mono" : ""} ${alignClass} ${className}`}
+      className={`${wrap ? "" : "whitespace-nowrap"} border-b border-card-border/60 px-2 py-1.5 text-body-sm tabular-nums ${numeric ? "font-mono" : ""} ${alignClass} ${className}`}
     >
       {children}
     </td>
@@ -277,18 +293,18 @@ export function StatementLine({
   return (
     <tr className={strong ? "font-semibold" : undefined} title={title}>
       <td
-        className={`border-b border-card-border/60 py-1.5 pr-2 text-[13px] ${
+        className={`border-b border-card-border/60 py-1.5 pr-2 text-body-sm ${
           indent ? "pl-4 text-muted" : "text-foreground"
         }`}
       >
         {label}
       </td>
       <td
-        className={`whitespace-nowrap border-b border-card-border/60 px-2 py-1.5 text-right font-mono text-[13px] tabular-nums ${amountClass}`}
+        className={`whitespace-nowrap border-b border-card-border/60 px-2 py-1.5 text-right font-mono text-body-sm tabular-nums ${amountClass}`}
       >
         {amount}
       </td>
-      <td className="hidden whitespace-nowrap border-b border-card-border/60 px-2 py-1.5 text-right font-mono text-xs tabular-nums text-muted sm:table-cell">
+      <td className="hidden whitespace-nowrap border-b border-card-border/60 px-2 py-1.5 text-right font-mono text-body-sm tabular-nums text-muted sm:table-cell">
         {ledger && Number.isFinite(share) ? (
           <span className="inline-flex items-center justify-end gap-2">
             <ProportionBar pct={share} tone="muted" className="w-14" />
@@ -298,7 +314,7 @@ export function StatementLine({
           (pct ?? "")
         )}
       </td>
-      <td className="hidden border-b border-card-border/60 py-1.5 pl-2 text-xs text-muted md:table-cell">
+      <td className="hidden border-b border-card-border/60 py-1.5 pl-2 text-body-sm text-muted md:table-cell">
         {note}
       </td>
     </tr>
@@ -308,7 +324,7 @@ export function StatementLine({
 export function StatementGroup({ children }: { children: ReactNode }) {
   return (
     <tr>
-      <td colSpan={4} className="pb-1 pt-3 text-xs font-medium text-muted">
+      <td colSpan={4} className="pb-1 pt-3 text-body-sm font-medium text-muted">
         {children}
       </td>
     </tr>
@@ -321,7 +337,60 @@ export function StatementGroup({ children }: { children: ReactNode }) {
  * with the table instead of stretching the document.
  */
 export function TableScroll({ children }: { children: ReactNode }) {
-  return <div className="relative -mx-2 overflow-x-auto px-2">{children}</div>;
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const next = { left: el.scrollLeft > 2, right: max - el.scrollLeft > 2 };
+      setEdges((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    // The table inside is replaced when its data loads (skeleton, then rows),
+    // so watch for content changes as well as size, and re-check after fonts.
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    const mo = typeof MutationObserver === "undefined" ? null : new MutationObserver(measure);
+    mo?.observe(el, { childList: true, subtree: true, characterData: true });
+    const late = window.setTimeout(measure, 600);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+      ro?.disconnect();
+      mo?.disconnect();
+      window.clearTimeout(late);
+    };
+  }, []);
+  // A visible cue on whichever edge still hides columns: a shade plus an arrow,
+  // drawn over the table so row backgrounds cannot cover it.
+  const cue = (side: "left" | "right") => (
+    <span
+      aria-hidden
+      data-scroll-cue={side}
+      className={`pointer-events-none absolute inset-y-0 z-10 flex w-10 items-center ${
+        side === "right"
+          ? "right-0 justify-end bg-gradient-to-l from-card via-card/80 to-transparent"
+          : "left-0 justify-start bg-gradient-to-r from-card via-card/80 to-transparent"
+      }`}
+    >
+      <span className="flex h-6 w-6 items-center justify-center rounded-full border border-card-border bg-card-elevated text-body leading-none text-foreground shadow-card">
+        {side === "right" ? "›" : "‹"}
+      </span>
+    </span>
+  );
+  return (
+    <div className="relative -mx-2">
+      <div ref={ref} className="relative overflow-x-auto px-2">
+        {children}
+      </div>
+      {edges.left && cue("left")}
+      {edges.right && cue("right")}
+    </div>
+  );
 }
 
 export function SmallButton({
@@ -346,7 +415,7 @@ export function SmallButton({
   const ledger = useCorpLedger();
   const toneClass =
     tone === "primary"
-      ? "border-primary bg-primary text-white hover:bg-primary/90"
+      ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
       : tone === "danger"
         ? "border-error/50 text-error hover:bg-error/10"
         : "border-card-border text-foreground hover:bg-card-elevated";
@@ -357,7 +426,7 @@ export function SmallButton({
       disabled={disabled}
       title={title}
       aria-label={ariaLabel}
-      className={`inline-flex h-7 shrink-0 items-center justify-center gap-1 border px-2.5 font-sans text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex h-7 shrink-0 items-center justify-center gap-1 border px-2.5 font-sans text-body-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
         ledger ? "rounded-[calc(var(--corp-rad)-2px)]" : "rounded-md"
       } ${toneClass} ${className}`}
     >
@@ -380,15 +449,8 @@ export function Segmented<T extends string | number>({
   ariaLabel: string;
   disabled?: boolean;
 }) {
-  const ledger = useCorpLedger();
   return (
-    <div
-      role="radiogroup"
-      aria-label={ariaLabel}
-      className={`inline-flex h-7 shrink-0 items-stretch overflow-hidden border border-card-border ${
-        ledger ? "rounded-[calc(var(--corp-rad)-2px)]" : "rounded-md"
-      }`}
-    >
+    <div role="radiogroup" aria-label={ariaLabel} className={`${PILL_TRACK} h-7 shrink-0`}>
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -400,11 +462,7 @@ export function Segmented<T extends string | number>({
             title={opt.title}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`border-r border-card-border px-2 text-xs tabular-nums transition-colors last:border-r-0 disabled:opacity-50 ${
-              active
-                ? "bg-foreground font-semibold text-background"
-                : "text-muted hover:bg-card-elevated hover:text-foreground"
-            }`}
+            className={`h-6 px-2.5 text-body-sm tabular-nums disabled:opacity-50 ${pillClass(active)}`}
           >
             {opt.label}
           </button>
@@ -428,7 +486,10 @@ export function InlineStatus({
   const toneClass =
     tone === "success" ? "text-success" : tone === "error" ? "text-error" : "text-muted";
   return (
-    <p role={tone === "error" ? "alert" : "status"} className={`text-xs ${toneClass} ${className}`}>
+    <p
+      role={tone === "error" ? "alert" : "status"}
+      className={`text-body-sm ${toneClass} ${className}`}
+    >
       {message}
     </p>
   );

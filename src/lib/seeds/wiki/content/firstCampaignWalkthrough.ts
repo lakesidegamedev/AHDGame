@@ -1,6 +1,6 @@
 export const firstCampaignWalkthroughContent = `# First Campaign Walkthrough
 
-You have 25 actions, ₳250,000 and about six days before a Pennsylvania State Senate primary. This is that campaign played out day by day, with real numbers, from the first click to the last four turns. Other countries use the same clicks with different office names. The kit below is what you get from [Create a Character](/wiki/create-a-character), so do that first if you have not. It follows the plan in [Campaign Strategy](/wiki/campaign-strategy) and expands the overview in [Getting Started](/wiki/getting-started).
+You have 25 actions, ₳250,000 (2019 prices; a 2027 world scales funds and costs up by the same factor) and about six days before a primary. This is one example campaign, a Pennsylvania State Senate primary, played out day by day, with real numbers, from the first click to the last four turns. Filing for a race is only open during its primary window, and small local seats are not always open, so check the **Elections** page and your profile's first-days panel for the races open at home right now, and swap in whichever one is. Other countries use the same clicks with different office names. The kit below is what you get from [Create a Character](/wiki/create-a-character), so do that first if you have not. It follows the plan in [Campaign Strategy](/wiki/campaign-strategy) and expands the overview in [Getting Started](/wiki/getting-started).
 
 The numbers below assume a state with average GDP per person (costs multiplied by 1.0), a large state (Pennsylvania has more than 8 million people), and neutral stats. Your own costs will differ a little, and the in-game quote shows the exact figure before you click.
 
@@ -9,7 +9,7 @@ The numbers below assume a state with average GDP per person (costs multiplied b
 - Home: Pennsylvania. Sliders: Economic -2, Social -1.
 - Open **Parties** and join the Democrats (close to those sliders). To run as an Independent instead, skip this and see the variant at the end.
 - Kit: 25 actions, ₳250,000 Campaign Funds, personal Cash on Hand from your wealth background (₳1,000,000, ₳2,500,000 or ₳5,000,000), Favorability 50, Political Influence (PI) 10, donor level 1.
-- Target: Pennsylvania State Senate, primary in about 6 real days.
+- Target: the Pennsylvania State Senate primary in this example, in about 6 real days. Use whichever race is open for you.
 
 \`\`\`guide-screenshot
 dashboard
@@ -56,18 +56,14 @@ elections
 
 Stop week 1 when PI is about 30, Favorability is 60 or higher, donor level is 3 and you have read the poll.
 
-**If the poll shows you behind:** do not file blind. A rival 10 points ahead means either a different seat, or a plan: request NPP endorsements, run a Full Demographic Poll (6 actions, ₳75,000) to see your appeal with every voter group, then choose which groups to spend on. A poll is much cheaper than a lost primary.
+**Before filing:** inspect the race page for declared candidates. A pre-entry poll shows your own appeal, without a vote comparison against that field. Use the results to see where you have room to build support. Once you enter, a poll can compare you with opponents when polling is available for that phase.
 
 ## Day 6: the primary closes
 
 Before the primary ends (entry shuts when it does):
 
 1. **Elections**, then the race, then **Declare**. You can hold one candidacy at a time.
-2. **Campaign mode.** This is where your campaign budget is spent; Campaign actions stay on **Actions**.
-
-\`\`\`guide-screenshot
-campaign
-\`\`\`
+2. Open your character's **Actions** for campaign activity. Check the race page for standings. The dedicated Campaign Manager is for eligible presidential races.
 
 3. Campaign enough to climb toward PI 40. At PI 35, decay is about 6 a day, so 10 Campaigns a day at ₳48,000 (₳480,000) adds about 4 net.
 4. Open nearby Democratic NPP profiles and request endorsements (6 actions each).
@@ -87,7 +83,7 @@ Through those 24 turns:
 - Collect general-phase endorsements.
 - If Favorability drops 5 or more points, someone is attacking you. Ads first; Attack only if you accept the Infamy.
 
-If you are clearly ahead by mid-general, stop spraying money. Buy campaign upgrades before the last 4 turns, when their effects double.
+If you are clearly ahead by mid-general, keep enough funds and actions to respond in the final four turns.
 
 ## The last four turns
 
@@ -115,14 +111,14 @@ An Independent enters the independent primary rather than a party's. You get no 
 
 - [ ] Party joined Day 1.
 - [ ] Campaign, donor and one ad before any declare.
-- [ ] Quick Poll before declare.
+- [ ] Check the candidate field before declaring. A pre-entry Quick Poll is optional.
 - [ ] Primary declared on time.
-- [ ] Campaign mode used daily, not only the race view.
+- [ ] Use character Actions and check the race standings daily.
 - [ ] Last-4-turns plan written down (hourly login).
 
 ## Where first campaigns go wrong
 
-- Declaring blind (no poll).
+- Declaring without checking the field or the filing deadline.
 - Dumping all your funds early, then decaying into the final turns.
 - Running ads when Favorability is already above 70: each ad gives less (3 minus 0.1 for every point over 70, rounded down, never less than 1), and Favorability above 60 drains on its own.
 - Attacking your own primary.

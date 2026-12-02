@@ -83,7 +83,7 @@ describe("UnionBargainingPanel dispute actions", () => {
       />
     );
 
-    expect(screen.getByText(/Cost 0 · Affects 2 local\(s\): MI, OH/)).toBeTruthy();
+    expect(screen.getByText(/Cost \S*0 · Affects 2 locals: MI, OH/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Begin overtime ban" }));
 
@@ -175,7 +175,7 @@ describe("UnionBargainingPanel dispute actions", () => {
       />
     );
     // 2 locals in scope, so 2 x the per-local upkeep every turn it is held.
-    expect(screen.getByText(/then 80 per turn to hold it/)).toBeTruthy();
+    expect(screen.getByText(/then \S*80 per turn to hold it/)).toBeTruthy();
 
     const held = dispute();
     held.escalationLevel = "overtime_ban";
@@ -198,7 +198,7 @@ describe("UnionBargainingPanel dispute actions", () => {
         onReload={vi.fn().mockResolvedValue(undefined)}
       />
     );
-    expect(screen.getByText(/Upkeep 80 per turn · treasury funds 25 more turn\(s\)/)).toBeTruthy();
+    expect(screen.getByText(/Upkeep \S*80 per turn · treasury funds 25 more turns/)).toBeTruthy();
   });
 
   it("shows a blocked escalation as blocked instead of offering the button", () => {
@@ -259,7 +259,7 @@ describe("UnionBargainingPanel dispute actions", () => {
         onReload={vi.fn().mockResolvedValue(undefined)}
       />
     );
-    expect(screen.getByText(/Upkeep 80 per turn/)).toBeTruthy();
+    expect(screen.getByText(/Upkeep \S*80 per turn/)).toBeTruthy();
     expect(screen.queryByText(/Upkeep 200 per turn/)).toBeNull();
   });
 
@@ -412,5 +412,57 @@ describe("UnionBargainingPanel employer picker", () => {
     expect(
       (screen.getByRole("button", { name: "Open campaign" }) as HTMLButtonElement).disabled
     ).toBe(true);
+  });
+  it("filters employers by name while preserving selection and opens the selected campaign", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => ({ success: true }) } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    const onReload = vi.fn().mockResolvedValue(undefined);
+    render(
+      <UnionBargainingPanel
+        unionId="union1"
+        unionTreasury={2000}
+        currentTurn={105}
+        isLeader
+        employers={[
+          employer({ corporationId: "alpha", corporationName: "Alpha Works" }),
+          employer({ corporationId: "beta", corporationName: "Beta Industries" }),
+          employer({
+            corporationId: "blocked",
+            corporationName: "Beta Locked",
+            openBlockedReason: "Ineligible",
+          }),
+        ]}
+        campaigns={[]}
+        onReload={onReload}
+      />
+    );
+    const search = screen.getByRole("searchbox", { name: "Search employers" });
+    const select = screen.getByRole("combobox", { name: "Employer" }) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe("alpha"));
+    fireEvent.change(search, { target: { value: " bEtA " } });
+    expect(select.value).toBe("alpha");
+    expect(screen.getByText("Your selected employer remains in the list.")).toBeTruthy();
+    expect(
+      (screen.getByRole("option", { name: /Beta Locked/ }) as HTMLOptionElement).disabled
+    ).toBe(true);
+    fireEvent.change(select, { target: { value: "beta" } });
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.getByText("No employers match your search.")).toBeTruthy();
+    expect(select.value).toBe("beta");
+    expect(screen.queryByRole("option", { name: /Alpha Works/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open campaign" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/unions/union1/bargaining",
+        expect.objectContaining({
+          method: "POST",
+          body: expect.stringContaining('"employerCorporationId":"beta"'),
+        })
+      )
+    );
+    expect(onReload).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
   });
 });

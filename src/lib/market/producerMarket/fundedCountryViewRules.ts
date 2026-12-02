@@ -18,6 +18,7 @@
  *
  * Pure: rows in, view out. No DB.
  */
+import type { UnitsByKind } from "./marketAttributionRules";
 import type { ReachableBookEntry } from "@/lib/trade/reachableBook";
 import { reachableDemandUnits } from "@/lib/market/tradePartition";
 import type { FundedCountryBookRow } from "./fundedBookRules";
@@ -42,12 +43,24 @@ export interface FundedCountryMarket {
   funded: number | null;
   imports: number;
   exports: number;
+  /**
+   * Who `supply`, `demand` and `filled` came from and went to, by kind of
+   * account; absent on books written before attribution. Each adds up to its
+   * total (`demand` leaves household spillover out, as `demand` does).
+   */
+  supplyBy?: UnitsByKind;
+  demandBy?: UnitsByKind;
+  filledBy?: UnitsByKind;
+  /** Part of the company supply that is stock from earlier turns; absent when none. */
+  carriedStock?: number;
 }
 
 /** The funded book a turn published, or null when there is none. */
 export interface FundedBooksForTurn {
   turn: number;
   rows: readonly FundedCountryBookRow[];
+  regionalGovernmentPurchases?:
+    import("./regionalGovernmentPurchases").RegionalGovernmentPurchases | null;
 }
 
 const nonNegative = (value: number | null | undefined): number =>
@@ -67,7 +80,79 @@ export function fundedCountryMarket(row: FundedCountryBookRow): FundedCountryMar
     funded: optional(row.funded),
     imports: nonNegative(row.imports),
     exports: nonNegative(row.exports),
+    ...(row.supplyBy ? { supplyBy: { ...row.supplyBy } } : {}),
+    ...(row.requestedBy ? { demandBy: withoutSpillover(row.requestedBy, spilloverRequested) } : {}),
+    ...(row.filledBy ? { filledBy: { ...row.filledBy } } : {}),
+    ...(nonNegative(row.carriedStock) > 0 ? { carriedStock: nonNegative(row.carriedStock) } : {}),
   };
+}
+
+/** A requested split less household spillover, which only households place. */
+function withoutSpillover(requested: UnitsByKind, spillover: number): UnitsByKind {
+  if (!(spillover > 0)) return { ...requested };
+  const out = { ...requested };
+  out.households = Math.max(0, (out.households ?? 0) - spillover);
+  return out;
+}
+
+/** Country markets added up into one world market, splits included. */
+export function worldFundedMarket(
+  markets: Readonly<Record<string, FundedCountryMarket>>
+): FundedCountryMarket {
+  const sum = (pick: (m: FundedCountryMarket) => number) =>
+    Object.values(markets).reduce((total, m) => total + pick(m), 0);
+  const mergeBy = (pick: (m: FundedCountryMarket) => UnitsByKind | undefined) => {
+    const out: UnitsByKind = {};
+    let any = false;
+    for (const m of Object.values(markets)) {
+      const split = pick(m);
+      if (!split) continue;
+      any = true;
+      for (const [kind, units] of Object.entries(split) as [keyof UnitsByKind, number][])
+        out[kind] = (out[kind] ?? 0) + units;
+    }
+    return any ? out : undefined;
+  };
+  const filledKnown = Object.values(markets).every((m) => m.filled !== null);
+  const fundedKnown = Object.values(markets).every((m) => m.funded !== null);
+  const supplyBy = mergeBy((m) => m.supplyBy);
+  const demandBy = mergeBy((m) => m.demandBy);
+  const filledBy = mergeBy((m) => m.filledBy);
+  const carriedStock = sum((m) => m.carriedStock ?? 0);
+  return {
+    supply: sum((m) => m.supply),
+    demand: sum((m) => m.demand),
+    spilloverRequested: sum((m) => m.spilloverRequested),
+    filled: filledKnown ? sum((m) => m.filled ?? 0) : null,
+    funded: fundedKnown ? sum((m) => m.funded ?? 0) : null,
+    imports: sum((m) => m.imports),
+    exports: sum((m) => m.exports),
+    ...(supplyBy ? { supplyBy } : {}),
+    ...(demandBy ? { demandBy } : {}),
+    ...(filledBy ? { filledBy } : {}),
+    ...(carriedStock > 0 ? { carriedStock } : {}),
+  };
+}
+
+export function fundedCountryTradeTotals(market: FundedCountryMarket) {
+  const domesticOrders = market.demand + market.spilloverRequested;
+  return {
+    domesticOrders,
+    supply: market.supply + market.imports,
+    demand: domesticOrders + market.exports,
+    sold:
+      market.filled === null ? null : Math.max(0, market.filled - market.imports + market.exports),
+  };
+}
+
+export function countryBuildOutlook(market?: FundedCountryMarket) {
+  if (!market || market.filled === null) return "unknown";
+  const { sold } = fundedCountryTradeTotals(market);
+  const hasUnsoldOffers = sold !== null && sold < 0.95 * market.supply;
+  const hasUnfilledOrders = market.funded !== null && market.filled < 0.95 * market.funded;
+  if (hasUnfilledOrders) return hasUnsoldOffers ? "mixed" : "unfilled-orders";
+  if (hasUnsoldOffers) return "unsold-offers";
+  return market.supply > 0 ? "strong-sales" : "unknown";
 }
 
 /** commodity -> country -> funded market. */
@@ -92,6 +177,8 @@ type NationalFields = {
 
 export type WithNationalBalanceSource<T> = T & {
   nationalBalanceSource: NationalBalanceSource;
+  regionalGovernmentPurchases?:
+    import("./regionalGovernmentPurchases").RegionalGovernmentPurchases | null;
   /** Present only when `nationalBalanceSource` is "funded_book". */
   fundedCountryBooks?: Record<string, FundedCountryMarket>;
 };
@@ -123,6 +210,9 @@ export function overlayFundedNationalBalances<T extends NationalFields>(
     nationalSupply,
     nationalDemand,
     nationalBalanceSource: "funded_book",
+    ...(books.regionalGovernmentPurchases
+      ? { regionalGovernmentPurchases: books.regionalGovernmentPurchases }
+      : {}),
     fundedCountryBooks: markets,
   };
 }

@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import { useState } from "react";
+import { recordedDividendSummary } from "@/lib/indexFunds/rules/financialSummary";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { InfoTooltip } from "@/components/InfoTooltip";
 
@@ -48,16 +49,6 @@ interface FundFinancialsTabProps {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const INCOME_KINDS = new Set(["dividend_pass_through", "dividend_reinvest", "bond_allocation"]);
-
-const EXPENSE_KINDS = new Set(["public_float_buy", "redemption", "redemption_queued"]);
-
-function classifyKind(kind: string): "income" | "expense" | "neutral" {
-  if (INCOME_KINDS.has(kind)) return "income";
-  if (EXPENSE_KINDS.has(kind)) return "expense";
-  return "neutral";
-}
-
 function kindLabel(kind: string): string {
   const map: Record<string, string> = {
     subscription: "Unit subscription",
@@ -89,8 +80,8 @@ function FinRow({
 }) {
   const content = (
     <div className={`flex items-center justify-between py-1 ${indent ? "pl-4" : ""}`}>
-      <span className="text-sm text-muted">{label}</span>
-      <span className={`text-sm tabular-nums ${bold ? "font-semibold" : ""} ${valueClass}`}>
+      <span className="text-body text-muted">{label}</span>
+      <span className={`text-body tabular-nums ${bold ? "font-semibold" : ""} ${valueClass}`}>
         {value}
       </span>
     </div>
@@ -117,38 +108,7 @@ export default function FundFinancialsTab({
   const [view, setView] = useState<"income_statement" | "balance_sheet">("income_statement");
 
   // ── Income Statement ──────────────────────────────────────────────────────
-  const incomeStatement = (() => {
-    if (!financials) return null;
-
-    let grossIncome = 0;
-    let grossExpense = 0;
-    const byKind = new Map<string, { income: number; expense: number; count: number }>();
-
-    for (const tx of financials.transactions) {
-      const cls = classifyKind(tx.kind);
-      if (cls === "neutral") continue;
-      const amt = Math.abs(tx.amountAnchor);
-      const existing = byKind.get(tx.kind) ?? { income: 0, expense: 0, count: 0 };
-      if (cls === "income") {
-        grossIncome += amt;
-        existing.income += amt;
-      } else {
-        grossExpense += amt;
-        existing.expense += amt;
-      }
-      existing.count += 1;
-      byKind.set(tx.kind, existing);
-    }
-
-    const netIncome = grossIncome - grossExpense;
-
-    return {
-      grossIncome,
-      grossExpense,
-      netIncome,
-      byKind,
-    };
-  })();
+  const incomeStatement = financials ? recordedDividendSummary(financials.transactions) : null;
 
   // ── Balance Sheet ─────────────────────────────────────────────────────────
   const bs = balanceSheet;
@@ -159,16 +119,16 @@ export default function FundFinancialsTab({
       <div className="flex items-center gap-1 rounded-lg bg-card-elevated p-1 w-fit border border-card-border">
         {(
           [
-            { key: "income_statement" as const, label: "Income statement" },
+            { key: "income_statement" as const, label: "Investment income" },
             { key: "balance_sheet" as const, label: "Balance sheet" },
           ] as const
         ).map((v) => (
           <button
             key={v.key}
             onClick={() => setView(v.key)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`rounded-md px-3 py-1.5 text-body-sm font-medium transition-colors ${
               view === v.key
-                ? "bg-primary text-white shadow-sm"
+                ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted hover:text-foreground"
             }`}
           >
@@ -180,16 +140,18 @@ export default function FundFinancialsTab({
       {view === "income_statement" && (
         <div className="rounded-xl border border-card-border bg-card overflow-hidden">
           <div className="border-b border-card-border bg-background/60 px-6 py-4">
-            <h2 className="text-lg font-bold text-foreground">Income statement</h2>
-            <p className="text-xs text-muted mt-0.5">
-              Fund-wide totals across all holders — based on the last 200 transactions
+            <h2 className="text-heading font-bold text-foreground">Recorded investment income</h2>
+            <p className="text-body-sm text-muted mt-0.5">
+              Recorded dividends and holder distributions within the last 200 transactions. Capital
+              purchases, subscriptions, redemptions and queued requests are excluded. This window is
+              not a complete profit statement.
             </p>
           </div>
 
           <div className="px-6 py-4 space-y-1">
             {incomeStatement ? (
               <>
-                <div className="text-body-sm font-medium text-muted pt-1 pb-2">Revenue</div>
+                <div className="text-body-sm font-medium text-muted pt-1 pb-2">Dividend income</div>
                 {Array.from(incomeStatement.byKind.entries())
                   .filter(([, vals]) => vals.income > 0)
                   .map(([kind, vals]) => (
@@ -203,11 +165,13 @@ export default function FundFinancialsTab({
                     />
                   ))}
                 {incomeStatement.grossIncome === 0 && (
-                  <p className="text-sm text-muted pl-4">No recorded income.</p>
+                  <p className="text-body text-muted pl-4">No recorded income.</p>
                 )}
 
                 <div className="border-t border-card-border mt-3" />
-                <div className="text-body-sm font-medium text-muted pt-3 pb-2">Expenses</div>
+                <div className="text-body-sm font-medium text-muted pt-3 pb-2">
+                  Holder distributions
+                </div>
                 {Array.from(incomeStatement.byKind.entries())
                   .filter(([, vals]) => vals.expense > 0)
                   .map(([kind, vals]) => (
@@ -221,21 +185,21 @@ export default function FundFinancialsTab({
                     />
                   ))}
                 {incomeStatement.grossExpense === 0 && (
-                  <p className="text-sm text-muted pl-4">No recorded expenses.</p>
+                  <p className="text-body text-muted pl-4">No recorded expenses.</p>
                 )}
 
                 <div className="border-t-2 border-foreground/20 mt-3 pt-2">
                   <FinRow
-                    label="Net income"
+                    label="Dividends retained"
                     value={formatAmount(incomeStatement.netIncome, ccy)}
                     valueClass={incomeStatement.netIncome >= 0 ? "text-success" : "text-error"}
                     bold
-                    tooltip="Total income minus total expenses from recorded transactions."
+                    tooltip="Recorded dividends less distributions to holders. Excludes capital movements and unrecorded gains or expenses."
                   />
                 </div>
               </>
             ) : (
-              <p className="text-sm text-muted">No transaction data available.</p>
+              <p className="text-body text-muted">No transaction data available.</p>
             )}
           </div>
         </div>
@@ -244,8 +208,8 @@ export default function FundFinancialsTab({
       {view === "balance_sheet" && bs && (
         <div className="rounded-xl border border-card-border bg-card overflow-hidden">
           <div className="border-b border-card-border bg-background/60 px-6 py-4">
-            <h2 className="text-lg font-bold text-foreground">Balance sheet</h2>
-            <p className="text-xs text-muted mt-0.5">Assets = Liabilities + Equity</p>
+            <h2 className="text-heading font-bold text-foreground">Balance sheet</h2>
+            <p className="text-body-sm text-muted mt-0.5">Assets = Liabilities + Equity</p>
           </div>
 
           <div className="px-6 py-4 space-y-1">
@@ -323,26 +287,26 @@ export default function FundFinancialsTab({
             <div className="text-body-sm font-medium text-muted mb-3">Key metrics</div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <div className="text-[11px] text-muted mb-0.5">NAV / unit</div>
-                <div className="text-sm font-semibold text-foreground tabular-nums">
+                <div className="text-body-sm text-muted mb-0.5">NAV / unit</div>
+                <div className="text-body font-semibold text-foreground tabular-nums">
                   {formatAmount(bs.quotedNav, ccy)}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-muted mb-0.5">Units outstanding</div>
-                <div className="text-sm font-semibold text-foreground tabular-nums">
+                <div className="text-body-sm text-muted mb-0.5">Units outstanding</div>
+                <div className="text-body font-semibold text-foreground tabular-nums">
                   {bs.unitSupply.toLocaleString("en-US")}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-muted mb-0.5">Total backing</div>
-                <div className="text-sm font-semibold text-foreground tabular-nums">
+                <div className="text-body-sm text-muted mb-0.5">Total backing</div>
+                <div className="text-body font-semibold text-foreground tabular-nums">
                   {formatAmount(bs.totalBackingAnchor, ccy)}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-muted mb-0.5">Backing ratio</div>
-                <div className="text-sm font-semibold tabular-nums">
+                <div className="text-body-sm text-muted mb-0.5">Backing ratio</div>
+                <div className="text-body font-semibold tabular-nums">
                   {bs.backingRatio != null ? `${(bs.backingRatio * 100).toFixed(1)}%` : "—"}
                 </div>
               </div>

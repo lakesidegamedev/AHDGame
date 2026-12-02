@@ -25,7 +25,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "mongodb";
 import * as householdRules from "@/lib/market/producerMarket/householdRules";
-import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CorporationLookups } from "../types";
 import { processSectors } from "../sectorCalculations";
@@ -272,6 +273,16 @@ describe("corporation turn golden capture", () => {
       return;
     }
     expect(capture).toEqual(goldenTurn(readGolden()));
+  });
+
+  it("preserves every financial write apart from the added assessment record", () => {
+    const { result } = runTurn();
+    for (const op of result.sectorOps) {
+      if (op.updateOne.update.$set) delete op.updateOne.update.$set.corporateTaxAssessment;
+    }
+    expect(captureTurn(result as Parameters<typeof captureTurn>[0]).sha256).toBe(
+      "59a1aea01b57450fab48dcb60399cf0a17284f6f80be0d05c3fd38760c783a5c"
+    );
   });
 
   it("processes every sector and books non-zero money", () => {

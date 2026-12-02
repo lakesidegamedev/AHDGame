@@ -4,9 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CROSS_COUNTRY_RELOCATION_MULTIPLIER,
-  MIN_CORPORATION_DISSOLUTION_AGE_TURNS,
   RELOCATION_COST_FRACTION,
-} from "@/lib/constants/corporations";
+} from "@/lib/constants/corporationsClient";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { LEGAL_STRUCTURES, type LegalStructureId } from "@/lib/constants/legalStructures";
 import { legalStructureTaxLabel } from "@/lib/corporations/rules/passThroughTax";
@@ -38,7 +37,7 @@ import { sortByRegionLabel } from "@/lib/regionOptions";
 const ADDRESS_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 const selectClass =
-  "h-7 min-w-0 rounded-md border border-card-border bg-background px-1.5 text-xs text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
+  "h-7 min-w-0 rounded-md border border-card-border bg-background px-1.5 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-50";
 
 interface CeoGovernancePanelProps {
   corporation: CorporationDetail;
@@ -89,7 +88,7 @@ export default function CeoGovernancePanel({
     legalStructureSuccess,
     shareholderAddressOpen,
   } = state;
-  const { formatFull, toInternalFrom } = useCurrency();
+  const { formatFull, formatPriceFine, toInternalFrom } = useCurrency();
   const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
 
   const relocationMarketCapBasis = Math.round(corporation.sharePrice * corporation.totalShares);
@@ -270,12 +269,37 @@ export default function CeoGovernancePanel({
     }
   }
 
+  const dissolveBlockReason: string | null = (() => {
+    if (!dissolvePreview) {
+      if (dissolvePreviewLoading) return "Loading the payout preview.";
+      return corporation.isPrivate
+        ? dissolvePreviewError || "The payout preview could not be loaded."
+        : null;
+    }
+    if (dissolvePreview.bankLoanBlockReason) return dissolvePreview.bankLoanBlockReason;
+    if (dissolvePreview.dissolutionAgeTurnsRemaining > 0)
+      return `Too new to dissolve: ${dissolvePreview.dissolutionAgeTurnsRemaining} turns to go.`;
+    if (corporation.isPrivate && dissolvePreview.bondSettlement?.anyDefaulted)
+      return "A bond is in default. Settle it through the bond default screen first.";
+    return null;
+  })();
+
+  const settlesBonds = !!dissolvePreview?.canDissolveSettlingBonds;
+
   async function handleDissolve() {
     dispatch({ type: "SET_DISSOLVING", value: true });
     dispatch({ type: "SET_ACTION_ERROR", value: "" });
     try {
       if (corporation.isPrivate) {
-        const { ok, data } = await postJson(`/api/corporations/${corpId}/dissolve`);
+        const bankLoanPayoff = dissolvePreview?.bankLoanPayoffCorp ?? 0;
+        const settlement = {
+          ...(settlesBonds ? { settleBonds: true } : {}),
+          ...(bankLoanPayoff > 0 ? { bankLoanPayoff } : {}),
+        };
+        const { ok, data } = await postJson(
+          `/api/corporations/${corpId}/dissolve`,
+          settlesBonds || bankLoanPayoff > 0 ? settlement : undefined
+        );
         if (ok) {
           router.push("/corporations");
           return;
@@ -461,7 +485,7 @@ export default function CeoGovernancePanel({
             </SmallButton>
           </div>
           {chosenStructure && (
-            <p className="max-w-md text-xs text-muted">{chosenStructure.description}</p>
+            <p className="max-w-md text-body-sm text-muted">{chosenStructure.description}</p>
           )}
           {chosenStructure && (
             <dl className="max-w-md">
@@ -493,7 +517,7 @@ export default function CeoGovernancePanel({
         actionLabel={pendingHeadquartersId ? "Choose headquarters" : "Relocate"}
       >
         <div className="space-y-1.5">
-          <p className="text-xs text-warning">
+          <p className="text-body-sm text-warning">
             You stay CEO only if your character already lives in the destination region.
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -565,7 +589,7 @@ export default function CeoGovernancePanel({
           )}
           {relocateTarget &&
             (showRelocateConfirm ? (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-body-sm">
                 <span className="text-foreground">
                   {pendingHeadquartersId
                     ? `Choose ${destinationName} as headquarters?`
@@ -630,7 +654,7 @@ export default function CeoGovernancePanel({
       >
         <h3
           id="ceo-leave-or-close"
-          className="pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-error"
+          className="pb-1 text-body-lg font-semibold uppercase tracking-[0.1em] text-error"
         >
           Leave or close
         </h3>
@@ -643,7 +667,7 @@ export default function CeoGovernancePanel({
           <div className="flex flex-wrap items-center gap-1.5">
             {showResignConfirm ? (
               <>
-                <span className="text-xs text-foreground">Step down now?</span>
+                <span className="text-body-sm text-foreground">Step down now?</span>
                 <SmallButton tone="danger" onClick={handleResign} disabled={resignLoading}>
                   {resignLoading ? "Resigning" : "Yes, resign"}
                 </SmallButton>
@@ -677,8 +701,8 @@ export default function CeoGovernancePanel({
           tone="danger"
         >
           <div className="space-y-2">
-            <p className="text-xs text-muted">
-              Sectors are wound down, held bonds are redeemed at face value and holdings in other
+            <p className="text-body-sm text-muted">
+              Sectors are wound down, held bonds are sold to the bond market and holdings in other
               corporations are sold at market. The proceeds go to every shareholder by share count:
               corporate holders to their treasury, the public float to the central bank reserve,
               your share to your personal funds.
@@ -693,39 +717,41 @@ export default function CeoGovernancePanel({
             ) : (
               <div className="space-y-2">
                 {dissolvePreviewLoading && (
-                  <p className="text-xs text-muted">Loading the payout and market preview.</p>
+                  <p className="text-body-sm text-muted">Loading the payout and market preview.</p>
                 )}
-                <InlineStatus message={dissolvePreviewError} tone="error" />
+                {!corporation.isPrivate && (
+                  <InlineStatus message={dissolvePreviewError} tone="error" />
+                )}
                 {dissolvePreview && !dissolvePreviewLoading && (
                   <DissolvePreview
                     preview={dissolvePreview}
                     corpCode={corpCode}
                     formatFull={(amount, code) => formatFull(toInternalFrom(amount, code), code)}
+                    formatRate={(amount, code) =>
+                      formatPriceFine(toInternalFrom(amount, code), code)
+                    }
                   />
                 )}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-foreground">
+                  <span className="text-body-sm text-foreground">
                     {corporation.isPrivate
-                      ? `Permanently dissolve ${corporation.name}?`
+                      ? settlesBonds
+                        ? `Pay off the bondholders and permanently dissolve ${corporation.name}? This cannot be undone.`
+                        : `Permanently dissolve ${corporation.name}?`
                       : "Open a dissolution vote?"}
                   </span>
                   <SmallButton
                     tone="danger"
                     onClick={handleDissolve}
-                    disabled={
-                      dissolving ||
-                      (corporation.isPrivate
-                        ? dissolvePreviewLoading ||
-                          !!dissolvePreviewError ||
-                          !dissolvePreview ||
-                          !dissolvePreview.canQuickDissolve
-                        : (dissolvePreview?.dissolutionAgeTurnsRemaining ?? 0) > 0)
-                    }
+                    disabled={dissolving || !!dissolveBlockReason}
+                    title={dissolveBlockReason ?? undefined}
                   >
                     {dissolving
                       ? "Working"
                       : corporation.isPrivate
-                        ? "Yes, dissolve"
+                        ? settlesBonds
+                          ? "Yes, pay bondholders and dissolve"
+                          : "Yes, dissolve"
                         : "Open dissolution vote"}
                   </SmallButton>
                   <SmallButton
@@ -734,6 +760,9 @@ export default function CeoGovernancePanel({
                     Cancel
                   </SmallButton>
                 </div>
+                {dissolveBlockReason && (
+                  <p className="text-body-sm text-error">{dissolveBlockReason}</p>
+                )}
               </div>
             )}
             <InlineStatus message={actionError} tone="error" />
@@ -762,26 +791,97 @@ function DissolvePreview({
   preview,
   corpCode,
   formatFull,
+  formatRate,
 }: {
   preview: DissolvePreviewData;
   corpCode: CurrencyCode;
   formatFull: (amount: number, code: CurrencyCode) => string;
+  formatRate: (amount: number, code: CurrencyCode) => string;
 }) {
   const showBreakdown =
-    preview.corporateRows.length > 0 || preview.publicFloatRow || preview.characterRows.length > 1;
+    preview.corporateRows.length > 0 ||
+    preview.publicFloatRow ||
+    preview.characterRows.length > 1 ||
+    (preview.fundRows ?? []).length > 0 ||
+    (preview.nppRows ?? []).length > 0;
+  // Table rows are stored in anchor units; show them in the pool's currency so
+  // they add up to the pool.
+  const rowAmount = (anchor: number) =>
+    formatFull(Math.round(anchor * (preview.corpPerAnchor ?? 1)), corpCode);
+  const homeDiffers = preview.homeCurrency !== corpCode;
+  const parts = preview.poolParts;
+  const bonds = preview.bondSettlement;
+  const bankLoanPayoff = preview.bankLoanPayoffCorp ?? 0;
+  if (preview.bankLoanBlockReason) return null;
   return (
     <div className="space-y-2">
+      {bankLoanPayoff > 0 && (
+        <dl className="max-w-md">
+          <KVRow
+            label="Bank loan payoff"
+            value={formatFull(bankLoanPayoff, corpCode)}
+            hint="paid in full from liquid capital and sale proceeds before other payouts"
+          />
+        </dl>
+      )}
+      {bonds && (
+        <div className="max-w-md space-y-1 rounded-md border border-warning/40 bg-warning/5 p-2">
+          <p className="text-body-sm font-semibold text-foreground">
+            {bonds.bondCount} bond{bonds.bondCount === 1 ? " is" : "s are"} outstanding. Bondholders{" "}
+            {bankLoanPayoff > 0
+              ? "receive their share after bank loans are repaid."
+              : "are paid first."}
+          </p>
+          <dl>
+            <KVRow label="Owed to bondholders" value={formatFull(bonds.bondTotalCorp, corpCode)} />
+            <KVRow
+              label="Bondholders receive"
+              value={formatFull(bonds.bondholdersGetCorp, corpCode)}
+              hint={`${bonds.bondRecoveryPct}% of what they are owed`}
+            />
+            <KVRow
+              label="Shareholders share"
+              value={formatFull(bonds.shareholdersGetCorp, corpCode)}
+              hint="what is left after the bondholders"
+            />
+          </dl>
+          <p className="text-body-sm text-muted">
+            The bonds are paid off from the same pool as below, each bondholder in proportion to
+            what they are owed, up to the full amount. Dissolving cannot be undone.
+          </p>
+        </div>
+      )}
       <dl className="max-w-md">
         <KVRow
           label="You receive"
           value={formatFull(preview.ceoShareHome, preview.homeCurrency as CurrencyCode)}
+          hint={homeDiffers ? `in ${preview.homeCurrency}, your home currency` : undefined}
         />
         <KVRow
-          label="Liquidation pool"
+          label={bonds ? "Shareholder payout" : "Liquidation pool"}
           value={formatFull(preview.returnedCapitalCorp, corpCode)}
           hint={preview.ceoIsSoleShareholder ? "sole shareholder" : undefined}
         />
+        {preview.totalShares > 0 && (
+          <KVRow
+            label="Paid per share"
+            value={formatRate(preview.perShareCorp, corpCode)}
+            hint="every share is paid the same"
+          />
+        )}
       </dl>
+      {parts && (
+        <p className="max-w-md text-body-sm text-muted">
+          The pool is not the book value. It is cash ({formatFull(parts.cash, corpCode)}), held
+          bonds sold to the bond market ({formatFull(parts.heldBonds, corpCode)}) and{" "}
+          {Math.round(preview.sectorSalvageFraction * 100)}% of the sectors&apos; book value (
+          {formatFull(parts.sectorSalvage, corpCode)}), because the sectors are handed on rather
+          than sold at full value.
+          {parts.buybackEscrow !== 0
+            ? ` Share buyback escrow adds ${formatFull(parts.buybackEscrow, corpCode)}.`
+            : ""}
+        </p>
+      )}
       {showBreakdown && (
         <div className="max-h-48 max-w-md overflow-y-auto">
           <table className="w-full border-collapse">
@@ -789,7 +889,7 @@ function DissolvePreview({
               <tr>
                 <Th>Recipient</Th>
                 <Th align="right">Shares</Th>
-                <Th align="right">Payout</Th>
+                <Th align="right">Payout ({corpCode})</Th>
               </tr>
             </thead>
             <tbody>
@@ -800,49 +900,48 @@ function DissolvePreview({
                     {row.isImperial ? " (imperial)" : ""}
                   </Td>
                   <Td align="right">{row.shares.toLocaleString("en-US")}</Td>
-                  <Td align="right">{Math.round(row.payout).toLocaleString("en-US")}</Td>
+                  <Td align="right">{rowAmount(row.payout)}</Td>
                 </tr>
               ))}
               {preview.corporateRows.map((row) => (
                 <tr key={`x-${row.corporationId}`}>
                   <Td>{row.name} (corp)</Td>
                   <Td align="right">{row.shares.toLocaleString("en-US")}</Td>
-                  <Td align="right">{Math.round(row.payout).toLocaleString("en-US")}</Td>
+                  <Td align="right">{rowAmount(row.payout)}</Td>
+                </tr>
+              ))}
+              {(preview.fundRows ?? []).map((row) => (
+                <tr key={`f-${row.fundId}`}>
+                  <Td>{row.name} (fund)</Td>
+                  <Td align="right">{row.shares.toLocaleString("en-US")}</Td>
+                  <Td align="right">{rowAmount(row.payout)}</Td>
+                </tr>
+              ))}
+              {(preview.nppRows ?? []).map((row) => (
+                <tr key={`n-${row.nppId}`}>
+                  <Td>{row.name} (party)</Td>
+                  <Td align="right">{row.shares.toLocaleString("en-US")}</Td>
+                  <Td align="right">{rowAmount(row.payout)}</Td>
                 </tr>
               ))}
               {preview.publicFloatRow && (
                 <tr>
                   <Td>Public float, to the central bank</Td>
                   <Td align="right">{preview.publicFloatRow.shares.toLocaleString("en-US")}</Td>
-                  <Td align="right">
-                    {Math.round(preview.publicFloatRow.payout).toLocaleString("en-US")}
-                  </Td>
+                  <Td align="right">{rowAmount(preview.publicFloatRow.payout)}</Td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
       )}
-      {!preview.canQuickDissolve &&
-        (preview.dissolutionAgeTurnsRemaining > 0 ? (
-          <p className="text-xs text-error">
-            Too new to dissolve: corporations must be {MIN_CORPORATION_DISSOLUTION_AGE_TURNS} turns
-            old ({preview.dissolutionAgeTurnsRemaining} to go).
-          </p>
-        ) : (
-          <p className="text-xs text-error">
-            Blocked while {preview.outstandingBonds} bond
-            {preview.outstandingBonds === 1 ? " is" : "s are"} outstanding. Settle them through the
-            bond default flow first.
-          </p>
-        ))}
       <div>
-        <p className="text-xs text-muted">
+        <p className="text-body-sm text-muted">
           Commodity prices if supply and demand cleared at once (the next turn also applies drift,
           regional blending, pegs and budgets):
         </p>
         {preview.commodityGlobalDeltas.length === 0 ? (
-          <p className="text-xs text-muted">No meaningful effect on global prices.</p>
+          <p className="text-body-sm text-muted">No meaningful effect on global prices.</p>
         ) : (
           <div className="max-h-40 max-w-sm overflow-y-auto">
             <table className="w-full border-collapse">

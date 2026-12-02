@@ -8,7 +8,7 @@ import { WatchButton } from "@/components/sidebarWidgets/WatchButton";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporationsClient";
 import { MONEY_PERIOD_SUFFIX, scaleMoney, type MoneyPeriod } from "@/lib/constants/moneyTimescale";
 import { loyaltyLabel } from "@/lib/market/brandLoyalty";
-import { formatCompactNumber, formatMarketingStrength } from "@/lib/utils/formatters";
+import { formatCompactNumber, formatMarketingStrength } from "@/lib/utils/formattersCore";
 import { corporationWikiSlug } from "@/lib/wiki/playerPages";
 import dynamic from "next/dynamic";
 
@@ -35,6 +35,8 @@ interface CorporationMastheadProps {
   corpId: string;
   /** Short exchange name ("NYSE"), or "Global" for a country with no venue. */
   exchangeLabel: string;
+  /** Equity over shares, shown instead of a price for an unlisted private corporation. */
+  bookValuePerShare?: number | null;
   creditRating?: string;
   /** Retained income after dividends, daily basis, corp currency. */
   retainedDaily: number | null;
@@ -65,6 +67,7 @@ export function CorporationMasthead({
   isCeo,
   corpId,
   exchangeLabel,
+  bookValuePerShare = null,
   creditRating,
   retainedDaily,
   netIncomeDaily = null,
@@ -120,9 +123,15 @@ export function CorporationMasthead({
 
   // A public corp's price is public knowledge; a private corp shows it only to
   // its CEO or controlling parent CEO (mirrors the API insider rule).
+  // An unlisted private corporation has no market, so no quote or change at all.
   const priceVisible =
     !corporation.isPrivate || isCeo || !!corporation.viewerIsControllingParentCeo;
-  const { series, dayChange } = useSharePriceHistory(corpId, priceVisible);
+  const quoteShown = priceVisible && corporation.isPrivate !== true;
+  const {
+    series,
+    dayChange,
+    loading: historyLoading,
+  } = useSharePriceHistory(corpId, quoteShown, corporation.currentTurn);
 
   const fogged = financialFogOfWar != null;
   const fogTitle = fogged
@@ -148,7 +157,7 @@ export function CorporationMasthead({
     corporation.totalShares > 0 && Number.isFinite(corporation.publicFloat)
       ? (corporation.publicFloat / corporation.totalShares) * 100
       : null;
-  const hasPrice = priceVisible && Number.isFinite(corporation.sharePrice);
+  const hasPrice = quoteShown && Number.isFinite(corporation.sharePrice);
 
   const nationalizationRisk = corporation.nationalizationRisk;
   const threat = corporation.nationalizationThreat;
@@ -167,8 +176,10 @@ export function CorporationMasthead({
       title: note,
       value: (
         <span className={signTone(revenueGrowth.pct)}>
-          {revenueGrowth.pct >= 0 ? "▲" : "▼"} {Math.abs(revenueGrowth.pct).toFixed(1)}%
-          <span className="ml-1 font-sans text-[11px] font-medium text-muted">
+          {/* Arrow and printed sign both, so direction never rests on colour alone. */}
+          {revenueGrowth.pct > 0 ? "▲ +" : revenueGrowth.pct < 0 ? "▼ −" : ""}
+          {Math.abs(revenueGrowth.pct).toFixed(1)}%
+          <span className="ml-1 font-sans text-body-sm font-medium text-muted">
             {revenueGrowth.realized ? "/yr" : "/turn"}
           </span>
         </span>
@@ -178,9 +189,26 @@ export function CorporationMasthead({
   }
   const mktCapCell: FigureCell | null =
     priceVisible && Number.isFinite(corporation.marketCapitalization)
-      ? { key: "cap", label: "Mkt cap", value: money.fmt(corporation.marketCapitalization) }
+      ? corporation.isPrivate
+        ? {
+            key: "cap",
+            label: "Valuation",
+            title: "Estimated value of all shares. Private shares have no market price.",
+            value: money.fmt(corporation.marketCapitalization),
+          }
+        : { key: "cap", label: "Mkt cap", value: money.fmt(corporation.marketCapitalization) }
+      : null;
+  const bookCell: FigureCell | null =
+    corporation.isPrivate && bookValuePerShare != null && Number.isFinite(bookValuePerShare)
+      ? {
+          key: "book",
+          label: "Book value / share",
+          title: "Assets minus debt, per share. Private shares have no market price.",
+          value: money.fmtPrice(bookValuePerShare),
+        }
       : null;
   if (mktCapCell) cells.push(mktCapCell);
+  if (bookCell) cells.push(bookCell);
   if (Number.isFinite(corporation.totalShares) && corporation.totalShares > 0) {
     cells.push({
       key: "shares",
@@ -248,7 +276,7 @@ export function CorporationMasthead({
         <>
           {formatMarketingStrength(corporation.marketingStrength)}
           {growth != null && Number.isFinite(growth) && growth !== 0 && (
-            <span className={`ml-1.5 text-[11px] font-medium ${signTone(growth)}`}>
+            <span className={`ml-1.5 text-body-sm font-medium ${signTone(growth)}`}>
               {growth > 0 ? "+" : ""}
               {growth.toFixed(2)}
             </span>
@@ -297,7 +325,7 @@ export function CorporationMasthead({
         onClick={handleCreateWikiPage}
         disabled={creatingWikiPage}
         title={wikiCreateError || "No published page yet. Create this corporation's wiki page."}
-        className="hover:underline disabled:opacity-50"
+        className="text-primary hover:underline disabled:opacity-50"
       >
         {creatingWikiPage ? "Creating..." : "Create wiki page"}
       </button>
@@ -336,7 +364,7 @@ export function CorporationMasthead({
           actions={
             <>
               {onTrade && (
-                <SmallButton tone="primary" onClick={onTrade} className="h-10 px-4 text-sm">
+                <SmallButton tone="primary" onClick={onTrade} className="h-10 px-4 text-body">
                   Trade shares
                 </SmallButton>
               )}
@@ -345,7 +373,7 @@ export function CorporationMasthead({
                 <SmallButton
                   onClick={() => setSettingsOpen(true)}
                   ariaLabel="Corporation settings"
-                  className="h-10 px-4 text-sm"
+                  className="h-10 px-4 text-body"
                 >
                   Settings
                 </SmallButton>
@@ -359,6 +387,7 @@ export function CorporationMasthead({
             price={corporation.sharePrice}
             series={series}
             dayChange={dayChange}
+            historyLoading={historyLoading}
             bid={corporation.marketBidPrice}
             ask={corporation.marketAskPrice}
             // A private corporation has no market for its shares: no quote.
@@ -369,6 +398,10 @@ export function CorporationMasthead({
           />
         )}
       </div>
+
+      {corporation.description?.trim() && (
+        <p className="max-w-3xl text-body text-muted">{corporation.description.trim()}</p>
+      )}
 
       {(ceoIsInactive || nationalizationRisk || threatActive) && (
         <div className="space-y-2">
@@ -425,7 +458,7 @@ export function CorporationMasthead({
       )}
 
       {fogged && (
-        <p className="text-[11px] text-muted">
+        <p className="text-body-sm text-muted">
           ~ marks an estimate from the{" "}
           {financialFogOfWar.fogSourceTurn != null
             ? `turn ${financialFogOfWar.fogSourceTurn}`

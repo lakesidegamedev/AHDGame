@@ -1,4 +1,5 @@
 import { electricityMode, type ElectricityNetworkMode } from "@/lib/electricityNetwork/rules/types";
+import { clampStoreMarkup } from "@/lib/stores/rules/storeRules";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
 import { PUBLIC_CARRY_DEFAULT_SHARE } from "@/lib/market/producerMarket/publicCarryRules";
 import { PROCUREMENT_SPILL_DEFAULT_SHARE } from "@/lib/market/producerMarket/procurementSpillRules";
@@ -51,6 +52,15 @@ export function producerStageEnv(
         producerPublicCarryReleaseStage?: number;
         producerRunPaceDrop?: number;
         producerHouseholdIncomeFloor?: number;
+        producerConsumerEconomyStage?: number;
+        producerConsumerEconomyStartTurn?: number;
+        producerJointValueCostStage?: number;
+        producerStateBudgetsStage?: number;
+        producerHouseholdBankDepositsStage?: number;
+        producerIncomeTiersStage?: number;
+        producerFloatIncomeStage?: number;
+        producerExternalConsumerStage?: number;
+        producerWholeUnitOrdersStage?: number;
         producerStockCover?: number;
         producerCreditRunTurns?: number;
         producerCreditStuckTurns?: number;
@@ -76,6 +86,7 @@ export function producerStageEnv(
         producerSalesAdvanceRevenueShare?: number;
         producerShortageAskMaxStep?: number;
         producerAskBuyerTieStage?: number;
+        producerSellerPreferenceStage?: number;
         producerPriceMaxMultiplier?: number;
         producerFundedRestartStage?: number;
         producerShortageBuildFactor?: number;
@@ -83,6 +94,15 @@ export function producerStageEnv(
         producerWageShareTarget?: number;
         producerWageShareSurplusCap?: number;
         wholePlantsStage?: number;
+        wideEconomyStage?: number;
+        wideEconomyPricingStage?: number;
+        wideEconomySurplusStage?: number;
+        newHouseholdIncomeStage?: number;
+        householdSpendingPowerStage?: number;
+        householdSpendingPowerShare?: number;
+        householdSpendingPowerRampTurns?: number;
+        householdSpendingPowerStartTurn?: number;
+        storeMarkup?: number;
         fiscalScaleStage?: number;
       } & LabourWageConfig)
     | null
@@ -92,7 +112,7 @@ export function producerStageEnv(
   return {
     electricityNetworkMode: electricityMode(config),
     demandPlanStage: config?.producerDemandPlanStage,
-    demandCurve: (config?.producerDemandCurveStage ?? 0) >= 1,
+    demandCurve: (config?.producerDemandCurveStage ?? 1) >= 1,
     lowUseCostStage: config?.producerLowUseCostStage,
     idleRetireStage: config?.producerIdleRetireStage,
     decommissionGrantShare: config?.decommissionGrantShare,
@@ -115,11 +135,26 @@ export function producerStageEnv(
     shortageAskStage: config?.producerShortageAskStage,
     shortageAskMaxStep: config?.producerShortageAskMaxStep,
     askBuyerTieStage: config?.producerAskBuyerTieStage,
+    sellerPreferenceStage: config?.producerSellerPreferenceStage,
     priceMaxMultiplier: config?.producerPriceMaxMultiplier,
     fundedRestartStage: config?.producerFundedRestartStage,
     shortageBuildFactor: config?.producerShortageBuildFactor,
     wholePlants: wholePlantsOn(config?.wholePlantsStage),
     fiscalScaleStage: config?.fiscalScaleStage,
+    // Ships on: absent means stage 1; set 0 to switch it off.
+    wideEconomyStage: config?.wideEconomyStage ?? 1,
+    // Ships on as well: the price counts what the wider economy sold.
+    wideEconomyPricingStage: config?.wideEconomyPricingStage ?? 1,
+    // And the buyer's oversupplied-lane boost.
+    wideEconomySurplusStage: config?.wideEconomySurplusStage ?? 1,
+    // New household income by real GDP growth ships on too.
+    newHouseholdIncomeStage: config?.newHouseholdIncomeStage ?? 1,
+    // Spending power top-up (population times wage) ships on too.
+    householdSpendingPowerStage: config?.householdSpendingPowerStage ?? 1,
+    householdSpendingPowerShare: config?.householdSpendingPowerShare,
+    householdSpendingPowerRampTurns: config?.householdSpendingPowerRampTurns,
+    householdSpendingPowerStartTurn: config?.householdSpendingPowerStartTurn,
+    storeMarkup: clampStoreMarkup(config?.storeMarkup),
     spilloverShare:
       (config?.producerSpilloverStage ?? 0) >= 1
         ? (config?.producerSpilloverShare ?? SPILLOVER_DEFAULT_SHARE)
@@ -127,6 +162,16 @@ export function producerStageEnv(
     ownSitesFirst: (config?.producerOwnSitesFirstStage ?? 0) >= 1,
     runPaceDrop: config?.producerRunPaceDrop,
     householdIncomeFloor: config?.producerHouseholdIncomeFloor,
+    // Opt-in modular consumer-economy switches (all default 0).
+    consumerEconomyStage: config?.producerConsumerEconomyStage ?? 0,
+    consumerEconomyStartTurn: config?.producerConsumerEconomyStartTurn,
+    jointValueCostStage: config?.producerJointValueCostStage ?? 0,
+    stateBudgetsStage: config?.producerStateBudgetsStage ?? 0,
+    householdBankDepositsStage: config?.producerHouseholdBankDepositsStage ?? 0,
+    incomeTiersStage: config?.producerIncomeTiersStage ?? 0,
+    floatIncomeStage: config?.producerFloatIncomeStage ?? 0,
+    externalConsumerStage: config?.producerExternalConsumerStage ?? 0,
+    wholeUnitOrdersStage: config?.producerWholeUnitOrdersStage ?? 0,
     stockCoverTurns: config?.producerStockCover,
     creditRunTurns: config?.producerCreditRunTurns,
     creditStuckTurns: config?.producerCreditStuckTurns,

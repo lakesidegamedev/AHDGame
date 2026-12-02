@@ -20,8 +20,10 @@ export type BondMarketPoolFlowKind =
   | "retiredIn"
   | "estateOut"
   | "recoveriesIn"
+  | "openingAllocationIn"
   | "inflowIn"
-  | "sweepOut";
+  | "sweepOut"
+  | "householdPayoutOut";
 
 /**
  * The counterparty for every bond trade against the AI market maker. One pool
@@ -37,6 +39,8 @@ export type BondMarketPoolFlowKind =
 export interface BondMarketPool {
   _id: CurrencyCode;
   cashLocal: number;
+  /** Coupon cash smaller than the increment representable in cashLocal. */
+  cashRemainderLocal?: number;
   /**
    * Where the pool's cash is steered toward over time. Seeded from a share of
    * the currency's broad money on migration; the turn engine nudges cash

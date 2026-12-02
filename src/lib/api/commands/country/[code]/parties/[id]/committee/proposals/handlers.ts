@@ -1,3 +1,6 @@
+import { loadBannedCharacterIds } from "@/lib/parties/bannedOfficers";
+import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/interimChair";
+import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { NextResponse } from "next/server";
 import { assertMergeEligibility, MergeEligibilityError } from "@/lib/parties/mergeEligibility";
 import { ObjectId, type Db } from "mongodb";
@@ -9,6 +12,9 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getGameTime } from "@/lib/time/gameTime";
+import { getGameState } from "@/lib/gameState";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { createProposalSchema } from "@/lib/api/schemas/parties";
 import {
@@ -17,9 +23,11 @@ import {
   isProposalTypeLocked,
 } from "@/lib/parties/proposals";
 import { requiredYesVotes } from "@/lib/parties/proposalConstants";
+import { proposalEarliestPassMs, proposalMayPass } from "@/lib/parties/rules/proposalOpenWindow";
 import { canRenameParty, DEFAULT_PARTY_RENAME_ERROR } from "@/lib/parties/rules/defaultIdentity";
 import type { CommitteeProposal, PoliticalParty } from "@/lib/db/types";
 import type {
+  RemovalLockView,
   ProposalView,
   ProposalVoteSummary,
   ProposalsResponse,
@@ -27,31 +35,55 @@ import type {
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { committeeProposalsCollection } from "@/lib/db/repositories/committeeProposals";
+import { notifyRemovalVoteOpened } from "@/lib/parties/officeRemovalNotifications";
+import {
+  loadRemovalCooldowns,
+  removalTargetKey,
+  type RemovalTarget,
+} from "@/lib/parties/removalCooldownLookup";
+import { removalCooldownMessage } from "@/lib/parties/rules/removalVoteCooldown";
+import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
+import { countEligibleVotes } from "@/lib/parties/rules/eligibleVoteCount";
 
 interface RouteParams {
   params: Promise<{ code: string; id: string }>;
 }
 
+/**
+ * Open proposals count only votes from the current voter set, as resolution
+ * does. A resolved proposal is summarised from its stored votes against a
+ * committee size, because today's committee is not the one that decided it.
+ */
 function buildVoteSummary(
   votes: CommitteeProposal["proposingVotes"],
-  committeeSize: number
+  voters: ReadonlySet<string> | number
 ): ProposalVoteSummary {
+  if (typeof voters !== "number") {
+    const count = countEligibleVotes(votes, voters);
+    return {
+      yes: count.yes,
+      no: count.no,
+      notVoted: count.notVoted,
+      yesNeeded: requiredYesVotes(count.eligible),
+    };
+  }
   const yes = votes.filter((v) => v.vote === "yes").length;
   const no = votes.filter((v) => v.vote === "no").length;
   return {
     yes,
     no,
-    notVoted: Math.max(0, committeeSize - yes - no),
-    yesNeeded: requiredYesVotes(committeeSize),
+    notVoted: Math.max(0, voters - yes - no),
+    yesNeeded: requiredYesVotes(voters),
   };
 }
 
 async function toProposalView(
   db: Db,
   proposal: CommitteeProposal,
-  proposingCommitteeSize: number,
-  targetCommitteeSize: number | undefined,
-  myCharacterId: ObjectId
+  proposingVoters: ReadonlySet<string> | number,
+  targetVoters: ReadonlySet<string> | number | undefined,
+  myCharacterId: ObjectId,
+  now: Date
 ): Promise<ProposalView> {
   const proposer = await charactersCollection(db).findOne(
     { _id: proposal.proposedBy },
@@ -82,6 +114,18 @@ async function toProposalView(
     };
   }
 
+  let interimChairAppointment: ProposalView["interimChairAppointment"] | undefined;
+  if (proposal.interimChairAppointment) {
+    const target = await charactersCollection(db).findOne(
+      { _id: proposal.interimChairAppointment.targetCharacterId },
+      { projection: { name: 1 } }
+    );
+    interimChairAppointment = {
+      targetCharacterId: proposal.interimChairAppointment.targetCharacterId.toString(),
+      targetCharacterName: target?.name ?? "Unknown",
+    };
+  }
+
   let removeOfficeHolderField: ProposalView["removeOfficeHolder"] | undefined;
   if (proposal.type === "removeOfficeHolder" && proposal.removeOfficeHolder) {
     const targetCharacter = await charactersCollection(db).findOne(
@@ -93,6 +137,15 @@ async function toProposalView(
       targetCharacterId: proposal.removeOfficeHolder.targetCharacterId.toString(),
       targetCharacterName: targetCharacter?.name ?? "Unknown",
     };
+  }
+
+  let fundingRecipientName = "Unavailable";
+  if (proposal.fundsTransactionVote) {
+    const recipient = await charactersCollection(db).findOne(
+      { _id: proposal.fundsTransactionVote.targetCharacterId },
+      { projection: { name: 1 } }
+    );
+    fundingRecipientName = recipient?.name ?? "Unavailable";
   }
 
   const myStr = myCharacterId.toString();
@@ -117,26 +170,102 @@ async function toProposalView(
     electionMethod: proposal.electionMethod,
     electionDuration: proposal.electionDuration,
     removeOfficeHolder: removeOfficeHolderField,
+    ...openWindowFields(proposal, now),
     campaignerAppointment: campaignerAppointmentField,
+    interimChairAppointment,
     transactionApprovalMode: proposal.transactionApprovalMode,
-    proposingVoteSummary: buildVoteSummary(proposal.proposingVotes, proposingCommitteeSize),
+    fundsApprovalPolicy: proposal.fundsApprovalPolicy,
+    fundsTransactionVote: proposal.fundsTransactionVote
+      ? {
+          transactionId: proposal.fundsTransactionVote.transactionId.toString(),
+          amount: proposal.fundsTransactionVote.amount,
+          recipientName: fundingRecipientName,
+        }
+      : undefined,
+    proposingVoteSummary: buildVoteSummary(proposal.proposingVotes, proposingVoters),
     targetVoteSummary:
-      proposal.type === "merge" && targetCommitteeSize !== undefined
-        ? buildVoteSummary(proposal.targetVotes ?? [], targetCommitteeSize)
+      proposal.type === "merge" && targetVoters !== undefined
+        ? buildVoteSummary(proposal.targetVotes ?? [], targetVoters)
         : undefined,
     myProposingVote,
     myTargetVote,
   };
 }
 
-async function getTargetEligibleSize(db: Db, proposal: CommitteeProposal): Promise<number> {
-  if (proposal.type !== "merge" || !proposal.merge) return 0;
+function removalRoleLabel(
+  party: Pick<PoliticalParty, "countryId" | "leadershipTitles">,
+  role: "chair" | "viceChair" | "treasurer" | "committeeMember" | "campaigner"
+): string {
+  if (role === "campaigner") return "Campaigner";
+  if (role === "committeeMember") return getPartyRoleLabel(party.countryId, "committee");
+  return getPartyRoleLabel(party.countryId, role, party.leadershipTitles);
+}
+
+async function removalLocksFor(db: Db, party: PoliticalParty): Promise<RemovalLockView[]> {
+  const { currentTurn } = await getGameTime();
+  const targets: RemovalTarget[] = [];
+  if (party.chairId) targets.push({ role: "chair", characterId: party.chairId });
+  if (party.viceChairId) targets.push({ role: "viceChair", characterId: party.viceChairId });
+  if (party.treasurerId) targets.push({ role: "treasurer", characterId: party.treasurerId });
+  for (const id of party.committeeIds ?? []) {
+    targets.push({ role: "committeeMember", characterId: id });
+  }
+  for (const id of party.campaignerIds ?? []) targets.push({ role: "campaigner", characterId: id });
+  const cooldowns = await loadRemovalCooldowns(db, party, targets, currentTurn);
+  const locks: RemovalLockView[] = [];
+  for (const { role, characterId } of targets) {
+    const lock = cooldowns.get(removalTargetKey(role, characterId));
+    if (!lock?.locked || lock.reason == null || lock.sinceTurn == null) continue;
+    if (lock.unlocksAtTurn == null) continue;
+    locks.push({
+      characterId: characterId.toString(),
+      role,
+      reason: lock.reason,
+      sinceTurn: lock.sinceTurn,
+      unlocksAtTurn: lock.unlocksAtTurn,
+      message: removalCooldownMessage(lock, removalRoleLabel(party, role)),
+    });
+  }
+  return locks;
+}
+
+function openWindowFields(
+  proposal: CommitteeProposal,
+  now: Date
+): Pick<ProposalView, "earliestPassAt" | "canPassNow"> {
+  if (!proposal.createdAt) return {};
+  const createdAtMs = new Date(proposal.createdAt).getTime();
+  if (!Number.isFinite(createdAtMs)) return {};
+  return {
+    earliestPassAt: new Date(proposalEarliestPassMs(createdAtMs)).toISOString(),
+    canPassNow: proposalMayPass(createdAtMs, now.getTime()),
+  };
+}
+
+/** Resolution leaves the target of a removal or nomination out of the voter set. */
+function proposingVoterSet(
+  proposal: CommitteeProposal,
+  eligibleVoterSet: ReadonlySet<string>
+): Set<string> {
+  const voters = new Set(eligibleVoterSet);
+  if (proposal.type === "removeOfficeHolder" && proposal.removeOfficeHolder) {
+    voters.delete(proposal.removeOfficeHolder.targetCharacterId.toString());
+  }
+  if (proposal.type === "campaignerAppointment" && proposal.campaignerAppointment) {
+    voters.delete(proposal.campaignerAppointment.targetCharacterId.toString());
+  }
+  if (proposal.type === "fundsTransactionVote") voters.delete(proposal.proposedBy.toString());
+  return voters;
+}
+
+async function getTargetEligibleSet(db: Db, proposal: CommitteeProposal): Promise<Set<string>> {
+  if (proposal.type !== "merge" || !proposal.merge) return new Set();
   const target = await politicalPartiesCollection(db).findOne(
     { _id: proposal.merge.targetPartyId },
     { projection: { committeeIds: 1, chairId: 1, viceChairId: 1, treasurerId: 1 } }
   );
-  if (!target) return 0;
-  return getEligibleVoterSet(target).size;
+  if (!target) return new Set();
+  return getEligibleVoterSet(target);
 }
 
 // GET /api/country/[code]/parties/[id]/committee/proposals
@@ -161,7 +290,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     if (!party) return errorResponse(404, "Party not found");
 
     const eligibleVoterSet = getEligibleVoterSet(party);
-    const eligibleSize = eligibleVoterSet.size;
+    const now = new Date();
     const myCharStr = myCharacterId.toString();
     const isEligibleVoter = eligibleVoterSet.has(myCharStr);
     const isChair = party.chairId?.toString() === myCharStr;
@@ -202,18 +331,25 @@ export async function GET(_request: Request, { params }: RouteParams) {
             }>({ committeeIds: 1, chairId: 1, viceChairId: 1, treasurerId: 1 })
             .toArray()
         : [];
-    const proposingSizeMap = new Map(
+    const proposingSetMap = new Map(
       proposingPartiesForIncoming.map((p) => [
         p._id.toString(),
-        getEligibleVoterSet(p as PoliticalParty).size,
+        getEligibleVoterSet(p as PoliticalParty),
       ])
     );
 
     const [openProposals, incomingMergeProposals, pastProposals] = await Promise.all([
       Promise.all(
         rawOpen.map(async (p) => {
-          const targetSize = p.type === "merge" ? await getTargetEligibleSize(db, p) : undefined;
-          return toProposalView(db, p, eligibleSize, targetSize, myCharacterId);
+          const targetVoters = p.type === "merge" ? await getTargetEligibleSet(db, p) : undefined;
+          return toProposalView(
+            db,
+            p,
+            proposingVoterSet(p, eligibleVoterSet),
+            targetVoters,
+            myCharacterId,
+            now
+          );
         })
       ),
       Promise.all(
@@ -221,18 +357,79 @@ export async function GET(_request: Request, { params }: RouteParams) {
           toProposalView(
             db,
             p,
-            proposingSizeMap.get(p.partyId.toString()) ?? 0,
-            eligibleSize,
-            myCharacterId
+            proposingSetMap.get(p.partyId.toString()) ?? new Set<string>(),
+            eligibleVoterSet,
+            myCharacterId,
+            now
           )
         )
       ),
       Promise.all(
-        rawPast.map((p) => toProposalView(db, p, eligibleSize, undefined, myCharacterId))
+        rawPast.map((p) =>
+          toProposalView(
+            db,
+            p,
+            proposingVoterSet(p, eligibleVoterSet).size,
+            undefined,
+            myCharacterId,
+            now
+          )
+        )
       ),
     ]);
 
+    const removalLocks = canProposeAny ? await removalLocksFor(db, party) : [];
+
+    const interimElection =
+      canProposeAny && party.interimChairVacancy && !party.chairId && !hasActiveInterimChair(party)
+        ? await nationalPartyElectionsCollection(db).findOne({
+            countryId: party.countryId,
+            partyId: String(party.sequentialId),
+            position: "chair",
+            status: "voting",
+            endTurn: { $gt: (await getGameTime()).currentTurn },
+          })
+        : null;
+    const interimCandidates = interimElection
+      ? await charactersCollection(db)
+          .find(
+            {
+              _id: { $in: party.committeeIds.filter((id) => isEligibleInterimChair(party, id)) },
+              countryId: party.countryId,
+              party: String(party.sequentialId),
+            },
+            { projection: { _id: 1, name: 1 } }
+          )
+          .toArray()
+      : [];
+    const bannedInterimCandidates = await loadBannedCharacterIds(
+      db,
+      interimCandidates.map((candidate) => candidate._id)
+    );
+    const interimHolder =
+      party.interimChair && hasActiveInterimChair(party)
+        ? await charactersCollection(db).findOne(
+            { _id: party.interimChair.characterId },
+            { projection: { name: 1 } }
+          )
+        : null;
     const response: ProposalsResponse = {
+      interimChairSelection: interimHolder
+        ? { id: interimHolder._id.toString(), name: interimHolder.name }
+        : null,
+      interimChairOpportunity:
+        interimElection && party.interimChairVacancy
+          ? {
+              vacancyId: party.interimChairVacancy.removalId.toString(),
+              electionId: interimElection._id.toString(),
+              candidates: interimCandidates
+                .filter((candidate) => !bannedInterimCandidates.has(candidate._id.toString()))
+                .map((candidate) => ({
+                  id: candidate._id.toString(),
+                  name: candidate.name,
+                })),
+            }
+          : null,
       openProposals,
       incomingMergeProposals,
       pastProposals,
@@ -247,6 +444,12 @@ export async function GET(_request: Request, { params }: RouteParams) {
       // Surface the current mode so the modal can grey out the active option.
       // No-op proposals are server-side rejected anyway.
       currentTransactionApprovalMode: party.transactionApprovalMode ?? "double",
+      fundsApprovalPolicies: party.fundsApprovalPolicies,
+      fundsApprovalCurrency: getSeedCurrencyCode(
+        countryId,
+        (await getGameState(db))?.preset ?? DEFAULT_SEED_PRESET
+      ),
+      removalLocks,
     };
 
     return NextResponse.json(response);
@@ -355,6 +558,17 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
     }
 
+    if (body.type === "fundsApprovalPolicy") {
+      const key =
+        body.scope === "request" ? "fundsApprovalPolicyRequest" : "fundsApprovalPolicySend";
+      if (isProposalTypeLocked(party, key, nowTurn)) {
+        return errorResponse(
+          409,
+          `This funds policy is locked until turn ${party.proposalCooldowns?.[key]?.lockedUntilTurn}.`
+        );
+      }
+    }
+
     // Duplicate-open guard: don't allow a second open proposal of the same
     // type/axis on the same party while the first is still pending. Prevents
     // racing the cooldown via two concurrent proposals.
@@ -363,6 +577,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       status: "open",
       type: body.type,
       ...(body.type === "positionShift" ? { "positionShift.axis": body.axis } : {}),
+      ...(body.type === "fundsApprovalPolicy" ? { "fundsApprovalPolicy.scope": body.scope } : {}),
     });
     if (duplicateOpen) {
       return errorResponse(
@@ -414,6 +629,37 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
     }
 
+    if (body.type === "interimChairAppointment") {
+      const targetId = new ObjectId(body.targetCharacterId);
+      if (
+        party.chairId ||
+        hasActiveInterimChair(party) ||
+        !party.interimChairVacancy?.removalId.equals(new ObjectId(body.vacancyId)) ||
+        !isEligibleInterimChair(party, targetId)
+      ) {
+        return errorResponse(
+          409,
+          "The vacancy or committee eligibility changed. Refresh and try again."
+        );
+      }
+      const target = await charactersCollection(db).findOne({
+        _id: targetId,
+        countryId: party.countryId,
+        party: String(party.sequentialId),
+      });
+      const election = await nationalPartyElectionsCollection(db).findOne({
+        _id: new ObjectId(body.electionId),
+        countryId: party.countryId,
+        partyId: String(party.sequentialId),
+        position: "chair",
+        status: "voting",
+        endTurn: { $gt: nowTurn },
+      });
+      const banned = await loadBannedCharacterIds(db, [targetId]);
+      if (!target || !election || banned.has(targetId.toString()))
+        return errorResponse(409, "The nominee or chair election is no longer eligible.");
+    }
+
     if (body.type === "removeOfficeHolder") {
       const targetOid = new ObjectId(body.targetCharacterId);
       // Self-target forbidden: proposing your own removal is invalid.
@@ -437,6 +683,22 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
       if (!inRole) {
         return errorResponse(400, `Target character is not currently the ${body.role}`);
+      }
+      const cooldowns = await loadRemovalCooldowns(
+        db,
+        party,
+        [{ role: body.role, characterId: targetOid }],
+        nowTurn
+      );
+      const lock = cooldowns.get(removalTargetKey(body.role, targetOid));
+      if (lock?.locked) {
+        return errorResponse(
+          400,
+          removalCooldownMessage(lock, removalRoleLabel(party, body.role)),
+          {
+            extra: { reason: lock.reason, unlocksAtTurn: lock.unlocksAtTurn },
+          }
+        );
       }
     }
 
@@ -472,13 +734,40 @@ export async function POST(request: Request, { params }: RouteParams) {
               targetCharacterId: new ObjectId(body.targetCharacterId),
             }
           : undefined,
+      interimChairAppointment:
+        body.type === "interimChairAppointment"
+          ? {
+              targetCharacterId: new ObjectId(body.targetCharacterId),
+              vacancyId: new ObjectId(body.vacancyId),
+              electionId: new ObjectId(body.electionId),
+            }
+          : undefined,
       transactionApprovalMode:
         body.type === "transactionApprovalMode" ? { mode: body.mode } : undefined,
+      fundsApprovalPolicy:
+        body.type === "fundsApprovalPolicy"
+          ? { scope: body.scope, policy: body.policy }
+          : undefined,
     };
 
     const result = await committeeProposalsCollection(db).insertOne(
       proposalDoc as CommitteeProposal
     );
+
+    if (proposalDoc.removeOfficeHolder) {
+      const { role, targetCharacterId } = proposalDoc.removeOfficeHolder;
+      const voters = getEligibleVoterSet(party);
+      voters.delete(targetCharacterId.toString());
+      await notifyRemovalVoteOpened({
+        party,
+        proposalId: result.insertedId,
+        role,
+        targetCharacterId,
+        yesNeeded: requiredYesVotes(voters.size),
+        eligibleVoters: voters.size,
+        expiresAtTurn: proposalDoc.expiresAtTurn,
+      });
+    }
 
     return NextResponse.json({ success: true, proposalId: result.insertedId.toString() });
   } catch (error) {

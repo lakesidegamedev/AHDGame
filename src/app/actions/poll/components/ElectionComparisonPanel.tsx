@@ -1,9 +1,12 @@
 "use client";
-import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
+import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
+import type { CountryId } from "@/lib/constants/countriesCore";
 
 import { formatNum, appealColor, partyHex } from "../pollHelpers";
 import { EconomicPositionPip, SocialPositionPip } from "./PollCharts";
 import type { ElectionContext, InRaceVoteShare, LastElectionPartySummary } from "../types";
+import { formatPercent, formatScore } from "@/lib/ui/numbers";
 
 function partyVotePct(
   last: LastElectionPartySummary | null | undefined,
@@ -34,6 +37,7 @@ export function ElectionComparisonPanel({
   inRaceVoteShare,
   myParty,
   partyColors,
+  countryId = "US",
 }: {
   electionContext: ElectionContext;
   myPotentialVoters: number;
@@ -43,6 +47,7 @@ export function ElectionComparisonPanel({
   myParty: string;
   /** Display hex per party id; unknown parties render neutral gray. */
   partyColors?: Record<string, string>;
+  countryId?: CountryId;
 }) {
   // When the poll was taken during a race, use group-level allocation totals (matches the election engine).
   const useInRaceTotals = inRaceVoteShare && Object.keys(inRaceVoteShare.opponentVotes).length > 0;
@@ -85,8 +90,7 @@ export function ElectionComparisonPanel({
     null
   );
   const lead = topRival ? myVotes - topRival.votes : null;
-  const type =
-    electionContext.electionType.charAt(0).toUpperCase() + electionContext.electionType.slice(1);
+  const type = formatElectionTypeLabel(electionContext.electionType, countryId);
 
   return (
     <section
@@ -97,7 +101,7 @@ export function ElectionComparisonPanel({
         {useInRaceTotals ? "Estimated vote share" : "Vote potential"}
       </h2>
       <p className="mt-1 text-body-sm text-muted">
-        {type} election in {displayCanadianRegionCode(electionContext.state)}.{" "}
+        {type} election in {formatRaceRegion(electionContext.state, countryId)}.{" "}
         {useInRaceTotals
           ? "Group-level allocation, the same as the election engine."
           : "Rival figures come from reachable voters. Commission a poll during the race for an estimated share."}
@@ -118,7 +122,7 @@ export function ElectionComparisonPanel({
       <div
         className="mt-3 flex h-3 w-full gap-px overflow-hidden rounded-full"
         role="img"
-        aria-label={`Combined pool: ${entries.map((e) => `${e.name} ${share(e.votes).toFixed(1)}%`).join(", ")}`}
+        aria-label={`Combined pool: ${entries.map((e) => `${e.name} ${formatPercent(share(e.votes))}`).join(", ")}`}
       >
         {entries.map((e) => (
           <div
@@ -136,7 +140,7 @@ export function ElectionComparisonPanel({
               style={{ backgroundColor: partyHex(partyColors, e.party) }}
               aria-hidden
             />
-            {e.name} {share(e.votes).toFixed(1)}%
+            {e.name} {formatPercent(share(e.votes))}
           </li>
         ))}
       </ul>
@@ -165,7 +169,7 @@ export function ElectionComparisonPanel({
                     {formatNum(e.votes)}
                   </span>
                   <span className="ml-2 text-body-sm tabular-nums text-muted">
-                    {share(e.votes).toFixed(1)}%
+                    {formatPercent(share(e.votes))}
                   </span>
                 </div>
               </div>
@@ -180,7 +184,7 @@ export function ElectionComparisonPanel({
                   <span
                     className={`w-24 text-right text-body-sm font-medium tabular-nums ${appealColor(e.appeal)}`}
                   >
-                    {e.appeal.toFixed(1)} appeal
+                    {formatScore(e.appeal)} appeal
                   </span>
                 )}
               </div>
@@ -192,8 +196,8 @@ export function ElectionComparisonPanel({
                   <span>
                     Social <SocialPositionPip value={e.social} />
                   </span>
-                  <span>Favorability {e.favorability?.toFixed(0)}%</span>
-                  <span>Influence {e.influence?.toFixed(0)}%</span>
+                  <span>Favorability {formatPercent(e.favorability ?? 0, 0)}</span>
+                  <span>Influence {formatPercent(e.influence ?? 0, 0)}</span>
                 </div>
               )}
             </li>
@@ -245,10 +249,10 @@ export function ElectionComparisonPanel({
                       </span>
                     </th>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {share(e.votes).toFixed(1)}%
+                      {formatPercent(share(e.votes))}
                     </td>
                     <td className="py-2 pl-3 text-right tabular-nums text-muted">
-                      {last != null ? `${last.toFixed(1)}%` : "No data"}
+                      {last != null ? formatPercent(last) : "No data"}
                     </td>
                   </tr>
                 );

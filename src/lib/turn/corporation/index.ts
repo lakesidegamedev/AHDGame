@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { configureGroupSupply } from "./groupSupplyTurn";
 import { claimProducerPath, loadProducerPath } from "@/lib/market/producerMarket/liveMode";
 import { producerStageEnv, runFundedProducerTurn } from "./fundedProducerTurn";
@@ -10,8 +11,7 @@ import { resolvePhaseLookups } from "./phaseLookups";
  * processCorporationTurn shares monetary quotes across automatic dividend conversions.
  */
 import { CORPORATION_TURN_GAME_CONFIG_PROJECTION } from "./gameConfigProjection";
-import type { StatePolicy } from "@/lib/db/types/statePolicy";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
+
 import { getDb } from "@/lib/mongodb";
 import { buildCorporationLookups } from "./buildLookups";
 import { buildFreightBillingBySector } from "./freightBillingTurn";
@@ -39,7 +39,10 @@ import { loadAdvertisingEfficacyByCorp } from "@/lib/advertising/persistence";
 import type { CorporationTurnOptions } from "./corporationTurnOptions";
 import { transitionAnchorTurn } from "@/lib/market/producerMarket/transitionRules";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
-import { type SettleableSupplyAgreement } from "./settleSupplyAgreements";
+import {
+  resumePendingSupplyProjections,
+  type SettleableSupplyAgreement,
+} from "./settleSupplyAgreements";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { loadSettleableSupplyAgreements } from "./loadSettleableSupplyAgreements";
 import { resolveMinWageRatioByCountry } from "@/lib/labour/minimumWageLaws";
@@ -126,6 +129,11 @@ export async function processCorporationTurn(
     turn: turn ?? gameState?.currentTurn ?? 0,
     worldEpoch: gameState?.worldEpochId,
   };
+  try {
+    await resumePendingSupplyProjections(db, thresholds, now);
+  } catch (error) {
+    logger.error("corporationTurn", "Frozen supply receipt tail remains pending", error);
+  }
   if (marketGovernorConfig?.privateBankingEnabled === true) {
     await runJournaledStep(journal, "foundingUnderwriting", "refuse", () =>
       resumeFoundingUnderwritingPlans(db, now)
@@ -423,7 +431,8 @@ export async function processCorporationTurn(
     brandLoyaltyUpdates,
     contractedByCorpCommodity: clearingContractedByCorpCommodity,
     buyerDemandByCorpCommodity,
-    politicalMediaSettlementPlans,
+    politicalMediaSettlementPlans: legacyAdPlans,
+    settleFundedAds,
   } = runClearingPrePass({
     groupMembership,
     lookups,
@@ -444,17 +453,9 @@ export async function processCorporationTurn(
     politicalMediaOrders,
     treasuryCashLedgerEnabled,
     fundedProducerTurn: producerPath === "funded",
+    fundedWorldEpoch:
+      producerPath === "funded" ? (gameState?.worldEpochId ?? undefined) : undefined,
   });
-  // One read, one guarded bulk write and one re-read for the whole turn's
-  // plans, instead of two round trips per order. The map below stays keyed by
-  // THIS turn's clearing output, exactly as before; the durable copy the saver
-  // returns is what a replay settles from.
-  await runJournaledStep(journal, "politicalMediaPlans", "refuse", () =>
-    savePoliticalMediaSettlementPlans(db, politicalMediaSettlementPlans)
-  );
-  const plannedPoliticalMediaOrders = new Map(
-    politicalMediaSettlementPlans.map(({ orderId, plan }) => [orderId, plan])
-  );
   contractedByCorpCommodity = clearingContractedByCorpCommodity;
   if (mediaEditorialEnabled && !mediaOperatingModelsEnabled && market.editorialOutletsByState) {
     const outletsByState = market.editorialOutletsByState;
@@ -516,10 +517,8 @@ export async function processCorporationTurn(
         sectors: qSectors,
       });
     }
-    const { corpQuality, commodityQuality, sectorQualityBySectorId } = computeQualityUpdates(
-      qCorps,
-      laggedQ
-    );
+    const { corpQuality, corpPillars, commodityQuality, sectorQualityBySectorId } =
+      computeQualityUpdates(qCorps, laggedQ);
     lookups.productSectorQualityById = sectorQualityBySectorId;
     if (sectorQualityEnabled) {
       qualityCorpUpdates = corpQuality;
@@ -528,7 +527,11 @@ export async function processCorporationTurn(
     // Keep in-memory corp docs current so the history snapshot charts this turn.
     for (const [corpId, q] of corpQuality) {
       const corp = lookups.corpById.get(corpId);
-      if (corp) corp.averageQuality = q;
+      if (corp) {
+        corp.averageQuality = q;
+        const pillars = corpPillars.get(corpId);
+        if (pillars) corp.qualityPillars = pillars;
+      }
     }
   }
 
@@ -640,17 +643,14 @@ export async function processCorporationTurn(
   // Phase 1b: CEO-less player corps lose market footprint to unowned pools (same turn as step 2)
   // MUTATES lookups.sectorsByCorp, adjusts revenue/workers so processSectors sees reduced values.
   // Order matters: vacant shed runs first, then inactive-CEO shed (which excludes vacant corps).
-  const vacantShedResult = await runJournaledStepWithOutput(
-    journal,
-    "vacantCeoShed",
-    "refuse",
-    () => shedVacantCeoSectors(db, lookups, now, market.plantsEnabled)
+  const vacantShedResult = await runJournaledStepWithOutput(journal, "vacantCeoShed", "rerun", () =>
+    shedVacantCeoSectors(db, lookups, now, market.plantsEnabled, turn ?? 0)
   );
   const inactiveShedResult = await runJournaledStepWithOutput(
     journal,
     "inactiveCeoShed",
-    "refuse",
-    () => shedInactiveCeoSectors(db, lookups, now, market.plantsEnabled)
+    "rerun",
+    () => shedInactiveCeoSectors(db, lookups, now, market.plantsEnabled, turn ?? 0)
   );
   if (vacantShedResult.corporateSectorsUpdated > 0) {
     corpAuditEntries.push({
@@ -741,6 +741,14 @@ export async function processCorporationTurn(
     });
     mark("fundedProducerMarket");
   }
+  const politicalMediaSettlementPlans =
+    funded && settleFundedAds ? settleFundedAds(funded.advertisingProducts) : legacyAdPlans;
+  await runJournaledStep(journal, "politicalMediaPlans", "refuse", () =>
+    savePoliticalMediaSettlementPlans(db, politicalMediaSettlementPlans)
+  );
+  const plannedPoliticalMediaOrders = new Map(
+    politicalMediaSettlementPlans.map(({ orderId, plan }) => [orderId, plan])
+  );
   const {
     sectorOps,
     corpOps,
@@ -867,6 +875,18 @@ export async function processCorporationTurn(
       buyerDemandByCorpCommodity,
       producedByCorpCommodity,
       achievableByCorpCommodity,
+      // A funded turn with no trade record settles no premium rather than
+      // falling back to the clearing pass's assumed deliveries.
+      fundedTradeReceipt:
+        producerPath === "funded"
+          ? (funded?.tradeReceipt ?? {
+              turn: producerTurn,
+              offers: [],
+              orders: [],
+              fills: [],
+              tradeCount: 0,
+            })
+          : undefined,
       domesticIncomeByCountry,
       foreignIncomeByCountry,
       domesticIncomeByOperatingState,

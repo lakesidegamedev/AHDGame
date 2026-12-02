@@ -1,3 +1,4 @@
+import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { captureBillStatusChanged } from "@/lib/analytics/billStatusAnalytics";
 import { noConfidenceTargetStillInOffice } from "@/lib/government/rules/noConfidenceTarget";
 /**
@@ -24,8 +25,8 @@ import { noConfidenceTargetStillInOffice } from "@/lib/government/rules/noConfid
 
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import type { PoliticalParty, CareerEvent, OfficeType, BillStatus, Bill } from "@/lib/db/types";
-import type { Coalition } from "@/lib/db/types/coalition";
+import type { PoliticalParty, CareerEvent, OfficeType, BillStatus } from "@/lib/db/types";
+
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import {
   getGovernmentFormationsCollection,
@@ -379,6 +380,16 @@ export async function updateParliamentaryGovernmentSeats(
   countryId: CountryId,
   preset?: string
 ): Promise<void> {
+  return withSessionDb(db, (tx) =>
+    updateParliamentaryGovernmentSeatsInTransaction(tx, countryId, preset)
+  );
+}
+
+async function updateParliamentaryGovernmentSeatsInTransaction(
+  db: Db,
+  countryId: CountryId,
+  preset?: string
+): Promise<void> {
   const govCol = getGovernmentFormationsCollection(db);
 
   const existing = await govCol.findOne({ _id: countryId });
@@ -716,7 +727,9 @@ export async function appointPrimeMinister(
   const priorGov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
   const priorPmCharacterId = priorGov?.pmCharacterId ?? null;
   const isSameHolder =
-    characterId != null && priorPmCharacterId != null && priorPmCharacterId.equals(characterId);
+    characterId != null
+      ? priorPmCharacterId?.equals(characterId) === true
+      : nppId != null && priorGov?.pmNppId?.equals(nppId) === true;
   const outgoingPlayerPm =
     priorPmCharacterId && !isSameHolder
       ? await (
@@ -942,14 +955,16 @@ export async function appointPrimeMinister(
   // re-appointment (repeated formation vote, redeploy overlap) must not spam
   // "New … Appointed".
   if (!isSameHolder) {
-    sendCountryGameEvent(countryId, {
-      title: `New ${config.executiveTitle} Appointed`,
-      description: `**${characterName}** has been appointed as ${config.executiveTitle} of ${config.name}.`,
-      color: DISCORD_COLORS.govFormed,
-      footer: { text: "A House Divided" },
-      timestamp: now.toISOString(),
-      ...(appointedPerson?.avatarUrl ? { thumbnail: { url: appointedPerson.avatarUrl } } : {}),
-    }).catch(() => {});
+    afterCommit(db, () =>
+      sendCountryGameEvent(countryId, {
+        title: `New ${config.executiveTitle} Appointed`,
+        description: `**${characterName}** has been appointed as ${config.executiveTitle} of ${config.name}.`,
+        color: DISCORD_COLORS.govFormed,
+        footer: { text: "A House Divided" },
+        timestamp: now.toISOString(),
+        ...(appointedPerson?.avatarUrl ? { thumbnail: { url: appointedPerson.avatarUrl } } : {}),
+      })
+    ).catch(() => {});
   }
 }
 
@@ -1146,6 +1161,18 @@ export async function resolveParliamentaryAppointmentVote(
   now: Date,
   officeLayout?: RuntimeCountryOffices
 ): Promise<void> {
+  return withSessionDb(db, (tx) =>
+    resolveParliamentaryAppointmentVoteInTransaction(tx, countryId, voteId, now, officeLayout)
+  );
+}
+
+async function resolveParliamentaryAppointmentVoteInTransaction(
+  db: Db,
+  countryId: CountryId,
+  voteId: ObjectId,
+  now: Date,
+  officeLayout?: RuntimeCountryOffices
+): Promise<void> {
   const votesColl = getPMAppointmentVotesCollection(db);
   const govColl = getGovernmentFormationsCollection(db);
   const offices = officeLayout ?? (await loadRuntimeCountryOffices(db, countryId));
@@ -1174,9 +1201,30 @@ export async function resolveParliamentaryAppointmentVote(
   // Appointment votes need an aye majority to seat someone. A post-election
   // confidence motion is the inverse: the incumbent stays unless nays strictly
   // outnumber ayes. An empty or tied ballot must not unseat.
-  const passed = vote.isConfidenceMotion
+  const hasMajority = vote.isConfidenceMotion
     ? vote.votesFor >= vote.votesAgainst
     : vote.votesFor > vote.votesAgainst;
+  // A member-filed ballot reflects the nominee's party when it opened.
+  // Fence the nominee's live seat before applying the result.
+  const nomineeSeat =
+    hasMajority && vote.nominationMode === "member" && vote.nomineeCharacterId
+      ? await (
+          await getElectedOfficialsCollection(db)
+        ).findOneAndUpdate(
+          {
+            countryId,
+            officeType: offices.lowerOfficeType,
+            characterId: vote.nomineeCharacterId,
+            isNPP: { $ne: true },
+          },
+          { $inc: { pmNominationFence: 1 } },
+          { returnDocument: "after" }
+        )
+      : null;
+  const passed =
+    hasMajority &&
+    (vote.nominationMode !== "member" ||
+      (nomineeSeat != null && (nomineeSeat.party ?? "") === vote.nomineePartyId));
 
   // Atomic claim: only the caller that flips status "active" → final runs the
   // side effects. Inline-resolve paths (see processParliamentaryGovernmentVotes
@@ -1281,39 +1329,43 @@ export async function resolveParliamentaryAppointmentVote(
       : null;
     if (nomineeChar?.userId) {
       const config = offices.config;
-      await createNotifications([
-        {
-          userId: nomineeChar.userId,
-          title: `Appointed ${config.executiveTitle}`,
-          message: `Your appointment as ${config.executiveTitle} has been confirmed (${vote.votesFor} ayes, ${vote.votesAgainst} nays).`,
-          type: "system",
-          metadata: { recipientCharacterId: vote.nomineeCharacterId!.toString() },
-        },
-      ]);
+      await afterCommit(db, () =>
+        createNotifications([
+          {
+            userId: nomineeChar.userId,
+            title: `Appointed ${config.executiveTitle}`,
+            message: `Your appointment as ${config.executiveTitle} has been confirmed (${vote.votesFor} ayes, ${vote.votesAgainst} nays).`,
+            type: "system",
+            metadata: { recipientCharacterId: vote.nomineeCharacterId!.toString() },
+          },
+        ])
+      );
     }
 
     const config = offices.config;
-    sendCountryGameEvent(countryId, {
-      title: vote.isConfidenceMotion
-        ? `${config.executiveTitle} Survives Confidence Motion`
-        : "Government Formed",
-      description: vote.isConfidenceMotion
-        ? `**${vote.nomineeName}** has won the post-election confidence motion (${vote.votesFor} ayes, ${vote.votesAgainst} nays) and remains as ${config.executiveTitle}.`
-        : `**${vote.nomineeName}** has been confirmed as ${config.executiveTitle} (${vote.votesFor}–${vote.votesAgainst}).`,
-      color: DISCORD_COLORS.govFormed,
-      footer: { text: "A House Divided" },
-      timestamp: now.toISOString(),
-      cardVoteSplit: [
-        {
-          label: config.legislature.lowerChamber.name,
-          votesFor: vote.votesFor,
-          votesAgainst: vote.votesAgainst,
-          votesAbstain: 0,
-          seats: existing?.totalSeats,
-        },
-      ],
-      ...(nomineeChar?.avatarUrl ? { thumbnail: { url: nomineeChar.avatarUrl } } : {}),
-    }).catch(() => {});
+    afterCommit(db, () =>
+      sendCountryGameEvent(countryId, {
+        title: vote.isConfidenceMotion
+          ? `${config.executiveTitle} Survives Confidence Motion`
+          : "Government Formed",
+        description: vote.isConfidenceMotion
+          ? `**${vote.nomineeName}** has won the post-election confidence motion (${vote.votesFor} ayes, ${vote.votesAgainst} nays) and remains as ${config.executiveTitle}.`
+          : `**${vote.nomineeName}** has been confirmed as ${config.executiveTitle} (${vote.votesFor}–${vote.votesAgainst}).`,
+        color: DISCORD_COLORS.govFormed,
+        footer: { text: "A House Divided" },
+        timestamp: now.toISOString(),
+        cardVoteSplit: [
+          {
+            label: config.legislature.lowerChamber.name,
+            votesFor: vote.votesFor,
+            votesAgainst: vote.votesAgainst,
+            votesAbstain: 0,
+            seats: existing?.totalSeats,
+          },
+        ],
+        ...(nomineeChar?.avatarUrl ? { thumbnail: { url: nomineeChar.avatarUrl } } : {}),
+      })
+    ).catch(() => {});
   } else {
     await govColl.updateOne({ _id: countryId }, { $set: { activeVoteId: null, updatedAt: now } });
     // PM appointment votes are character-only; the null arm is defensive.
@@ -1337,22 +1389,24 @@ export async function resolveParliamentaryAppointmentVote(
           reason: "confidence-motion-failed",
         });
         const config = offices.config;
-        sendCountryGameEvent(countryId, {
-          title: `${config.executiveTitle} Loses Confidence Motion`,
-          description: `**${vote.nomineeName}** lost the post-election confidence motion (${vote.votesFor} ayes, ${vote.votesAgainst} nays) and has been removed from office.`,
-          color: DISCORD_COLORS.govCollapsed,
-          footer: { text: "A House Divided" },
-          timestamp: now.toISOString(),
-          cardVoteSplit: [
-            {
-              label: config.legislature.lowerChamber.name,
-              votesFor: vote.votesFor,
-              votesAgainst: vote.votesAgainst,
-              votesAbstain: 0,
-            },
-          ],
-          ...(nomineeChar?.avatarUrl ? { thumbnail: { url: nomineeChar.avatarUrl } } : {}),
-        }).catch(() => {});
+        afterCommit(db, () =>
+          sendCountryGameEvent(countryId, {
+            title: `${config.executiveTitle} Loses Confidence Motion`,
+            description: `**${vote.nomineeName}** lost the post-election confidence motion (${vote.votesFor} ayes, ${vote.votesAgainst} nays) and has been removed from office.`,
+            color: DISCORD_COLORS.govCollapsed,
+            footer: { text: "A House Divided" },
+            timestamp: now.toISOString(),
+            cardVoteSplit: [
+              {
+                label: config.legislature.lowerChamber.name,
+                votesFor: vote.votesFor,
+                votesAgainst: vote.votesAgainst,
+                votesAbstain: 0,
+              },
+            ],
+            ...(nomineeChar?.avatarUrl ? { thumbnail: { url: nomineeChar.avatarUrl } } : {}),
+          })
+        ).catch(() => {});
       }
     }
 
@@ -1364,14 +1418,16 @@ export async function resolveParliamentaryAppointmentVote(
       const message = vote.isConfidenceMotion
         ? `You lost the confidence motion (${vote.votesFor} confidence, ${vote.votesAgainst} no confidence).`
         : `Your appointment as ${config.executiveTitle} was rejected (${vote.votesFor} ayes, ${vote.votesAgainst} nays).`;
-      await createNotifications([
-        {
-          userId: nomineeChar.userId,
-          title,
-          message,
-          type: "system",
-        },
-      ]);
+      await afterCommit(db, () =>
+        createNotifications([
+          {
+            userId: nomineeChar.userId,
+            title,
+            message,
+            type: "system",
+          },
+        ])
+      );
     }
   }
 }
@@ -1413,6 +1469,18 @@ export function noConfidenceMotionCarries(input: {
  * Resolve an expired no-confidence vote for the given country.
  */
 export async function resolveParliamentaryNoConfidenceVote(
+  db: Db,
+  countryId: CountryId,
+  voteId: ObjectId,
+  now: Date,
+  officeLayout?: RuntimeCountryOffices
+): Promise<void> {
+  return withSessionDb(db, (tx) =>
+    resolveParliamentaryNoConfidenceVoteInTransaction(tx, countryId, voteId, now, officeLayout)
+  );
+}
+
+async function resolveParliamentaryNoConfidenceVoteInTransaction(
   db: Db,
   countryId: CountryId,
   voteId: ObjectId,
@@ -1521,23 +1589,25 @@ export async function resolveParliamentaryNoConfidenceVote(
       });
     }
 
-    sendCountryGameEvent(countryId, {
-      title: "Government Collapses — No Confidence Vote Passed",
-      description: `A vote of no confidence has passed (${vote.votesFor} - ${vote.votesAgainst}). The ${offices.config.executiveTitle} has been removed from office.`,
-      color: DISCORD_COLORS.govCollapsed,
-      footer: { text: "A House Divided" },
-      timestamp: now.toISOString(),
-      cardVoteSplit: [
-        {
-          label: offices.config.legislature.lowerChamber.name,
-          votesFor: vote.votesFor,
-          votesAgainst: vote.votesAgainst,
-          votesAbstain: 0,
-          seats: govFormationForTally?.totalSeats ?? undefined,
-        },
-      ],
-      ...(pmChar?.avatarUrl ? { thumbnail: { url: pmChar.avatarUrl } } : {}),
-    }).catch(() => {});
+    afterCommit(db, () =>
+      sendCountryGameEvent(countryId, {
+        title: "Government Collapses — No Confidence Vote Passed",
+        description: `A vote of no confidence has passed (${vote.votesFor} - ${vote.votesAgainst}). The ${offices.config.executiveTitle} has been removed from office.`,
+        color: DISCORD_COLORS.govCollapsed,
+        footer: { text: "A House Divided" },
+        timestamp: now.toISOString(),
+        cardVoteSplit: [
+          {
+            label: offices.config.legislature.lowerChamber.name,
+            votesFor: vote.votesFor,
+            votesAgainst: vote.votesAgainst,
+            votesAbstain: 0,
+            seats: govFormationForTally?.totalSeats ?? undefined,
+          },
+        ],
+        ...(pmChar?.avatarUrl ? { thumbnail: { url: pmChar.avatarUrl } } : {}),
+      })
+    ).catch(() => {});
   } else {
     await govColl.updateOne({ _id: countryId }, { $set: { activeVoteId: null, updatedAt: now } });
 
@@ -1563,10 +1633,19 @@ export async function resolveParliamentaryNoConfidenceVote(
         { countryId, status: "active" },
         { $set: { status: "cancelled", closedAt: now, updatedAt: now } }
       );
+      const nomineeIds = activeAppointments.flatMap((appointment) =>
+        appointment.nomineeCharacterId ? [appointment.nomineeCharacterId] : []
+      );
+      const nominees =
+        nomineeIds.length > 0
+          ? await charactersCollection(db)
+              .find({ _id: { $in: nomineeIds } }, { projection: { _id: 1, userId: 1 } })
+              .toArray()
+          : [];
+      const nomineeById = new Map(nominees.map((nominee) => [nominee._id.toString(), nominee]));
       for (const appt of activeAppointments) {
-        // PM appointment votes are character-only; the null arm is defensive.
         const nominee = appt.nomineeCharacterId
-          ? await charactersCollection(db).findOne({ _id: appt.nomineeCharacterId })
+          ? nomineeById.get(appt.nomineeCharacterId.toString())
           : null;
         if (nominee?.userId) {
           notificationInputs.push({
@@ -1594,7 +1673,7 @@ export async function resolveParliamentaryNoConfidenceVote(
     }
   }
 
-  await createNotifications(notificationInputs);
+  await afterCommit(db, () => createNotifications(notificationInputs));
 }
 
 // ---------------------------------------------------------------------------
@@ -1868,6 +1947,20 @@ export async function unformGovernmentAndVacatePM(
     collapsedAt?: Date | null;
   }
 ): Promise<void> {
+  return withSessionDb(db, (tx) =>
+    unformGovernmentAndVacatePMInTransaction(tx, countryId, now, opts)
+  );
+}
+
+async function unformGovernmentAndVacatePMInTransaction(
+  db: Db,
+  countryId: CountryId,
+  now: Date,
+  opts?: {
+    reason?: "snap" | "no-confidence" | "post-election" | "confidence-motion-failed" | "lost-seat";
+    collapsedAt?: Date | null;
+  }
+): Promise<void> {
   const govCol = getGovernmentFormationsCollection(db);
   const existing = await govCol.findOne({ _id: countryId });
   if (!existing) return;
@@ -1974,19 +2067,23 @@ export async function unformGovernmentAndVacatePM(
   );
   await Promise.all(
     departingPlayers.map((player) =>
-      captureOfficeTransition({
-        db,
-        officeType: execKeyVacate,
-        transitionType: "lost",
-        partyId: player.party,
-        selectionMethod:
-          reason === "post-election" || reason === "lost-seat" ? "election" : "removal",
-        tenureTurns:
-          existing.formedTurn != null ? Math.max(0, currentTurn - existing.formedTurn) : undefined,
-        careerStage: player.careerHistory?.length ?? 0,
-        nationId: countryId,
-        turn: currentTurn,
-      })
+      afterCommit(db, () =>
+        captureOfficeTransition({
+          db: unboundDb(db),
+          officeType: execKeyVacate,
+          transitionType: "lost",
+          partyId: player.party,
+          selectionMethod:
+            reason === "post-election" || reason === "lost-seat" ? "election" : "removal",
+          tenureTurns:
+            existing.formedTurn != null
+              ? Math.max(0, currentTurn - existing.formedTurn)
+              : undefined,
+          careerStage: player.careerHistory?.length ?? 0,
+          nationId: countryId,
+          turn: currentTurn,
+        })
+      )
     )
   );
 }
@@ -2110,23 +2207,27 @@ export async function openConfidenceMotionForIncumbent(
     ? await (await getCharactersCollection(db)).findOne({ _id: gov.pmCharacterId })
     : null;
   if (pmChar?.userId) {
-    await createNotifications([
-      {
-        userId: pmChar.userId,
-        title: `${config.executiveTitle} Confidence Motion`,
-        message: `A post-election confidence motion has opened. ${chamberName} members will vote over the next ${PM_VOTE_DURATION_HOURS} hours on whether you remain ${config.executiveTitle}.`,
-        type: "system",
-        metadata: { recipientCharacterId: gov.pmCharacterId?.toString() },
-      },
-    ]);
+    await afterCommit(db, () =>
+      createNotifications([
+        {
+          userId: pmChar.userId,
+          title: `${config.executiveTitle} Confidence Motion`,
+          message: `A post-election confidence motion has opened. ${chamberName} members will vote over the next ${PM_VOTE_DURATION_HOURS} hours on whether you remain ${config.executiveTitle}.`,
+          type: "system",
+          metadata: { recipientCharacterId: gov.pmCharacterId?.toString() },
+        },
+      ])
+    );
   }
-  sendCountryGameEvent(countryId, {
-    title: `${config.executiveTitle} Confidence Motion Opened`,
-    description: `A post-election confidence motion is underway for **${gov.pmName}**. ${chamberName} members have ${PM_VOTE_DURATION_HOURS} hours to vote.`,
-    color: DISCORD_COLORS.govFormed,
-    footer: { text: "A House Divided" },
-    timestamp: now.toISOString(),
-  }).catch(() => {});
+  afterCommit(db, () =>
+    sendCountryGameEvent(countryId, {
+      title: `${config.executiveTitle} Confidence Motion Opened`,
+      description: `A post-election confidence motion is underway for **${gov.pmName}**. ${chamberName} members have ${PM_VOTE_DURATION_HOURS} hours to vote.`,
+      color: DISCORD_COLORS.govFormed,
+      footer: { text: "A House Divided" },
+      timestamp: now.toISOString(),
+    })
+  ).catch(() => {});
 
   return { opened: true, voteId };
 }

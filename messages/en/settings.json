@@ -101,7 +101,7 @@
       },
       "appearance": {
         "label": "Appearance",
-        "summary": "Theme and interface style"
+        "summary": "Theme, interface style and navigation"
       },
       "patreon": {
         "label": "Patreon",
@@ -226,7 +226,8 @@
         "highContrast": "High contrast",
         "highContrastHint": "Strengthen borders, secondary text, and keyboard focus.",
         "language": "Language",
-        "languageHint": "A House Divided currently ships in English.",
+        "languageHint": "Menus, settings and the tutorial. Game content such as news, mail and legislation stays in English.",
+        "currencyNote": "There is no display-currency setting. Prices show in the currency of the country or market you are looking at. The symbol ₳ is the shared accounting unit used to compare amounts across countries.",
         "english": "English"
       },
       "audio": {
@@ -326,6 +327,7 @@
     "security": {
       "introChange": "Update your account password. Use a strong, unique password.",
       "introSet": "Set a password to enable username/email login alongside your social sign-in.",
+      "notAvailable": "This page only changes your password. There is no two-factor sign-in, signed-in device list or privacy switch. Your holdings and personal finances are visible only to you on every profile, and the rest of your public profile follows fixed rules rather than a setting.",
       "currentPassword": "Current Password",
       "newPassword": "New Password",
       "password": "Password",
@@ -390,11 +392,15 @@
     "experimental": {
       "intro": "Try features that are still being built. They may change, break or go away. Turning this off removes them straight away. Right now this turns on the ASCII page decode: each page scrambles into place through a character grid.",
       "toggleLabel": "Turn on experimental features",
-      "toggleHint": "Off by default. Only changes things for you.",
+      "toggleHintOn": "On for you now. Turn it off and the experiments go away straight away. Only changes things for you.",
+      "toggleHintOff": "Off for you now. Turn it on to try the experiments. Only changes things for you.",
+      "saveError": "Could not save. Try again."
+    },
+    "navigationLayout": {
       "saveError": "Could not save. Try again.",
-      "desktopNavigation": {
+      "desktop": {
         "title": "Desktop navigation",
-        "hint": "Choose how desktop dropdowns open. Saved to your account.",
+        "hint": "Choose how desktop menus open. Saved to your account.",
         "classicHint": "These layouts apply to the modern interface. Your classic interface stays the same.",
         "options": {
           "cards": {
@@ -407,13 +413,13 @@
           }
         }
       },
-      "mobileNavigation": {
+      "mobile": {
         "title": "Phone navigation",
         "hint": "Choose how you get around on a phone. Saved to your account.",
         "classicHint": "These layouts apply to the modern interface. Your classic interface stays the same.",
         "options": {
           "dock": {
-            "title": "A · Bottom dock (default)",
+            "title": "Bottom dock (default)",
             "hint": "Tabs at the bottom for your company, home state, nation, Actions and everything else. Your stats sit just above them."
           },
           "standard": {
@@ -585,6 +591,7 @@
     "notifications": {
       "title": "Notifications",
       "description": "Choose which alerts reach you. Alerts marked \"Phone and desktop\" also arrive as notifications on your phone and computer; the rest wait in your inbox. Muted alerts stay saved and come back when you turn them on again.",
+      "turnStatusHint": "The in-game status bar tracks live turns. Turn updates do not generate inbox alerts.",
       "loading": "Loading preferences...",
       "loadError": "Could not load notification preferences.",
       "retry": "Retry",
@@ -600,6 +607,7 @@
         "primary_loss": "Primary loss",
         "general_win": "General win",
         "general_loss": "General loss",
+        "running_mate_invite": "Running mate invitation",
         "impeachment_filed": "Impeachment filed",
         "impeachment_convicted": "Impeachment convicted",
         "player_attack": "Player attack",
@@ -617,6 +625,7 @@
         "national_leadership_lost": "National leadership lost",
         "national_leadership_appointed": "National leadership appointed",
         "national_leadership_removed": "National leadership removed",
+        "office_removal_vote_opened": "Vote to remove you from a party office",
         "national_leadership_candidacy": "National leadership candidacy",
         "national_leadership_election_opened": "National leadership election opened",
         "committee_election_opened": "Committee election opened",
@@ -657,7 +666,7 @@
         "corp_bond_auto_refinanced": "Corporation bond auto refinanced",
         "corp_bond_auto_restructured": "Corporation bond auto restructured",
         "cb_auction_shortfall": "Central bank auction shortfall",
-        "corp_inactive_ceo_share_release_warning": "Corporation inactive ceo share release warning",
+        "corp_inactive_ceo_share_release_warning": "Inactive CEO share release warning",
         "wire_received": "Wire received",
         "coalition_invite_received": "Coalition invite received",
         "coalition_invite_accepted": "Coalition invite accepted",
@@ -743,6 +752,8 @@
         "crisis_resolved": "A crisis in your state ended"
       },
       "mail": "Direct-message alerts",
+      "pageAlerts": "Page alerts",
+      "pageAlertsHint": "Show counts in navigation and a notification banner below the header. Choose the alerts you want below.",
       "mailHint": "Show unread message badges. Messages are still delivered and available in your inbox when muted.",
       "pushTag": "Phone and desktop",
       "groups": {
@@ -754,7 +765,10 @@
         "treasury": "Money and companies",
         "system": "Account and community"
       },
-      "noMatch": "No alert matches that search."
+      "noMatch": "No alert matches that search.",
+      "groupOnCount": "{on} of {total} on",
+      "groupAllOn": "Turn all on",
+      "groupAllOff": "Turn all off"
     },
     "email": {
       "noneOnFile": "No email on file",

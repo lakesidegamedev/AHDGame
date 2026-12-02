@@ -35,6 +35,8 @@ import { TreasuryOverrideHistoryCard } from "@/components/party/TreasuryOverride
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useTurnoutTargetSections } from "@/hooks/useTurnoutTargetSections";
 
+const INSIGHTS_TIMEOUT_MS = 15_000;
+
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface TreasuryPanelProps {
@@ -97,15 +99,6 @@ export function TreasuryPanel({
   const partyCurrencyCode = COUNTRY_CURRENCY_MAP[party.countryId];
   const presetOptions = useMemo(() => getTreasuryPresetOptions(), []);
   const targetSections = useTurnoutTargetSections(countryId);
-  const emptyInsights = useMemo<NationalTreasuryInsights>(
-    () => ({
-      recentTransferRecipients: [],
-      lowestTreasuryStates: [],
-      growthLeaders: [],
-      overrideHistory: [],
-    }),
-    []
-  );
   const reserveDisplayValues = useMemo(
     () => ({
       transferReserveAmount: formatTreasuryReserveInputValue(party.transferReserveAmount),
@@ -124,6 +117,8 @@ export function TreasuryPanel({
     party.treasuryPreset ?? "custom"
   );
   const [insights, setInsights] = useState<NationalTreasuryInsights | null>(null);
+  const [insightsFailed, setInsightsFailed] = useState(false);
+  const [insightsAttempt, setInsightsAttempt] = useState(0);
   const canViewTreasuryInsights = canManageTreasury || modViewEnabled;
 
   // Country-aware PS investment rate, converted to display currency for the
@@ -221,32 +216,37 @@ export function TreasuryPanel({
   useEffect(() => {
     if (!canViewTreasuryInsights) return;
     let cancelled = false;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), INSIGHTS_TIMEOUT_MS);
     const insightsUrl = modViewEnabled
       ? `${partyBaseUrl}/treasury/insights?modView=1`
       : `${partyBaseUrl}/treasury/insights`;
-    fetch(insightsUrl, { cache: "no-store" })
+    fetch(insightsUrl, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) return null;
+        if (!response.ok) throw new Error(String(response.status));
         return (await response.json()) as NationalTreasuryInsights;
       })
       .then((payload) => {
-        if (!cancelled) setInsights(payload ?? emptyInsights);
+        if (!cancelled) setInsights(payload);
       })
       .catch(() => {
-        if (!cancelled) setInsights(emptyInsights);
-      });
+        if (!cancelled) setInsightsFailed(true);
+      })
+      .finally(() => clearTimeout(timeout));
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
     };
   }, [
     canViewTreasuryInsights,
     modViewEnabled,
     partyBaseUrl,
+    insightsAttempt,
     party.treasury,
     party.transferReserveAmount,
     party.memberSupportReserveAmount,
     party.nppRecruitmentReserveAmount,
-    emptyInsights,
   ]);
 
   const dispatchWithPreset = useCallback(
@@ -541,16 +541,10 @@ export function TreasuryPanel({
   }, [apiPost, partyBaseUrl, donateForm.amount, onUserRefresh, partyCurrencyCode, party.name]);
 
   // Computed values for display
-  // netIncome uses the server-computed value which includes the psInvestmentBudget debit.
+  // Every line comes from the server forecast, which mirrors the settled turn math:
+  // revenue - GOTV - suppression - registration - Political Strength purchases.
   const netIncome = party.netHourlyTreasuryChange;
-  const psEstimatedSpend = Math.max(
-    0,
-    party.expectedHourlyIncome -
-      party.gotvEstimatedSpend -
-      party.suppressionEstimatedSpend -
-      party.registrationEstimatedSpend -
-      netIncome
-  );
+  const psEstimatedSpend = party.psInvestmentEstimatedSpend;
   const totalSpending =
     party.gotvEstimatedSpend +
     party.suppressionEstimatedSpend +
@@ -559,6 +553,7 @@ export function TreasuryPanel({
   const revenue = party.expectedHourlyIncome;
   const gotvPct = revenue > 0 ? (party.gotvEstimatedSpend / revenue) * 100 : 0;
   const supPct = revenue > 0 ? (party.suppressionEstimatedSpend / revenue) * 100 : 0;
+  const regPct = revenue > 0 ? (party.registrationEstimatedSpend / revenue) * 100 : 0;
   const psPct = revenue > 0 ? (psEstimatedSpend / revenue) * 100 : 0;
   const netPct = revenue > 0 ? Math.max(0, (netIncome / revenue) * 100) : 100;
 
@@ -578,7 +573,7 @@ export function TreasuryPanel({
         <div className="rounded-xl border border-card-border bg-card overflow-hidden">
           {msg && (
             <div
-              className={`px-6 py-3 border-b border-card-border/40 text-sm ${getMessageStyle(msg)}`}
+              className={`px-6 py-3 border-b border-card-border/40 text-body ${getMessageStyle(msg)}`}
             >
               {msg}
             </div>
@@ -598,10 +593,10 @@ export function TreasuryPanel({
                   d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                 />
               </svg>
-              <div className="text-xs font-semibold text-muted">Donate to national party</div>
+              <div className="text-body-sm font-semibold text-muted">Donate to national party</div>
             </div>
             <p className="text-body-sm text-muted mb-3">
-              Contribute your personal funds to the national party treasury. Funds support GOTV,
+              Contribute your campaign funds to the national party treasury. Funds support GOTV,
               state transfers, and other party operations.
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -610,18 +605,18 @@ export function TreasuryPanel({
                 placeholder="Amount"
                 value={donateForm.amount}
                 onChange={(e) => dispatch({ type: "SET_DONATE_AMOUNT", payload: e.target.value })}
-                className="w-36 bg-background py-2 text-sm"
+                className="w-36 bg-background py-2 text-body"
               />
               <button
                 onClick={handleDonate}
                 disabled={donateForm.donating}
-                className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
+                className="rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground transition-colors hover:bg-primary-dark disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
               >
                 {donateForm.donating ? "Donating…" : "Donate"}
               </button>
             </div>
-            <div className="mt-1 text-xs text-muted">
-              Your funds: {fmt(user?.character?.funds ?? 0, party.countryId)} · Min.{" "}
+            <div className="mt-1 text-body-sm text-muted">
+              Your campaign funds: {fmt(user?.character?.funds ?? 0, party.countryId)} · Min.{" "}
               {CURRENCY_SYMBOLS[partyCurrencyCode]}1,000
             </div>
           </div>
@@ -639,7 +634,9 @@ export function TreasuryPanel({
         revenue={revenue}
         gotvPct={gotvPct}
         supPct={supPct}
+        regPct={regPct}
         psPct={psPct}
+        psSpend={psEstimatedSpend}
         netPct={netPct}
       />
 
@@ -662,7 +659,6 @@ export function TreasuryPanel({
           turnsToReachReserveFloor={party.turnsToReachReserveFloor}
           saving={reserveForm.saving}
           saveDisabled={!treasuryPlanDirty || reserveForm.saving}
-          accentColor={party.color}
           treasuryPreset={treasuryPreset}
           presetOptions={presetOptions}
           budgetSummary={[
@@ -695,8 +691,24 @@ export function TreasuryPanel({
         </>
       )}
 
-      {canViewTreasuryInsights && !insights && (
-        <div className="rounded-xl border border-card-border bg-card p-5 text-sm text-muted">
+      {canViewTreasuryInsights && !insights && insightsFailed && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-card-border bg-card p-5 text-body text-muted">
+          <span>Treasury insights could not be loaded.</span>
+          <button
+            type="button"
+            onClick={() => {
+              setInsightsFailed(false);
+              setInsightsAttempt((n) => n + 1);
+            }}
+            className="underline"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {canViewTreasuryInsights && !insights && !insightsFailed && (
+        <div className="rounded-xl border border-card-border bg-card p-5 text-body text-muted">
           Loading treasury insights...
         </div>
       )}
@@ -705,7 +717,7 @@ export function TreasuryPanel({
         <div className="rounded-xl border border-card-border bg-card overflow-hidden">
           {msg && (
             <div
-              className={`px-6 py-3 border-b border-card-border/40 text-sm ${getMessageStyle(msg)}`}
+              className={`px-6 py-3 border-b border-card-border/40 text-body ${getMessageStyle(msg)}`}
             >
               {msg}
             </div>
@@ -728,7 +740,7 @@ export function TreasuryPanel({
                     d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2zM10 8.5a.5.5 0 11-1 0 .5.5 0 011 0zm5 5a.5.5 0 11-1 0 .5.5 0 011 0z"
                   />
                 </svg>
-                <div className="text-xs font-semibold text-muted">National tax rate</div>
+                <div className="text-body-sm font-semibold text-muted">National tax rate</div>
                 {!canManageTax && <span className="text-body-sm text-muted/60">view-only</span>}
               </div>
               <div className="flex items-center gap-4">
@@ -743,14 +755,14 @@ export function TreasuryPanel({
                   className={`flex-1 max-w-48 ${!canManageTax ? "opacity-50 cursor-not-allowed pointer-events-none" : ""}`}
                   disabled={!canManageTax}
                 />
-                <span className="text-lg font-bold tabular-nums w-12 text-right">
+                <span className="text-heading font-bold tabular-nums w-12 text-right">
                   {taxForm.rate}%
                 </span>
                 {canManageTax && taxForm.rate !== party.nationalTaxRate && (
                   <button
                     onClick={handleSaveTax}
                     disabled={taxForm.saving}
-                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary-dark disabled:opacity-50"
+                    className="rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground transition-colors hover:bg-primary-dark disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
                   >
                     {taxForm.saving ? "Saving…" : "Save"}
                   </button>
@@ -779,12 +791,14 @@ export function TreasuryPanel({
           {canManageBudgets && totalBudgetPct > 0 && (
             <div className="px-6 py-3 border-b border-card-border/40 bg-background/20">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted">Total budget allocation</span>
+                <span className="text-body-sm font-semibold text-muted">
+                  Total budget allocation
+                </span>
                 <span
-                  className={`text-sm font-bold tabular-nums ${totalBudgetPct > 50 ? "text-error" : totalBudgetPct > 25 ? "text-warning" : "text-foreground"}`}
+                  className={`text-body font-bold tabular-nums ${totalBudgetPct > 50 ? "text-error" : totalBudgetPct > 25 ? "text-warning" : "text-foreground"}`}
                 >
                   {totalBudgetPct}%{" "}
-                  <span className="text-xs font-normal text-muted">of revenue</span>
+                  <span className="text-body-sm font-normal text-muted">of revenue</span>
                 </span>
               </div>
             </div>

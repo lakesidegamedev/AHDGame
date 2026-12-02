@@ -29,6 +29,7 @@ import {
   REFERRAL_ALT_LINK_THRESHOLD,
   type KingmakerEndorsement,
   type ResolvedRace,
+  rookieEligible,
 } from "@/lib/contests/rules";
 
 import { loadCharacterNetWorths, loadExternalInflows } from "@/lib/contests/netWorth";
@@ -55,7 +56,10 @@ export type PlayerCharacter = Pick<
   Character,
   "_id" | "userId" | "name" | "countryId" | "nationalInfluence" | "sequentialId" | "favorability"
 > &
-  Partial<Pick<Character, "createdAt">>;
+  Partial<Pick<Character, "createdAt">> & {
+    /** When the player's account was created; the rookie contest ages from here. */
+    accountCreatedAt?: Date;
+  };
 
 export interface ContestWorld {
   turn: number;
@@ -278,7 +282,10 @@ export async function loadStateApprovals(
   if (stateIds.length === 0) return new Map();
   const [approvals, states] = await Promise.all([
     stateApprovalHistoryCollection(db)
-      .find({ _id: { $in: stateIds } }, { projection: { _id: 1, countryId: 1, approvalRating: 1 } })
+      .find(
+        { $or: [{ stateId: { $in: stateIds } }, { _id: { $in: stateIds } }] },
+        { projection: { _id: 1, stateId: 1, countryId: 1, approvalRating: 1 } }
+      )
       .toArray(),
     statesCollection(db)
       .find({ _id: { $in: stateIds } }, { projection: { _id: 1, name: 1 } })
@@ -286,11 +293,19 @@ export async function loadStateApprovals(
   ]);
   const names = new Map(states.map((st) => [st._id, st.name]));
   const out = new Map<string, { approval: number; name: string }>();
+  const seen = new Set<string>();
   for (const a of approvals) {
     if (!Number.isFinite(a.approvalRating)) continue;
-    out.set(a._id, {
+    const stateId = a.stateId ?? a._id;
+    // Legacy contest subjects lack a country; ambiguous subjects cannot be ranked safely.
+    if (seen.has(stateId)) {
+      out.delete(stateId);
+      continue;
+    }
+    seen.add(stateId);
+    out.set(stateId, {
       approval: a.approvalRating,
-      name: names.get(a._id) || getStateDisplayName(a.countryId, a._id),
+      name: names.get(stateId) || getStateDisplayName(a.countryId, stateId),
     });
   }
   return out;
@@ -468,7 +483,19 @@ export async function computeRawStandings(
     return { standings: rankStandings(standings), baselines: updated };
   }
 
-  if (kind === "influence_gain" || kind === "rookie_influence" || kind === "backbench_influence") {
+  if (kind === "rookie_influence") {
+    // Entries stored before the account-age rule are screened again here, so a
+    // round already open at deploy time cannot keep veterans on its board.
+    const entrants = baselines.filter((b) =>
+      rookieEligible(
+        world.players.get(b.characterId)?.accountCreatedAt?.getTime(),
+        round.startedAt.getTime()
+      )
+    );
+    return { standings: characterGainStandings(world, entrants, influenceOf), baselines: entrants };
+  }
+
+  if (kind === "influence_gain" || kind === "backbench_influence") {
     return { standings: characterGainStandings(world, baselines, influenceOf), baselines };
   }
 

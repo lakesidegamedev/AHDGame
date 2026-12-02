@@ -1,6 +1,8 @@
+import { commodityPricingOpening } from "@/lib/turn/commodity/rules/pricingOpening";
 import type { CommodityPriceTurnResult } from "@/lib/turn/commodityPriceTurn";
 import { loadFinancialCrisisDemand } from "@/lib/livingConflict/financialDemand";
 
+import { buildDemandCapGaps } from "@/lib/market/rules/buildDemandCap";
 import type { CommodityPrice } from "@/lib/db/types";
 
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
@@ -89,6 +91,13 @@ import type { ProcessCommodityPriceTurnStageContext } from "@/lib/turn/commodity
 export async function settleCommodityPrices(
   context: ProcessCommodityPriceTurnStageContext
 ): Promise<CommodityPriceTurnResult> {
+  context = {
+    ...context,
+    existingPrices: context.existingPrices.flatMap((price) => {
+      const opening = commodityPricingOpening(price, context.turn);
+      return opening ? [opening] : [];
+    }),
+  };
   // Background countries: their regions hold no sectors or modelled
   // households, so their book is their macro economy. The world total already
   // carries it; here the same units land in the country's own regions so the
@@ -292,6 +301,16 @@ export async function settleCommodityPrices(
     byCountry,
     context.byState
   );
+
+  const capGaps =
+    context.producerPath === "funded"
+      ? buildDemandCapGaps({
+          global: context.global,
+          states: context.byState,
+          countries: byCountry,
+          removed: context.demandTruncated,
+        })
+      : undefined;
 
   // ── Inter-country trade clearing + whole-market dampened convergence ──
   // (Ordering and influence-lever notes live with the original; the WTO/FTA /
@@ -604,6 +623,7 @@ export async function settleCommodityPrices(
     allStates: context.allStates,
     stateToCountry: context.stateToCountry,
     demandTruncated: context.demandTruncated,
+    capGaps,
     scarcityMultByCommodity,
     appliedGlobalPrices,
     appliedStatePrices,

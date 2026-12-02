@@ -1,4 +1,8 @@
+import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
+import { storeUnmetRunUnits } from "@/lib/stores/rules/storeRules";
+import { logger } from "@/lib/observability/logger";
 import { recipeKey } from "@/lib/market/producerMarket/fundedRestartRules";
+import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import {
   resolveShortageGrowthFinanceConfig,
   sectorBookPressure,
@@ -28,6 +32,8 @@ import {
   loadPriorPriceSnapshots,
 } from "@/lib/turn/npp/buildPacingShell";
 import { demandClaimKeyOf, loadInFlightDemandClaims } from "@/lib/turn/npp/demandClaimsShell";
+import { createLegGapReader } from "@/lib/turn/npp/rules/fundedCellGap";
+import { loadFundedBuildDemand } from "@/lib/corporations/loadFundedBuildDemand";
 import { strategyStateNeedsPersist } from "@/lib/turn/npp/rules/strategyCadence";
 export { makeNppCorpDecision } from "@/lib/turn/npp/makeCorpDecision";
 import {
@@ -35,6 +41,7 @@ import {
   type NppFoundingCashWitness,
 } from "@/lib/turn/npp/foundingCashLedger";
 import type { Db, ObjectId } from "mongodb";
+import { buildAutopilotProposalOps } from "./npp/autopilotProposals";
 import type { Corporation, CorporateSector, State } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { currencyForCountry } from "@/lib/currency/sectorFxSpread";
@@ -98,7 +105,10 @@ import {
   loadNppProductProjectsV2,
 } from "@/lib/turn/npp/manufacturingProducts";
 
-import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
+import {
+  loadValuationFxRates,
+  resolveCorpLiquidCurrencyCode,
+} from "@/lib/currency/corporationCapital";
 import type { CapacityDecisionObservation } from "@/lib/corporations/capacityDecisionTelemetry/rules";
 import { type NppOperatorObservation } from "@/lib/corporations/nppOperatorTelemetry/rules";
 import {
@@ -126,11 +136,14 @@ import {
   type NppConstructionFinanceRequest,
 } from "@/lib/turn/npp/nppConstructionFinance";
 import { maybePushNppTechUnlock } from "@/lib/turn/npp/corpBehaviorConfig";
+import type { LegacyTechContext } from "@/lib/techTree/rules/legacyTech";
+import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import {
   AUTOPILOT_ADVISORY_COPY,
   AUTOPILOT_MODIFIERS,
   advisoriesChanged,
   deriveAutopilotAdvisories,
+  distressAdvisoryActive,
   advisoriesToNotify,
   isAutopilotRun,
 } from "@/lib/corporations/autopilot";
@@ -197,7 +210,6 @@ import { getCorporateSectorsCollection } from "@/lib/db/collections/corporateSec
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { getStatesCollection } from "@/lib/db/collections/states";
-import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
@@ -211,13 +223,39 @@ export {
   NPP_FOUNDING_DEPLOY_FRACTION,
 };
 
-export async function processNppCorporationDecisions(
+import { frozenRelocationDecisionPlan } from "./npp/frozenRelocationDecisionPlan";
+
+async function processNppCorporationDecisionsFrozen(
+  db: Db,
+  turn: number,
+  now: Date,
+  techTreesEnabled = false,
+  preloaded?: NppCorporationDecisionPreload
+): Promise<Omit<Awaited<ReturnType<typeof processNppCorporationDecisions>>, "relocationBonds">> {
+  if (!preloaded?.batchRelocationCredit)
+    return processNppCorporationDecisions(db, turn, now, techTreesEnabled, preloaded);
+  return frozenRelocationDecisionPlan(db, turn, async () => {
+    const { relocationBonds, ...output } = await processNppCorporationDecisions(
+      db,
+      turn,
+      now,
+      techTreesEnabled,
+      preloaded
+    );
+    return { output, bonds: relocationBonds ?? [] };
+  });
+}
+
+export { processNppCorporationDecisionsFrozen as processNppCorporationDecisions };
+
+async function processNppCorporationDecisions(
   db: Db,
   turn: number,
   now: Date,
   techTreesEnabled: boolean = false,
   preloaded?: NppCorporationDecisionPreload
 ): Promise<{
+  relocationBonds?: import("@/lib/db/types").Bond[];
   corpUpdates: NppCorpUpdateOp[];
   sectorUpdates: Array<{
     filter: { _id: ObjectId };
@@ -329,6 +367,7 @@ export async function processNppCorporationDecisions(
             countryId: 1,
             sectorType: 1,
             revenue: 1,
+            realizedRevenue: 1,
             corporationId: 1,
             nationalizedAtTurn: 1,
             mothballed: 1,
@@ -411,20 +450,41 @@ export async function processNppCorporationDecisions(
   // Capacity already ordered (build queues) or claimed earlier in this pass. The
   // measured gap only moves when plants come online, so unmet demand is read net
   // of it; otherwise two corporations would found into a gap that fits one plant.
-  const demandClaims = await loadInFlightDemandClaims(db, countryOfState);
+  const demandClaims = await loadInFlightDemandClaims(db, countryOfState, turn);
+  // Queued capacity as the pass found it; the pace ledger counts this pass's
+  // grants itself.
+  const inFlightAtStart = new Map(demandClaims);
+  // The funded order book the player build dialog reads (corporations/buildRoom):
+  // every buyer, government and company building included. The price documents
+  // stay the reading only on a world that has not published one.
+  const fundedBook = await loadFundedBuildDemand(
+    db,
+    strategyGate?.worldEpochId
+      ? { currentTurn: turn, worldEpochId: strategyGate.worldEpochId }
+      : null
+  );
+  const legGap = createLegGapReader({
+    fundedRows: fundedBook?.rows ?? null,
+    priceDocOf: (commodity) => priceByCommodity.get(commodity),
+    isStateScoped: isStateScopedCommodity,
+  });
   // The measured gap and the claim key depend only on the bucket, the recipe and
   // the price books, none of which move during the pass; claims are read live.
+  const storeSalesLast = strategyGate?.worldEpochId
+    ? await loadLatestStoreSales(db, strategyGate.worldEpochId, turn)
+    : null;
   const gapMemo = new Map<string, { unmet: number | null; claimKey: string }>();
   const readGap = (
     cell: Parameters<NonNullable<PlacementSignals["unmetDemandUnitsOf"]>>[0],
     options: Parameters<NonNullable<PlacementSignals["unmetDemandUnitsOf"]>>[1]
   ) => {
-    const memoKey = `${cell.countryId}|${cell.stateId}|${cell.sectorType}|${options?.strategyId ?? ""}|${options?.aggregate ?? "mean"}`;
+    const strategyId = options?.strategyId ?? null;
+    const memoKey = `${cell.countryId}|${cell.stateId}|${cell.sectorType}|${strategyId ?? ""}|${options?.aggregate ?? "mean"}`;
     const cached = gapMemo.get(memoKey);
     if (cached) return cached;
     // The mix the new plant would actually run: its founding strategy, else the
     // sector default (getStrategy falls back to it).
-    const fullMix = getStrategy(cell.sectorType, options?.strategyId ?? "").supply;
+    const fullMix = getStrategy(cell.sectorType, strategyId ?? "").supply;
     const supplyMix = depositBoundSupplyMix(
       fullMix,
       cell,
@@ -435,20 +495,18 @@ export async function processNppCorporationDecisions(
     const value = {
       unmet: noDepositLeft
         ? 0
-        : cellUnmetDemandUnits({
-            supplyMix,
-            aggregate: options?.aggregate,
-            gapFor: (commodity) => {
-              const doc = priceByCommodity.get(commodity);
-              if (!doc) return null;
-              const [supply, demand] = isStateScopedCommodity(commodity)
-                ? [doc.stateSupply?.[cell.stateId], doc.stateDemand?.[cell.stateId]]
-                : [doc.nationalSupply?.[cell.countryId], doc.nationalDemand?.[cell.countryId]];
-              if (typeof supply !== "number" || typeof demand !== "number") return null;
-              return Math.max(0, demand - supply);
-            },
-          }),
-      claimKey: demandClaimKeyOf(cell),
+        : cell.sectorType === "retail"
+          ? // Stores make nothing: their gap is household demand routed to stores
+            // that the state's stores could not serve last turn.
+            storeSalesLast
+            ? storeUnmetRunUnits(storeSalesLast.sales.coverageByState, cell.stateId)
+            : null
+          : cellUnmetDemandUnits({
+              supplyMix,
+              aggregate: options?.aggregate,
+              gapFor: (commodity) => legGap(commodity, cell),
+            }),
+      claimKey: demandClaimKeyOf({ ...cell, strategyId }),
     };
     gapMemo.set(memoKey, value);
     return value;
@@ -458,13 +516,14 @@ export async function processNppCorporationDecisions(
   const paceLedger = createPaceLedger({
     gapKeyOf: demandClaimKeyOf,
     grossUnmetOf: (cell, options) => readGap(cell, options).unmet,
+    inFlightOf: (gapKey) => inFlightAtStart.get(gapKey) ?? 0,
   });
   const priorPrices = await loadPriorPriceSnapshots(db, commodityPriceDocs);
   placementSignals.priceSignalPersistedOf = createPricePersistence(priceByCommodity, priorPrices);
   placementSignals.paceRoomUnitsOf = (cell, pending, options) =>
     paceLedger.roomOf(cell, pending, options);
   placementSignals.claimDemandUnits = (cell, units) => {
-    addDemandClaim(demandClaims, readGap(cell, undefined).claimKey, units);
+    addDemandClaim(demandClaims, demandClaimKeyOf(cell), units);
     paceLedger.grant(cell, units);
   };
   placementSignals.unmetDemandUnitsOf = (cell, options) => {
@@ -486,7 +545,7 @@ export async function processNppCorporationDecisions(
   );
 
   // Local revenue share per sector, built once for the cohort's reinvest pricing.
-  const localShareOf = buildLocalRevenueShareLookup(globalSectors);
+  let localShareOf = buildLocalRevenueShareLookup(globalSectors);
 
   const manufacturingProductProjectState = await loadNppProductProjectsV2(db, nppCorps);
   const plantsEnabled = manufacturingProductProjectState.plantsEnabled;
@@ -514,7 +573,6 @@ export async function processNppCorporationDecisions(
     bankRates = bankSnapshot.bankRates;
     const primeByCountry = bankSnapshot.primeByCountry;
     const colByState = await loadNppCostOfLivingByState(db);
-    const nationalShareOf = buildNppNationalShareResolver(globalSectors);
     const nppGameConfig = await gameConfigCollection<
       {
         commandEconomyEnabled?: boolean;
@@ -549,6 +607,9 @@ export async function processNppCorporationDecisions(
     fundedRestartStage = nppGameConfig?.producerFundedRestartStage ?? 0;
     shortageGrowthFinanceConfig = resolveShortageGrowthFinanceConfig(nppGameConfig);
     productFillStage = nppGameConfig?.nppGrowthPerProductFillStage ?? 0;
+    // Dominance pricing reads the same earned-revenue share as every other screen.
+    localShareOf = buildLocalRevenueShareLookup(globalSectors);
+    const nationalShareOf = buildNppNationalShareResolver(globalSectors);
     plants = {
       enabled: true,
       year: plantsYear,
@@ -591,6 +652,7 @@ export async function processNppCorporationDecisions(
   // World frontier research per lane, one aggregate for the cohort: opens the
   // 2049 breakthrough methods to NPP retooling and founding.
   let techCurrentYear = 0;
+  let techLegacy: LegacyTechContext | undefined;
   let sectorResearchByLane: ReadonlyMap<string, number> | undefined;
   // Diffusion worlds: readiness by country, and the method operators taken
   // from the sector rows already in hand.
@@ -612,6 +674,7 @@ export async function processNppCorporationDecisions(
     techCurrentYear =
       gs?.currentYear ??
       startingYear + Math.floor(((gs?.currentTurn ?? turn) - 1) / TURNS_PER_YEAR);
+    techLegacy = await loadLegacyTechContext(db, { startingYear });
   }
 
   const manufacturingProductProjects = buildNppProductProjectsV2({
@@ -633,6 +696,9 @@ export async function processNppCorporationDecisions(
       fxByCurrency.set(rate.currencyCode, rate.rate);
     }
   }
+  // Sector valuation also needs the authored era rates: cross-border sectors
+  // are stored in a host's era-blind currency (FRF, ITL) with no live row.
+  const valuationFx = await loadValuationFxRates(db);
   const { retailExpansionPaused, ledgerShadow, bankingPolicy } = await loadNppBehaviorConfig(
     db,
     turn
@@ -806,261 +872,324 @@ export async function processNppCorporationDecisions(
       ? [...nppCorps].sort((a, b) => (a._id.toString() < b._id.toString() ? -1 : 1))
       : nppCorps;
   for (const corp of orderedCorps) {
-    const sectors = sectorsByCorp.get(corp._id.toString()) ?? [];
-    const autopilot = isAutopilotRun(corp);
-    const operator = operatorPermissionsFor(corp);
-    const borrowAllowed = operatorMay(operator, "borrow");
-    const archetype =
-      (corp.ceoId && archetypeByNppId.get(corp.ceoId.toString())) || DEFAULT_ARCHETYPE;
-    const corpCurrency = resolveCorpLiquidCurrencyCode(corp);
-    const corpFxRate = (corpCurrency && fxByCurrency.get(corpCurrency)) || 1;
-    const entryCohortEligible = glutStaggerEligible(corp._id.toString(), turn);
-    const criticalLogisticsEligible = criticalLogisticsStaggerEligible(corp._id.toString(), turn);
-    const decisionContext: NppCorpDecisionContext = {
-      corp,
-      groupDirection: groupMembership?.eligibleManagementRoots?.has(
-        groupMembership.rootByCorpId.get(corp._id.toString()) ?? ""
-      )
-        ? corp.groupDirection
-        : undefined,
-      groupRootId: groupMembership?.rootByCorpId.get(corp._id.toString()),
-      sectors,
-      turn,
-      now,
-      fxRate: corpFxRate,
-      competitorCountOf: makeCapacityCompetitorCounter(competitorsByBucket),
-      challengerBoostOf: (sectorType, ownCorporationId) =>
-        challengerBoost(concentrationBySector.get(sectorType), ownCorporationId),
-      fxByCurrency,
-      strategy: corp.nppStrategy,
-      strategyEligible: entryCohortEligible,
-      ordinaryEntryEligible: entryCohortEligible,
-      criticalLogisticsEntryEligible: criticalLogisticsEligible,
-      criticalLogisticsShortageEligible: criticalLogisticsEligible && borrowAllowed,
-      operator,
-      // An operator barred from borrowing (autopilot by default) never takes shortage-entry credit.
-      shortageEntryEligible: entryCohortEligible && borrowAllowed,
-      retailExpansionPaused,
-      caretakerMandate: corp.caretakerCeo?.mandate ?? "active",
-      strategyLoopEnabled,
-      debtServiceAnchor: netPerTurnDebtServiceAnchor({
-        issuerBonds: issuerBondsByCorpId.get(corp._id.toString()),
-        heldPositions: heldBondsByCorpId.get(corp._id.toString()),
-        fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
-        // The government bond subsidy waives issuer interest for national
-        // enterprises, exactly as `perTurnBondDragOnNetIncome` does.
-        isNationalEnterprise: !!corp.countryOwnerId,
-      }),
-      modifiers: autopilot ? AUTOPILOT_MODIFIERS : ceoArchetypeModifiers(archetype),
-      currentYear: techCurrentYear > 0 ? techCurrentYear : undefined,
-      techTreesEnabled,
-      sectorResearchByLane,
-      techDiffusion,
-      frontierEntry: autopilot ? undefined : frontierEntryTurn,
-      engineSix: engineSixByCountry.get(corp.countryId) === true,
-      transitionFirstFundedTurn,
-      fundedRecipeWorld,
-      fundedWorldEpoch,
-      conversionBudgetOf:
-        conversionPaceShare > 0 ? (countryId) => conversionBudgets.get(countryId) : undefined,
-      localShareOf,
-      fundedRestartPressureOf: recipePressureByKey
-        ? (sectorType, strategyId) => recipePressureByKey.get(recipeKey(sectorType, strategyId))
-        : undefined,
-      ...(shortageGrowthFinance && !autopilot ? { shortageGrowthFinance } : {}),
-      ...(productFillStage >= 1 ? { productFillStage } : {}),
-    };
-    let decision = makeNppCorpDecision(
-      decisionContext,
-      candidatesByCountry,
-      stateControlled,
-      priceRatioOf,
-      plants,
-      placementSignals
-    );
-
-    decision = relocationCreditBatch
-      ? await relocationCreditBatch.resolve({
-          corporation: corp,
-          decision,
-          turn,
-          fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
-          corpFxRate,
-          retry: (creditLocal) =>
-            makeNppCorpDecision(
-              { ...decisionContext, shortageEntryCreditLocal: creditLocal },
-              candidatesByCountry,
-              stateControlled,
-              priceRatioOf,
-              plants,
-              placementSignals
-            ),
-        })
-      : await resolveNppMarketEntryCredit({
-          db,
-          corporation: corp,
-          decision,
-          turn,
-          fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
-          bankRates,
-          corpFxRate,
-          retry: (creditLocal) =>
-            makeNppCorpDecision(
-              { ...decisionContext, shortageEntryCreditLocal: creditLocal },
-              candidatesByCountry,
-              stateControlled,
-              priceRatioOf,
-              plants,
-              placementSignals
-            ),
-        });
-    // Charge the pacing allowance once, for the decision that is applied.
-    if (decision.conversionCharge)
-      chargeConversionBudget(
-        conversionBudgets.get(decision.conversionCharge.countryId),
-        decision.conversionCharge.cost
-      );
-    if (nppConstructionFinanceEnabled && corpCurrency && borrowAllowed) {
-      // A short-lane growth request may put in cash below the floor, read from
-      // the cash left after this decision's own builds (rules/shortageGrowthFinance).
-      const cashAfterDecisionLocal = (corp.liquidCapital ?? 0) + decision.liquidCapitalDelta;
-      for (const intent of decision.constructionFinanceIntents ?? []) {
-        constructionFinanceCandidates.push({
-          ...intent,
-          ...(intent.shortageGrowth
-            ? {
-                cashContributionLimitLocal: shortageGrowthCashContributionLimit(
-                  cashAfterDecisionLocal,
-                  decision.cashFloorLocal ?? 0,
-                  plants?.holdExpansionAtCashFloor === true
-                ),
-              }
-            : {}),
-          corporation: corp,
-          currency: corpCurrency,
-          buildContext: {
-            destinationCurrency: currencyForCountry(intent.sector.countryId ?? corp.countryId),
-            eraUnitScale: plants?.eraUnitScale ?? 1,
-            growthUnits: intent.growthUnits,
-          },
-        });
-      }
-    }
-    markMarketsActive(placementSignals, decision.newSectors);
-    if (decision.entryDiagnostic) entryDiagnostics.push(decision.entryDiagnostic);
-    // Cohort telemetry aggregate (credit-rewrite included); see capacityDecisionTelemetry.
-    mergeCapacityObservations(
-      capacityObservations,
-      decision.capacityObservations,
-      decision.entryDiagnostic?.reason
-    );
-    if (decision.operatorObservation) operatorObservations.push(decision.operatorObservation);
-    const {
-      founded,
-      update: corpUpdateOp,
-      witness,
-    } = buildNppDecisionCashWrites({
-      decision,
-      corporation: corp,
-      capexRows,
-      claimDemandUnits: placementSignals.claimDemandUnits,
-      currencyCode: corpCurrency,
-      rate: corpFxRate,
-      shadowEnabled: ledgerShadow,
-      blocked,
-      turn,
-      now,
-    });
-    if (corpUpdateOp) {
-      corpUpdates.push(corpUpdateOp);
-      decisionCashOps.push(corpUpdateOp);
-    }
-    if (witness) foundingCashWitnesses.push(witness);
-
-    // Budget tech from post-decision cash and preserve the same safety floor.
-    // Autopilot computes the same pick into scratch arrays and leaves it to the
-    // owner: a tech lane commitment is permanent, so it is the owner's call.
-    const techScratch: TechUnlockLedgerInput[] = [];
-    const researchPermission = operator.actions.research;
-    if (
-      techTreesEnabled &&
-      decisionContext.caretakerMandate !== "passive" &&
-      researchPermission !== "never"
-    ) {
-      maybePushNppTechUnlock({
+    try {
+      const sectors = sectorsByCorp.get(corp._id.toString()) ?? [];
+      const autopilot = isAutopilotRun(corp);
+      const operator = operatorPermissionsFor(corp);
+      const borrowAllowed = operatorMay(operator, "borrow");
+      const archetype =
+        (corp.ceoId && archetypeByNppId.get(corp.ceoId.toString())) || DEFAULT_ARCHETYPE;
+      const corpCurrency = resolveCorpLiquidCurrencyCode(corp);
+      const corpFxRate = (corpCurrency && fxByCurrency.get(corpCurrency)) || 1;
+      const entryCohortEligible = glutStaggerEligible(corp._id.toString(), turn);
+      const criticalLogisticsEligible = criticalLogisticsStaggerEligible(corp._id.toString(), turn);
+      const decisionContext: NppCorpDecisionContext = {
         corp,
-        dailyGrossRevenueLocal: corpDailyGrossRevenueLocalFromSectors(sectors, corp, {
-          plantsEnabled,
-          eraUnitScale: plants?.eraUnitScale ?? 1,
-          fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
-        }),
-        techCashFloorLocal: corpTechCashFloorLocal(corp, {
-          eraUnitScale: plants?.eraUnitScale ?? 1,
-          fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
-        }),
-        techPlantBasis: corpTechPlantBasisFromSectors(sectors, corp, {
-          fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
-        }),
-        techCurrentYear,
+        groupDirection: groupMembership?.eligibleManagementRoots?.has(
+          groupMembership.rootByCorpId.get(corp._id.toString()) ?? ""
+        )
+          ? corp.groupDirection
+          : undefined,
+        groupRootId: groupMembership?.rootByCorpId.get(corp._id.toString()),
+        sectors,
         turn,
         now,
-        corpUpdates: researchPermission === "allow" ? corpUpdates : [],
-        liquidCapitalDelta: decision.liquidCapitalDelta,
-        cashReserve: decision.cashFloorLocal,
-        techLedger: researchPermission === "allow" ? techLedger : techScratch,
-      });
-    }
-
-    if (autopilot && corp.autopilot) {
-      const advisories = deriveAutopilotAdvisories(
-        {
-          chronicLowFill: decision.autopilotSignals?.chronicLowFill === true,
-          debtDominant: decision.autopilotSignals?.debtDominant === true,
-          losingSectors: decision.autopilotSignals?.losingSectors ?? 0,
-          distressed: corp.financialDistressSinceTurn != null,
-          affordableTech: techScratch[0]?.nodeName ?? null,
-        },
-        corp.autopilot.advisories,
-        turn
+        fxRate: corpFxRate,
+        competitorCountOf: makeCapacityCompetitorCounter(competitorsByBucket),
+        challengerBoostOf: (sectorType, ownCorporationId) =>
+          challengerBoost(concentrationBySector.get(sectorType), ownCorporationId),
+        fxByCurrency,
+        strategy: corp.nppStrategy,
+        strategyEligible: entryCohortEligible,
+        ordinaryEntryEligible: entryCohortEligible,
+        criticalLogisticsEntryEligible: criticalLogisticsEligible,
+        criticalLogisticsShortageEligible: criticalLogisticsEligible && borrowAllowed,
+        operator,
+        // An operator barred from borrowing (autopilot by default) never takes shortage-entry credit.
+        shortageEntryEligible: entryCohortEligible && borrowAllowed,
+        retailExpansionPaused,
+        caretakerMandate: corp.caretakerCeo?.mandate ?? "active",
+        strategyLoopEnabled,
+        debtServiceAnchor: netPerTurnDebtServiceAnchor({
+          issuerBonds: issuerBondsByCorpId.get(corp._id.toString()),
+          heldPositions: heldBondsByCorpId.get(corp._id.toString()),
+          fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
+          // The government bond subsidy waives issuer interest for national
+          // enterprises, exactly as `perTurnBondDragOnNetIncome` does.
+          isNationalEnterprise: !!corp.countryOwnerId,
+        }),
+        modifiers: autopilot ? AUTOPILOT_MODIFIERS : ceoArchetypeModifiers(archetype),
+        currentYear: techCurrentYear > 0 ? techCurrentYear : undefined,
+        techTreesEnabled,
+        sectorResearchByLane,
+        techDiffusion,
+        frontierEntry: autopilot ? undefined : frontierEntryTurn,
+        engineSix: engineSixByCountry.get(corp.countryId) === true,
+        transitionFirstFundedTurn,
+        fundedRecipeWorld,
+        fundedWorldEpoch,
+        conversionBudgetOf:
+          conversionPaceShare > 0 ? (countryId) => conversionBudgets.get(countryId) : undefined,
+        localShareOf,
+        fundedRestartPressureOf: recipePressureByKey
+          ? (sectorType, strategyId) => recipePressureByKey.get(recipeKey(sectorType, strategyId))
+          : undefined,
+        ...(shortageGrowthFinance && !autopilot ? { shortageGrowthFinance } : {}),
+        ...(productFillStage >= 1 ? { productFillStage } : {}),
+      };
+      let decision = makeNppCorpDecision(
+        decisionContext,
+        candidatesByCountry,
+        stateControlled,
+        priceRatioOf,
+        plants,
+        placementSignals
       );
-      if (advisoriesChanged(corp.autopilot.advisories, advisories)) {
-        const notify = advisoriesToNotify(
+
+      // An ask policy runs the same decision as a dry suggestion, never a cash write.
+      // Each proposal is pinned to the current CEO and inserted only while absent.
+      if (
+        autopilot &&
+        corp.autopilot &&
+        corp.ceoId &&
+        corp.userId &&
+        ((operator.actions.found === "ask" && !corp.autopilot.proposals?.found) ||
+          (operator.actions.dividends === "ask" && !corp.autopilot.proposals?.dividends))
+      ) {
+        const shadow = makeNppCorpDecision(
+          {
+            ...decisionContext,
+            operator: {
+              ...operator,
+              actions: {
+                ...operator.actions,
+                found: operator.actions.found === "ask" ? "allow" : operator.actions.found,
+                dividends:
+                  operator.actions.dividends === "ask" ? "allow" : operator.actions.dividends,
+              },
+            },
+          },
+          candidatesByCountry,
+          stateControlled,
+          priceRatioOf,
+          plants,
+          placementSignals
+        );
+        corpUpdates.push(...buildAutopilotProposalOps(corp, operator, shadow, turn));
+      }
+
+      decision = relocationCreditBatch
+        ? await relocationCreditBatch.resolve({
+            corporation: corp,
+            decision,
+            turn,
+            fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
+            corpFxRate,
+            retry: (creditLocal) =>
+              makeNppCorpDecision(
+                { ...decisionContext, shortageEntryCreditLocal: creditLocal },
+                candidatesByCountry,
+                stateControlled,
+                priceRatioOf,
+                plants,
+                placementSignals
+              ),
+          })
+        : await resolveNppMarketEntryCredit({
+            db,
+            corporation: corp,
+            decision,
+            turn,
+            fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
+            bankRates,
+            corpFxRate,
+            retry: (creditLocal) =>
+              makeNppCorpDecision(
+                { ...decisionContext, shortageEntryCreditLocal: creditLocal },
+                candidatesByCountry,
+                stateControlled,
+                priceRatioOf,
+                plants,
+                placementSignals
+              ),
+          });
+      // Charge the pacing allowance once, for the decision that is applied.
+      if (decision.conversionCharge)
+        chargeConversionBudget(
+          conversionBudgets.get(decision.conversionCharge.countryId),
+          decision.conversionCharge.cost
+        );
+      if (nppConstructionFinanceEnabled && corpCurrency && borrowAllowed) {
+        // A short-lane growth request may put in cash below the floor, read from
+        // the cash left after this decision's own builds (rules/shortageGrowthFinance).
+        const cashAfterDecisionLocal = (corp.liquidCapital ?? 0) + decision.liquidCapitalDelta;
+        for (const intent of decision.constructionFinanceIntents ?? []) {
+          constructionFinanceCandidates.push({
+            ...intent,
+            ...(intent.shortageGrowth
+              ? {
+                  cashContributionLimitLocal: shortageGrowthCashContributionLimit(
+                    cashAfterDecisionLocal,
+                    decision.cashFloorLocal ?? 0,
+                    plants?.holdExpansionAtCashFloor === true
+                  ),
+                }
+              : {}),
+            corporation: corp,
+            currency: corpCurrency,
+            buildContext: {
+              destinationCurrency: currencyForCountry(intent.sector.countryId ?? corp.countryId),
+              eraUnitScale: plants?.eraUnitScale ?? 1,
+              growthUnits: intent.growthUnits,
+            },
+          });
+        }
+      }
+      markMarketsActive(placementSignals, decision.newSectors);
+      if (decision.entryDiagnostic) entryDiagnostics.push(decision.entryDiagnostic);
+      // Cohort telemetry aggregate (credit-rewrite included); see capacityDecisionTelemetry.
+      mergeCapacityObservations(
+        capacityObservations,
+        decision.capacityObservations,
+        decision.entryDiagnostic?.reason
+      );
+      if (decision.operatorObservation) operatorObservations.push(decision.operatorObservation);
+      const {
+        founded,
+        update: corpUpdateOp,
+        witness,
+      } = buildNppDecisionCashWrites({
+        decision,
+        corporation: corp,
+        capexRows,
+        claimDemandUnits: placementSignals.claimDemandUnits,
+        currencyCode: corpCurrency,
+        rate: corpFxRate,
+        shadowEnabled: ledgerShadow,
+        blocked,
+        turn,
+        now,
+      });
+      if (corpUpdateOp) {
+        corpUpdates.push(corpUpdateOp);
+        decisionCashOps.push(corpUpdateOp);
+      }
+      if (witness) foundingCashWitnesses.push(witness);
+
+      // Budget tech from post-decision cash and preserve the same safety floor.
+      // Autopilot computes the same pick into scratch arrays and leaves it to the
+      // owner: a tech lane commitment is permanent, so it is the owner's call.
+      const techScratch: TechUnlockLedgerInput[] = [];
+      const researchPermission = operator.actions.research;
+      if (
+        techTreesEnabled &&
+        decisionContext.caretakerMandate !== "passive" &&
+        researchPermission !== "never"
+      ) {
+        maybePushNppTechUnlock({
+          corp,
+          dailyGrossRevenueLocal: corpDailyGrossRevenueLocalFromSectors(sectors, corp, {
+            plantsEnabled,
+            eraUnitScale: plants?.eraUnitScale ?? 1,
+            fxByCurrency: valuationFx,
+          }),
+          techCashFloorLocal: corpTechCashFloorLocal(corp, {
+            eraUnitScale: plants?.eraUnitScale ?? 1,
+            fxByCurrency: fxByCurrency as ReadonlyMap<CurrencyCode, number>,
+          }),
+          techPlantBasis: corpTechPlantBasisFromSectors(sectors, corp, {
+            fxByCurrency: valuationFx,
+          }),
+          techLegacy,
+          techCurrentYear,
+          turn,
+          now,
+          corpUpdates: researchPermission === "allow" ? corpUpdates : [],
+          liquidCapitalDelta: decision.liquidCapitalDelta,
+          cashReserve: decision.cashFloorLocal,
+          techLedger: researchPermission === "allow" ? techLedger : techScratch,
+        });
+      }
+
+      if (autopilot && corp.autopilot) {
+        const advisories = deriveAutopilotAdvisories(
+          {
+            chronicLowFill: decision.autopilotSignals?.chronicLowFill === true,
+            debtDominant: decision.autopilotSignals?.debtDominant === true,
+            losingSectors: decision.autopilotSignals?.losingSectors ?? 0,
+            distressed: distressAdvisoryActive({
+              flagged: corp.financialDistressSinceTurn != null,
+              liquidCapital: corp.liquidCapital,
+              hasDefaultedBond: (issuerBondsByCorpId.get(corp._id.toString()) ?? []).some(
+                (b) => b.defaulted === true && b.matured !== true
+              ),
+              hasStalledProducerBill: (corp.producerPayables?.claims ?? []).some(
+                (c) => c.amount > 0 && c.notShrinkingSince != null
+              ),
+            }),
+            affordableTech: techScratch[0]?.nodeName ?? null,
+          },
           corp.autopilot.advisories,
-          advisories,
-          corp.autopilot.notifiedTurn,
           turn
         );
-        const $set: Record<string, unknown> = {
-          "autopilot.advisories": advisories,
-          updatedAt: now,
-        };
-        for (const a of notify) $set[`autopilot.notifiedTurn.${a.kind}`] = turn;
-        corpUpdates.push({ filter: { _id: corp._id }, update: { $set } });
-        if (notify.length > 0) autopilotAlerts.push({ corp, kinds: notify });
+        const budgetSet: Record<string, unknown> = {};
+        for (const [lever, change] of Object.entries(decision.autopilotBudgetChanges ?? {})) {
+          budgetSet[`autopilot.budgetChanges.${lever}`] = change;
+        }
+        if (Object.keys(budgetSet).length > 0) {
+          corpUpdates.push({
+            filter: { _id: corp._id },
+            update: { $set: { ...budgetSet, updatedAt: now } },
+          });
+        }
+        if (advisoriesChanged(corp.autopilot.advisories, advisories)) {
+          const notify = advisoriesToNotify(
+            corp.autopilot.advisories,
+            advisories,
+            corp.autopilot.notifiedTurn,
+            turn
+          );
+          const $set: Record<string, unknown> = {
+            "autopilot.advisories": advisories,
+            updatedAt: now,
+          };
+          for (const a of notify) $set[`autopilot.notifiedTurn.${a.kind}`] = turn;
+          corpUpdates.push({ filter: { _id: corp._id }, update: { $set } });
+          if (notify.length > 0) autopilotAlerts.push({ corp, kinds: notify });
+        }
       }
-    }
 
-    // Accrual (the score memory) happens every turn inside the decision, but the
-    // stored document only needs rewriting when its meaningful content changed.
-    if (decision.strategy && strategyStateNeedsPersist(corp.nppStrategy, decision.strategy)) {
-      corpUpdates.push({
-        filter: { _id: corp._id },
-        update: { $set: { nppStrategy: decision.strategy, updatedAt: now } },
-      });
-    }
+      // Accrual (the score memory) happens every turn inside the decision, but the
+      // stored document only needs rewriting when its meaningful content changed.
+      if (decision.strategy && strategyStateNeedsPersist(corp.nppStrategy, decision.strategy)) {
+        corpUpdates.push({
+          filter: { _id: corp._id },
+          update: { $set: { nppStrategy: decision.strategy, updatedAt: now } },
+        });
+      }
 
-    allSectorUpdates.push(...decision.sectorUpdates);
+      allSectorUpdates.push(...decision.sectorUpdates);
 
-    newSectors.push(...founded);
+      newSectors.push(...founded);
 
-    if (decision.divestedSectorIds) {
-      allDivestedSectorIds.push(...decision.divestedSectorIds);
+      if (decision.divestedSectorIds) {
+        allDivestedSectorIds.push(...decision.divestedSectorIds);
+      }
+    } catch (error) {
+      // A company whose sites need a currency with no quote this turn is skipped,
+      // so one missing exchange rate cannot stop the whole turn.
+      if (!(error instanceof Error) || !error.message.startsWith("Exchange rate unavailable"))
+        throw error;
+      logger.warn(
+        "NPP Corporation Behavior",
+        `${String(corp._id)} skipped this turn: ${error.message}`
+      );
     }
   }
 
   // v2: every planned relocation bond lands in loop order, exactly where v1's
   // per-corp `insertOne` would have put it, before the caller reads bonds again.
-  await relocationCreditBatch?.flush();
+  const relocationBonds = relocationCreditBatch?.plannedBonds();
 
   // Short-lane growth requests rank under their own cap with exposure and cash
   // limits (rules/shortageGrowthFinance); every other request keeps the
@@ -1137,6 +1266,7 @@ export async function processNppCorporationDecisions(
   );
 
   return {
+    ...(relocationBonds?.length ? { relocationBonds } : {}),
     corpUpdates,
     sectorUpdates: allSectorUpdates,
     newSectors,

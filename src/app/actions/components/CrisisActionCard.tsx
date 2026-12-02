@@ -7,13 +7,12 @@ import { useToast } from "@/contexts/ToastContext";
 import type { Crisis, CrisisInteraction, CrisisDecisionNode } from "@/lib/db/types/crisis";
 // The one severity calculation, shared with the crises list and detail pages.
 // A private copy would drift and disagree across surfaces.
-import { crisisSeverity } from "@/lib/crises/severity";
 import { crisisImageUrl } from "@/lib/crises/crisisImages";
 import { crisisKind } from "@/lib/crises/rules/boardView";
 import {
   compareCrisisRows,
   crisisSection,
-  crisisSeverityScore,
+  crisisScoreFor,
   severityBandFromScore,
   SEVERITY_BAND_LABEL,
 } from "@/lib/crises/rules/crisisRow";
@@ -24,6 +23,7 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { CrisisV2Strip } from "@/components/crises/CrisisV2Strip";
 import type { CrisisV2Summary } from "@/lib/crises/queries/crisisV2View";
 import { EventItem, type EventTone } from "./EventsPanel";
+import { formatMoney } from "@/lib/ui/numbers";
 
 interface ActiveCrisisData {
   crisis: Crisis;
@@ -52,10 +52,7 @@ function rowFor(
   data: ActiveCrisisData
 ): CrisisListRow & { section: ReturnType<typeof crisisSection>; startTurn: number } {
   const { crisis, v2 } = data;
-  const score = crisisSeverityScore({
-    v2Severity: v2?.severity,
-    legacyBand: crisisSeverity(crisis),
-  });
+  const score = v2?.severity ?? crisisScoreFor(crisis, undefined);
   return {
     id: crisis._id.toString(),
     title: crisis.name,
@@ -93,9 +90,9 @@ const SEVERITY_STYLES: Record<
   { border: string; tone: EventTone; badge: string; label: string }
 > = {
   high: {
-    border: "border-rose-500/40",
+    border: "border-error/40",
     tone: "rose",
-    badge: "bg-rose-500/10 text-rose-400",
+    badge: "bg-error/10 text-error",
     label: SEVERITY_BAND_LABEL.high,
   },
   medium: {
@@ -275,9 +272,7 @@ export default function CrisisActionCard() {
           optionAvailability,
           v2,
         } = data;
-        const severity = severityBandFromScore(
-          crisisSeverityScore({ v2Severity: v2?.severity, legacyBand: crisisSeverity(crisis) })
-        );
+        const severity = severityBandFromScore(v2?.severity ?? crisisScoreFor(crisis, undefined));
         const styles = SEVERITY_STYLES[severity];
         const crisisId = crisis._id.toString();
         const needsDecision = canInteract && !!currentNode;
@@ -315,7 +310,7 @@ export default function CrisisActionCard() {
                 </span>
                 <SeverityTag band={severity} />
                 {needsDecision && (
-                  <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-body-xs font-semibold text-warning">
+                  <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-body-sm font-semibold text-warning">
                     Your decision
                   </span>
                 )}
@@ -342,7 +337,7 @@ export default function CrisisActionCard() {
             tags={
               <>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-body-xs font-medium ${styles.badge}`}
+                  className={`rounded-full px-2 py-0.5 text-body-sm font-medium ${styles.badge}`}
                 >
                   {crisis.scope === "global"
                     ? "Global"
@@ -350,7 +345,7 @@ export default function CrisisActionCard() {
                       ? "National"
                       : "Regional"}
                 </span>
-                <span className="text-body-xs text-muted">{styles.label}</span>
+                <span className="text-body-sm text-muted">{styles.label}</span>
               </>
             }
             aside={
@@ -422,11 +417,11 @@ export default function CrisisActionCard() {
                 {/* Collective Progress */}
                 {currentNode.type === "collective" && interaction && (
                   <div className="mb-3">
-                    <div className="flex items-center justify-between text-xs mb-1">
+                    <div className="flex items-center justify-between text-body-sm mb-1">
                       <span className="text-muted">Response fund</span>
                       <span className="tabular-nums">
-                        ${interaction.collectiveCurrent.toLocaleString("en-US")} / $
-                        {interaction.collectiveTarget?.toLocaleString("en-US")}
+                        {formatMoney(interaction.collectiveCurrent)} /{" "}
+                        {formatMoney(interaction.collectiveTarget ?? 0)}
                       </span>
                     </div>
                     <div className="h-2 rounded-full bg-muted overflow-hidden">
@@ -438,7 +433,7 @@ export default function CrisisActionCard() {
                       />
                     </div>
                     {interaction.contributors.length > 0 && (
-                      <p className="text-xs text-muted mt-1">
+                      <p className="text-body-sm text-muted mt-1">
                         {interaction.contributors.length} contributor
                         {interaction.contributors.length === 1 ? "" : "s"}
                       </p>
@@ -452,7 +447,7 @@ export default function CrisisActionCard() {
                 {currentNode.type === "aid" && (
                   <Link
                     href={`/world/crises/${crisis._id.toString()}`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-card-border bg-card px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-card-elevated"
+                    className="inline-flex items-center gap-1 rounded-lg border border-card-border bg-card px-3 py-2 text-body font-medium text-primary transition-colors hover:bg-card-elevated"
                   >
                     Open the crisis to send aid or decline
                   </Link>
@@ -485,10 +480,12 @@ export default function CrisisActionCard() {
                               isSubmitting ? "animate-pulse" : ""
                             }`}
                           >
-                            <div className="text-sm font-medium text-foreground">
+                            <div className="text-body font-medium text-foreground">
                               {option.label}
                             </div>
-                            <div className="text-xs text-muted mt-0.5">{option.description}</div>
+                            <div className="text-body-sm text-muted mt-0.5">
+                              {option.description}
+                            </div>
                             {availability?.eligible === false && (
                               <ul className="mt-2 space-y-0.5 text-body-sm text-error">
                                 {availability.reasons.map((reason) => (
@@ -497,8 +494,8 @@ export default function CrisisActionCard() {
                               </ul>
                             )}
                             {option.collectiveContribution && (
-                              <div className="text-xs text-primary mt-1">
-                                Contribute ${option.collectiveContribution.toLocaleString("en-US")}
+                              <div className="text-body-sm text-primary mt-1">
+                                Contribute {formatMoney(option.collectiveContribution)}
                               </div>
                             )}
                             {option.effects.length > 0 && (

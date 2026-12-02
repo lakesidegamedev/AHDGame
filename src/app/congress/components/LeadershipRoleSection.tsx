@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { Avatar } from "@/components/Avatar";
+import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { PartyChip, formatPartyState } from "./CongressShared";
 import { ElectionDropdown, type CandidacyLike } from "./LeadershipShared";
 import { WhippedBadge } from "@/components/bills/WhippedBadge";
@@ -70,38 +69,22 @@ export function HouseLeadershipRoleSection({
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold">{title}</h3>
+      <h3 className="text-body-lg font-semibold">{title}</h3>
       {current ? (
-        <div className="flex items-center gap-4 rounded-xl border border-card-border bg-card p-4">
-          <Avatar
-            url={current.avatarUrl}
-            name={current.characterName}
-            size="h-10 w-10"
-            borderKey={current.borderKey}
-            tintColor={current.tintColor}
-          />
-          <div className="flex-1 min-w-0">
-            {current.characterId ? (
-              <Link
-                href={`/character/${current.sequentialId ?? current.characterId}`}
-                className="font-semibold hover:text-primary"
-              >
-                {current.characterName}
-                <span className="text-muted font-normal ml-1">
-                  {formatPartyState(current.party, current.state, current.partyName)}
-                </span>
-              </Link>
-            ) : (
-              <span className="font-semibold">
-                {current.characterName}
-                <span className="text-muted font-normal ml-1">
-                  {formatPartyState(current.party, current.state, current.partyName)}
-                </span>
-              </span>
-            )}
-            <p className="text-xs text-muted">
-              {title} · {electionState.partyLabel}
-            </p>
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-card-border bg-card p-4">
+          <div className="min-w-0 flex-1">
+            <OfficeholderPortrait
+              compact
+              role={`${title} · ${electionState.partyLabel}`}
+              detail={formatPartyState(current.party, current.state, current.partyName)}
+              holder={{
+                ...current,
+                name: current.characterName,
+                href: current.characterId
+                  ? `/character/${current.sequentialId ?? current.characterId}`
+                  : undefined,
+              }}
+            />
           </div>
           <PartyChip
             partyName={current.partyName}
@@ -111,7 +94,7 @@ export function HouseLeadershipRoleSection({
           />
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-card-border bg-card/50 p-4 text-center text-sm text-muted">
+        <div className="rounded-xl border border-dashed border-card-border bg-card/50 p-4 text-center text-body text-muted">
           No {title}.{" "}
           {isVoting
             ? "Election in progress — plurality wins."
@@ -161,7 +144,7 @@ export function HouseLeadershipRoleSection({
           {election?.status !== "voting" && (
             <button
               onClick={onStartElection}
-              className="rounded-xl border border-amber-500/40 bg-amber-500/10 py-2 px-4 text-sm font-medium text-amber-400 hover:bg-amber-500/20"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 py-2 px-4 text-body font-medium text-amber-400 hover:bg-amber-500/20"
             >
               Start 24h {title} election
             </button>
@@ -169,14 +152,14 @@ export function HouseLeadershipRoleSection({
           {isVoting && (
             <button
               onClick={onForceEnd}
-              className="rounded-xl border border-green-500/40 bg-green-500/10 py-2 px-4 text-sm font-medium text-green-400 hover:bg-green-500/20"
+              className="rounded-xl border border-green-500/40 bg-green-500/10 py-2 px-4 text-body font-medium text-green-400 hover:bg-green-500/20"
             >
               Force end {title} election
             </button>
           )}
           <button
             onClick={onReset}
-            className="rounded-xl border border-red-500/30 bg-red-500/10 py-2 px-4 text-sm font-medium text-red-400 hover:bg-red-500/20"
+            className="rounded-xl border border-red-500/30 bg-red-500/10 py-2 px-4 text-body font-medium text-red-400 hover:bg-red-500/20"
           >
             Reset {title} election
           </button>
@@ -185,7 +168,7 @@ export function HouseLeadershipRoleSection({
       {isMember && isInParty && !hasActiveCandidacy && isVoting && (
         <button
           onClick={onDeclare}
-          className="w-full rounded-xl border border-dashed border-primary/40 bg-primary/5 py-2 text-sm font-medium text-primary hover:bg-primary/10"
+          className="w-full rounded-xl border border-dashed border-primary/40 bg-primary/5 py-2 text-body font-medium text-primary hover:bg-primary/10"
         >
           + Declare for {title}
         </button>
@@ -230,38 +213,22 @@ export function SenateLeadershipRoleSection({
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold">{title}</h3>
+      <h3 className="text-body-lg font-semibold">{title}</h3>
       {current ? (
-        <div className="flex items-center gap-4 rounded-xl border border-card-border bg-card p-4">
-          <Avatar
-            url={current.avatarUrl}
-            name={current.characterName}
-            size="h-10 w-10"
-            borderKey={current.borderKey}
-            tintColor={current.tintColor}
-          />
-          <div className="flex-1 min-w-0">
-            {current.characterId ? (
-              <Link
-                href={`/character/${current.sequentialId ?? current.characterId}`}
-                className="font-semibold hover:text-primary"
-              >
-                {current.characterName}
-                <span className="text-muted font-normal ml-1">
-                  {formatPartyState(current.party, current.state, current.partyName)}
-                </span>
-              </Link>
-            ) : (
-              <span className="font-semibold">
-                {current.characterName}
-                <span className="text-muted font-normal ml-1">
-                  {formatPartyState(current.party, current.state, current.partyName)}
-                </span>
-              </span>
-            )}
-            <p className="text-xs text-muted">
-              {title} · {electionState.partyLabel}
-            </p>
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-card-border bg-card p-4">
+          <div className="min-w-0 flex-1">
+            <OfficeholderPortrait
+              compact
+              role={`${title} · ${electionState.partyLabel}`}
+              detail={formatPartyState(current.party, current.state, current.partyName)}
+              holder={{
+                ...current,
+                name: current.characterName,
+                href: current.characterId
+                  ? `/character/${current.sequentialId ?? current.characterId}`
+                  : undefined,
+              }}
+            />
           </div>
           <PartyChip
             partyName={current.partyName}
@@ -271,7 +238,7 @@ export function SenateLeadershipRoleSection({
           />
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-card-border bg-card/50 p-4 text-center text-sm text-muted">
+        <div className="rounded-xl border border-dashed border-card-border bg-card/50 p-4 text-center text-body text-muted">
           No {title}.{" "}
           {isVoting
             ? "Election in progress — plurality wins."
@@ -321,7 +288,7 @@ export function SenateLeadershipRoleSection({
           {election?.status !== "voting" && (
             <button
               onClick={onStartElection}
-              className="rounded-xl border border-amber-500/40 bg-amber-500/10 py-2 px-4 text-sm font-medium text-amber-400 hover:bg-amber-500/20"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 py-2 px-4 text-body font-medium text-amber-400 hover:bg-amber-500/20"
             >
               Start 24h {title === "President Pro Tempore" ? "Pro tempore" : title} election
             </button>
@@ -329,14 +296,14 @@ export function SenateLeadershipRoleSection({
           {isVoting && (
             <button
               onClick={onForceEnd}
-              className="rounded-xl border border-green-500/40 bg-green-500/10 py-2 px-4 text-sm font-medium text-green-400 hover:bg-green-500/20"
+              className="rounded-xl border border-green-500/40 bg-green-500/10 py-2 px-4 text-body font-medium text-green-400 hover:bg-green-500/20"
             >
               Force end {title === "President Pro Tempore" ? "Pro tempore" : title} election
             </button>
           )}
           <button
             onClick={onReset}
-            className="rounded-xl border border-red-500/30 bg-red-500/10 py-2 px-4 text-sm font-medium text-red-400 hover:bg-red-500/20"
+            className="rounded-xl border border-red-500/30 bg-red-500/10 py-2 px-4 text-body font-medium text-red-400 hover:bg-red-500/20"
           >
             Reset {title === "President Pro Tempore" ? "Pro tempore" : title} election
           </button>
@@ -346,7 +313,7 @@ export function SenateLeadershipRoleSection({
         <button
           onClick={onDeclare}
           disabled={declaring}
-          className="w-full rounded-xl border border-dashed border-primary/40 bg-primary/5 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+          className="w-full rounded-xl border border-dashed border-primary/40 bg-primary/5 py-2 text-body font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
         >
           {declaring ? "Declaring…" : `+ Declare for ${title}`}
         </button>

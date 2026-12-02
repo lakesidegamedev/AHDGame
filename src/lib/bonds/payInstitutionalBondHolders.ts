@@ -1,5 +1,6 @@
+import { applySettlementPayouts } from "@/lib/corporations/applySettlementPayouts";
 import { ObjectId, type Db } from "mongodb";
-import type { Bond, IndexFund } from "@/lib/db/types";
+import type { Bond } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { payNppBondReturns, type NppBondReturns } from "@/lib/turn/nppBondCash";
@@ -88,7 +89,8 @@ export async function payInstitutionalBondHolders(
       )
       .toArray();
     const fundById = new Map(funds.map((f) => [f._id.toString(), f]));
-    await indexFundsCollection(db).bulkWrite(
+    await applySettlementPayouts(
+      indexFundsCollection(db),
       fundRows.map(([id, amount]) => ({
         updateOne: {
           filter: { _id: new ObjectId(id) },
@@ -122,7 +124,9 @@ export async function payInstitutionalBondHolders(
     for (const [id, amount] of payouts.nppAnchor) {
       if (amount > 0) nppReturns.set(id, { total: amount, coupon: 0, maturity: amount });
     }
-    await payNppBondReturns(db, nppReturns, context.turn, context.now);
+    await payNppBondReturns(db, nppReturns, context.turn, context.now, {
+      conserveAmounts: context.txType === "bond_dissolution_payout",
+    });
   }
   return txEntries;
 }

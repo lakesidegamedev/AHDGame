@@ -1,3 +1,9 @@
+import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
+import { migration as cnWikiPurgeAvailability } from "./entries/2026-11-26-cn-wiki-purge-availability";
+import { migration as supplyAgreementPlanIndex } from "./entries/2026-11-26-supply-agreement-plan-index";
+import { migration as wartimeCrisisDescription } from "./entries/wartime-crisis-description";
+import { migration as crisisFadeDescriptions } from "./entries/crisis-fade-descriptions";
+import { migration as corporationsWikiMargins } from "./entries/2026-11-20-corporations-wiki-margins";
 import { migration as nationalizationSiteIdentity } from "./entries/2026-11-16-nationalization-site-identity";
 import { migration as moveFrackingToExtraction } from "./entries/2026-11-17-move-fracking-to-extraction";
 import { migration as linearBuildDelivery } from "./entries/2026-11-17-linear-build-delivery";
@@ -42,6 +48,7 @@ import { migration as marketCapTickIndexes } from "./entries/2026-10-09-market-c
 import { migration as supplyAgreementStatusIndex } from "./entries/2026-10-10-supply-agreement-status-index";
 import { migration as navairBasingIndex } from "./entries/2026-11-10-navair-basing-index";
 import { migration as subhourWikiCadence } from "./entries/2026-10-09-subhour-wiki-cadence";
+import { migration as faqPartyLeadership } from "./entries/2026-11-21-faq-party-leadership";
 import { runMigrations, type RunSummary } from "./runner";
 import { migration as jpLawLeanEffects } from "./entries/2026-11-09-jp-law-lean-effects";
 import { migration as financialTxLogTurnOrderIndex } from "./entries/2026-11-10-financial-tx-log-turn-order-index";
@@ -100,6 +107,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   advertisingAgreementIndexes,
   productVentureIndexes,
   campaignFieldOfficeIndexes,
+  partyFundsVoteIndex,
   marketCapTickIndexes,
   supplyAgreementStatusIndex,
   navairBasingIndex,
@@ -112,6 +120,8 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   scotusCareerAchievements,
   // Banking recovery reads this queue every turn; unindexed it scans the journal.
   bankMoneyMoveUnprojectedIndex,
+  supplyAgreementPlanIndex,
+  cnWikiPurgeAvailability,
   // Unused text indexes on the turn's two busiest logs cost index writes every turn.
   dropLogTextIndexes,
   // Japanese laws carry lean effects in code; the live law types need them stored or
@@ -129,6 +139,10 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   // Energy sectors on the removed fracking method must leave it before a turn runs without it.
   moveFrackingToExtraction,
   linearBuildDelivery,
+  corporationsWikiMargins,
+  faqPartyLeadership,
+  wartimeCrisisDescription,
+  crisisFadeDescriptions,
 ];
 
 /** Index metadata can disappear on reset even when migration markers survive. */
@@ -143,10 +157,12 @@ export const REQUIRED_STARTUP_INDEX_MIGRATIONS: readonly Migration[] = [
   underwritingRecoveryIndexes,
   productVentureIndexes,
   campaignFieldOfficeIndexes,
+  partyFundsVoteIndex,
   marketCapTickIndexes,
   supplyAgreementStatusIndex,
   corporateFundPositions,
   bankMoneyMoveUnprojectedIndex,
+  supplyAgreementPlanIndex,
   // Turn-phase probes on bonds and money moves stay bounded by live work.
   turnGrowthIndexes,
   playerReadIndexes,
@@ -183,8 +199,10 @@ export async function runRequiredStartupMigrations(db: Db): Promise<RunSummary> 
     db
   ).findOne({ _id: "current" }, { projection: { preset: 1, currentTurn: 1 } });
   // A reset preserves historical markers but removes opening pool rows.
-  // Bootstrap only the new 1991 world; never refill an existing cash pool.
-  if (state?.preset === "1991-default" && state.currentTurn === 1) {
+  if (
+    state?.currentTurn === 1 &&
+    (state.preset === "1991-default" || state.preset === "2027-default")
+  ) {
     summaries.push(
       await runMigrations(db, {
         migrations: [bondMarketPools],

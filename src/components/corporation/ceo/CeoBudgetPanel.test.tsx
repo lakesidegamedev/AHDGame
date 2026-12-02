@@ -58,8 +58,8 @@ const baseFinancials = {
   bondInterestCost: 0,
   bondCouponIncome: 0,
   governmentBondSubsidy: 0,
-  imfFacilityPaymentDaily: 0,
-  imfFacilityReceiptsDaily: 0,
+  imfFacilityInterestPaidDaily: 0,
+  imfFacilityInterestReceivedDaily: 0,
   dividendIncomeReceived: 0,
   income: 0,
 } as Record<string, unknown>;
@@ -239,6 +239,25 @@ describe("CeoBudgetPanel: autopilot note", () => {
   it("tells the CEO budgets reset each turn while autopilot is on", () => {
     renderBudget({ corporation: { autopilot: { enabledTurn: 1, advisories: [] } } });
     expect(screen.getByTestId("budget-autopilot-note").textContent).toMatch(/reset on the next/);
+  });
+
+  it("states the rule and the last budget change autopilot made", () => {
+    renderBudget({
+      corporation: {
+        autopilot: {
+          enabledTurn: 1,
+          advisories: [],
+          budgetChanges: { rd: { turn: 162, from: 100, to: 800, pctOfRevenue: 0.008 } },
+        },
+      },
+    });
+    expect(screen.getByTestId("budget-autopilot-rule").textContent).toMatch(
+      /From 10% to 25%: marketing 2.4%, logistics 2%, R&D 0.8%/
+    );
+    expect(screen.getByTestId("budget-autopilot-change-rd").textContent).toMatch(
+      /Autopilot set R&D to .* \(0\.8% of revenue\) on turn 162\./
+    );
+    expect(screen.queryByTestId("budget-autopilot-change-marketing")).toBeNull();
   });
 
   it("shows no note when autopilot is off", () => {

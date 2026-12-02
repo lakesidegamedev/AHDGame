@@ -1375,7 +1375,237 @@ describe("receipt-backed production", () => {
     expect(
       traded(advanceProducerEconomy({ ...args, clearingPriceByLane: { "goods|state:CA": 2 } }))
     ).toBeCloseTo(3.3);
+    // A steady anchor replaces last turn's clearing for the automatic ask.
+    expect(
+      traded(
+        advanceProducerEconomy({
+          ...args,
+          clearingPriceByLane: { "goods|world": 2 },
+          postureAnchorByLane: { "goods|world": 3 },
+        })
+      )
+    ).toBeCloseTo(3.3);
   });
+
+  it("posts a cost-plus ask at unit cost times markup, without markdown or bracket", () => {
+    const lane = "advertising|world";
+    const run = (
+      unitCost: number | undefined,
+      markup = 0.1,
+      policy: { kind: "costPlus"; markup: number } | { kind: "automatic"; targetMarkup: 0 } = {
+        kind: "costPlus",
+        markup,
+      }
+    ) =>
+      advanceProducerEconomy({
+        turn: 2,
+        accounts,
+        stockCoverTurns: 1,
+        producers: [
+          plant({
+            inputs: [],
+            outputs: [
+              {
+                commodity: "advertising",
+                book: "world",
+                unitsPerOutput: 1,
+                policy,
+                referenceUnitPrice: 10,
+                storable: true,
+              },
+            ],
+            capacityUnits: 20,
+            outputStock: [{ commodity: "advertising", book: "world", units: 20 }],
+            // Sold little last turn: an automatic ask would be marked down.
+            recentSoldUnits: 1,
+            recentSoldByOutput: { [lane]: 1 },
+            askBracketByOutput: {
+              [lane]: {
+                ask: 9,
+                soldUnits: 1,
+                offeredUnits: 20,
+                bracket: { lowerAsk: 8, referenceUnitPrice: 10, turns: 0 },
+              },
+            },
+            ...(unitCost != null ? { costPlusUnitCostByOutput: { [lane]: unitCost } } : {}),
+          }),
+        ],
+        clearingPriceByLane: { [lane]: 10 },
+        externalOrders: [
+          {
+            id: "buyer",
+            accountId: "households",
+            commodity: "advertising",
+            book: "world",
+            units: 20,
+            maximumUnitPrice: 50,
+          },
+        ],
+      }).producers[0].products[0];
+    const priced = run(8);
+    expect(priced.askingUnitPrice).toBeCloseTo(8.8);
+    expect(priced.costPlus).toEqual({ markup: 0.1, unitCost: 8 });
+    expect(priced.askBracket).toBeUndefined();
+    // The same carried stock marks an automatic ask down.
+    expect(run(8, 0, { kind: "automatic", targetMarkup: 0 }).askingUnitPrice).toBeLessThan(10);
+    // The ask follows the cost.
+    expect(run(9).askingUnitPrice).toBeCloseTo(9.9);
+    expect(run(9, -0.1).askingUnitPrice).toBeCloseTo(8.1);
+    // Capped at 3x the reference price.
+    const capped = run(40);
+    expect(capped.askingUnitPrice).toBeCloseTo(30);
+    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 40, capped: true });
+    // No cost history: the market price, and the receipt says so.
+    const fallback = run(undefined);
+    expect(fallback.askingUnitPrice).toBeCloseTo(10);
+    expect(fallback.costPlus).toEqual({ markup: 0.1 });
+  });
+
+  it("posts the midpoint of a known ask bracket and stores the bracket on the receipt", () => {
+    const lane = "advertising|world";
+    const output = {
+      commodity: "advertising",
+      book: "world",
+      unitsPerOutput: 1,
+      policy: { kind: "automatic", targetMarkup: 0 } as const,
+      referenceUnitPrice: 10,
+      storable: false,
+    };
+    const bracket = { rejectedAsk: 10.5, referenceUnitPrice: 10, turns: 0 };
+    const run = (policy: (typeof output)["policy"] | { kind: "manual"; unitPrice: number }) =>
+      advanceProducerEconomy({
+        turn: 2,
+        accounts,
+        producers: [
+          plant({
+            inputs: [],
+            outputs: [{ ...output, policy }],
+            capacityUnits: 20,
+            // Last turn's 10 sold out under a bracket that had already refused 10.5.
+            askBracketByOutput: { [lane]: { ask: 10, soldUnits: 20, offeredUnits: 20, bracket } },
+          }),
+        ],
+        clearingPriceByLane: { [lane]: 10 },
+        externalOrders: [
+          {
+            id: "buyer",
+            accountId: "households",
+            commodity: "advertising",
+            book: "world",
+            units: 20,
+            maximumUnitPrice: 11,
+          },
+        ],
+      });
+    const product = run(output.policy).producers[0].products[0];
+    expect(product.askingUnitPrice).toBeCloseTo(10.25);
+    expect(product.askBracket).toEqual({
+      lowerAsk: 10,
+      rejectedAsk: 10.5,
+      referenceUnitPrice: 10,
+      turns: 0,
+    });
+    // A fixed price is the seller's own: no bracket moves it.
+    const manual = run({ kind: "manual", unitPrice: 9 }).producers[0].products[0];
+    expect(manual.askingUnitPrice).toBeCloseTo(9);
+    expect(manual.askBracket).toBeUndefined();
+  });
+
+  it("keeps a shortage raise above the clearing even when the steady anchor is lower", () => {
+    const lane = "advertising|world";
+    const producer = plant({
+      inputs: [],
+      outputs: [
+        {
+          commodity: "advertising",
+          book: "world",
+          unitsPerOutput: 1,
+          policy: { kind: "automatic", targetMarkup: 0 },
+          referenceUnitPrice: 10,
+          storable: false,
+        },
+      ],
+      capacityUnits: 20,
+      recentSoldUnits: 20,
+      recentSoldByOutput: { [lane]: 20 },
+      recentAskByOutput: { [lane]: 12 },
+      recentOfferedByOutput: { [lane]: 20 },
+    });
+    const result = advanceProducerEconomy({
+      turn: 2,
+      accounts,
+      producers: [producer],
+      clearingPriceByLane: { [lane]: 10 },
+      postureAnchorByLane: { [lane]: 9 },
+      shortageAsk: { pressureByLane: { [lane]: 2 }, advertisingFromClearing: true },
+      externalOrders: [
+        {
+          id: "buyer",
+          accountId: "households",
+          commodity: "advertising",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 11.75,
+        },
+      ],
+    });
+    expect(result.producers[0].products[0].askingUnitPrice).toBeCloseTo(10.5);
+  });
+
+  it.each([
+    { previousOffer: 20, previousDelivery: 1, ask: 10 },
+    { previousOffer: 20, previousDelivery: 20, ask: 10.5 },
+    { previousOffer: 0, previousDelivery: 1, ask: 10 },
+    { previousOffer: undefined, previousDelivery: 1, ask: 10.5 },
+    { previousOffer: 20, previousDelivery: 20, ask: 11.75, frozen: true },
+  ])(
+    "quotes advertising at $ask with $previousDelivery sold out of $previousOffer",
+    ({ previousOffer, previousDelivery, ask, frozen }) => {
+      const lane = "advertising|world";
+      const producer = plant({
+        inputs: [],
+        outputs: [
+          {
+            commodity: "advertising",
+            book: "world",
+            unitsPerOutput: 1,
+            policy: { kind: "automatic", targetMarkup: 0 },
+            referenceUnitPrice: 10,
+            storable: false,
+          },
+        ],
+        capacityUnits: 20,
+        recentSoldUnits: previousDelivery,
+        recentSoldByOutput: { [lane]: previousDelivery },
+        recentAskByOutput: { [lane]: 12 },
+        ...(previousOffer === undefined
+          ? {}
+          : { recentOfferedByOutput: { [lane]: previousOffer } }),
+      });
+      const result = advanceProducerEconomy({
+        turn: 2,
+        accounts,
+        producers: [producer],
+        clearingPriceByLane: { [lane]: 10 },
+        shortageAsk: {
+          pressureByLane: { [lane]: 2 },
+          ...(frozen ? {} : { advertisingFromClearing: true }),
+        },
+        externalOrders: [
+          {
+            id: "buyer",
+            accountId: "households",
+            commodity: "advertising",
+            book: "world",
+            units: 20,
+            maximumUnitPrice: 11.75,
+          },
+        ],
+      });
+      expect(result.producers[0].products[0].askingUnitPrice).toBeCloseTo(ask);
+      expect(result.producers[0].soldUnits).toBeCloseTo(20);
+    }
+  );
 
   it("settles productive input cycles jointly without selling unsupported output", () => {
     const a = plant({
@@ -1643,7 +1873,11 @@ describe("spillover measurement tags", () => {
                   k !== "spilloverRequested" &&
                   k !== "spilloverRequestedUnits" &&
                   k !== "planning" &&
-                  k !== "cashChanges"
+                  k !== "soldTo" &&
+                  k !== "cashChanges" &&
+                  k !== "countryBookAttribution" &&
+                  k !== "companyBooks" &&
+                  k !== "wideEconomySales"
               )
               .map(([k, v]) => [k, untagged(v)])
           )
@@ -1807,6 +2041,11 @@ describe("own freight and the input gauge", () => {
     const shipped = result.producers.find((p) => p.id === "logistics")!.products[0];
     expect(shipped.internalDeliveredUnits).toBeCloseTo(5);
     expect(shipped.soldUnits).toBeCloseTo(0);
+    // The buyer's receipt records the same units as own-site, and costs stay as before.
+    const receipt = chem.inputReceipts?.find((r) => r.commodity === "freight");
+    expect(receipt?.ownSiteUnits).toBeCloseTo(shipped.internalDeliveredUnits);
+    expect(receipt?.arrivedUnits).toBeCloseTo(5);
+    expect(receipt?.missingUnits).toBe(0);
   });
 
   it("records what the company's own sites asked for, past what the supplier could make", () => {
@@ -2109,5 +2348,78 @@ describe("own-site deliveries credited to the valuation only", () => {
       8
     );
     expect(physical(after)).toEqual(physical(before));
+  });
+});
+
+describe("outside sales by buyer kind", () => {
+  const household = JSON.stringify(["country", "households", "US"]);
+  const government = JSON.stringify(["country", "publicBuyer", "US"]);
+  const run = () =>
+    advanceProducerEconomy({
+      turn: 1,
+      accounts: [
+        ...accounts,
+        { id: household, cash: 1000 },
+        { id: government, cash: 1000 },
+        { id: "a1b2c3d4e5f6a1b2c3d4e5f6", cash: 1000 },
+      ],
+      producers: [
+        plant({
+          inputs: [],
+          outputs: [
+            {
+              commodity: "financial_services",
+              unitsPerOutput: 1,
+              book: "world",
+              policy: { kind: "manual", unitPrice: 3 },
+              referenceUnitPrice: 3,
+              storable: false,
+            },
+          ],
+        }),
+      ],
+      externalOrders: [
+        {
+          id: "h",
+          accountId: household,
+          commodity: "financial_services",
+          book: "world",
+          units: 10,
+          maximumUnitPrice: 5,
+        },
+        {
+          id: "g",
+          accountId: government,
+          commodity: "financial_services",
+          book: "world",
+          units: 20,
+          maximumUnitPrice: 5,
+        },
+        {
+          id: "c",
+          accountId: "a1b2c3d4e5f6a1b2c3d4e5f6",
+          commodity: "financial_services",
+          book: "world",
+          units: 5,
+          maximumUnitPrice: 5,
+        },
+      ],
+    });
+
+  it("tallies the units each buyer kind took and they sum to the units sold", () => {
+    const product = run().producers[0].products[0];
+    expect(product.soldUnits).toBeGreaterThan(0);
+    const soldTo = product.soldTo!;
+    expect(Object.values(soldTo).reduce<number>((n, u) => n + (u ?? 0), 0)).toBeCloseTo(
+      product.soldUnits
+    );
+    expect(soldTo.households).toBeCloseTo(10);
+    expect(soldTo.publicBuyer).toBeCloseTo(20);
+    expect(soldTo.companies).toBeCloseTo(5);
+  });
+
+  it("leaves every settled figure unchanged by the tally", () => {
+    const { soldTo: _soldTo, ...rest } = run().producers[0].products[0];
+    expect(rest).toMatchObject({ revenue: 105, soldUnits: 35 });
   });
 });

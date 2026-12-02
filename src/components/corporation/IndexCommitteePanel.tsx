@@ -62,6 +62,10 @@ export default function IndexCommitteePanel({
   const money = useCorpMoney(liquidCurrencyCode, countryId);
   const anchorPerLocal = money.toAnchor(1);
   const toLocal = (anchor: number) => (anchorPerLocal > 0 ? anchor / anchorPerLocal : anchor);
+  // Same whole number the fee box is prefilled with, in the box's currency, so the
+  // default always meets the stated minimum.
+  const suggestedLocal = (anchor: number) =>
+    `${Math.ceil(toLocal(anchor)).toLocaleString("en-US")}${money.code ? ` ${money.code}` : ""}`;
   const [standing, setStanding] = useState<IssuerStanding | null>(null);
   const [inbox, setInbox] = useState<InboxPetition[]>([]);
   const [seatName, setSeatName] = useState<string | null>(null);
@@ -148,7 +152,7 @@ export default function IndexCommitteePanel({
 
   return (
     <DenseSection title="Index fund listing">
-      <div className="space-y-2 py-1 text-xs">
+      <div className="space-y-2 py-1 text-body-sm">
         {showIssuer && (
           <p className="text-muted">
             Index funds only buy companies above a minimum size with enough shares on the open
@@ -184,7 +188,7 @@ export default function IndexCommitteePanel({
                 <p className="text-muted">
                   The request costs a lobbying fee paid from company cash, and it is not refunded.
                   If nobody decides it, a fee of at least{" "}
-                  {formatAnchor(standing.suggestedContributionAnchor)} gets it approved. Companies
+                  {suggestedLocal(standing.suggestedContributionAnchor)} gets it approved. Companies
                   far below the bars are refused whatever the fee.
                 </p>
                 <div className="flex items-center gap-1.5">
@@ -199,7 +203,7 @@ export default function IndexCommitteePanel({
                     aria-label={
                       money.code ? `Lobbying contribution, ${money.code}` : "Lobbying contribution"
                     }
-                    className="h-7 w-40 rounded-md border border-card-border bg-background px-2 text-right font-mono text-[13px] text-foreground focus:border-foreground focus:outline-none"
+                    className="h-7 w-40 rounded-md border border-card-border bg-background px-2 text-right font-mono text-body-sm text-foreground focus:border-foreground focus:outline-none"
                   />
                   <SmallButton
                     tone="primary"
@@ -225,7 +229,7 @@ export default function IndexCommitteePanel({
                   <tr key={petition.id}>
                     <Td>
                       <span className="text-foreground">{petition.corporationName}</span>
-                      <span className="ml-2 text-xs text-muted">
+                      <span className="ml-2 text-body-sm text-muted">
                         filed turn {petition.filedAtTurn}, decide by {petition.deadlineAtTurn},
                         contribution {formatAnchor(petition.contributionAnchor)}
                       </span>

@@ -134,9 +134,25 @@ export function metricRefreshLabel(refresh: string): string {
 }
 
 /** National rollups report the oldest contributing regional observation. */
-export function metricFreshnessLabel(turn: number | undefined, nationalRollup = false): string {
+export function metricFreshnessLabel(
+  turn: number | undefined,
+  nationalRollup = false,
+  refresh?: string
+): string {
   if (turn === undefined) return "Last updated: not recorded";
+  // Election-cadence metrics only change when an election is held.
+  if (refresh === "election") return `From the election on turn ${turn}`;
   return nationalRollup ? `Oldest regional update: turn ${turn}` : `Last updated: turn ${turn}`;
+}
+
+/**
+ * Outcome domain a metric is grouped and averaged under. Most follow their
+ * storage path; military readiness is stored under governance but belongs
+ * with energy security in the Security domain.
+ */
+export function metricDomainId(metric: Pick<PrimaryMetricDefinition, "id" | "path">): string {
+  if (metric.id === "57") return "security";
+  return metric.path.split(".")[0] ?? "other";
 }
 
 export function metricAggregationLabel(aggregation: string): string {
@@ -147,7 +163,7 @@ export function metricDataBasis(status: ObservationStatus, nationalRollup: boole
   if (nationalRollup) return "Current regional observations combined into a national figure";
   switch (status) {
     case "observed":
-      return "Era-adjusted historical observation";
+      return "Recorded observation; see the data note for its origin";
     case "derived":
       return "Calculated from related game records";
     case "proxy":
@@ -160,7 +176,7 @@ export function metricDataBasis(status: ObservationStatus, nationalRollup: boole
 export function metricQualityLabel(status: ObservationStatus): string {
   switch (status) {
     case "observed":
-      return "Sourced baseline";
+      return "Recorded observation";
     case "derived":
       return "Derived from owned data";
     case "proxy":
@@ -173,7 +189,7 @@ export function metricQualityLabel(status: ObservationStatus): string {
 export function metricQualityExplanation(status: ObservationStatus): string {
   switch (status) {
     case "observed":
-      return "This opening value comes from era-adjusted historical game data. Its responsible system updates it during play.";
+      return "This value is recorded by its responsible system. The data note identifies its source and whether it is an opening reference or a gameplay measurement.";
     case "derived":
       return "This value is calculated from underlying game systems rather than written directly by a law or action.";
     case "proxy":
@@ -185,3 +201,26 @@ export function metricQualityExplanation(status: ObservationStatus): string {
 
 /** Test seam ensuring every frozen v2 primary has authored player copy. */
 export const playerMetricDescriptionIds = Object.freeze(Object.keys(PLAYER_DESCRIPTIONS));
+
+export function metricDisplayUnit(unit: string): string {
+  if (unit === "treatment-delay index, later median days" || unit === "treatment-delay index")
+    return "treatment-delay index (20 is the typical wait at the 1991 start, 40 is twice as long)";
+  if (
+    unit === "1991 country housing-burden index" ||
+    unit === "country-relative housing-burden index"
+  )
+    return "housing-burden index (100 is the country's typical burden at the 1991 start, 110 is 10% heavier)";
+  return unit;
+}
+
+export function metricHasPolicyPressure(metric: {
+  policyPressure?: { combined: number } | null;
+  temporaryActionEffect?: { favorableNormalizedPoints: number } | null;
+  legislativeEffect?: { favorableNormalizedPoints: number } | null;
+}): boolean {
+  return (
+    (metric.policyPressure?.combined ??
+      (metric.temporaryActionEffect?.favorableNormalizedPoints ?? 0) +
+        (metric.legislativeEffect?.favorableNormalizedPoints ?? 0)) !== 0
+  );
+}

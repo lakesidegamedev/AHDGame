@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/mongodb";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import type { State } from "@/lib/db/types";
+
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { getEraContext } from "@/lib/era/context";
 import {
@@ -15,6 +15,7 @@ import {
 } from "@/lib/country/recomputeNationalApproval";
 import {
   isPoliticalApprovalCountry,
+  loadPoliticalApprovalBases,
   type PoliticalApprovalBases,
 } from "@/lib/politicalLegislation/politicalApprovalProvider";
 import type { CountryId } from "@/lib/constants/countries";
@@ -88,13 +89,17 @@ export async function loadNationalApproval(
     approvalDoc?.approvalRating == null ||
     approvalDoc.approvalBase == null ||
     approvalDoc.activeRegionalModifiers == null;
+  const effectiveBases =
+    needsLive && isPoliticalApprovalCountry(countryId, true) && bases === undefined
+      ? await loadPoliticalApprovalBases(db, countryId)
+      : bases;
   const live =
     needsLive && isPoliticalApprovalCountry(countryId, true)
-      ? await recomputePoliticalNationalApproval(db, countryId, inputs, bases)
+      ? await recomputePoliticalNationalApproval(db, countryId, inputs, effectiveBases)
       : null;
   const nationalModifiers = approvalDoc
     ? (approvalDoc.activeNationalModifiers ?? [])
-    : [PUBLIC_EXPECTATIONS_MODIFIER];
+    : [PUBLIC_EXPECTATIONS_MODIFIER, ...(effectiveBases?.nationalModifiers ?? [])];
   const modifiers = [
     ...(approvalDoc?.activeRegionalModifiers ??
       live?.regionalModifiers ??
@@ -109,7 +114,8 @@ export async function loadNationalApproval(
 
   const { stateAverage, nationalAdjustments } = buildApprovalBreakdown(
     governmentApproval,
-    nationalModifiers
+    nationalModifiers,
+    approvalDoc?.stateAverage
   );
 
   return {

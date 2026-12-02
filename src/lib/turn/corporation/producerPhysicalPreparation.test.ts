@@ -6,6 +6,7 @@ import type { CorporateSector } from "@/lib/db/types";
 import { eraScaledBasePrices, type CommodityType } from "@/lib/constants/commodities";
 import { makeCorporation } from "@/lib/test-utils/factories";
 import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
+import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
 import {
   prepareProducerPhysicalSector,
   withStateBooks,
@@ -59,6 +60,125 @@ function fixture() {
 }
 
 describe("physical producer preparation", () => {
+  it("prepares a newly admitted site with paid construction and no same-turn capacity", () => {
+    const { input, sector, env } = fixture();
+    const order = {
+      unitsOrdered: 12,
+      costPaidAnchor: 30,
+      startTurn: env.currentTurn,
+      onlineTurn: env.currentTurn + 2,
+      deliveryBaseFraction: 0,
+    };
+    sector.capitalStock = 0;
+    sector.capacityBookAnchor = 0;
+    sector.buildQueue = [order];
+    delete sector.producerCapacity;
+    delete sector.producerInventory;
+    const opening = newEntrantProducerBooks(sector, "sector", input.worldEpoch, 0);
+    expect(opening).toMatchObject({ producerCapacity: { worldEpoch: input.worldEpoch, turn: 0 } });
+    Object.assign(sector, opening);
+
+    const { plan, target } = prepareProducerPhysicalSector(input).prepared;
+    expect(plan.capacityUnits).toBe(0);
+    expect(target.capacity.buildQueue).toEqual([order]);
+  });
+
+  it("prepares an existing site with a due cohort and a current-turn paid order", () => {
+    const { input, sector, env } = fixture();
+    const due = {
+      unitsOrdered: 12,
+      costPaidAnchor: 30,
+      startTurn: env.currentTurn - 1,
+      onlineTurn: env.currentTurn,
+      deliveryBaseFraction: 0,
+    };
+    const pending = { ...due, startTurn: env.currentTurn, onlineTurn: env.currentTurn + 2 };
+    const beforeDelivery = prepareProducerPhysicalSector(input).prepared.plan.capacityUnits;
+    sector.buildQueue = [due];
+    const withDelivery = prepareProducerPhysicalSector(input).prepared.plan.capacityUnits;
+    expect(withDelivery).toBeGreaterThan(beforeDelivery);
+    sector.buildQueue.push(pending);
+
+    const { plan, target } = prepareProducerPhysicalSector(input).prepared;
+    expect(plan.capacityUnits).toBe(withDelivery);
+    expect(target.capacity.buildQueue).toEqual([due, pending]);
+  });
+
+  it("carries the last settled advertising offer into its shortage-price plan", () => {
+    const { input, env, sector } = fixture();
+    sector.sectorType = "media";
+    env.stockCoverTurns = 1;
+    env.shortageAskStage = 2;
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      turn: 0,
+      soldUnits: 1,
+      products: [
+        {
+          commodity: "advertising",
+          book: "world",
+          offeredUnits: 20,
+          soldUnits: 1,
+          askingUnitPrice: 10,
+        },
+      ],
+    };
+    const { plan } = prepareProducerPhysicalSector(input).prepared;
+    expect(plan.recentOfferedByOutput).toEqual({ "advertising|world": 20 });
+    expect(plan.recentSoldByOutput).toEqual({ "advertising|world": 1 });
+    expect(plan.recentAskByOutput).toEqual({ "advertising|world": 10 });
+  });
+
+  it("prices a cost-plus sector off last run's unit cost", () => {
+    const { input, sector } = fixture();
+    const auto = prepareProducerPhysicalSector(input).prepared.plan;
+    expect(auto.outputs.every((o) => o.policy.kind === "automatic")).toBe(true);
+    Object.assign(sector, { pricingMode: "costPlus", pricingPosture: 0.1 });
+    const [output] = auto.outputs;
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      turn: 0,
+      capacityUnits: 10,
+      inputsConsumed: 600,
+      labourPaid: 300,
+      otherOperatingPaid: 100,
+      products: [{ commodity: output.commodity, book: output.book, producedUnits: 10 }],
+    };
+    const { plan } = prepareProducerPhysicalSector(input).prepared;
+    const produced = plan.outputs.filter((o) => o.unitsPerOutput > 0);
+    expect(produced.every((o) => o.policy.kind === "costPlus")).toBe(true);
+    expect(produced[0].policy).toEqual({ kind: "costPlus", markup: 0.1 });
+    expect(produced).toHaveLength(1);
+    expect(plan.costPlusUnitCostByOutput).toEqual({
+      [`${output.commodity}|${output.book}`]: 100,
+    });
+  });
+
+  it("carries last turn's posted ask, sales and ask bracket into the plan", () => {
+    const { input, sector } = fixture();
+    sector.sectorType = "media";
+    const bracket = { lowerAsk: 9, rejectedAsk: 11, referenceUnitPrice: 10, turns: 1 };
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      turn: 0,
+      soldUnits: 20,
+      products: [
+        {
+          commodity: "advertising",
+          book: "world",
+          offeredUnits: 20,
+          soldUnits: 20,
+          askingUnitPrice: 10,
+          askBracket: bracket,
+        },
+        // An older receipt line without a bracket still carries its ask.
+        { commodity: "software", book: "world", offeredUnits: 5, soldUnits: 1, askingUnitPrice: 7 },
+      ],
+    };
+    const { plan } = prepareProducerPhysicalSector(input).prepared;
+    expect(plan.askBracketByOutput).toEqual({
+      "advertising|world": { ask: 10, soldUnits: 20, offeredUnits: 20, bracket },
+      "software|world": { ask: 7, soldUnits: 1, offeredUnits: 5 },
+    });
+  });
+
   it("funds the extra 2027 Standard retail throughput with proportional input purchases", () => {
     const { input, sector, env } = fixture();
     sector.sectorType = "retail";
@@ -74,8 +194,9 @@ describe("physical producer preparation", () => {
 
     expect(billedInputBudget(plan)).toBeGreaterThan(0);
     expect(billedInputBudget(plan)).toBeCloseTo(billedInputBudget(before) * 1.26, 8);
-    expect(plan.outputs).toHaveLength(1);
-    expect(plan.outputs[0]).toMatchObject({ commodity: "retail", unitsPerOutput: 1 });
+    // A store makes and offers nothing; households buy through it.
+    expect(plan.outputs).toHaveLength(0);
+    expect(plan.store?.resaleValuePerRunUnit).toBeGreaterThan(0);
     expect(target.capacity.ownedDailyUnits).toBe(sector.capitalStock);
     expect(target.capacity.paidBookAnchor).toBe(sector.capacityBookAnchor);
   });
@@ -180,7 +301,7 @@ describe("physical producer preparation", () => {
     env.lookups.preset = "2027-default";
     const current = prepareProducerPhysicalSector(input).prepared;
 
-    expect(current.plan.outputMultiplier).toBeCloseTo(prior.plan.outputMultiplier * 1.4, 10);
+    expect(current.plan.outputMultiplier).toBeCloseTo(prior.plan.outputMultiplier * 3, 10);
     expect(current.plan.inputs).toEqual(prior.plan.inputs);
     expect(current.plan.outputs).toEqual(prior.plan.outputs);
     expect(current.plan.outputs.map((output) => output.commodity).sort()).toEqual([
@@ -358,6 +479,37 @@ describe("physical producer preparation", () => {
     expect(plan.expectedUnitRevenue).toBeCloseTo(made.unitsPerOutput * 40, 12);
   });
 
+  it("plans a store's full run whatever share of it last turn's sales used", () => {
+    const { input, env, sector } = fixture();
+    sector.sectorType = "retail";
+    env.currentYear = 2027;
+    env.lookups.preset = "2027-default";
+    env.demandPlanStage = 1;
+    env.runPlanStage = 3;
+    env.lowUseCostStage = 1;
+    env.runPaceDrop = 0.25;
+    const full = prepareProducerPhysicalSector(input).prepared.plan;
+    // Last turn the store resold a twentieth of its run: the read that, fed to
+    // the plant run planner, shrank every store's capacity turn after turn.
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      turn: env.currentTurn - 1,
+      activeUnits: 240,
+      plannedRunShare: 1,
+      producedUnits: 12,
+      offeredUnits: 240,
+      soldUnits: 12,
+      revenue: 400,
+      inputsConsumed: 100,
+      store: { goodsBoughtWholesale: 1000, markupEarned: 400, wholesaleByCommodity: {} },
+    };
+    const after = prepareProducerPhysicalSector(input).prepared.plan;
+    expect(after.plannedRunShare).toBe(1);
+    expect(after.outputMultiplier).toBeCloseTo(full.outputMultiplier, 12);
+    // A plant with the same read cuts its run.
+    sector.sectorType = "financial";
+    expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBeLessThan(1);
+  });
+
   it("plans from last turn's plan under the run plan stage, and changes nothing while it is off", () => {
     const { input, env, sector } = fixture();
     env.demandPlanStage = 1;
@@ -386,6 +538,56 @@ describe("physical producer preparation", () => {
     expect(on.plannedRunShare).toBeCloseTo(0.36, 12);
     expect(on.priorGlutTurns).toBe(0);
     expect(off.plannedRunShare).toBeCloseTo(0.18, 12);
+  });
+
+  it("does not hold a money-losing plant with unsold output at a full run for its own sites (ticket 1884)", () => {
+    const { input, env, sector } = fixture();
+    sector.strategyId = "fintech";
+    env.demandPlanStage = 1;
+    env.runPlanStage = 1;
+    env.captiveDeliveryStage = 1;
+    // A fintech branch whose software all went to its own sites while half
+    // its financial services went unsold in a glutted market.
+    const receipt = (revenue: number) => ({
+      worldEpoch: "world",
+      turn: env.currentTurn - 1,
+      activeUnits: 100,
+      plannedRunShare: 1,
+      plannedUnits: 100,
+      producedUnits: 100,
+      offeredUnits: 100,
+      soldUnits: 30,
+      revenue,
+      inputsConsumed: 80000,
+      labourPaid: 20000,
+      valuationCredit: 76000,
+      valuationCharge: 76000,
+      products: [
+        {
+          commodity: "financial_services",
+          producedUnits: 60,
+          offeredUnits: 60,
+          soldUnits: 30,
+          revenue,
+          askingUnitPrice: 2000,
+        },
+        {
+          commodity: "software",
+          producedUnits: 40,
+          offeredUnits: 40,
+          soldUnits: 0,
+          internalDeliveredUnits: 40,
+          ownSiteDemandUnits: 40,
+          askingUnitPrice: 1900,
+        },
+      ],
+    });
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = receipt(150000);
+    // Profitable: its own sites' demand holds it at a full run.
+    expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBe(1);
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = receipt(60000);
+    // Losing money with output unsold: the output rules cut it.
+    expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBeLessThan(1);
   });
 
   it("runs a two-product plant at its sold-out dear line, not its glutted cheap one, under the joint run stage", () => {
@@ -685,6 +887,113 @@ describe("physical producer preparation", () => {
     expect(halted.prepared.plan.otherOperatingCost).toBe(running.prepared.plan.otherOperatingCost);
   });
 
+  it("lets loss-making mines serve recent buyers from held stock", () => {
+    const { input, env, sector } = fixture();
+    env.currentYear = 2027;
+    env.lookups.preset = "2027-default";
+    env.runPlanStage = 3;
+    env.demandPlanStage = 1;
+    sector.sectorType = "extraction";
+    sector.strategyId = "iron_mining";
+    env.lookups.stateResourceCapacityByState.set(sector.stateId, { iron: 1000 });
+    const stock = [{ commodity: "iron", book: "world", units: 15, quoteUnitCost: 10 }];
+    sector.producerInventory!.outputStock = stock;
+    const line = {
+      commodity: "iron",
+      book: "world",
+      offeredUnits: 30,
+      soldUnits: 12,
+      internalDeliveredUnits: 0,
+      revenue: 200,
+    };
+    const previous = {
+      worldEpoch: "world",
+      turn: 0,
+      activeUnits: 40,
+      producedUnits: 20,
+      offeredUnits: 30,
+      soldUnits: 12,
+      revenue: 200,
+      inputsConsumed: 400,
+      profit: 1,
+      products: [line],
+    };
+    const record = sector as unknown as { producerSettlement: unknown };
+    record.producerSettlement = previous;
+    const profitable = prepareProducerPhysicalSector(input).prepared.plan;
+    record.producerSettlement = { ...previous, profit: -200 };
+    const losing = prepareProducerPhysicalSector(input).prepared.plan;
+    expect(losing.plannedRunShare).toBeCloseTo(profitable.plannedRunShare! * 0.7);
+    expect(losing.outputMultiplier).toBeCloseTo(profitable.outputMultiplier * 0.7);
+    expect(losing.otherOperatingCost).toBeLessThan(profitable.otherOperatingCost);
+    expect(losing.outputStock).toEqual(profitable.outputStock);
+
+    record.producerSettlement = {
+      ...previous,
+      profit: -200,
+      products: [{ ...line, internalDeliveredUnits: 1 }],
+    };
+    expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBe(
+      profitable.plannedRunShare
+    );
+    record.producerSettlement = { ...previous, profit: -200 };
+    sector.producerInventory!.outputStock = [{ ...stock[0], units: 14 }];
+    expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBe(
+      profitable.plannedRunShare
+    );
+  });
+
+  it("trims a loss-making mine's run when partial stock can replace the cut", () => {
+    const { input, env, sector } = fixture();
+    env.currentYear = 2027;
+    env.lookups.preset = "2027-default";
+    env.runPlanStage = 3;
+    env.demandPlanStage = 1;
+    sector.sectorType = "extraction";
+    sector.strategyId = "iron_mining";
+    env.lookups.stateResourceCapacityByState.set(sector.stateId, { iron: 1000 });
+    const lot = { commodity: "iron", book: "world", units: 5, quoteUnitCost: 10 };
+    sector.producerInventory!.outputStock = [lot];
+    const previous = {
+      worldEpoch: "world",
+      turn: 0,
+      activeUnits: 40,
+      plannedRunShare: 1,
+      producedUnits: 20,
+      offeredUnits: 30,
+      soldUnits: 12,
+      revenue: 200,
+      inputsConsumed: 400,
+      profit: -200,
+      products: [
+        {
+          commodity: "iron",
+          book: "world",
+          producedUnits: 20,
+          offeredUnits: 30,
+          soldUnits: 12,
+          internalDeliveredUnits: 0,
+          revenue: 200,
+        },
+      ],
+    };
+    const record = sector as unknown as { producerSettlement: unknown };
+    record.producerSettlement = { ...previous, profit: 1 };
+    const normal = prepareProducerPhysicalSector(input).prepared.plan;
+
+    record.producerSettlement = previous;
+    const trimmed = prepareProducerPhysicalSector(input).prepared.plan;
+    expect(trimmed.plannedRunShare).toBeCloseTo(normal.plannedRunShare! * 0.8);
+    expect(trimmed.outputMultiplier).toBeCloseTo(normal.outputMultiplier * 0.8);
+    expect(trimmed.labourCost).toBeLessThan(normal.labourCost);
+    expect(trimmed.outputStock).toEqual([lot]);
+
+    sector.producerInventory!.outputStock = [{ ...lot, units: 1 }];
+    expect(prepareProducerPhysicalSector(input).prepared.plan.plannedRunShare).toBe(
+      normal.plannedRunShare
+    );
+  });
+
   it("bills extraction materials only for the resource share the state can supply", () => {
     const { input, env, sector } = fixture();
     sector.sectorType = "extraction";
@@ -744,4 +1053,22 @@ describe("carried country-book stock", () => {
     } as unknown as CorporateSector;
     expect(withStateBooks(plain)).toBe(plain);
   });
+});
+
+it("catches up a receipt-excluded entrant on its real opening without rebasing paid work", () => {
+  const { input, env, sector } = fixture();
+  sector.capitalStock = 0;
+  sector.capacityBookAnchor = 0;
+  sector.buildQueue = [
+    { startTurn: 0, onlineTurn: 4, unitsOrdered: 40, costPaidAnchor: 1000, smooth: true },
+  ];
+  env.currentTurn = 2;
+  env.producerOpeningTurn = 1;
+  expect(() => prepareProducerPhysicalSector(input)).toThrow("reconciled opening generation");
+  env.producerOpeningTurnsBySector = new Map([[sector._id.toHexString(), 0]]);
+  const { target, plan } = prepareProducerPhysicalSector(input).prepared;
+  expect(target.capacity.completedTurn).toBe(0);
+  expect(target.capacity.buildQueue).toEqual(sector.buildQueue);
+  expect(plan.capacityUnits).toBeGreaterThan(0);
+  expect(sector.producerCapacity?.turn).toBe(0);
 });

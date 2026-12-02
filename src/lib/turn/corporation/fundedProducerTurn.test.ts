@@ -351,6 +351,31 @@ describe("funded producer turn after a missed economy step", () => {
 });
 
 describe("fundedReceiptOf", () => {
+  it("carries a store's goods resold beside revenue, never inside it", async () => {
+    const { fundedSectorResult } = await import("@/lib/market/producerMarket/fundedSectorRules");
+    const { fundedReceiptOf } = await import("./fundedProducerTurn");
+    const receipt = fundedReceiptOf(
+      {
+        revenue: 40,
+        profit: 25,
+        producedUnits: 3,
+        soldUnits: 3,
+        store: { goodsBoughtWholesale: 100, markupEarned: 40, wholesaleByCommodity: {} },
+      },
+      0
+    );
+    expect(receipt.storeGoodsResold).toBe(100);
+    const result = fundedSectorResult(
+      { hourlyRevenue: 0, costs: 0, effectiveMargin: 0, hourlyGrowthCost: 0 } as Parameters<
+        typeof fundedSectorResult
+      >[0],
+      receipt
+    );
+    // Economic revenue stays the markup; the goods ride beside it.
+    expect(result.hourlyRevenue).toBe(40);
+    expect(result.storeGoodsResold).toBe(100);
+  });
+
   it("carries priced own-site charges and income into the sector accounts", async () => {
     const { fundedSectorOpsAll } = await import("@/lib/market/producerMarket/fundedSectorRules");
     const { fundedReceiptOf } = await import("./fundedProducerTurn");
@@ -388,5 +413,71 @@ describe("fundedReceiptOf", () => {
     expect(
       fundedReceiptOf({ revenue: 1, profit: 1, producedUnits: 1, soldUnits: 1 }, 0)
     ).not.toHaveProperty("internalSupplyCharge");
+  });
+
+  it("carries inputs, wages and the site bill, arrears included, for the cost record", async () => {
+    const { fundedReceiptOf } = await import("./fundedProducerTurn");
+    expect(
+      fundedReceiptOf(
+        {
+          revenue: 10,
+          profit: 1,
+          producedUnits: 5,
+          soldUnits: 5,
+          inputsConsumed: 4,
+          labourPaid: 3,
+          labourArrears: 1,
+          otherOperatingPaid: 2,
+          otherOperatingArrears: 1,
+        },
+        0
+      )
+    ).toMatchObject({ inputsConsumed: 4, labour: 4, siteOperating: 3 });
+  });
+});
+
+describe("store with leftover output stock", () => {
+  it("settles the turn and clears the leftover instead of stopping", async () => {
+    const { memory, corp, scopes, household, operating, db } = world();
+    const doc = memory.collection("corporateSectors").docs[0];
+    doc.sectorType = "retail";
+    doc.producerQuotes = {};
+    doc.producerInventory = {
+      worldEpoch: "world",
+      turn: 0,
+      inputStock: [],
+      // Leftover software from the e-commerce recipe a site ran before it became a store.
+      outputStock: [{ commodity: "software", book: "world", units: 0.0268, quoteUnitCost: 641.96 }],
+    };
+    const store = { ...(doc as unknown as Parameters<typeof prepareProducerSector>[0]["sector"]) };
+    await runCorporationProducerMarket(db, {
+      worldEpoch: "world",
+      turn: 1,
+      corporations: [corp],
+      walletScopes: scopes,
+      rates: new Map([["USD", RATE]]),
+      prepare: () => [
+        prepareProducerSector({
+          worldEpoch: "world",
+          turn: 1,
+          sector: store,
+          recipe: { supply: { advertising: 1 }, demand: {}, eraUnitScale: 1 },
+          markets: new Map([
+            ["advertising", { book: "world", referenceUnitPrice: 3, maximumInputUnitPrice: 4 }],
+          ]),
+          outputMultiplier: 1,
+          operatingRecipeRatio: 1,
+          recessionCapacityFactor: 1,
+          labourCost: 10,
+          otherOperatingCost: 5,
+          labourRecipientAccountId: household,
+          operatingRecipientAccountId: operating,
+        }),
+      ],
+      demand: { households: [] },
+    });
+    const after = memory.collection("corporateSectors").docs[0];
+    expect((after.producerInventory as { outputStock: unknown[] }).outputStock).toEqual([]);
+    expect((after.producerSettlement as { turn: number }).turn).toBe(1);
   });
 });

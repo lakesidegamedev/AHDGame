@@ -1,7 +1,8 @@
+import { withTurnValueSettlement } from "./withTurnValueSettlement";
 /**
  * Central Bank Chair Turn Processing.
  *
- * Chair infamy from inflation and GDP growth: high inflation or low growth raises it, low inflation or high growth lowers it, with natural 5% decay per turn (same as character infamy). Positive effects are dampened at higher scrutiny: multiplier = max(0.1, 1 - chairInfamy/150). Clamped 0-100.
+ * Chair infamy from inflation and GDP growth: inflation far from target or low growth raises it, inflation near target or high growth lowers it, with natural 5% decay per turn (same as character infamy). Positive effects are dampened at higher scrutiny: multiplier = max(0.1, 1 - chairInfamy/150). Clamped 0-100.
  *
  * Chair bonus: +0.5 national influence per turn base; if chairInfamy > 25, halve to +0.25 NPI and debit 1.5 actions (actionRefresh grants chairActionBonus = 3, net 1.5).
  *
@@ -15,8 +16,7 @@ import { syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import type { CentralBank } from "@/lib/db/types/centralBank";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+
 import type { State } from "@/lib/db/types/state";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
@@ -35,7 +35,8 @@ import {
   resolveRecoveryDelta,
   stanceIsCorrect,
 } from "@/lib/centralBank/credibility";
-import { INFAMY_PENALTY_THRESHOLD, scrutinyReliefDampener } from "@/lib/centralBank/scrutinyRules";
+import { INFAMY_PENALTY_THRESHOLD, computeScrutinyDelta } from "@/lib/centralBank/scrutinyRules";
+export { computeScrutinyDelta } from "@/lib/centralBank/scrutinyRules";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { getStatesCollection } from "@/lib/db/collections/states";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
@@ -44,12 +45,8 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 
-/** Fallback target inflation rate — deviations drive infamy */
-const TARGET_INFLATION = 2.0;
 /** Target GDP growth — deviations drive infamy */
 const TARGET_GROWTH = 2.0;
-/** How much each 1% deviation from targets moves infamy per turn */
-const INFAMY_COEFFICIENT = 0.5;
 /** Natural decay rate per turn (5%, same as character infamy) */
 const INFAMY_DECAY = 0.95;
 
@@ -60,29 +57,6 @@ const MAX_SCRUTINY_DIAGNOSTICS = 5;
 
 function finiteOr(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-
-/**
- * Compute the per-turn scrutiny delta (before decay).
- * Exported so the client can mirror this calculation for display.
- */
-export function computeScrutinyDelta(
-  inflationRate: number,
-  gdpGrowth: number,
-  currentInfamy: number,
-  targetInflation = TARGET_INFLATION
-): number {
-  const inflationDelta = (inflationRate - targetInflation) * INFAMY_COEFFICIENT;
-  const growthDelta = (TARGET_GROWTH - gdpGrowth) * INFAMY_COEFFICIENT;
-  let totalDelta = inflationDelta + growthDelta;
-
-  // Dampen positive effects (negative delta = infamy reduction) at high scrutiny
-  if (totalDelta < 0) {
-    const dampener = scrutinyReliefDampener(currentInfamy);
-    totalDelta *= dampener;
-  }
-
-  return totalDelta;
 }
 
 export interface CentralBankChairTurnResult {
@@ -106,6 +80,12 @@ export async function processCentralBankChairTurn(
   db: Db,
   currentTurn: number
 ): Promise<CentralBankChairTurnResult> {
+  return withTurnValueSettlement(db, "central-bank-chair", currentTurn, (db) =>
+    applyChairTurn(db, currentTurn)
+  );
+}
+
+async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankChairTurnResult> {
   const banks = await centralBanksCollection(db)
     .find({})
     .project<

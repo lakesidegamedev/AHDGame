@@ -3,12 +3,19 @@ import { SECTOR_DEMAND, SECTOR_SUPPLY } from "@/lib/constants/commodities";
 
 import type { CorporationType, OperatingSectorType } from "@/lib/constants/corporations";
 import {
-  CONTRACT_OVERCOMMIT_TOLERANCE,
   AI_SUPPLIER_MAX_DISCOUNT,
   SUPPLY_AGREEMENT_PRICE_BAND,
   type SupplyAgreement,
+  type SupplyAgreementPriceMode,
 } from "@/lib/db/types/supplyAgreement";
-import { computeSupplierCommodityCapacityUnits } from "@/lib/corporations/supplyAgreementCapacity";
+import {
+  SUPPLY_AGREEMENT_FIXED_PRICE_BAND,
+  roundFixedPrice,
+} from "@/lib/corporations/supplyExchange/rules/contractPricing";
+import {
+  computeSupplierCommodityCapacityUnits,
+  computeSupplierMaxContractableUnits,
+} from "@/lib/corporations/supplyAgreementCapacity";
 
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import {
@@ -55,6 +62,8 @@ export type NppAgreementParty = {
     transitionFromStrategyId?: string | null;
     retoolRescaleApplied?: boolean;
     transitionStartTurn?: number | null;
+    /** Latest full-policy output; bounds new contract volume. */
+    contractAchievableUnits?: number | null;
     productionPolicyLevel?: number | null;
     embargoSuspended?: boolean | null;
     embargoExportExposure?: number | null;
@@ -73,6 +82,11 @@ export type ExistingNppAgreement = {
   stateId?: string;
   volumeCap: number;
   pricePremium: number;
+  /** Price mode of a newer-mode proposal; absent on a legacy premium agreement. */
+  priceMode?: SupplyAgreementPriceMode;
+  /** Set-price mode: the proposed per-unit price and the market price it was bounded against. */
+  fixedUnitPrice?: number;
+  signingMarketPrice?: number;
   status: SupplyAgreement["status"];
   /** Corporation that authored the standing offer (a buyer-authored pending proposal). */
   proposedByCorpId?: string;
@@ -88,7 +102,14 @@ export type NppAgreementDecision =
   | { action: "activate"; agreementId: string }
   | { action: "cancelNotice"; agreementId: string }
   /** Supplier answers a player proposal with the terms it would sign. */
-  | { action: "counter"; agreementId: string; pricePremium: number; volumeCap: number }
+  | {
+      action: "counter";
+      agreementId: string;
+      pricePremium: number;
+      volumeCap: number;
+      /** Set-price mode only: the countered per-unit price, kept in the offer's own mode. */
+      fixedUnitPrice?: number;
+    }
   /** Supplier turns a player proposal down; the reason is shown to the player. */
   | { action: "decline"; agreementId: string; reason: NppDeclineReason }
   | {
@@ -252,6 +273,8 @@ export function decideNppSupplyAgreements(args: {
   staggerEligible: (corpId: string) => boolean;
   /** Player buyers by corp id, for supplier-side accepts of their proposals. */
   externalBuyers?: ReadonlyMap<string, ExternalBuyer>;
+  /** Direct company restrictions frozen for this decision pass. */
+  accountPairMayTrade?: (supplierId: string, buyerId: string) => boolean;
   /** True when trade between the two countries is walled off for this commodity. */
   tradeBlocked?: (
     commodity: CommodityType,
@@ -311,6 +334,8 @@ export function decideNppSupplyAgreements(args: {
   // 1. Auto-accept inbound pending proposals the NPP buyer actually needs.
   for (const a of agreements) {
     if (a.status !== "pending") continue;
+    if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
+      continue;
     if (!agreementHasScope(a)) continue;
     const buyer = byId.get(a.buyerCorpId);
     if (!buyer || buyer.isNatcorp) continue;
@@ -343,6 +368,8 @@ export function decideNppSupplyAgreements(args: {
     const accepted = new Map<string, number>();
     for (const a of agreements) {
       if (a.status !== "pending") continue;
+      if (args.accountPairMayTrade && !args.accountPairMayTrade(a.supplierCorpId, a.buyerCorpId))
+        continue;
       if (!agreementHasScope(a)) continue;
       const buyer = args.externalBuyers.get(a.buyerCorpId);
       if (!buyer || a.proposedByCorpId !== a.buyerCorpId) continue;
@@ -363,7 +390,7 @@ export function decideNppSupplyAgreements(args: {
         out.push({ action: "decline", agreementId: a.id, reason: "invalidVolume" });
         continue;
       }
-      const capacity = computeSupplierCommodityCapacityUnits({
+      const maxContractable = computeSupplierMaxContractableUnits({
         sectors: supplier.sectors,
         commodity: a.commodity,
         isNatcorp: supplier.isNatcorp,
@@ -374,15 +401,17 @@ export function decideNppSupplyAgreements(args: {
       const key = `${supplier.corpId}|${a.commodity}|${a.stateId ?? NO_STATE}`;
       const taken = accepted.get(key) ?? 0;
       const spare =
-        capacity * CONTRACT_OVERCOMMIT_TOLERANCE -
+        maxContractable -
         liveBeforeAccepts!.committedVolume(supplier.corpId, a.commodity, a.stateId) -
         taken;
       // Always answer within a turn: sign the proposal as written, or counter
       // with the closest terms the supplier can honour (price no deeper than
       // the glut discount, volume no more than its spare capacity).
+      const setPrice =
+        a.priceMode === "fixed" && a.signingMarketPrice != null && a.signingMarketPrice > 0;
       const price = Math.min(
         Math.max(a.pricePremium, NPP_CONTRACT_GLUT_PREMIUM),
-        SUPPLY_AGREEMENT_PRICE_BAND
+        setPrice ? SUPPLY_AGREEMENT_FIXED_PRICE_BAND : SUPPLY_AGREEMENT_PRICE_BAND
       );
       const volume = Math.min(a.volumeCap, Math.floor(spare));
       if (!(volume >= 1)) {
@@ -393,7 +422,15 @@ export function decideNppSupplyAgreements(args: {
         out.push({ action: "activate", agreementId: a.id });
         accepted.set(key, taken + a.volumeCap);
       } else {
-        out.push({ action: "counter", agreementId: a.id, pricePremium: price, volumeCap: volume });
+        out.push({
+          action: "counter",
+          agreementId: a.id,
+          pricePremium: price,
+          volumeCap: volume,
+          ...(setPrice
+            ? { fixedUnitPrice: roundFixedPrice(a.signingMarketPrice! * (1 + price)) }
+            : {}),
+        });
       }
     }
   }
@@ -476,7 +513,7 @@ export function decideNppSupplyAgreements(args: {
     }
 
     for (const { commodity, stateId } of outputScopes.values()) {
-      const capacity = computeSupplierCommodityCapacityUnits({
+      const maxContractable = computeSupplierMaxContractableUnits({
         sectors: supplier.sectors,
         commodity,
         isNatcorp: supplier.isNatcorp,
@@ -486,8 +523,7 @@ export function decideNppSupplyAgreements(args: {
       });
       const uncommitted = Math.max(
         0,
-        capacity * CONTRACT_OVERCOMMIT_TOLERANCE -
-          live.committedVolume(supplier.corpId, commodity, stateId)
+        maxContractable - live.committedVolume(supplier.corpId, commodity, stateId)
       );
       const volumeCap = uncommitted * NPP_CONTRACT_CAPACITY_SHARE;
       if (!(volumeCap > 0)) continue;
@@ -498,6 +534,8 @@ export function decideNppSupplyAgreements(args: {
 
       for (const buyer of parties) {
         if (buyer.corpId === supplier.corpId) continue;
+        if (args.accountPairMayTrade && !args.accountPairMayTrade(supplier.corpId, buyer.corpId))
+          continue;
         if (buyer.isNatcorp) continue;
         if (buyer.isPlayer) continue;
         if (buyer.countryId !== supplier.countryId) continue;

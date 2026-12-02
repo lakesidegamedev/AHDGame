@@ -328,7 +328,7 @@ describe("120-turn upkeep-heavy loop (the #2043 shape)", () => {
         corporation: corp,
         sectors: [sector],
         corpOverheadAnchor: 0,
-        fxByCurrency: new Map(),
+        fxByCurrency: new Map([["SUR", 1]]),
       });
       expect(estimated).toBeGreaterThan(0);
       expect(estimated).toBeLessThan(LOSS);
@@ -488,8 +488,10 @@ describe("corporationHistory persistence", () => {
         if (name === "corporationHistory") {
           return {
             aggregate: () => ({ toArray: async () => [] }),
-            insertMany: async (docs: Record<string, unknown>[]) => {
-              inserted.push(...docs);
+            bulkWrite: async (
+              ops: { updateOne: { update: { $setOnInsert: Record<string, unknown> } } }[]
+            ) => {
+              inserted.push(...ops.map((op) => op.updateOne.update.$setOnInsert));
               return {};
             },
           };

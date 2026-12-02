@@ -141,8 +141,43 @@ describe("bank treasury rules", () => {
       requiredReserves: 200_000,
       withdrawalBufferLocal: 20_000,
       nextTurnDueInterest: 2_500,
+      liquidityAdvanceHeldLocal: 0,
       floorLocal: 222_500,
     });
+  });
+
+  it("holds an outstanding central bank advance in cash so the sweep cannot spend it", () => {
+    // Shape of the failure this guards: a bank with about 400M of deposits was
+    // handed a 6.36B advance it never asked for. The sweep bought bills at the
+    // ask, the solvency pass marked them at the bid, and the 2 percent spread on
+    // the whole advance exceeded the bank's equity.
+    const floor = computeBankTreasuryCashFloor({
+      cashBackedDeposits: 400_000_000,
+      npcDeposits: 400_000_000,
+      reserveRatio: 0.1,
+      nextTurnDueInterest: 150_000,
+      liquidityAdvanceDebt: 6_360_978_952,
+    });
+    expect(floor.liquidityAdvanceHeldLocal).toBe(6_360_978_952);
+    const ownCashAboveFloor = 1_000_000;
+    const plans = planBankTreasurySweep(
+      [
+        {
+          bondId: "bill",
+          remainingTurns: 9,
+          publicFloatUnits: 500_000_000,
+          askPerUnitLocal: 984.1,
+          annualizedContractYieldPercent: 20,
+          eligible: true,
+        },
+      ],
+      floor.floorLocal + ownCashAboveFloor,
+      floor.floorLocal,
+      1
+    );
+    const spent = plans.reduce((sum, plan) => sum + plan.costLocal, 0);
+    expect(spent).toBeLessThanOrEqual(ownCashAboveFloor);
+    expect(plans[0]?.units).toBe(Math.floor(ownCashAboveFloor / 984.1));
   });
 
   it("quotes only same-currency sovereign public float within 48 turns", () => {
@@ -268,6 +303,41 @@ describe("bank treasury rules", () => {
         4
       )
     ).toEqual([{ bondId: "affordable", units: 1, askPerUnitLocal: 1_000, costLocal: 1_000 }]);
+  });
+
+  it("never books an ask-to-bid loss larger than the bank's net assets", () => {
+    // A bank reopened at zero net assets swept 554.55M into bills at 980.7 that
+    // were marked at 960.9 the same turn: an 11.15M loss on a bank with none to give.
+    const bill = {
+      bondId: "bill",
+      remainingTurns: 13,
+      publicFloatUnits: 500_000_000,
+      bidPerUnitLocal: 960.9,
+      askPerUnitLocal: 980.7,
+      annualizedContractYieldPercent: 20,
+      eligible: true,
+    };
+    const cash = 696_134_499;
+    const floor = 141_000_000;
+    expect(planBankTreasurySweep([bill], cash, floor, 3, 0)).toEqual([]);
+    const [budgeted] = planBankTreasurySweep([bill], cash, floor, 3, 1_000_000);
+    expect(budgeted.units).toBe(Math.floor(1_000_000 / (980.7 - 960.9)));
+    expect(budgeted.units * (980.7 - 960.9)).toBeLessThanOrEqual(1_000_000);
+    // Ample net assets: cash, not the budget, binds.
+    const [unbounded] = planBankTreasurySweep([bill], cash, floor, 3, 1_000_000_000);
+    expect(unbounded.units).toBe(Math.floor((cash - floor) / 980.7));
+    // The budget is shared across bills, and a bill with no bid counts its whole ask.
+    const plans = planBankTreasurySweep(
+      [bill, { ...bill, bondId: "second", annualizedContractYieldPercent: 10 }],
+      cash,
+      floor,
+      3,
+      1_000_000
+    );
+    expect(plans).toHaveLength(1);
+    expect(
+      planBankTreasurySweep([{ ...bill, bidPerUnitLocal: undefined }], cash, floor, 3, 900)
+    ).toEqual([]);
   });
 
   it("uses the same interest-bearing deposit balances as the liability hurdle", () => {

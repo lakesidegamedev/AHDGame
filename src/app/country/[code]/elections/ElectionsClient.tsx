@@ -52,6 +52,7 @@ import { buildOfficeSections, defaultOpenSections, summarize } from "./elections
 import { ElectionsHero } from "./components/ElectionsHero";
 import { ElectionsControls } from "./components/ElectionsControls";
 import { ElectionsSkeleton } from "./components/ElectionsSkeleton";
+import { EMBEDDED_RESULTS_PLACEHOLDER_CLASS } from "@/components/elections/liveResults/embeddedResultsPlaceholder";
 import { OfficeSection } from "./components/OfficeSection";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -83,7 +84,7 @@ const ChamberComposition = dynamic(
 
 // Live results only render on an election night, and the embed's chain reaches
 // the turn engine's seat allocation tables. Its own loading state is the same
-// 10rem placeholder, so the lazy chunk lands in exactly the space it reserves.
+// placeholder, sized to the finished board, so neither step moves the list.
 const EmbeddedParliamentaryResults = dynamic(
   () =>
     import("@/components/elections/liveResults/EmbeddedParliamentaryResults").then(
@@ -91,9 +92,7 @@ const EmbeddedParliamentaryResults = dynamic(
     ),
   {
     ssr: false,
-    loading: () => (
-      <div className="mb-6 h-40 animate-pulse rounded-xl border border-card-border bg-card" />
-    ),
+    loading: () => <div className={EMBEDDED_RESULTS_PLACEHOLDER_CLASS} aria-hidden />,
   }
 );
 
@@ -411,8 +410,8 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
             {effectiveView === "map" && (
               <div className="rounded-xl border border-card-border bg-card p-5">
                 <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-foreground">Election map</h2>
-                  <span className="text-xs text-muted">
+                  <h2 className="text-body font-semibold text-foreground">Election map</h2>
+                  <span className="text-body-sm text-muted">
                     Click a {regionLabel.toLowerCase()} to see its races
                   </span>
                 </div>
@@ -461,7 +460,7 @@ export default function ElectionsClient({ code, initialElections }: ElectionsCli
             <div className="pt-2">
               <Link
                 href={`/country/${code.toLowerCase()}`}
-                className="text-sm text-muted transition-colors hover:text-foreground"
+                className="text-body text-muted transition-colors hover:text-foreground"
               >
                 &larr; Back to {countryName}
               </Link>

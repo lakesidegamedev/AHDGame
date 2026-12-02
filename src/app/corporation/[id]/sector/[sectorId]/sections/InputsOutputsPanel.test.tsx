@@ -425,6 +425,132 @@ describe("InputsOutputsPanel layout", () => {
 });
 
 describe("sold share beside own-site use", () => {
+  it("does not show private settlement details to other viewers", () => {
+    render(
+      <InputsOutputsPanel
+        commodities={commodities}
+        plants={plants}
+        countryId="US"
+        isExtraction={false}
+        forexEnabled={false}
+        exchangeRates={{}}
+        isCeo={false}
+      />
+    );
+    expect(screen.queryByLabelText("Last settled sales")).toBeNull();
+  });
+
+  it("labels real production per day and distinguishes a market price from revenue", () => {
+    const { container } = render(
+      <InputsOutputsPanel
+        isCeo
+        commodities={{
+          ...commodities,
+          supplies: [
+            flow({
+              commodity: "energy",
+              label: "Electricity",
+              icon: "kW",
+              unit: "kWh",
+              units: 999,
+              marketPrice: 12,
+              settledLanePrices: [{ book: "state:CA", price: 8 }],
+              settledSales: {
+                produced: 2,
+                offered: 3,
+                sold: 0,
+                ownSites: 3,
+                unsold: 0,
+                revenue: 0,
+              },
+            }),
+          ],
+        }}
+        plants={plants}
+        countryId="US"
+        isExtraction={false}
+        forexEnabled={false}
+        exchangeRates={{}}
+      />
+    );
+    const row = container.querySelector("#io-outputs")?.closest("section");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "0% of offers sold externally"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "Amounts are per turn"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain("2 kWh made");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain("3 kWh offered");
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "3 kWh sent to own sites"
+    );
+    expect(screen.getByLabelText("Last settled sales").textContent).toContain(
+      "Clearing price (state:CA lane average): $8/kWh"
+    );
+    expect(row?.textContent).toContain("48 kWh/day");
+    expect(row?.textContent).toContain("Market $12/unit");
+    fireEvent.click(screen.getByText("Supplied your own sites"));
+    expect(screen.getByText("0 sold outside · $0 sales")).toBeTruthy();
+  });
+
+  it("names who bought an outside sale and why the price sat under the regional price", () => {
+    render(
+      <InputsOutputsPanel
+        commodities={{
+          ...commodities,
+          supplies: [
+            {
+              ...commodities.supplies[0],
+              commodity: "energy",
+              label: "Electricity",
+              icon: "kW",
+              unit: "kWh",
+              units: 100,
+              marketPrice: 117,
+              settledSales: {
+                produced: 10,
+                offered: 10,
+                sold: 10,
+                ownSites: 0,
+                unsold: 0,
+                revenue: 1067.8,
+              },
+              outsideBuyers: {
+                buyers: [
+                  { kind: "households", name: "Households", delivered: 70, requested: 80 },
+                  {
+                    kind: "publicBuyer",
+                    name: "Government procurement",
+                    delivered: 5,
+                    requested: 5,
+                  },
+                ],
+                price: {
+                  askUnitPrice: 100,
+                  paidUnitPrice: 106.78,
+                  bookUnitPrice: 106,
+                  regionalUnitPrice: 117,
+                  gapShare: -0.0873,
+                  belowRegional: "ask_below_regional",
+                },
+              },
+            },
+          ],
+        }}
+        plants={plants}
+        countryId="US"
+        isExtraction={false}
+        forexEnabled={false}
+        exchangeRates={{}}
+      />
+    );
+    fireEvent.click(screen.getByText("100% of offers sold"));
+    expect(screen.getByText(/Households: 70(\.0)? a day/)).toBeTruthy();
+    expect(screen.getByText(/Government procurement: 5(\.0)? a day/)).toBeTruthy();
+    expect(screen.getByText(/Your ask was under the regional price/)).toBeTruthy();
+  });
+
   it("shows the own-site value next to the sold share", () => {
     render(
       <InputsOutputsPanel
@@ -447,7 +573,9 @@ describe("sold share beside own-site use", () => {
         exchangeRates={{}}
       />
     );
-    expect(screen.getByText(/70% sold · .*worth about .*1,?234.* to your sites/)).toBeTruthy();
+    expect(
+      screen.getByText(/70% of units offered sold · .*worth about .*1,?234.* to your sites/)
+    ).toBeTruthy();
   });
 });
 
@@ -517,6 +645,46 @@ describe("short input rows", () => {
     expect(container.querySelector("[data-short-input='pharmaceuticals']")).toBeNull();
   });
 
+  it("shows needed, arrived, missing and the blocker from the plant's own receipt", () => {
+    const c: CommoditiesData = {
+      ...healthcare,
+      demands: healthcare.demands.map((d) =>
+        d.commodity === "pharmaceuticals"
+          ? {
+              ...d,
+              inputAvailability: 0.5,
+              inputReceipt: {
+                turn: 7,
+                neededPerDay: 240,
+                arrivedPerDay: 144,
+                missingPerDay: 96,
+                blocker: "price_above_limit" as const,
+              },
+            }
+          : {
+              ...d,
+              inputAvailability: 1,
+              inputReceipt: {
+                turn: 7,
+                neededPerDay: 10,
+                arrivedPerDay: 10,
+                missingPerDay: 0,
+              },
+            }
+      ),
+    };
+    const { container } = renderPanel(c, idlePlants);
+    const marked = container.querySelectorAll("[data-short-input]");
+    expect(Array.from(marked).map((n) => n.getAttribute("data-short-input"))).toEqual([
+      "pharmaceuticals",
+    ]);
+    const detail = container.querySelector("[data-short-detail='pharmaceuticals']")!;
+    expect(detail.textContent).toContain("needed 240");
+    expect(detail.textContent).toContain("arrived 144");
+    expect(detail.textContent).toContain("missing 96");
+    expect(detail.textContent).toContain("above your limit");
+  });
+
   it("says so when inputs stopped the run but no input row is short", () => {
     const c: CommoditiesData = {
       ...healthcare,
@@ -537,5 +705,48 @@ describe("short input rows", () => {
     const { container } = renderPanel(c, { fillRate: 1 } as PlantsData);
     expect(container.querySelector("[data-short-input]")).toBeNull();
     expect(container.querySelector("[data-unmarked-input-stop]")).toBeNull();
+  });
+
+  describe("own-site input split", () => {
+    const rowText = (ownSitePerDay: number | undefined) => {
+      const c: CommoditiesData = {
+        ...healthcare,
+        demands: healthcare.demands.map((d) => ({
+          ...d,
+          inputAvailability: 1,
+          inputReceipt: {
+            turn: 7,
+            neededPerDay: d.units,
+            arrivedPerDay: d.units,
+            missingPerDay: 0,
+            ...(ownSitePerDay !== undefined ? { ownSitePerDay } : {}),
+          },
+        })),
+        throughput: { bindingInput: null, applied: 1, projected: 1 },
+      };
+      const { container } = renderPanel(c, { fillRate: 1 } as PlantsData);
+      return container.querySelectorAll("[data-own-site-split]");
+    };
+
+    it("keeps the plain row when no units came from own sites", () => {
+      expect(rowText(undefined).length).toBe(0);
+      expect(rowText(0).length).toBe(0);
+    });
+
+    it("splits own-site and bought units on a mixed row", () => {
+      const first = healthcare.demands[0];
+      const rows = rowText(first.units / 2);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows[0].textContent).toContain("From your own sites");
+      expect(rows[0].textContent).toContain("no charge");
+      expect(rows[0].textContent).toContain("Bought:");
+    });
+
+    it("shows only market worth when everything came from own sites", () => {
+      const rows = rowText(1e9);
+      expect(rows[0].textContent).toContain("From your own sites");
+      expect(rows[0].textContent).toContain("at market");
+      expect(rows[0].textContent).not.toContain("Bought:");
+    });
   });
 });

@@ -7,6 +7,7 @@
 import { PartyLogo } from "@/components/PartyLogo";
 import type { CoalitionViewData } from "@/components/legislature/useCoalitionView";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { seatSharePercents } from "@/lib/legislature/seatShares";
 import { computeRowRadii, getParliamentSizing } from "@/lib/charts/parliamentSizing";
 
 export interface PartySeatsDisplay {
@@ -328,6 +329,16 @@ export function SeatLegend({
   total: number;
   coalitionView?: CoalitionViewData | null;
 }) {
+  const shares = seatSharePercents(
+    seats.map((p) => p.seats),
+    total
+  );
+  const sharePct = new Map(seats.map((p, i) => [p.party, shares[i]]));
+  const pctOf = (p: { party: string }) => (sharePct.get(p.party) ?? 0).toFixed(1);
+  const groupPct = (members: Array<{ party: string }>) =>
+    (
+      members.reduce((sum, p) => sum + Math.round((sharePct.get(p.party) ?? 0) * 10), 0) / 10
+    ).toFixed(1);
   if (coalitionView) {
     return (
       <div className="space-y-3">
@@ -343,12 +354,15 @@ export function SeatLegend({
                   className="h-2.5 w-2.5 rounded-sm shrink-0"
                   style={{ backgroundColor: group.color }}
                 />
-                <span className="text-xs font-semibold text-foreground">{group.name}</span>
-                <span className="text-xs font-bold tabular-nums" style={{ color: group.color }}>
+                <span className="text-body-sm font-semibold text-foreground">{group.name}</span>
+                <span
+                  className="text-body-sm font-bold tabular-nums"
+                  style={{ color: group.color }}
+                >
                   {group.totalSeats}
                 </span>
-                <span className="text-[10px] text-muted/60 tabular-nums">
-                  ({total > 0 ? ((group.totalSeats / total) * 100).toFixed(1) : "0"}%)
+                <span className="text-body-sm text-muted/60 tabular-nums">
+                  ({groupPct(group.members)}%)
                 </span>
               </div>
               <div className="flex flex-wrap gap-x-3 gap-y-0.5 ml-[18px]">
@@ -360,16 +374,14 @@ export function SeatLegend({
                       countryId={p.countryId}
                       size="h-2.5 w-2.5"
                     />
-                    <span className="text-xs text-muted">{p.partyName}</span>
+                    <span className="text-body-sm text-muted">{p.partyName}</span>
                     <span
-                      className="text-xs font-semibold tabular-nums"
+                      className="text-body-sm font-semibold tabular-nums"
                       style={{ color: p.partyColor }}
                     >
                       {p.seats}
                     </span>
-                    <span className="text-[10px] text-muted/60 tabular-nums">
-                      ({total > 0 ? ((p.seats / total) * 100).toFixed(1) : "0"}%)
-                    </span>
+                    <span className="text-body-sm text-muted/60 tabular-nums">({pctOf(p)}%)</span>
                   </div>
                 ))}
               </div>
@@ -388,16 +400,14 @@ export function SeatLegend({
                   countryId={p.countryId}
                   size="h-2.5 w-2.5"
                 />
-                <span className="text-xs text-muted">{p.partyName}</span>
+                <span className="text-body-sm text-muted">{p.partyName}</span>
                 <span
-                  className="text-xs font-semibold tabular-nums"
+                  className="text-body-sm font-semibold tabular-nums"
                   style={{ color: p.partyColor }}
                 >
                   {p.seats}
                 </span>
-                <span className="text-[10px] text-muted/60 tabular-nums">
-                  ({total > 0 ? ((p.seats / total) * 100).toFixed(1) : "0"}%)
-                </span>
+                <span className="text-body-sm text-muted/60 tabular-nums">({pctOf(p)}%)</span>
               </div>
             ))}
           </div>
@@ -417,13 +427,11 @@ export function SeatLegend({
             countryId={p.countryId}
             size="h-2.5 w-2.5"
           />
-          <span className="text-xs text-muted">{p.partyName}</span>
-          <span className="text-xs font-semibold tabular-nums" style={{ color: p.partyColor }}>
+          <span className="text-body-sm text-muted">{p.partyName}</span>
+          <span className="text-body-sm font-semibold tabular-nums" style={{ color: p.partyColor }}>
             {p.seats}
           </span>
-          <span className="text-[10px] text-muted/60 tabular-nums">
-            ({total > 0 ? ((p.seats / total) * 100).toFixed(1) : "0"}%)
-          </span>
+          <span className="text-body-sm text-muted/60 tabular-nums">({pctOf(p)}%)</span>
         </div>
       ))}
     </div>
@@ -445,11 +453,10 @@ export function MajorityBanner({
     .filter((p) => p.party !== "__vacant__")
     .sort((a, b) => b.seats - a.seats);
   const leader = sorted[0];
-  // Chamber votes count sitting members, not empty seats (S#362), so the
-  // majority line is half the filled seats plus one.
+  // A majority is half the full chamber plus one, so vacant seats raise no one's share.
   const filled = sorted.reduce((sum, p) => sum + p.seats, 0);
   const vacant = Math.max(0, total - filled);
-  const majority = Math.floor(filled / 2) + 1;
+  const majority = Math.floor(Math.max(total, filled) / 2) + 1;
   const vacantNote = vacant > 0 ? ` · ${vacant} vacant` : "";
 
   if (!leader || filled === 0) return null;
@@ -460,7 +467,7 @@ export function MajorityBanner({
 
   return (
     <div
-      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
+      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-body-sm ${
         hasMajority
           ? "bg-green-500/10 border border-green-500/20 text-green-400"
           : "bg-yellow-500/10 border border-yellow-500/20 text-yellow-400"

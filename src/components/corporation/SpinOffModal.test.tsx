@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { SpinOffModal } from "./SpinOffModal";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -10,13 +10,32 @@ vi.mock("@/components/PlayerSelector", () => ({
   PlayerSelector: () => <div data-testid="player-selector" />,
 }));
 
-const sectorOptions = [{ type: "energy", count: 2 }];
+const sectors = [
+  {
+    _id: "a",
+    sectorType: "energy",
+    sectorLabel: "Power",
+    stateName: "California",
+    stateId: "CA",
+    countryId: "US",
+    displayName: "North plant",
+  },
+  {
+    _id: "b",
+    sectorType: "energy",
+    sectorLabel: "Power",
+    stateName: "Nevada",
+    stateId: "NV",
+    countryId: "US",
+    displayName: "South plant",
+  },
+] as import("./CorporationPageTypes").SectorDetail[];
 
 function renderModal(cooldownTurnsRemaining?: number) {
   return render(
     <SpinOffModal
       corporationId="c1"
-      sectorOptions={sectorOptions}
+      sectors={sectors}
       cooldownTurnsRemaining={cooldownTurnsRemaining}
       onClose={vi.fn()}
       onSpunOff={vi.fn()}
@@ -44,4 +63,76 @@ describe("SpinOffModal cooldown", () => {
     renderModal(1);
     expect(screen.getByText("Spin-off is on cooldown for 1 more turn.")).toBeTruthy();
   });
+});
+
+describe("location selection", () => {
+  it("updates the selection and fee and submits only checked locations", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue({ ok: true, json: async () => ({ newCorporationId: "new" }) } as Response);
+    renderModal();
+    fireEvent.click(screen.getByLabelText("Choose locations"));
+    expect(screen.getByText(/Selected operations: 0/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("North plant"));
+    expect(screen.getByText(/Selected operations: 1/)).toBeTruthy();
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "New company" } });
+    fireEvent.click(screen.getByRole("button", { name: "Spin off" }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string).sectorIds).toEqual(["a"]);
+    fetchMock.mockRestore();
+  });
+});
+
+it("groups by country and state, selects a whole state, and keeps duplicate labels distinct in the summary", () => {
+  const repeated = [
+    { ...sectors[0], _id: "a", displayName: null },
+    { ...sectors[0], _id: "b", displayName: null },
+    { ...sectors[0], _id: "c", countryId: "CA", stateId: "other", displayName: "Other site" },
+  ];
+  render(
+    <SpinOffModal corporationId="c1" sectors={repeated} onClose={vi.fn()} onSpunOff={vi.fn()} />
+  );
+  expect(screen.getByText("Review selected operations (3)").closest("details")?.open).toBe(false);
+  fireEvent.click(screen.getByLabelText("Choose locations"));
+  expect(screen.getByText(/No operations selected/)).toBeTruthy();
+  const us = screen.getByRole("group", { name: "California (US)" });
+  const canada = screen.getByRole("group", { name: "California (CA)" });
+  fireEvent.click(within(us).getByRole("button", { name: "Select all in California (US)" }));
+  expect((within(us).getByLabelText("Power (operation 1)") as HTMLInputElement).checked).toBe(true);
+  expect((within(us).getByLabelText("Power (operation 2)") as HTMLInputElement).checked).toBe(true);
+  expect((within(canada).getByLabelText("Other site") as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByText("California (US): Power (operation 1)")).toBeTruthy();
+  expect(screen.getByText("California (US): Power (operation 2)")).toBeTruthy();
+  fireEvent.click(within(us).getByRole("button", { name: "Deselect all in California (US)" }));
+  expect(screen.getByText(/No operations selected/)).toBeTruthy();
+});
+it("selects multiple sector types for one subsidiary", async () => {
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue({ ok: true, json: async () => ({ newCorporationId: "new" }) } as Response);
+  render(
+    <SpinOffModal
+      corporationId="c1"
+      sectors={[
+        ...sectors,
+        {
+          ...sectors[0],
+          _id: "c",
+          sectorType: "technology",
+          sectorLabel: "Technology",
+          displayName: "Tech site",
+        },
+      ]}
+      onClose={vi.fn()}
+      onSpunOff={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByLabelText("Technology"));
+  expect(screen.getByText(/Selected operations: 3/)).toBeTruthy();
+  fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "New company" } });
+  fireEvent.click(screen.getByRole("button", { name: "Spin off" }));
+  expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string).sectorTypes).toEqual([
+    "energy",
+    "technology",
+  ]);
+  fetchMock.mockRestore();
 });

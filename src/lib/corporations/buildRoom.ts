@@ -14,16 +14,18 @@ import { loadBuildDemandProducers } from "./loadBuildDemandProducers";
 import type { Db } from "mongodb";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
-import type { CommodityPrice, CorporateSector, SectorBuildOrder, State } from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder, State } from "@/lib/db/types";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
 import { sectorDemandGapUnits } from "@/lib/market/sectorDemandGap";
-import { commodityDemandGap, isStateScopedCommodity } from "@/lib/market/commodityMarketScope";
+import { commodityDemandGap } from "@/lib/market/commodityMarketScope";
 import { commodityMarketScope } from "@/lib/market/rules/commodityMarketScope";
-import { latentTopUpForCountry, latentTopUpForState } from "@/lib/market/latentShortageSignal";
 import { bookFor, loadReachableBooks } from "@/lib/trade/queries/loadReachableBooks";
 import { loadFundedBuildDemand } from "./loadFundedBuildDemand";
 import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { getGameStateCollection } from "@/lib/db/collections/gameState";
+import { loadLatestStoreSales } from "@/lib/stores/loadStoreSales";
+import { storeUnmetRunUnits } from "@/lib/stores/rules/storeRules";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 
@@ -46,6 +48,16 @@ export interface BuildRoomContext {
   ): number;
 }
 
+/**
+ * Whether a strategy lists anything it makes. A store lists nothing: it has no
+ * per-product demand rows, so its room comes from the household demand its
+ * state's stores could not serve (`demandGapUnits`), and per-product rows for
+ * it would only ever read as "no figure".
+ */
+export function listsBuildOutputs(supply: Partial<Record<CommodityType, number>>): boolean {
+  return Object.values(supply).some((rate) => typeof rate === "number" && rate > 0);
+}
+
 export async function loadBuildRoomContext(db: Db): Promise<BuildRoomContext> {
   const [reachableBooks, priceDocs, funded] = await Promise.all([
     loadReachableBooks(db),
@@ -61,21 +73,29 @@ export async function loadBuildRoomContext(db: Db): Promise<BuildRoomContext> {
             stateSupply: 1,
             stateDeliveredSupply: 1,
             stateDemand: 1,
-            demandTruncatedUnits: 1,
           },
         }
       )
       .toArray(),
-    loadFundedBuildDemand(db),
+    loadFundedBuildDemand(db, undefined, true),
   ]);
   const capacity = funded ? await loadBuildDemandProducers(db) : null;
+  // A store lists no output mix. Its room is household demand routed to stores
+  // that the state's stores could not serve in the last settled turn.
+  const world = await (
+    await getGameStateCollection(db)
+  ).findOne({ _id: "current" }, { projection: { currentTurn: 1, worldEpochId: 1 } });
+  const storeSales =
+    world?.worldEpochId && typeof world.currentTurn === "number"
+      ? await loadLatestStoreSales(db, world.worldEpochId, world.currentTurn)
+      : null;
   const demandRows = (
     supply: Partial<Record<CommodityType, number>>,
     stateId: string,
     countryId: string,
     outputMultiplier = 1
   ) =>
-    funded && capacity
+    funded && capacity && listsBuildOutputs(supply)
       ? sizeBuildDemand({
           rows: funded.rows(supply, stateId, countryId),
           supply,
@@ -104,12 +124,15 @@ export async function loadBuildRoomContext(db: Db): Promise<BuildRoomContext> {
       });
       stateBalances.set(stateId, byCommodity);
     }
-  const priceDocByCommodity = new Map(priceDocs.map((p) => [p.commodity, p]));
   return {
     funded: funded != null,
     demandRows,
     demandTurn: funded?.turn,
     demandGapUnits(supplyMix, stateId, countryId) {
+      if (!listsBuildOutputs(supplyMix))
+        return storeSales
+          ? (storeUnmetRunUnits(storeSales.sales.coverageByState, stateId) ?? 0)
+          : 0;
       if (funded) {
         // This API is a raw gap; older callers subtract queues themselves.
         // demandRows supplies the fully reserved candidate-specific estimate.
@@ -127,20 +150,11 @@ export async function loadBuildRoomContext(db: Db): Promise<BuildRoomContext> {
         );
       }
       return sectorDemandGapUnits(supplyMix, (commodity) => {
-        // Restore the cap-hidden demand: state share for local outputs,
-        // country share for reachable ones (demand audit step 1).
-        const doc = priceDocByCommodity.get(commodity);
-        const latentDemandTopUp = doc
-          ? isStateScopedCommodity(commodity)
-            ? latentTopUpForState(doc, stateId)
-            : latentTopUpForCountry(doc, countryId)
-          : 0;
         return commodityDemandGap({
           commodity,
           stateBalance: stateBalances.get(stateId)?.get(commodity),
           reachableBook: bookFor(reachableBooks, countryId, commodity),
           globalBalance: globalBalances.get(commodity),
-          latentDemandTopUp,
         });
       });
     },

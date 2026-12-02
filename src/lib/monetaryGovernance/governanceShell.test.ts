@@ -1,3 +1,8 @@
+// Collection-spy fixtures isolate transport; native and atomic suites test transaction recovery.
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 /**
  * Shell tests: the turn phase, live ballots and direct rate sets route
  * through the governance machine with the same persisted path.
@@ -142,7 +147,8 @@ describe("turn shell", () => {
     const $set = setOf();
     const board = $set.fomcBoard as Array<{ seatId: string; occupantType: string }>;
     expect(board.find((s) => s.seatId === "seat-1")?.occupantType).toBe("vacant");
-    expect($set.vacancyAwaitingAutomaticSelection).toBe(true);
+    expect($set.vacancyAwaitingAutomaticSelection).toBe(false);
+    expect($set.chairMode).toBe("character");
     expect($set.lastFomcVacancyNoticeAtTurn).toBe(109);
     expect(createNotifications).toHaveBeenCalledTimes(1);
   });

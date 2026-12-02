@@ -1,3 +1,10 @@
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (_db: unknown, work: (db: unknown) => Promise<unknown>) => work(_db),
+  afterCommit: (_db: unknown, effect: () => Promise<unknown>) => effect(),
+  unboundDb: (db: unknown) => db,
+  boundSession: () => undefined,
+}));
+
 /**
  * D8/D9 crossover tests for the one-party bill lifecycle: bicameral configs
  * (RU) must clear BOTH Supreme Soviet chambers by the cast-votes majority
@@ -77,6 +84,7 @@ function makeDb(activeBills: Bill[], otherBills: Bill[]) {
             const found = allBills.find((b) => String(b._id) === String(filter._id));
             return Promise.resolve(found ?? null);
           }),
+          bulkWrite: vi.fn().mockResolvedValue({}),
           updateOne: vi.fn().mockImplementation((filter, update) => {
             updates.push({ filter, update });
             return Promise.resolve({});

@@ -30,6 +30,7 @@ describe("POST military/[unitId]/upgrade", () => {
       user: { isAdmin: false, character: { _id: "char_1" } },
     } as never);
     db.collection("cabinetMembers");
+    db.collectionMocks.cabinetMembers.findOneAndUpdate.mockResolvedValue({ ministerialActions: 1 });
     db.collection("militaryUnits");
     db.collection("federalBudget");
     vi.mocked(getGameState).mockResolvedValue({ preset: "1953-default" } as never);
@@ -68,9 +69,14 @@ describe("POST military/[unitId]/upgrade", () => {
     const res = await POST(new Request("http://x", { method: "POST" }), call());
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ techTier: 2 });
-    expect(db.collectionMocks.cabinetMembers.updateOne).toHaveBeenCalledWith(
-      { _id: "m1", ministerialActions: { $gte: 1 } },
-      { $inc: { ministerialActions: -1 } }
+    expect(db.collectionMocks.cabinetMembers.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: "m1",
+        ministerialActions: { $gte: 1 },
+        lastMinisterialActionResetDay: expect.any(String),
+      }),
+      { $inc: { ministerialActions: -1 } },
+      expect.objectContaining({ returnDocument: "after" })
     );
   });
 
@@ -108,7 +114,11 @@ describe("POST military/[unitId]/upgrade", () => {
       expect(res.status).toBe(409);
       expect(db.collectionMocks.militaryUnits.updateOne).not.toHaveBeenCalled();
       expect(db.collectionMocks.cabinetMembers.updateOne).toHaveBeenCalledWith(
-        { _id: "m1" },
+        expect.objectContaining({
+          _id: "m1",
+          lastMinisterialActionResetDay: expect.any(String),
+          ministerialActions: { $lt: 4 },
+        }),
         { $inc: { ministerialActions: 1 } }
       );
     });
@@ -198,7 +208,11 @@ describe("POST military/[unitId]/upgrade", () => {
       expect((await res.json()).error).toMatch(/appropriation/i);
       expect(db.collectionMocks.militaryUnits.updateOne).not.toHaveBeenCalled();
       expect(db.collectionMocks.cabinetMembers.updateOne).toHaveBeenCalledWith(
-        { _id: "m1" },
+        expect.objectContaining({
+          _id: "m1",
+          lastMinisterialActionResetDay: expect.any(String),
+          ministerialActions: { $lt: 4 },
+        }),
         { $inc: { ministerialActions: 1 } }
       );
     });

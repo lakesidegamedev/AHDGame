@@ -325,6 +325,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
       union: {
         id: union._id.toString(),
         name: union.name ?? genericUnionName(union.countryId, union.sectorType),
+        logoUrl: union.logoUrl ?? null,
+        ownerType: union.ownerType ?? "character",
         countryId: union.countryId,
         countryName: COUNTRY_CONFIGS[union.countryId]?.name ?? union.countryId,
         sectorType: union.sectorType,

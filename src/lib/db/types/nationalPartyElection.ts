@@ -11,6 +11,8 @@ export interface NationalPartyElection {
   countryId: CountryId;
   position: NationalPartyElectionPosition;
   status: NationalPartyElectionStatus;
+  /** Serializes a committee appointment with this election closing. */
+  interimChairRevision?: number;
   startTime: Date;
   endTime: Date;
   startTurn: number;

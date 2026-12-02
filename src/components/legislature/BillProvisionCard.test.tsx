@@ -31,7 +31,7 @@ describe("BillProvisionCard impacts", () => {
       render(<BillProvisionCard index={0} view={{ ...baseView, fiscal }} />);
       expect(screen.getByText("Budget effect")).toBeTruthy();
       expect(screen.getByText("Budget effect information unavailable")).toBeTruthy();
-      expect(screen.getByText("Metric effect information unavailable")).toBeTruthy();
+      expect(screen.queryByText("Metric effect information unavailable")).toBeNull();
       expect(screen.queryByText(/No direct/)).toBeNull();
     }
   );
@@ -120,7 +120,7 @@ describe("BillProvisionCard impacts", () => {
     );
 
     expect(screen.getByText("Budget effect")).toBeTruthy();
-    expect(screen.getByText(/Cost \$95M → \$125M\/yr/)).toBeTruthy();
+    expect(screen.getByText(/Cost \$95M\/yr → \$125M\/yr/)).toBeTruthy();
     expect(screen.getByText(/Net change −\$30M\/yr/)).toBeTruthy();
     expect(screen.getByText(/One-time transition cost \$4M/)).toBeTruthy();
     expect(screen.getByText("Metric effect")).toBeTruthy();
@@ -150,6 +150,6 @@ describe("BillProvisionCard impacts", () => {
       />
     );
 
-    expect(screen.getByText("Metric effect information unavailable")).toBeTruthy();
+    expect(screen.queryByText("Metric effect information unavailable")).toBeNull();
   });
 });

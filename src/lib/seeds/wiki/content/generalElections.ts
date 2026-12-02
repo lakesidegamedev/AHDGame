@@ -68,7 +68,7 @@ Regions seeded with **ranked choice voting** (several European countries, such a
 
 US House, State Senate, UK Commons regions and Shugiin seats use proportional allocation by the largest remainder method; Bundestag Land lists and the national list seats use Sainte-Lague above a 5% threshold. The minimum party share to win a seat in a US House race is 1 divided by (seats + 1), kept between 10% and 20%, so small delegations need 20% and delegations of 9 or more need 10%. State Senate and UK Commons regions use a flat 10%. In a 2-seat House race the winner takes both unless the runner-up reaches the threshold. The seat estimate updates every turn.
 
-If you run in a 4-seat region and your party projects to 42% of the vote, expect about 2 seats. A UK Commons party below 10% gets no seat unless no party clears the gate.
+If you run in a 4-seat region and your party projects to 42% of the vote, expect about 2 seats. A UK Commons party below 10% can still enter the allocation if qualifying parties hold less than half the vote combined. The strongest excluded groups enter first. If nobody qualifies, the highest-polling candidates enter the fallback allocation.
 
 ### When the window closes
 
@@ -114,7 +114,7 @@ Your phase plan decides when you spend; the longer version is in [Campaign Strat
 - Sit on influence and hope decay is slow. At 0.75% per turn you lose about 14% over 20 turns, more if your party holds the national executive.
 - Attack everyone. Attacks add 2 infamy to you and lower the target's favorability by 1.
 - Forget out-of-state costs: Support and Attack on a player in another state cost 1.25x (neighbour) or 1.5x (other) more actions. Barnstorm has no distance cost.
-- Withdraw to save resources unless you are pivoting. Withdrawn candidacies cannot be re-entered.
+- Withdraw to save resources unless you are pivoting. Withdrawal usually bars re-entry. Hungary’s 1991 district races and Bulgarian founding district races allow it.
 
 ## What surrounds the general
 

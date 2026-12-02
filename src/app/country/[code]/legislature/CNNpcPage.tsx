@@ -12,8 +12,7 @@ import {
 } from "./components/shared/legislaturePresentation";
 
 import { useState, useCallback, useEffect } from "react";
-import Link from "next/link";
-import { Avatar } from "@/components/Avatar";
+import { LeaderCard } from "@/components/legislature/LeaderCard";
 import { BillsList } from "@/components/bills/BillsList";
 import { BillListControls, type BillVoteFilter } from "@/components/bills/BillListControls";
 import { type CountryId } from "@/lib/constants/countriesCore";
@@ -30,6 +29,7 @@ import { ParliamentaryGovernmentActions } from "@/app/country/[code]/executive/c
 import { NpcscChairPanel } from "./NpcscChairPanel";
 import { CppccChairPanel } from "./CppccChairPanel";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import type { ExecutiveGovernmentResponse } from "@/lib/government/executiveViewerState";
 import type {
   AppointmentVotePayload,
   NoConfidenceVotePayload,
@@ -76,7 +76,7 @@ function BillsTab({
   }
 
   if (!bills) {
-    return <p className="text-center text-sm text-muted py-12">Bills data unavailable.</p>;
+    return <p className="text-center text-body text-muted py-12">Bills data unavailable.</p>;
   }
 
   const {
@@ -95,18 +95,18 @@ function BillsTab({
       {(canPropose || hasActiveBill) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">
+            <p className="text-body font-medium text-foreground">
               {adminOverride
                 ? "Admin — propose an NPC bill"
                 : "You are a seated delegate — propose a bill"}
             </p>
-            <p className="text-xs text-muted">
+            <p className="text-body-sm text-muted">
               Opens to a vote among seated delegates immediately.
             </p>
           </div>
           <button
             onClick={() => setShowModal(true)}
-            className="shrink-0 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
+            className="shrink-0 rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
           >
             Propose bill
           </button>
@@ -124,7 +124,7 @@ function BillsTab({
 
       <BillsList bills={filtered} onVoted={onProposed} />
 
-      <p className="text-xs text-muted">
+      <p className="text-body-sm text-muted">
         {filtered.length} bill{filtered.length !== 1 ? "s" : ""} total
       </p>
 
@@ -149,40 +149,6 @@ function BillsTab({
 }
 
 // ─── Leadership Tab ───────────────────────────────────────────────────────────
-
-function PremierLeaderCard({
-  label,
-  emptyLabel,
-  character,
-}: {
-  label: string;
-  emptyLabel: string;
-  character: LeadersData["primeMinister"];
-}) {
-  return (
-    <div className="rounded-xl border border-card-border bg-card p-5">
-      <p className="text-body-sm font-medium text-muted mb-2">{label}</p>
-      {character ? (
-        <div className="flex items-center gap-3">
-          <Avatar
-            url={character.avatarUrl}
-            name={character.characterName}
-            size="h-12 w-12"
-            className="rounded-lg"
-          />
-          <Link
-            href={`/character/${character.sequentialId ?? character.characterId}`}
-            className="font-semibold hover:text-primary transition-colors"
-          >
-            {character.characterName}
-          </Link>
-        </div>
-      ) : (
-        <p className="text-sm italic text-muted">{emptyLabel}</p>
-      )}
-    </div>
-  );
-}
 
 function LeadershipTab({
   countryId,
@@ -239,13 +205,13 @@ function LeadershipTab({
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <PremierLeaderCard
-          label="Premier"
+        <LeaderCard
+          title="Premier"
           emptyLabel="No Premier"
           character={leaders?.primeMinister ?? null}
         />
-        <PremierLeaderCard
-          label="Opposition leader"
+        <LeaderCard
+          title="Opposition leader"
           emptyLabel="Vacant"
           character={leaders?.oppositionLeader ?? null}
         />
@@ -255,7 +221,7 @@ function LeadershipTab({
       <CppccChairPanel />
 
       <div className="rounded-xl border border-card-border/40 bg-card-muted/30 p-4">
-        <p className="text-xs text-muted leading-relaxed">
+        <p className="text-body-sm text-muted leading-relaxed">
           The Premier (Head of the State Council) is nominated by a qualifying party or coalition
           chair and confirmed by a vote of seated NPC delegates. The Opposition Leader is the chair
           of the largest party outside the governing bloc. The ceremonial President of the PRC is
@@ -289,8 +255,7 @@ export function CNNpcPage({ countryId }: { countryId: CountryId }) {
   const [viewerWhippedFrom, setViewerWhippedFrom] = useState<Record<string, string>>({});
 
   const fetchGovernmentData = useCallback(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    fetchJson<any>(`/api/country/${countryId.toLowerCase()}/executive`, {
+    fetchJson<ExecutiveGovernmentResponse>(`/api/country/${countryId.toLowerCase()}/executive`, {
       cache: "no-store",
       feature: "cn-npc-government",
     })

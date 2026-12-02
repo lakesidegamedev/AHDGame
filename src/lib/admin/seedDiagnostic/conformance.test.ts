@@ -192,6 +192,9 @@ describe("era-derived expectations", () => {
 
   it("derives DE/JP/BR region counts from 1953 seed bundles, not modern readiness", () => {
     expect(expectedRegionCount("DE", "1953-default")).toBe(11);
+    expect(expectedRegionCount("RU", "1953-default", true)).toBe(19);
+    expect(expectedRegionCount("RU", "1979-default", true)).toBe(19);
+    expect(expectedRegionCount("RU", "1953-default")).toBe(14);
     expect(expectedRegionCount("JP", "1953-default")).toBe(8);
     expect(expectedRegionCount("BR", "1953-default")).toBe(5);
     expect(expectedRegionCount("DE", "2019-default")).toBe(16);
@@ -220,12 +223,17 @@ describe("Supreme Court seed conformance", () => {
     ]);
   });
 
-  it("does not impose the court contract on an older unsupported preset", async () => {
+  it("requires the newly supported 2023 court to be seeded", async () => {
     const { db } = makeDb({});
 
     const checks = await checkScotusSeed(db, "2023-default");
 
-    expect(checks).toEqual([]);
+    expect(checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "institutions.US.scotus.roster", severity: "critical" }),
+        expect.objectContaining({ id: "institutions.US.scotus.docket", severity: "critical" }),
+      ])
+    );
   });
 
   it("accepts the explicit 2027 procedural-only docket fallback", async () => {

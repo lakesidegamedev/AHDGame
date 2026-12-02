@@ -4,8 +4,12 @@ import { useState } from "react";
 import { partyApiUrl } from "@/lib/urls";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import type { PartyLeadershipTitles } from "@/lib/db/types/party";
+import type { RemovalLockView } from "@/lib/parties/dto/partyView";
 import { MergerNppWarning } from "./MergerNppWarning";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { parseMoneyAmountInput } from "@/lib/utils/parseMoneyAmountInput";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { DEFAULT_PARTY_RENAME_ERROR } from "@/lib/parties/rules/defaultIdentity";
 
 type ProposalType =
@@ -14,8 +18,10 @@ type ProposalType =
   | "merge"
   | "electionMethod"
   | "electionDuration"
+  | "interimChairAppointment"
   | "removeOfficeHolder"
-  | "transactionApprovalMode";
+  | "transactionApprovalMode"
+  | "fundsApprovalPolicy";
 
 type TransactionApprovalMode = "single" | "double";
 
@@ -61,6 +67,9 @@ export function CreateProposalForm({
   isChair,
   isDefaultParty = false,
   currentTransactionApprovalMode,
+  currencyCode,
+  removalLocks = [],
+  interimChairOpportunity = null,
   onCreated,
 }: {
   country: string;
@@ -69,8 +78,17 @@ export function CreateProposalForm({
   isChair: boolean;
   isDefaultParty?: boolean;
   currentTransactionApprovalMode: TransactionApprovalMode;
+  currencyCode?: string;
+  removalLocks?: RemovalLockView[];
+  interimChairOpportunity?: {
+    vacancyId: string;
+    electionId: string;
+    candidates: { id: string; name: string }[];
+  } | null;
   onCreated: () => void;
 }) {
+  const lockFor = (o: OfficerOption) =>
+    removalLocks.find((l) => l.characterId === o.id && l.role === o.role);
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<ProposalType>(isDefaultParty ? "positionShift" : "rename");
   const [newName, setNewName] = useState("");
@@ -93,6 +111,12 @@ export function CreateProposalForm({
   const [txnMode, setTxnMode] = useState<TransactionApprovalMode>(
     currentTransactionApprovalMode === "double" ? "single" : "double"
   );
+  const [fundScope, setFundScope] = useState<"request" | "send">("request");
+  const [fundEnabled, setFundEnabled] = useState(true);
+  const [fundLimit, setFundLimit] = useState("");
+  const [fundMethod, setFundMethod] = useState<
+    "committee_vote" | "leadership" | "leadership_or_committee" | "leadership_or_vote"
+  >("leadership");
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -121,12 +145,13 @@ export function CreateProposalForm({
       const res = await fetch(`${partyApiUrl(country, partyId)}`);
       if (res.ok) {
         type LeaderInfo = { id: string; name: string } | null;
-        type Member = { id: string; name: string; isCommitteeMember?: boolean };
+        type Member = { id: string; name: string };
         const data = (await res.json()) as {
           chair?: LeaderInfo;
           viceChair?: LeaderInfo;
           treasurer?: LeaderInfo;
           members?: Member[];
+          committeeIds?: string[];
           campaigners?: { id: string; name: string }[];
           leadershipTitles?: PartyLeadershipTitles;
         };
@@ -156,12 +181,12 @@ export function CreateProposalForm({
           });
         }
         for (const m of data.members ?? []) {
-          if (m.isCommitteeMember) {
+          if (data.committeeIds?.includes(m.id)) {
             opts.push({
               id: m.id,
               name: m.name,
               role: "committeeMember",
-              label: `${getPartyRoleLabel(countryCode, "committee")} — ${m.name}`,
+              label: `${getPartyRoleLabel(countryCode, "committee")}: ${m.name}`,
             });
           }
         }
@@ -173,7 +198,7 @@ export function CreateProposalForm({
               id: c.id,
               name: c.name,
               role: "campaigner",
-              label: `Campaigner — ${c.name}`,
+              label: `Campaigner: ${c.name}`,
             });
           }
         }
@@ -218,11 +243,24 @@ export function CreateProposalForm({
         body = { type, method: electionMethod };
       } else if (type === "electionDuration") {
         if (electionDurationTurns < 168 || electionDurationTurns > 420) {
-          setMsg("Duration must be between 168 and 420 turns (1–2.5 weeks)");
+          setMsg("Duration must be between 168 and 420 turns (1 to 2.5 weeks)");
           setSubmitting(false);
           return;
         }
         body = { type, durationTurns: electionDurationTurns };
+      } else if (type === "interimChairAppointment") {
+        const candidate = interimChairOpportunity?.candidates.find((o) => o.id === removeOfficerId);
+        if (!candidate || !interimChairOpportunity) {
+          setMsg("Select an eligible committee member");
+          setSubmitting(false);
+          return;
+        }
+        body = {
+          type,
+          targetCharacterId: candidate.id,
+          vacancyId: interimChairOpportunity.vacancyId,
+          electionId: interimChairOpportunity.electionId,
+        };
       } else if (type === "removeOfficeHolder") {
         if (!removeOfficerId) {
           setMsg("Select an officer to remove");
@@ -236,6 +274,18 @@ export function CreateProposalForm({
           return;
         }
         body = { type, role: officer.role, targetCharacterId: officer.id };
+      } else if (type === "fundsApprovalPolicy") {
+        const threshold = parseMoneyAmountInput(fundLimit);
+        if (fundEnabled && (!Number.isSafeInteger(threshold) || threshold < 0)) {
+          setMsg("Enter a non-negative whole amount for the limit.");
+          setSubmitting(false);
+          return;
+        }
+        body = {
+          type,
+          scope: fundScope,
+          policy: fundEnabled ? { threshold, method: fundMethod } : null,
+        };
       } else if (type === "transactionApprovalMode") {
         if (txnMode === currentTransactionApprovalMode) {
           setMsg(`Party is already in '${currentTransactionApprovalMode}' mode.`);
@@ -272,7 +322,7 @@ export function CreateProposalForm({
     return (
       <button
         onClick={() => setOpen(true)}
-        className="text-xs px-3 py-1.5 rounded-lg border border-card-border bg-card hover:bg-card-hover text-muted hover:text-foreground transition-colors"
+        className="text-body-sm px-3 py-1.5 rounded-lg border border-card-border bg-card hover:bg-card-hover text-muted hover:text-foreground transition-colors"
       >
         + New proposal
       </button>
@@ -282,14 +332,17 @@ export function CreateProposalForm({
   return (
     <div className="rounded-xl border border-card-border bg-card p-5 space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">New proposal</h3>
-        <button onClick={() => setOpen(false)} className="text-xs text-muted hover:text-foreground">
+        <h3 className="text-body-lg font-semibold">New proposal</h3>
+        <button
+          onClick={() => setOpen(false)}
+          className="text-body-sm text-muted hover:text-foreground"
+        >
           Cancel
         </button>
       </div>
 
       {/* Type selector */}
-      {isDefaultParty && <p className="text-sm text-muted">{DEFAULT_PARTY_RENAME_ERROR}</p>}
+      {isDefaultParty && <p className="text-body text-muted">{DEFAULT_PARTY_RENAME_ERROR}</p>}
       <div className="flex flex-wrap gap-2">
         {(
           [
@@ -298,14 +351,16 @@ export function CreateProposalForm({
             "electionMethod",
             "electionDuration",
             "removeOfficeHolder",
+            ...(interimChairOpportunity ? ["interimChairAppointment"] : []),
             "transactionApprovalMode",
+            "fundsApprovalPolicy",
             ...(isChair ? ["merge"] : []),
           ] as ProposalType[]
         ).map((t) => (
           <button
             key={t}
             onClick={() => handleTypeChange(t)}
-            className={`text-xs px-3 py-1 rounded-full border transition-colors ${
+            className={`text-body-sm px-3 py-1 rounded-full border transition-colors ${
               type === t
                 ? "border-primary bg-primary/10 text-primary"
                 : "border-card-border text-muted hover:text-foreground"
@@ -319,11 +374,15 @@ export function CreateProposalForm({
                   ? "Election method"
                   : t === "electionDuration"
                     ? "Election duration"
-                    : t === "removeOfficeHolder"
-                      ? "Remove officer"
-                      : t === "transactionApprovalMode"
-                        ? "Approval mode"
-                        : "Merge"}
+                    : t === "interimChairAppointment"
+                      ? "Interim chair"
+                      : t === "removeOfficeHolder"
+                        ? "Remove officer"
+                        : t === "transactionApprovalMode"
+                          ? "Approval mode"
+                          : t === "fundsApprovalPolicy"
+                            ? "Funds limits"
+                            : "Merge"}
           </button>
         ))}
       </div>
@@ -332,9 +391,9 @@ export function CreateProposalForm({
       {type === "rename" && (
         <div className="space-y-3">
           <div>
-            <label className="block text-xs text-muted mb-1">New name</label>
+            <label className="block text-body-sm text-muted mb-1">New name</label>
             <input
-              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-sm"
+              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               maxLength={40}
@@ -342,9 +401,9 @@ export function CreateProposalForm({
             />
           </div>
           <div>
-            <label className="block text-xs text-muted mb-1">New abbreviation</label>
+            <label className="block text-body-sm text-muted mb-1">New abbreviation</label>
             <input
-              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-sm"
+              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
               value={newAbbreviation}
               onChange={(e) => setNewAbbreviation(e.target.value)}
               maxLength={6}
@@ -367,7 +426,7 @@ export function CreateProposalForm({
               <button
                 key={opt.value}
                 onClick={() => setAxis(opt.value)}
-                className={`text-xs py-1.5 rounded border transition-colors ${
+                className={`text-body-sm py-1.5 rounded border transition-colors ${
                   axis === opt.value
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-card-border text-muted hover:text-foreground"
@@ -380,7 +439,7 @@ export function CreateProposalForm({
           <div className="flex gap-2">
             <button
               onClick={() => setDirection(-1)}
-              className={`flex-1 text-xs py-1.5 rounded border transition-colors ${
+              className={`flex-1 text-body-sm py-1.5 rounded border transition-colors ${
                 direction === -1
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-card-border text-muted hover:text-foreground"
@@ -390,7 +449,7 @@ export function CreateProposalForm({
             </button>
             <button
               onClick={() => setDirection(1)}
-              className={`flex-1 text-xs py-1.5 rounded border transition-colors ${
+              className={`flex-1 text-body-sm py-1.5 rounded border transition-colors ${
                 direction === 1
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-card-border text-muted hover:text-foreground"
@@ -399,7 +458,7 @@ export function CreateProposalForm({
               Right (+1)
             </button>
           </div>
-          <p className="text-xs text-muted">
+          <p className="text-body-sm text-muted">
             Position shifts move the selected axis by ±1 (clamped to ±5). Each axis carries its own
             336-turn cooldown after a successful shift.
           </p>
@@ -409,12 +468,12 @@ export function CreateProposalForm({
       {/* Election method */}
       {type === "electionMethod" && (
         <div className="space-y-2">
-          <label className="block text-xs text-muted">Leadership election method</label>
+          <label className="block text-body-sm text-muted">Leadership election method</label>
           {ELECTION_METHOD_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               onClick={() => setElectionMethod(opt.value)}
-              className={`w-full text-left px-3 py-2 rounded border text-xs transition-colors ${
+              className={`w-full text-left px-3 py-2 rounded border text-body-sm transition-colors ${
                 electionMethod === opt.value
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-card-border text-muted hover:text-foreground"
@@ -430,19 +489,19 @@ export function CreateProposalForm({
       {/* Election duration */}
       {type === "electionDuration" && (
         <div className="space-y-2">
-          <label className="block text-xs text-muted">
-            Election duration (turns) — 168 min (1 week), 420 max (2.5 weeks)
+          <label className="block text-body-sm text-muted">
+            Election duration (turns): 168 min (1 week), 420 max (2.5 weeks)
           </label>
           <input
             type="number"
             min={168}
             max={420}
             step={1}
-            className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-sm"
+            className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
             value={electionDurationTurns}
             onChange={(e) => setElectionDurationTurns(Number(e.target.value))}
           />
-          <p className="text-xs text-muted">
+          <p className="text-body-sm text-muted">
             ≈ {(electionDurationTurns / 168).toFixed(1)} week(s). Applies to new elections created
             after this proposal passes.
           </p>
@@ -450,32 +509,136 @@ export function CreateProposalForm({
       )}
 
       {/* Remove Officer */}
+      {type === "interimChairAppointment" && (
+        <div>
+          <label htmlFor="interim-chair-candidate" className="block text-body-sm text-muted mb-1">
+            Committee member to appoint
+          </label>
+          <select
+            id="interim-chair-candidate"
+            className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
+            value={removeOfficerId}
+            onChange={(e) => setRemoveOfficerId(e.target.value)}
+          >
+            <option value="">Select committee member...</option>
+            {interimChairOpportunity?.candidates.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+          <p className="text-body-sm text-muted mt-1">
+            The committee choice serves until the scheduled chair election. A selected vice chair
+            keeps that office.
+          </p>
+        </div>
+      )}
+
       {type === "removeOfficeHolder" && (
         <div>
-          <label className="block text-xs text-muted mb-1">Officer to remove</label>
+          <label className="block text-body-sm text-muted mb-1">Officer to remove</label>
           {loadingOfficers ? (
-            <p className="text-xs text-muted">Loading officers…</p>
+            <p className="text-body-sm text-muted">Loading officers…</p>
           ) : officers.length === 0 ? (
-            <p className="text-xs text-muted">No removable officers (all seats vacant).</p>
+            <p className="text-body-sm text-muted">No removable officers (all seats vacant).</p>
           ) : (
             <select
-              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-sm"
+              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
               value={removeOfficerId}
               onChange={(e) => setRemoveOfficerId(e.target.value)}
             >
               <option value="">Select officer…</option>
-              {officers.map((o) => (
-                <option key={`${o.role}-${o.id}`} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
+              {officers.map((o) => {
+                const lock = lockFor(o);
+                return (
+                  <option key={`${o.role}-${o.id}`} value={o.id} disabled={!!lock}>
+                    {lock ? `${o.label} (locked until turn ${lock.unlocksAtTurn})` : o.label}
+                  </option>
+                );
+              })}
             </select>
           )}
-          <p className="text-xs text-muted mt-1">
+          {!loadingOfficers && officers.some((o) => lockFor(o)) && (
+            <ul className="text-body-sm text-muted mt-1 space-y-0.5">
+              {officers.map((o) => {
+                const lock = lockFor(o);
+                return lock ? (
+                  <li key={`lock-${o.role}-${o.id}`}>
+                    {o.name}: {lock.message}
+                  </li>
+                ) : null;
+              })}
+            </ul>
+          )}
+          <p className="text-body-sm text-muted mt-1">
             The target is excluded from voting on their own removal. 60% of remaining filled
             committee + leadership roles must vote yes. If a chair is removed, the vice-chair acts
             as chair until a new chair is elected or admin-appointed. Removing a campaigner strips
-            their Build Org and NPP Management rights; the chair can also fire one directly.
+            their Build Org and NPP Management rights; the chair can also fire one directly. A
+            removal vote cannot be opened against someone for 24 turns after they took the seat, or
+            for 24 turns after a vote to remove them failed or expired.
+          </p>
+        </div>
+      )}
+
+      {type === "fundsApprovalPolicy" && (
+        <div className="space-y-3">
+          <label className="block">
+            Transaction type
+            <select
+              className="block w-full bg-background border border-card-border rounded p-2"
+              value={fundScope}
+              onChange={(e) => setFundScope(e.target.value as "request" | "send")}
+            >
+              <option value="request">Member requests</option>
+              <option value="send">Leadership sends to members</option>
+            </select>
+          </label>
+          <label className="block">
+            Policy
+            <select
+              className="block w-full bg-background border border-card-border rounded p-2"
+              value={fundEnabled ? "set" : "remove"}
+              onChange={(e) => setFundEnabled(e.target.value === "set")}
+            >
+              <option value="set">Set a limit</option>
+              <option value="remove">Remove limit</option>
+            </select>
+          </label>
+          {fundEnabled && (
+            <>
+              <label className="block">
+                Limit (
+                {currencyCode ?? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId]})
+                <input
+                  className="block w-full bg-background border border-card-border rounded p-2"
+                  value={fundLimit}
+                  onChange={(e) => setFundLimit(e.target.value)}
+                  inputMode="decimal"
+                />
+              </label>
+              <label className="block">
+                Approval above the limit
+                <select
+                  className="block w-full bg-background border border-card-border rounded p-2"
+                  value={fundMethod}
+                  onChange={(e) => setFundMethod(e.target.value as typeof fundMethod)}
+                >
+                  <option value="committee_vote">Formal committee vote</option>
+                  <option value="leadership">Another leadership member</option>
+                  <option value="leadership_or_committee">
+                    Another leader or one committee member
+                  </option>
+                  <option value="leadership_or_vote">
+                    Another leader or a formal committee vote
+                  </option>
+                </select>
+              </label>
+            </>
+          )}
+          <p className="text-body-sm text-muted">
+            Applies only to new transactions above this limit. Existing two-officer requirements
+            still apply in double mode.
           </p>
         </div>
       )}
@@ -483,7 +646,7 @@ export function CreateProposalForm({
       {/* Transaction approval mode */}
       {type === "transactionApprovalMode" && (
         <div className="space-y-2">
-          <label className="block text-xs text-muted">Treasury action approval mode</label>
+          <label className="block text-body-sm text-muted">Treasury action approval mode</label>
           {[
             {
               value: "double" as const,
@@ -504,7 +667,7 @@ export function CreateProposalForm({
                 key={opt.value}
                 onClick={() => !isCurrent && setTxnMode(opt.value)}
                 disabled={isCurrent}
-                className={`w-full text-left px-3 py-2 rounded border text-xs transition-colors ${
+                className={`w-full text-left px-3 py-2 rounded border text-body-sm transition-colors ${
                   isCurrent
                     ? "border-card-border text-muted opacity-50 cursor-not-allowed"
                     : txnMode === opt.value
@@ -520,7 +683,7 @@ export function CreateProposalForm({
               </button>
             );
           })}
-          <p className="text-xs text-muted">
+          <p className="text-body-sm text-muted">
             Affects future Send-to-Member and Transfer-to-State-Party actions only. Pending
             transactions already in flight finish in their original mode.
           </p>
@@ -530,12 +693,12 @@ export function CreateProposalForm({
       {/* Merge target */}
       {type === "merge" && (
         <div>
-          <label className="block text-xs text-muted mb-1">Merge into party</label>
+          <label className="block text-body-sm text-muted mb-1">Merge into party</label>
           {loadingParties ? (
-            <p className="text-xs text-muted">Loading parties…</p>
+            <p className="text-body-sm text-muted">Loading parties…</p>
           ) : (
             <select
-              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-sm"
+              className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
               value={targetPartyId}
               onChange={(e) => setTargetPartyId(e.target.value)}
             >
@@ -547,7 +710,7 @@ export function CreateProposalForm({
               ))}
             </select>
           )}
-          <p className="text-xs text-muted mt-1">
+          <p className="text-body-sm text-muted mt-1">
             Both committees must pass for the merge to take effect.
           </p>
           <div className="mt-3">
@@ -556,12 +719,12 @@ export function CreateProposalForm({
         </div>
       )}
 
-      {msg && <p className="text-xs text-red-400">{msg}</p>}
+      {msg && <p className="text-body-sm text-red-400">{msg}</p>}
 
       <button
         onClick={handleSubmit}
         disabled={submitting}
-        className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+        className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-body font-medium hover:bg-primary/90 transition-colors disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
       >
         {submitting ? "Submitting…" : "Submit proposal"}
       </button>

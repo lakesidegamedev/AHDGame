@@ -3,9 +3,9 @@ import { primaryMetricById } from "@/lib/resetMetrics/catalog";
 import { leaveToStatesOption, resetLawFamilies, resetLawFamilyById } from "./catalog";
 
 describe("reset legislative catalog", () => {
-  it("contains 52 distinct law families with five authored policy levels", () => {
-    expect(resetLawFamilies).toHaveLength(52);
-    expect(new Set(resetLawFamilies.map((family) => family.id)).size).toBe(52);
+  it("contains 57 distinct law families with five authored policy levels", () => {
+    expect(resetLawFamilies).toHaveLength(57);
+    expect(new Set(resetLawFamilies.map((family) => family.id)).size).toBe(57);
     for (const family of resetLawFamilies) {
       expect(family.levels.map((level) => level.position)).toEqual([
         "far_left",
@@ -45,5 +45,13 @@ describe("reset legislative catalog", () => {
     expect(leaveToStatesOption(resetLawFamilyById("L18")!)?.title).toBe("Leave it to the States");
     expect(leaveToStatesOption(resetLawFamilyById("L01")!)).toBeNull();
     expect(resetLawFamilyById("L18")?.levels).toHaveLength(5);
+  });
+});
+
+describe("Canada department funding laws", () => {
+  it("offers the intelligence funding law nationally and not to provinces (#7294)", () => {
+    const intelligence = resetLawFamilyById("L53");
+    expect(intelligence?.availability.national).toContain("CA");
+    expect(intelligence?.availability.regional).not.toContain("CA");
   });
 });

@@ -1,5 +1,5 @@
 import type { CountryId } from "@/lib/constants/countries";
-import type { PartyLeadershipTitles } from "@/lib/db/types/party";
+import type { PartyCommitteeTitles, PartyLeadershipTitles } from "@/lib/db/types/party";
 import type { NationalPartyElectionPosition } from "@/lib/db/types";
 import type { PositionShiftAxis, RetiredPositionShiftAxis } from "@/lib/db/types/committeeProposal";
 import type { TreasuryPresetId } from "@/lib/treasury/partyTreasuryPresets";
@@ -19,6 +19,10 @@ export interface PartyMember {
   currentOffice: { type: string; state?: string; seatsHeld?: number } | null;
   isNPP?: boolean;
   partyInfluence?: number;
+  economicPosition?: number | null;
+  socialPosition?: number | null;
+  /** State party offices this person holds. */
+  stateRoles?: { stateId: string; role: "chair" | "viceChair" | "treasurer" }[];
 }
 
 export interface PartyJoinRequestView {
@@ -48,9 +52,12 @@ export interface PartyData {
    */
   seatedOfficers: number;
   chair: PartyLeader | null;
+  /** Committee choice serving for the remainder of the chair-election cycle. */
+  interimChair?: PartyLeader | null;
   viceChair: PartyLeader | null;
   treasurer: PartyLeader | null;
   leadershipTitles?: PartyLeadershipTitles;
+  committeeTitles?: PartyCommitteeTitles;
   /** Up to 3 committee-confirmed campaigners. May be empty. */
   campaigners: PartyLeader[];
   committeeIds: string[];
@@ -68,6 +75,8 @@ export interface PartyData {
   /** Voter-registration drive budget. */
   registrationBudgetPercent: number;
   registrationEstimatedSpend: number;
+  /** Treasury the turn will spend buying Political Strength, after the budget, treasury and cap limits. */
+  psInvestmentEstimatedSpend: number;
   transferReserveAmount: number;
   memberSupportReserveAmount: number;
   nppRecruitmentReserveAmount: number;
@@ -158,6 +167,7 @@ export interface CommitteeMember {
   id: string;
   sequentialId?: number;
   name: string;
+  avatarUrl?: string;
 }
 
 export interface CommitteeCandidate {
@@ -346,7 +356,10 @@ export interface ProposalView {
     | "electionDuration"
     | "removeOfficeHolder"
     | "transactionApprovalMode"
-    | "campaignerAppointment";
+    | "fundsApprovalPolicy"
+    | "fundsTransactionVote"
+    | "campaignerAppointment"
+    | "interimChairAppointment";
   status: "open" | "passed" | "rejected" | "expired";
   proposedBy: string;
   proposedByName: string;
@@ -368,8 +381,15 @@ export interface ProposalView {
     targetCharacterId: string;
     targetCharacterName: string;
   };
+  /** Removal votes only: ISO time before which the vote cannot pass. */
+  earliestPassAt?: string;
+  /** Removal votes only: the minimum open window has elapsed. */
+  canPassNow?: boolean;
   campaignerAppointment?: { targetCharacterId: string; targetCharacterName: string };
+  interimChairAppointment?: { targetCharacterId: string; targetCharacterName: string };
   transactionApprovalMode?: { mode: "single" | "double" };
+  fundsApprovalPolicy?: import("@/lib/db/types/committeeProposal").CommitteeProposal["fundsApprovalPolicy"];
+  fundsTransactionVote?: { transactionId: string; amount: number; recipientName: string };
 
   proposingVoteSummary: ProposalVoteSummary;
   targetVoteSummary?: ProposalVoteSummary;
@@ -381,6 +401,12 @@ export interface ProposalView {
 }
 
 export interface ProposalsResponse {
+  interimChairSelection?: { id: string; name: string } | null;
+  interimChairOpportunity?: {
+    vacancyId: string;
+    electionId: string;
+    candidates: { id: string; name: string }[];
+  } | null;
   openProposals: ProposalView[];
   /** Merge proposals from other parties targeting this party */
   incomingMergeProposals: ProposalView[];
@@ -398,6 +424,19 @@ export interface ProposalsResponse {
    * active option (the server also rejects no-op proposals defensively).
    */
   currentTransactionApprovalMode: "single" | "double";
+  fundsApprovalPolicies?: import("@/lib/db/types/party").PoliticalParty["fundsApprovalPolicies"];
+  fundsApprovalCurrency?: string;
+  /** Office holders a removal vote cannot be opened against yet, with why and until when. */
+  removalLocks?: RemovalLockView[];
+}
+
+export interface RemovalLockView {
+  characterId: string;
+  role: "chair" | "viceChair" | "treasurer" | "committeeMember" | "campaigner";
+  reason: "recently_seated" | "recent_failed_removal";
+  sinceTurn: number;
+  unlocksAtTurn: number;
+  message: string;
 }
 
 export interface NationalPartyInfluenceResponse {

@@ -166,3 +166,88 @@ describe("national tax policy records", () => {
     expect(records.has(legacyIncomeTax._id)).toBe(false);
   });
 });
+
+describe("saved national policy choices", () => {
+  const type = {
+    _id: "us.governance.integrity.primary",
+    name: "Ethics",
+    policyOptions: [
+      { id: "l0", name: "No Watchdogs", economic: 0, social: 0 },
+      {
+        id: "l2",
+        name: "Ethics Enforcement",
+        economic: 0,
+        social: 0,
+        metricEffects: [{ category: "governance", metricId: "corruption", ratePerTurn: -0.2 }],
+      },
+    ],
+  } as LegislationType;
+  const record = {
+    scope: "national" as const,
+    legislationTypeId: type._id,
+    economic: 0,
+    social: 0,
+    updatedAt: new Date(0),
+  };
+  it("honors the option id when ideological coordinates collide", () => {
+    const row = buildPolicyResponse(
+      { ...record, policyOptionId: "l2", policyOptionIndex: 0 },
+      type
+    );
+    expect(row.policyOptionName).toBe("Ethics Enforcement");
+    expect(row.metricEffects).toHaveLength(1);
+  });
+  it("uses a valid saved index before coordinate fallback", () => {
+    expect(buildPolicyResponse({ ...record, policyOptionIndex: 1 }, type).policyOptionName).toBe(
+      "Ethics Enforcement"
+    );
+    expect(buildPolicyResponse({ ...record, policyOptionIndex: -1 }, type).policyOptionName).toBe(
+      "No Watchdogs"
+    );
+  });
+});
+
+describe("national statute level display", () => {
+  const ladder = {
+    _id: "us.governance.integrity.primary",
+    name: "Ethics and Audit Act",
+    policyDomain: "governance",
+    policyOptions: [
+      { id: "l0", name: "No Watchdogs", economic: 0, social: 0 },
+      { id: "l1", name: "Audit Office", economic: 0, social: 0 },
+      { id: "l2", name: "Ethics Enforcement", economic: 0, social: 0 },
+    ],
+  } as unknown as LegislationType;
+
+  it("shows the stored level when every level shares the same lean", () => {
+    const row = buildPolicyResponse(
+      {
+        scope: "national",
+        stateId: "federal",
+        legislationTypeId: ladder._id,
+        policyOptionId: "l2",
+        policyOptionIndex: 2,
+        economic: 0,
+        social: 0,
+        updatedAt: new Date(0),
+      },
+      ladder
+    );
+    expect(row.policyOptionName).toBe("Ethics Enforcement");
+  });
+
+  it("falls back to the lean match when the record has no stored option", () => {
+    const row = buildPolicyResponse(
+      {
+        scope: "national",
+        stateId: "federal",
+        legislationTypeId: ladder._id,
+        economic: 0,
+        social: 0,
+        updatedAt: new Date(0),
+      },
+      ladder
+    );
+    expect(row.policyOptionName).toBe("No Watchdogs");
+  });
+});

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Slider } from "@/components/ui";
 import { WAGE_LEVEL_MIN, WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
+import { estimateWageChange } from "@/lib/corporations/rules/bulkWagePreview";
 import type { SectorData } from "../types";
 
 interface WageLevelPanelProps {
@@ -15,11 +16,15 @@ interface WageLevelPanelProps {
   wageError?: boolean;
   onWageChange: (value: number) => void;
   onSave: () => void;
+  /** Wage bill per turn at the saved wage level, for the change preview. Null when unknown. */
+  labourCostPerTurn?: number | null;
+  /** Formats a per-turn money amount in the viewer's display currency. */
+  formatCost?: (amount: number) => string;
 }
 
 /** Round a wage level to a clean slider step and avoid float dust (e.g. 1.0500000001). */
 function roundWage(value: number): number {
-  return Math.round(value * 20) / 20; // 0.05 steps
+  return Math.round(value * 100) / 100; // 0.01 steps, the same grain the API stores
 }
 
 function pctVsBaseline(level: number): string {
@@ -36,16 +41,25 @@ export default function WageLevelPanel({
   wageError,
   onWageChange,
   onSave,
+  labourCostPerTurn,
+  formatCost,
 }: WageLevelPanelProps) {
   const activeLevel = sector.wageLevel ?? 1;
   const draft = roundWage(wageDraft);
   const aboveBaseline = draft > 1;
+  const baselineVsMedian = sector.payVsMedian;
+  const previewCurrent = labourCostPerTurn ?? null;
+  const hasWorkers = (sector.workers ?? 0) > 0;
+  const preview =
+    hasWorkers && previewCurrent != null && formatCost
+      ? estimateWageChange(previewCurrent, activeLevel, draft, 0)
+      : null;
   const floorBinds = sector.minWageUplift != null && sector.minWageUplift > 0;
 
   return (
     <div className="rounded-xl border border-card-border bg-card p-6">
-      <h2 className="mb-1 text-lg font-bold text-foreground">Wage level</h2>
-      <p className="text-xs text-muted mb-4">
+      <h2 className="mb-1 text-heading font-bold text-foreground">Wage level</h2>
+      <p className="text-body-sm text-muted mb-4">
         What this sector pays its workers, as a multiple of the market baseline for this industry.
         {floorBinds
           ? " A national minimum-wage floor is in force here, so your effective pay is lifted above 1.00× no matter what you set (see the floor tag below)."
@@ -55,7 +69,7 @@ export default function WageLevelPanel({
       </p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4">
         <span
-          className="text-xs text-muted"
+          className="text-body-sm text-muted"
           title="Your chosen wage lever for this sector, versus the industry baseline. This is the number you control with the slider."
         >
           Your setting:{" "}
@@ -63,20 +77,31 @@ export default function WageLevelPanel({
             {activeLevel.toFixed(2)}× baseline ({pctVsBaseline(activeLevel)})
           </span>
         </span>
-        {sector.payVsMedian != null && (
-          <span
-            className="text-xs text-muted"
-            title="What this sector actually pays compared with the median wage across the region. Reflects the floor and other effects, so it can differ from your setting."
-          >
-            Actual pay:{" "}
-            <span className="text-foreground font-medium">
-              {sector.payVsMedian.toFixed(2)}× regional median
+        {baselineVsMedian != null && (
+          <>
+            <span
+              className="text-body-sm text-muted"
+              title="How this industry's standard pay compares with the median across all industries. It does not include your setting."
+            >
+              Industry baseline:{" "}
+              <span className="text-foreground font-medium">
+                {baselineVsMedian.toFixed(2)}× the median industry
+              </span>
             </span>
-          </span>
+            <span
+              className="text-body-sm text-muted"
+              title="Your setting times the industry baseline, against the median across all industries. A minimum-wage floor can lift real pay above this."
+            >
+              Your pay:{" "}
+              <span className="text-foreground font-medium">
+                {(activeLevel * baselineVsMedian).toFixed(2)}× the median industry
+              </span>
+            </span>
+          </>
         )}
         {floorBinds && (
           <span
-            className="rounded-md bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning"
+            className="rounded-md bg-warning/15 px-2 py-0.5 text-body-sm font-medium text-warning"
             title="A national minimum-wage law forces labour costs up by this much here, regardless of your wage setting."
           >
             Minimum-wage floor: +{Math.round(sector.minWageUplift! * 100)}% labour cost
@@ -84,7 +109,7 @@ export default function WageLevelPanel({
         )}
       </div>
       {sector.unionWageDemand != null && (
-        <div className="mb-4 rounded-lg border border-dashed border-info/30 bg-info/10 p-3 text-xs">
+        <div className="mb-4 rounded-lg border border-dashed border-info/30 bg-info/10 p-3 text-body-sm">
           <span className="font-medium text-info">
             {sector.unionId ? (
               <Link href={`/unions/${sector.unionId}`} className="hover:underline">
@@ -108,7 +133,7 @@ export default function WageLevelPanel({
             <Slider
               min={WAGE_LEVEL_MIN}
               max={WAGE_LEVEL_MAX}
-              step={0.05}
+              step={0.01}
               value={draft}
               onChange={(e) => onWageChange(roundWage(Number(e.target.value)))}
               variant={aboveBaseline ? "error" : "success"}
@@ -118,7 +143,7 @@ export default function WageLevelPanel({
               type="number"
               min={WAGE_LEVEL_MIN}
               max={WAGE_LEVEL_MAX}
-              step={0.05}
+              step={0.01}
               value={draft}
               onChange={(e) =>
                 onWageChange(
@@ -127,19 +152,25 @@ export default function WageLevelPanel({
                   )
                 )
               }
-              className="w-20 rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:border-primary/60 focus:outline-none"
+              className="w-20 rounded-lg border border-card-border bg-background px-3 py-2 text-body focus:border-primary/60 focus:outline-none"
             />
-            <span className="text-sm text-muted">×</span>
+            <span className="text-body text-muted">×</span>
             <button
               onClick={onSave}
               disabled={wageSaving}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/90 transition-colors disabled:opacity-50"
+              className="rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
             >
               {wageSaving ? "Saving..." : "Set wage"}
             </button>
           </div>
+          {preview && formatCost && (
+            <p className="text-body-sm text-muted" role="status">
+              Wage bill at {draft.toFixed(2)}×: about {formatCost(preview.projected)} per turn, now{" "}
+              {formatCost(preview.current)}. An estimate: output and other costs held constant.
+            </p>
+          )}
           {wageMessage && (
-            <p className={`text-xs font-medium ${wageError ? "text-error" : "text-success"}`}>
+            <p className={`text-body-sm font-medium ${wageError ? "text-error" : "text-success"}`}>
               {wageMessage}
             </p>
           )}

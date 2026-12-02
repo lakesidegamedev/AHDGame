@@ -1,5 +1,8 @@
+import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
+import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
+import type { AnyBulkWriteOperation } from "mongodb";
+import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Db } from "@/lib/mongodb";
-import type { ElectedOfficial } from "@/lib/db/types";
 import type { Impeachment, ImpeachmentStage } from "@/lib/db/types/impeachment";
 import {
   getLowerChamberOfficeType,
@@ -16,6 +19,7 @@ import {
 import {
   removeImpeachedExecutive,
   removeImpeachedGovernor,
+  removeImpeachedCabinetMember,
 } from "@/lib/impeachment/removeImpeachedExecutive";
 import { IMPEACHMENT_SENATE_VOTING_TURNS } from "@/lib/constants/impeachment";
 import { createNotification } from "@/lib/notifications";
@@ -39,10 +43,69 @@ export async function processImpeachmentLifecycle(
   currentTurn: number,
   now: Date
 ): Promise<{ resolved: number }> {
+  return withSessionDb(db, (tx) => processImpeachmentLifecycleInTransaction(tx, currentTurn, now));
+}
+
+async function processImpeachmentLifecycleInTransaction(
+  db: Db,
+  currentTurn: number,
+  now: Date
+): Promise<{ resolved: number }> {
   const open = await impeachmentsCollection(db)
     .find({ stage: { $in: ["house", "senate"] } })
     .toArray();
 
+  if (open.length === 0) return { resolved: 0 };
+  const [holders, recipients, cabinetMembers, confirmedNominations] = await Promise.all([
+    electedOfficialsCollection(db)
+      .find(
+        {
+          $or: open.map((imp) =>
+            imp.targetOffice === "governor" && imp.state
+              ? governorOfficialFilter(imp.countryId, imp.state)
+              : getExecutiveOfficialFilter(
+                  imp.countryId,
+                  imp.targetOffice === "vicePresident" ? "vicePresident" : "president"
+                )
+          ),
+        },
+        { projection: { countryId: 1, officeType: 1, state: 1, characterId: 1 } }
+      )
+      .toArray(),
+    charactersCollection(db)
+      .find(
+        {
+          _id: {
+            $in: open.flatMap((imp) => (imp.targetCharacterId ? [imp.targetCharacterId] : [])),
+          },
+        },
+        { projection: { userId: 1, name: 1 } }
+      )
+      .toArray(),
+    cabinetMembersCollection(db)
+      .find({
+        _id: {
+          $in: open.flatMap((imp) =>
+            imp.targetCabinetMemberId ? [imp.targetCabinetMemberId] : []
+          ),
+        },
+        countryId: "US",
+      })
+      .toArray(),
+    cabinetNominationsCollection(db)
+      .find({
+        _id: {
+          $in: open.flatMap((imp) =>
+            imp.targetCabinetNominationId ? [imp.targetCabinetNominationId] : []
+          ),
+        },
+        status: "confirmed",
+        countryId: "US",
+      })
+      .toArray(),
+  ]);
+  const recipientById = new Map(recipients.map((c) => [c._id.toString(), c]));
+  const stageAdvances: AnyBulkWriteOperation<Impeachment>[] = [];
   let resolved = 0;
 
   const claim = async (imp: Impeachment, stage: ImpeachmentStage): Promise<boolean> => {
@@ -58,14 +121,48 @@ export async function processImpeachmentLifecycle(
 
     // Auto-cancel if the target is no longer the sitting office-holder (resigned,
     // lost office, already succeeded/removed).
-    const holderFilter =
-      isGovernor && imp.state
-        ? governorOfficialFilter(imp.countryId, imp.state)
-        : getExecutiveOfficialFilter(imp.countryId, "president");
-    const holder = await electedOfficialsCollection(db).findOne(holderFilter);
+    const holder = holders.find(
+      (h) =>
+        (h.countryId ?? "US") === imp.countryId &&
+        h.officeType ===
+          (isGovernor
+            ? "governor"
+            : imp.targetOffice === "vicePresident"
+              ? "vicePresident"
+              : "president") &&
+        (!isGovernor || h.state === imp.state)
+    );
+    const member =
+      imp.targetOffice === "cabinet"
+        ? cabinetMembers.find(
+            (m) =>
+              m._id.equals(imp.targetCabinetMemberId) &&
+              m.acting !== true &&
+              (!imp.targetCabinetSeatedAt ||
+                (m.confirmedAt ?? m.createdAt)?.getTime() ===
+                  imp.targetCabinetSeatedAt.getTime()) &&
+              (imp.targetCabinetHolder?.kind === "npp"
+                ? m.isNPP === true &&
+                  m.characterId == null &&
+                  m.nppId?.equals(imp.targetCabinetHolder.id) &&
+                  confirmedNominations.some(
+                    (n) =>
+                      n._id.equals(imp.targetCabinetNominationId) &&
+                      n.positionId === m.positionId &&
+                      n.nomineeNppId?.equals(m.nppId) &&
+                      n.confirmedAt?.getTime() === m.confirmedAt?.getTime()
+                  )
+                : m.isNPP !== true &&
+                  !!imp.targetCharacterId &&
+                  m.characterId?.equals(imp.targetCharacterId))
+          )
+        : null;
     const stillHolds =
-      holder?.characterId != null &&
-      holder.characterId.toString() === imp.targetCharacterId.toString();
+      imp.targetOffice === "cabinet"
+        ? !!member
+        : holder?.characterId != null &&
+          imp.targetCharacterId != null &&
+          holder.characterId.toString() === imp.targetCharacterId.toString();
     if (!stillHolds) {
       if (await claim(imp, "cancelled")) resolved++;
       continue;
@@ -88,23 +185,24 @@ export async function processImpeachmentLifecycle(
       );
       if (passesSenateConviction(tally)) {
         if (await claim(imp, "convicted")) {
-          await removeImpeachedGovernor(db, imp.countryId, imp.state!, imp.targetCharacterId, now);
-          const targetChar = await charactersCollection(db).findOne(
-            { _id: imp.targetCharacterId },
-            { projection: { userId: 1, name: 1 } }
-          );
+          await removeImpeachedGovernor(db, imp.countryId, imp.state!, imp.targetCharacterId!, now);
+          const targetChar = imp.targetCharacterId
+            ? recipientById.get(imp.targetCharacterId.toString())
+            : null;
           if (targetChar?.userId) {
-            await createNotification({
-              userId: targetChar.userId,
-              type: "impeachment_convicted",
-              title: "Removed from Office",
-              message: `${imp.targetName} has been convicted by the ${imp.state} state legislature and removed as Governor.`,
-              metadata: {
-                impeachmentId: imp._id.toString(),
-                countryId: imp.countryId,
-                state: imp.state,
-              },
-            });
+            await afterCommit(db, () =>
+              createNotification({
+                userId: targetChar.userId,
+                type: "impeachment_convicted",
+                title: "Removed from Office",
+                message: `${imp.targetName} has been convicted by the ${imp.state} state legislature and removed as Governor.`,
+                metadata: {
+                  impeachmentId: imp._id.toString(),
+                  countryId: imp.countryId,
+                  state: imp.state,
+                },
+              })
+            );
           }
           resolved++;
         }
@@ -123,22 +221,24 @@ export async function processImpeachmentLifecycle(
         stageVotes
       );
       if (passesHouseImpeachment(tally)) {
-        const advanced = await impeachmentsCollection(db).updateOne(
-          { _id: imp._id, stage: "house" },
-          {
-            $set: {
-              stage: "senate",
-              senateVotingEndsOnTurn: currentTurn + IMPEACHMENT_SENATE_VOTING_TURNS,
-              updatedAt: now,
+        stageAdvances.push({
+          updateOne: {
+            filter: { _id: imp._id, stage: "house" },
+            update: {
+              $set: {
+                stage: "senate",
+                senateVotingEndsOnTurn: currentTurn + IMPEACHMENT_SENATE_VOTING_TURNS,
+                updatedAt: now,
+              },
+              // whippedFromVote is a single map shared by both stages, so a
+              // House-stage snapshot would otherwise follow the case into the
+              // Senate stage and show those members a "Whipped by Party" badge
+              // for a vote they can no longer cast.
+              $unset: { whippedFromVote: "" },
             },
-            // whippedFromVote is a single map shared by both stages, so a
-            // House-stage snapshot would otherwise follow the case into the
-            // Senate stage and show those members a "Whipped by Party" badge
-            // for a vote they can no longer cast.
-            $unset: { whippedFromVote: "" },
-          }
-        );
-        if (advanced.modifiedCount > 0) resolved++;
+          },
+        });
+        resolved++;
       } else if (await claim(imp, "dismissed")) {
         resolved++;
       }
@@ -154,19 +254,35 @@ export async function processImpeachmentLifecycle(
 
     if (upperOffice && passesSenateConviction(tally)) {
       if (await claim(imp, "convicted")) {
-        await removeImpeachedExecutive(db, imp.countryId, "president", imp.targetCharacterId, now);
-        const targetChar = await charactersCollection(db).findOne(
-          { _id: imp.targetCharacterId },
-          { projection: { userId: 1, name: 1 } }
-        );
+        if (imp.targetOffice === "cabinet" && imp.targetCabinetMemberId) {
+          await removeImpeachedCabinetMember(
+            db,
+            imp.targetCabinetMemberId,
+            imp.targetCabinetHolder ?? { kind: "character", id: imp.targetCharacterId! },
+            now
+          );
+        } else {
+          await removeImpeachedExecutive(
+            db,
+            imp.countryId,
+            imp.targetOffice === "vicePresident" ? "vicePresident" : "president",
+            imp.targetCharacterId!,
+            now
+          );
+        }
+        const targetChar = imp.targetCharacterId
+          ? recipientById.get(imp.targetCharacterId.toString())
+          : null;
         if (targetChar?.userId) {
-          await createNotification({
-            userId: targetChar.userId,
-            type: "impeachment_convicted",
-            title: "Removed from Office",
-            message: `${imp.targetName} has been convicted by the ${imp.countryId} Senate and removed from the presidency.`,
-            metadata: { impeachmentId: imp._id.toString(), countryId: imp.countryId },
-          });
+          await afterCommit(db, () =>
+            createNotification({
+              userId: targetChar.userId,
+              type: "impeachment_convicted",
+              title: "Removed from Office",
+              message: `${imp.targetName} has been convicted by the ${imp.countryId} Senate and removed from office.`,
+              metadata: { impeachmentId: imp._id.toString(), countryId: imp.countryId },
+            })
+          );
         }
         resolved++;
       }
@@ -175,5 +291,10 @@ export async function processImpeachmentLifecycle(
     }
   }
 
+  if (stageAdvances.length > 0) {
+    const advanced = await impeachmentsCollection(db).bulkWrite(stageAdvances);
+    if (advanced.matchedCount !== stageAdvances.length)
+      throw new Error("Impeachment stage changed during resolution");
+  }
   return { resolved };
 }

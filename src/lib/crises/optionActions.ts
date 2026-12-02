@@ -1,3 +1,4 @@
+import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { applyFinancialFiscalResponse } from "./financialCrisisFiscalResponse";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
@@ -52,6 +53,7 @@ import {
 import { announceVietnamMove } from "@/lib/crises/vietnamWire";
 import { ALL_CRISIS_TEMPLATES } from "@/lib/crises/templates";
 import { createCrisisFromTemplate } from "@/lib/crises/createCrisisFromTemplate";
+import { isTemplateAllowedInYear } from "@/lib/crises/crisisEraWindow";
 import { WARSAW_PACT_SATELLITE_COUNTRY_IDS } from "@/lib/crises/warsawPactSatellites";
 import { runUnionBanStrikeResponse } from "@/lib/crises/unionBanStrike";
 import { applyWarEmergencyResponse } from "@/lib/crises/warEmergencyResponse";
@@ -66,7 +68,6 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { billsCollection } from "@/lib/db/repositories/bills";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
@@ -365,7 +366,7 @@ async function emergencyNationalizeBill(
     updatedAt: now,
   };
 
-  await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+  await insertOpenBill(db, bill);
   await logWireEvent(
     "crisis_outcome",
     `EMERGENCY BILL: ${ctx.countryId} moves to nationalize the ${label} industry`
@@ -434,7 +435,7 @@ async function concessionBill(
     updatedAt: now,
   };
 
-  await billsCollection<Omit<Bill, "_id">>(db).insertOne(bill);
+  await insertOpenBill(db, bill);
   await logWireEvent("crisis_outcome", `BILL INTRODUCED: ${ctx.countryId} moves on "${title}"`);
 }
 
@@ -687,6 +688,11 @@ async function spawnFollowUpCrisis(
   if (!template) {
     console.warn(`[crisis] spawnFollowUpCrisis: unknown template ${action.templateKey}`);
     return;
+  }
+
+  if (template.fromYear != null || template.untilYear != null) {
+    const gameState = await getGameState(db);
+    if (!isTemplateAllowedInYear(template, gameState?.currentYear)) return;
   }
 
   let targetCountryId: string;

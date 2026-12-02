@@ -1,3 +1,4 @@
+import { loadWorldBookTotals } from "@/lib/market/producerMarket/loadFundedCountryBooks";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
@@ -5,8 +6,9 @@ import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { getAuthUser } from "@/lib/auth";
 import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
 import {
-  computeCommodityOutputSharePercent,
+  commodityOutputPoint,
   findCommodityOutputBasisChange,
+  inferredBasis,
 } from "@/lib/corporations/corpCommoditySnapshot";
 import type { CorporationHistory } from "@/lib/db/types";
 import type { CommodityFlow } from "@/lib/db/types/commodityFlow";
@@ -48,7 +50,8 @@ export async function GET(request: Request, { params }: RouteParams) {
         corporation,
         authUser?.userId,
         authUser?.isAdmin === true,
-        modViewEnabled
+        modViewEnabled,
+        authUser?.activeCharacterId
       )
     ) {
       return NextResponse.json(
@@ -144,6 +147,23 @@ export async function GET(request: Request, { params }: RouteParams) {
     for (const f of flows) {
       flowByCommodityTurn.set(`${f.commodity}:${f.turn}`, f);
     }
+    // World supply is the traded market (the country books, background
+    // economy included) wherever a funded book exists, as on the commodity page.
+    const worldTotals = await loadWorldBookTotals(db, {
+      commodities,
+      fromTurn: minTurn,
+      toTurn: maxTurn,
+    });
+    for (const [key, totals] of worldTotals) {
+      const [commodity, turn] = key.split(":");
+      const flow = flowByCommodityTurn.get(key);
+      flowByCommodityTurn.set(key, {
+        commodity: commodity as CommodityFlow["commodity"],
+        turn: Number(turn),
+        stockUnits: flow?.stockUnits ?? null,
+        supplyUnits: totals.supply,
+      });
+    }
 
     // Downsample to bounded chart points (same spirit as /history?full=1).
     let sampled = history;
@@ -158,18 +178,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         const outputUnits = row.commodityOutput?.[commodity] ?? 0;
         if (!(outputUnits > 0)) continue;
         const flow = flowByCommodityTurn.get(`${commodity}:${row.turn}`);
-        const globalSupplyUnits = flow?.supplyUnits ?? null;
-        const sharePercent =
-          globalSupplyUnits != null
-            ? computeCommodityOutputSharePercent(outputUnits, globalSupplyUnits)
-            : null;
-        points.push({
-          turn: row.turn,
-          outputUnits,
-          globalSupplyUnits,
-          sharePercent,
-          stockUnits: flow?.stockUnits ?? null,
-        });
+        points.push(commodityOutputPoint(row.turn, outputUnits, flow, inferredBasis(row)));
       }
       return {
         commodity,

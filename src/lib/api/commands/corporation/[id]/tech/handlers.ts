@@ -1,3 +1,9 @@
+import { loadMethodOpeningYears } from "@/lib/corporations/techTree/diffusion";
+import {
+  LICENSING_DISCOUNT_YEARS,
+  presetUsesTechDiffusion,
+} from "@/lib/constants/techTree/diffusion";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 /**
  * GET /api/corporation/[id]/tech — read model for the branching Tech tab (v2).
  *
@@ -7,10 +13,12 @@
  * the picks + wallet are redacted for non-CEO viewers (tree definition stays).
  * When the gate is off, `enabled: false` and the tab hides itself.
  */
+import { inputEfficiencyHeadroom } from "@/lib/techTree/rules/inputEfficiencyHeadroom";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { getGameState } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
 import {
@@ -47,6 +55,7 @@ import {
   getPassedDecadeIds,
   getUnlockedStrategyIds,
   isNodeOpenForResearch,
+  isBaselineGrant,
   isLegacyTechDecade,
   getSectorTechEffectBreakdown,
   getActiveTechDecadeIds,
@@ -62,6 +71,7 @@ import {
   CORP_LANE_EFFECT_SCALE,
   TECH_PLANT_OUTPUT_CAP,
   TECH_NODE_CASH_REVENUE_FRACTION,
+  TECH_NODE_VALUED_FLOOR_FRACTION,
   type TechCorpView,
   type TechLane,
   isFrontierOpen,
@@ -74,6 +84,7 @@ import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import { corpDailyGrossRevenuePricingLocal } from "@/lib/corporations/dailyGrossRevenue";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 
 /** Effect kinds that are not per-turn running effects: they apply at unlock or as availability. */
 const NON_RUNNING_EFFECT_KINDS: ReadonlySet<string> = new Set([
@@ -98,10 +109,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const { corporation } = resolved;
 
     const authUser = await getAuthUser().catch(() => null);
-    const isCeo =
-      !corporation.ceoVacant &&
-      !!authUser?.userId &&
-      corporation.userId?.toString() === authUser.userId;
+    const isCeo = !!authUser && isCeoActor(corporation, authUser);
     // The CEO of the controlling parent is an insider of a private subsidiary,
     // the same rule the corporation page and sector detail apply. This only
     // lifts the read redaction: `isCeo` stays false, so unlock/abandon actions
@@ -112,19 +120,18 @@ export async function GET(_request: Request, { params }: RouteParams) {
     if (authUser?.userId && controllingParent) {
       const parentCorp = await corporationsCollection(db).findOne(
         { _id: controllingParent.corporationId },
-        { projection: { userId: 1, ceoVacant: 1 } }
+        { projection: { userId: 1, ceoId: 1, ceoType: 1, caretakerCeo: 1, ceoVacant: 1 } }
       );
-      viewerIsControllingParentCeo =
-        !!parentCorp &&
-        parentCorp.ceoVacant !== true &&
-        parentCorp.userId?.toString() === authUser.userId;
+      viewerIsControllingParentCeo = !!parentCorp && isCeoActor(parentCorp, authUser);
     }
     const redact =
       !viewerIsControllingParentCeo &&
       shouldRedactCorporation(
         corporation,
         authUser?.userId ?? undefined,
-        authUser?.isAdmin === true
+        authUser?.isAdmin === true,
+        false,
+        authUser?.activeCharacterId
       );
 
     const currentTurn = gameState?.currentTurn ?? 1;
@@ -145,6 +152,19 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const legacy = await loadLegacyTechContext(db, { startingYear });
     const unlocked = new Set(corporation.unlockedTechNodeIds ?? []);
     const passedDecades = new Set(getPassedDecadeIds(currentYear));
+    const purchasedNodeIds = new Set<string>();
+    if (!redact) {
+      const purchases = await financialTxLogCollection(db)
+        .find(
+          { type: "corp_tech_unlock", subjectId: corporation._id },
+          { projection: { "meta.nodeId": 1 } }
+        )
+        .toArray();
+      for (const row of purchases) {
+        const nodeId = (row.meta as { nodeId?: unknown } | undefined)?.nodeId;
+        if (typeof nodeId === "string") purchasedNodeIds.add(nodeId);
+      }
+    }
     const activeDecadeIds = getActiveTechDecadeIds(currentYear);
     // Strength upkeep: from its shield stage the dominance shield expires too.
     const shieldExpires = strengthUpkeepActive(
@@ -154,6 +174,23 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const strategyNameById = new Map(
       (SECTOR_STRATEGIES[operatingSectorType] ?? []).map((s) => [s.id, s.name])
     );
+
+    const hostCountries = redact
+      ? []
+      : await corporateSectorsCollection(db).distinct("countryId", {
+          corporationId: corporation._id,
+        });
+    const adopter = corporation.ceoType === "npp" ? "npp" : "player";
+    const methodOpenings = await loadMethodOpeningYears(
+      db,
+      gameState?.preset,
+      [corporation.countryId, ...hostCountries],
+      adopter
+    );
+    const licensingYears =
+      adopter === "player" && presetUsesTechDiffusion(gameState?.preset)
+        ? LICENSING_DISCOUNT_YEARS
+        : 0;
 
     // Daily gross revenue → per-node cash cost. Null when redacted.
     let dailyGrossRevenue: number | null = null;
@@ -173,6 +210,13 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const rdScore = redact ? null : Math.floor(corporation.rdScore ?? 0);
     const liquidCapital = redact ? null : Math.floor(corporation.liquidCapital ?? 0);
 
+    // Headline = the effective bonus on the corp's PRIMARY sector
+    // (Corporate-lane scaled + Sector-lane full), which is the strongest case.
+    // Uses the same decade window as the turn, so expired techs do not count.
+    const breakdown = redact
+      ? null
+      : getSectorTechEffectBreakdown(corpView, operatingSectorType, currentYear, legacy);
+
     const buildLane = (
       decadeId: string,
       reached: boolean,
@@ -186,7 +230,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
           node,
           dailyGrossRevenue ?? 0,
           techCashFloorLocal,
-          techPlantBasis
+          techPlantBasis,
+          breakdown?.researched.inputEfficiencyBonus ?? 0
         );
         // Per-turn value of this node to the corp, and turns of cash cost
         // to earn it back. Null when redacted, or when an owned node's
@@ -195,9 +240,19 @@ export async function GET(_request: Request, { params }: RouteParams) {
           owned && isTechNodeEffectExpired(node, activeDecadeIds, { shieldExpires });
         // An era node in "off" mode is owned but gives no running effect.
         const effectsOff = legacy.mode === "off" && isLegacyTechDecade(node.decadeId, legacy);
+        const headroom = inputEfficiencyHeadroom(
+          node.effects,
+          lane,
+          breakdown?.researched.inputEfficiencyBonus ?? 0
+        );
+        const noRemainingBenefit = !owned && !effectsOff && headroom.noRemainingBenefit;
         const valuePerTurn =
-          techPlantBasis && !effectExpired && !effectsOff
-            ? techNodeValuePerTurn(node, techPlantBasis)
+          techPlantBasis && !effectExpired && !effectsOff && !noRemainingBenefit
+            ? techNodeValuePerTurn(
+                node,
+                techPlantBasis,
+                breakdown?.researched.inputEfficiencyBonus ?? 0
+              )
             : 0;
         const paybackTurns = valuePerTurn > 0 ? Math.ceil(cashCost / valuePerTurn) : null;
         // Past decades have both lanes auto-granted — no lane commitment applies.
@@ -224,6 +279,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
           cashCost: redact ? null : cashCost,
           valuePerTurn: redact || valuePerTurn <= 0 ? null : Math.round(valuePerTurn),
           paybackTurns: redact ? null : paybackTurns,
+          noRemainingBenefit: redact ? false : noRemainingBenefit,
           inputEfficiencyContributionPct: redact
             ? null
             : effectsOff
@@ -242,6 +298,15 @@ export async function GET(_request: Request, { params }: RouteParams) {
             .map((e) => ({
               category: techEffectCategory(e.kind),
               label: describeTechEffect(e),
+              ...(e.kind === "unlockStrategy"
+                ? {
+                    methodOpenings: [...methodOpenings].flatMap(([countryId, methods]) => {
+                      const year = methods[e.strategyId];
+                      return year == null ? [] : [{ countryId, year, open: currentYear >= year }];
+                    }),
+                    licensingYears,
+                  }
+                : {}),
             })),
           unlocksStrategy: strategyEffect
             ? (strategyNameById.get((strategyEffect as { strategyId: string }).strategyId) ??
@@ -249,7 +314,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
             : null,
           owned: redact ? false : owned,
           effectExpired: redact ? false : effectExpired,
-          autoGranted: !redact && owned && isPastDecade,
+          autoGranted: !redact && isBaselineGrant(node, { owned, isPastDecade, purchasedNodeIds }),
           tierClosed: redact ? false : !tierOpen,
           laneLocked: redact ? false : laneLocked,
           prereqMet: redact ? false : prereqMet,
@@ -263,6 +328,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
             !laneLocked &&
             !pathLocked &&
             prereqMet &&
+            !noRemainingBenefit &&
             (rdScore ?? 0) >= node.cost &&
             (liquidCapital ?? 0) >= cashCost,
           image: tierImageUrl(lane, operatingSectorType, decadeId),
@@ -287,13 +353,6 @@ export async function GET(_request: Request, { params }: RouteParams) {
         },
       };
     });
-
-    // Headline = the effective bonus on the corp's PRIMARY sector
-    // (Corporate-lane scaled + Sector-lane full), which is the strongest case.
-    // Uses the same decade window as the turn, so expired techs do not count.
-    const breakdown = redact
-      ? null
-      : getSectorTechEffectBreakdown(corpView, operatingSectorType, currentYear, legacy);
 
     // ── Tech overview metrics ──────────────────────────────────────────────
     const totalNodes = (TECH_TREE[operatingSectorType] ?? []).length;
@@ -346,13 +405,18 @@ export async function GET(_request: Request, { params }: RouteParams) {
       isCeo,
       redacted: redact,
       rdScore,
+      rdScoreExact: redact ? null : Math.round((corporation.rdScore ?? 0) * 1000) / 1000,
+      averageQuality:
+        redact || corporation.averageQuality == null
+          ? null
+          : Math.round(corporation.averageQuality * 10) / 10,
       rdBudget: redact ? null : Math.round(corporation.rdBudget ?? 0),
       // Must match the turn engine / Budget / Operations formula: FX-anchor the
       // R&D budget and subtract decay (calculateCorpStrengthProjection).
       // While an active product is in development it takes a bounded share of
       // the R&D budget, so only the remainder earns points.
 
-      rdGainPerTurn: rdProjection ? Math.round(rdProjection.rdScoreNetChange * 10) / 10 : null,
+      rdGainPerTurn: rdProjection ? Math.round(rdProjection.rdScoreNetChange * 1000) / 1000 : null,
       rdDecayPerTurn: rdProjection ? Math.round(rdProjection.rdScoreDecay * 10) / 10 : null,
       rdFundedProduct:
         fundedProject && rdProjection && rdDevelopmentShare > 0
@@ -375,6 +439,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
             dailyGrossOperatingScale: Math.round(dailyGrossRevenue ?? 0),
             defaultRevenueFraction: TECH_NODE_CASH_REVENUE_FRACTION,
             capacityFloorApplied,
+            minimumCashCost: Math.round(techCashFloorLocal),
+            valuedMinimumCashCost: Math.round(techCashFloorLocal * TECH_NODE_VALUED_FLOOR_FRACTION),
           },
       unlockedStrategyIds: redact ? [] : getUnlockedStrategyIds(corpView),
       unlockedStrategyNames,

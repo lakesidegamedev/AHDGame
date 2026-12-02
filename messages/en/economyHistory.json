@@ -3,21 +3,28 @@
     "title": "National history",
     "recorded": "every recorded turn",
     "blurb": "Population, GDP and GDP per capita in {currency}, aggregated from every region.",
+    "marketBlurb": "Recorded total market capitalization for this country’s exchange, in the shared anchor currency.",
+    "emptyMarket": "Not enough recorded market capitalization history for this country’s exchange.",
     "metric": {
       "population": "Population",
       "gdp": "GDP",
-      "gdpPerCapita": "GDP per capita"
+      "gdpPerCapita": "GDP per capita",
+      "marketCap": "Stock market capitalization"
     },
     "unit": {
       "people": "people",
-      "localCurrency": "local currency"
+      "localCurrency": "local currency",
+      "anchor": "anchor currency (₳)"
     },
     "change": "{change} over window",
     "error": "Could not load national history for this country.",
     "retry": "Retry",
     "empty": "Not enough recorded history yet. One point is stored per completed turn, so this chart fills in as the world runs.",
     "chartLabel": "{metric} across {turns} recorded turns",
+    "latestNote": "Latest recorded point is turn {turn}. Figures elsewhere on the page are live, so they can be slightly newer.",
     "turn": "Turn {turn}",
-    "turnAxis": "T{turn}"
+    "turnAxis": "T{turn}",
+    "span": "Turn {from} to {to}",
+    "range": "Low {low} · High {high}"
   }
 }

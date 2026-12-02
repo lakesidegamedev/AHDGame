@@ -1,5 +1,12 @@
 {
   "nav": {
+    "pageAlerts": {
+      "title": "Notifications",
+      "unread": "{count} unread",
+      "delete": "Delete {title}",
+      "clear": "Clear all",
+      "error": "Could not update your notifications. Try again."
+    },
     "common": {
       "profile": "Profile",
       "actions": "Actions",
@@ -162,8 +169,14 @@
       "helpResources": "Help / Resources",
       "helpInformation": "Help/Information"
     },
+    "characterSwitch": {
+      "message": "Your character was switched in another session. This page still shows the old one.",
+      "messageNamed": "You are now acting as {name}, switched in another session. Reload to continue.",
+      "reload": "Reload"
+    },
     "userMenu": {
       "characters": "Characters",
+      "newCharacter": "New character",
       "accountSection": "Account",
       "viewSection": "View",
       "profileSettings": "Profile Settings",
@@ -194,6 +207,7 @@
       "pageDescription": "Find people, offices, laws, companies, markets, and wiki pages across the game.",
       "submit": "Search",
       "resultsRegion": "Search results",
+      "searchAll": "See all results for “{query}”",
       "topMatches": "Top matches",
       "readyTitle": "What are you looking for?",
       "emptyQueryDescription": "Search names, places, offices, legislation, companies, and markets.",
@@ -311,7 +325,7 @@
       "thresholdMet": "Desire requirement ({threshold}) already met.",
       "thresholdForecast": "Estimated time to {threshold} Desire: {turns} turns (about {years} game years).",
       "thresholdNotReached": "Desire does not reach {threshold} within 100 game years at current conditions.",
-      "forecastHelp": "Assumes current policies, approval and inflation stay the same, with no event shocks. Referendum cooldowns and parliamentary consent still apply.",
+      "forecastHelp": "Assumes current policies, approval and inflation stay the same, with no event shocks. Referendum cooldowns and consent from {consentBody} still apply.",
       "initialChange": "Incoming government: your first change in this region bypasses the inherited cooldown. The AP cost still applies.",
       "campaignBaselineHelp": "Campaign support starts from Desire captured when consent is granted. Later live Desire drift does not directly change the campaign Yes share; campaign activity can still move support.",
       "lastTurn": "Last turn: {value}",
@@ -326,7 +340,7 @@
       "nationalPolicy": "Westminster policy",
       "regionalApproval": "Regional approval {value}%",
       "nationalApproval": "Westminster approval {value}%",
-      "inflation": "UK inflation {value}%",
+      "inflation": "{country} inflation {value}%",
       "recovery": "Baseline recovery toward {value}",
       "net": "Net drift next turn",
       "loading": "Loading devolution data…",
@@ -354,16 +368,15 @@
       "campaignVoteOnTurn": "The vote is held on turn {turn}.",
       "campaignTurnsLeft": "{turns, plural, one {# turn remaining.} other {# turns remaining.}}",
       "sovereigntyDesire": "Sovereignty Desire",
-      "ottawaStance": "Ottawa stance",
-      "premierStance": "Premier stance",
-      "premierPolicy": "Premier policy",
-      "ottawaPolicy": "Ottawa policy",
-      "ottawaApproval": "Ottawa approval {value}%",
-      "canadaInflation": "Canadian inflation {value}%",
+      "sovereigntyNationalStance": "{national} stance",
+      "sovereigntyRegionalStance": "{regional} stance",
+      "sovereigntyRegionalPolicy": "{regional} policy",
+      "sovereigntyNationalPolicy": "{national} policy",
+      "sovereigntyNationalApproval": "{national} approval {value}%",
       "federalist": "Federalist",
       "autonomist": "Autonomist",
       "sovereignty": "Pro-Sovereignty",
-      "quebecPolicyHelp": "Ottawa has half the direct policy and maximum approval influence of the Premier. Regional approval strengthens or weakens the Premier\u2019s stance. Ottawa approval below 50% raises sovereignty desire; above 50% lowers it, regardless of Ottawa\u2019s stance. The Autonomist stance has no direct policy effect on separation."
+      "sovereigntyPolicyHelp": "{national} has half the direct policy and maximum approval influence of the {regional}. Regional approval strengthens or weakens the {regional}\u2019s stance. {national} approval below 50% raises sovereignty desire. Approval above 50% lowers it regardless of {national}\u2019s stance. The Autonomist stance has no direct policy effect on separation."
     },
     "settingsMenu": {
       "themes": {

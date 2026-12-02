@@ -29,7 +29,6 @@ const GUIDELINES = [
   "No external links to harmful, phishing, or malware sites.",
   "No referencing real-world political figures in a defamatory manner.",
   "Content must be related to your in-game activity (faction, party, corporation, campaign, etc.).",
-  "New ads are reviewed by an admin before they start serving, and may be removed without refund for policy violations.",
 ];
 
 function turnLabel(turns: number): string {
@@ -100,18 +99,18 @@ export function PlayerAdsClient() {
     <div className="min-h-screen bg-background pb-16">
       <div className="mx-auto max-w-5xl px-4 sm:px-6 py-10">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight">Place a banner ad</h1>
-          <p className="mt-2 text-sm text-muted">
-            Promote your party, faction, or corporation across high-traffic public pages. Ads
-            display indefinitely and rotate in order of lowest view count until equalised.
+          <h1 className="text-display font-bold tracking-tight">Place a banner ad</h1>
+          <p className="mt-2 text-body text-muted">
+            Promote your party, campaign, or company on public game pages. Approved ads stay in
+            rotation, with fewer-viewed ads shown first.
           </p>
         </div>
 
         {/* Pricing card */}
         <div className="rounded-xl border border-card-border bg-card p-5 mb-6 space-y-3">
-          <h2 className="text-base font-semibold">Pricing</h2>
+          <h2 className="text-body-lg font-semibold">Pricing</h2>
           {infoError ? (
-            <p className="text-sm text-error">{infoError}</p>
+            <p className="text-body text-error">{infoError}</p>
           ) : !info ? (
             <div className="grid min-h-[62px] grid-cols-2 gap-3 sm:grid-cols-3">
               {[1, 2, 3].map((i) => (
@@ -128,29 +127,29 @@ export function PlayerAdsClient() {
             <>
               {info.isPatronActive ? (
                 <div className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 mb-3">
-                  <p className="text-sm font-medium text-primary">
+                  <p className="text-body font-medium text-primary">
                     {info.tier === "supporter-plus-plus"
                       ? "Champion benefits active"
                       : info.tier === "supporter-plus"
                         ? "Supporter+ benefits active"
                         : "Supporter benefits active"}
                   </p>
-                  <p className="text-xs text-muted mt-0.5">
+                  <p className="text-body-sm text-muted mt-0.5">
                     {info.isFree
                       ? `This ad is free! (${info.freeUsed}/${info.freeLimit} used)`
                       : `All free ads used. Next free ad in ${turnLabel(info.turnsUntilEligible ?? 0)}.`}
                   </p>
                 </div>
               ) : null}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 text-sm">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 text-body">
                 <div className="rounded-lg border border-card-border/60 bg-background/50 px-3 py-2">
-                  <p className="text-xs text-muted mb-0.5">Ad cost</p>
+                  <p className="text-body-sm text-muted mb-0.5">Ad cost</p>
                   <p className="font-semibold text-foreground">
                     {info.isFree ? "Free" : fmt(info.cost, info.currencyCode)}
                   </p>
                 </div>
                 <div className="rounded-lg border border-card-border/60 bg-background/50 px-3 py-2">
-                  <p className="text-xs text-muted mb-0.5">Your balance</p>
+                  <p className="text-body-sm text-muted mb-0.5">Your balance</p>
                   <p
                     className={`font-semibold ${info.affordable ? "text-foreground" : "text-error"}`}
                   >
@@ -158,7 +157,7 @@ export function PlayerAdsClient() {
                   </p>
                 </div>
                 <div className="rounded-lg border border-card-border/60 bg-background/50 px-3 py-2">
-                  <p className="text-xs text-muted mb-0.5">Next eligible</p>
+                  <p className="text-body-sm text-muted mb-0.5">Next eligible</p>
                   <p className="font-semibold text-foreground">
                     {info.turnsUntilEligible && info.turnsUntilEligible > 0
                       ? `In ${turnLabel(info.turnsUntilEligible)}`
@@ -168,34 +167,17 @@ export function PlayerAdsClient() {
               </div>
             </>
           )}
-          <p className="text-xs text-muted">
+          <p className="text-body-sm text-muted">
             Cost = 2% of average personal balance. Supporters get 1 free ad per 72 turns, Supporter+
             gets 2 free ads per 48 turns.
           </p>
         </div>
 
-        {/* Guidelines */}
-        <div className="rounded-xl border border-card-border bg-card p-5 mb-6">
-          <h2 className="text-base font-semibold mb-3">Content guidelines</h2>
-          <p className="text-sm text-muted mb-3">
-            Every ad is reviewed by an admin before it starts serving. Violations are rejected or
-            removed without refund and may lead to account penalties.
-          </p>
-          <ul className="space-y-1.5">
-            {GUIDELINES.map((g) => (
-              <li key={g} className="flex items-start gap-2 text-sm text-muted">
-                <span className="mt-[3px] shrink-0 h-1.5 w-1.5 rounded-full bg-primary/60" />
-                {g}
-              </li>
-            ))}
-          </ul>
-        </div>
-
         {/* Upload form */}
         {submitted ? (
           <div className="rounded-xl border border-card-border bg-card p-6 text-center">
-            <p className="text-lg font-semibold text-foreground mb-1">Ad submitted!</p>
-            <p className="text-sm text-muted">
+            <p className="text-heading font-semibold text-foreground mb-1">Ad submitted!</p>
+            <p className="text-body text-muted">
               Your banner is awaiting admin approval. Once approved, it will rotate across eligible
               pages alongside other ads.
             </p>
@@ -205,14 +187,19 @@ export function PlayerAdsClient() {
             onSubmit={(e) => void onSubmit(e)}
             className="rounded-xl border border-card-border bg-card p-5 sm:p-6 space-y-5"
           >
-            <h2 className="text-base font-semibold">Upload your banner</h2>
+            <div>
+              <h2 className="text-body-lg font-semibold">Upload your banner</h2>
+              <p className="mt-1 text-body text-muted">
+                An admin reviews your ad before it appears.
+              </p>
+            </div>
 
             {/* Image upload */}
             <div>
-              <label className="block text-sm font-medium text-foreground mb-1">
+              <label className="block text-body font-medium text-foreground mb-1">
                 Banner image <span className="text-error">*</span>
               </label>
-              <p className="text-xs text-muted mb-2">
+              <p className="text-body-sm text-muted mb-2">
                 JPEG, PNG, WebP, or GIF · max 2 MB · resized to fit 970×250
               </p>
               <div
@@ -242,7 +229,7 @@ export function PlayerAdsClient() {
                         d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
                       />
                     </svg>
-                    <p className="text-sm text-muted">Click to select an image</p>
+                    <p className="text-body text-muted">Click to select an image</p>
                   </>
                 )}
                 <input
@@ -254,7 +241,7 @@ export function PlayerAdsClient() {
                 />
               </div>
               {file && (
-                <p className="mt-1 text-xs text-muted">
+                <p className="mt-1 text-body-sm text-muted">
                   {file.name} · {(file.size / 1024).toFixed(0)} KB
                 </p>
               )}
@@ -262,9 +249,9 @@ export function PlayerAdsClient() {
 
             {/* Optional link */}
             <div>
-              <label htmlFor="linkUrl" className="block text-sm font-medium text-foreground mb-1">
+              <label htmlFor="linkUrl" className="block text-body font-medium text-foreground mb-1">
                 Click-through URL{" "}
-                <span className="text-muted font-normal">(optional — must be https://)</span>
+                <span className="text-muted font-normal">(optional, HTTPS only)</span>
               </label>
               <input
                 id="linkUrl"
@@ -272,15 +259,15 @@ export function PlayerAdsClient() {
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
                 placeholder="https://example.com"
-                className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground placeholder-muted outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
 
             {/* Alt text */}
             <div>
-              <label htmlFor="altText" className="block text-sm font-medium text-foreground mb-1">
+              <label htmlFor="altText" className="block text-body font-medium text-foreground mb-1">
                 Alt text{" "}
-                <span className="text-muted font-normal">(optional — describes the image)</span>
+                <span className="text-muted font-normal">(optional, describes the image)</span>
               </label>
               <input
                 id="altText"
@@ -289,9 +276,20 @@ export function PlayerAdsClient() {
                 onChange={(e) => setAltText(e.target.value)}
                 maxLength={200}
                 placeholder="Vote for the Liberty Party!"
-                className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground placeholder-muted outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
+
+            <details className="rounded-lg border border-card-border p-3">
+              <summary className="cursor-pointer text-body font-medium">
+                Ad content guidelines
+              </summary>
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-body text-muted">
+                {GUIDELINES.map((guideline) => (
+                  <li key={guideline}>{guideline}</li>
+                ))}
+              </ul>
+            </details>
 
             {/* Agreement */}
             <label className="flex items-start gap-3 cursor-pointer">
@@ -301,30 +299,30 @@ export function PlayerAdsClient() {
                 onChange={(e) => setAgreed(e.target.checked)}
                 className="mt-0.5 h-4 w-4 shrink-0 rounded border-card-border accent-primary"
               />
-              <span className="text-sm text-muted leading-relaxed">
-                I confirm that this image complies with the content guidelines above, and I
-                understand that policy violations result in removal without refund.
+              <span className="text-body text-muted leading-relaxed">
+                My ad follows the content guidelines. Ads that break the rules may be rejected or
+                removed without a refund, and may lead to account penalties.
               </span>
             </label>
 
-            <InlineError error={submitError} className="text-sm text-error" />
+            <InlineError error={submitError} className="text-body text-error" />
 
             {info && !info.affordable && (
-              <p className="text-sm text-error">
+              <p className="text-body text-error">
                 Insufficient balance. You need {fmt(info.cost, info.currencyCode)} but have{" "}
                 {fmt(info.balance, info.currencyCode)}.
               </p>
             )}
             {info?.turnsUntilEligible != null && info.turnsUntilEligible > 0 && (
-              <p className="text-sm text-muted">
-                Rate limit active. You can submit again in {turnLabel(info.turnsUntilEligible)}.
+              <p className="text-body text-muted">
+                You can submit another ad in {turnLabel(info.turnsUntilEligible)}.
               </p>
             )}
 
             <button
               type="submit"
               disabled={!file || !agreed || !info?.canSubmit || submitting}
-              className="w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-full rounded-xl bg-primary px-4 py-2.5 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-card-border disabled:text-muted disabled:hover:bg-card-border"
             >
               {submitting
                 ? "Uploading…"

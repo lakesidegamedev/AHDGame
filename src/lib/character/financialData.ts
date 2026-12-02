@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { loadDividendsReceived } from "@/lib/character/dividendsReceived";
 import type { CorporateSector } from "@/lib/db/types";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { perTurnCouponPayment } from "@/lib/constants/bonds";
@@ -14,6 +15,7 @@ import {
   fxRateForCorpFromMap,
 } from "@/lib/currency/corporationCapital";
 import { getPublicShareQuote } from "@/lib/corporations/marketQuote";
+import { sectorMoneyInCorpCurrency } from "@/lib/corporations/sectorRevenueScale";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
@@ -53,10 +55,13 @@ export async function getFinancialData(characterId: ObjectId) {
     ),
   ]);
 
-  const latestHistByCorp = await fetchLatestCorpHistoryDividendRows(
-    db,
-    corporationsWithShares.map((c) => c._id)
-  );
+  const [latestHistByCorp, dividendsReceived] = await Promise.all([
+    fetchLatestCorpHistoryDividendRows(
+      db,
+      corporationsWithShares.map((c) => c._id)
+    ),
+    loadDividendsReceived(db, characterId),
+  ]);
 
   // Load FX rates before the corp loop so sharePrice can be anchor-normalized.
   // corp.sharePrice is stored in the corp's liquidCurrencyCode (post-v0.2.6 LOCAL);
@@ -126,15 +131,28 @@ export async function getFinancialData(characterId: ObjectId) {
 
   let corporateSectorSummary: { sectorCount: number; totalRevenuePerTurn: number } | null = null;
   if (corporation) {
+    // Revenue is stored per host currency; add it up in the corp's own.
     const sectorAgg = await corporateSectorsCollection(db)
-      .aggregate<{ total: number; n: number }>([
+      .aggregate<{ _id: string | null; total: number; n: number }>([
         { $match: { corporationId: corporation._id } },
-        { $group: { _id: null, total: { $sum: "$revenue" }, n: { $sum: 1 } } },
+        { $group: { _id: "$countryId", total: { $sum: "$revenue" }, n: { $sum: 1 } } },
       ])
       .toArray();
     corporateSectorSummary = {
-      sectorCount: sectorAgg[0]?.n ?? 0,
-      totalRevenuePerTurn: Math.round(sectorAgg[0]?.total ?? 0),
+      sectorCount: sectorAgg.reduce((sum, row) => sum + row.n, 0),
+      totalRevenuePerTurn: Math.round(
+        sectorAgg.reduce(
+          (sum, row) =>
+            sum +
+            sectorMoneyInCorpCurrency(
+              row.total,
+              { countryId: row._id },
+              corporation,
+              fxByCurrencyProfile
+            ),
+          0
+        )
+      ),
     };
   }
 
@@ -149,6 +167,7 @@ export async function getFinancialData(characterId: ObjectId) {
     hasFundHoldings: !!fundPosition,
     bondIncomePerTurn,
     dividendIncomePerTurn,
+    dividendsReceived,
     portfolioValue,
     fxRatesRecord,
     corporation: corporation

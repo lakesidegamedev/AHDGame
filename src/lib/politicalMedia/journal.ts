@@ -13,6 +13,8 @@ import {
   persistedId,
   politicalMediaOrderKey,
   creditTargetKey,
+  hasSellerCashDust,
+  politicalMediaSettlementKey,
   settlementMove,
 } from "@/lib/politicalMedia/settlementMoves";
 export {
@@ -146,6 +148,7 @@ interface PoliticalMediaMoveRecord {
   kind: string;
   status: string;
   error?: string;
+  moneyMoveBindingError?: string;
   legs?: { applied?: boolean; refusal?: string }[];
   politicalMediaOrder?: PoliticalMediaOrderRecord;
   politicalMediaOrderIdentity?: unknown;
@@ -764,8 +767,32 @@ export async function settleLoadedPoliticalMediaOrders(
   const outcomes = new Map<string, PoliticalMediaSettlementOutcome>();
   const settledKeys: string[] = [];
   const missing = await loadMissingSettlementTargets(db, orders);
+  const dustyKeys = orders.flatMap(({ orderId, status, settlementPlan }) =>
+    status !== "settled" && settlementPlan && hasSellerCashDust(settlementPlan)
+      ? [politicalMediaSettlementKey(orderId, settlementPlan.plannedTurn)]
+      : []
+  );
+  const legacy = dustyKeys.length
+    ? await bankMoneyMovesCollection<PoliticalMediaMoveRecord>(db)
+        .find(
+          { _id: { $in: dustyKeys } },
+          { projection: { status: 1, moneyMoveBindingError: 1, "legs.applied": 1 } }
+        )
+        .toArray()
+    : [];
+  const blocked = new Set(
+    legacy
+      .filter(
+        (record) =>
+          record.status !== "rejected" ||
+          !record.moneyMoveBindingError?.includes("cannot represent its cash amount") ||
+          !record.legs?.every((leg) => !leg.applied)
+      )
+      .map((record) => record._id)
+  );
+  const omitDust = new Set(dustyKeys.filter((key) => !blocked.has(key)));
   for (const order of orders) {
-    const outcome = await settleLoadedOrder(db, order, turn, missing);
+    const outcome = await settleLoadedOrder(db, order, turn, missing, omitDust);
     outcomes.set(order.orderId, outcome);
     if (outcome.settled && order.status !== "settled")
       settledKeys.push(politicalMediaOrderKey(order.orderId));
@@ -788,13 +815,19 @@ async function settleLoadedOrder(
   db: Db,
   order: Pick<PoliticalMediaOrderForClearing, "orderId" | "status" | "identity" | "settlementPlan">,
   turn: number,
-  missing: ReadonlySet<string>
+  missing: ReadonlySet<string>,
+  omitDust: ReadonlySet<string>
 ): Promise<PoliticalMediaSettlementOutcome> {
   const { orderId } = order;
   const plan = order.settlementPlan;
   if (!plan) throw new Error(`Political media order ${orderId} has no funded settlement plan.`);
   if (order.status === "settled") return { results: [], settled: true };
-  const built = settlementMove({ ...order, settlementPlan: plan }, turn, missing);
+  const built = settlementMove(
+    { ...order, settlementPlan: plan },
+    turn,
+    missing,
+    omitDust.has(politicalMediaSettlementKey(orderId, plan.plannedTurn))
+  );
   if (built.move.legs.length === 0)
     return {
       results: plan.sellers.map(() => ({ status: "rejected" as const, applied: [] })),

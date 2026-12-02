@@ -22,11 +22,12 @@ import {
 import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
 import { notifyCharacterStatsUpdated } from "@/lib/characterStatsSync";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
-import { eraIdForYear } from "@/lib/seeds/eraInterpolation";
-import { eraForPreset } from "@/lib/seeds/presetSelector";
+import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
+import { adPurchaseCost } from "@/lib/campaignTargeting/rules";
 import { hasGdpBaseline } from "@/lib/campaigns/rules/gdpBaseline";
-import { getActionImage } from "@/lib/images/actionImages";
+import { getActionArtEra, getActionImage } from "@/lib/images/actionImages";
 import { apiErrorText } from "@/lib/errors/catalog";
+import type { CampaignActionPrices } from "@/lib/actions/campaignActionPrices";
 import { CARDS } from "./actionsConstants";
 import type { ActionCard, ActionProjection, ActionsViewMode } from "./actionsTypes";
 
@@ -55,9 +56,10 @@ export interface ActionCosts {
 }
 
 export interface ActionsController {
+  homeCurrency: import("@/lib/constants/currencies").CurrencyCode;
   character: Character | null;
   homeState: ActionStateEconomics | null;
-  /** Character, world flags and quotes are all in: cards can render. */
+  /** Live prices and eligibility can be shown after the character and world data load. */
   ready: boolean;
   era: string;
   eraLabel: string;
@@ -81,6 +83,7 @@ export interface ActionsController {
   executeConvertCash: (amount: number) => Promise<void>;
   fetchCharacter: () => Promise<void>;
   actionCosts: ActionCosts | null;
+  actionPrices?: CampaignActionPrices | null;
   projections: Partial<Record<string, ActionProjection>>;
   forexEnabled: boolean;
   displayCampaignFundsStored: number;
@@ -113,6 +116,7 @@ export function useActionsController({
   const router = useRouter();
   const worldFlags = useWorldFlags();
   const [character, setCharacter] = useState<Character | null>(null);
+  const [actionPrices, setActionPrices] = useState<CampaignActionPrices | null>(null);
   const [homeState, setHomeState] = useState<ActionStateEconomics | null>(null);
   const [executing, setExecuting] = useState<string | null>(null);
   const [flash, setFlash] = useState<ActionFlash>(null);
@@ -135,7 +139,7 @@ export function useActionsController({
         // The GDP and population the cost quotes need ride the character
         // response, so the grid paints at final prices without a second,
         // serial state round trip.
-        fetch("/api/auth/character?include=homeState"),
+        fetch("/api/auth/character?include=homeState,actionPrices"),
       ]);
       if (meRes.status === 401 || meRes.status === 403) {
         router.push("/login");
@@ -152,10 +156,17 @@ export function useActionsController({
         storedViewModeRef.current?.(meData.user.actionsViewMode);
       }
       if (charRes.ok) {
-        const char: Character & { homeStateEconomics?: ActionStateEconomics | null } =
-          await charRes.json();
+        const {
+          homeStateEconomics,
+          actionPrices,
+          ...char
+        }: Character & {
+          homeStateEconomics?: ActionStateEconomics | null;
+          actionPrices?: CampaignActionPrices;
+        } = await charRes.json();
         setCharacter(char);
-        if (char.homeStateEconomics) setHomeState(char.homeStateEconomics);
+        setHomeState(homeStateEconomics ?? null);
+        setActionPrices(actionPrices ?? null);
       }
     } catch (err) {
       console.error("Failed to fetch character:", err);
@@ -203,7 +214,12 @@ export function useActionsController({
       // fields expose the same value during the migration.
       funds: next.currencyBalances?.campaign ?? next.funds ?? 0,
       campaignFundsStored: next.currencyBalances?.campaign ?? next.funds ?? 0,
-      personalHomeLiquid: getTotalPersonalLiquidWealth(next, !!next.currencyBalances),
+      personalHomeLiquid: getTotalPersonalLiquidWealth(
+        next,
+        !!next.currencyBalances,
+        undefined,
+        worldFlags.preset
+      ),
     });
   };
 
@@ -309,12 +325,8 @@ export function useActionsController({
   // American photography, a DD player sees Volkskammer-era East German photography,
   // and anything without bespoke national art falls back to the era-generic set.
   // Resolved from the LIVE year, not the seed preset, so a 1953-seeded world
-  // sitting in 1985 gets 1985 art. Art tiers are discrete, which is exactly what
-  // `eraIdForYear` is for.
-  const era =
-    worldFlags.currentYear != null
-      ? eraIdForYear(worldFlags.currentYear)
-      : eraForPreset(worldFlags.preset);
+  // sitting in 1985 gets the art for its current era.
+  const era = getActionArtEra(worldFlags.currentYear, worldFlags.preset);
   const countryId = character?.countryId ?? null;
   // Deliberately not `getEraConfig().label` — that would pull the whole
   // landing-page era config (every era's copy and nation list) into this bundle.
@@ -325,6 +337,22 @@ export function useActionsController({
     return map;
   }, [era, countryId]);
 
+  const forexOn = !!character?.currencyBalances;
+  const adPriceLabel = useMemo(() => {
+    const anchor = adPurchaseCost(1) * (worldFlags.campaignPriceLevel ?? 1);
+    const local = forexOn
+      ? campaignAnchorToLocal(
+          anchor,
+          character?.countryId ?? "US",
+          campaignRates,
+          worldFlags.preset
+        )
+      : anchor;
+    return character
+      ? formatCurrencyFaceAmount(local, getHomeCurrency(character, worldFlags.preset))
+      : "";
+  }, [forexOn, character, campaignRates, worldFlags.campaignPriceLevel, worldFlags.preset]);
+
   const cards = useMemo<ActionCard[]>(
     () =>
       CARDS.map((card) =>
@@ -334,13 +362,13 @@ export function useActionsController({
               label: adText("title"),
               tagline: adText("actionTagline"),
               flavor: adText("actionFlavor"),
-              fundLabel: () => adText("actionCost"),
+              fundLabel: () => adText("actionCost", { price: adPriceLabel }),
               effect: adText("actionEffect"),
               imageAlt: adText("actionImageAlt"),
             }
           : card
       ),
-    [adText]
+    [adText, adPriceLabel]
   );
 
   const influence = character?.politicalInfluence ?? 0;
@@ -438,7 +466,7 @@ export function useActionsController({
     ? (character?.currencyBalances?.campaign ?? 0)
     : (character?.funds ?? 0);
   const displayPersonalWealth = character
-    ? getTotalPersonalLiquidWealth(character, forexEnabled)
+    ? getTotalPersonalLiquidWealth(character, forexEnabled, undefined, worldFlags.preset)
     : 0;
 
   // One-use outcome previews, from the same quotes the server executes. Shown
@@ -447,11 +475,13 @@ export function useActionsController({
   const projections: Partial<Record<string, ActionProjection>> = {};
   if (character && actionCosts) {
     const pct = (v: number) => `${Math.min(100, Math.max(0, v)).toFixed(1)}%`;
+    const signedPoints = (v: number) => `+${Number(v.toFixed(1))}%`;
     if (actionCosts.campaignInfluenceGain !== null) {
       projections.campaign = {
         label: "Influence",
         from: pct(influence),
         to: pct(influence + actionCosts.campaignInfluenceGain),
+        effect: `${signedPoints(actionCosts.campaignInfluenceGain)} Political Influence`,
       };
     }
     if (actionCosts.advertiseFavorabilityGain !== null) {
@@ -460,9 +490,10 @@ export function useActionsController({
         label: "Favorability",
         from: pct(favorability),
         to: pct(favorability + actionCosts.advertiseFavorabilityGain),
+        effect: `${signedPoints(actionCosts.advertiseFavorabilityGain)} Favorability`,
       };
     }
-    const campaignCurrency = getHomeCurrency(character);
+    const campaignCurrency = getHomeCurrency(character, worldFlags.preset);
     projections.fundraise = {
       label: "Campaign funds",
       from: formatCurrencyFaceAmount(displayCampaignFundsStored, campaignCurrency),
@@ -482,8 +513,8 @@ export function useActionsController({
   return {
     character,
     homeState,
-    // Wait on world flags too: resolving art before the era is known would paint
-    // the 2019 fallback set for a frame and then swap it for the 1953 set.
+    homeCurrency: character ? getHomeCurrency(character, worldFlags.preset) : "USD",
+    // Live prices depend on the active world preset.
     ready: !loading && !!worldFlags.loaded && !!character && !!actionCosts,
     era,
     eraLabel,
@@ -507,6 +538,7 @@ export function useActionsController({
     executeConvertCash,
     fetchCharacter,
     actionCosts,
+    actionPrices,
     projections,
     forexEnabled,
     displayCampaignFundsStored,

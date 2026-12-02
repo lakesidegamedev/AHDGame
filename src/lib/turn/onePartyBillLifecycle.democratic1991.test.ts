@@ -1,3 +1,10 @@
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (_db: unknown, work: (db: unknown) => Promise<unknown>) => work(_db),
+  afterCommit: (_db: unknown, effect: () => Promise<unknown>) => effect(),
+  unboundDb: (db: unknown) => db,
+  boundSession: () => undefined,
+}));
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
@@ -124,7 +131,7 @@ describe("1991 democratic registry bill dispatch", () => {
       expect(result).toEqual({ enacted: 1, failed: 0 });
       expect((await db.collection("bills").findOne({ _id: id }))?.status).toBe("signed");
       expect(await processOnePartyBillLifecycleForCountry(countryId, NOW)).toEqual({
-        enacted: 0,
+        enacted: 1,
         failed: 0,
       });
       expect(onBillEnacted).toHaveBeenCalledTimes(1);

@@ -24,8 +24,8 @@ import { fillOrderSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { assertCeoTradeNotBlocked } from "@/lib/corporations/commands/privatization/openVoteGuard";
-import type { Character, Corporation, IndexFund, ShareOrder, User } from "@/lib/db/types";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+import type { Character, Corporation } from "@/lib/db/types";
+
 import {
   emitSellerFundProceedsRow,
   checkTotalSharesAfterFill,
@@ -75,6 +75,10 @@ import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import {
+  checkCorpPurchaseReserve,
+  corpPurchaseReserveResponse,
+} from "@/lib/corporations/operatingReserveGuard";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
@@ -480,6 +484,12 @@ export async function fillShareOrder(request: Request, { params }: RouteParams) 
             to: targetCurrency,
           };
         }
+        const reserveCheck = await checkCorpPurchaseReserve(db, {
+          corporation: buyingCorpForSellFill,
+          costLocal: corpFillCostInBuyerCapital,
+          confirmed: parsed.data.overrideOperatingReserve === true,
+        });
+        if (!reserveCheck.ok) return corpPurchaseReserveResponse(reserveCheck);
       }
     } else if (!order.placerFundId && !order.placerCorporationId) {
       pinnedBuyerName = await resolveCharName(db, orderCharacterId!, false);
@@ -646,6 +656,7 @@ export async function fillShareOrder(request: Request, { params }: RouteParams) 
             collection: "corporations",
             idHex: buyingCorp._id.toHexString(),
             field: "liquidCapital",
+            currencyCode: buyingCurrency,
             amount: costInBuyerCapital,
           },
           fillerCredit: null,
@@ -688,6 +699,7 @@ export async function fillShareOrder(request: Request, { params }: RouteParams) 
                   collection: "corporations",
                   idHex: order.placerCorporationId.toHexString(),
                   field: "liquidCapital",
+                  currencyCode: pinnedSellerCurrency ?? undefined,
                   amount: pinnedSellerAmount,
                 }
               : {
@@ -820,6 +832,7 @@ export async function fillShareOrder(request: Request, { params }: RouteParams) 
                   collection: "corporations",
                   idHex: order.placerCorporationId.toHexString(),
                   field: "liquidCapital",
+                  currencyCode: pinnedSellerCurrency ?? undefined,
                   amount: pinnedSellerAmount,
                 }
               : {

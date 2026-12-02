@@ -61,4 +61,93 @@ describe("CommoditiesPanel balance", () => {
     renderPanel([row({ commodity: "food", label: "Food Products" })]);
     expect(screen.getByText("Short")).toBeTruthy();
   });
+
+  it("calls old stock an overhang, not a surplus, when new output matches orders", () => {
+    renderPanel([
+      row({
+        commodity: "building_materials",
+        label: "Building Materials",
+        globalSupply: 150,
+        globalDemand: 100,
+        carriedStock: 52,
+      }),
+    ]);
+    const cell = screen.getByText("Old stock left");
+    expect(cell.getAttribute("title")).toContain("unsold stock from earlier turns");
+    expect(screen.queryByText("Surplus")).toBeNull();
+  });
+
+  it("still calls a surplus when new output alone exceeds orders", () => {
+    renderPanel([
+      row({
+        commodity: "electronics",
+        label: "Electronics",
+        globalSupply: 150,
+        globalDemand: 100,
+        carriedStock: 10,
+      }),
+    ]);
+    expect(screen.getByText("Surplus")).toBeTruthy();
+  });
+});
+
+it("shows a rising last-turn price alongside a negative annualized change", () => {
+  renderPanel([
+    row({
+      commodity: "chemicals",
+      label: "Industrial Chemicals",
+      lastTurnPriceChange: 1.43,
+      priceChange: -31.3,
+    }),
+  ]);
+
+  const columns = screen.getAllByRole("columnheader");
+  const cells = screen.getAllByRole("cell");
+  expect(
+    cells[columns.indexOf(screen.getByRole("columnheader", { name: "Last turn" }))]?.textContent
+  ).toBe("+1.4%");
+  expect(
+    cells[columns.indexOf(screen.getByRole("columnheader", { name: "Yearly rate" }))]?.textContent
+  ).toBe("-31.3%");
+});
+
+describe("premiumTitle", () => {
+  it("names the stored premium and says it eases when supply exceeds demand", async () => {
+    const { premiumTitle } = await import("./CommoditiesPanel");
+    const title = premiumTitle({
+      globalSupply: 100,
+      globalDemand: 87.5,
+      priceAttribution: {
+        appliedPrice: 3.59,
+        realBasePrice: 1,
+        nominalInflation: 0.2,
+        scarcityMemory: 2.052,
+        producerInputCostPassThrough: 0,
+        marketBalance: 0,
+        adjustmentLag: 0,
+        explicitOverride: 0,
+      },
+    } as never);
+    expect(title).toContain("2.71x");
+    expect(title).toContain("eases by up to 6% a turn");
+  });
+});
+
+describe("CommoditiesPanel price cap basis", () => {
+  it("states what the cap is a multiple of next to the cap label", () => {
+    renderPanel([
+      row({
+        commodity: "steel",
+        label: "Steel",
+        basePrice: 100,
+        globalPrice: 360,
+        priceCeiling: 360,
+        priceCapBasis: { multiplier: 3, nominalIndex: 1.2 },
+      }),
+    ]);
+    expect(screen.getByText(/at price cap/).textContent).toContain(
+      "3x the inflation-adjusted base (base x 1.20 = +260% vs original base)"
+    );
+    expect(screen.getByText("vs original base")).toBeTruthy();
+  });
 });

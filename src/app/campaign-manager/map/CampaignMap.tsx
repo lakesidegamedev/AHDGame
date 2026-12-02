@@ -22,6 +22,7 @@ import {
   type CmRace,
   type RaceFilter,
 } from "@/lib/campaignManager/rules";
+import { LoadingBlock } from "../components/LoadingBlock";
 import { typeLabel } from "../raceLabels";
 import { ratingChipStyle } from "../ui";
 import { campaignGeoUnsupportedPreset, loadCampaignGeo, type CampaignGeo } from "./geoSource";
@@ -188,7 +189,7 @@ export function CampaignMap(props: CampaignMapProps) {
   }, [unitData, ground]);
 
   if (geo === undefined) {
-    return <MapFrameBox>{t("map.loading")}</MapFrameBox>;
+    return <LoadingBlock label={t("map.loading")} minHeight={320} />;
   }
   if (geo === null) {
     return (
@@ -253,7 +254,7 @@ export function CampaignMap(props: CampaignMapProps) {
     left: `${((x * view.k + view.x) / geo.w) * 100}%`,
     top: `${((y * view.k + view.y) / geo.h) * 100}%`,
   });
-  const labelled = sel
+  const candidates = sel
     ? visible
     : Object.keys(geo.regions).filter((id) => {
         const [x0, y0, x1, y1] = geo.regions[id].bb;
@@ -262,6 +263,16 @@ export function CampaignMap(props: CampaignMapProps) {
           ((x1 - x0) * view.k > geo.labelMin[0] && (y1 - y0) * view.k > geo.labelMin[1])
         );
       });
+  const labelText = (id: string) => (sel ? regionLabel(id) : displayCanadianRegionCode(id));
+  const labelFont = sel ? 12 : 10.5;
+  const labelled = placeLabels(candidates, {
+    first: sel,
+    pxPerUnit: (frameWidth || geo.w) / geo.w,
+    view,
+    bbox: (id) => geo.regions[id].bb,
+    text: labelText,
+    fontSize: labelFont,
+  });
 
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -463,7 +474,7 @@ export function CampaignMap(props: CampaignMapProps) {
                     >
                       {unitsOf(region).map((u) => {
                         const on = own && picked?.id === u.id;
-                        const label = u.row
+                        const label = u.row?.tier
                           ? t("map.unitTitle", { name: u.name, tier: t(`tier.${u.row.tier}`) })
                           : u.name;
                         return (
@@ -526,12 +537,12 @@ export function CampaignMap(props: CampaignMapProps) {
                 whiteSpace: "nowrap",
                 fontFamily: FONT.sans,
                 fontWeight: 600,
-                fontSize: sel ? 12 : 10.5,
+                fontSize: labelFont,
                 color: sel && id !== sel ? BLEND.muted : BLEND.ink,
                 textShadow: "0 1px 3px #000, 0 0 2px #000",
               }}
             >
-              {sel ? regionLabel(id) : displayCanadianRegionCode(id)}
+              {labelText(id)}
             </span>
           );
         })}
@@ -562,7 +573,7 @@ export function CampaignMap(props: CampaignMapProps) {
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <MapLegend lines={legendLines} ground={ground} />
+        <MapLegend lines={legendLines} ground={ground} primary={!!selectedRace?.primaryPartyId} />
         <span style={{ display: "flex", flexWrap: "wrap", gap: "0 6px", fontSize: 12 }}>
           <span style={{ color: BLEND.muted }}>
             {sel && noCount
@@ -661,9 +672,12 @@ function MapFrameBox({ children }: { children: React.ReactNode }) {
 function MapLegend({
   lines,
   ground,
+  primary,
 }: {
   lines: Array<{ partyId: string; partyName: string; partyAbbr: string; partyColor: string }>;
   ground: string;
+  /** A party primary has one party by definition; the caption says so. */
+  primary: boolean;
 }) {
   const t = useTranslations("elections.campaignManager.map");
   if (lines.length === 0) return null;
@@ -700,6 +714,9 @@ function MapLegend({
           {l.partyAbbr}
         </li>
       ))}
+      <li style={{ fontSize: 11, color: BLEND.muted }}>
+        {t(primary ? "legendScalePrimary" : "legendScale")}
+      </li>
     </ul>
   );
 }
@@ -722,14 +739,15 @@ function CountyCard({
   const t = useTranslations("elections.campaignManager");
   const abbrOf = new Map((race ? partyLines(race) : []).map((l) => [l.partyId, l.partyAbbr]));
   const leader = row ? (abbrOf.get(row.leaderPartyId) ?? row.shares[0]?.name ?? "") : "";
-  const tier = row ? t(`tier.${row.tier}`) : "";
-  const call = !row
-    ? null
-    : row.baselineLeader
-      ? row.baselineLeader.toUpperCase() === leader.toUpperCase()
-        ? t("map.callHold", { leader, tier })
-        : t("map.callGain", { leader, holder: row.baselineLeader.toUpperCase(), tier })
-      : t("map.call", { leader, tier });
+  const tier = row?.tier ? t(`tier.${row.tier}`) : null;
+  const call =
+    !row || !tier
+      ? null
+      : row.baselineLeader
+        ? row.baselineLeader.toUpperCase() === leader.toUpperCase()
+          ? t("map.callHold", { leader, tier })
+          : t("map.callGain", { leader, holder: row.baselineLeader.toUpperCase(), tier })
+        : t("map.call", { leader, tier });
   return (
     <div
       role="dialog"
@@ -813,4 +831,46 @@ function CountyCard({
       ) : null}
     </div>
   );
+}
+
+/**
+ * Drops region labels that would overlap one already placed, so zoomed-in
+ * neighbours never print over each other. The selected region goes first, then
+ * larger regions; a small neighbour whose name does not fit loses its label
+ * (its name is still on hover and in the list).
+ */
+export function placeLabels(
+  ids: string[],
+  opts: {
+    first: string | null;
+    pxPerUnit: number;
+    view: { k: number; x: number; y: number };
+    bbox: (id: string) => readonly [number, number, number, number];
+    text: (id: string) => string;
+    fontSize: number;
+  }
+): string[] {
+  const area = (id: string) => {
+    const [x0, y0, x1, y1] = opts.bbox(id);
+    return (x1 - x0) * (y1 - y0);
+  };
+  const ordered = [...ids].sort((a, b) =>
+    a === opts.first ? -1 : b === opts.first ? 1 : area(b) - area(a)
+  );
+  const placed: { l: number; r: number; t: number; b: number }[] = [];
+  const kept: string[] = [];
+  for (const id of ordered) {
+    const [x0, y0, x1, y1] = opts.bbox(id);
+    const cx = (((x0 + x1) / 2) * opts.view.k + opts.view.x) * opts.pxPerUnit;
+    const cy = (((y0 + y1) / 2) * opts.view.k + opts.view.y) * opts.pxPerUnit;
+    // Average glyph width for a semibold sans at this size, plus a little air.
+    const halfW = (opts.text(id).length * opts.fontSize * 0.58) / 2 + 3;
+    const halfH = opts.fontSize / 2 + 2;
+    const box = { l: cx - halfW, r: cx + halfW, t: cy - halfH, b: cy + halfH };
+    const hit = placed.some((p) => box.l < p.r && box.r > p.l && box.t < p.b && box.b > p.t);
+    if (hit) continue;
+    placed.push(box);
+    kept.push(id);
+  }
+  return kept;
 }

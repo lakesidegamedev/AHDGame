@@ -3,7 +3,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { revenueSplit } from "./keyStatisticsModel";
+import { recordedRevenueSplit, revenueSplit } from "./keyStatisticsModel";
 import { KeyStatistics, type KeyStatisticsProps } from "./KeyStatistics";
 
 const money = {
@@ -75,12 +75,51 @@ describe("revenueSplit", () => {
     expect(split.retained).toBe(2.9);
   });
 
+  it("adds up to revenue when net income is above operating income", () => {
+    const f = { totalRevenue: 100, totalCosts: 76, operatingIncome: 24 };
+    const split = revenueSplit(f, { netIncome: 29, dividendPaid: 0, retained: 29 })!;
+    expect(split.costs + split.interestAndTax + split.dividends + split.retained).toBeCloseTo(100);
+    expect(split.interestAndTax).toBe(0);
+  });
+
+  it("counts interest once when total costs include it", () => {
+    const f = { totalRevenue: 100, totalCosts: 80, operatingIncome: 25 };
+    const split = revenueSplit(f, { netIncome: 20, dividendPaid: 5, retained: 15 })!;
+    expect(split.costs + split.interestAndTax + split.dividends + split.retained).toBeCloseTo(100);
+  });
+
   it("is null at zero revenue", () => {
     expect(revenueSplit({ ...financials, totalRevenue: 0 }, basis)).toBeNull();
   });
 
   it("is null for a loss-making period, where the parts no longer add up to revenue", () => {
     expect(revenueSplit(financials, { ...basis, netIncome: -2, retained: -3.5 })).toBeNull();
+  });
+});
+
+describe("KeyStatistics leverage row", () => {
+  it("says loading while the bond request is pending", () => {
+    render(<KeyStatistics {...props({ bondInfo: null, leverageRating: null })} />);
+    expect(screen.getByText("Loading")).toBeTruthy();
+    expect(screen.queryByText("Retry")).toBeNull();
+  });
+
+  it("stops saying loading when the request failed and offers a retry", () => {
+    const retry = vi.fn();
+    render(
+      <KeyStatistics
+        {...props({
+          bondInfo: null,
+          leverageRating: null,
+          bondInfoFailed: true,
+          onRetryBondInfo: retry,
+        })}
+      />
+    );
+    expect(screen.queryByText("Loading")).toBeNull();
+    expect(screen.getByText("Could not load")).toBeTruthy();
+    screen.getByText("Retry").click();
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -135,5 +174,60 @@ describe("KeyStatistics", () => {
       />
     );
     expect(screen.queryByText("Bid / ask")).toBeNull();
+  });
+});
+
+describe("recordedRevenueSplit", () => {
+  const statement = {
+    revenue: 220_112,
+    costs: 208_389,
+    tax: 3_048,
+    otherNet: 0,
+    dividendPaid: 434,
+    retained: 8_241,
+  };
+
+  it("reads every part from the recorded turn and adds back to revenue", () => {
+    const split = recordedRevenueSplit(statement)!;
+    expect(split.costs + split.interestAndTax + split.dividends + split.retained).toBe(
+      statement.revenue
+    );
+    expect(split.interestAndTax).toBe(3_048);
+  });
+
+  it("matches the Finance statement tax, not a forecast-minus-recorded gap", () => {
+    expect(recordedRevenueSplit({ ...statement, otherNet: -1_000 })!.interestAndTax).toBe(4_048);
+  });
+
+  it("is null for a loss, as the forecast split is", () => {
+    expect(recordedRevenueSplit({ ...statement, retained: -5 })).toBeNull();
+  });
+});
+
+describe("KeyStatistics for a private corporation", () => {
+  it("shows book value per share instead of a share price", () => {
+    render(
+      <KeyStatistics
+        {...props({
+          corporation: {
+            sharePrice: 0.21,
+            marketCapitalization: 210,
+            totalShares: 1000,
+            publicFloat: 0,
+            isPrivate: true,
+            liquidCapital: 50,
+            dividendRate: 0,
+          } as KeyStatisticsProps["corporation"],
+          balanceSheet: {
+            equity: { bookValue: 150, totalEquity: 150, marketCapitalization: 210 },
+            assets: { totalAssets: 200 },
+          } as KeyStatisticsProps["balanceSheet"],
+        })}
+      />
+    );
+    expect(screen.getByText("Book value / share")).toBeTruthy();
+    expect(screen.getByText("$0.15")).toBeTruthy();
+    expect(screen.queryByText("Share price")).toBeNull();
+    expect(screen.queryByText("$0.21")).toBeNull();
   });
 });

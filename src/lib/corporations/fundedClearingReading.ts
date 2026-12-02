@@ -1,9 +1,10 @@
 /**
  * What the Pricing panel says about last turn's sales on a funded producer
- * market. The legacy clearing pass writes `soldFraction` and `clearingFactor`,
- * but a funded turn never runs it, so those fields keep whatever they last held
- * and a plant that sold nothing could read "100% sold" at x1.00. The funded
- * receipt is the record of what actually happened, so the panel reads it.
+ * market. The legacy clearing pass still writes `soldFraction` and
+ * `clearingFactor` on funded turns, but measures its own lagged book, not what
+ * the plant was paid on, so a plant that sold nothing could read "100% sold" at
+ * x1.00. The funded receipt is the record of what actually happened, so the
+ * panel reads it.
  *
  * Pure: a settled receipt in, display figures out.
  */
@@ -61,4 +62,41 @@ export function fundedClearingReading(
     ownSiteFraction: share(internal / offered),
     clearingFactor: askedValue > 0 ? positive(receipt.revenue) / askedValue : null,
   };
+}
+
+/**
+ * The share of offered output buyers took, for list rows. The settled receipt
+ * wins; the legacy made-versus-sold figure is used only when there is none.
+ */
+export function soldShareForList(
+  receipt: ClearingReceipt | null | undefined,
+  currentTurn: number,
+  legacyFill: number | null
+): number | null {
+  return fundedClearingReading(receipt, currentTurn)?.soldFraction ?? legacyFill;
+}
+
+/**
+ * Units a settled receipt says were offered, when the list reads that receipt.
+ * Weights a sector in the corporation-wide sold share so the roll-up and the
+ * rows are one reading.
+ */
+export function settledOfferedUnits(
+  receipt: ClearingReceipt | null | undefined,
+  currentTurn: number
+): number | null {
+  if (!fundedClearingReading(receipt, currentTurn)) return null;
+  return positive(receipt?.offeredUnits);
+}
+
+/**
+ * Units sold over units offered (0-1), the one sector-level "sold" figure.
+ * Null when nothing was offered.
+ */
+export function unitsSoldShare(
+  offered: number | null | undefined,
+  sold: number | null | undefined
+): number | null {
+  const o = positive(offered);
+  return o > 0 ? share(positive(sold) / o) : null;
 }

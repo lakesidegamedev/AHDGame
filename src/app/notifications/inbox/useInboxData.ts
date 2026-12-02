@@ -1,8 +1,11 @@
 "use client";
 
+import { readJsonResponse } from "@/lib/client/readJsonResponse";
 import { useState, useEffect, useCallback } from "react";
 import { notificationToInboxItem, groupMailIntoThreads, mailThreadToInboxItem } from "@/lib/inbox";
 import type { InboxItem, SerializedNotification, SerializedMail } from "@/lib/inbox";
+
+export const INBOX_NOTIFICATION_LIMIT = 100;
 
 export interface InboxCounts {
   all: number;
@@ -37,7 +40,7 @@ export function useInboxData(): UseInboxDataResult {
 
       try {
         const [notifsRes, inboxRes, sentRes] = await Promise.all([
-          fetch("/api/notifications?limit=100", { signal }),
+          fetch(`/api/notifications?limit=${INBOX_NOTIFICATION_LIMIT}`, { signal }),
           fetch("/api/mail?limit=50", { signal }),
           fetch("/api/mail/sent?limit=50", { signal }),
         ]);
@@ -51,9 +54,12 @@ export function useInboxData(): UseInboxDataResult {
         }
 
         const [notifsData, inboxData, sentData] = await Promise.all([
-          notifsRes.json() as Promise<{ notifications: SerializedNotification[] }>,
-          inboxRes.json() as Promise<{ mails: SerializedMail[]; selfCharacterId?: string }>,
-          sentRes.json() as Promise<{ mails: SerializedMail[] }>,
+          readJsonResponse(notifsRes) as Promise<{ notifications: SerializedNotification[] }>,
+          readJsonResponse(inboxRes) as Promise<{
+            mails: SerializedMail[];
+            selfCharacterId?: string;
+          }>,
+          readJsonResponse(sentRes) as Promise<{ mails: SerializedMail[] }>,
         ]);
 
         if (signal.aborted) return;

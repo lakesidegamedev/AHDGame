@@ -143,6 +143,8 @@ beforeEach(() => {
             ],
           },
         ],
+        contractReferencePrices: { steel: 1060 },
+        contractMarketPrices: { steel: 1700 },
         capacityByCommodity: {
           energy: {
             currentCapacityUnits: 75,
@@ -190,7 +192,7 @@ describe("SupplyAgreementsSection delivery outcome", () => {
       screen.getAllByRole("link", { name: /Buyer Industries \(BUY\)/ }).length
     ).toBeGreaterThan(0);
     expect(screen.getByText("Shortfall damages")).toBeTruthy();
-    expect(screen.getByText("Chargeable shortfall")).toBeTruthy();
+    expect(screen.getByText("Chargeable shortfall (per day)")).toBeTruthy();
     expect(screen.getByText("Damages assessed")).toBeTruthy();
     expect(screen.getByText("Net contract cash")).toBeTruthy();
   });
@@ -202,10 +204,68 @@ describe("SupplyAgreementsSection delivery outcome", () => {
     fireEvent.click(screen.getByRole("button", { name: "Propose agreement" }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "energy" } });
 
-    expect(screen.getByText("Current contract capacity")).toBeTruthy();
-    expect(screen.getByText("Latest achievable output")).toBeTruthy();
-    expect(screen.getByText("Maximum legal commitment")).toBeTruthy();
-    expect(screen.getByText(/50% of the market value/)).toBeTruthy();
+    expect(screen.getByText("Current contract capacity (per day)")).toBeTruthy();
+    expect(screen.getByText("Latest achievable output (per day)")).toBeTruthy();
+    expect(screen.getByText("Maximum legal commitment (per day)")).toBeTruthy();
+    expect(screen.getByText(/50% of the contract reference price/)).toBeTruthy();
+  });
+
+  it("names the billed input price, shows the market price, and defines the damage ceiling", async () => {
+    render(<SupplyAgreementsSection corpId="supplier" />);
+
+    await waitFor(() => expect(screen.getByText("As supplier")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Propose agreement" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "steel" } });
+    fireEvent.change(screen.getByPlaceholderText("e.g. 5000"), { target: { value: "2400" } });
+
+    expect(
+      screen.getByText(/Within 25% of the market price when the agreement is signed/)
+    ).toBeTruthy();
+    expect(screen.getByText(/The market is A1700 per .* now/)).toBeTruthy();
+    expect(screen.getByText(/Per day at the full cap: 2,400/)).toBeTruthy();
+    expect(screen.getByText("Damage ceiling (per day)")).toBeTruthy();
+  });
+
+  it("states what each side pays or receives on the market and under the contract", async () => {
+    render(<SupplyAgreementsSection corpId="supplier" />);
+
+    await waitFor(() => expect(screen.getByText("As supplier")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Propose agreement" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "steel" } });
+
+    expect(screen.getByTestId("contract-seller-side").textContent).toMatch(
+      /Seller receives exactly A1700 per .* delivered/
+    );
+    expect(screen.getByTestId("contract-buyer-side").textContent).toMatch(
+      /market input bill of A1060 per .* plus a transfer of A0 per .*about A1060 per .* net/
+    );
+    expect(
+      screen.getByText(/settles the difference against that turn's market price/)
+    ).toBeTruthy();
+  });
+
+  it("switches to market price plus or minus and shows the percentage lines", async () => {
+    render(<SupplyAgreementsSection corpId="supplier" />);
+
+    await waitFor(() => expect(screen.getByText("As supplier")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Propose agreement" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "steel" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Market price plus or minus" }));
+    fireEvent.change(screen.getByLabelText("Percentage of market price"), {
+      target: { value: "10" },
+    });
+
+    expect(screen.getByTestId("contract-seller-side").textContent).toMatch(
+      /Seller receives the market price plus \+10%/
+    );
+    expect(screen.getByTestId("contract-buyer-side").textContent).toMatch(/transfer of A170 per/);
+  });
+
+  it("explains that an older agreement does not fix a price", async () => {
+    render(<SupplyAgreementsSection corpId="buyer" />);
+
+    await waitFor(() => expect(screen.getByText("As buyer")).toBeTruthy());
+    expect(screen.getAllByText(/do not fix a price/).length).toBeGreaterThan(0);
   });
 
   it("asks for the fulfilling state when freight is selected", async () => {
@@ -218,7 +278,7 @@ describe("SupplyAgreementsSection delivery outcome", () => {
     expect(screen.getByText("Fulfilled from state")).toBeTruthy();
     expect(screen.getByRole("option", { name: "Texas (TX)" })).toBeTruthy();
     fireEvent.change(screen.getAllByRole("combobox")[1]!, { target: { value: "TX" } });
-    expect(screen.getByText("Current contract capacity")).toBeTruthy();
+    expect(screen.getByText("Current contract capacity (per day)")).toBeTruthy();
     expect(screen.getByText(/This service is supplied within one state/)).toBeTruthy();
   });
 
@@ -237,7 +297,7 @@ describe("SupplyAgreementsSection delivery outcome", () => {
     expect(screen.getByText("Offer history (2 revisions)")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Counter-offer" }));
-    fireEvent.change(screen.getByLabelText("Volume cap per turn"), {
+    fireEvent.change(screen.getByLabelText("Volume cap (units per day)"), {
       target: { value: "110" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Send counter-offer" }));
@@ -250,6 +310,7 @@ describe("SupplyAgreementsSection delivery outcome", () => {
           body: JSON.stringify({
             action: "counter",
             volumeCap: 110,
+            priceMode: "indexed",
             pricePremium: -0.05,
             exclusive: false,
           }),

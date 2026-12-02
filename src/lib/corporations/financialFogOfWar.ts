@@ -1,3 +1,4 @@
+import { historySettlementUnavailable } from "./rules/historyFinancials";
 /**
  * Financial fog-of-war for public corporations.
  *
@@ -78,6 +79,7 @@ export function applyFogToFinancials(financials: Financials, factor: number): Fi
     maintenanceCosts: fog(financials.maintenanceCosts, factor),
     laborCosts: fog(financials.laborCosts, factor),
     freightCosts: fog(financials.freightCosts ?? 0, factor),
+    storeGoodsCost: fog(financials.storeGoodsCost ?? 0, factor),
     freightIncome: fog(financials.freightIncome ?? 0, factor),
     growthCosts: fog(financials.growthCosts, factor),
     marketingCosts: fog(financials.marketingCosts, factor),
@@ -107,6 +109,7 @@ export function applyFogToFinancials(financials: Financials, factor: number): Fi
             maintenanceCosts: fog(c.maintenanceCosts, factor),
             laborCosts: fog(c.laborCosts, factor),
             freightCosts: fog(c.freightCosts, factor),
+            storeGoodsCost: fog(c.storeGoodsCost, factor),
             growthCosts: fog(c.growthCosts, factor),
             regulatoryBurden: fog(c.regulatoryBurden, factor),
             federalTax: fog(c.federalTax, factor),
@@ -116,21 +119,49 @@ export function applyFogToFinancials(financials: Financials, factor: number): Fi
         }
       : {}),
     bondInterestCost: fog(financials.bondInterestCost, factor),
+    bankLoanInterestCost: fog(financials.bankLoanInterestCost ?? 0, factor),
     bondCouponIncome: fog(financials.bondCouponIncome, factor),
     governmentBondSubsidy: fog(financials.governmentBondSubsidy, factor),
-    imfFacilityPaymentDaily: fog(financials.imfFacilityPaymentDaily, factor),
-    imfFacilityReceiptsDaily: fog(financials.imfFacilityReceiptsDaily, factor),
+    imfFacilityInterestPaidDaily: fog(financials.imfFacilityInterestPaidDaily, factor),
+    imfFacilityInterestReceivedDaily: fog(financials.imfFacilityInterestReceivedDaily, factor),
     supplyAgreementSettlementDaily: fog(financials.supplyAgreementSettlementDaily ?? 0, factor),
     supplyAgreementUnpaidAnchor: fog(financials.supplyAgreementUnpaidAnchor ?? 0, factor),
     totalCosts: fog(financials.totalCosts, factor),
     income: fog(financials.income, factor),
+    ...(financials.realizedIncome != null
+      ? { realizedIncome: fog(financials.realizedIncome, factor) }
+      : {}),
+    ...(financials.realizedDividendPaid != null
+      ? { realizedDividendPaid: fog(financials.realizedDividendPaid, factor) }
+      : {}),
+    ...(financials.realizedRevenueBase != null
+      ? { realizedRevenueBase: fog(financials.realizedRevenueBase, factor) }
+      : {}),
+    realizedIncomeTurn: financials.realizedIncomeTurn,
+    historicalIncomeUnavailable: financials.historicalIncomeUnavailable,
+    historicalBondFeesUnavailable: financials.historicalBondFeesUnavailable,
     dividendRate: financials.dividendRate,
     effectiveDividendRate: financials.effectiveDividendRate,
+    dividendPolicyRate: financials.dividendPolicyRate,
     dividendDistribution: fog(financials.dividendDistribution, factor),
     dividendIncomeReceived: fog(financials.dividendIncomeReceived, factor),
     regulatoryBurden: fog(financials.regulatoryBurden, factor),
     currentGrowthRate: financials.currentGrowthRate,
     subsidyBenefit: fog(financials.subsidyBenefit, factor),
+    ...(financials.subsidyReceived != null
+      ? { subsidyReceived: fog(financials.subsidyReceived, factor) }
+      : {}),
+    ...(financials.revenueEffects
+      ? {
+          revenueEffects: financials.revenueEffects.map((e) => ({
+            ...e,
+            amount: fog(e.amount, factor),
+          })),
+        }
+      : {}),
+    ...(financials.dominanceCost != null
+      ? { dominanceCost: fog(financials.dominanceCost, factor) }
+      : {}),
   };
 }
 
@@ -169,6 +200,13 @@ export function applyFogToBalanceSheet(balanceSheet: BalanceSheet, factor: numbe
     liabilities: {
       dailyCosts: fog(l.dailyCosts, factor),
       totalDebt: fog(l.totalDebt, factor),
+      ...(l.debtBreakdown
+        ? {
+            debtBreakdown: Object.fromEntries(
+              Object.entries(l.debtBreakdown).map(([key, value]) => [key, fog(value, factor)])
+            ),
+          }
+        : {}),
       dailyInterestCost: fog(l.dailyInterestCost, factor),
       bondCount: l.bondCount,
     },
@@ -208,8 +246,8 @@ export function buildQuarterlySnapshot(history: CorporationHistory | null): {
   }
   return {
     revenue: history.revenue,
-    income: historyNetIncomeBeforeDividends(history),
-    totalCosts: historyTotalCostsPerTurn(history),
+    income: historySettlementUnavailable(history) ? null : historyNetIncomeBeforeDividends(history),
+    totalCosts: historySettlementUnavailable(history) ? null : historyTotalCostsPerTurn(history),
     liquidCapital: history.liquidCapital,
     marketingStrength: history.marketingStrength,
     logisticsStrength: history.logisticsStrength ?? null,

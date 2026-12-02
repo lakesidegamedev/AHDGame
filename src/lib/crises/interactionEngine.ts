@@ -1,3 +1,6 @@
+import { automaticCrisisOption } from "./rules/automaticResponse";
+import { BSON } from "mongodb";
+import { withSessionDb } from "@/lib/db/sessionDb";
 /**
  * Crisis choices authorize country actions and global responses.
  * submitCrisisDecision claims each leader once and preserves humanitarian orders
@@ -20,7 +23,7 @@ import type {
   CrisisInteraction,
   CrisisDecisionNode,
 } from "@/lib/db/types/crisis";
-import type { FederalBudget, ElectedOfficial } from "@/lib/db/types";
+import type { FederalBudget } from "@/lib/db/types";
 import {
   getCountryConfig,
   getHeadOfStateOfficeType,
@@ -31,6 +34,7 @@ import { logWireEvent } from "@/lib/wireEvent";
 import { applyCrisisEffects } from "./applyEffects";
 import { runCrisisOptionAction, type CrisisActionResult } from "./optionActions";
 import { spendFromTreasury } from "@/lib/budget/treasurySpend";
+import { resolveTreasuryCashOptions } from "@/lib/nationalization/treasuryLedger";
 import { AID_MAX_PCT_GDP, AID_DEFAULT_PCT_GDP } from "@/lib/constants/crises";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -57,10 +61,21 @@ import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisIntera
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 
 /** Read a country's national treasury balance (the unified fiscal cash position). */
+/**
+ * What the treasury can pay right now. A funded world pays from spendable cash
+ * (`treasuryCashLocal`), not the signed fiscal position, so checking
+ * `treasuryBalance` there let a response through that the payment then refused
+ * with a server error.
+ */
 async function getTreasuryBalance(db: Db, countryId: string): Promise<number> {
   const budget = await federalBudgetCollection(db).findOne({
     countryId: countryId as FederalBudget["countryId"],
   });
+  const { context } = await resolveTreasuryCashOptions(db);
+  if (context?.treasuryCashLedgerEnabled === true) {
+    const cash = budget?.treasuryCashLocal;
+    return typeof cash === "number" && Number.isFinite(cash) ? cash : 0;
+  }
   return budget?.treasuryBalance ?? 0;
 }
 
@@ -272,7 +287,7 @@ export async function applyEffectsForCrisis(
  * their own multi-contributor flows and are not treated as multi-responder here.
  */
 export function isMultiResponderNode(
-  crisis: Pick<Crisis, "scope" | "countryIds">,
+  crisis: Pick<Crisis, "scope" | "countryIds"> & { globalResponse?: unknown },
   node: CrisisDecisionNode
 ): boolean {
   if (node.type !== "choice") return false;
@@ -280,6 +295,10 @@ export function isMultiResponderNode(
   // Their crisis spans both countries, but one response advances the sequence.
   if (node.requiredCountryIds?.length === 1) return false;
   if (crisis.scope === "global") return true;
+  // A crisis with a role-mapped global response offers each country its own role
+  // options (optionsByRole), even when only one country is party to it. Those
+  // options live outside node.options, so the per-country path must answer it.
+  if (crisis.globalResponse) return true;
   // A country-scoped crisis addressed to MORE THAN ONE nation is also answered
   // per country: the chained Vietnam rungs put the same question to both
   // superpowers, and neither leader's choice may resolve the other's. Ordinary
@@ -568,7 +587,7 @@ export interface DecisionResult {
  * response before any money or effect moves, then applies the option scoped to
  * that country and runs its action hook.
  */
-export async function answerMultiResponderNode(
+async function answerMultiResponderNodeInTransaction(
   context: DecisionContext & { crisis: Crisis }
 ): Promise<DecisionResult> {
   const { db, interactionId, interaction, currentNode, crisis, optionId, characterId, countryId } =
@@ -618,7 +637,10 @@ export async function answerMultiResponderNode(
   const response = {
     countryId,
     characterId,
-    characterName: character?.name ?? "Unknown leader",
+    // Countries no player runs answer through a background government actor,
+    // which has no character record. The row already names the country, so
+    // it reads "Spain · Government", not "Unknown leader".
+    characterName: character?.name ?? "Government",
     nodeId: currentNode.nodeId,
     optionId,
     optionLabel: option.label,
@@ -709,7 +731,9 @@ export async function answerMultiResponderNode(
 }
 
 /** Contribution to a collective node: claims the slot, spends, and rolls back if the spend fails. */
-export async function answerCollectiveNode(context: DecisionContext): Promise<DecisionResult> {
+async function answerCollectiveNodeInTransaction(
+  context: DecisionContext
+): Promise<DecisionResult> {
   const { db, interactionId, interaction, currentNode, optionId, characterId, countryId } = context;
   const option = currentNode.options?.find((o) => o.optionId === optionId);
   if (!option) throw badRequest("Invalid option");
@@ -793,7 +817,7 @@ export async function answerCollectiveNode(context: DecisionContext): Promise<De
 }
 
 /** Single-responder choice or aid decline: claim, charge, effects, action hook, advance the node. */
-export async function answerChoiceNode(context: DecisionContext): Promise<DecisionResult> {
+async function answerChoiceNodeInTransaction(context: DecisionContext): Promise<DecisionResult> {
   const { db, interactionId, interaction, currentNode, crisis, optionId, characterId, countryId } =
     context;
   const budgetPaid = context.budgetPaid === true;
@@ -938,7 +962,10 @@ export async function answerChoiceNode(context: DecisionContext): Promise<Decisi
  * Picks the default option ("decline" if available, otherwise the first) and
  * advances along its path, finalizing any terminal node it reaches.
  */
-export async function autoResolveCrisisInteraction(db: Db, interactionId: ObjectId): Promise<void> {
+async function autoResolveCrisisInteractionInTransaction(
+  db: Db,
+  interactionId: ObjectId
+): Promise<void> {
   const interaction = await crisisInteractionsCollection(db).findOne({ _id: interactionId });
 
   if (!interaction || interaction.resolvedAt) return;
@@ -987,8 +1014,7 @@ export async function autoResolveCrisisInteraction(db: Db, interactionId: Object
     return;
   }
 
-  const defaultOption =
-    currentNode.options?.find((o) => o.optionId === "decline") ?? currentNode.options?.[0];
+  const defaultOption = automaticCrisisOption(currentNode);
 
   const resolutionPath = [...interaction.resolutionPath];
 
@@ -1119,4 +1145,40 @@ export async function getExpiredInteractions(db: Db): Promise<CrisisInteraction[
       autoResolveOnExpiry: true,
     })
     .toArray();
+}
+
+export async function answerChoiceNode(context: DecisionContext): Promise<DecisionResult> {
+  return withSessionDb(context.db, (db) =>
+    answerChoiceNodeInTransaction({
+      ...context,
+      db,
+      interaction: BSON.deserialize(BSON.serialize(context.interaction)) as CrisisInteraction,
+    })
+  );
+}
+
+export async function answerMultiResponderNode(
+  context: DecisionContext & { crisis: Crisis }
+): Promise<DecisionResult> {
+  return withSessionDb(context.db, (db) =>
+    answerMultiResponderNodeInTransaction({
+      ...context,
+      db,
+      interaction: BSON.deserialize(BSON.serialize(context.interaction)) as CrisisInteraction,
+    })
+  );
+}
+
+export async function answerCollectiveNode(context: DecisionContext): Promise<DecisionResult> {
+  return withSessionDb(context.db, (db) =>
+    answerCollectiveNodeInTransaction({
+      ...context,
+      db,
+      interaction: BSON.deserialize(BSON.serialize(context.interaction)) as CrisisInteraction,
+    })
+  );
+}
+
+export async function autoResolveCrisisInteraction(db: Db, interactionId: ObjectId): Promise<void> {
+  await withSessionDb(db, (tx) => autoResolveCrisisInteractionInTransaction(tx, interactionId));
 }

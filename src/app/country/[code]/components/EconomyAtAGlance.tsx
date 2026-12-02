@@ -75,6 +75,7 @@ function GlanceCard({
   tone,
   fill,
   target,
+  origin = null,
   history,
 }: {
   label: string;
@@ -85,6 +86,9 @@ function GlanceCard({
   fill: number | null;
   /** Target marker position on the track, 0..1. */
   target: number | null;
+  /** Draw the bar out from this point (0..1) instead of from the left edge, for
+   * a value that reads as a distance from zero, like a deficit. */
+  origin?: number | null;
   history: HistoryPoint[];
 }) {
   const color = TONE_COLOR[tone];
@@ -92,13 +96,19 @@ function GlanceCard({
     <div className="rounded-xl border border-card-border bg-card px-4 py-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-body-sm text-muted">{label}</span>
-        <span className="font-mono text-base font-bold tabular-nums text-foreground">{value}</span>
+        <span className="font-mono text-body-lg font-bold tabular-nums text-foreground">
+          {value}
+        </span>
       </div>
       {fill !== null && (
         <div className="relative mt-2 h-1.5 w-full overflow-hidden rounded-full bg-card-muted">
           <div
-            className="h-full rounded-full"
-            style={{ width: `${Math.round(fill * 100)}%`, backgroundColor: color }}
+            className="absolute top-0 h-full rounded-full"
+            style={{
+              left: `${Math.round((origin == null ? 0 : Math.min(origin, fill)) * 100)}%`,
+              width: `${Math.round((origin == null ? fill : Math.abs(fill - origin)) * 100)}%`,
+              backgroundColor: color,
+            }}
           />
           {target !== null && (
             <span
@@ -110,7 +120,7 @@ function GlanceCard({
         </div>
       )}
       <Sparkline points={history} color={color} />
-      <p className="mt-1 text-[11px] leading-snug text-muted">{caption}</p>
+      <p className="mt-1 text-body-sm leading-snug text-muted">{caption}</p>
     </div>
   );
 }
@@ -152,7 +162,7 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
   if (state.status === "error") {
     return (
       <section className="rounded-xl border border-card-border bg-card px-5 py-4 shadow-sm">
-        <h2 className="text-sm font-bold text-foreground">Economy at a glance</h2>
+        <h2 className="text-body font-bold text-foreground">Economy at a glance</h2>
         <p className="mt-2 text-body-sm text-muted">
           The economic figures did not load.{" "}
           <button
@@ -203,13 +213,14 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
           ? "warn"
           : "bad";
 
-  const deficitToGdp = data.markets.deficitToGdp;
-  const debtToGdp = data.pulse.credit.debtToGdpRatio;
+  const budgetBalance = data.markets.deficitToGdp;
+  const debtRatio = data.pulse.credit.debtToGdpRatio;
+  const debtToGdp = debtRatio === null ? null : debtRatio * 100;
 
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-heading-lg font-semibold tracking-tight text-foreground">
+        <h2 className="text-heading font-semibold tracking-tight text-foreground">
           Economy at a glance
         </h2>
         <Link
@@ -256,9 +267,13 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
           label="Unemployment"
           value={unemployment === null ? "No data" : `${unemployment.toFixed(1)}%`}
           caption={
-            data.realEconomy.unemployment.trend === null
-              ? "State-weighted national average."
-              : `State-weighted national average, trend ${signedPercent(data.realEconomy.unemployment.trend, 2)}.`
+            unemployment === null
+              ? data.realEconomy.unemploymentPublication === "awaiting_turn"
+                ? "The latest turn’s unemployment figure has not been published yet."
+                : "A national unemployment figure is unavailable."
+              : data.realEconomy.unemployment.trend === null
+                ? "National unemployment rate."
+                : `State-weighted national average, trend ${signedPercent(data.realEconomy.unemployment.trend, 2)}.`
           }
           tone={unemploymentTone}
           fill={unemployment === null ? null : position(unemployment, 0, 20)}
@@ -267,28 +282,33 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
         />
         <GlanceCard
           label="Budget balance"
-          value={
-            deficitToGdp === null
-              ? "No data"
-              : `${deficitToGdp > 0 ? "-" : ""}${Math.abs(deficitToGdp).toFixed(1)}% of GDP`
+          value={budgetBalance === null ? "No data" : `${signedPercent(budgetBalance)} of GDP`}
+          caption={
+            budgetBalance === null
+              ? "Annual revenue minus spending, as a share of GDP."
+              : budgetBalance > 0
+                ? "Budget surplus. Revenue exceeds spending."
+                : budgetBalance < 0
+                  ? "Budget deficit. Spending exceeds revenue."
+                  : "Revenue and spending are balanced."
           }
-          caption="Live surplus or deficit, as a share of GDP."
           tone={
-            deficitToGdp === null
+            budgetBalance === null
               ? "neutral"
-              : deficitToGdp > 3
+              : budgetBalance < -3
                 ? "bad"
-                : deficitToGdp > 0
+                : budgetBalance < 0
                   ? "warn"
                   : "good"
           }
-          fill={deficitToGdp === null ? null : position(deficitToGdp, -5, 15)}
-          target={position(0, -5, 15)}
+          fill={budgetBalance === null ? null : position(budgetBalance, -15, 5)}
+          target={position(0, -15, 5)}
+          origin={position(0, -15, 5)}
           history={[]}
         />
         <GlanceCard
           label="Debt to GDP"
-          value={debtToGdp === null ? "No data" : `${debtToGdp.toFixed(0)}%`}
+          value={debtToGdp === null ? "No data" : `${debtToGdp.toFixed(1)}%`}
           caption={
             data.pulse.credit.rating
               ? `Sovereign credit ${data.pulse.credit.rating}.`

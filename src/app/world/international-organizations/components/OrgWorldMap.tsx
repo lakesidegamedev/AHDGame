@@ -5,7 +5,7 @@ import { SVG_W, SVG_H, WORLD_GEO_URL } from "@/app/world/worldConstants";
 import { isoNumericToCountryId } from "@/lib/constants/countryIso";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { isCountryId } from "@/lib/country/countryIds";
-import { REGION_SHARDS } from "@/lib/maps/regionManifest";
+import { REGION_SHARDS, SOVIET_REPUBLIC_LOOKUP_SHARD } from "@/lib/maps/regionManifest";
 import { computeRegionBlobs } from "@/lib/maps/regionOverlay";
 import { WORLD_OVERLAY_OWNER_FOLD } from "@/lib/maps/germanyGeometry";
 import { VIETNAM_BASE_FEATURE_ID, VIETNAM_GEO_URL } from "@/lib/maps/vietnamGeometry";
@@ -62,12 +62,19 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
         // A shard whose regions don't union cleanly keeps its base polygon, and
         // the East Berlin shard is nation-map only (the BE→BB fold covers Berlin
         // on a world map).
-        const shards = REGION_SHARDS.filter((s) => s.worldOverlay !== false);
-        const [pcMod, ownResp, shardGeos] = await Promise.all([
+        const [pcMod, ownResp] = await Promise.all([
           import("polygon-clipping"),
           fetch("/api/maps/region-ownership", { cache: "no-store" }).then((r) => r.json()),
-          Promise.all(shards.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json()))),
         ]);
+        const ownership = ownResp?.ownership ?? {};
+        const republicsPresent = SOVIET_REPUBLIC_LOOKUP_SHARD.codes.every((id) => ownership[id]);
+        const shards = [
+          ...REGION_SHARDS,
+          ...(republicsPresent ? [SOVIET_REPUBLIC_LOOKUP_SHARD] : []),
+        ].filter((s) => s.worldOverlay !== false);
+        const shardGeos = await Promise.all(
+          shards.map((s) => fetch(s.url, { cache: "no-store" }).then((r) => r.json()))
+        );
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const pc: any = (pcMod as any).default ?? pcMod;
         return computeRegionBlobs(
@@ -207,7 +214,7 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
 
   if (orgs.length === 0) {
     return (
-      <section className="rounded-xl border border-card-border bg-card p-8 text-center text-sm text-muted">
+      <section className="rounded-xl border border-card-border bg-card p-8 text-center text-body text-muted">
         No organizations to map.
       </section>
     );
@@ -270,7 +277,7 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
                 setSelectedOrgId(org.id);
                 setSelected(null);
               }}
-              className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              className={`whitespace-nowrap rounded-full border px-3 py-1 text-body-sm font-medium transition-colors ${
                 active
                   ? "border-transparent bg-primary text-primary-foreground"
                   : "border-card-border bg-card text-muted hover:text-foreground"
@@ -284,7 +291,7 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
 
       {/* Legend */}
       {selectedOrg && (
-        <div className="flex items-center gap-4 text-[11px] text-muted">
+        <div className="flex items-center gap-4 text-body-sm text-muted">
           <span className="flex items-center gap-1.5">
             <span
               className="inline-block h-3 w-3 rounded-sm"
@@ -303,14 +310,14 @@ export function OrgWorldMap({ orgs }: { orgs: OrgSummary[] }) {
       <div className="relative overflow-visible rounded-xl border border-card-border bg-card shadow-card">
         {error ? (
           <div
-            className="flex w-full items-center justify-center text-sm text-muted"
+            className="flex w-full items-center justify-center text-body text-muted"
             style={{ aspectRatio: `${SVG_W}/${SVG_H}` }}
           >
             Map unavailable.
           </div>
         ) : !loaded ? (
           <div
-            className="flex w-full items-center justify-center text-sm text-muted"
+            className="flex w-full items-center justify-center text-body text-muted"
             style={{ aspectRatio: `${SVG_W}/${SVG_H}` }}
           >
             Loading map…

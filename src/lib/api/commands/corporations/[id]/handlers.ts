@@ -5,6 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { handleRouteError } from "@/lib/api/errors";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireCeo, resolveCorporation } from "@/lib/api/corporations/resolveQuery";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { getGameState } from "@/lib/gameState";
 import { getAuthUser } from "@/lib/auth";
 import { viewerHoldsShares } from "@/lib/corporations/viewerShareholding";
@@ -13,6 +14,7 @@ import { loadCorporationDefenceContracts } from "@/lib/corporations/queries/corp
 import { resolveGameYear } from "@/lib/era/era";
 import {
   shouldRedactCorporation,
+  isAdminOnlyView,
   redactPrivateCorporation,
   redactPrivateSectorRow,
 } from "@/lib/corporations/redaction";
@@ -98,7 +100,7 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
     const { corporation } = resolved;
     const canManageCorporation =
       !!authUser &&
-      !requireCeo(corporation, authUser.userId) &&
+      !requireCeo(corporation, authUser) &&
       !(await requireCorporationActionsEnabled(db));
     const canManageAcquisitions = canManageCorporation;
     const mediaEditorialEnabled = config?.mediaEditorialEnabled === true;
@@ -119,6 +121,7 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
       corporation,
       currentTurn,
       viewerUserId: authUser?.userId ?? null,
+      viewerCharacterId: authUser?.activeCharacterId ?? null,
     })) as Record<string, unknown>;
     const hasMediaSector =
       corporation.type === "media" ||
@@ -213,7 +216,8 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
       corporation,
       authUser?.userId ?? undefined,
       authUser?.isAdmin === true,
-      modViewEnabled
+      modViewEnabled,
+      authUser?.activeCharacterId ?? null
     );
 
     let viewerIsControllingParentCeo = false;
@@ -222,12 +226,9 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
     if (authUser?.userId && parentInfo?._id && ObjectId.isValid(parentInfo._id)) {
       const parentCorp = await corporationsCollection(db).findOne(
         { _id: new ObjectId(parentInfo._id) },
-        { projection: { userId: 1, ceoVacant: 1 } }
+        { projection: { userId: 1, ceoId: 1, ceoType: 1, caretakerCeo: 1, ceoVacant: 1 } }
       );
-      viewerIsControllingParentCeo =
-        parentCorp != null &&
-        !parentCorp.ceoVacant &&
-        parentCorp.userId?.toString() === authUser.userId;
+      viewerIsControllingParentCeo = parentCorp != null && isCeoActor(parentCorp, authUser);
     }
 
     if (redact && viewerIsControllingParentCeo) {
@@ -242,6 +243,11 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
     (detail.corporation as Record<string, unknown>).viewerIsShareholder = viewerIsShareholder;
     (detail.corporation as Record<string, unknown>).viewerIsControllingParentCeo =
       viewerIsControllingParentCeo;
+    // Same account only: lets a non-CEO character point at the sibling that runs it.
+    (detail.corporation as Record<string, unknown>).viewerAccountRunsCorporation =
+      !!authUser?.userId &&
+      corporation.ceoVacant !== true &&
+      corporation.userId?.toString() === authUser.userId;
 
     if (redact) {
       // Sensitive financial fields live nested under `corporation`, `financials`,
@@ -295,7 +301,7 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
     if (isPublicCorp) {
       const isInsider =
         authUser?.isAdmin === true ||
-        (authUser?.userId != null && corporation.userId?.toString() === authUser.userId) ||
+        (authUser != null && isCeoActor(corporation, authUser)) ||
         viewerIsControllingParentCeo;
 
       // A leaked corporation's books are OUT: the fog is skipped for everyone
@@ -413,6 +419,7 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
               physicalFactors
             )
           );
+          corpPhysical.ownSiteShare = null;
           // Own draw again: sharing `base` with capacity/CIP would publish the
           // exact on-order-to-capacity ratio.
           corpPhysical.unitsOnOrder = Math.round(
@@ -432,6 +439,15 @@ export const GET = withNoStore(async function GET(request: Request, { params }: 
       corporation._id,
       resolveGameYear(gameState ?? {}) ?? 0
     );
+
+    if (
+      isAdminOnlyView(corporation, authUser ?? null, {
+        isParentCeo: viewerIsControllingParentCeo,
+        booksExposed,
+      })
+    ) {
+      (detail.corporation as Record<string, unknown>).adminView = true;
+    }
 
     return NextResponse.json({
       ...detail,

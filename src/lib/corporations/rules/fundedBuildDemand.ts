@@ -2,6 +2,7 @@
  * Build advice uses funded orders minus deliveries, scoped to the markets each
  * output can serve. fundedBuildDemand keeps missing measurements unknown.
  */
+import type { BuildDemandCapGap } from "@/lib/market/rules/buildDemandCap";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type {
   FundedCountryBookRow,
@@ -20,6 +21,18 @@ export interface BuildDemandRow {
   unmet: number | null;
   /** New capacity after known idle output and queues, in this candidate's output mix. */
   capacityUnits?: number | null;
+  /** Marks that the price cap hid modeled demand. Never shown as a number or counted as room. */
+  capHiddenUnmet?: number;
+}
+
+/**
+ * Units ordered, never below units filled. Funded is a budget estimate at the
+ * buyers' bid prices; a buyer who paid less than its bid receives more than
+ * the estimate covered, and a filled unit was necessarily an order.
+ */
+function orderedAtLeastFilled(funded: number | null, filled: number | null): number | null {
+  if (funded == null || filled == null) return funded;
+  return Math.max(funded, filled);
 }
 
 /** Actual cash-backed orders, not modelled trade or unclaimed market share.
@@ -33,6 +46,7 @@ export function fundedBuildDemand(input: {
   countries: readonly FundedCountryBookRow[];
   regions?: readonly FundedRegionalBookRow[];
   regionalUnitScale: number;
+  capGaps?: ReadonlyMap<CommodityType, BuildDemandCapGap>;
 }): BuildDemandRow[] {
   return Object.entries(input.supply)
     .filter(([, rate]) => (rate ?? 0) > 0)
@@ -48,28 +62,35 @@ export function fundedBuildDemand(input: {
       // An explicitly published empty regional book is measured zero. An older
       // receipt without the regional measurement is unknown, never a glut.
       const measuredEmpty = regional && input.regions !== undefined && !row;
-      const funded = measuredEmpty ? 0 : valid(row?.funded);
       const delivered = measuredEmpty ? 0 : valid(row?.filled);
+      const funded = orderedAtLeastFilled(measuredEmpty ? 0 : valid(row?.funded), delivered);
+      const capGap = input.capGaps?.get(commodity);
+      const regionalCapGap = capGap?.byState[input.stateId];
+      const primaryCapGap = regional ? regionalCapGap : capGap?.byCountry[input.countryId];
       const primary: BuildDemandRow = {
         commodity,
         scope: regional ? "regional" : "national",
         funded,
         delivered,
         unmet: funded == null || delivered == null ? null : Math.max(0, funded - delivered),
+        ...(primaryCapGap ? { capHiddenUnmet: primaryCapGap } : {}),
       };
       if (regional) return [primary];
       const local = input.regions?.find(
         (r) => r.stateId === input.stateId && r.commodity === commodity
       );
-      const localFunded =
-        input.regions === undefined ? null : valid((local?.funded ?? 0) * input.regionalUnitScale);
       const localFilled =
         input.regions === undefined ? null : valid((local?.filled ?? 0) * input.regionalUnitScale);
+      const localFunded = orderedAtLeastFilled(
+        input.regions === undefined ? null : valid((local?.funded ?? 0) * input.regionalUnitScale),
+        localFilled
+      );
       // Primary national row last: keyed consumers select the full market, not its subset.
       return [
         {
           commodity,
           scope: "regional" as const,
+          ...(regionalCapGap ? { capHiddenUnmet: regionalCapGap } : {}),
           funded: localFunded,
           delivered: localFilled,
           unmet:

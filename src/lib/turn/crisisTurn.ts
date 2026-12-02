@@ -1,3 +1,4 @@
+import { writeCrisisApprovalPressure } from "@/lib/approval/nationalCrisisApproval";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { logWireEvent } from "@/lib/wireEvent";
 import { createNotifications } from "@/lib/notifications";
@@ -44,7 +45,6 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
-import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 
 /**
  * Process active crises for the current turn.
@@ -161,7 +161,8 @@ export async function processCrisisTurn(
           effectsToApply,
           targetStateIds,
           countryByState,
-          statesByCountry
+          statesByCountry,
+          turn
         );
       }
     }
@@ -289,7 +290,8 @@ export async function applyCrisisTurnEffects(
   effects: CrisisEffect[],
   targetStateIds: string[],
   countryByState: Map<string, string>,
-  statesByCountry: Map<string, string[]>
+  statesByCountry: Map<string, string[]>,
+  turn: number
 ): Promise<void> {
   await applyMetricEffects(
     db,
@@ -302,7 +304,8 @@ export async function applyCrisisTurnEffects(
     targetStateIds,
     countryByState,
     statesByCountry,
-    effects.filter((e) => e.targetType === "approval")
+    effects.filter((e) => e.targetType === "approval"),
+    turn
   );
   await applyProfitMarginEffects(
     db,
@@ -454,15 +457,17 @@ async function notifyAffectedPlayers(
   const userIds = [...new Set(characters.map((c) => c.userId?.toString()).filter(Boolean))];
   if (userIds.length === 0) return;
 
-  // Keep the inbox body to a single concise line — prefer the wire copy and fall
-  // back to a trimmed description. The full flavor text lives on the crisis detail
-  // page, reached via the "View crisis" link (metadata.crisisId → sourceLink).
-  const message =
-    type === "crisis_start"
-      ? crisis.wireMessageOnStart?.trim() || truncate(crisis.description, 160)
-      : crisis.wireMessageOnEnd?.trim() || `The ${crisis.name} has eased.`;
-
   const title = type === "crisis_start" ? crisis.name : `${crisis.name} is over`;
+  const wireCopy =
+    type === "crisis_start" ? crisis.wireMessageOnStart?.trim() : crisis.wireMessageOnEnd?.trim();
+  const sameAsTitle = wireCopy?.replace(/[.!?]+$/, "") === title.replace(/[.!?]+$/, "");
+  const message =
+    wireCopy && !sameAsTitle
+      ? wireCopy
+      : type === "crisis_start"
+        ? truncate(crisis.description, 160) ||
+          "Open the crisis to see who is affected and how to respond."
+        : "Open the crisis to review how it ended.";
 
   // The end of a crisis is news, not a task: its own type keeps it out of the
   // action-required filter and off the lock screen.
@@ -471,7 +476,7 @@ async function notifyAffectedPlayers(
     type: type === "crisis_start" ? ("crisis" as const) : ("crisis_resolved" as const),
     title,
     message,
-    metadata: { crisisId: crisis._id.toString() },
+    metadata: { crisisId: crisis._id.toString(), crisisStartTurn: crisis.startTurn },
   }));
 
   await createNotifications(notifications);
@@ -585,7 +590,8 @@ async function applyApprovalEffects(
   targetStateIds: string[],
   countryByState: Map<string, string>,
   statesByCountry: Map<string, string[]>,
-  effects: CrisisEffect[]
+  effects: CrisisEffect[],
+  turn: number
 ): Promise<void> {
   if (effects.length === 0) return;
 
@@ -606,14 +612,14 @@ async function applyApprovalEffects(
     affectedCountries = [...countries];
   }
 
-  if (affectedCountries.length > 0) {
-    await governmentApprovalsCollection<Document>(db).updateMany(
-      {
-        _id: { $in: affectedCountries.map((id) => id as unknown as import("mongodb").ObjectId) },
-      },
-      { $inc: { approvalRating: approvalDelta } }
-    );
-  }
+  await writeCrisisApprovalPressure(
+    db,
+    affectedCountries,
+    crisis._id,
+    "authored",
+    turn,
+    approvalDelta
+  );
 }
 
 async function applyInflationEffects(

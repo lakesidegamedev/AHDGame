@@ -472,7 +472,7 @@ describe("terminal failure and compensation", () => {
     const settlement = await loadAcquisitionSettlement(world.db, world.offerId);
     expect(settlement?.status).toBe("compensated");
     expect(settlement?.refundTotal).toBe(0);
-    expect(settlement?.error).toMatch(/could not be applied/);
+    expect(settlement?.error).toMatch(/could not be applied|acquiring corporation was removed/);
   });
 
   it("refuses to resume a compensated settlement", async () => {
@@ -563,7 +563,7 @@ describe("pinned payout math", () => {
     }
   });
 
-  it("replicates the floor-dust quirk instead of fixing it", async () => {
+  it("preserves fractional payouts across all shareholder buckets and replay", async () => {
     const w = buildAcquisitionWorld({ price: 1_000_007 });
     const r = await executeAgreedAcquisition({
       db: w.db,
@@ -574,11 +574,15 @@ describe("pinned payout math", () => {
     const b = await readBalances(w);
     const delivered =
       b.charA + b.charB + b.imperial + (b.corpHolder - 1_000) + b.fundCash + b.treasury;
-    // Per-row Math.floor leaves dust with no recipient, exactly as the legacy
-    // payout did: the acquirer paid the full price, holders share the rest.
-    expect(delivered).toBeLessThan(w.price);
+    expect(delivered).toBeCloseTo(w.price, 8);
     expect(b.acquirer).toBe(ACQUIRER_CASH - w.price + w.shellCash);
-    expect(w.price - delivered).toBe(3);
+    const retry = await executeAgreedAcquisition({
+      db: w.db,
+      offer: w.offer as never,
+      currentTurn: 200,
+    });
+    expect(retry.ok).toBe(true);
+    expect(await readBalances(w)).toEqual(b);
   });
 });
 

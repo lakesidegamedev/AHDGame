@@ -10,6 +10,7 @@ import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmoun
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { myRaceSummary, partyLines, type CmRace } from "@/lib/campaignManager/rules";
 import { EYEBROW } from "../ui";
+import { LoadingBlock } from "./LoadingBlock";
 
 const CATEGORY_ORDER = ["influence", "money", "research"] as const;
 
@@ -33,7 +34,7 @@ export function MyMovesPanel({
   const character = controller.character;
 
   if (!controller.ready || !character) {
-    return <p style={{ margin: 0, fontSize: 13, color: BLEND.muted }}>{t("loading")}</p>;
+    return <LoadingBlock label={t("loading")} />;
   }
 
   const infamy = character.infamy ?? 0;
@@ -104,7 +105,7 @@ export function MyMovesPanel({
               textAlign: "center",
             }}
           >
-            <dt style={{ fontSize: 10.5, color: BLEND.muted }}>{s.label}</dt>
+            <dt style={{ fontSize: 12, color: BLEND.muted }}>{s.label}</dt>
             <dd
               style={{
                 margin: 0,
@@ -152,13 +153,13 @@ export function MyMovesPanel({
               padding: 0,
               color: BLEND.ink,
               cursor: "pointer",
-              fontSize: 15,
+              fontSize: 14,
               fontWeight: 700,
             }}
           >
             {myRaceTitle}
           </button>
-          <span style={{ fontFamily: FONT.mono, fontSize: 12.5 }}>
+          <span style={{ fontFamily: FONT.mono, fontSize: 12 }}>
             {myRace?.multiSeat && abbr
               ? t("summaryParty", {
                   abbr,
@@ -179,7 +180,7 @@ export function MyMovesPanel({
           ) : null}
         </section>
       ) : (
-        <p style={{ margin: 0, fontSize: 12.5, color: BLEND.muted }}>{t("noRace")}</p>
+        <p style={{ margin: 0, fontSize: 12, color: BLEND.muted }}>{t("noRace")}</p>
       )}
 
       {CATEGORY_ORDER.map((category) => {

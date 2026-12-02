@@ -1,3 +1,7 @@
+vi.mock("@/lib/db/sessionDb", async () =>
+  (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
+);
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({ fenceEconomicTurn: async () => null }));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { ObjectId } from "mongodb";
@@ -99,6 +103,39 @@ describe("POST /api/news", () => {
     );
   });
 
+  it.each([
+    ["article", 6 * 60 * 60 * 1000 - 1, 429],
+    ["article", 6 * 60 * 60 * 1000, 200],
+    ["advertisement", 30 * 60 * 1000 - 1, 429],
+    ["advertisement", 30 * 60 * 1000, 200],
+  ])("enforces the %s cooldown at %i ms", async (feedType, elapsed, status) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T12:00:00.000Z"));
+      db.collectionMocks.characters!.findOne.mockResolvedValue(minimalCharacter());
+      db.collectionMocks.newsPosts!.insertOne.mockResolvedValue({
+        acknowledged: true,
+        insertedId: new ObjectId(),
+      });
+      db.collectionMocks.newsPosts!.findOne.mockResolvedValue({
+        _id: new ObjectId(),
+        createdAt: new Date(Date.now() - elapsed),
+      });
+      const { POST } = await import("./route");
+      const res = await POST(
+        new Request("http://localhost/api/news", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: "A post", feedType }),
+        })
+      );
+      expect(res.status).toBe(status);
+      expect(db.collectionMocks.newsPosts!.insertOne).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns 429 when a recent top-level article exists", async () => {
     const char = minimalCharacter();
     db.collectionMocks.characters!.findOne.mockResolvedValue(char);
@@ -122,6 +159,52 @@ describe("POST /api/news", () => {
 });
 
 describe("GET /api/news", () => {
+  it("orders visible articles by net reactions with a stable timestamp tie break", async () => {
+    const authorId = new ObjectId();
+    const { GET } = await import("./route");
+    const res = await GET(
+      new Request(`http://localhost/api/news?sort=popular&authorId=${authorId}&offset=20`)
+    );
+
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.aggregate).toHaveBeenCalledWith([
+      {
+        $match: {
+          $and: [
+            {
+              authorId,
+              parentId: { $exists: false },
+              $or: [{ isSystem: true }, { feedType: { $ne: "advertisement" } }],
+            },
+            { $or: [{ moderation: { $exists: false } }, { "moderation.status": "visible" }] },
+          ],
+        },
+      },
+      {
+        $set: {
+          popularity: {
+            $subtract: [
+              { $ifNull: ["$reactions.agree", 0] },
+              { $ifNull: ["$reactions.disagree", 0] },
+            ],
+          },
+        },
+      },
+      { $sort: { popularity: -1, createdAt: -1, _id: -1 } },
+      { $skip: 20 },
+      { $limit: 20 },
+      { $unset: "popularity" },
+    ]);
+  });
+
+  it("keeps sponsored posts chronological when an article sort is supplied", async () => {
+    const { GET } = await import("./route");
+    const res = await GET(new Request("http://localhost/api/news?feed=advertisement&sort=popular"));
+    expect(res.status).toBe(200);
+    expect(db.collectionMocks.newsPosts!.aggregate).not.toHaveBeenCalled();
+    expect(db.collectionMocks.newsPosts!.find).toHaveBeenCalled();
+  });
+
   it("returns player-authored title and body text without replacement", async () => {
     const postId = new ObjectId();
     const authorId = new ObjectId();

@@ -9,7 +9,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { MongoClient, ObjectId, type Db } from "mongodb";
 import { withInjectedCrash, InjectedCrash } from "@/lib/test-utils/faultyDb";
-import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
+const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import type { InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { getDb } from "@/lib/mongodb";
 import { resetLedgerShadowFlagCache } from "@/lib/ledger/featureFlag";
@@ -303,9 +304,9 @@ for (const native of [false, true]) {
           tier: "discounted",
           consequence: { method: "executive", triggers: [], turn: 2 },
         });
-        // Valuation: 80,000 cash + 500 held shares - 70,000 debt, discounted (0.5) at
-        // the 5x buyout premium. The held shares are paid for in the buyout (#3041).
-        expect(result.shareholderPayoutAnchor).toBeCloseTo(26_250, 6);
+        // Valuation: 80,000 cash + 500 held shares - 70,000 debt, discounted (0.5), with
+        // no premium on cash under plants. The held shares are paid for in the buyout.
+        expect(result.shareholderPayoutAnchor).toBeCloseTo(5_250, 6);
         expect(await db.collection("corporations").countDocuments({ _id: ids.target })).toBe(0);
         // Pool, three holder rows, float, CEO surplus, recoup, dissolution.
         await close(db, 8);
@@ -352,6 +353,7 @@ for (const native of [false, true]) {
             stateId: "LON",
             sectorType: "energy",
             revenue: 1_000_000,
+            capacityBookAnchor: 1_000_000,
             profitMargin: 0.5,
             workers: 10,
             currentGrowthCost: 0,
@@ -429,6 +431,7 @@ for (const native of [false, true]) {
             stateId: "LON",
             sectorType: "energy",
             revenue: 1_000_000,
+            capacityBookAnchor: 1_000_000,
             profitMargin: 0.5,
             workers: 10,
             currentGrowthCost: 0,
@@ -483,7 +486,10 @@ for (const native of [false, true]) {
 
           await db
             .collection("corporateSectors")
-            .updateOne({ _id: sectorId }, { $set: { revenue: 0, profitMargin: 0 } });
+            .updateOne(
+              { _id: sectorId },
+              { $set: { revenue: 0, profitMargin: 0, capacityBookAnchor: 0 } }
+            );
           const result = await nationalizeSector(db, params);
 
           expect(result.nationalCorporationId).toEqual(natCorpId);
@@ -497,7 +503,7 @@ for (const native of [false, true]) {
       );
 
       it.skipIf(native)(
-        "retries a funded whole-corp taking with its original property reservation and frozen holder cohort",
+        "rolls back an interrupted whole-corp taking and commits its retry once",
         async () => {
           const { db, natCorpId } = await world(false, true, true);
           const ids = await seizable(db);
@@ -531,18 +537,22 @@ for (const native of [false, true]) {
             InjectedCrash
           );
           const afterFirstAttempt = await budget.findOne({ countryId: "UK" });
-          expect(afterFirstAttempt?.treasuryCashLocal).not.toBe(before?.treasuryCashLocal);
+          expect(afterFirstAttempt?.treasuryCashLocal).toBe(before?.treasuryCashLocal);
           expect(await db.collection("corporations").countDocuments({ _id: ids.target })).toBe(1);
           const heldSector = await db
             .collection("corporateSectors")
             .findOne({ corporationId: ids.target });
-          expect(heldSector?.constructionPropertyTransition?.key).toContain(
-            `nationalize:UK:${ids.target.toHexString()}:2:`
-          );
+          expect(heldSector?.constructionPropertyTransition).toBeUndefined();
 
           await nationalizeWholeCorp(db, params);
           const afterRetry = await budget.findOne({ countryId: "UK" });
-          expect(afterRetry?.treasuryCashLocal).toBe(afterFirstAttempt?.treasuryCashLocal);
+          expect(afterRetry?.treasuryCashLocal).toBe(before!.treasuryCashLocal + 1_050);
+          await expect(nationalizeWholeCorp(db, params)).rejects.toThrow(
+            "Target corporation not found"
+          );
+          expect((await budget.findOne({ countryId: "UK" }))?.treasuryCashLocal).toBe(
+            afterRetry?.treasuryCashLocal
+          );
           expect(await db.collection("corporations").countDocuments({ _id: ids.target })).toBe(0);
           expect(
             await db
@@ -591,6 +601,17 @@ for (const native of [false, true]) {
           await expect(nationalizeWholeCorp(crashing.db, params)).rejects.toBeInstanceOf(
             InjectedCrash
           );
+          // A persisted legacy funded marker must still fail closed after the mode changes.
+          await db.collection("corporations").updateOne(
+            { _id: ids.target },
+            {
+              $set: {
+                pendingFundedNationalization: {
+                  operationKey: `nationalize:UK:${ids.target.toHexString()}:2`,
+                },
+              },
+            }
+          );
           const afterFunding = await budget.findOne({ countryId: "UK" });
           const holder = await db.collection("characters").findOne({ _id: ids.holder });
           const holderCashAfterFunding = holder?.currencyBalances?.personal?.GBP;
@@ -636,6 +657,7 @@ for (const native of [false, true]) {
             stateId: "LON",
             sectorType: "energy",
             revenue: 1_000_000,
+            capacityBookAnchor: 1_000_000,
             profitMargin: 0.5,
             workers: 10,
             currentGrowthCost: 0,

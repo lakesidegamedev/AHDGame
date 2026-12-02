@@ -15,7 +15,9 @@ import {
 } from "@/lib/parties/pendingTreasuryTransactions";
 import { isLeadershipElectionFreezeActive } from "@/lib/parties/leadershipElectionFreeze";
 import { getGameTime } from "@/lib/time/gameTime";
-import type { State } from "@/lib/db/types";
+import { getGameState } from "@/lib/gameState";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 
@@ -59,6 +61,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       if (r.targetCharacterId) characterIds.add(r.targetCharacterId.toString());
       if (r.treasurerApproval) characterIds.add(r.treasurerApproval.characterId.toString());
       if (r.leadershipApproval) characterIds.add(r.leadershipApproval.characterId.toString());
+      if (r.fundsPolicyApproval) characterIds.add(r.fundsPolicyApproval.characterId.toString());
       if (r.targetStateId) stateIds.add(r.targetStateId);
     }
 
@@ -145,12 +148,24 @@ export async function GET(_request: Request, { params }: RouteParams) {
               approvedAt: r.leadershipApproval.approvedAt.toISOString(),
             }
           : null,
+        fundsApprovalMethod: r.fundsApprovalMethod ?? null,
+        fundsApprovalThreshold: r.fundsApprovalThreshold ?? null,
+        fundsVoteApproved: r.fundsVoteApproved ?? false,
+        fundsPolicyApprover: r.fundsPolicyApproval
+          ? (charNameById.get(r.fundsPolicyApproval.characterId.toString()) ?? "Unknown")
+          : null,
         canApprove,
         canCancel,
       };
     });
 
-    return NextResponse.json({ items });
+    return NextResponse.json({
+      items,
+      currencyCode: getSeedCurrencyCode(
+        countryId,
+        (await getGameState(db))?.preset ?? DEFAULT_SEED_PRESET
+      ),
+    });
   } catch (error) {
     return handleRouteError(error);
   }

@@ -84,6 +84,10 @@ describe("supplyAgreementReachProblem", () => {
     expect(
       supplyReachMessage(problem!, { commodityLabel: "Steel", readerIsBuyer: false })
     ).toContain("The buyer has no active plant that uses Steel");
+    const own = supplyReachMessage(problem!, { commodityLabel: "Software", readerIsBuyer: true });
+    expect(own).toContain("could not receive Software");
+    expect(own).toContain("producing it yourself does not count");
+    expect(own).not.toContain("could never deliver");
   });
 });
 
@@ -130,6 +134,30 @@ describe("agreementDeliveryStatus", () => {
         lastDeliveredUnits: 12,
         lastAchievableUnits: 12,
         lastBuyerConsumptionUnits: 80,
+      })
+    ).toEqual({ code: "supplierProducedLess", achievable: 12, cap: 70 });
+  });
+
+  it("reports a funded short delivery as the market's, not the buyer's use", () => {
+    expect(
+      agreementDeliveryStatus({
+        ...base,
+        lastDeliveredUnits: 0,
+        lastAchievableUnits: 70,
+        lastBuyerConsumptionUnits: 0,
+        lastDeliveryBasis: "funded",
+      })
+    ).toEqual({ code: "marketDeliveredLess", delivered: 0, cap: 70 });
+  });
+
+  it("still blames the supplier's output on a funded delivery when it made too little", () => {
+    expect(
+      agreementDeliveryStatus({
+        ...base,
+        lastDeliveredUnits: 5,
+        lastAchievableUnits: 12,
+        lastBuyerConsumptionUnits: 80,
+        lastDeliveryBasis: "funded",
       })
     ).toEqual({ code: "supplierProducedLess", achievable: 12, cap: 70 });
   });

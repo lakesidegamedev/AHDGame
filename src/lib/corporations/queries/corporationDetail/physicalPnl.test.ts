@@ -7,6 +7,7 @@ function rollups(over: Partial<PhysicalRollups> = {}): PhysicalRollups {
     totalCapacityUnits: 1000,
     totalProducedUnits: 800,
     totalSoldUnits: 600,
+    totalOwnSiteUnits: 0,
     totalConstructionInProgressAnchor: 50,
     mothballedSectorCount: 1,
     buildingSectorCount: 2,
@@ -27,6 +28,35 @@ describe("buildPhysicalPnl (#587)", () => {
     expect(physical?.fillRate).toBeCloseTo(600 / 800, 10);
   });
 
+  it("reads the settled sold share the rows show, weighted by units offered", () => {
+    // 100 offered at 60% sold and 300 offered at 100% sold. Made-versus-sold would
+    // say 600/800; the rows' own shares give (60 + 300) / 400.
+    const physical = buildPhysicalPnl(
+      true,
+      rollups({ soldShareWeighted: 100 * 0.6 + 300 * 1, soldShareWeight: 400 }),
+      2
+    );
+    expect(physical?.fillRate).toBeCloseTo(0.9, 10);
+  });
+
+  it("shows a settled share only with complete receipts", () => {
+    expect(
+      buildPhysicalPnl(
+        true,
+        rollups({ settledSold: 360, settledOffered: 400, missingSettledSales: false }),
+        2
+      )?.settledSalesShare
+    ).toBeCloseTo(0.9);
+    expect(
+      buildPhysicalPnl(
+        true,
+        rollups({ settledSold: 360, settledOffered: 400, missingSettledSales: true }),
+        2
+      )?.settledSalesShare
+    ).toBeNull();
+    expect(buildPhysicalPnl(true, rollups(), 2)?.settledSalesShare).toBeNull();
+  });
+
   it("rounds without converting: output equals the already corp-currency inputs", () => {
     const physical = buildPhysicalPnl(
       true,
@@ -34,6 +64,7 @@ describe("buildPhysicalPnl (#587)", () => {
         totalCapacityUnits: 1000.4,
         totalProducedUnits: 800.5,
         totalSoldUnits: 600.49,
+        totalOwnSiteUnits: 0,
         totalConstructionInProgressAnchor: 50.6,
         totalUnitsOnOrder: 120.2,
       }),

@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { Shareholder } from "./corporation";
+import type { QualityPillars } from "@/lib/market/brandQuality";
 
 /**
  * Per-corporation snapshot taken each turn during turn processing.
@@ -49,6 +50,15 @@ export interface CorporationHistory {
   publicFloat?: number;
   marketCap: number;
   liquidCapital: number;
+  /** Actual bank loan interest paid, in this snapshot's currency. */
+  settledBankLoanInterestPaid?: number;
+  settledImfInterestPaid?: number;
+  settledImfInterestReceived?: number;
+  settledImfPrincipalPaid?: number;
+  settledImfPrincipalReceived?: number;
+  imfSettlementUnavailable?: boolean;
+  /** Frozen observation boundary for post-bond cash; absent on older snapshots. */
+  cashSnapshotAt?: Date;
   /**
    * SOE treasury-backing reconciliation this turn, in `currencyCode` (matches
    * other money fields here; `CorpSnapshot.soeBacking` is ₳-denominated).
@@ -73,19 +83,30 @@ export interface CorporationHistory {
    * Market-making buyback escrow balance at snapshot time, in liquidCurrencyCode units. May be negative (tracked buyback debt). Snapshotted so net cash (`liquidCapital + shareEscrowBalance`) is visible per turn and escrow drift inflating gross liquidCapital is caught. Omitted on entries written before this field existed.
    */
   shareEscrowBalance?: number;
+  /** Includes stores' goods resold at full value (see `storeGoodsCost`). */
   revenue: number;
+  /** Stores' goods resold, inside `revenue` and `totalCosts` as cost of goods. */
+  storeGoodsCost?: number;
   totalCosts: number;
+  /**
+   * Where `totalCosts` went this turn, in `currencyCode`. Each part is rounded on
+   * write, so the parts can differ from the total by a few units. Absent on rows
+   * written before it existed; those carry the total only.
+   */
+  costBreakdown?: import("@/lib/corporations/rules/costBreakdown").CostBreakdown;
+  /** Workers across the company's sectors when the turn was recorded. Absent on older rows. */
+  headcount?: number;
   income: number;
-  /** Total dividend paid to all shareholders this turn (matches turn processor). */
+  /** Total dividend the corporation paid to all shareholders this turn, in liquidCurrencyCode units. The ledger `corp_dividend` rows are one per recipient, so a recipient's rows sum across every paying corporation and do not equal this figure. */
   dividendPaidPerTurn?: number;
   /**
    * Net dividend income (local ccy, per-turn) this corp received from holding other corps' shares, after FX spread and the 50% dividend-received-deduction tax. Reporting only: the cash was credited to liquidCapital in the dividend phase, not via `income`. Surfaced as a Financials P&L line. Absent when the corp holds no dividend-paying corp shares.
    */
   dividendIncomeReceived?: number;
-  /** Pre-tax operating income minus overhead, before bond flows (₳/turn). Older snapshots lack this field. */
+  /** Pre-tax operating income minus overhead, before bond flows (currencyCode/turn). */
   incomePreDividends?: number;
   /**
-   * Sum of per-sector NPVs (₳). Persisted so the post-bond-turn share-price
+   * Sum of per-sector NPVs (currencyCode). Persisted so the post-bond-turn share-price
    * recompute can reuse it without re-deriving from sectors.
    * Older snapshots lack this field.
    */
@@ -98,32 +119,47 @@ export interface CorporationHistory {
    */
   realOutputAnchor?: number;
   /**
-   * Coupon income earned as a bond holder this turn (₳/turn). Persisted so
+   * Deposit-taking banks only: deposits, deposit ceiling, branch share and
+   * fill this turn (banking/rules/branchSnapshot.ts). The charter keeps only
+   * current values. Absent for other companies and older rows.
+   */
+  bankBranch?: import("@/lib/banking/rules/branchSnapshot").BankBranchSnapshot;
+  /**
+   * Coupon income earned as a bond holder this turn (currencyCode/turn). Persisted so
    * the post-bond-turn share-price recompute can include it in the income
    * basis. Older snapshots lack this field.
    */
   perTurnBondCouponIncome?: number;
+  /** Actual holder coupon-conversion fees, in this snapshot currency; absent when unrecorded. */
+  bondCouponFxFees?: number;
+  /** Cash coupon credits and issuer charges witnessed after settlement, in snapshot currency. */
+  settledBondCouponIncome?: number;
+  settledBondInterestPaid?: number;
   /**
-   * Gross bond coupon expense on issued bonds this turn (₳/turn), before natcorp
+   * Gross bond coupon expense on issued bonds this turn (currencyCode/turn), before natcorp
    * subsidy. Matches `financials.bondInterestCost / 24`. Older snapshots lack this
    * field — fall back to {@link perTurnBondDragOnNetIncome} for non-natcorps only.
    */
   perTurnBondInterestExpense?: number;
   /**
-   * Bond interest expense this turn — zero for national enterprises (₳/turn).
+   * Bond interest expense this turn, zero for national enterprises (currencyCode/turn).
    * Persisted alongside perTurnBondCouponIncome for the recompute phase.
    * Older snapshots lack this field.
    */
   perTurnBondDragOnNetIncome?: number;
-  /** Total corporate tax paid this turn, federal + state/regional combined (₳/turn). */
+  /** Total corporate tax paid this turn, federal + state/regional combined plus tax on dividends received, in liquidCurrencyCode units. The ledger `corp_tax_paid` row covers operating tax only, so it is lower by the dividend-received tax. */
   corporateTaxPaid?: number;
-  /** Federal corporate tax paid this turn, summed across all countries (₳/turn). */
+  /** Part of `corporateTaxPaid` that is tax on dividends received, which the net dividend credit already carries (reporting currency). */
+  dividendReceivedTax?: number;
+  /** Currency conversion fee skimmed from foreign operating income before it reached retained income (reporting currency). */
+  sectorFxSpread?: number;
+  /** Federal corporate tax paid this turn, summed across all countries (currencyCode/turn). */
   federalTaxPaid?: number;
-  /** State/regional corporate tax paid this turn, summed across all states/regions (₳/turn). */
+  /** State/regional corporate tax paid this turn, summed across all states/regions (currencyCode/turn). */
   stateTaxPaid?: number;
-  /** Per-country federal tax paid (₳/turn). Only populated when non-zero. */
+  /** Per-country federal tax paid (currencyCode/turn). Only populated when non-zero. */
   taxPaidByCountry?: Record<string, number>;
-  /** Per-state/region state tax paid (₳/turn). Only populated when non-zero. */
+  /** Per-state/region state tax paid (currencyCode/turn). Only populated when non-zero. */
   taxPaidByState?: Record<string, number>;
   /** Federal tax from corps HQ'd in the same country as the sector (domestic). */
   taxPaidByCountryDomestic?: Record<string, number>;
@@ -135,11 +171,15 @@ export interface CorporationHistory {
   taxPaidByStateForeign?: Record<string, number>;
   marketingStrength: number;
   logisticsStrength: number;
+  /** R&D score after this turn; absent on older rows. */
+  rdScore?: number;
   dividendRate: number;
   /** Brand loyalty 0–100 (brandLoyaltyEnabled); for the charts-tab time series. */
   brandLoyalty?: number;
   /** Revenue-weighted mean output quality 0–100 (quality pillars, Package B). */
   averageQuality?: number;
+  /** Pillar scores (0-100) behind `averageQuality`; absent on older rows. */
+  qualityPillars?: QualityPillars;
   /**
    * Physical output units per commodity this turn (corp-wide). Keys are
    * `CommodityType` strings. Global supply share is derived at read time from
@@ -147,7 +187,7 @@ export interface CorporationHistory {
    */
   commodityOutput?: Record<string, number>;
   /** Calculation basis for commodityOutput. Missing on rows written before ticket #1179. */
-  commodityOutputBasis?: "revenue-proxy-v1" | "plants-ledger-v1";
+  commodityOutputBasis?: "revenue-proxy-v1" | "plants-ledger-v1" | "market-receipts-per-turn-v1";
   /** Composite credit score (0–100), same formula as bonds tab; set from turn processor. */
   creditComposite?: number;
   /** Letter rating tier (AAA … CCC). */

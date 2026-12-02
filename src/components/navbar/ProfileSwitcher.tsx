@@ -1,5 +1,6 @@
 "use client";
 
+import { announceCharacterSwitch } from "@/lib/characterSwitchSignal";
 import Link from "next/link";
 import { CountryFlag } from "@/components/CountryFlag";
 import { ImperialMark } from "@/components/navbar/ImperialMark";
@@ -18,6 +19,7 @@ export interface ProfileSwitcherCharacter {
   id: string;
   name: string;
   countryId: string;
+  detail?: string;
   isActive: boolean;
 }
 
@@ -49,7 +51,7 @@ interface ProfileSwitcherProps {
 
 function ActivePill({ label }: { label: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-body-sm font-semibold text-primary">
       <svg
         className="h-3 w-3"
         fill="none"
@@ -65,7 +67,7 @@ function ActivePill({ label }: { label: string }) {
 }
 
 const ROW_BASE =
-  "flex w-full items-center gap-2.5 rounded-lg text-sm transition-colors disabled:opacity-50";
+  "flex w-full items-center gap-2.5 rounded-lg text-body transition-colors disabled:opacity-50";
 
 const ROW_STYLE: Record<ProfileSwitcherVariant, { row: string; active: string; idle: string }> = {
   desktop: {
@@ -103,11 +105,18 @@ export function ProfileSwitcher({
     const inner = (
       <>
         <CountryFlag country={char.countryId} size="sm" />
-        <span className="min-w-0 flex-1 truncate">{char.name}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{char.name}</span>
+          {char.detail && (
+            <span className="block truncate text-body-sm font-normal text-muted/70">
+              {char.detail}
+            </span>
+          )}
+        </span>
         {isActiveChar ? (
           <ActivePill label={activeLabel} />
         ) : (
-          <span className="shrink-0 text-xs text-muted/60">{char.countryId}</span>
+          <span className="shrink-0 text-body-sm text-muted/60">{char.countryId}</span>
         )}
       </>
     );
@@ -145,6 +154,7 @@ export function ProfileSwitcher({
         <a
           key={char.id}
           href={characterSwitchHref(char.id)}
+          onClick={() => announceCharacterSwitch({ characterId: char.id, name: char.name })}
           className={`${style.row} ${style.idle}`}
         >
           {inner}
@@ -176,7 +186,7 @@ export function ProfileSwitcher({
         {isImperialMode ? (
           <ActivePill label={activeLabel} />
         ) : (
-          <span className="shrink-0 rounded-full border border-amber-400/30 px-2 py-0.5 text-[11px] font-medium text-amber-400/80">
+          <span className="shrink-0 rounded-full border border-amber-400/30 px-2 py-0.5 text-body-sm font-medium text-amber-400/80">
             {imperialLabel}
           </span>
         )}

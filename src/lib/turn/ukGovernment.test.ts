@@ -1,3 +1,10 @@
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (_db: unknown, work: (db: unknown) => Promise<unknown>) => work(_db),
+  afterCommit: (_db: unknown, effect: () => Promise<unknown>) => effect(),
+  unboundDb: (db: unknown) => db,
+  boundSession: () => undefined,
+}));
+
 /**
  * Unit tests for UK government turn processing — confidence and no-confidence votes.
  */
@@ -57,6 +64,7 @@ vi.mock("@/lib/constants/countries", async (importOriginal) => {
   return {
     ...actual,
     COUNTRY_CONFIGS: {
+      ...actual.COUNTRY_CONFIGS,
       UK: {
         id: "UK",
         name: "United Kingdom",

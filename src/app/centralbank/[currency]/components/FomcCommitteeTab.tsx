@@ -1,5 +1,7 @@
 "use client";
 
+import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
+
 import { InlineError } from "@/components/ui/InlineError";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -235,7 +237,9 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
           body: JSON.stringify({
             seatId,
             alignment: nomAlignment,
-            makeChair: nomMakeChair,
+            makeChair: isFedChairCountry(countryId)
+              ? state?.board.find((seat) => seat.seatId === seatId)?.isChair === true
+              : nomMakeChair,
             nomineeCharacterId: characterId,
           }),
         });
@@ -249,14 +253,14 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
         setError(e instanceof Error ? e.message : "Nomination failed");
       }
     },
-    [code, nomSeatId, nomAlignment, nomMakeChair, state, load]
+    [code, countryId, nomSeatId, nomAlignment, nomMakeChair, state, load]
   );
 
-  if (loading) return <p className="py-8 text-center text-sm text-muted">Loading committee…</p>;
+  if (loading) return <p className="py-8 text-center text-body text-muted">Loading committee…</p>;
   if (!state?.hasCommittee)
     return (
-      <p className="py-8 text-center text-sm text-muted">
-        This central bank does not have an FOMC committee.
+      <p className="py-8 text-center text-body text-muted">
+        This central bank does not have a rate committee.
       </p>
     );
 
@@ -554,7 +558,11 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
       {state.canNominate && (
         <CentralBankSection
           title="Nominate a governor"
-          meta="Choose a seat and temperament, then pick a player. The nominee goes to the Senate for confirmation before taking the seat."
+          meta={
+            isFedChairCountry(countryId)
+              ? "Choose a seat and temperament, then pick a player. The chair seat must be vacant; the Senate votes and the nominee must accept before taking office."
+              : "Choose a seat and temperament, then pick a player. The nominee goes to the Senate for confirmation before taking the seat."
+          }
         >
           <div className="max-w-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-3">
@@ -590,15 +598,16 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
                   </button>
                 ))}
               </div>
-
-              <label className="flex items-center gap-1.5 text-body-sm text-muted">
-                <input
-                  type="checkbox"
-                  checked={nomMakeChair}
-                  onChange={(e) => setNomMakeChair(e.target.checked)}
-                />
-                Appoint as chair
-              </label>
+              {!isFedChairCountry(countryId) && (
+                <label className="flex items-center gap-1.5 text-body-sm text-muted">
+                  <input
+                    type="checkbox"
+                    checked={nomMakeChair}
+                    onChange={(e) => setNomMakeChair(e.target.checked)}
+                  />{" "}
+                  Appoint as chair
+                </label>
+              )}
             </div>
 
             <PlayerSelector

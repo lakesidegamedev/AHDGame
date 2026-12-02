@@ -22,14 +22,17 @@ export function PartyChip({
 }) {
   if (isVacant)
     return (
-      <span className="rounded-full border border-card-border bg-card-elevated px-2 py-0.5 text-[10px] text-muted">
+      <span className="rounded-full border border-card-border bg-card-elevated px-2 py-0.5 text-body-sm text-muted">
         Vacant
       </span>
     );
   const id = partyId ?? "independent";
   return (
+    // One line always: a long party name truncates with the full name on hover
+    // instead of wrapping and doubling the row it sits in.
     <span
-      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+      title={partyName}
+      className="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-body-sm font-medium"
       style={{
         borderColor: partyColor + "60",
         backgroundColor: partyColor + "18",
@@ -43,7 +46,7 @@ export function PartyChip({
         size="h-2 w-2"
         countryId={countryId}
       />
-      {partyName}
+      <span className="min-w-0 truncate">{partyName}</span>
     </span>
   );
 }
@@ -54,14 +57,14 @@ export function StatusBadge({ status }: { status: string }) {
     active: "bg-success/20 text-success",
     passed: "bg-success/20 text-success",
     failed: "bg-error/20 text-error",
-    vetoed: "bg-warning/20 text-warning",
+    vetoed: "border border-card-border bg-transparent text-foreground",
     open: "bg-warning/20 text-warning",
     voting: "bg-info/20 text-info",
     confirmed: "bg-success/20 text-success",
   };
   return (
     <span
-      className={`rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${map[status] ?? "bg-card-elevated text-muted/80"}`}
+      className={`rounded-full px-2 py-0.5 text-body-sm font-medium capitalize ${map[status] ?? "bg-card-elevated text-muted/80"}`}
     >
       {status}
     </span>

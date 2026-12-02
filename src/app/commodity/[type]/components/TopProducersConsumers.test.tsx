@@ -2,7 +2,10 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import TopProducersConsumers from "./TopProducersConsumers";
+import TopProducersConsumers, {
+  governmentDemandNote,
+  unlistedDemand,
+} from "./TopProducersConsumers";
 
 const otherDemand = {
   name: "Other demand (including marketing)",
@@ -75,7 +78,7 @@ describe("marketing budget list", () => {
     expect(screen.getByText("Advertiser 0").closest("a")?.getAttribute("href")).toBe(
       "/corporation/100"
     );
-    expect(screen.getByText("₳1,000/day")).toBeTruthy();
+    expect(screen.getByText("₳1,000 per day (24 turns)")).toBeTruthy();
     expect(screen.queryByText("Advertiser 10")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Next/ }));
     expect(screen.getByText("Advertiser 10")).toBeTruthy();
@@ -137,11 +140,94 @@ describe("producer list basis caption", () => {
 
   it("says mining figures are capacity, not dug output", () => {
     renderProducers("iron");
-    expect(screen.getByText(/production capacity, not dug output/i)).toBeTruthy();
+    expect(screen.getByText(/share of the capacity listed here/i)).toBeTruthy();
   });
 
   it("keeps the output-volume caption for manufactured goods", () => {
     renderProducers("steel");
-    expect(screen.getByText(/Largest corporations by output volume/i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Largest corporations by estimated output, with their share of the corporate output listed here/i
+      )
+    ).toBeTruthy();
+  });
+});
+
+describe("buyer fill notes", () => {
+  const households = { ...otherDemand, name: "Households", units: 100, receivedUnits: 67 };
+  const government = {
+    ...otherDemand,
+    name: "Government procurement",
+    units: 100,
+    receivedUnits: 59,
+  };
+
+  it("reconciles received units against supply and explains a short market", () => {
+    render(
+      <TopProducersConsumers
+        topProducers={[]}
+        topConsumers={[]}
+        syntheticDemandSources={[households, government]}
+        unit="visits"
+        commodity="healthcare_services"
+        marketSupply={130}
+      />
+    );
+    expect(screen.getByText(/ordered 200 visits and received 126 visits/)).toBeTruthy();
+    expect(screen.getByText(/The rest of the 130 visits supplied/)).toBeTruthy();
+    expect(screen.getByText(/When supply is short, company plant orders/)).toBeTruthy();
+  });
+
+  it("skips the note when no buyer records received units", () => {
+    render(
+      <TopProducersConsumers
+        topProducers={[]}
+        topConsumers={[]}
+        syntheticDemandSources={[otherDemand]}
+        unit="visits"
+        commodity="healthcare_services"
+      />
+    );
+    expect(screen.queryByText(/These buyers ordered/)).toBeNull();
+  });
+});
+
+describe("unlistedDemand", () => {
+  const funded = [
+    { name: "Households", type: "system" as const, units: 30, receivedUnits: 20, description: "" },
+  ];
+  it("returns the remainder so listed buyers sum to recorded demand", () => {
+    expect(unlistedDemand(100, [{ units: 50 }], funded)).toEqual({ unlisted: 20, over: 0 });
+  });
+  it("reports overshoot instead of hiding it", () => {
+    expect(unlistedDemand(60, [{ units: 50 }], funded)).toEqual({ unlisted: 0, over: 20 });
+  });
+  it("stays silent without recorded buyer orders", () => {
+    expect(
+      unlistedDemand(100, [{ units: 50 }], [{ ...funded[0], receivedUnits: undefined }])
+    ).toBeNull();
+  });
+});
+
+describe("government demand note", () => {
+  it("says governments do not buy a good that is not in the demand table", () => {
+    expect(governmentDemandNote("fertilizers")).toMatch(/^Governments do not buy this good\./);
+    expect(governmentDemandNote("fertilizers")).toContain("healthcare");
+    expect(governmentDemandNote("fertilizers")).toContain("infrastructure");
+    expect(governmentDemandNote("ordnance")).toBeNull();
+    expect(governmentDemandNote("advertising")).toBeNull();
+  });
+
+  it("renders under Top consumers", () => {
+    render(
+      <TopProducersConsumers
+        topProducers={[]}
+        topConsumers={[]}
+        syntheticDemandSources={[otherDemand]}
+        unit="tons"
+        commodity="fertilizers"
+      />
+    );
+    expect(screen.getByText(/Governments do not buy this good/)).toBeTruthy();
   });
 });

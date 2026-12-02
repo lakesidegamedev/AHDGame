@@ -977,10 +977,35 @@ export function buildGranularElectorateSubstrate(
     groups,
   };
 
+  // A cell sits in exactly one bucket per dimension, so it carries a delta key
+  // when its own bucket for that dimension matches. Same key order as foldLean.
+  const splitDeltaKeys = (keys: string[]) =>
+    keys.map((key) => {
+      const at = key.indexOf(":");
+      return [key.slice(0, at), key.slice(at + 1), key] as const;
+    });
+  const econDeltaParts = splitDeltaKeys(econDeltaKeys);
+  const socDeltaParts = splitDeltaKeys(socDeltaKeys);
+  const foldCellLean = (
+    base: number,
+    buckets: Record<string, string>,
+    parts: ReturnType<typeof splitDeltaKeys>,
+    deltas: Record<string, number>
+  ) => {
+    if (parts.length === 0) return base;
+    let v = base;
+    for (const [dim, bucket, key] of parts) {
+      if (buckets[dim] === bucket) v += deltas[key];
+    }
+    return clamp(v, -5, 5);
+  };
+
   // Preserve identities until after the nonlinear response, then average within
   // the same units the election already uses. Buying an ad cannot regroup voters.
-  const campaignCells = units
-    .flatMap((unit) =>
+  // Built on first read: vote distribution never reads cells, and building
+  // them for every state and party dominated projection time.
+  const buildCampaignCells = (): CampaignCell[] =>
+    units.flatMap((unit) =>
       (unit.campaignCells ?? []).map((cell) => ({
         ...cell,
         // Match the counted unit's live turnout, including temporary turnout drift, while preserving its internal turnout mix.
@@ -988,17 +1013,13 @@ export function buildGranularElectorateSubstrate(
           unit.turnout > 0
             ? (cell.turnout * liveTurnouts[unit.id]) / unit.turnout
             : liveTurnouts[unit.id],
-      }))
-    )
-    .map((cell) => {
-      const bucketWeights = Object.fromEntries(
-        Object.entries(cell.buckets).map(([dim, bucket]) => [`${dim}:${bucket}`, 1])
-      );
-      const cellUnit = { ...cell, bucketWeights };
-      return {
-        ...cell,
-        economicLean: foldLean(cell.economicLean, cellUnit, econDeltaKeys, econBucketDeltas),
-        socialLean: foldLean(cell.socialLean, cellUnit, socDeltaKeys, socBucketDeltas),
+        economicLean: foldCellLean(
+          cell.economicLean,
+          cell.buckets,
+          econDeltaParts,
+          econBucketDeltas
+        ),
+        socialLean: foldCellLean(cell.socialLean, cell.buckets, socDeltaParts, socBucketDeltas),
         identities: Object.fromEntries(
           Object.entries(cell.identities).map(([dim, position]) => {
             const key = `${dim}:${cell.buckets[dim]}`;
@@ -1011,8 +1032,10 @@ export function buildGranularElectorateSubstrate(
             ];
           })
         ),
-      };
-    });
+      }))
+    );
+  let campaignCellsMemo: CampaignCell[] | undefined;
+  const campaignCellsOf = (): CampaignCell[] => (campaignCellsMemo ??= buildCampaignCells());
   const applySalience = (candidate: EnrichedCandidate): EnrichedCandidate =>
     salience
       ? {
@@ -1042,7 +1065,7 @@ export function buildGranularElectorateSubstrate(
       );
     }
     const bonuses = targetedAdBonuses(
-      campaignCells,
+      campaignCellsOf(),
       { economicLean: ec.charEP, socialLean: ec.charSP },
       ec.targetedAds,
       input.stateId,
@@ -1098,7 +1121,7 @@ export function buildGranularElectorateSubstrate(
         })
       : null;
 
-  return {
+  const substrate: GranularSubstrate = {
     electorate,
     demographics,
     categories,
@@ -1109,6 +1132,16 @@ export function buildGranularElectorateSubstrate(
     units,
     ...(input.v2 ? { participationLedgers } : {}),
     ...(participationSummary ? { participationSummary } : {}),
-    ...(usesCampaignAds(input, input.enriched) ? { campaignCells } : {}),
   };
+  if (usesCampaignAds(input, input.enriched)) {
+    Object.defineProperty(substrate, "campaignCells", {
+      enumerable: true,
+      configurable: true,
+      get: campaignCellsOf,
+      set: (cells: CampaignCell[]) => {
+        campaignCellsMemo = cells;
+      },
+    });
+  }
+  return substrate;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveCreditStanding } from "@/lib/corporations/creditStanding";
 import { consolidateSiteStatements } from "@/lib/corporations/rules/siteStatement";
 import { sectorDisplayProfit } from "./sectorSortUtils";
 
@@ -15,8 +16,9 @@ import {
 } from "@/lib/constants/moneyTimescale";
 import { STATE_FLAGS } from "@/lib/constants/flags";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
-import { formatMarketingStrength } from "@/lib/utils/formatters";
+import { formatMarketingStrength } from "@/lib/utils/formattersCore";
 import { loyaltyLabel } from "@/lib/market/brandLoyalty";
+import { QUALITY_PILLAR_WEIGHTS } from "@/lib/market/brandQuality";
 import { CorpEconomicModelBadge } from "@/components/economy/CorpEconomicModelBadge";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { fetchJson } from "@/lib/observability/fetchJson";
@@ -53,6 +55,7 @@ import { GrowthLeversPanel } from "./GrowthLeversPanel";
 import { AntitrustCaseCard } from "./AntitrustCaseCard";
 import { TransitionReviewCard } from "./TransitionReviewCard";
 import { KeyStatistics } from "./overview/KeyStatistics";
+import { perShareFigure } from "./overview/keyStatisticsModel";
 import { RevenueMixStrip } from "./overview/RevenueMixStrip";
 import { SectorCards } from "./overview/SectorCards";
 import { OwnershipRing } from "./overview/OwnershipRing";
@@ -83,6 +86,9 @@ interface OverviewTabProps {
   financials: Financials | null;
   balanceSheet: BalanceSheet | null;
   bondInfo: BondInfo | null;
+  /** The bond and credit request failed, so `bondInfo` will not arrive on its own. */
+  bondInfoFailed?: boolean;
+  onRetryBondInfo?: () => void;
   sectors: SectorDetail[];
   corpId: string;
   periodView: MoneyPeriod;
@@ -225,7 +231,7 @@ function SectorTable({
                     align="right"
                     onClick={() => sortBy("workers")}
                     sorted={sortState("workers")}
-                    className="hidden sm:table-cell"
+                    className="hidden 2xl:table-cell"
                   >
                     Workers
                   </Th>
@@ -281,14 +287,14 @@ function SectorTable({
                       </Link>
                       {s.embargoSuspended && (
                         <span
-                          className="ml-1.5 text-[11px] text-error"
+                          className="ml-1.5 text-body-sm text-error"
                           title="Suspended by embargo"
                         >
                           embargo
                         </span>
                       )}
                       {s.mothballed && (
-                        <span className="ml-1.5 text-[11px] text-muted" title="Mothballed">
+                        <span className="ml-1.5 text-body-sm text-muted" title="Mothballed">
                           mothballed
                         </span>
                       )}
@@ -306,7 +312,7 @@ function SectorTable({
                     )}
                     <Td align="right" className={signTone(margin)}>
                       <span className="inline-flex items-center gap-2">
-                        <DivergingBar value={margin} className="hidden w-10 md:inline-block" />
+                        <DivergingBar value={margin} className="hidden w-10 2xl:inline-block" />
                         {margin != null ? `${margin.toFixed(1)}%` : "n/a"}
                       </span>
                     </Td>
@@ -321,13 +327,16 @@ function SectorTable({
                         : "n/a"}
                     </Td>
                     {hasMoney && (
-                      <Td align="right" className="hidden text-muted sm:table-cell">
+                      <Td align="right" className="hidden text-muted 2xl:table-cell">
                         {typeof s.workers === "number" ? s.workers.toLocaleString("en-US") : "n/a"}
                       </Td>
                     )}
                     {plantsMode ? (
                       <>
-                        <Td align="right" className="hidden md:table-cell">
+                        {/* The build-queue note under the count ("+12 building · done
+                            turn 175") wraps inside a fixed width instead of widening
+                            the whole table past the overview column. */}
+                        <Td align="right" wrap className="hidden w-32 max-w-32 md:table-cell">
                           <PlantCount sector={s} className="block" />
                           <BuildQueueBadge
                             queue={s.buildQueueSummary}
@@ -377,7 +386,7 @@ function SectorTable({
                     {est(fmtSigned(scale(totals.profit)))}
                   </Td>
                   <Td />
-                  <Td align="right" className="hidden sm:table-cell">
+                  <Td align="right" className="hidden 2xl:table-cell">
                     {totals.workers.toLocaleString("en-US")}
                   </Td>
                   {plantsMode ? (
@@ -405,17 +414,81 @@ function SectorTable({
   );
 }
 
+const QUALITY_PILLAR_LABELS = {
+  tech: "R&D",
+  inputs: "input quality",
+  wages: "wages",
+  operations: "operations strength",
+} as const;
+
+/** The four pillar scores with their weights, and the mover when two rows recorded them. */
+function qualityPillarsHint(view: CorporationDetail["averageQualityPillars"]) {
+  if (!view) return null;
+  const { pillars, mover, previousTurn } = view;
+  const parts = (Object.keys(QUALITY_PILLAR_WEIGHTS) as (keyof typeof QUALITY_PILLAR_WEIGHTS)[])
+    .map(
+      (key) =>
+        `${QUALITY_PILLAR_LABELS[key]} ${Math.round(pillars[key] * 10) / 10} (weight ${QUALITY_PILLAR_WEIGHTS[key]})`
+    )
+    .join(", ");
+  return (
+    <span
+      className="block"
+      title="Quality blends four pillar scores. A weak pillar pulls the result down more than a strong one lifts it."
+    >
+      {parts}
+      {mover && previousTurn != null
+        ? `. Biggest move since turn ${previousTurn}: ${QUALITY_PILLAR_LABELS[mover.key]} (${mover.delta >= 0 ? "+" : ""}${mover.delta})`
+        : ""}
+    </span>
+  );
+}
+
+/** Where the last visible quality move came from, and what quality is built from. */
+function qualityChangeHint(change: CorporationDetail["averageQualityChange"]) {
+  if (!change) return undefined;
+  const pillar = change.biggestPillar;
+  return (
+    <span
+      className={signTone(change.delta)}
+      title={
+        pillar
+          ? "Quality blends R&D, the quality of the inputs you buy, wages and operations strength. The pillar named is the one whose own score moved most between the two turns."
+          : "Quality blends R&D, the quality of the inputs you buy, wages and operations strength. Turns recorded before pillar scores were kept cannot say which of them moved it."
+      }
+    >
+      {change.delta >= 0 ? "up" : "down"} {Math.abs(change.delta)} from {Math.round(change.from)} at
+      turn {change.fromTurn}
+      {pillar
+        ? `, mostly ${QUALITY_PILLAR_LABELS[pillar.key]} (${pillar.delta >= 0 ? "+" : ""}${pillar.delta})`
+        : ""}
+    </span>
+  );
+}
+
 /**
  * Signed per-turn change for an operations metric. Absent when the route
  * redacts a private corporation's books for an outside viewer, which is
  * unknown rather than zero, so no hint is shown.
  */
-function perTurnChangeHint(change: number | undefined) {
+function perTurnChangeHint(change: number | undefined, realized?: number | null) {
   if (change == null || !Number.isFinite(change)) return undefined;
   return (
-    <span className={signTone(change)}>
-      {change >= 0 ? "+" : ""}
-      {change.toFixed(2)}
+    <span>
+      <span className={signTone(change)}>
+        {change >= 0 ? "+" : ""}
+        {change.toFixed(2)}
+      </span>{" "}
+      forecast next turn
+      {realized != null && Number.isFinite(realized) && (
+        <>
+          {", last turn "}
+          <span className={signTone(realized)}>
+            {realized >= 0 ? "+" : ""}
+            {realized.toFixed(2)}
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -425,6 +498,8 @@ export default function OverviewTab({
   financials,
   balanceSheet,
   bondInfo,
+  bondInfoFailed,
+  onRetryBondInfo,
   sectors,
   corpId,
   periodView,
@@ -475,14 +550,8 @@ export default function OverviewTab({
     primaryType
   );
   const activeBonds = bondInfo?.bonds.filter((b) => !b.defaulted && !b.matured).length ?? 0;
-  const snapshotComposite = corporation.creditCompositeSnapshot;
-  const liveComposite = bondInfo?.creditRating.compositeScore;
-  const creditComposite =
-    typeof snapshotComposite === "number" && Number.isFinite(snapshotComposite)
-      ? snapshotComposite
-      : typeof liveComposite === "number" && Number.isFinite(liveComposite)
-        ? liveComposite
-        : null;
+  const creditStanding = resolveCreditStanding(corporation, bondInfo?.creditRating);
+  const creditComposite = creditStanding.composite;
 
   const myHolding = myCharacterId
     ? corporation.shareholders.find((sh) => sh.characterId === myCharacterId)
@@ -515,7 +584,7 @@ export default function OverviewTab({
     : null;
 
   const { mode, setMode } = useCorpOverviewMode();
-  const leverageRating = corporation.creditRatingSnapshot ?? bondInfo?.creditRating.rating ?? null;
+  const leverageRating = creditStanding.rating;
   const perTurn = (daily: number) => scaleMoney(daily, "turn");
   const retainedPerTurn = basis ? perTurn(basis.retained) : null;
   const runwayTurns =
@@ -546,10 +615,10 @@ export default function OverviewTab({
       >
         {myShares > 0 ? (
           <>
-            <div className="font-mono text-[28px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
+            <div className="font-mono text-display font-semibold leading-none tracking-tight tabular-nums text-foreground">
               {fmt(myShares * corporation.sharePrice)}
             </div>
-            <div className="mb-2 mt-1.5 text-xs text-muted">Market value</div>
+            <div className="mb-2 mt-1.5 text-body-sm text-muted">Market value</div>
             <KVList>
               <KVRow label="Shares held" value={myShares.toLocaleString("en-US")} />
               <KVRow
@@ -559,7 +628,7 @@ export default function OverviewTab({
             </KVList>
           </>
         ) : (
-          <p className="py-1 text-xs text-muted">You hold no shares in this corporation.</p>
+          <p className="py-1 text-body-sm text-muted">You hold no shares in this corporation.</p>
         )}
       </LedgerTicket>
     ) : null;
@@ -580,6 +649,12 @@ export default function OverviewTab({
   const modeBar = <OverviewModeBar mode={mode} onChange={setMode} />;
 
   if (mode === "simple") {
+    const simplePerShare = perShareFigure({
+      isPrivate: corporation.isPrivate === true,
+      sharePrice: corporation.sharePrice,
+      bookValue: balanceSheet?.equity.bookValue ?? null,
+      totalShares: corporation.totalShares,
+    });
     const figures: SimpleFigures = {
       revenue: financials ? fmt(scale(financials.totalRevenue)) : null,
       netIncome: basis ? { text: fmtSigned(scale(basis.netIncome)), raw: basis.netIncome } : null,
@@ -599,9 +674,13 @@ export default function OverviewTab({
       debt: bondInfo
         ? { text: fmt(bondInfo.totalDebt), rating: leverageRating, bonds: activeBonds }
         : null,
-      sharePrice: canSeeMarket ? fmtPrice(corporation.sharePrice) : null,
-      marketCap: canSeeMarket ? `cap ${fmt(corporation.marketCapitalization)}` : null,
-      fillPct: physical?.fillRate != null ? physical.fillRate * 100 : null,
+      sharePrice:
+        simplePerShare.amount != null && canSeeMarket ? fmtPrice(simplePerShare.amount) : null,
+      sharePriceLabel: simplePerShare.label,
+      marketCap: canSeeMarket
+        ? `${corporation.isPrivate ? "valuation" : "cap"} ${fmt(corporation.marketCapitalization)}`
+        : null,
+      fillPct: physical?.settledSalesShare != null ? physical.settledSalesShare * 100 : null,
     };
     const attention = buildAttentionItems({
       netIncomePerTurn: basis ? perTurn(basis.netIncome) : null,
@@ -618,7 +697,7 @@ export default function OverviewTab({
         {modeBar}
         {growthPanel}
         {!financials && (
-          <p className="border-y border-card-border py-2 text-xs text-muted">
+          <p className="border-y border-card-border py-2 text-body-sm text-muted">
             Privately held. Revenue, cash and the books are disclosed to the CEO only.
           </p>
         )}
@@ -662,6 +741,8 @@ export default function OverviewTab({
                 currentGrowthRate={currentGrowthRate}
                 balanceSheet={balanceSheet}
                 bondInfo={bondInfo}
+                bondInfoFailed={bondInfoFailed}
+                onRetryBondInfo={onRetryBondInfo}
                 leverageRating={leverageRating}
                 creditComposite={creditComposite}
                 activeBonds={activeBonds}
@@ -678,7 +759,7 @@ export default function OverviewTab({
           )}
 
           {!financials && (
-            <p className="border-y border-card-border py-2 text-xs text-muted">
+            <p className="border-y border-card-border py-2 text-body-sm text-muted">
               Privately held. Revenue, cash and the books are disclosed to the CEO only.
             </p>
           )}
@@ -699,7 +780,7 @@ export default function OverviewTab({
             }
           >
             {sectors.length === 0 ? (
-              <p className="py-2 text-xs text-muted">
+              <p className="py-2 text-body-sm text-muted">
                 No sectors yet.
                 {isCeo ? " Open Sectors to found the first plant." : ""}
               </p>
@@ -737,41 +818,64 @@ export default function OverviewTab({
           <CollapsibleSection
             title="Operations"
             summary={
-              physical?.fillRate != null
-                ? `${Math.round(physical.fillRate * 100)}% of output sold`
+              physical?.settledSalesShare != null
+                ? `${Math.round(physical.settledSalesShare * 100)}% of offers sold externally`
                 : `Marketing ${formatMarketingStrength(corporation.marketingStrength)}`
             }
           >
-            <DenseSection title="Operations" meta="change per turn">
+            <DenseSection title="Operations" meta="forecast and last turn">
               <KVList>
                 <KVRow
                   label="Marketing strength"
                   value={formatMarketingStrength(corporation.marketingStrength)}
-                  hint={perTurnChangeHint(corporation.marketingStrengthGrowth)}
+                  hint={perTurnChangeHint(
+                    corporation.marketingStrengthGrowth,
+                    corporation.lastTurnStrengthChange?.marketing
+                  )}
                 />
                 <KVRow
                   label="Logistics"
                   value={formatMarketingStrength(corporation.logisticsStrength)}
-                  hint={perTurnChangeHint(corporation.logisticsStrengthNetChange)}
+                  hint={perTurnChangeHint(
+                    corporation.logisticsStrengthNetChange,
+                    corporation.lastTurnStrengthChange?.logistics
+                  )}
                 />
                 <KVRow
                   label="R&D score"
                   value={formatMarketingStrength(corporation.rdScore)}
-                  hint={perTurnChangeHint(corporation.rdScoreNetChange)}
+                  hint={perTurnChangeHint(
+                    corporation.rdScoreNetChange,
+                    corporation.lastTurnStrengthChange?.rd
+                  )}
                 />
                 {brand && <KVRow label="Brand loyalty" value={brand} mono={false} />}
                 {(corporation.managementOverheadPp ?? 0) > 0 && (
                   <KVRow
                     label="Management overhead"
                     value={`${(corporation.managementOverheadPp ?? 0).toFixed(1)} pts of margin`}
-                    hint="grows with every plant the whole group runs, subsidiaries included"
+                    title="Grows with every plant the whole group runs, subsidiaries included."
                   />
                 )}
                 {corporation.averageQuality != null && (
                   <KVRow
-                    label="Average quality"
+                    label={
+                      <Link
+                        href="/wiki/output-quality"
+                        className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+                        title="How quality is built from research, inputs, wages and operations"
+                      >
+                        Average quality
+                      </Link>
+                    }
                     mark={<Meter pct={corporation.averageQuality} className="w-10" />}
                     value={`${Math.round(corporation.averageQuality)} / 100`}
+                    hint={
+                      <>
+                        {qualityChangeHint(corporation.averageQualityChange)}
+                        {qualityPillarsHint(corporation.averageQualityPillars)}
+                      </>
+                    }
                   />
                 )}
                 {physical && (
@@ -786,21 +890,29 @@ export default function OverviewTab({
                       }
                     />
                     <KVRow
-                      label="Output sold"
+                      label="External sales, last settled turn"
+                      title="External sales divided by units offered, including carried stock. Products and sectors are weighted by offered units, which can use different units."
                       mark={
-                        physical.fillRate != null ? (
-                          <Meter pct={physical.fillRate * 100} className="w-10" />
+                        physical.settledSalesShare != null ? (
+                          <Meter pct={physical.settledSalesShare * 100} className="w-10" />
                         ) : undefined
                       }
                       value={
-                        physical.fillRate != null
-                          ? `${Math.round(physical.fillRate * 100)}%`
+                        physical.settledSalesShare != null
+                          ? `${Math.round(physical.settledSalesShare * 100)}% of offers`
                           : "n/a"
                       }
                       hint={
-                        physical.buildingSectorCount > 0
-                          ? `${physical.buildingSectorCount} building`
-                          : undefined
+                        [
+                          physical.ownSiteShare
+                            ? `${Math.round(physical.ownSiteShare * 100)}% sent to your own sites, not unsold`
+                            : null,
+                          physical.buildingSectorCount > 0
+                            ? `${physical.buildingSectorCount} building`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || undefined
                       }
                     />
                   </>
@@ -909,7 +1021,7 @@ function OverviewModeBar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs text-muted">
+      <p className="text-body-sm text-muted">
         {mode === "simple"
           ? "Simple view: what needs you, the core figures and your biggest sectors."
           : "Pro view: every figure and the full sector table."}

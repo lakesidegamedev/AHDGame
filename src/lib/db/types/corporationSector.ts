@@ -96,7 +96,9 @@ export interface NationalizationTaking {
 }
 
 export interface CorporateSector {
-  /** Physical state-owned site identity; private holdings leave this absent. */
+  /** Recorded corporate income-tax assessment, not a page-time projection. */
+  corporateTaxAssessment?: import("@/lib/corporations/rules/sectorTaxes").SectorTaxAssessment;
+  /** Identity for a separately acquired or built site in an occupied market. */
   nationalizationSiteKey?: string;
   /** Physical ownership receipt for replay safety. */
   ownershipTransferKey?: string;
@@ -119,6 +121,16 @@ export interface CorporateSector {
   cutoverConvertedAtTurn?: number;
   /** Funded market: consecutive settled turns this sector sold nothing. */
   producerZeroSalesTurns?: number;
+  /**
+   * Funded market: consecutive settled turns this sector sold less than
+   * STRANDED_LOW_FILL_THRESHOLD of what it offered (sold over offered, the
+   * fundedSellThrough reading). Written by the funded settlement only; absent
+   * reads as 0. A turn at or above the threshold resets it. A turn with
+   * nothing offered, and a turn the plant did not settle (mothballed, idle),
+   * leaves it as it was: no offer is no evidence either way. Reset to 0 when
+   * a mothballed plant restarts. The funded counterpart of `lowFillTurns`.
+   */
+  fundedLowSaleTurns?: number;
   /** Physical opening generation, advanced atomically with the operating receipt. */
   producerCapacity?: import("./producerEconomy").ProducerGenerationStamp;
   producerInventory?: import("./producerEconomy").ProducerInventoryState;
@@ -298,6 +310,9 @@ export interface CorporateSector {
    * stored margin showed min == max for an entire run.
    */
   effectiveProfitMargin?: number;
+  /** True when `effectiveProfitMargin` is the modifier-stack estimate rather than
+   *  a margin derived from this turn's realized revenue. */
+  effectiveMarginModelled?: boolean;
   /** Logistical sprawl margin (pp, negative) the turn applied to this sector last turn. */
   sprawlMarginPp?: number;
   /**
@@ -676,6 +691,13 @@ export interface CorporateSector {
    */
   plantsUpkeepMarginBasisAnchor?: number;
   /**
+   * Funded valuation: profit per turn (anchor) of the last few settled turns,
+   * oldest first, keyed by settled turn. The sector's value capitalizes their
+   * average. Written by the corporation turn; absent until a funded turn values
+   * the sector.
+   */
+  valuationProfitHistory?: { turn: number; profit: number }[];
+  /**
    * The assembled physical P&L the turn actually booked for this sector,
    * persisted so read surfaces stop rebuilding it from `effectiveProfitMargin`.
    *
@@ -713,6 +735,18 @@ export interface CorporateSector {
     stockAddedAtCost?: number;
     /** Funded market: transition floor support received this turn (reported beside profit). */
     transitionSupport?: number;
+    /** Funded market: revenue the plant sold, before revenue effects, daily host-currency money. */
+    salesRevenue?: number;
+    /** Funded market: revenue effects that applied this turn; `revenue` includes their sum. Daily host-currency money. */
+    revenueEffects?: { key: string; label: string; amount: number }[];
+    /** Funded market: government subsidy credited to the company, not sales revenue. Daily host-currency money. */
+    subsidyReceived?: number;
+    /** Funded market: management overhead inside `totalCost`, daily host-currency money. */
+    managementOverhead?: number;
+    /** Funded market: extra cost from state dominance inside `totalCost`, daily host-currency money. */
+    dominanceCost?: number;
+    /** Funded market: growth spend realized this turn inside `totalCost`, daily host-currency money. */
+    growthCost?: number;
     /** Matched own-site management-account entries, daily host-currency money. */
     internalSupplyIncome?: number;
     internalSupplyCharge?: number;
@@ -924,10 +958,11 @@ export interface CorporateSector {
     /** When the listing was created */
     listedAt: Date;
     /**
-     * Asking price in ₳ (anchor). Locked at listing time as
-     * SECTOR_FOR_SALE_PRICE_FRACTION × yearly profit / NPV_ANNUAL_DISCOUNT_RATE.
+     * Asking price in ₳ (anchor), fixed when the seller lists the sector.
      */
     priceAnchor: number;
+    /** Reference price for related-party sales. */
+    suggestedPriceAnchor?: number;
     /** NPV in ₳ at listing time, recorded for transparency / display */
     npvAnchor: number;
   } | null;

@@ -1,3 +1,10 @@
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (_db: unknown, work: (db: unknown) => Promise<unknown>) => work(_db),
+  afterCommit: (_db: unknown, effect: () => Promise<unknown>) => effect(),
+  unboundDb: (db: unknown) => db,
+  boundSession: () => undefined,
+}));
+
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
@@ -903,6 +910,44 @@ describe("resolveParliamentaryAppointmentVote — confidence motion failure", ()
     } as MockDb["collectionMocks"][string];
   }
 
+  it.each([
+    { reason: "lost their lower-house seat", seat: null },
+    { reason: "changed parties", seat: { party: "2" } },
+  ])("rejects a member-filed nomination when its nominee $reason", async ({ seat }) => {
+    setupMotionFailureMocks({ alternativePassed: false });
+    const vote = {
+      _id: voteId,
+      countryId: "JP",
+      status: "active",
+      votes: {},
+      nomineeCharacterId: pmId,
+      nomineeName: "Nominee",
+      nomineePartyId: "1",
+      nominationMode: "member",
+      formationType: "minority",
+      coalitionId: null,
+      coalitionPartyIds: null,
+    };
+    db.collectionMocks["pmAppointmentVotes"].findOne.mockResolvedValue(vote);
+    db.collectionMocks["electedOfficials"].findOneAndUpdate.mockResolvedValue(seat);
+    const { computeParliamentaryGovernmentTally } =
+      await import("@/lib/congress/governmentVoteBreakdown");
+    vi.mocked(computeParliamentaryGovernmentTally).mockResolvedValueOnce({
+      votesFor: 10,
+      votesAgainst: 0,
+      voteByParty: [],
+    });
+    await resolveParliamentaryAppointmentVote(db as unknown as Db, "JP", voteId, new Date(), {
+      lowerOfficeType: "shugiin",
+      jointSittingOfficeTypes: ["shugiin"],
+      config: {},
+    } as never);
+    expect(db.collectionMocks["pmAppointmentVotes"].findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: voteId, status: "active" }),
+      expect.objectContaining({ $set: expect.objectContaining({ status: "failed" }) })
+    );
+  });
+
   it("empty confidence motion (0-0) does not vacate the incumbent", async () => {
     const { computeParliamentaryGovernmentTally } =
       await import("@/lib/congress/governmentVoteBreakdown");
@@ -1486,6 +1531,40 @@ describe("appointPrimeMinister — same-holder announce guard", () => {
     vi.mocked(sendCountryGameEvent).mockClear();
     await appointPrimeMinister(db as unknown as Db, "UK", pmId, null, "Same PM", new Date());
     expect(sendCountryGameEvent).not.toHaveBeenCalled();
+  });
+
+  it("renews a sitting NPP leader without reinstalling confidence", async () => {
+    const pmId = new ObjectId();
+    setupAppointMocks(null);
+    db.collectionMocks.governmentFormations.findOne.mockResolvedValue({
+      _id: "UK",
+      pmCharacterId: null,
+      pmNppId: pmId,
+    });
+    db.collection("countryState").findOne.mockResolvedValue({
+      ...seedCountryStateFromConfig("UK", new Date(), "1991-default"),
+      hasLeaderConfidenceModel: true,
+    });
+    db.collectionMocks.npps.findOne.mockResolvedValue({ _id: pmId, party: "LAB" });
+    const confidence = await import("@/lib/turn/rulingPartyConfidence");
+    const renew = vi.spyOn(confidence, "renewLeaderMandate").mockResolvedValue({} as never);
+    const install = vi.spyOn(confidence, "installNewLeader").mockResolvedValue({} as never);
+    try {
+      const { appointPrimeMinister } = await import("./parliamentaryGovernment");
+      await appointPrimeMinister(db as unknown as Db, "UK", null, pmId, "Same NPP PM", new Date());
+      expect(renew).toHaveBeenCalledWith(
+        expect.anything(),
+        "UK",
+        { kind: "npp", id: pmId },
+        expect.anything(),
+        "LAB",
+        100
+      );
+      expect(install).not.toHaveBeenCalled();
+    } finally {
+      renew.mockRestore();
+      install.mockRestore();
+    }
   });
 
   it("contains optional telemetry reads when a preset was already supplied", async () => {

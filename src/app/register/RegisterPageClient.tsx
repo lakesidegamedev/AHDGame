@@ -31,7 +31,13 @@ const TURNSTILE_ENABLED = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
  * monument. Undefined only when the DB read failed, in which case the
  * era-neutral Lincoln hero is the deliberate fallback.
  */
-export default function RegisterPageClient({ heroImageUrl }: { heroImageUrl?: string }) {
+export default function RegisterPageClient({
+  heroImageUrl,
+  initialDiscordLinkRequired = null,
+}: {
+  heroImageUrl?: string;
+  initialDiscordLinkRequired?: boolean | null;
+}) {
   const t = useTranslations("auth.register");
   const searchParams = useSearchParams();
   const [isLoading, setIsLoading] = useState(false);
@@ -43,7 +49,7 @@ export default function RegisterPageClient({ heroImageUrl }: { heroImageUrl?: st
   const [testMode, setTestMode] = useState(false);
   // Which signup routes this deployment can actually complete. Null until the
   // server answers, so the buttons are never disabled on a slow network.
-  const [discordLinkRequired, setDiscordLinkRequired] = useState(false);
+  const [discordLinkRequired, setDiscordLinkRequired] = useState(initialDiscordLinkRequired);
   const [linkDiscordAfterSignup, setLinkDiscordAfterSignup] = useState(false);
   const [discordSignup, setDiscordSignup] = useState<SocialAvailability | null>(null);
   const [googleSignup, setGoogleSignup] = useState<SocialAvailability | null>(null);
@@ -99,7 +105,8 @@ export default function RegisterPageClient({ heroImageUrl }: { heroImageUrl?: st
           const data = await res.json();
           setTestMode(data.testMode ?? false);
           setDiscordSignup(data.discord ?? null);
-          setDiscordLinkRequired(data.discordLinkRequired === true);
+          if (typeof data.discordLinkRequired === "boolean")
+            setDiscordLinkRequired(data.discordLinkRequired);
           setGoogleSignup(data.google ?? null);
           setAppleSignup(data.apple ?? null);
         }
@@ -254,7 +261,7 @@ export default function RegisterPageClient({ heroImageUrl }: { heroImageUrl?: st
               height={36}
               className="object-contain shrink-0"
             />
-            <span className="hidden sm:inline text-base font-semibold tracking-tight">
+            <span className="hidden sm:inline text-body-lg font-semibold tracking-tight">
               A House Divided
             </span>
           </Link>
@@ -284,10 +291,6 @@ export default function RegisterPageClient({ heroImageUrl }: { heroImageUrl?: st
           <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
         </div>
         <div className="relative z-10 mx-auto max-w-3xl px-4 py-8 text-left sm:px-6 sm:py-12">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-body-xs font-medium uppercase tracking-wider text-primary">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-            {t("badge")}
-          </div>
           <h1 className="max-w-xl text-display font-semibold tracking-tight text-foreground">
             {t("heading")}
           </h1>
@@ -440,11 +443,7 @@ export default function RegisterPageClient({ heroImageUrl }: { heroImageUrl?: st
                 />
               </div>
             )}
-            <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="text-center sm:text-left">
-                <p className="text-body font-medium">{t("readyToStart")}</p>
-                <p className="text-body-sm text-muted">{t("createToBegin")}</p>
-              </div>
+            <div className="flex justify-end">
               <Button
                 type="submit"
                 variant="primary"

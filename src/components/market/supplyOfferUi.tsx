@@ -10,7 +10,6 @@ import {
 } from "@/lib/constants/commoditiesCore";
 import type { SupplyListingView } from "@/lib/db/types/supplyListing";
 import {
-  DEFAULT_OFFER_VIEW,
   OFFER_SORT_DEFAULT_DIR,
   OFFER_SORT_LABELS,
   offerSortDirLabels,
@@ -19,45 +18,10 @@ import {
   type OfferSortDir,
   type OfferView,
 } from "@/lib/corporations/supplyExchange/offerOrdering";
-import type { OfferCorporation } from "./SupplyOfferRow";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import { pillClass } from "@/components/ui/selectedState";
 
 type OfferFilters = OfferView;
-
-export const DEFAULT_OFFER_FILTERS: OfferFilters = DEFAULT_OFFER_VIEW;
-
-/**
- * Offers per page. Lives here rather than in `SupplyDealsPanel` so the hub's
- * one-row preview query does not statically import the whole panel, the offer
- * rows and the commodity catalogue behind it.
- */
-export const SUPPLY_PAGE_SIZE = 20;
-
-/** GET /api/supply-offers, as both the hub preview and the deals panel read it. */
-export interface SupplyOffersResponse {
-  enabled: boolean;
-  offers: SupplyListingView[];
-  myCorporations: OfferCorporation[];
-  currentTurn: number;
-  page: number;
-  hasMore: boolean;
-  /** Offers matching the filters. */
-  total: number;
-  /** Every open offer in the commodity scope, before the source and side filters. */
-  totalAll?: number;
-}
-
-/** Query string for GET /api/supply-offers; omits anything left at its default. */
-export function offersQuery(filters: OfferFilters, page?: number, pageSize?: number): string {
-  const params = new URLSearchParams();
-  if (page) params.set("page", String(page));
-  if (pageSize) params.set("pageSize", String(pageSize));
-  params.set("kind", filters.kind);
-  if (filters.side !== "both") params.set("side", filters.side);
-  if (filters.commodity) params.set("commodity", filters.commodity);
-  params.set("sort", filters.sort);
-  if (filters.dir !== OFFER_SORT_DEFAULT_DIR[filters.sort]) params.set("dir", filters.dir);
-  return params.toString();
-}
 
 /** Whole numbers with separators; 10,000 and up shrink to 12.5K style. */
 export function formatVolume(value: number): string {
@@ -72,15 +36,15 @@ export function formatVolume(value: number): string {
 
 export function offerPremiumLabel(premium: number): string {
   const value = Math.round(premium * 1000) / 10;
-  if (value === 0) return "At market";
-  return `${value > 0 ? "+" : ""}${value}%`;
+  if (value === 0) return "Market price";
+  return `Market ${value > 0 ? "+" : "-"}${Math.abs(value)}%`;
 }
 
-/** Plain-words reading of a premium, so "+20%" is not mistaken for "20% of the price". */
+/** Plain-words reading of an offer's percentage: it is market price plus or minus that share. */
 export function offerPremiumDescription(premium: number): string {
   const value = Math.abs(Math.round(premium * 1000) / 10);
-  if (value === 0) return "At the market price";
-  return `${value}% ${premium > 0 ? "above" : "below"} the market price`;
+  if (value === 0) return "Market price";
+  return `Market price ${premium > 0 ? "plus" : "minus"} ${value}%`;
 }
 
 /** Per-unit price the offer settles at, or null without a market price. */
@@ -89,13 +53,16 @@ export function offerUnitPrice(premium: number, marketPrice: number | undefined)
   return marketPrice * (1 + premium);
 }
 
-/** Estimated value of one turn of the offer at the current market price, or null without a price. */
+/**
+ * Estimated value of one turn of the offer at the reference price, or null
+ * without a price. The cap is a daily figure; one turn moves 1/TURNS_PER_DAY.
+ */
 export function offerValuePerTurn(
   offer: Pick<SupplyListingView, "volumeCap" | "pricePremium">,
   marketPrice: number | undefined
 ): number | null {
   if (marketPrice == null || !Number.isFinite(marketPrice)) return null;
-  return offer.volumeCap * marketPrice * (1 + offer.pricePremium);
+  return (offer.volumeCap / TURNS_PER_DAY) * marketPrice * (1 + offer.pricePremium);
 }
 
 /**
@@ -113,7 +80,7 @@ export function PremiumChip({ premium, side }: { premium: number; side: "buy" | 
         : "bg-error/15 text-error";
   return (
     <span
-      className={`inline-flex rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums ${tone}`}
+      className={`inline-flex rounded px-1.5 py-0.5 text-body-sm font-semibold tabular-nums ${tone}`}
       title={offerPremiumDescription(premium)}
     >
       {offerPremiumLabel(premium)}
@@ -134,22 +101,37 @@ export function SideBadge({ side }: { side: "buy" | "sell" }) {
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
       <span
-        className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-bold uppercase ${
+        className={`inline-flex rounded px-1.5 py-0.5 text-body-sm font-bold uppercase ${
           side === "sell" ? "bg-primary/15 text-primary" : "bg-warning/15 text-warning"
         }`}
       >
         {side === "sell" ? "Offering" : "Seeking"}
       </span>
-      <span className="text-[11px] text-muted">{takerSideText(side)}</span>
+      <span className="text-body-sm text-muted">{takerSideText(side)}</span>
     </span>
   );
 }
 
 function NppBadge() {
   return (
-    <span className="rounded bg-card-elevated px-1.5 py-0.5 text-[11px] font-medium text-muted">
+    <span
+      title="Computer-run company"
+      className="rounded bg-card-elevated px-1.5 py-0.5 text-body-sm font-medium text-muted"
+    >
       NPP
     </span>
+  );
+}
+
+/** One line on how computer-run offers are sized and priced. */
+export function ComputerRunOfferNote() {
+  return (
+    <p data-testid="computer-run-offer-note" className="mt-1 text-body-sm text-muted">
+      Offers marked NPP come from computer-run companies. Their size is set by rule, not chosen: a
+      sell offer is a fixed share of the seller&apos;s spare contractable capacity and a buy offer
+      is its unmet input need, so many goods show the same quantity. Their premium follows stock and
+      price levels and is capped at +20%, so many sit at the cap.
+    </p>
   );
 }
 
@@ -167,14 +149,14 @@ export function OfferIdentity({ offer }: { offer: SupplyListingView }) {
         <div className="flex items-center gap-1.5">
           <Link
             href={`/corporation/${offer.corporationId}`}
-            className="truncate text-sm font-semibold text-foreground hover:underline"
+            className="truncate text-body font-semibold text-foreground hover:underline"
           >
             {offer.corporationName}
           </Link>
           {offer.ai && <NppBadge />}
         </div>
         {!offer.ai && offer.ceoName && (
-          <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
+          <div className="mt-0.5 flex items-center gap-1 text-body-sm text-muted">
             <Avatar url={offer.ceoAvatarUrl} name={offer.ceoName} size="h-4 w-4" />
             <span className="truncate">{offer.ceoName}</span>
           </div>
@@ -205,13 +187,9 @@ function Segmented<T extends string>({
           type="button"
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`rounded-md border font-medium ${
-            prominent ? "h-9 px-4 text-sm" : "h-8 px-2.5 text-xs"
-          } ${
+          className={`font-medium ${prominent ? "h-9 px-4 text-body" : "h-8 px-2.5 text-body-sm"} ${pillClass(
             value === o.value
-              ? "border-primary bg-primary text-white"
-              : "border-card-border text-foreground hover:bg-card-elevated"
-          }`}
+          )}`}
         >
           {o.label}
         </button>
@@ -221,7 +199,7 @@ function Segmented<T extends string>({
 }
 
 const selectCls =
-  "h-8 rounded-md border border-card-border bg-background px-2 text-xs text-foreground focus:border-foreground focus:outline-none";
+  "h-8 rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none";
 
 export function SupplyFilterBar({
   filters,
@@ -259,7 +237,7 @@ export function SupplyFilterBar({
         ]}
       />
       {showCommodity && (
-        <label className="flex items-center gap-1.5 text-xs text-muted">
+        <label className="flex items-center gap-1.5 text-body-sm text-muted">
           Commodity
           <select
             className={selectCls}
@@ -275,7 +253,7 @@ export function SupplyFilterBar({
           </select>
         </label>
       )}
-      <label className="flex items-center gap-1.5 text-xs text-muted">
+      <label className="flex items-center gap-1.5 text-body-sm text-muted">
         Sort by
         <select
           className={selectCls}
@@ -287,7 +265,7 @@ export function SupplyFilterBar({
         >
           {offerSortsFor(!showCommodity).map((key) => (
             <option key={key} value={key}>
-              {key === "premium" && showCommodity ? "Price vs market" : OFFER_SORT_LABELS[key]}
+              {key === "premium" && showCommodity ? "Price vs reference" : OFFER_SORT_LABELS[key]}
             </option>
           ))}
         </select>

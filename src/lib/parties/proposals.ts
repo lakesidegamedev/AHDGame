@@ -1,3 +1,8 @@
+import { loadBannedCharacterIds } from "@/lib/parties/bannedOfficers";
+import { hasActiveInterimChair, isEligibleInterimChair } from "@/lib/parties/interimChair";
+import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
+import { logger } from "@/lib/observability/logger";
+import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { mergePartyInto } from "@/lib/parties/mergeParty";
 export { mergePartyInto } from "@/lib/parties/mergeParty";
 export type { MergePartyOptions } from "@/lib/parties/mergeParty";
@@ -10,6 +15,9 @@ import type {
 import type { PoliticalParty } from "@/lib/db/types";
 import { MAX_NATIONAL_CAMPAIGNERS } from "./access";
 import { canRenameParty } from "./rules/defaultIdentity";
+import { holdUntilMinimumOpen, PROPOSAL_MIN_OPEN_MS } from "./rules/proposalOpenWindow";
+import { countEligibleVotes } from "./rules/eligibleVoteCount";
+import { notifyRemovedByCommittee } from "./officeRemovalNotifications";
 import { MergeEligibilityError } from "./mergeEligibility";
 
 import { PartyTerritoryError } from "./relocationTerritory";
@@ -30,6 +38,8 @@ import { nationalPartyVotesCollection } from "@/lib/db/repositories/nationalPart
 import { nationalCommitteeElectionsCollection } from "@/lib/db/repositories/nationalCommitteeElections";
 
 import { committeeProposalsCollection } from "@/lib/db/repositories/committeeProposals";
+import { isPendingTransactionComplete } from "./pendingTreasuryTransactions";
+import { pendingTreasuryTransactionsCollection } from "@/lib/db/repositories/pendingTreasuryTransactions";
 
 // ─── Pure helpers ────────────────────────────────────────────────────────────
 
@@ -357,24 +367,49 @@ export async function applyTransactionApprovalModeEffect(
  */
 export async function applyRemoveOfficeHolderEffect(
   db: Db,
-  proposal: CommitteeProposal
+  proposal: CommitteeProposal,
+  currentTurn = proposal.createdAtTurn
 ): Promise<void> {
   if (!proposal.removeOfficeHolder) throw new Error("Not a removeOfficeHolder proposal");
   const { role, targetCharacterId } = proposal.removeOfficeHolder;
   const now = new Date();
+  let removed: { modifiedCount: number };
 
   if (role === "chair") {
-    await politicalPartiesCollection(db).updateOne(
+    removed = await politicalPartiesCollection(db).updateOne(
       { _id: proposal.partyId, chairId: targetCharacterId },
-      { $set: { chairId: null, updatedAt: now } }
+      {
+        $set: {
+          chairId: null,
+          interimChair: null,
+          interimChairVacancy: { removalId: proposal._id, openedAtTurn: currentTurn },
+          updatedAt: now,
+        },
+      }
     );
+    if (removed.modifiedCount > 0) {
+      const party = await politicalPartiesCollection(db).findOne(
+        { _id: proposal.partyId },
+        { projection: { countryId: 1, sequentialId: 1 } }
+      );
+      if (party)
+        await nationalPartyElectionsCollection(db).updateOne(
+          {
+            countryId: party.countryId,
+            partyId: String(party.sequentialId),
+            position: "chair",
+            status: "voting",
+          },
+          { $inc: { interimChairRevision: 1 } }
+        );
+    }
     // Re-sync any coalitions this party leads — their stored chair-
     // character must follow the lead party's actual chairId or the
     // coalition page renders the removed character as chair.
     const { syncCoalitionChairsForParty } = await import("@/lib/coalitions/syncCoalitionChair");
     await syncCoalitionChairsForParty(db, proposal.partyId, now);
   } else if (role === "viceChair") {
-    await politicalPartiesCollection(db).updateOne(
+    removed = await politicalPartiesCollection(db).updateOne(
       { _id: proposal.partyId, viceChairId: targetCharacterId },
       { $set: { viceChairId: null, updatedAt: now } }
     );
@@ -383,12 +418,12 @@ export async function applyRemoveOfficeHolderEffect(
     // treasurerId: null is already a handled state (leave-party, admin
     // appointment, and banned-user cleanup all vacate it), and the chair
     // can re-appoint or a fresh election can refill it.
-    await politicalPartiesCollection(db).updateOne(
+    removed = await politicalPartiesCollection(db).updateOne(
       { _id: proposal.partyId, treasurerId: targetCharacterId },
       { $set: { treasurerId: null, updatedAt: now } }
     );
   } else if (role === "campaigner") {
-    await politicalPartiesCollection(db).updateOne(
+    removed = await politicalPartiesCollection(db).updateOne(
       { _id: proposal.partyId, campaignerIds: targetCharacterId },
       {
         $pull: { campaignerIds: targetCharacterId } as Record<string, unknown>,
@@ -397,12 +432,25 @@ export async function applyRemoveOfficeHolderEffect(
     );
   } else {
     // committeeMember
-    await politicalPartiesCollection(db).updateOne(
+    removed = await politicalPartiesCollection(db).updateOne(
       { _id: proposal.partyId, committeeIds: targetCharacterId },
       {
         $pull: { committeeIds: targetCharacterId } as Record<string, unknown>,
         $set: { updatedAt: now },
       }
+    );
+  }
+
+  // The filter pins the target, so a zero count means the seat had already
+  // changed hands and there is nobody to tell.
+  if (removed.modifiedCount > 0) {
+    await afterCommit(db, () =>
+      notifyRemovedByCommittee({
+        partyId: proposal.partyId,
+        proposalId: proposal._id,
+        role,
+        targetCharacterId,
+      })
     );
   }
 }
@@ -456,6 +504,93 @@ export async function applyCampaignerAppointmentEffect(
   );
 }
 
+/** Install only against the exact committee removal and still-open chair election. */
+export async function applyInterimChairAppointmentEffect(
+  db: Db,
+  proposal: CommitteeProposal,
+  currentTurn: number
+): Promise<boolean> {
+  const nomination = proposal.interimChairAppointment;
+  if (!nomination) return false;
+  const party = await politicalPartiesCollection(db).findOne({
+    _id: proposal.partyId,
+    countryId: proposal.countryId,
+  });
+  if (
+    !party ||
+    party.chairId ||
+    hasActiveInterimChair(party) ||
+    !party.interimChairVacancy?.removalId.equals(nomination.vacancyId) ||
+    !isEligibleInterimChair(party, nomination.targetCharacterId)
+  )
+    return false;
+  const character = await charactersCollection(db).findOne({
+    _id: nomination.targetCharacterId,
+    countryId: party.countryId,
+    party: String(party.sequentialId),
+  });
+  if (
+    !character ||
+    (await loadBannedCharacterIds(db, [nomination.targetCharacterId])).has(
+      nomination.targetCharacterId.toString()
+    )
+  )
+    return false;
+  // Retirement deletes the same row; this write prevents installing a nominee
+  // from a stale transaction snapshot while that deletion is in flight.
+  const nominee = await charactersCollection<Document>(db).updateOne(
+    {
+      _id: nomination.targetCharacterId,
+      countryId: party.countryId,
+      party: String(party.sequentialId),
+    },
+    { $inc: { interimChairRevision: 1 } }
+  );
+  if (nominee.matchedCount !== 1) return false;
+  const election = await nationalPartyElectionsCollection(db).updateOne(
+    {
+      _id: nomination.electionId,
+      countryId: party.countryId,
+      partyId: String(party.sequentialId),
+      position: "chair",
+      status: "voting",
+      endTurn: { $gt: currentTurn },
+    },
+    { $inc: { interimChairRevision: 1 } }
+  );
+  if (election.matchedCount !== 1) return false;
+  const isVice = !!party.viceChairId?.equals(nomination.targetCharacterId);
+  const installed = await politicalPartiesCollection<Document>(db).updateOne(
+    {
+      _id: party._id,
+      countryId: party.countryId,
+      chairId: null,
+      "interimChairVacancy.removalId": nomination.vacancyId,
+      interimChair: party.interimChair ?? null,
+      committeeIds: nomination.targetCharacterId,
+      viceChairId: party.viceChairId ?? null,
+      treasurerId: { $ne: nomination.targetCharacterId },
+    },
+    {
+      $set: {
+        chairId: isVice ? null : nomination.targetCharacterId,
+        interimChair: {
+          characterId: nomination.targetCharacterId,
+          vacancyId: nomination.vacancyId,
+          electionId: nomination.electionId,
+        },
+        updatedAt: new Date(),
+      },
+    }
+  );
+  if (installed.matchedCount !== 1) return false;
+  if (!isVice) {
+    const { syncCoalitionChairsForParty } = await import("@/lib/coalitions/syncCoalitionChair");
+    await syncCoalitionChairsForParty(db, party._id, new Date());
+  }
+  return true;
+}
+
 // ─── Cooldown read helpers (pure) ─────────────────────────────────────────────
 
 /**
@@ -490,7 +625,9 @@ export function isProposalTypeLocked(
     | "electionMethod"
     | "electionDuration"
     | "removeOfficeHolder"
-    | "transactionApprovalMode",
+    | "transactionApprovalMode"
+    | "fundsApprovalPolicyRequest"
+    | "fundsApprovalPolicySend",
   currentTurn: number
 ): boolean {
   const lock = party.proposalCooldowns?.[type];
@@ -524,9 +661,29 @@ export async function setProposalCooldown(
     );
     return;
   }
+  if (proposal.type === "fundsApprovalPolicy" && proposal.fundsApprovalPolicy) {
+    const key =
+      proposal.fundsApprovalPolicy.scope === "request"
+        ? "fundsApprovalPolicyRequest"
+        : "fundsApprovalPolicySend";
+    await politicalPartiesCollection(db).updateOne(
+      { _id: proposal.partyId },
+      {
+        $set: {
+          [`proposalCooldowns.${key}.lockedUntilTurn`]: currentTurn + PROPOSAL_COOLDOWN_TURNS,
+        },
+      }
+    );
+    return;
+  }
   // campaignerAppointment carries no cooldown — the chair must be able to
   // re-nominate the moment a slot opens (or a nomination is voted down).
-  if (proposal.type === "campaignerAppointment") return;
+  if (
+    proposal.type === "campaignerAppointment" ||
+    proposal.type === "fundsTransactionVote" ||
+    proposal.type === "interimChairAppointment"
+  )
+    return;
   // rename / merge / electionMethod / electionDuration
   await politicalPartiesCollection(db).updateOne(
     { _id: proposal.partyId },
@@ -585,12 +742,62 @@ async function markProposalTerminal(
   );
 }
 
+export interface ResolutionOptions {
+  expired?: boolean;
+  /** Wall clock for the proposal minimum open window; defaults to now. */
+  now?: Date;
+}
+
 export async function attemptResolution(
   db: Db,
   proposal: CommitteeProposal,
   currentTurn: number,
-  options?: { expired?: boolean }
+  options?: ResolutionOptions
 ): Promise<void> {
+  const resolve = () =>
+    withSessionDb(db, async (tx) => {
+      await attemptResolutionInTransaction(tx, proposal, currentTurn, options);
+      if (proposal.type === "fundsTransactionVote" && proposal.fundsTransactionVote) {
+        const transactionId = proposal.fundsTransactionVote.transactionId;
+        await afterCommit(tx, async () => {
+          try {
+            const { reconcileFundsVoteSettlements } =
+              await import("./reconcileFundsVoteSettlements");
+            await reconcileFundsVoteSettlements(unboundDb(tx), currentTurn, transactionId);
+          } catch (error) {
+            logger.error(
+              "party-funds",
+              "Could not immediately retry an approved funding vote",
+              error
+            );
+          }
+        });
+      }
+    });
+  if (proposal.type !== "interimChairAppointment") return resolve();
+  const party = await politicalPartiesCollection(db).findOne(
+    { _id: proposal.partyId },
+    { projection: { sequentialId: 1, countryId: 1 } }
+  );
+  if (!party) return;
+  try {
+    await withPartyTerritoryMutation(
+      db,
+      [{ countryId: party.countryId, partyId: String(party.sequentialId) }],
+      resolve
+    );
+  } catch (error) {
+    if (!(error instanceof PartyTerritoryError)) throw error;
+  }
+}
+
+async function attemptResolutionInTransaction(
+  db: Db,
+  proposal: CommitteeProposal,
+  currentTurn: number,
+  options?: ResolutionOptions
+): Promise<void> {
+  proposal = (await committeeProposalsCollection(db).findOne({ _id: proposal._id })) ?? proposal;
   if (proposal.status !== "open") return;
 
   const proposingParty = await politicalPartiesCollection(db).findOne(
@@ -621,10 +828,38 @@ export async function attemptResolution(
   if (proposal.type === "campaignerAppointment" && proposal.campaignerAppointment) {
     baseVoterSet.delete(proposal.campaignerAppointment.targetCharacterId.toString());
   }
-  const proposingSize = baseVoterSet.size;
-  const pYes = proposal.proposingVotes.filter((v) => v.vote === "yes").length;
-  const pNo = proposal.proposingVotes.filter((v) => v.vote === "no").length;
-  const proposingOutcome = checkResolution(pYes, pNo, proposingSize, options);
+  if (proposal.type === "fundsTransactionVote") baseVoterSet.delete(proposal.proposedBy.toString());
+  if (proposal.type === "fundsTransactionVote" && proposal.fundsTransactionVote) {
+    const linked = await pendingTreasuryTransactionsCollection(db).findOne({
+      _id: proposal.fundsTransactionVote.transactionId,
+      partyId: proposal.partyId,
+      status: "open",
+      amount: proposal.fundsTransactionVote.amount,
+      targetCharacterId: proposal.fundsTransactionVote.targetCharacterId,
+      fundsVoteProposalId: proposal._id,
+      $or: [
+        { expiresAtTurn: { $gt: currentTurn } },
+        { fundsVoteExpiresAt: { $gt: options?.now ?? new Date() } },
+      ],
+    });
+    if (!linked) {
+      await markResolved(db, proposal._id, "rejected", currentTurn);
+      return;
+    }
+  }
+  // Only voters who still hold a voting seat count, against the same set.
+  const proposingCount = countEligibleVotes(proposal.proposingVotes, baseVoterSet);
+  const proposingOutcome = checkResolution(
+    proposingCount.yes,
+    proposingCount.no,
+    proposingCount.eligible,
+    proposal.type === "fundsTransactionVote" &&
+      proposal.createdAt &&
+      (options?.now ?? new Date()).getTime() <
+        new Date(proposal.createdAt).getTime() + PROPOSAL_MIN_OPEN_MS
+      ? { ...options, expired: false }
+      : options
+  );
 
   // Decide the outcome on reads alone; nothing below writes until the claim.
   let outcome: "passed" | "rejected" | "open" = proposingOutcome;
@@ -645,10 +880,16 @@ export async function attemptResolution(
       return;
     }
 
-    const targetSize = getEligibleVoterSet(targetParty).size;
-    const tYes = (proposal.targetVotes ?? []).filter((v) => v.vote === "yes").length;
-    const tNo = (proposal.targetVotes ?? []).filter((v) => v.vote === "no").length;
-    const targetOutcome = checkResolution(tYes, tNo, targetSize, options);
+    const targetCount = countEligibleVotes(
+      proposal.targetVotes ?? [],
+      getEligibleVoterSet(targetParty)
+    );
+    const targetOutcome = checkResolution(
+      targetCount.yes,
+      targetCount.no,
+      targetCount.eligible,
+      options
+    );
 
     outcome =
       targetOutcome === "rejected"
@@ -658,15 +899,13 @@ export async function attemptResolution(
           : "open";
     // still open — both committees haven't reached threshold yet
   }
+  const createdAtMs = proposal.createdAt ? new Date(proposal.createdAt).getTime() : NaN;
+  if (Number.isFinite(createdAtMs)) {
+    outcome = holdUntilMinimumOpen(outcome, createdAtMs, (options?.now ?? new Date()).getTime());
+  }
   if (outcome === "open") return;
 
-  // Claim the resolution before any effect or status write. Concurrent votes
-  // (or a stuffed burst) can each compute a resolved outcome against the same
-  // open doc; without a claim every one of them applied the effects — a merge
-  // ran its treasury $inc once per resolver. The claim is deliberately never
-  // released: an effect that failed half-way must not be silently retried, so
-  // a claimed-but-open proposal stays open with resolutionError set for an
-  // operator to finish by hand.
+  // The claim and effects commit together. Legacy partial claims require reconciliation.
   const coll = committeeProposalsCollection(db);
   const claimed = await coll.updateOne(
     {
@@ -691,12 +930,85 @@ export async function attemptResolution(
         if (proposal.type === "electionMethod") await applyElectionMethodEffect(db, proposal);
         if (proposal.type === "electionDuration") await applyElectionDurationEffect(db, proposal);
         if (proposal.type === "removeOfficeHolder")
-          await applyRemoveOfficeHolderEffect(db, proposal);
+          await applyRemoveOfficeHolderEffect(db, proposal, currentTurn);
         if (proposal.type === "transactionApprovalMode") {
           await applyTransactionApprovalModeEffect(db, proposal);
         }
+        if (proposal.type === "fundsTransactionVote" && proposal.fundsTransactionVote) {
+          const approver = proposal.proposingVotes.find(
+            (v) => v.vote === "yes" && baseVoterSet.has(v.voterId.toString())
+          );
+          if (!approver?.audit)
+            throw new Error("A passed funding vote needs an eligible authenticated voter");
+          const transaction = await pendingTreasuryTransactionsCollection(db).findOne({
+            _id: proposal.fundsTransactionVote.transactionId,
+            status: "open",
+            partyId: proposal.partyId,
+            amount: proposal.fundsTransactionVote.amount,
+            targetCharacterId: proposal.fundsTransactionVote.targetCharacterId,
+            fundsVoteProposalId: proposal._id,
+            $or: [
+              { expiresAtTurn: { $gt: currentTurn } },
+              { fundsVoteExpiresAt: { $gt: options?.now ?? new Date() } },
+            ],
+          });
+          if (!transaction) {
+            await markResolved(db, proposal._id, "rejected", currentTurn);
+            return;
+          }
+          const fundsVoteActor = { characterId: approver.voterId, ...approver.audit };
+          const fundsVoteNeedsSettlement = isPendingTransactionComplete({
+            ...transaction,
+            fundsVoteApproved: true,
+          });
+          const result = await pendingTreasuryTransactionsCollection(db).updateOne(
+            {
+              _id: proposal.fundsTransactionVote.transactionId,
+              partyId: proposal.partyId,
+              status: "open",
+              amount: proposal.fundsTransactionVote.amount,
+              targetCharacterId: proposal.fundsTransactionVote.targetCharacterId,
+              fundsVoteProposalId: proposal._id,
+              $or: [
+                { expiresAtTurn: { $gt: currentTurn } },
+                { fundsVoteExpiresAt: { $gt: options?.now ?? new Date() } },
+              ],
+            },
+            {
+              $set: { fundsVoteApproved: true, fundsVoteActor, fundsVoteNeedsSettlement },
+              $max: {
+                fundsVoteExpiresAt: new Date(
+                  (options?.now ?? new Date()).getTime() + PROPOSAL_MIN_OPEN_MS
+                ),
+              },
+            }
+          );
+          if (!result.matchedCount) {
+            await markResolved(db, proposal._id, "rejected", currentTurn);
+            return;
+          }
+        }
+        if (proposal.type === "fundsApprovalPolicy" && proposal.fundsApprovalPolicy) {
+          const { scope, policy } = proposal.fundsApprovalPolicy;
+          await politicalPartiesCollection(db).updateOne(
+            { _id: proposal.partyId },
+            policy
+              ? { $set: { [`fundsApprovalPolicies.${scope}`]: policy, updatedAt: new Date() } }
+              : {
+                  $unset: { [`fundsApprovalPolicies.${scope}`]: "" },
+                  $set: { updatedAt: new Date() },
+                }
+          );
+        }
         if (proposal.type === "campaignerAppointment") {
           await applyCampaignerAppointmentEffect(db, proposal);
+        }
+        if (
+          proposal.type === "interimChairAppointment" &&
+          !(await applyInterimChairAppointmentEffect(db, proposal, currentTurn))
+        ) {
+          await markResolved(db, proposal._id, "rejected", currentTurn);
+          return;
         }
       }
       await setProposalCooldown(db, proposal, currentTurn);
@@ -747,11 +1059,12 @@ export async function castVote(
   voterId: ObjectId,
   vote: "yes" | "no",
   side: "proposing" | "target",
-  currentTurn: number
+  currentTurn: number,
+  audit?: CommitteeProposalVote["audit"]
 ): Promise<CommitteeProposal | null> {
   const voteArray = side === "proposing" ? "proposingVotes" : "targetVotes";
   const now = new Date();
-  const newVote: CommitteeProposalVote = { voterId, vote, votedAt: now };
+  const newVote: CommitteeProposalVote = { voterId, vote, votedAt: now, ...(audit && { audit }) };
 
   const coll = committeeProposalsCollection(db);
   // Two atomic writes, ordered so the "one entry per voter" invariant holds
@@ -783,6 +1096,7 @@ export async function castVote(
         $set: {
           [`${voteArray}.$[elem].vote`]: vote,
           [`${voteArray}.$[elem].votedAt`]: now,
+          ...(audit ? { [`${voteArray}.$[elem].audit`]: audit } : {}),
           updatedAt: now,
         } as Record<string, unknown>,
       },
@@ -797,6 +1111,34 @@ export async function castVote(
   return updated;
 }
 
+/**
+ * Removes voterId's vote while the proposal is open and not yet being
+ * resolved. Withdrawing never lifts the yes count, so it cannot make a
+ * proposal pass and needs no resolution attempt. Returns whether a vote was
+ * removed.
+ */
+export async function withdrawVote(
+  db: Db,
+  proposalId: ObjectId,
+  voterId: ObjectId,
+  side: "proposing" | "target"
+): Promise<boolean> {
+  const voteArray = side === "proposing" ? "proposingVotes" : "targetVotes";
+  const result = await committeeProposalsCollection(db).updateOne(
+    {
+      _id: proposalId,
+      status: "open",
+      resolutionInProgressAt: { $exists: false },
+      [`${voteArray}.voterId`]: voterId,
+    } as Record<string, unknown>,
+    {
+      $pull: { [voteArray]: { voterId } } as Record<string, unknown>,
+      $set: { updatedAt: new Date() },
+    }
+  );
+  return result.modifiedCount > 0;
+}
+
 // ─── Turn system ──────────────────────────────────────────────────────────────
 
 /**
@@ -809,13 +1151,24 @@ export async function castVote(
  *
  * Returns count resolved (regardless of pass / reject).
  */
-export async function expireOpenProposals(db: Db, currentTurn: number): Promise<number> {
-  const expired = await committeeProposalsCollection(db)
-    .find({ status: "open", expiresAtTurn: { $lte: currentTurn } })
+export async function expireOpenProposals(
+  db: Db,
+  currentTurn: number,
+  now: Date = new Date()
+): Promise<number> {
+  // A proposal that reached its threshold early is held open until its
+  // minimum window ends; pick it up on the first sweep after that.
+  const windowEndedBefore = new Date(now.getTime() - PROPOSAL_MIN_OPEN_MS);
+  const due = await committeeProposalsCollection(db)
+    .find({
+      status: "open",
+      $or: [{ expiresAtTurn: { $lte: currentTurn } }, { createdAt: { $lte: windowEndedBefore } }],
+    })
     .toArray();
   let resolved = 0;
-  for (const proposal of expired) {
-    await attemptResolution(db, proposal, currentTurn, { expired: true });
+  for (const proposal of due) {
+    const expired = proposal.expiresAtTurn <= currentTurn;
+    await attemptResolution(db, proposal, currentTurn, { expired, now });
     resolved += 1;
   }
   return resolved;

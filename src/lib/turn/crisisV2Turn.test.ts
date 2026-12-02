@@ -1,3 +1,6 @@
+vi.mock("@/lib/db/sessionDb", async () =>
+  (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
+);
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrisisInstance } from "@/lib/crises/v2/types";
@@ -8,10 +11,12 @@ import { stanceLeversFor } from "@/lib/crises/v2/stanceLevers";
 
 const logger = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn() }));
 const applyCrisisEffects = vi.hoisted(() => vi.fn());
+const writeCrisisApprovalPressure = vi.hoisted(() => vi.fn());
 const logWireEvent = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/observability/logger", () => ({ logger }));
 vi.mock("@/lib/crises/applyEffects", () => ({ applyCrisisEffects }));
+vi.mock("@/lib/approval/nationalCrisisApproval", () => ({ writeCrisisApprovalPressure }));
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent }));
 
 import { processCrisisV2Turn } from "./crisisV2Turn";
@@ -33,10 +38,10 @@ interface FakeData {
 
 function makeDb(data: FakeData) {
   const calls = {
-    bulkWrite: vi.fn(async () => ({})),
+    bulkWrite: vi.fn(async () => ({ matchedCount: 1 })),
     insertMany: vi.fn(async () => ({})),
     leverUpdateMany: vi.fn(async () => ({})),
-    claim: vi.fn(async () => ({ matchedCount: 1 })),
+    claim: vi.fn(async (_filter?: unknown, _update?: unknown) => ({ matchedCount: 1 })),
     collectionsRead: [] as string[],
     leverFilter: undefined as unknown,
   };
@@ -60,6 +65,12 @@ function makeDb(data: FakeData) {
         insertMany: calls.insertMany,
         updateMany: name === "crisisLeverUses" ? calls.leverUpdateMany : vi.fn(),
         updateOne: calls.claim,
+        findOneAndUpdate: async (filter: { _id: ObjectId }, update: { $set?: object }) => {
+          const claimed = await calls.claim(filter, update);
+          return claimed.matchedCount > 0
+            ? (data.crises.find((row) => String(row._id) === String(filter._id)) ?? null)
+            : null;
+        },
         findOne: vi.fn(async () => (name === "gameConfig" ? (data.config ?? null) : null)),
       };
     },
@@ -230,7 +241,7 @@ describe("processCrisisV2Turn", () => {
 describe("turn claim", () => {
   it("claims the turn before routing effects and records it on the instance", async () => {
     const order: string[] = [];
-    applyCrisisEffects.mockImplementation(async () => void order.push("effects"));
+    writeCrisisApprovalPressure.mockImplementation(async () => void order.push("effects"));
     registerCrisisEffectModule({ id: "legacy", evaluate: () => [{ kind: "approval", delta: -1 }] });
     const data = baseData();
     data.crises = [liveCrisis()];
@@ -255,7 +266,7 @@ describe("turn claim", () => {
     const { db, calls } = makeDb(data);
     calls.claim.mockResolvedValue({ matchedCount: 0 });
     await processCrisisV2Turn(db, 10);
-    expect(applyCrisisEffects).not.toHaveBeenCalled();
+    expect(writeCrisisApprovalPressure).not.toHaveBeenCalled();
     expect(calls.bulkWrite).not.toHaveBeenCalled();
   });
 
@@ -275,17 +286,20 @@ describe("effect routing", () => {
     evaluate: () => intents,
   });
 
-  it("sends legacy intents through the existing writers", async () => {
+  it("sends recurring approval intents to the temporary pressure writer", async () => {
     registerCrisisEffectModule(moduleOf([{ kind: "approval", delta: -2 }]));
     const data = baseData();
     data.crises = [liveCrisis()];
     const { db } = makeDb(data);
     await processCrisisV2Turn(db, 10);
-    expect(applyCrisisEffects).toHaveBeenCalledTimes(1);
-    const [, effects, stateIds, countryIds] = applyCrisisEffects.mock.calls[0];
-    expect(effects).toEqual([expect.objectContaining({ targetType: "approval", value: -2 })]);
-    expect(stateIds).toEqual(["s1", "s2"]);
-    expect(countryIds).toEqual(["US"]);
+    expect(writeCrisisApprovalPressure).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      ["US"],
+      expect.any(ObjectId),
+      "intent",
+      10,
+      -2
+    );
   });
 
   it("logs unsupported intent kinds instead of dropping them silently", async () => {

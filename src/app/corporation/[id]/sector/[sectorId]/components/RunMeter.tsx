@@ -1,9 +1,17 @@
 "use client";
 
+import { getOutputMultiplier } from "@/lib/utils/productionPolicy";
 import { useTranslations } from "next-intl";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import type { PlantIdleCause } from "../types";
-import { idleCauseMeta, IDLE_CAUSE_FILL, TONE_FILL, fmtUnits, fmtPct } from "../lib/plants";
+import {
+  idleCauseMeta,
+  IDLE_CAUSE_FILL,
+  TONE_FILL,
+  fmtUnits,
+  fmtPct,
+  madeShareOfCapacity,
+} from "../lib/plants";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { facilityPlural } from "@/lib/constants/facilityVocabulary";
 
@@ -24,6 +32,8 @@ interface RunMeterProps {
   localMarketOutputs?: string[];
   /** Dim the whole meter (mothballed plants). */
   dimmed?: boolean;
+  /** Current production policy level (-25..25); output above capacity comes from a positive push. */
+  productionPolicyLevel?: number;
 }
 
 type SegmentGroup = "made" | "stopped" | "unplanned";
@@ -78,14 +88,11 @@ export default function RunMeter({
   sectorType,
   localMarketOutputs = [],
   dimmed = false,
+  productionPolicyLevel = 0,
 }: RunMeterProps) {
   const sites = facilityPlural(sectorType);
   const t = useTranslations("corporations.runHold");
-  const causeMeta = idleCauseMeta(
-    sectorType,
-    idleCauses.find((cause) => cause.cause === "bank")?.capacityShare,
-    localMarketOutputs
-  );
+  const causeMeta = idleCauseMeta(sectorType, localMarketOutputs);
   const capacity = capacityUnits > 0 ? capacityUnits : 0;
   const sold = Math.max(0, Math.min(producedUnits, soldUnits));
   const ownSite = Math.max(0, Math.min(producedUnits - sold, ownSiteUnits));
@@ -114,7 +121,7 @@ export default function RunMeter({
       label: "Made, not sold",
       units: unsold,
       fill: TONE_FILL.unsold,
-      help: "Units you made that nobody bought at your posted price. You paid to make them. Lower your price or build less.",
+      help: "Units you made last turn that nobody bought at your posted price, counted against what was made. The Unsold figure in the sales panel counts against units offered, which includes stock carried in, so the two can differ. You paid to make them. Lower your price or build less.",
     },
     ...idleCauses.map((c) => {
       // A sold-out run cut by an input or by cash names what holds it (ticket 1765).
@@ -127,7 +134,13 @@ export default function RunMeter({
                 ? t("heldByInputHelp", { input: c.heldInput, sites })
                 : t("heldByCashHelp", { sites }),
             }
-          : causeMeta[c.cause];
+          : c.cause === "inputs" && c.heldInput
+            ? {
+                ...causeMeta.inputs,
+                label: t("stoppedByInput", { input: c.heldInput }),
+                help: t("stoppedByInputHelp", { input: c.heldInput, sites }),
+              }
+            : causeMeta[c.cause];
       return {
         key: `idle-${c.cause}`,
         group: GROUP_OF[c.cause] ?? "unplanned",
@@ -142,6 +155,18 @@ export default function RunMeter({
   ];
 
   const share = (units: number) => (capacity > 0 ? units / capacity : 0);
+  // A production push can make more than installed capacity. Legend shares
+  // stay "of capacity" (so they can pass 100%, and a note says why), while the
+  // bar is drawn against whichever is larger so it never overflows its track.
+  const overCapacity = capacity > 0 && producedUnits > capacity + 0.5;
+  const madeShare = madeShareOfCapacity(producedUnits, capacity) ?? 0;
+  const pushCap = getOutputMultiplier(productionPolicyLevel);
+  const pastPushCap = madeShare > pushCap + 0.005;
+  const barBasis = Math.max(
+    capacity,
+    segments.reduce((sum, s) => sum + Math.max(0, s.units), 0)
+  );
+  const barShare = (units: number) => (barBasis > 0 ? units / barBasis : 0);
 
   /**
    * Drop slices too small to say anything. A cause carrying 0.4 of 693 units
@@ -181,16 +206,23 @@ export default function RunMeter({
           <div
             key={s.key}
             className={`h-full ${s.fill} transition-[width] duration-500`}
-            style={{ width: `${share(s.units) * 100}%` }}
+            style={{ width: `${barShare(s.units) * 100}%` }}
           />
         ))}
       </div>
+      {overCapacity && (
+        <p className="mt-2 text-body-sm text-muted" data-testid="run-over-capacity">
+          {productionPolicyLevel > 0
+            ? `Made ${fmtPct(madeShare)} of installed capacity. Your production push (+${productionPolicyLevel}%) runs ${sites} past capacity, up to ${fmtPct(pushCap)} of it, at extra input cost and wear.${pastPushCap ? " Installed capacity is lower now than when last turn ran, so the share reads above that limit." : ""}`
+            : `Made ${fmtPct(madeShare)} of installed capacity.`}
+        </p>
+      )}
       {GROUP_ORDER.map((group) => {
         const rows = visible.filter((s) => s.group === group);
         if (rows.length === 0) return null;
         return (
           <div key={group} className="mt-3">
-            <p className="mb-1 text-body-xs font-semibold uppercase tracking-wide text-muted">
+            <p className="mb-1 text-body-sm font-semibold uppercase tracking-wide text-muted">
               {GROUP_TITLE[group]}
             </p>
             <ul className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">

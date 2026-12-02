@@ -1,27 +1,25 @@
 "use client";
 
-import { useReducer, useEffect, useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useReducer, useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
-import { CDN_LOGO_URL } from "@/lib/images/cdnStaticUrls";
+import { SHELL_LOGO_URL } from "@/lib/images/cdnStaticUrls";
 import { usePathname, useRouter } from "next/navigation";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useToast } from "@/contexts/ToastContext";
-import { useCharacterStats } from "@/contexts/CharacterStatsContext";
-import { ACTION_CAP, ACTION_HOARDING_THRESHOLD } from "@/lib/actions/recommendationsConstants";
+import { buildStatusStats, useCharacterStats } from "@/contexts/CharacterStatsContext";
 import { useAuthMe, useHasSession } from "@/contexts/AuthDataContext";
 import { useStatusBarLayout } from "./statusbar/useStatusBarLayout";
 import { useInterface } from "@/contexts/InterfaceContext";
 import { buildClientStatusUrl, fetchClientStatusJson } from "@/lib/statusBar/clientStatusRequest";
-import { Navbar } from "./Navbar";
 import dynamic from "next/dynamic";
-// Only one navbar variant renders at a time. Code-splitting the new one means
-// a legacy-interface player never downloads it (and vice versa) while both stay
-// server-rendered, so there is no layout shift on first paint.
+
+const Navbar = dynamic(() => import("./Navbar").then((m) => m.Navbar));
 const ExperimentalNavbar = dynamic(() =>
   import("./ExperimentalNavbar").then((m) => m.ExperimentalNavbar)
 );
 import { Wordmark } from "./Wordmark";
+import { PageAlerts } from "./navbar/PageAlerts";
 import { NavbarTopFlair } from "./NavbarTopFlair";
 const FeedbackModal = dynamic(
   () => import("./FeedbackModal").then((module) => module.FeedbackModal),
@@ -29,8 +27,8 @@ const FeedbackModal = dynamic(
 );
 import { isChromeHiddenPath, isLightweightLayoutPath } from "@/lib/constants/layoutPaths";
 import { getPostHogClient } from "@/lib/analytics/posthogClient";
-import { experimentalDesktopLayout } from "@/lib/navigation/desktopNavigationLayout";
-import { experimentalMobileLayout } from "@/lib/navigation/mobileNavigationLayout";
+import { desktopNavigationLayout } from "@/lib/navigation/desktopNavigationLayout";
+import { mobileNavigationLayout } from "@/lib/navigation/mobileNavigationLayout";
 import { navigationVariantForAssignment } from "@/lib/analytics/navigationVariant";
 import { CONSENT_EVENT, CONSENT_RESET_EVENT, getStoredConsent } from "@/components/CookieConsent";
 
@@ -55,6 +53,7 @@ interface AdminCharacter {
   name: string;
   countryId: string;
   party: string | null;
+  detail?: string;
   isActive: boolean;
 }
 
@@ -281,7 +280,7 @@ export function NavbarWrapper({
   const isExcludedPath = isChromeHiddenPath(pathname);
   const router = useRouter();
   const { showToast } = useToast();
-  const { setStats: setCharacterStats } = useCharacterStats();
+  const { stats: heldStats, setStats: setCharacterStats } = useCharacterStats();
   const { navData, loading: authBootstrapLoading } = useAuthMe();
   const experimentUserId = navData?.user?.id;
   const experimentEligible =
@@ -361,32 +360,7 @@ export function NavbarWrapper({
           return;
         }
 
-        setCharacterStats({
-          name: data.name,
-          actions: data.actions ?? 0,
-          actionCap: data.actionCap ?? ACTION_CAP,
-          hoardThreshold: data.hoardThreshold ?? ACTION_HOARDING_THRESHOLD,
-          funds: data.funds ?? 0,
-          campaignFundsStored: data.campaignFundsStored ?? data.funds ?? 0,
-          cashOnHand: data.cashOnHand ?? 0,
-          personalHomeLiquid: data.personalHomeLiquid ?? data.cashOnHand ?? 0,
-          homeCurrency: data.homeCurrency ?? "USD",
-          corp: data.corpNav ?? null,
-          projectedIncome: data.projectedIncome ?? null,
-          campaignIncomeBreakdown: data.campaignIncomeBreakdown ?? null,
-          donorBaseLevel: data.donorBaseLevel ?? 0,
-          politicalInfluence: data.politicalInfluence ?? 0,
-          favorability: data.favorability ?? 0,
-          currentOfficeType: data.currentOfficeType ?? null,
-          isCentralBankChair: data.isCentralBankChair ?? false,
-          chairActionBonus: data.chairActionBonus ?? 0,
-          baseActionsPerTurn: data.baseActionsPerTurn ?? 4,
-          officeActionBonus: data.officeActionBonus ?? 0,
-          bonusActionsFromParty: data.bonusActionsFromParty ?? 0,
-          dividendIncome: data.dividendIncome ?? 0,
-          bondIncome: data.bondIncome ?? 0,
-          electionStats: data.electionStats ?? null,
-        });
+        setCharacterStats(buildStatusStats(data));
       }
 
       if (shouldRetry) {
@@ -398,11 +372,28 @@ export function NavbarWrapper({
     [setCharacterStats]
   );
 
+  // The nav bootstrap and the status payload are separate requests. If another
+  // session switched the active character between them, re-read the status so
+  // the bar never shows one character's name over another's figures.
+  const navCharacterId =
+    (navData?.user?.character as { id?: string } | null | undefined)?.id ?? null;
+  const reconciledPairRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!navCharacterId || !heldStats?.characterId) return;
+    if (navCharacterId === heldStats.characterId) return;
+    const pair = `${navCharacterId}:${heldStats.characterId}`;
+    if (reconciledPairRef.current === pair) return;
+    reconciledPairRef.current = pair;
+    void fetchStatusData(statusLayout);
+  }, [navCharacterId, heldStats?.characterId, statusLayout, fetchStatusData]);
+
   useEffect(() => {
     if (useLightweightNav || isExcludedPath) return;
     if (authBootstrapLoading) return;
     if (!navData) {
-      dispatch({ type: "SET_LOADING", isLoading: false });
+      // A failed bootstrap for a visitor who carries a session is not a sign-out:
+      // keep the neutral skeleton rather than offering Sign in / Register.
+      if (!hasSession) dispatch({ type: "SET_LOADING", isLoading: false });
       return;
     }
 
@@ -467,6 +458,7 @@ export function NavbarWrapper({
     dispatch({ type: "SET_LOADING", isLoading: false });
   }, [
     authBootstrapLoading,
+    hasSession,
     isExcludedPath,
     navData,
     setCharacterStats,
@@ -602,12 +594,20 @@ export function NavbarWrapper({
     };
   }, [navData]);
 
-  if (displayMode === "focused") {
-    return null;
-  }
+  if (isExcludedPath) return null;
 
-  if (isExcludedPath) {
-    return null;
+  const alertProps = {
+    enabled: !!experimentUserId && !singleplayer && !useLightweightNav,
+    pathname,
+    corporationId: state.myCorporationId,
+  };
+  const alertIdentity = JSON.stringify([experimentUserId, navCharacterId]);
+  if (displayMode === "focused") {
+    return (
+      <PageAlerts key={alertIdentity} {...alertProps}>
+        {null}
+      </PageAlerts>
+    );
   }
 
   const navBootLoading = state.isLoading && !useLightweightNav;
@@ -617,47 +617,52 @@ export function NavbarWrapper({
   // Lightweight layouts always use the classic chrome regardless of preference.
   const useExperimentalNav = !useLightweightNav && interfaceMode === "modern";
 
+  const navPlaceholder = (
+    <nav
+      data-site-navbar
+      className="sticky top-0 z-50 border-b pt-[env(safe-area-inset-top,0px)] border-card-border bg-card/50 backdrop-blur-md"
+    >
+      {/* Same height as the navbar that replaces it (modern: 56 px, 60 px
+          from lg; classic: 56 px), so the page holds its position while
+          the session or the selected navbar loads. */}
+      <div
+        className={`mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 ${
+          useExperimentalNav ? "h-14 lg:h-[60px]" : "h-14"
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <Image
+            src={SHELL_LOGO_URL}
+            priority
+            unoptimized
+            alt=""
+            width={40}
+            height={40}
+            className="object-contain"
+          />
+          <Wordmark
+            typed={typedWordmark}
+            className={`text-heading font-semibold tracking-tight ${typedWordmark ? "font-mono" : ""}`}
+          />
+        </div>
+        <div className="hidden md:block h-4 w-32 animate-pulse rounded bg-card-border" />
+        <div className="md:hidden h-9 w-9 animate-pulse rounded-lg bg-card-border" />
+      </div>
+    </nav>
+  );
+
   return (
-    <>
+    <PageAlerts key={alertIdentity} {...alertProps}>
       <NavbarTopFlair bootLoading={navBootLoading} />
       {state.isLoading && !useLightweightNav ? (
-        <nav
-          data-site-navbar
-          className="sticky top-0 z-50 border-b pt-[env(safe-area-inset-top,0px)] border-card-border bg-card/50 backdrop-blur-md"
-        >
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-            <div className="flex items-center gap-2">
-              <Image
-                src={CDN_LOGO_URL}
-                priority
-                unoptimized
-                alt=""
-                width={40}
-                height={40}
-                className="object-contain"
-              />
-              <Wordmark
-                typed={typedWordmark}
-                className={`text-lg font-semibold tracking-tight ${typedWordmark ? "font-mono" : ""}`}
-              />
-            </div>
-            <div className="hidden md:block h-4 w-32 animate-pulse rounded bg-card-border" />
-            <div className="md:hidden h-9 w-9 animate-pulse rounded-lg bg-card-border" />
-          </div>
-        </nav>
+        navPlaceholder
       ) : (
-        <>
+        <Suspense fallback={navPlaceholder}>
           {useExperimentalNav ? (
             <ExperimentalNavbar
               navigationVariant={navigationVariant}
-              desktopLayout={experimentalDesktopLayout(
-                navData?.user?.experimentalFeatures,
-                navData?.user?.desktopNavigationLayout
-              )}
-              mobileLayout={experimentalMobileLayout(
-                navData?.user?.experimentalFeatures,
-                navData?.user?.mobileNavigationLayout
-              )}
+              desktopLayout={desktopNavigationLayout(navData?.user?.desktopNavigationLayout)}
+              mobileLayout={mobileNavigationLayout(navData?.user?.mobileNavigationLayout)}
               navCustomization={navData?.user?.navCustomization}
               clientShell={clientShell}
               phoneApp={phoneApp}
@@ -737,8 +742,8 @@ export function NavbarWrapper({
               autoCaptureFailed={state.screenshotCaptureFailed}
             />
           )}
-        </>
+        </Suspense>
       )}
-    </>
+    </PageAlerts>
   );
 }

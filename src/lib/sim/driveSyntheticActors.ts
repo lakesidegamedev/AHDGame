@@ -11,7 +11,7 @@
  *   the synthetic head of state is authorized for.
  * - Survey: at most 3 `launchGovernmentProspect` attempts for the synthetic DD
  *   finance minister.
- * - Chair: at most one `acceptCentralBankChairSelection` when the US bank
+ * - Chair: at most one `respondFedChair` when the US bank
  *   holds a pending appointment for the synthetic nominee.
  *
  * Every step is individually guarded: a missing population, an ineligible
@@ -23,7 +23,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getBankId } from "@/lib/centralBank/helpers";
-import { acceptCentralBankChairSelection } from "@/lib/turn/centralBankChairSelection";
+import { respondFedChair } from "@/lib/centralBank/respondFedChair";
 import {
   canCharacterInteract,
   resolveCharacterRoles,
@@ -192,15 +192,13 @@ async function driveChairAccept(
   const nominee = plan.actors.find((a) => a.role === "us-fed-nominee");
   if (!nominee) return;
   const bank = await centralBanksCollection(db).findOne({ _id: getBankId("US") });
-  const pending = bank?.chairSelectionPending as { characterId?: ObjectId } | undefined;
-  if (!pending?.characterId?.equals(new ObjectId(nominee.characterIdHex))) return;
-  const result = await acceptCentralBankChairSelection(
-    db,
-    "US",
-    new ObjectId(nominee.characterIdHex),
-    now,
-    turn
-  );
+  const pending = bank?.chairSelectionPending;
+  if (
+    !pending?.fomcNominationId ||
+    !pending.characterId.equals(new ObjectId(nominee.characterIdHex))
+  )
+    return;
+  const result = await respondFedChair(db, new ObjectId(nominee.characterIdHex), true, now, turn);
   out.chairAccepted = result.ok;
 }
 

@@ -1,9 +1,21 @@
 /** Turns a cleared producer market into per-producer operating results and closing accounts. */
 import type { ProducerEconomyInput } from "./productionTypes";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
+import type { AskBracket } from "./autoAskRules";
+import { buildInputReceipt, type InputReceipt } from "./rules/inputReceipt";
+import {
+  OFFER_MISS_PRIORITY,
+  bestMissReason,
+  unservedByReason,
+  type OfferMissReason,
+  type UnfilledDemand,
+} from "./rules/unfilledReasons";
+import { eligibleSetOf, producerTradeFlows } from "./producerQuotes";
+import { fundedBuyerKind } from "./fundedBuyerDemandRules";
 import { type ProducerPayable, accrueProducerPayable } from "./payablesRules";
 import { captiveMarketValue, laneClearingPrices, ownSiteCredit } from "./captiveMarketValueRules";
 import { minorInputs, minorInputShortfallCost } from "./makeDoRules";
+import { RESILIENT_MINOR_SHORTFALL_PREMIUM } from "./profitabilityRules";
 import { deferredBillFraction } from "./salesAdvanceRules";
 import { cappedStockUnitCost, writeDownUnits, stockCover } from "./stockCoverRules";
 import { nextProbeFailures, probePaidForItself } from "./restartProbeRules";
@@ -17,6 +29,7 @@ import {
   recentSoldOf,
   idleUpkeep,
   type RunCutReason,
+  type CostPlusAskBasis,
 } from "./productionPlan";
 import type { ProducerMarketResult } from "@/lib/market/producerMarket/rules";
 import type { ProducerCashChanges } from "./cashChangesRules";
@@ -26,9 +39,12 @@ export function buildProducerOperatingResults({
   market,
   input,
   postedOffers,
+  askBrackets,
+  costPlusAsks,
   plans,
   internalAccountingAccounts,
   physicalMaximum,
+  storeResale,
   orderIdsForInput,
   payments,
   salesAdvance,
@@ -54,9 +70,14 @@ export function buildProducerOperatingResults({
   market: ProducerMarketResult;
   input: ProducerEconomyInput;
   postedOffers: Map<string, ProducerOffer>;
+  /** Ask bracket each automatic offer was posted under (autoAskRules); stored on the receipt. */
+  askBrackets?: ReadonlyMap<string, AskBracket>;
+  /** Cost-plus basis of each cost-plus offer; stored on the receipt so the panel can show it. */
+  costPlusAsks?: ReadonlyMap<string, CostPlusAskBasis>;
   plans: ProductionPlan[];
   internalAccountingAccounts: Set<string>;
   physicalMaximum: Map<string, number>;
+  storeResale: ReadonlyMap<string, number>;
   orderIdsForInput: (producerId: string, commodity: string) => string[];
   payments: Map<string, { labour: number; operating: number; arrears: number }>;
   salesAdvance: Map<string, number>;
@@ -106,23 +127,177 @@ export function buildProducerOperatingResults({
       })
     : null;
   // Unsold supply per book and ask, read back to name the input that cut a run.
-  const unsoldByBook = new Map<string, { unitPrice: number; units: number }[]>();
+  const unsoldByBook = new Map<string, { id: string; unitPrice: number; units: number }[]>();
+  const booksWithOffers = new Set<string>();
   for (const offer of market.tradeReceipt.offers) {
     const settled = offersById.get(offer.id);
+    const key = JSON.stringify([offer.commodity, offer.book]);
+    booksWithOffers.add(key);
     const units = settled ? settled.offeredUnits - settled.deliveredUnits : 0;
     if (!(units > 0)) continue;
-    const key = JSON.stringify([offer.commodity, offer.book]);
     const rows = unsoldByBook.get(key) ?? [];
-    rows.push({ unitPrice: offer.unitPrice, units });
+    rows.push({ id: offer.id, unitPrice: offer.unitPrice, units });
     unsoldByBook.set(key, rows);
   }
+  // What buyers still wanted at close, per book, read only when a short plant or
+  // an unsold product needs a reason. Spend left is the order's own cap and the
+  // account's closing funds, so a buyer that spent its way dry reads as one.
+  const closingFunds = new Map(market.accounts.map((a) => [a.id, a.cash]));
+  const demandOf = (order: PurchaseOrder): UnfilledDemand | null => {
+    const result = ordersById.get(order.id);
+    const missingUnits = result ? result.requestedUnits - result.deliveredUnits : 0;
+    if (!(missingUnits > 1e-9 * Math.max(1, order.units))) return null;
+    const funds =
+      Math.max(0, closingFunds.get(order.accountId) ?? 0) +
+      (salesAdvance.get(order.accountId) ?? 0);
+    const cap =
+      order.maximumSpend != null ? Math.max(0, order.maximumSpend - (result?.cost ?? 0)) : Infinity;
+    return {
+      missingUnits,
+      maximumUnitPrice: order.maximumUnitPrice,
+      eligible: eligibleSetOf(order),
+      ...(order.supplierOfferId ? { supplierOfferId: order.supplierOfferId } : {}),
+      spendLeft: Math.min(cap, funds),
+    };
+  };
+  let tradeOrdersById: Map<string, PurchaseOrder> | null = null;
+  let demandsByBook: Map<string, UnfilledDemand[]> | null = null;
+  const unfilledDemands = (bookId: string): UnfilledDemand[] => {
+    if (!demandsByBook) {
+      demandsByBook = new Map();
+      for (const order of market.tradeReceipt.orders) {
+        const demand = demandOf(order);
+        if (!demand) continue;
+        const key = JSON.stringify([order.commodity, order.book]);
+        const list = demandsByBook.get(key) ?? [];
+        list.push(demand);
+        demandsByBook.set(key, list);
+      }
+    }
+    return demandsByBook.get(bookId) ?? [];
+  };
+  const plantDemands = (ids: readonly string[]): UnfilledDemand[] => {
+    tradeOrdersById ??= new Map(market.tradeReceipt.orders.map((o) => [o.id, o]));
+    return ids.flatMap((id) => {
+      const order = tradeOrdersById!.get(id);
+      const demand = order ? demandOf(order) : null;
+      return demand ? [demand] : [];
+    });
+  };
+  /** Buyers' unfilled units by why this product's ask missed them; only when some stayed unsold. */
+  const unservedFields = (
+    producerId: string,
+    commodity: string,
+    book: string,
+    sold: { offeredUnits: number; deliveredUnits: number }
+  ) => {
+    if (!(sold.offeredUnits - sold.deliveredUnits > 1e-9 * Math.max(1, sold.offeredUnits)))
+      return {};
+    const offerId = JSON.stringify([producerId, "output", commodity]);
+    const ask = postedOffers.get(offerId)?.unitPrice;
+    if (ask == null) return {};
+    const unservedBy = unservedByReason(unfilledDemands(JSON.stringify([commodity, book])), {
+      id: offerId,
+      unitPrice: ask,
+    });
+    return Object.keys(unservedBy).length > 0 ? { unservedBy } : {};
+  };
+  // Outside sales of each offer by buyer kind, replayed once from the receipt.
+  let soldToByOffer: Map<string, Record<string, number>> | null = null;
+  const soldToOf = (offerId: string): { soldTo?: Record<string, number> } => {
+    if (!soldToByOffer) {
+      soldToByOffer = new Map();
+      const kindOf = new Map<string, string>();
+      for (const trade of producerTradeFlows(market.tradeReceipt)) {
+        if (trade.kind !== "sale" || !(trade.units > 0)) continue;
+        let kind = kindOf.get(trade.buyerAccountId);
+        if (kind === undefined) {
+          kind = fundedBuyerKind(trade.buyerAccountId) ?? "companies";
+          kindOf.set(trade.buyerAccountId, kind);
+        }
+        const row = soldToByOffer.get(trade.offerId) ?? {};
+        row[kind] = (row[kind] ?? 0) + trade.units;
+        soldToByOffer.set(trade.offerId, row);
+      }
+    }
+    const soldTo = soldToByOffer.get(offerId);
+    return soldTo ? { soldTo } : {};
+  };
+  const inputRunMaximum = (p: ProductionPlan): number => {
+    const maximum = physicalMaximum.get(p.id)!;
+    return Math.min(maximum, storeResale.get(p.id) ?? maximum);
+  };
+  const inputReceiptsOf = (p: ProductionPlan): InputReceipt[] => {
+    const maximum = inputRunMaximum(p);
+    const minor = minorInputs(
+      p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
+    );
+    const receipts: InputReceipt[] = [];
+    for (const [k, recipe] of p.inputs.entries()) {
+      const need = maximum * recipe.unitsPerOutput;
+      if (minor[k] || !(need > 0)) continue;
+      const stockUnits = p.inputStock
+        .filter((s) => s.commodity === recipe.commodity)
+        .reduce((n, s) => n + s.units, 0);
+      const boughtUnits = orderIdsForInput(p.id, recipe.commodity).reduce(
+        (sum, id) => sum + (ordersById.get(id)?.deliveredUnits ?? 0),
+        0
+      );
+      const ownSiteUnits = orderIdsForInput(p.id, recipe.commodity).reduce(
+        (sum, id) => sum + (ordersById.get(id)?.internalDeliveredUnits ?? 0),
+        0
+      );
+      // Scanning the unsold book is only needed to name a blocker, so plants
+      // that got everything skip it; this runs for every plant every turn.
+      let unsoldWithinLimitUnits = 0;
+      let unsoldAboveLimitUnits = 0;
+      let recorded: { nearestMiss: OfferMissReason | null; bookHadOffers: boolean } | undefined;
+      if (need - stockUnits - boughtUnits > 1e-9 * Math.max(1, need)) {
+        const bookId = JSON.stringify([recipe.commodity, recipe.book]);
+        const unsold = unsoldByBook.get(bookId) ?? [];
+        for (const row of unsold) {
+          if (row.unitPrice <= recipe.maximumUnitPrice) unsoldWithinLimitUnits += row.units;
+          else unsoldAboveLimitUnits += row.units;
+        }
+        const demands = plantDemands(orderIdsForInput(p.id, recipe.commodity));
+        // Only a plant whose own orders went unfilled can name a specific
+        // reason; a gap from stock alone keeps the inference above.
+        if (demands.length > 0) {
+          let nearest = OFFER_MISS_PRIORITY.length;
+          for (const row of unsold) {
+            // Rounding dust left in the book is not supply.
+            if (row.units <= 1e-9 * Math.max(1, need)) continue;
+            const reason = bestMissReason(demands, row);
+            if (reason) nearest = Math.min(nearest, OFFER_MISS_PRIORITY.indexOf(reason));
+          }
+          recorded = {
+            nearestMiss: nearest < OFFER_MISS_PRIORITY.length ? OFFER_MISS_PRIORITY[nearest] : null,
+            bookHadOffers: booksWithOffers.has(bookId),
+          };
+        }
+      }
+      receipts.push(
+        buildInputReceipt({
+          commodity: recipe.commodity,
+          neededUnits: need,
+          stockUnits,
+          boughtUnits,
+          ...(ownSiteUnits > 0 ? { ownSiteUnits } : {}),
+          unsoldWithinLimitUnits,
+          unsoldAboveLimitUnits,
+          ...(recorded ? { recorded } : {}),
+        })
+      );
+    }
+    return receipts;
+  };
   /**
    * The scarcest input of a plant short inputs cut: the major input whose
    * stock, purchases and unsold supply within its limit price cover the least
    * of its physical maximum run. Undefined when every input could have covered it.
    */
   const bindingInputOf = (p: ProductionPlan): string | undefined => {
-    const maximum = physicalMaximum.get(p.id)!;
+    const maximum = inputRunMaximum(p);
     const minor = minorInputs(
       p.inputs.map((r) => ({ unitsPerOutput: r.unitsPerOutput, unitValue: r.maximumUnitPrice }))
     );
@@ -244,6 +419,10 @@ export function buildProducerOperatingResults({
     // Make do: the plant produces its settled plan and uses up to what it has
     // of each input; a short input is used up rather than limiting output.
     const produced = plannedById.get(p.id)!;
+    const inputMaximum = inputRunMaximum(p);
+    const inputCut =
+      billedRunShare.has(p.id) &&
+      (!storeResale.has(p.id) || produced < inputMaximum - 1e-9 * Math.max(1, inputMaximum));
     let consumed = 0;
     // A minor input the plant ran without is improvised at a premium, paid to
     // the site's operating payee (makeDoRules.ts). Unpaid premium is owed.
@@ -257,6 +436,9 @@ export function buildProducerOperatingResults({
           unitsPerOutput: recipe.unitsPerOutput,
           available: stock.units,
           maximumUnitPrice: recipe.maximumUnitPrice,
+          ...(input.resilientProfitability
+            ? { shortfallPremium: RESILIENT_MINOR_SHORTFALL_PREMIUM }
+            : {}),
         });
       const used = Math.min(stock.units, produced * recipe.unitsPerOutput);
       const exhausted = used >= stock.units * (1 - 1e-12);
@@ -369,6 +551,9 @@ export function buildProducerOperatingResults({
       // The written-down units leave stock without a second charge: their
       // production cost was expensed in `consumed`, labour and site bills on the
       // turn they were made, and finished stock is not capitalized.
+      const offerId = JSON.stringify([p.id, "output", output.commodity]);
+      const askBracket = askBrackets?.get(offerId);
+      const costPlus = costPlusAsks?.get(offerId);
       products.push({
         commodity: output.commodity,
         book: output.book,
@@ -378,12 +563,15 @@ export function buildProducerOperatingResults({
         internalDeliveredUnits: sold.internalDeliveredUnits,
         deliveredUnits: sold.deliveredUnits,
         revenue: sold.revenue,
-        askingUnitPrice: postedOffers.get(JSON.stringify([p.id, "output", output.commodity]))!
-          .unitPrice,
+        askingUnitPrice: postedOffers.get(offerId)!.unitPrice,
+        ...(askBracket ? { askBracket } : {}),
+        ...(costPlus ? { costPlus } : {}),
         ...(marketValue > 0 && sold.internalDeliveredUnits > 0
           ? { captiveUnitValue: marketValue / sold.internalDeliveredUnits }
           : {}),
         realizedUnitPrice: sold.soldUnits > 0 ? sold.revenue / sold.soldUnits : null,
+        ...unservedFields(p.id, output.commodity, output.book, sold),
+        ...soldToOf(sold.id),
         unsoldUnits: unsold,
         lostUnits: unsold - kept,
       });
@@ -465,7 +653,11 @@ export function buildProducerOperatingResults({
       ...probeFields,
       ...(billedRunShare.has(p.id) ? { billedRunShare: billedRunShare.get(p.id)! } : {}),
       ...(() => {
-        const binding = billedRunShare.has(p.id) ? bindingInputOf(p) : undefined;
+        const inputReceipts = inputReceiptsOf(p);
+        return inputReceipts.length > 0 ? { inputReceipts } : {};
+      })(),
+      ...(() => {
+        const binding = inputCut ? bindingInputOf(p) : undefined;
         return binding ? { bindingInput: binding } : {};
       })(),
       ...(() => {
@@ -477,7 +669,7 @@ export function buildProducerOperatingResults({
             (funding.get(p.accountId) ?? 1) < 1 - 1e-12)
         )
           reasons.push("cash");
-        if (billedRunShare.has(p.id)) reasons.push("inputs");
+        if (inputCut) reasons.push("inputs");
         return reasons.length > 0 ? { runCutBy: reasons } : {};
       })(),
       ...(p.idleOperatingCost != null

@@ -5,6 +5,16 @@ import { useMemo, useState } from "react";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CommodityData } from "@/app/country/[code]/stockmarket/types";
 import { PanelState, pctText, toneClass, vsBasePct } from "./marketUi";
+import { atPriceCap, compareByDistanceFromBase } from "@/lib/market/overviewPreview";
+import { cappedGoodNote, cappedGoodTarget } from "@/lib/market/cappedGoodTarget";
+import {
+  balancePressure,
+  premiumTrendSentence,
+  scarcityMultFromAttribution,
+} from "@/lib/market/priceBreakdownRules";
+import { FUNDED_SCARCITY_MAX_MOVE } from "@/lib/market/scarcityDrift";
+import { priceCapBasisText } from "@/lib/market/priceCapBasis";
+import { formatCount } from "@/lib/ui/numbers";
 
 function balance(c: CommodityData): { label: string; tone: string; title?: string } {
   if (c.globalDemand <= 0 && c.globalSupply <= 0) return { label: "No trade", tone: "text-muted" };
@@ -21,10 +31,33 @@ function balance(c: CommodityData): { label: string; tone: string; title?: strin
         }
       : { label: "Supplied in every state", tone: "text-success", title };
   }
-  const ratio = c.globalSupply / Math.max(c.globalDemand, 1e-9);
+  // Only new output decides a surplus: stock left from earlier turns is an
+  // overhang of its own, not plants making more than buyers order.
+  const stock = Math.max(0, Math.min(c.carriedStock ?? 0, c.globalSupply));
+  const ratio = (c.globalSupply - stock) / Math.max(c.globalDemand, 1e-9);
   if (ratio < 0.95) return { label: "Short", tone: "text-error" };
   if (ratio > 1.05) return { label: "Surplus", tone: "text-success" };
+  if (c.globalSupply / Math.max(c.globalDemand, 1e-9) > 1.05)
+    return {
+      label: "Old stock left",
+      tone: "text-muted",
+      title: `New output roughly matches orders. ${formatCount(stock)} of the supply is unsold stock from earlier turns.`,
+    };
   return { label: "Balanced", tone: "text-muted" };
+}
+
+const CAP_TITLE =
+  "The price is at the highest level the market allows, so goods at the cap share the same figure.";
+
+/** Tooltip for the price-vs-base cell: the stored scarcity premium and which way it is moving. */
+export function premiumTitle(c: CommodityData): string | undefined {
+  const mult = scarcityMultFromAttribution(c.priceAttribution ?? null);
+  if (mult == null) return undefined;
+  // The premium moves on what the price reads, not on the world supply shown.
+  const supply = c.pricingSupply ?? c.globalSupply;
+  const pressure = balancePressure(supply, c.pricingDemand ?? c.globalDemand);
+  const leavesOut = c.globalSupply > supply * (1 + 1e-6);
+  return `Scarcity premium ${mult.toFixed(2)}x on the base price. It builds up while a good is short and eases back at a set pace after supply catches up. ${premiumTrendSentence(pressure, FUNDED_SCARCITY_MAX_MOVE, leavesOut)}`;
 }
 
 export function CommoditiesPanel({
@@ -38,13 +71,13 @@ export function CommoditiesPanel({
   error: string;
   supplyEnabled: boolean;
 }) {
-  const { formatPrice } = useCurrency();
+  const { formatPrice, inputSymbol } = useCurrency();
   const [filter, setFilter] = useState("");
   const rows = useMemo(() => {
     const needle = filter.trim().toLowerCase();
     return [...(commodities ?? [])]
       .filter((c) => !needle || c.label.toLowerCase().includes(needle))
-      .sort((a, b) => Math.abs(vsBasePct(b) ?? 0) - Math.abs(vsBasePct(a) ?? 0));
+      .sort(compareByDistanceFromBase);
   }, [commodities, filter]);
 
   return (
@@ -57,24 +90,39 @@ export function CommoditiesPanel({
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter commodities"
             aria-label="Filter commodities"
-            className="h-8 w-full rounded-md border border-card-border bg-background px-2 text-[13px] text-foreground focus:border-foreground focus:outline-none sm:w-64"
+            className="h-8 w-full rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none sm:w-64"
           />
           <Link
             href="/commodity/shortages"
-            className="text-xs font-medium text-primary hover:underline"
+            className="text-body-sm font-medium text-primary hover:underline"
           >
             Regional shortages →
           </Link>
         </div>
+        <p className="text-body-sm text-muted">
+          Prices are world averages per unit, shown in {inputSymbol}. A commodity page for one
+          country shows that country&apos;s own market price in its currency, so the two can differ.
+        </p>
         <div className="overflow-x-auto rounded-xl border border-card-border bg-card shadow-card">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[720px] text-body">
             <thead>
               <tr className="border-b border-card-border text-left text-body-sm text-muted">
                 <th className="px-3 py-2 font-medium">Commodity</th>
                 <th className="px-3 py-2 text-right font-medium">Price</th>
-                <th className="px-3 py-2 text-right font-medium">vs base</th>
-                <th className="px-3 py-2 text-right font-medium">Change</th>
-                <th className="px-3 py-2 text-right font-medium">Supply / demand</th>
+                <th
+                  className="px-3 py-2 text-right font-medium"
+                  title="Against the original base price, before the inflation adjustment."
+                >
+                  vs original base
+                </th>
+                <th className="px-3 py-2 text-right font-medium">Last turn</th>
+                <th
+                  className="px-3 py-2 text-right font-medium"
+                  title="Price change over the available history, expressed as a yearly rate."
+                >
+                  Yearly rate
+                </th>
+                <th className="px-3 py-2 text-right font-medium">Supply / demand per turn</th>
                 <th className="px-3 py-2 font-medium">Balance</th>
                 <th className="px-3 py-2 text-right font-medium">Links</th>
               </tr>
@@ -83,27 +131,60 @@ export function CommoditiesPanel({
               {rows.map((c) => {
                 const base = vsBasePct(c);
                 const bal = balance(c);
+                const capTarget = atPriceCap(c) ? cappedGoodTarget(c) : null;
                 return (
                   <tr key={c.commodity} className="border-b border-card-border/50 last:border-b-0">
                     <td className="px-3 py-2 font-medium text-foreground">{c.label}</td>
                     <td className="px-3 py-2 text-right tabular-nums">
                       {formatPrice(c.globalPrice)}
-                      <span className="text-xs text-muted"> /{c.unit}</span>
+                      <span className="text-body-sm text-muted"> /{c.unit}</span>
                     </td>
-                    <td className={`px-3 py-2 text-right tabular-nums ${toneClass(base)}`}>
+                    <td
+                      className={`px-3 py-2 text-right tabular-nums ${toneClass(base)}`}
+                      title={premiumTitle(c)}
+                    >
                       {pctText(base)}
+                      {atPriceCap(c) && (
+                        <span
+                          className="ml-1 text-body-sm text-muted"
+                          title={[CAP_TITLE, premiumTitle(c)].filter(Boolean).join(" ")}
+                        >
+                          at price cap
+                          {priceCapBasisText(c.priceCapBasis) && (
+                            <span className="block">{priceCapBasisText(c.priceCapBasis)}</span>
+                          )}
+                          {capTarget && <span className="block">{cappedGoodNote(capTarget)}</span>}
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      className={`px-3 py-2 text-right tabular-nums ${toneClass(c.lastTurnPriceChange)}`}
+                    >
+                      {pctText(c.lastTurnPriceChange)}
                     </td>
                     <td className={`px-3 py-2 text-right tabular-nums ${toneClass(c.priceChange)}`}>
                       {pctText(c.priceChange)}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted">
-                      {Math.round(c.globalSupply).toLocaleString()} /{" "}
-                      {Math.round(c.globalDemand).toLocaleString()}
+                      {formatCount(c.globalSupply)} / {formatCount(c.globalDemand)}
+                      {c.backgroundEconomy &&
+                        (c.backgroundEconomy.sold > 0 || c.backgroundEconomy.bought > 0) && (
+                          <span
+                            className="block text-body-sm"
+                            title="Included in the totals: the background economy's sales and purchases."
+                          >
+                            incl. background economy {formatCount(c.backgroundEconomy.sold)} sold /{" "}
+                            {formatCount(c.backgroundEconomy.bought)} bought
+                          </span>
+                        )}
                     </td>
-                    <td className={`px-3 py-2 text-xs font-medium ${bal.tone}`} title={bal.title}>
+                    <td
+                      className={`px-3 py-2 text-body-sm font-medium ${bal.tone}`}
+                      title={bal.title}
+                    >
                       {bal.label}
                     </td>
-                    <td className="px-3 py-2 text-right text-xs">
+                    <td className="px-3 py-2 text-right text-body-sm">
                       <Link
                         href={`/commodity/${c.commodity}`}
                         className="text-primary hover:underline"

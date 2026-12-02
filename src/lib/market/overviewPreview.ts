@@ -3,6 +3,10 @@
  * for just those rows instead of downloading every listing.
  */
 
+import type { PriceCapBasis } from "./priceCapBasis";
+import type { CommodityPriceAttribution } from "./priceAttribution";
+import { cappedGoodTarget } from "./cappedGoodTarget";
+
 export const MAX_PREVIEW_ROWS = 20;
 export const MARKET_OVERVIEW_ROWS = 5;
 
@@ -11,6 +15,11 @@ export interface CommodityMover {
   label: string;
   basePrice: number;
   globalPrice: number;
+  priceCeiling?: number;
+  priceCapBasis?: PriceCapBasis;
+  globalSupply?: number;
+  globalDemand?: number;
+  priceAttribution?: CommodityPriceAttribution | null;
 }
 
 export function vsBasePct({
@@ -20,10 +29,52 @@ export function vsBasePct({
   return basePrice > 0 ? (globalPrice / basePrice - 1) * 100 : null;
 }
 
-export function topCommodityMovers<T extends CommodityMover>(commodities: readonly T[]): T[] {
-  return [...commodities]
-    .sort((a, b) => Math.abs(vsBasePct(b) ?? 0) - Math.abs(vsBasePct(a) ?? 0))
-    .slice(0, MARKET_OVERVIEW_ROWS);
+/** True when the price sits on the market's price ceiling (within 1%). */
+export function atPriceCap({
+  globalPrice,
+  priceCeiling,
+}: {
+  globalPrice: number;
+  priceCeiling?: number | null;
+}): boolean {
+  return typeof priceCeiling === "number" && priceCeiling > 0 && globalPrice >= priceCeiling * 0.99;
+}
+
+/**
+ * Larger first by distance from base. Goods held at the cap share one figure,
+ * so ties go to the one whose market target sits furthest above the cap.
+ */
+export function compareByDistanceFromBase<T extends CommodityMover>(a: T, b: T): number {
+  const diff = Math.abs(vsBasePct(b) ?? 0) - Math.abs(vsBasePct(a) ?? 0);
+  if (Math.abs(diff) > 0.05) return diff;
+  const ta = atPriceCap(a) ? (cappedGoodTarget(a)?.targetVsBasePct ?? 0) : 0;
+  const tb = atPriceCap(b) ? (cappedGoodTarget(b)?.targetVsBasePct ?? 0) : 0;
+  return tb - ta;
+}
+
+/**
+ * The commodities card: goods held at the cap all show the same figure, so
+ * they share one summary row and the other rows go to the goods furthest
+ * from base that can still move. One row fewer when any good is capped.
+ */
+export function commodityOverview<T extends CommodityMover>(
+  commodities: readonly T[]
+): { movers: T[]; capped: T[] } {
+  const sorted = [...commodities].sort(compareByDistanceFromBase);
+  const capped = sorted.filter((c) => atPriceCap(c));
+  const free = sorted.filter((c) => !atPriceCap(c));
+  return {
+    movers: free.slice(0, capped.length > 0 ? MARKET_OVERVIEW_ROWS - 1 : MARKET_OVERVIEW_ROWS),
+    capped,
+  };
+}
+
+/** Plain-words summary of the goods held at the cap, most pressed first. */
+export function cappedSummary(capped: readonly { label: string }[]): string | null {
+  if (capped.length === 0) return null;
+  const names = capped.slice(0, 4).map((c) => c.label);
+  const more = capped.length - names.length;
+  return more > 0 ? `${names.join(", ")} and ${more} more` : names.join(", ");
 }
 
 /** `?preview=N` as a row count, or null when absent or invalid. */

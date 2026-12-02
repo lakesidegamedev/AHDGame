@@ -13,6 +13,7 @@
  * needed.
  */
 
+import { plantBuildProgress } from "@/lib/corporations/rules/plantBuildProgress";
 import { ownSiteLabel } from "@/lib/corporations/ownSiteDeliveries";
 import { OWN_TRUCK_HAUL_TITLE, ownTruckHaulLabel } from "@/lib/corporations/ownTruckHaul";
 import { type FillRateBand } from "@/lib/corporations/financialFogOfWar";
@@ -20,6 +21,7 @@ import { FILL_BAND_TEXT, fillBandSentence, fillBandShort, formatFillPercent } fr
 
 export { FILL_BAND_TEXT, fillBandSentence, fillBandShort, formatFillPercent } from "./fillBand";
 import type { BuildQueueSummary } from "@/lib/corporations/sectorBuildQueue";
+import { soldShareTitle } from "@/lib/corporations/rules/soldShareReading";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import {
   capitalizeFacility,
@@ -99,7 +101,7 @@ export function DeliveryLimitedPill({
   // shortage light, and the tooltip does not exist on touch at all.
   return (
     <span
-      className={`inline-flex max-w-full flex-wrap items-center justify-end gap-x-1 text-right text-[11px] font-medium leading-tight text-warning ${className}`.trim()}
+      className={`inline-flex max-w-full flex-wrap items-center justify-end gap-x-1 text-right text-body-sm font-medium leading-tight text-warning ${className}`.trim()}
       title={`${label} limited. For the worst-affected good this sector makes, ${formatFillPercent(fraction)} could not reach buyers outside this state. Its other goods may be moving fine, so this is not the share of the whole sector's output. ${explanation} ${action} Cutting production is not the fix.`}
     >
       {label}
@@ -137,6 +139,21 @@ function formatPlantCount(plants: number): string {
   return rounded.toLocaleString("en-US", { maximumFractionDigits: 1 });
 }
 
+/** Arrival pace in plain words; a slow pace reads "1 every N turns", never "About 0". */
+/** Short arrival rate for a badge: "about 2 a turn", or "1 every 12 turns" when slower than one a turn. */
+export function arrivalRateShort(perTurn: number): string {
+  if (perTurn < 1) return `1 every ${Math.max(2, Math.round(1 / perTurn))} turns`;
+  return `about ${formatPlantCount(perTurn)} a turn`;
+}
+
+export function arrivalRateSentence(perTurn: number, singular: string, plural: string): string {
+  if (perTurn < 1) {
+    const every = Math.max(2, Math.round(1 / perTurn));
+    return `About 1 ${singular} arrives every ${every} turns.`;
+  }
+  return `About ${formatPlantCount(perTurn)} ${perTurn === 1 ? singular : plural} arrive each turn.`;
+}
+
 /**
  * Build progress in plants: how many are on order, how many already arrived,
  * and (for smooth orders) how many land each turn. `plantUnits` is the
@@ -144,12 +161,19 @@ function formatPlantCount(plants: number): string {
  */
 function buildProgressInPlants(queue: BuildQueueSummary, plantUnits: number) {
   const size = Math.max(1, plantUnits);
-  const ordered = queue.unitsOrdered / size;
-  const remaining = queue.unitsRemaining / size;
+  const whole = plantBuildProgress(
+    queue.orderUnits ?? [
+      {
+        unitsOrdered: queue.unitsOrdered,
+        unitsDelivered: queue.unitsOrdered - queue.unitsRemaining,
+      },
+    ],
+    size
+  );
   return {
-    ordered,
-    remaining,
-    delivered: Math.max(0, ordered - remaining),
+    ordered: whole.ordered,
+    remaining: whole.building,
+    delivered: whole.built,
     perTurn: queue.unitsPerTurn > 0 ? queue.unitsPerTurn / size : null,
   };
 }
@@ -164,15 +188,12 @@ export function buildProgressLabel(
   const noun = p.ordered === 1 ? singular : plural;
   const done =
     queue.lastOnlineTurn != null ? ` Last one is done on turn ${queue.lastOnlineTurn}.` : "";
-  const rate =
-    p.perTurn != null
-      ? ` About ${formatPlantCount(p.perTurn)} ${p.perTurn === 1 ? singular : plural} arrive each turn.`
-      : "";
+  const rate = p.perTurn != null ? ` ${arrivalRateSentence(p.perTurn, singular, plural)}` : "";
   const arrival =
     p.perTurn != null
       ? " Capacity arrives in a slice every turn, so the capacity figure rises each turn until then."
       : " Capacity arrives in one piece when it is done, not a slice each turn.";
-  return `${formatPlantCount(p.delivered)} of ${formatPlantCount(p.ordered)} ${noun} built so far, ${formatPlantCount(p.remaining)} still under construction.${rate}${done}${arrival}`;
+  return `${formatPlantCount(p.delivered)} of ${formatPlantCount(p.ordered)} ${noun} in this order finished, ${formatPlantCount(p.remaining)} still under construction.${rate}${done}${arrival}`;
 }
 
 export function BuildQueueBadge({
@@ -196,7 +217,7 @@ export function BuildQueueBadge({
     const label = buildProgressLabel(queue, plantUnits, plantSingular, plantPlural);
     return (
       <span
-        className={`flex flex-col text-[11px] font-medium tabular-nums text-primary ${className}`.trim()}
+        className={`flex flex-col text-body-sm font-medium tabular-nums text-primary ${className}`.trim()}
         aria-label={label}
         title={label}
       >
@@ -208,8 +229,8 @@ export function BuildQueueBadge({
         </span>
         {p.perTurn != null && (
           <span className="font-normal opacity-80">
-            {formatPlantCount(p.delivered)} of {formatPlantCount(p.ordered)} in · about{" "}
-            {formatPlantCount(p.perTurn)} a turn
+            {formatPlantCount(p.delivered)} of {formatPlantCount(p.ordered)} finished ·{" "}
+            {arrivalRateShort(p.perTurn)}
           </span>
         )}
       </span>
@@ -217,7 +238,7 @@ export function BuildQueueBadge({
   }
   return (
     <span
-      className={`inline-flex items-center gap-1 text-[11px] font-medium tabular-nums text-primary ${className}`.trim()}
+      className={`inline-flex items-center gap-1 text-body-sm font-medium tabular-nums text-primary ${className}`.trim()}
       aria-label={buildQueueBadgeLabel(queue)}
       title={buildQueueBadgeLabel(queue)}
     >
@@ -318,7 +339,7 @@ export function roomInPlantsLabel(
 /** Column heading and its tooltip for the one running and sold reading. */
 export const RUNNING_SOLD_HEADING = "Running / sold";
 export const RUNNING_SOLD_HEADING_TITLE =
-  "Running: how much of what these plants could make they actually made last turn. Sold: how much of what they made found buyers.";
+  "Running: how much of what these plants could make they actually made last turn. Sold: how much of what they offered for sale found buyers.";
 
 /**
  * The one reading of how a sector's plants did last turn, used by every table:
@@ -351,12 +372,18 @@ export function RunningSoldReading({
   ownTruckHaulTeu?: number | null;
   className?: string;
 }) {
-  const ownSite = ownSiteLabel(ownSiteShare, "all output");
+  const soldWhole = fill != null && Number.isFinite(fill) ? Math.round(fill * 100) / 100 : null;
+  const ownSite = ownSiteLabel(
+    ownSiteShare != null && soldWhole != null
+      ? Math.min(ownSiteShare, Math.max(0, 1 - soldWhole))
+      : ownSiteShare,
+    "all output"
+  );
   const ownTrucks = ownTruckHaulLabel(ownTruckHaulTeu);
   if (plantCount === 0) {
     return (
       <span
-        className={`text-[11px] text-muted ${className}`.trim()}
+        className={`text-body-sm text-muted ${className}`.trim()}
         title="No plants are built yet, so nothing was made or sold."
       >
         Not running yet
@@ -366,7 +393,7 @@ export function RunningSoldReading({
   const used = capacityUsedFraction(produced, capacity);
   const exactFill = fill != null && Number.isFinite(fill);
   return (
-    <span className={`inline-flex flex-col text-[11px] leading-tight ${className}`.trim()}>
+    <span className={`inline-flex flex-col text-body-sm leading-tight ${className}`.trim()}>
       {used != null && (
         <span
           className="tabular-nums"
@@ -386,7 +413,9 @@ export function RunningSoldReading({
           band == null
             ? "Nothing was made last turn, so nothing could be sold."
             : exactFill
-              ? `${fillBandSentence(band)}. Share of what these plants made last turn that found buyers.`
+              ? soldShareTitle(
+                  `${fillBandSentence(band)}. Share of what these plants offered for sale last turn, made plus stock, that found buyers.`
+                )
               : `${fillBandSentence(band)}. You do not have access to this corporation's exact sales.`
         }
       >
@@ -432,7 +461,7 @@ export function MothballedPill({
   const sites = facilityPlural(sectorType);
   return (
     <span
-      className={`inline-flex items-center text-[11px] font-medium text-muted ${className}`.trim()}
+      className={`inline-flex items-center text-body-sm font-medium text-muted ${className}`.trim()}
       title={`Mothballed. ${capitalizeFacility(sites)} here produce nothing and pay reduced upkeep. Reactivating is free.`}
     >
       Mothballed

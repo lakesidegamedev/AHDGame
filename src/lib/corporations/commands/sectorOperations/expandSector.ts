@@ -1,10 +1,12 @@
+import { currentAutopilotProposal } from "@/lib/corporations/autopilotProposal";
+import { loadFoundingStrategies } from "./foundingStrategies";
+import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
 import { firstDeliveryTurn } from "@/lib/corporations/buildDelivery";
-import { corporateDiscretionaryCashGuard } from "@/lib/corporations/rules/discretionaryCash";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
 import { rejectWhileTurnProcessing } from "./turnGuard";
 import { loadWholePlantsOn } from "@/lib/corporations/wholePlants/stage";
 import { NextResponse } from "next/server";
-import type { ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
@@ -14,14 +16,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { expandSectorSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import type {
-  CorporateSector,
-  GameState,
-  GameConfig,
-  SectorBuildOrder,
-  State,
-  StateMetrics,
-} from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
 import {
   DEFAULT_PROFIT_MARGIN,
   DEFAULT_SECTOR_STARTING_REVENUE,
@@ -31,6 +26,7 @@ import {
   capacityRescaleRatio,
   rescaleBuildQueueForStrategyChange,
   revenuePerCapacityUnit,
+  revenuePerCapacityUnitForStrategy,
 } from "@/lib/constants/capacityEconomy";
 import { foundingSunsetSuccessor } from "@/lib/corporations/foundingSunsetSuccessor";
 import { sectorEntryFeeAnchor } from "@/lib/corporations/foundingPlant";
@@ -67,7 +63,7 @@ import {
   retailCapacityExpansionPaused,
   retailDemandTransitionTurnsRemaining,
 } from "@/lib/market/retailDemandTransition";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
+
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -113,7 +109,16 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const { stateId, sectorType: requestedSectorType } = parsed.data;
+    const {
+      stateId,
+      sectorType: requestedSectorType,
+      strategyId,
+      preview,
+      maximumCostLocal,
+      quotedStarterUnits,
+      quotedBuildTurns,
+      autopilotProposalId,
+    } = parsed.data;
     const db = await getDb();
     const corpGuard = await requireCorporationActionsEnabled(db);
     if (corpGuard) return corpGuard;
@@ -124,8 +129,20 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     const cashBlock = requireSpendableCorporateCash(corporation);
     if (cashBlock) return cashBlock;
 
-    const ceoCheck = requireCeo(corporation, auth.user.userId);
+    const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
+    const proposal = autopilotProposalId
+      ? currentAutopilotProposal(corporation, "found", autopilotProposalId)
+      : null;
+    if (
+      autopilotProposalId &&
+      (!proposal ||
+        proposal.kind !== "found" ||
+        proposal.stateId !== stateId ||
+        proposal.sectorType !== requestedSectorType ||
+        (proposal.strategyId ?? undefined) !== strategyId)
+    )
+      return errorResponse(409, "This proposal is no longer current.");
 
     const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
     // Building is allowed in any sector type. The corp's primary and secondary
@@ -134,6 +151,10 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // default to the corp's primary lane. A lane carries its identity: the
     // vehicles lane opens a manufacturing sector with the vehicles model.
     const corporationLane = corporation.type;
+    if (!plantsEnabled && proposal?.kind === "found" && proposal.sectorType !== corporationLane)
+      return errorResponse(409, "The proposed sector is no longer available.");
+    if (!plantsEnabled && (strategyId || (preview && !proposal)))
+      return errorResponse(400, "Strategy selection is unavailable in this world.");
     const lane = plantsEnabled ? (requestedSectorType ?? corporationLane) : corporationLane;
     const sectorType = lane;
 
@@ -148,6 +169,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     if (!state) {
       return errorResponse(400, "Invalid state");
     }
+    if (proposal?.kind === "found" && state.countryId !== proposal.countryId)
+      return errorResponse(409, "The proposed region changed country.");
 
     // Every entry rule runs through `evaluateMarketEntry`, the same pure helper
     // expand-suggestions uses to label each market, so the picker and this
@@ -213,6 +236,26 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     const quoteYear =
       gameState?.currentYear ??
       STARTING_YEAR + Math.floor((Math.max(1, gameState?.currentTurn ?? 0) - 1) / TURNS_PER_YEAR);
+    const strategies =
+      preview || strategyId
+        ? await loadFoundingStrategies(db, {
+            corporation,
+            gameState,
+            sectorType,
+            countryId: state.countryId,
+            stateId,
+            currentYear: quoteYear,
+          })
+        : [];
+    if (strategyId && !preview && maximumCostLocal == null)
+      return errorResponse(400, "Get a quote for this strategy before building.");
+    if (strategyId) {
+      const selected = strategies.find((candidate) => candidate.id === strategyId);
+      if (!selected) return errorResponse(400, "That strategy is unavailable for this sector.");
+      if (selected.locked)
+        return errorResponse(400, selected.reason ?? "That strategy is unavailable here.");
+    }
+
     // Tech effects scoped to the lane being founded, exactly as `buildCapacity`
     // scopes every later build in it, and as the picker quotes.
     const techEffects = await loadFoundingTechEffects(db, corporation, sectorType, quoteYear);
@@ -270,6 +313,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       // same quote the expansion picker shows.
       const quote = quoteFoundingEntry({
         sectorType,
+        strategyId,
         preset: worldPreset,
         currentYear: quoteYear,
         eraUnitScale,
@@ -301,6 +345,41 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       ...entryFacts,
       entryCostAnchor: totalExpansionCostAnchor,
     });
+    const totalCostLocal = anchorToCorpLiquidCapital(
+      totalExpansionCostAnchor,
+      corporation,
+      corpFxRate
+    );
+    if (preview)
+      return NextResponse.json({
+        strategies,
+        starterUnits,
+        starterBuildLocal: anchorToCorpLiquidCapital(starterBuildAnchor, corporation, corpFxRate),
+        entryFeeLocal: anchorToCorpLiquidCapital(baseExpansionCost, corporation, corpFxRate),
+        fxSpreadLocal: anchorToCorpLiquidCapital(
+          expansionSpread.spreadAnchor,
+          corporation,
+          corpFxRate
+        ),
+        totalCostLocal,
+        buildTurns: starterOnlineTurn - currentTurn,
+        affordable: capitalGate.canEnter,
+      });
+    if (
+      proposal &&
+      !preview &&
+      (maximumCostLocal == null || quotedStarterUnits == null || quotedBuildTurns == null)
+    )
+      return errorResponse(400, "Review a current quote before approving.");
+    if (
+      proposal &&
+      !preview &&
+      (quotedStarterUnits !== starterUnits || quotedBuildTurns !== starterOnlineTurn - currentTurn)
+    )
+      return errorResponse(409, "The plant quote changed. Review it again.");
+    const costLimit = maximumCostLocal;
+    if (costLimit != null && totalCostLocal > costLimit + 0.001)
+      return errorResponse(409, "The price changed. Get a new quote before building.");
     if (!capitalGate.canEnter) {
       return errorResponse(
         400,
@@ -332,7 +411,10 @@ export async function expandSector(request: Request, { params }: RouteParams) {
     // revenue-per-unit at the default mix, the figure the plants restatement
     // converges to.
     const startingRevenueAnchor = plantsEnabled
-      ? starterUnits * revenuePerCapacityUnit(sectorType, eraUnitScale)
+      ? starterUnits *
+        (strategyId
+          ? revenuePerCapacityUnitForStrategy(sectorType, strategyId, eraUnitScale)
+          : revenuePerCapacityUnit(sectorType, eraUnitScale))
       : DEFAULT_SECTOR_STARTING_REVENUE;
     const startingRevenueLocal = Math.round(
       writeCorpEconomicLocal(
@@ -342,7 +424,8 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       )
     );
 
-    const newSector: Omit<CorporateSector, "_id"> = {
+    const newSector: CorporateSector = {
+      _id: new ObjectId(),
       corporationId: corporation._id,
       // Sectors are keyed to where they operate, not the owner's HQ country.
       // Cross-border expansion must persist the destination state's country so
@@ -350,6 +433,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       countryId: state.countryId,
       stateId,
       sectorType,
+      ...(strategyId ? { strategyId } : {}),
       targetGrowthRate: 0,
       currentGrowthRate: 0,
       currentGrowthCost: 0,
@@ -365,9 +449,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       const wholePlants = await loadWholePlantsOn(db);
       const starterOrder: SectorBuildOrder = {
         unitsOrdered: starterUnits,
-        // Founded sectors carry no strategy, so this was priced at the
-        // sector-type default — record that, matching `starterBuildAnchor`.
-        strategyId: null,
+        strategyId: strategyId ?? null,
         costPaidAnchor: starterBuildAnchor,
         startTurn: currentTurn,
         onlineTurn: starterOnlineTurn,
@@ -409,7 +491,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       currentYear: quoteYear,
       techTreesEnabled: true,
     });
-    if (foundingSuccessor) {
+    if (!strategyId && foundingSuccessor) {
       newSector.strategyId = foundingSuccessor;
       if (newSector.buildQueue) {
         newSector.buildQueue = rescaleBuildQueueForStrategyChange(
@@ -419,40 +501,58 @@ export async function expandSector(request: Request, { params }: RouteParams) {
       }
     }
 
-    let newSectorId: ObjectId;
-    try {
-      const inserted = await corporateSectorsCollection(db).insertOne(newSector as CorporateSector);
-      newSectorId = inserted.insertedId;
-    } catch (error) {
-      if (isCorporateSectorDuplicateKey(error)) {
-        return errorResponse(
-          400,
-          "You already operate in this state. Open that sector and order more capacity there."
-        );
-      }
-      throw error;
-    }
-
-    // Deduct expansion cost incl. any cross-currency spread (convert ₳ → corp currency)
+    const newSectorId = newSector._id!;
     const costInCorpCapital = anchorToCorpLiquidCapital(
       totalExpansionCostAnchor,
       corporation,
       corpFxRate
     );
-    const debit = await corporationsCollection(db).updateOne(
-      {
-        _id: corporation._id,
-        liquidCapital: { $gte: costInCorpCapital },
-        ...corporateDiscretionaryCashGuard(),
-      },
-      { $inc: { liquidCapital: -costInCorpCapital }, $set: { updatedAt: now } }
-    );
-    if (debit.matchedCount !== 1) {
-      await corporateSectorsCollection(db).deleteOne({ _id: newSectorId });
-      return errorResponse(
-        409,
-        "Insufficient spendable corporate funds, or outstanding taxes and payables."
-      );
+    try {
+      const paid = await commitSiteCashMutation(db, {
+        corporation,
+        chargeLocal: costInCorpCapital,
+        site: { insert: newSector },
+        now,
+        ...(autopilotProposalId ? { autopilotFoundProposalId: autopilotProposalId } : {}),
+        record: async (tx) => {
+          if (plantsEnabled && starterUnits > 0) {
+            // Shadow-ledger debit leg for the starter build — the cash → CIP reclass,
+            // logged at the CIP amount only (the entry fee is an expense, not
+            // construction spend, and the FX spread is a routed transaction fee).
+            // Best-effort for the same reason `buildCapacity` treats its legs so: the
+            // cash has already moved, and a tx-log failure must not 500 the caller
+            // into retrying a founding that already happened.
+            if (starterBuildAnchor > 0) {
+              await emitBuildCapexTx(
+                tx,
+                {
+                  corporationId: corporation._id,
+                  corporationName: corporation.name,
+                  corporationSequentialId: corporation.sequentialId,
+                  direction: "build",
+                  amountLocal: Math.abs(
+                    anchorToCorpLiquidCapital(starterBuildAnchor, corporation, corpFxRate)
+                  ),
+                  currencyCode: resolveCorpLiquidCurrencyCode(corporation) ?? "USD",
+                  anchorAmount: starterBuildAnchor,
+                  turn: currentTurn,
+                  createdAt: now,
+                  sectorId: newSectorId,
+                  sectorType,
+                  units: starterUnits,
+                  meta: { founding: true, onlineTurn: starterOnlineTurn },
+                },
+                { atomic: true }
+              );
+            }
+          }
+        },
+      });
+      if (!paid) return errorResponse(409, "Corporate funds or currency changed. Get a new quote.");
+    } catch (error) {
+      if (isCorporateSectorDuplicateKey(error))
+        return errorResponse(409, "You already operate here. Open that sector to order capacity.");
+      throw error;
     }
     // Route the cross-currency expansion spread to the CB system.
     if (expansionSpread.spreadAnchor > 0 && expansionSpread.from && expansionSpread.to) {
@@ -460,36 +560,6 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         anchorToCorpLiquidCapital(expansionSpread.spreadAnchor, corporation, corpFxRate)
       );
       await safeDistributeConversionSpread(db, feeInCorp, expansionSpread.from, expansionSpread.to);
-    }
-
-    if (plantsEnabled && starterUnits > 0) {
-      // Shadow-ledger debit leg for the starter build — the cash → CIP reclass,
-      // logged at the CIP amount only (the entry fee is an expense, not
-      // construction spend, and the FX spread is a routed transaction fee).
-      // Best-effort for the same reason `buildCapacity` treats its legs so: the
-      // cash has already moved, and a tx-log failure must not 500 the caller
-      // into retrying a founding that already happened.
-      if (starterBuildAnchor > 0) {
-        await emitBuildCapexTx(db, {
-          corporationId: corporation._id,
-          corporationName: corporation.name,
-          corporationSequentialId: corporation.sequentialId,
-          direction: "build",
-          amountLocal: Math.abs(
-            anchorToCorpLiquidCapital(starterBuildAnchor, corporation, corpFxRate)
-          ),
-          currencyCode: resolveCorpLiquidCurrencyCode(corporation) ?? "USD",
-          anchorAmount: starterBuildAnchor,
-          turn: currentTurn,
-          createdAt: now,
-          sectorId: newSectorId,
-          sectorType,
-          units: starterUnits,
-          meta: { founding: true, onlineTurn: starterOnlineTurn },
-        }).catch((err) => {
-          console.error("[expandSector] founding capex tx emit failed", err);
-        });
-      }
     }
 
     return NextResponse.json(

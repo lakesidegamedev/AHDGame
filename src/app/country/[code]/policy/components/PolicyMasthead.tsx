@@ -9,6 +9,7 @@ import { PositionLabel } from "@/components/PositionLabel";
 import { formatLeanValue } from "@/lib/utils/demographics";
 import { hexToRgba } from "@/components/national/identityColor";
 import { countryUrl } from "@/lib/urls";
+import { PILL_SELECTED, PILL_SHAPE } from "@/components/ui/selectedState";
 
 export type PolicyView = "code" | "record";
 
@@ -20,6 +21,7 @@ export type PolicyView = "code" | "record";
 export function PolicyMasthead({
   countryId,
   statuteCount,
+  tariffSubsidyCount = 0,
   titleCount,
   lastEnactedStamp,
   axes,
@@ -30,6 +32,8 @@ export function PolicyMasthead({
 }: {
   countryId: CountryId;
   statuteCount: number;
+  /** Tariff and subsidy records sit in the titles but are not statutes. */
+  tariffSubsidyCount?: number;
   titleCount: number;
   lastEnactedStamp: string | null;
   axes: NationalAxes | null;
@@ -55,6 +59,7 @@ export function PolicyMasthead({
       }
     : nationalIdentity;
   const socialValue = socialAxisPosition ?? axes?.social ?? null;
+  const socialIsCountryPosition = socialAxisPosition != null;
   return (
     <InstitutionMasthead
       countryId={countryId}
@@ -62,8 +67,11 @@ export function PolicyMasthead({
       chips={
         <>
           <MastheadChip>
-            {statuteCount} {statuteCount === 1 ? "statute" : "statutes"} · {titleCount}{" "}
-            {titleCount === 1 ? "title" : "titles"}
+            {statuteCount} {statuteCount === 1 ? "statute" : "statutes"}
+            {tariffSubsidyCount > 0
+              ? ` + ${tariffSubsidyCount} ${tariffSubsidyCount === 1 ? "tariff or subsidy" : "tariffs and subsidies"}`
+              : ""}{" "}
+            · {titleCount} {titleCount === 1 ? "title" : "titles"}
           </MastheadChip>
           {lastEnactedStamp && (
             <MastheadChip tone="mono">last enacted {lastEnactedStamp}</MastheadChip>
@@ -85,12 +93,13 @@ export function PolicyMasthead({
                 style={{ color: hexToRgba(identity.accentSoft, 0.6) }}
               >
                 Economic
+                <span className="ml-1 font-normal opacity-80">(average of enacted laws)</span>
               </div>
-              <div className="text-sm font-bold">
+              <div className="text-body font-bold">
                 {axes?.economic != null ? (
                   <>
                     <PositionLabel value={axes.economic} axis="economic" countryId={countryId} />{" "}
-                    <span className="font-mono text-[11px] font-medium text-white/50">
+                    <span className="font-mono text-body-sm font-medium text-white/50">
                       {formatLeanValue(axes.economic)}
                     </span>
                   </>
@@ -105,12 +114,15 @@ export function PolicyMasthead({
                 style={{ color: hexToRgba(identity.accentSoft, 0.6) }}
               >
                 Social
+                <span className="ml-1 font-normal opacity-80">
+                  {socialIsCountryPosition ? "(country position)" : "(average of enacted laws)"}
+                </span>
               </div>
-              <div className="text-sm font-bold">
+              <div className="text-body font-bold">
                 {socialValue != null ? (
                   <>
                     <PositionLabel value={socialValue} axis="social" countryId={countryId} />{" "}
-                    <span className="font-mono text-[11px] font-medium text-white/50">
+                    <span className="font-mono text-body-sm font-medium text-white/50">
                       {formatLeanValue(socialValue)}
                     </span>
                   </>
@@ -120,15 +132,15 @@ export function PolicyMasthead({
               </div>
             </div>
           </div>
-          <span className="inline-flex overflow-hidden rounded-lg border border-white/20">
+          <span className="inline-flex gap-1 rounded-full border border-white/20 p-0.5">
             {(["code", "record"] as const).map((option) => (
               <button
                 key={option}
                 type="button"
                 onClick={() => onViewChange(option)}
                 aria-pressed={view === option}
-                className={`px-3 py-1 text-xs font-semibold capitalize transition-colors ${
-                  view === option ? "bg-white/15 text-white" : "text-white/55 hover:text-white"
+                className={`px-3 py-1 text-body-sm capitalize ${PILL_SHAPE} ${
+                  view === option ? PILL_SELECTED : "text-white/55 hover:text-white"
                 }`}
               >
                 {option}

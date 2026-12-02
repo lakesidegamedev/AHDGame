@@ -4,6 +4,13 @@ import type { GameState } from "@/lib/db/types";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { type SettleableSupplyAgreement, settleSupplyAgreements } from "./settleSupplyAgreements";
+import {
+  fundedContractTradesOf,
+  fundedPairFlows,
+  realisedSupplierPrices,
+  fundedPairKeysOf,
+} from "./rules/contractFundedDeliveries";
+import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
 import { COMMODITY_LABELS } from "@/lib/constants/commodities";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
 import { createNotifications } from "@/lib/notifications";
@@ -19,7 +26,7 @@ import {
   emitCorporationTurnTx,
 } from "./corporationTurnPhases";
 import { processImfBailoutPayments } from "@/lib/turn/imfBailoutTurn";
-import type { State } from "@/lib/db/types/state";
+
 import { refreshNationalBudgetRevenue } from "@/lib/budget/revenue";
 import { loadExchangeRatesMap } from "@/lib/lineOfCredit/netWorth";
 import { toInternalUnits } from "@/lib/lineOfCredit/locMath";
@@ -55,6 +62,7 @@ import {
   CorporationTurnStepRefusedError,
   runJournaledStep,
   runJournaledStepWithOutput,
+  readJournal,
   type JournalContext,
 } from "./resume/journal";
 import { resilienceStageOf } from "./resume/rules";
@@ -88,6 +96,7 @@ export async function settleCorporationTurnPayouts({
   buyerDemandByCorpCommodity,
   producedByCorpCommodity,
   achievableByCorpCommodity,
+  fundedTradeReceipt,
   domesticIncomeByCountry,
   foreignIncomeByCountry,
   domesticIncomeByOperatingState,
@@ -130,6 +139,8 @@ export async function settleCorporationTurnPayouts({
   buyerDemandByCorpCommodity: Map<string, Map<string, number>> | undefined;
   producedByCorpCommodity: Map<string, Map<string, number>>;
   achievableByCorpCommodity: Map<string, Map<string, number | null>>;
+  /** This turn's settled funded trades; present only on a funded producer turn. */
+  fundedTradeReceipt?: ProducerTradeReceipt;
   domesticIncomeByCountry: Map<string, number>;
   foreignIncomeByCountry: Map<string, number>;
   domesticIncomeByOperatingState: Map<string, number>;
@@ -239,17 +250,15 @@ export async function settleCorporationTurnPayouts({
   // reflects this turn's result, within the corp turn so metric writes
   // precede the late state-metrics phase.
   mark("acumen+fxSpread+newSectors");
-  const soeSweepAudit = await runJournaledStepWithOutput(journal, "soeBackingSweep", "refuse", () =>
-    runSoeBackingSweep({
-      db,
-      now,
-      turn: turn ?? gameState?.currentTurn,
-      currentYear,
-      corpSnapshots,
-      corpById: lookups.corpById,
-      mark,
-    })
-  );
+  const soeSweepAudit = await runSoeBackingSweep({
+    db,
+    now,
+    turn: turn ?? gameState?.currentTurn,
+    currentYear,
+    corpSnapshots,
+    corpById: lookups.corpById,
+    mark,
+  });
   if (soeSweepAudit) corpAuditEntries.push(soeSweepAudit);
 
   // Phase 3b: R&D innovation, every 6 turns, corps with accumulated R&D score
@@ -321,12 +330,13 @@ export async function settleCorporationTurnPayouts({
   // supplier is credited and the buyer debited the same ₳ premium delta.
   if (supplyAgreementsEnabled && settleableAgreements && settleableAgreements.length > 0) {
     try {
+      const legacyStep = (await readJournal(journal))?.phases?.supplyAgreementSettlement;
       const { settledCount, settledPremiums } = await runJournaledStepWithOutput(
         journal,
-        "supplyAgreementSettlement",
-        "refuse",
-        () =>
-          settleSupplyAgreements({
+        legacyStep ? "supplyAgreementSettlement" : "supplyAgreementSettlementV2",
+        legacyStep ? "refuse" : "rerun",
+        async () => {
+          const settled = await settleSupplyAgreements({
             db,
             lookups,
             agreements: settleableAgreements,
@@ -335,11 +345,23 @@ export async function settleCorporationTurnPayouts({
             producedByCorpCommodity: market.plantsEnabled ? producedByCorpCommodity : undefined,
             achievableByCorpCommodity: market.plantsEnabled ? achievableByCorpCommodity : undefined,
             plantsEnabled: market.plantsEnabled,
+            // A funded turn prices premiums on what each pair really traded.
+            fundedPairFlows: fundedTradeReceipt
+              ? fundedPairFlows(
+                  fundedContractTradesOf(fundedTradeReceipt),
+                  fundedPairKeysOf(settleableAgreements)
+                )
+              : undefined,
+            realisedSupplierPrices: fundedTradeReceipt
+              ? realisedSupplierPrices(fundedContractTradesOf(fundedTradeReceipt))
+              : undefined,
             priceRatioByCommodity: lookups.priceRatioByCommodity,
             turn: turn ?? 0,
             now,
             thresholds,
-          })
+          });
+          return { settledCount: settled.settledCount, settledPremiums: settled.settledPremiums };
+        }
       );
       if (settledCount > 0) {
         console.log(`[corporationTurn] settled ${settledCount} supply-agreement premium(s)`);
@@ -348,7 +370,7 @@ export async function settleCorporationTurnPayouts({
       // C5: intra-group cross-border pricing. Runs off the same settled premiums
       // rather than re-deriving them, so what the tax authority sees is exactly
       // what the contract priced. Best-effort.
-      if (settledPremiums.length > 0) {
+      {
         try {
           const { applyTransferPricingAudit } =
             await import("@/lib/corporations/groups/applyTransferPricingAudit");
@@ -393,9 +415,8 @@ export async function settleCorporationTurnPayouts({
   // Phase 3d: IMF facility remittances (after operating income is written to liquidCapital).
   // WHY: Payment cap uses the same per-turn `income` as corp snapshots; cash moves rescued → IMF (USD).
   if (typeof turn === "number" && corpSnapshots.length > 0) {
-    await runJournaledStep(journal, "imfBailout", "refuse", () =>
-      processImfBailoutPayments(db, turn, corpSnapshots, lookups.corporations)
-    );
+    // Its frozen payment receipts also restore snapshot balances when a completed payment is replayed.
+    await processImfBailoutPayments(db, turn, corpSnapshots, lookups.corporations);
   }
   mark("imfBailout");
 
@@ -455,7 +476,7 @@ export async function settleCorporationTurnPayouts({
   if (typeof turn === "number") {
     try {
       const { applyGroupSynergies } = await import("@/lib/corporations/groups/applySynergies");
-      const synergies = await runJournaledStepWithOutput(journal, "groupSynergies", "refuse", () =>
+      const synergies = await runJournaledStepWithOutput(journal, "groupSynergies", "rerun", () =>
         applyGroupSynergies(db, turn)
       );
       if (synergies.corpsLifted > 0) {

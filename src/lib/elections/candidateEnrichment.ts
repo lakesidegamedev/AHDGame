@@ -15,6 +15,8 @@ import {
   buildPartyChairMaps,
   resolvePartyChairPrimaryRole,
   scorePrimaryCandidate,
+  describeRegionalPrimaryScore,
+  type RegionalPrimaryScoreBreakdown,
 } from "@/lib/primaryScore";
 import { parseSeatId } from "@/lib/seats/seatId";
 
@@ -47,7 +49,9 @@ export interface EnrichedCandidate {
    */
   infamy?: number;
   primaryScore: number;
+  primaryScoreBreakdown?: RegionalPrimaryScoreBreakdown;
   sharePct: number;
+  primaryVotesCounted?: number;
   enteredAt: Date;
   constituencyId?: string;
   japanShugiinListOrder?: number;
@@ -63,6 +67,8 @@ export interface EnrichedCandidate {
   runningMateId?: string | null;
   runningMateCharacterId?: string | null;
   runningMateName?: string | null;
+  pendingRunningMateCharacterId?: string | null;
+  pendingRunningMateName?: string | null;
   campaignId?: string | null;
   campaignFunds?: number | null;
   campaignColor?: string | null;
@@ -117,6 +123,7 @@ export interface EnrichmentDependencies {
    * leave this false to track live affiliation.
    */
   preferBallotParty?: boolean;
+  includePrimaryScoreBreakdown?: boolean;
 }
 
 export function enrichElectionCandidates(deps: EnrichmentDependencies): EnrichedCandidate[] {
@@ -134,6 +141,7 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
     states,
     electionSeatId,
     preferBallotParty = false,
+    includePrimaryScoreBreakdown = false,
   } = deps;
 
   // Resolve state-of-race lean for state-level alignment in calcPrimaryScore.
@@ -278,7 +286,7 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
       ? undefined
       : (charMap.get(c.characterId.toString())?.infamy ?? 0);
 
-    const primaryScore = scorePrimaryCandidate({
+    const scoreInputs = {
       isPresidential: isPresident,
       isNPP: Boolean(c.isNPP),
       hasPlayerInParty: partiesWithPlayerCandidate.has(c.party),
@@ -296,7 +304,12 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
       infamy: candidateInfamy,
       stateEconLean: raceStateEconLean,
       stateSocialLean: raceStateSocialLean,
-    });
+    };
+    const primaryScoreBreakdown =
+      includePrimaryScoreBreakdown && !isPresident
+        ? describeRegionalPrimaryScore(scoreInputs)
+        : undefined;
+    const primaryScore = primaryScoreBreakdown?.score ?? scorePrimaryCandidate(scoreInputs);
 
     const char = c.isNPP ? undefined : charMap.get(c.characterId.toString());
     // Resolve npp early so avatarUrl can fall back to the NPP's own portrait
@@ -312,6 +325,11 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
       ? nppMap.get(c.russianRunningMateNppId.toString())
       : null;
     const runningMateName = runningMateChar?.name ?? runningMateNpp?.name ?? null;
+    // Invited but not yet accepted: shown to the nominee and the invitee.
+    const pendingRunningMateCharacterId = c.pendingRunningMateId?.toString() ?? null;
+    const pendingRunningMateName = c.pendingRunningMateId
+      ? (charMap.get(c.pendingRunningMateId.toString())?.name ?? null)
+      : null;
 
     const campaignInfo = campaignByCandidate.get(c.characterId?.toString() ?? "");
 
@@ -341,6 +359,7 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
       nationalInfluence: nationalInfluence ?? 0,
       infamy: candidateInfamy,
       primaryScore,
+      ...(primaryScoreBreakdown && { primaryScoreBreakdown }),
       sharePct: 0, // Will be computed in grouping step
       enteredAt: c.enteredAt,
       ...(c.constituencyId ? { constituencyId: c.constituencyId } : {}),
@@ -352,6 +371,8 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
       runningMateId,
       runningMateCharacterId,
       runningMateName,
+      pendingRunningMateCharacterId,
+      pendingRunningMateName,
       campaignId: campaignInfo?.id ?? null,
       campaignFunds: campaignInfo?.funds ?? null,
       campaignColor: campaignInfo?.color ?? null,
@@ -383,6 +404,7 @@ export interface PartyGroup {
   partySocial: number;
   hasCompetitivePrimary: boolean;
   candidates: EnrichedCandidate[];
+  primaryShareBasis?: "counted" | "estimate";
 
   /**
    * Presidential primaries only: projected delegates per candidate id, awarded

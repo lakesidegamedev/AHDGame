@@ -1,3 +1,7 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
@@ -114,6 +118,8 @@ describe("nationalizeSector", () => {
       stateId: "CN-HD",
       sectorType: "energy",
       revenue: 6_000_000,
+      // Plants compensate on replacement-cost book, not earning power.
+      capacityBookAnchor: 20_000,
       profitMargin: 35,
       workers: 500,
       currentGrowthCost: 0,
@@ -159,7 +165,7 @@ describe("nationalizeSector", () => {
     expect(sectorUpdate[1].$set.revenue).toBe(5_100_000);
     expect(sectorUpdate[1].$set.nationalizedAtTurn).toBe(1);
 
-    // Valuation 4000 × fair (1.0) × buyout premium (5) = 20000.
+    // Book 20000 × fair (1.0) × book premium (1) = 20000.
     expect(result.compensationPaid).toBe(20000);
     const donorUpdate = db.collectionMocks.corporations.updateOne.mock.calls.find(
       (c) => JSON.stringify(c[0]) === JSON.stringify({ _id: donorId })
@@ -318,7 +324,7 @@ describe("nationalizeSector", () => {
     expect(debitTreasuryCompensation).toHaveBeenCalledWith(
       db,
       "CN",
-      20000, // valuation 4000 × fair × buyout premium (5)
+      20000, // book 20000 × fair × book premium (1)
       expect.anything(),
       expect.any(Date),
       expect.objectContaining({ flow: "nationalization_compensation" })
@@ -491,6 +497,45 @@ describe("nationalizeWholeCorp", () => {
   // Bug #0775 follow-up: the dissolved shell's liquidCapital used to vanish. It must
   // be conserved — the state recoups cash up to the compensation it paid, and any
   // cash beyond the buyout goes to the CEO. seizure / vacant ⇒ all to the treasury.
+
+  it("includes refunded corporate orders before freezing closing cash", async () => {
+    const primaryId = new ObjectId(),
+      targetId = new ObjectId();
+    await setupTarget({ primaryId, targetId });
+    const target = {
+      _id: targetId,
+      name: "Refunded Co",
+      countryId: "CN",
+      liquidCurrencyCode: "CNY",
+      liquidCapital: 500,
+      totalShares: 1000,
+      shareholders: [],
+    };
+    db.collectionMocks.corporations.findOne.mockImplementation(async () => target);
+    db.collectionMocks.corporateSectors.find.mockReturnValue(findCursor([]));
+    db.collectionMocks.bonds.find.mockReturnValue(findCursor([]));
+    const { cleanupShareMarketActivityForCorporations } =
+      await import("@/lib/corporations/cleanupShareMarketActivity");
+    vi.mocked(cleanupShareMarketActivityForCorporations).mockImplementationOnce(async () => {
+      target.liquidCapital += 250;
+      return { ordersCancelled: 1, listingsCancelled: 0, offersCancelled: 0 };
+    });
+    const { nationalizeWholeCorp } = await import("./ownershipTransition");
+    await nationalizeWholeCorp(db as unknown as Db, {
+      countryId: "CN",
+      corporationId: targetId,
+      tier: "fair",
+      consequence: CONSEQ,
+    });
+    const { creditTreasuryProceedsFromAnchor } = await import("./treasury");
+    expect(creditTreasuryProceedsFromAnchor).toHaveBeenCalledWith(
+      db,
+      "CN",
+      750,
+      expect.any(Date),
+      expect.objectContaining({ flow: "corporation_liquidation" })
+    );
+  });
   it("recoups the dissolved corp's cash to the treasury when it is within the buyout (no CEO surplus)", async () => {
     const primaryId = new ObjectId();
     const targetId = new ObjectId();
@@ -562,16 +607,17 @@ describe("nationalizeWholeCorp", () => {
       consequence: CONSEQ,
     });
 
-    // valuation = max(0, 10000+0) − 9000 = 1000; payout = 1000 × 5 = 5000.
-    // CEO surplus = 10000 − 5000 = 5000; treasury recoups the remaining 5000.
+    // Plants: cash is taken at face, debt nets off it first. valuation = 10000 − 9000 = 1000;
+    // payout = 1000 × 1 (no premium on cash). CEO surplus = 10000 − 1000 = 9000; treasury
+    // recoups the 1000 it paid.
     const ceoPay = db.collectionMocks.characters.updateOne.mock.calls.find(
       (c) => c[0]._id?.toString() === ceoId.toString()
     );
-    expect(ceoPay?.[1].$inc.cashOnHand).toBe(5000);
+    expect(ceoPay?.[1].$inc.cashOnHand).toBe(9000);
     expect(vi.mocked(creditTreasuryProceedsFromAnchor)).toHaveBeenCalledWith(
       db,
       "CN",
-      5000,
+      1000,
       expect.any(Date),
       expect.objectContaining({ flow: "corporation_liquidation" })
     );

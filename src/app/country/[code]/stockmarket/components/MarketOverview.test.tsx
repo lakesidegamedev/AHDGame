@@ -1,17 +1,23 @@
 /** @vitest-environment happy-dom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MarketOverview } from "./MarketOverview";
+import { MarketOverview, rangeTagColor } from "./MarketOverview";
 
-const { createChart, setCandleData, setCompareData, setVolumeData, applyPriceOptions } = vi.hoisted(
-  () => ({
-    createChart: vi.fn(),
-    setCandleData: vi.fn(),
-    setCompareData: vi.fn(),
-    setVolumeData: vi.fn(),
-    applyPriceOptions: vi.fn(),
-  })
-);
+const {
+  createChart,
+  setCandleData,
+  setCompareData,
+  setVolumeData,
+  applyPriceOptions,
+  applyCandleOptions,
+} = vi.hoisted(() => ({
+  createChart: vi.fn(),
+  setCandleData: vi.fn(),
+  setCompareData: vi.fn(),
+  setVolumeData: vi.fn(),
+  applyPriceOptions: vi.fn(),
+  applyCandleOptions: vi.fn(),
+}));
 
 // The chart subscribes to market ticks; tests drive it by hand instead of the
 // shared turn-status poller (which would add its own fetches).
@@ -55,11 +61,13 @@ describe("MarketOverview loading", () => {
     setCompareData.mockReset();
     setVolumeData.mockReset();
     applyPriceOptions.mockReset();
+    applyCandleOptions.mockReset();
     createChart.mockImplementation(() => ({
       addSeries: (kind: string) => ({
         setData:
           kind === "candles" ? setCandleData : kind === "line" ? setCompareData : setVolumeData,
         priceScale: () => ({ applyOptions: applyPriceOptions }),
+        applyOptions: kind === "candles" ? applyCandleOptions : vi.fn(),
       }),
       priceScale: () => ({ applyOptions: vi.fn() }),
       timeScale: () => ({ fitContent: vi.fn() }),
@@ -99,9 +107,41 @@ describe("MarketOverview loading", () => {
     expect(createChart.mock.calls[0][1].timeScale.tickMarkFormatter(1000)).toBe("T10");
     expect(createChart.mock.calls[0][1].localization.timeFormatter(1000)).toBe("T10");
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/not comparable to GDP/)).toBeTruthy();
   });
 
-  it("reloads on each market tick and labels 15-minute candles with their clock time", async () => {
+  it("sends strictly ordered, aligned market candles and volume to the chart", async () => {
+    const quarter = { ...candle, time: 1000, turn: 11, close: 104, volume: 15 };
+    const fallback = { ...candle, time: 1001, intraday: false };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          points: [
+            fallback,
+            { ...quarter, close: 102, volume: 10 },
+            quarter,
+            { ...quarter, close: null, volume: 0 },
+          ],
+          resolution: "15m",
+        }),
+      }))
+    );
+    render(<MarketOverview exchangeFilter="global" />);
+    await waitFor(() =>
+      expect(setCandleData).toHaveBeenLastCalledWith([
+        { time: 1000, open: 100, high: 110, low: 95, close: 104 },
+        { time: 1001, open: 100, high: 110, low: 95, close: 105 },
+      ])
+    );
+    expect(setVolumeData.mock.calls.at(-1)?.[0]).toMatchObject([
+      { time: 1000, value: 15 },
+      { time: 1001, value: 20 },
+    ]);
+  });
+
+  it("reloads on each market tick and labels 15-minute candles in game time with the clock in the crosshair", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({
@@ -112,13 +152,13 @@ describe("MarketOverview loading", () => {
     render(<MarketOverview exchangeFilter="global" />);
     await waitFor(() => expect(setCandleData).toHaveBeenCalled());
     expect(fetch).toHaveBeenCalledTimes(1);
-    // Quarter-hour candles: the axis shows the clock, the crosshair turn plus clock.
+    // Quarter-hour candles: the axis stays in game time, the crosshair adds the clock.
     const expectedClock = new Date(1000 * 1000).toLocaleTimeString([], {
       hour: "numeric",
       minute: "2-digit",
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
-    expect(createChart.mock.calls[0][1].timeScale.tickMarkFormatter(1000)).toBe(expectedClock);
+    expect(createChart.mock.calls[0][1].timeScale.tickMarkFormatter(1000)).toBe("T10");
     expect(createChart.mock.calls[0][1].localization.timeFormatter(1000)).toBe(
       `T10 ${expectedClock}`
     );
@@ -166,7 +206,11 @@ describe("MarketOverview loading", () => {
   it("fits a newly selected range only after its own data arrives", async () => {
     const fit = vi.fn();
     createChart.mockImplementation(() => ({
-      addSeries: () => ({ setData: vi.fn(), priceScale: () => ({ applyOptions: vi.fn() }) }),
+      addSeries: () => ({
+        setData: vi.fn(),
+        applyOptions: vi.fn(),
+        priceScale: () => ({ applyOptions: vi.fn() }),
+      }),
       timeScale: () => ({ fitContent: fit }),
       subscribeCrosshairMove: vi.fn(),
       applyOptions: vi.fn(),
@@ -348,7 +392,11 @@ describe("world dates and refreshed data", () => {
   it("labels the ending game date of a bucket and reloads without refitting zoom", async () => {
     const fit = vi.fn();
     createChart.mockImplementation(() => ({
-      addSeries: () => ({ setData: vi.fn(), priceScale: () => ({ applyOptions: vi.fn() }) }),
+      addSeries: () => ({
+        setData: vi.fn(),
+        applyOptions: vi.fn(),
+        priceScale: () => ({ applyOptions: vi.fn() }),
+      }),
       timeScale: () => ({ fitContent: fit }),
       subscribeCrosshairMove: vi.fn(),
       applyOptions: vi.fn(),
@@ -380,5 +428,18 @@ describe("world dates and refreshed data", () => {
     rerender(<MarketOverview exchangeFilter="global" currentTurn={1267} />);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(fit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("rangeTagColor", () => {
+  it("follows the range direction, not the latest candle", () => {
+    const candles = [
+      { open: 100, close: 150 },
+      { open: 250, close: 240 },
+    ];
+    expect(rangeTagColor(candles, "up", "down")).toBe("up");
+    expect(rangeTagColor([{ open: 100, close: 90 }], "up", "down")).toBe("down");
+    expect(rangeTagColor([{ open: 100, close: 100 }], "up", "down")).toBe("");
+    expect(rangeTagColor([], "up", "down")).toBe("");
   });
 });

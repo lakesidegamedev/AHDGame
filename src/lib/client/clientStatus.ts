@@ -1,3 +1,4 @@
+import { recordedHistoryWindow } from "@/lib/corporations/rules/historyCurrency";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
@@ -9,17 +10,21 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
 import { fundraiseYieldAnchor } from "@/lib/actions";
 import { calculateFullFundDistribution, getPopulationTier } from "@/lib/utils/fundGeneration";
-import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/db/collections/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { loadSettledGarnishment } from "@/lib/lineOfCredit/statusGarnishment";
 import { campaignAnchorToLocal } from "@/lib/campaigns/campaignCurrency";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getTotalPersonalLiquidWealth, getHomeCurrency } from "@/lib/currency/characterFunds";
-import { loadFxRatesRecord, corpCapitalToAnchor } from "@/lib/currency/corporationCapital";
-import { getExchangeApiKey } from "@/lib/constants/exchangeRegistry";
+import {
+  loadFxRatesRecord,
+  resolveCorpLiquidCurrencyCode,
+} from "@/lib/currency/corporationCapital";
 import { perTurnCouponPayment, BOND_UNIT_FACE_VALUE } from "@/lib/constants/bonds";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { roundMarketingStrength } from "@/lib/utils/formatters";
-import { finitePriceChange } from "@/lib/stockExchange/listingEligibility";
+import { corpNavMarketFields, withoutSharePrice } from "./corpNavMarket";
 import { normalizeStatusBarLayout } from "@/lib/statusBar/clientStatusRequest";
 import { energyActionLimits } from "@/lib/stats/statDrift";
 import { STAT_MIN } from "@/lib/stats/statsConstants";
@@ -30,28 +35,13 @@ import {
   DEFAULT_PARTY_INFLUENCE_MAX_BONUS,
   DEFAULT_PARTY_INFLUENCE_POOL_MULTIPLIER,
 } from "@/lib/turn/partyInfluenceTurn";
-import {
-  estimateCorpDividendPaidLastTurn,
-  fetchLatestCorpHistoryDividendRows,
-} from "@/lib/corporations/dividendIncomeFromHistory";
+import { loadDividendsReceived } from "@/lib/character/dividendsReceived";
 import {
   cabinetOfficeTypeForCountry,
   resolveOfficeActionBonus,
 } from "@/lib/actions/officeActionBonus";
 import type { CountryId } from "@/lib/constants/countries";
-import type {
-  CorporationHistory,
-  Election,
-  ElectionCandidate,
-  ElectedOfficial,
-  ElectionVoteTally,
-  PoliticalParty,
-  State,
-  StatePartyOrg,
-  StockExchangeSnapshot,
-  User,
-} from "@/lib/db/types";
-import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
+
 import { buildTurnBriefing } from "@/lib/client/turnBriefing";
 import { loadWidgetExtras } from "@/lib/client/widgetExtras";
 import { buildWidgetPerTurn, type WidgetPerTurn } from "@/lib/client/widgetFigures";
@@ -73,7 +63,6 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import type { Document } from "mongodb";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
-import { stockExchangeSnapshotsCollection } from "@/lib/db/repositories/stockExchangeSnapshots";
 
 // GET /api/client-status — Returns status bar enrichment data (funds, corp, election stats, income).
 // Auth: requireBasicAuth
@@ -149,6 +138,7 @@ export async function handleClientStatus(request: Request) {
                   logoUrl: 1,
                   tickerSymbol: 1,
                   sharePrice: 1,
+                  isPrivate: 1,
                   liquidCapital: 1,
                   liquidCurrencyCode: 1,
                   marketingStrength: 1,
@@ -171,6 +161,7 @@ export async function handleClientStatus(request: Request) {
                 logoUrl?: string;
                 tickerSymbol?: string;
                 sharePrice: number;
+                isPrivate?: boolean;
                 dividendRate: number;
                 totalShares: number;
                 liquidCurrencyCode?: string;
@@ -187,6 +178,7 @@ export async function handleClientStatus(request: Request) {
                 logoUrl: 1,
                 tickerSymbol: 1,
                 sharePrice: 1,
+                isPrivate: 1,
                 dividendRate: 1,
                 totalShares: 1,
                 liquidCurrencyCode: 1,
@@ -212,38 +204,10 @@ export async function handleClientStatus(request: Request) {
           : Promise.resolve([]),
       ]);
 
-      const latestHistByCorp = await fetchLatestCorpHistoryDividendRows(
-        db,
-        dividendCorps.map((c) => c._id)
-      );
-
-      let dividendIncomePerTurn = 0;
-      for (const corp of dividendCorps) {
-        const sh = corp.shareholders.find(
-          (s) => s.imperialCharacterId?.toString() === imperial._id.toString()
-        );
-        if (sh && sh.shares > 0 && corp.totalShares > 0) {
-          const hist = latestHistByCorp.get(corp._id.toString());
-          if (hist) {
-            const totalCorpDividendPaidLocal = estimateCorpDividendPaidLastTurn(hist);
-            const corpCcy =
-              corp.liquidCurrencyCode ??
-              (corp.countryId
-                ? COUNTRY_CURRENCY_MAP[corp.countryId as keyof typeof COUNTRY_CURRENCY_MAP]
-                : undefined);
-            const corpFxRate =
-              corpCcy && forexRates && forexRates[corpCcy as CurrencyCode]
-                ? forexRates[corpCcy as CurrencyCode]!
-                : 1.0;
-            const totalCorpDividendPaidAnchor = corpCapitalToAnchor(
-              totalCorpDividendPaidLocal,
-              corpCcy,
-              corpFxRate
-            );
-            dividendIncomePerTurn += totalCorpDividendPaidAnchor * (sh.shares / corp.totalShares);
-          }
-        }
-      }
+      // Dividends actually credited on the newest payout turn, the same figure
+      // the web masthead shows.
+      const dividendsReceived = await loadDividendsReceived(db, imperial._id);
+      const dividendIncomePerTurn = dividendsReceived?.amountAnchor ?? 0;
 
       // Cross-bond coupon accumulator. Each bond contributes LOCAL in
       // `bond.currencyCode` (Task-18B); anchor-normalize before summing so the
@@ -279,9 +243,10 @@ export async function handleClientStatus(request: Request) {
             sharePrice: corp.sharePrice,
             liquidCurrencyCode: corp.liquidCurrencyCode,
             ownedShares: holding?.shares ?? 0,
+            isPrivate: corp.isPrivate === true,
           };
         })
-        .filter((corp) => corp.sequentialId != null && corp.ownedShares > 0)
+        .filter((corp) => corp.sequentialId != null && corp.ownedShares > 0 && !corp.isPrivate)
         .sort((a, b) => b.ownedShares - a.ownedShares)
         .slice(0, 5);
 
@@ -290,8 +255,9 @@ export async function handleClientStatus(request: Request) {
         name: string;
         logoUrl?: string;
         tickerSymbol?: string;
-        sharePrice: number;
-        priceChange1h: number;
+        isPrivate?: boolean;
+        sharePrice?: number;
+        priceChange1h?: number;
         liquidCapital: number;
         liquidCurrencyCode?: string;
         marketingStrength: number;
@@ -299,7 +265,7 @@ export async function handleClientStatus(request: Request) {
         marketCap?: number | null;
         history: {
           turn: number;
-          sharePrice: number;
+          sharePrice?: number;
           marketingStrength: number;
           liquidCapital: number;
           marketCap?: number;
@@ -307,12 +273,7 @@ export async function handleClientStatus(request: Request) {
       } | null = null;
 
       if (ceoCorp?.sequentialId != null) {
-        // Which stockExchangeSnapshots document holds this corp listing. Venue-less
-        // countries fall back to "global" (which lists every corp) rather than to
-        // "nyse", where they only ever appeared because of the old exchange bleed.
-        const exchangeKey =
-          (ceoCorp.countryId ? getExchangeApiKey(ceoCorp.countryId) : undefined) ?? "global";
-        const [historyDocs, snapshotListing] = includeCorpMarket
+        const [rawHistoryDocs] = includeCorpMarket
           ? await Promise.all([
               corporationHistoryCollection(db)
                 .find({ corporationId: ceoCorp._id })
@@ -324,8 +285,12 @@ export async function handleClientStatus(request: Request) {
                   marketingStrength: number;
                   liquidCapital: number;
                   marketCap?: number;
+                  currencyCode?: string;
+                  fxRateAtWrite?: number;
                 }>({
                   turn: 1,
+                  currencyCode: 1,
+                  fxRateAtWrite: 1,
                   sharePrice: 1,
                   marketingStrength: 1,
                   liquidCapital: 1,
@@ -333,29 +298,30 @@ export async function handleClientStatus(request: Request) {
                   ...(includeWidgetExtras ? { marketCap: 1 } : {}),
                 })
                 .toArray(),
-              stockExchangeSnapshotsCollection(db).findOne(
-                { _id: exchangeKey, "listings._id": ceoCorp._id },
-                { projection: { "listings.$": 1 } }
-              ),
             ])
-          : [[], null];
+          : [[]];
+        const code = resolveCorpLiquidCurrencyCode(ceoCorp);
+        const historyDocs = recordedHistoryWindow(
+          rawHistoryDocs,
+          code,
+          code ? (forexRates?.[code] ?? Number.NaN) : Number.NaN,
+          ["sharePrice", "liquidCapital", "marketCap"]
+        );
         historyDocs.reverse();
-        const priceChange1h = includeCorpMarket
-          ? finitePriceChange(snapshotListing?.listings?.[0]?.priceChange1h)
-          : 0;
         corpNav = {
           sequentialId: ceoCorp.sequentialId,
           name: ceoCorp.name,
           logoUrl: ceoCorp.logoUrl,
           tickerSymbol: ceoCorp.tickerSymbol,
-          sharePrice: ceoCorp.sharePrice,
-          priceChange1h,
+          ...corpNavMarketFields(ceoCorp, historyDocs, includeCorpMarket),
           liquidCapital: ceoCorp.liquidCapital,
           liquidCurrencyCode: ceoCorp.liquidCurrencyCode,
           marketingStrength: roundMarketingStrength(ceoCorp.marketingStrength ?? 0),
           ceoSalary: ceoCorp.ceoSalary ?? 0,
-          ...(includeWidgetExtras ? { marketCap: corpMarketCap(ceoCorp) } : {}),
-          history: historyDocs,
+          ...(includeWidgetExtras && !ceoCorp.isPrivate
+            ? { marketCap: corpMarketCap(ceoCorp) }
+            : {}),
+          history: ceoCorp.isPrivate ? historyDocs.map(withoutSharePrice) : historyDocs,
         };
       }
 
@@ -419,6 +385,8 @@ export async function handleClientStatus(request: Request) {
       return conditionalJson(
         request,
         {
+          id: character._id.toString(),
+          characterId: character._id.toString(),
           name: character.name,
           avatarUrl: character.avatarUrl,
           actions: character.actions,
@@ -473,7 +441,7 @@ export async function handleClientStatus(request: Request) {
       dividendCorps,
       holderBonds,
       unionContribution,
-      preset,
+      gameState,
       campaignRates,
       chairBank,
       gameConfigDoc,
@@ -506,6 +474,7 @@ export async function handleClientStatus(request: Request) {
                 logoUrl: 1,
                 tickerSymbol: 1,
                 sharePrice: 1,
+                isPrivate: 1,
                 liquidCapital: 1,
                 liquidCurrencyCode: 1,
                 marketingStrength: 1,
@@ -530,6 +499,7 @@ export async function handleClientStatus(request: Request) {
           logoUrl?: string;
           tickerSymbol?: string;
           sharePrice: number;
+          isPrivate?: boolean;
           dividendRate: number;
           totalShares: number;
           liquidCurrencyCode?: string;
@@ -542,6 +512,7 @@ export async function handleClientStatus(request: Request) {
           logoUrl: 1,
           tickerSymbol: 1,
           sharePrice: 1,
+          isPrivate: 1,
           dividendRate: 1,
           totalShares: 1,
           liquidCurrencyCode: 1,
@@ -562,7 +533,10 @@ export async function handleClientStatus(request: Request) {
       unionContributionIncomePerTurn(db, character._id),
       // GDP-baseline era for income math: the world's reset preset, so
       // historical worlds project in their own denomination (issue #798).
-      getGameStatePresetOrDefault(db),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { preset: 1, currentTurn: 1 } }
+      ),
       loadCampaignCurrencyRates(db),
       centralBanksCollection(db).findOne(
         { chairCharacterId: character._id },
@@ -600,6 +574,7 @@ export async function handleClientStatus(request: Request) {
     const statePopulation = homeState?.population ?? 0;
     const stateTaxRate = statePartyOrg?.stateTaxRate ?? 0;
     const nationalTaxRate = partyDoc?.nationalTaxRate ?? 0;
+    const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
     const fundDistribution = calculateFullFundDistribution(
       statePopulation,
       character.donorBaseLevel ?? 0,
@@ -635,38 +610,13 @@ export async function handleClientStatus(request: Request) {
       netPerTurn: toCampaignLocal(fundDistribution.characterReceives) + unionContribution,
     };
 
-    const latestHistByCorp = await fetchLatestCorpHistoryDividendRows(
-      db,
-      dividendCorps.map((c) => c._id)
-    );
-
-    let dividendIncomePerTurn = 0;
-    for (const corp of dividendCorps) {
-      const sh = corp.shareholders.find(
-        (s) => s.characterId?.toString() === character._id.toString()
-      );
-      if (sh && sh.shares > 0 && corp.totalShares > 0) {
-        const hist = latestHistByCorp.get(corp._id.toString());
-        if (hist) {
-          const totalCorpDividendPaidLocal = estimateCorpDividendPaidLastTurn(hist);
-          const corpCcy =
-            corp.liquidCurrencyCode ??
-            (corp.countryId
-              ? COUNTRY_CURRENCY_MAP[corp.countryId as keyof typeof COUNTRY_CURRENCY_MAP]
-              : undefined);
-          const corpFxRate =
-            corpCcy && forexRates && forexRates[corpCcy as CurrencyCode]
-              ? forexRates[corpCcy as CurrencyCode]!
-              : 1.0;
-          const totalCorpDividendPaidAnchor = corpCapitalToAnchor(
-            totalCorpDividendPaidLocal,
-            corpCcy,
-            corpFxRate
-          );
-          dividendIncomePerTurn += totalCorpDividendPaidAnchor * (sh.shares / corp.totalShares);
-        }
-      }
-    }
+    const [dividendsReceived, garnishmentLastTurn] = await Promise.all([
+      loadDividendsReceived(db, character._id),
+      character.lineOfCredit && typeof gameState?.currentTurn === "number"
+        ? loadSettledGarnishment(db, character._id, gameState.currentTurn)
+        : Promise.resolve(0),
+    ]);
+    const dividendIncomePerTurn = dividendsReceived?.amountAnchor ?? 0;
 
     // Cross-bond coupon accumulator. Each bond contributes LOCAL in
     // `bond.currencyCode` (Task-18B); anchor-normalize before summing so the
@@ -702,9 +652,10 @@ export async function handleClientStatus(request: Request) {
           sharePrice: corp.sharePrice,
           liquidCurrencyCode: corp.liquidCurrencyCode,
           ownedShares: holding?.shares ?? 0,
+          isPrivate: corp.isPrivate === true,
         };
       })
-      .filter((corp) => corp.sequentialId != null && corp.ownedShares > 0)
+      .filter((corp) => corp.sequentialId != null && corp.ownedShares > 0 && !corp.isPrivate)
       .sort((a, b) => b.ownedShares - a.ownedShares)
       .slice(0, 5);
 
@@ -714,8 +665,9 @@ export async function handleClientStatus(request: Request) {
       name: string;
       logoUrl?: string;
       tickerSymbol?: string;
-      sharePrice: number;
-      priceChange1h: number;
+      isPrivate?: boolean;
+      sharePrice?: number;
+      priceChange1h?: number;
       liquidCapital: number;
       liquidCurrencyCode?: string;
       marketingStrength: number;
@@ -723,7 +675,7 @@ export async function handleClientStatus(request: Request) {
       marketCap?: number | null;
       history: {
         turn: number;
-        sharePrice: number;
+        sharePrice?: number;
         marketingStrength: number;
         liquidCapital: number;
         marketCap?: number;
@@ -731,12 +683,7 @@ export async function handleClientStatus(request: Request) {
     } | null = null;
 
     if (ceoCorp?.sequentialId != null) {
-      // Which stockExchangeSnapshots document holds this corp listing. Venue-less
-      // countries fall back to "global" (which lists every corp) rather than to
-      // "nyse", where they only ever appeared because of the old exchange bleed.
-      const exchangeKey =
-        (ceoCorp.countryId ? getExchangeApiKey(ceoCorp.countryId) : undefined) ?? "global";
-      const [historyDocs, snapshotListing] = includeCorpMarket
+      const [rawHistoryDocs] = includeCorpMarket
         ? await Promise.all([
             corporationHistoryCollection(db)
               .find({ corporationId: ceoCorp._id })
@@ -748,8 +695,12 @@ export async function handleClientStatus(request: Request) {
                 marketingStrength: number;
                 liquidCapital: number;
                 marketCap?: number;
+                currencyCode?: string;
+                fxRateAtWrite?: number;
               }>({
                 turn: 1,
+                currencyCode: 1,
+                fxRateAtWrite: 1,
                 sharePrice: 1,
                 marketingStrength: 1,
                 liquidCapital: 1,
@@ -757,29 +708,28 @@ export async function handleClientStatus(request: Request) {
                 ...(includeWidgetExtras ? { marketCap: 1 } : {}),
               })
               .toArray(),
-            stockExchangeSnapshotsCollection(db).findOne(
-              { _id: exchangeKey, "listings._id": ceoCorp._id },
-              { projection: { "listings.$": 1 } }
-            ),
           ])
-        : [[], null];
+        : [[]];
+      const code = resolveCorpLiquidCurrencyCode(ceoCorp);
+      const historyDocs = recordedHistoryWindow(
+        rawHistoryDocs,
+        code,
+        code ? (forexRates?.[code] ?? Number.NaN) : Number.NaN,
+        ["sharePrice", "liquidCapital", "marketCap"]
+      );
       historyDocs.reverse();
-      const priceChange1h = includeCorpMarket
-        ? finitePriceChange(snapshotListing?.listings?.[0]?.priceChange1h)
-        : 0;
       corpNav = {
         sequentialId: ceoCorp.sequentialId,
         name: ceoCorp.name,
         logoUrl: ceoCorp.logoUrl,
         tickerSymbol: ceoCorp.tickerSymbol,
-        sharePrice: ceoCorp.sharePrice,
-        priceChange1h,
+        ...corpNavMarketFields(ceoCorp, historyDocs, includeCorpMarket),
         liquidCapital: ceoCorp.liquidCapital,
         liquidCurrencyCode: ceoCorp.liquidCurrencyCode,
         marketingStrength: roundMarketingStrength(ceoCorp.marketingStrength ?? 0),
         ceoSalary: ceoCorp.ceoSalary ?? 0,
-        ...(includeWidgetExtras ? { marketCap: corpMarketCap(ceoCorp) } : {}),
-        history: historyDocs,
+        ...(includeWidgetExtras && !ceoCorp.isPrivate ? { marketCap: corpMarketCap(ceoCorp) } : {}),
+        history: ceoCorp.isPrivate ? historyDocs.map(withoutSharePrice) : historyDocs,
       };
     }
 
@@ -961,6 +911,8 @@ export async function handleClientStatus(request: Request) {
     }
 
     const statusPayload = {
+      id: character._id.toString(),
+      characterId: character._id.toString(),
       name: character.name,
       avatarUrl: character.avatarUrl,
       actions: character.actions,
@@ -988,6 +940,7 @@ export async function handleClientStatus(request: Request) {
       bonusActionsFromParty,
       dividendIncome: Math.round(dividendIncomePerTurn),
       bondIncome: Math.round(bondIncomePerTurn),
+      garnishmentLastTurn,
       corpNav,
       electionStats,
       turnBriefing: buildTurnBriefing(corpNav, electionStats),

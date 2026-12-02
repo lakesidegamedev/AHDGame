@@ -9,6 +9,7 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 import type { MetricCategoryId } from "@/lib/db/types";
 import {
   MAX_COMPARE_NATIONS,
+  humanizeMetricId,
   compareAcrossMetrics,
   rankNations,
   toggleCompared,
@@ -36,6 +37,13 @@ const CATEGORY_LABELS: Record<string, string> = Object.fromEntries(
 const METRIC_DEFINITIONS = new Map<string, MetricDefinition>(
   metricCategories.flatMap((category) => category.metrics.map((metric) => [metric.id, metric]))
 );
+
+/** A metric id with no definition still gets words: "realizedMigrationRate" reads "Realized migration rate". */
+function metricLabel(id: string): string {
+  const name = METRIC_DEFINITIONS.get(id)?.name;
+  if (name) return name;
+  return humanizeMetricId(id);
+}
 
 const KNOWN_COUNTRIES = new Set(Object.keys(COUNTRY_CLIENT_CONFIGS));
 
@@ -65,7 +73,7 @@ function selectionLabel(selection: RankingSelection): string {
   if (selection.kind === "category") {
     return `${CATEGORY_LABELS[selection.category] ?? selection.category} score`;
   }
-  return METRIC_DEFINITIONS.get(selection.metric)?.name ?? selection.metric;
+  return metricLabel(selection.metric);
 }
 
 const TH = "border-b border-card-border pb-2 pr-4 text-left text-body-sm font-medium text-muted";
@@ -102,7 +110,17 @@ export default function WorldRankingsClient() {
     return Object.values(source).sort((a, b) => a.name.localeCompare(b.name));
   }, [state.data]);
 
-  const ranking = useMemo(() => rankNations(countries, selection), [countries, selection]);
+  const ranking = useMemo(
+    () =>
+      rankNations(
+        countries,
+        selection,
+        selection.kind === "metric"
+          ? { higherIsBetter: METRIC_DEFINITIONS.get(selection.metric)?.isHigherBetter }
+          : {}
+      ),
+    [countries, selection]
+  );
 
   const compareRows = useMemo(() => {
     const data = state.data;
@@ -112,6 +130,7 @@ export default function WorldRankingsClient() {
       countryIds: compared,
       category: compareCategory as MetricCategoryId,
       metrics: data.availableMetrics[compareCategory] ?? [],
+      higherIsBetter: (metric) => METRIC_DEFINITIONS.get(metric)?.isHigherBetter,
     });
   }, [compared, compareCategory, countries, state.data]);
 
@@ -134,7 +153,7 @@ export default function WorldRankingsClient() {
           </Link>{" "}
           / Rankings
         </p>
-        <h1 className="mt-2 text-display font-bold tracking-tight text-foreground sm:text-[2.25rem] sm:leading-tight">
+        <h1 className="mt-2 text-display font-bold tracking-tight text-foreground sm:text-display sm:leading-tight">
           Nations ranked
         </h1>
         <p className="mt-2 text-body-lg text-muted">
@@ -168,7 +187,7 @@ export default function WorldRankingsClient() {
                     </option>
                     {metrics.map((metric) => (
                       <option key={metric} value={`metric:${category}:${metric}`}>
-                        {METRIC_DEFINITIONS.get(metric)?.name ?? metric}
+                        {metricLabel(metric)}
                       </option>
                     ))}
                   </optgroup>
@@ -176,7 +195,7 @@ export default function WorldRankingsClient() {
               </select>
             </label>
             <p className="pb-2 text-body-sm text-muted">
-              {rankedCount} {rankedCount === 1 ? "nation" : "nations"} ranked on{" "}
+              {rankedCount} of {countries.length} nations ranked on{" "}
               {selectionLabel(selection).toLowerCase()}.
             </p>
           </div>
@@ -256,14 +275,18 @@ export default function WorldRankingsClient() {
               </tbody>
             </table>
             <p className="mt-2 text-body-sm text-muted">
-              Only nations with a national metrics document are listed. Nations still being brought
-              into the world appear here as their figures land.
+              Every nation with national figures is listed, {countries.length} in all. A dash means
+              the nation has no score for this statistic yet, so it is unranked rather than last.
+              The overall score is the average of a nation&apos;s category scores, and a category
+              score is the average of its scored statistics. It is not a plain average of every
+              statistic, and a score can change when the era&apos;s scoring bands move even if the
+              figure itself has not.
             </p>
           </section>
 
           <section className="space-y-3" aria-label="Compare nations">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <h2 className="text-heading-lg font-semibold tracking-tight text-foreground">
+              <h2 className="text-heading font-semibold tracking-tight text-foreground">
                 Compare nations
               </h2>
               {compared.length > 0 && (
@@ -338,9 +361,7 @@ export default function WorldRankingsClient() {
                   <tbody>
                     {compareRows.map((row) => (
                       <tr key={row.metric} className="transition-colors hover:bg-card-elevated/40">
-                        <td className={`${TD} text-muted`}>
-                          {METRIC_DEFINITIONS.get(row.metric)?.name ?? row.metric}
-                        </td>
+                        <td className={`${TD} text-muted`}>{metricLabel(row.metric)}</td>
                         {row.cells.map((cell) => (
                           <td
                             key={cell.countryId}

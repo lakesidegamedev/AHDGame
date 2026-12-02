@@ -4,24 +4,81 @@
       "settlement": {
         "shortfallDamages": "Schadenersatz wegen Fehlmenge",
         "noDamages": "Kein Schadenersatz wegen Fehlmenge",
-        "commitment": "Lieferverpflichtung",
-        "damageCeiling": "Obergrenze für Schadenersatz",
-        "productionCredited": "Angerechnete Produktion",
-        "chargeableShortfall": "Berechenbare Fehlmenge",
+        "commitment": "Lieferverpflichtung (pro Tag)",
+        "damageCeiling": "Obergrenze für Schadenersatz (pro Tag)",
+        "productionCredited": "Angerechnete Produktion (pro Tag)",
+        "chargeableShortfall": "Berechenbare Fehlmenge (pro Tag)",
         "damagesAssessed": "Festgesetzter Schadenersatz",
         "netCash": "Nettozahlung aus dem Vertrag",
         "unpaid": "Offener Abrechnungsbetrag",
         "unknown": "Nicht bekannt",
-        "explanation": "Externe Produktionsgrenzen senken zuerst die Obergrenze für Schadenersatz. Berechnet wird nur eine Produktion unterhalb dieser Grenze."
+        "explanation": "Die Obergrenze für Schadenersatz ist die höchste Menge, die der Lieferant in dieser Runde hätte herstellen können, nur unter Berücksichtigung äußerer Grenzen wie fehlender Vorprodukte, Streiks und Katastrophen. Produktionspolitik und Stilllegung senken sie nicht. Berechnet wird nur die Verpflichtung bis zu dieser Obergrenze. Mengen gelten pro Tag; jede stündliche Runde rechnet ein Vierundzwanzigstel ab. Der Schadenersatz ist zudem auf 25% des Vertragswerts der Runde begrenzt."
       },
       "capacity": {
-        "current": "Aktuelle Vertragskapazität",
-        "latestAchievable": "Zuletzt erreichbare Produktion",
-        "maximumContract": "Maximale zulässige Verpflichtung",
-        "penaltyWarning": "Dies ist eine Verpflichtung pro Runde. Eine Produktion unterhalb der Obergrenze für Schadenersatz führt zu Schadenersatz in Höhe von {penaltyPercent}% des Marktwerts jeder fehlenden Einheit."
+        "current": "Aktuelle Vertragskapazität (pro Tag)",
+        "latestAchievable": "Zuletzt erreichbare Produktion (pro Tag)",
+        "maximumContract": "Maximale zulässige Verpflichtung (pro Tag)",
+        "penaltyWarning": "Dies ist eine Verpflichtung pro Tag, die je Runde zu einem Vierundzwanzigstel abgerechnet wird. Eine Produktion unterhalb der Verpflichtung, bis zur Obergrenze für Schadenersatz (die höchste Menge, die Sie in dieser Runde hätten herstellen können), führt zu Schadenersatz in Höhe von {penaltyPercent}% des Vertragsreferenzpreises jeder fehlenden Einheit."
+      },
+      "negotiation": {
+        "moneyMarket": "Marktpreis in der Rohstofftabelle: {price} pro {unit}. Der abgerechnete Einsatzpreis folgt ihm, wird aber gedämpft und begrenzt, deshalb weichen beide voneinander ab.",
+        "moneyRange": "Reglerbereich: {low} bis {high} pro {unit}",
+        "moneyBuyerSide": "Als Käufer zahlst du am Markt etwa {market} pro {unit}. Dieser Vertrag kostet {contract}.",
+        "moneySellerSide": "Als Verkäufer erhältst du am Markt etwa {market} pro {unit}. Dieser Vertrag zahlt etwa {contract}: dieser Marktverkauf plus den Aufschlag.",
+        "moneyPerDay": "Pro Tag bei voller Obergrenze: {units} {unit}, Wert {value}. Jede stündliche Runde rechnet ein Vierundzwanzigstel ab."
+      },
+      "priceModes": {
+        "title": "So funktioniert der Preis",
+        "fixed": "Festpreis",
+        "indexed": "Marktpreis plus oder minus",
+        "fixedLabel": "Vereinbarter Preis pro {unit}",
+        "fixedHelp": "Innerhalb von {band}% des Marktpreises bei Vertragsabschluss: {low} bis {high} pro {unit}. Der Markt steht jetzt bei {market} pro {unit}.",
+        "indexedLabel": "Prozent vom Marktpreis",
+        "indexedHelp": "Bis zu {band}% über oder unter dem Marktpreis der jeweiligen Runde. Positiv begünstigt den Verkäufer, negativ den Käufer.",
+        "settlesDifference": "In jeder Runde wird die Differenz zum Marktpreis dieser Runde zwischen den beiden Unternehmen ausgeglichen. Der Verkauf selbst läuft weiter zum Marktpreis.",
+        "sellerFixed": "Der Verkäufer erhält genau {price} pro gelieferter {unit}, egal wie sich der Markt entwickelt.",
+        "sellerIndexed": "Der Verkäufer erhält den Marktpreis plus {percent}: beim heutigen Markt etwa {price} pro {unit}.",
+        "buyerNet": "Der Käufer zahlt die Markt-Einkaufsrechnung von {bill} pro {unit} plus eine Ausgleichszahlung von {transfer} pro {unit} beim heutigen Markt: netto etwa {net} pro {unit}.",
+        "noMarket": "Für diese Ware gibt es noch keinen Marktpreis, daher ist kein Festpreis möglich.",
+        "legacyNote": "Ältere Verträge fügen dem Einkaufspreis einen Aufschlag oder Rabatt hinzu; sie legen keinen Preis fest.",
+        "modeLabel": "Preisoption",
+        "needMarket": "Ein Festpreis braucht einen Marktpreis. Versuche es später erneut oder wähle Marktpreis plus oder minus.",
+        "fixedRange": "Der Festpreis muss zwischen {low} und {high} liegen.",
+        "fixedSummary": "Festpreis {price} pro {unit}",
+        "indexedSummary": "Marktpreis {percent}"
+      }
+    },
+    "sectorInvestment": {
+      "freightNoneEstimate": "Die Produktion dieses Sektors läuft über Kabel oder Leitung, nicht per Fracht, und braucht daher keine eigenen TEU.",
+      "forecastUnavailableReasons": {
+        "noCapacity": "Noch kein Gewinn und keine Amortisation: In diesem Sektor laufen keine Anlagen, daher gibt es kein Ergebnis zum Hochrechnen. Die Anzeige erscheint, sobald die ersten Anlagen eröffnet sind und eine Runde gelaufen ist.",
+        "notRun": "Noch kein Gewinn und keine Amortisation: Dieser Sektor hat in der letzten Runde nichts produziert, daher gibt es kein Ergebnis zum Hochrechnen. Die Anzeige erscheint nach seiner nächsten Runde mit Produktion.",
+        "mothballed": "Kein Gewinn und keine Amortisation, solange die Anlagen stillgelegt sind. Die Anzeige erscheint, nachdem sie wieder geöffnet haben und eine Runde gelaufen sind.",
+        "ramping": "Noch kein Gewinn und keine Amortisation: Dieser Sektor befindet sich noch im Hochlauf der Marktunterstützung, die Ergebnisse der letzten Runde sind daher nicht typisch. Die Anzeige erscheint in {turns, plural, one {# Runde} other {# Runden}}.",
+        "transition": "Noch kein Gewinn und keine Amortisation: Dieser Sektor wechselt seine Strategie, daher passen die Ergebnisse der letzten Runde nicht zu dem, was er künftig betreibt. Die Anzeige erscheint, sobald der Wechsel abgeschlossen ist.",
+        "upkeepBasis": "Noch kein Gewinn und keine Amortisation: Die laufenden Fixkosten dieses Sektors wurden noch nicht erfasst. Die Anzeige erscheint nach seiner nächsten abgerechneten Runde.",
+        "other": "Noch kein Gewinn und keine Amortisation: Die Ergebnisse der letzten Runde sind für diesen Sektor unvollständig. Die Anzeige erscheint nach seiner nächsten abgerechneten Runde."
+      },
+      "noExtraBuyersNote": "Für diese Produktion ist kein unbefriedigter Bedarf messbar, daher wird die zusätzliche Kapazität ohne zusätzliche Verkäufe, nur mit ihren laufenden Kosten, gerechnet. Sektoren desselben Typs mit ähnlichen Kosten zeigen denselben Wert.",
+      "warnFreight": "Die Fracht in {state} ist zu {share}% ausgelastet. Produktion für andere Bundesstaaten wird erst versandt, wenn wieder Fracht frei ist. Lokale Verkäufe sind nicht betroffen.",
+      "invalidBuildCount": "Gib eine ganze Zahl zwischen 1 und {max, number} ein.",
+      "marketReadout": {
+        "nationalMarket": "(nationaler Markt, keine Zahlen des Bundesstaats)",
+        "sidebarCapped": "Keine unerfüllten bezahlten Aufträge. Die Preise liegen an der Obergrenze.",
+        "capNote": "Die Preise liegen hier an der Obergrenze. Bedarf über den bezahlten Aufträgen wird nicht gezählt."
       }
     },
     "supplyBoard": {
+      "cannotUse": "Angebote, die du nicht nutzen kannst ({count})",
+      "cannotUseHint": "Keines davon kann an deine Anlagen liefern. Sie bleiben gelistet, damit du den Grund siehst.",
+      "sizeNote": "Etwa das {ratio}-Fache deines täglichen Verbrauchs dieses Einsatzguts",
+      "sizingUnmetOutput": "Menge: aus der gesamten ungedeckten Produktion des Verkäufers bemessen, für jedes eingekaufte Gut gleich.",
+      "sizingSpareCapacity": "Menge: die Hälfte der freien Kapazität des Verkäufers für dieses Gut.",
+      "confirmTitle": "Verbindliche Vereinbarung bestätigen",
+      "confirmBuy": "Du startest eine verbindliche Vereinbarung, {volume} {unit} pro Tag von {company} zu kaufen. Laufzeit: {term}.",
+      "confirmSell": "Du startest eine verbindliche Vereinbarung, {volume} {unit} pro Tag an {company} zu verkaufen. Laufzeit: {term}.",
+      "confirm": "Vereinbarung bestätigen",
+      "cancel": "Abbrechen",
       "npp": "NPP"
     },
     "techTree": {
@@ -54,7 +111,9 @@
       "availableFrom": "Verfügbar ab {decade}",
       "unlockPrerequisite": "Zuerst {technology} freischalten",
       "available": "Verfügbar",
+      "noRemainingBenefit": "Diese Technologie senkt nur den Einsatz der Anlagen, und dein Einsatz liegt bereits an der Obergrenze, sie würde also nichts bringen.",
       "unlock": "Freischalten",
+      "qualityEstimate": "Geschätzte Qualität nach dieser Freischaltung: {after} (jetzt {before}). Das Ausgeben von F&E-Punkten senkt den Technik-Anteil der Qualität. Dies ist eine Schätzung, bei der die übrigen Faktoren gleich bleiben.",
       "needsRd": "{amount} weitere F&E-Punkte",
       "needsCash": "{amount} mehr Geld",
       "needs": "Benötigt {shortfalls}",
@@ -71,9 +130,16 @@
       "specializationsClosed": "Dieses Jahrzehnt ist abgeschlossen; seine Spezialisierungen können nicht mehr erforscht werden.",
       "chooseSpecialization": "Wähle eine. Die anderen werden für dieses Jahrzehnt gesperrt. Jeder Abschluss folgt seiner eigenen Wahl."
     },
+    "runHold": {
+      "stoppedByInput": "Gestoppt: {input} fehlt",
+      "stoppedByInputHelp": "{sites} konnten nicht genug {input} kaufen, daher wurde ein Teil des Laufs gestoppt. Prüfe {input} in der Liste der Einsatzstoffe unten."
+    },
     "commodityMarket": {
-      "supplyOfferedPerDay": "angeboten pro Tag",
+      "priceBasisWorld": "Weltdurchschnittspreis",
+      "priceBasisMarket": "Preis am Markt {market} ({currency})",
+      "supplyOfferedPerDay": "angeboten pro Runde",
       "supplyIncludesStock": "inklusive unverkaufter Bestände",
+      "supplyWorldIncludes": "Spieler- und KI-Unternehmen plus Hintergrundwirtschaft",
       "supplyOfferedExplanation": "Das Angebot ist, was Produzenten jede Runde zum Verkauf anbieten: Bestände, die sie früher nicht verkaufen konnten, plus die jetzt geplante Produktion. Unverkaufte Bestände werden jede Runde erneut gezählt, daher kann dieser Wert deutlich über der tatsächlichen Produktion liegen. Die Produzentenrangliste unten nutzt die Kapazität und die Verbraucherrangliste die geschätzten Anlageneingaben, sie ergeben deshalb nicht diesen Wert.",
       "substitutionOrders": "zuzüglich {units} Ersatzbestellungen",
       "substitutionOrdersExplanation": "Haushalte haben diese bestellt, nachdem ihre erste Wahl ausverkauft war. Sie zählen hier nicht als Nachfrage, damit dieses Gut nicht als knapp erscheint."

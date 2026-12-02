@@ -30,6 +30,8 @@ export type UKElectionType =
 export type ElectionStatus = "upcoming" | "active" | "completed" | "resolved" | "cancelled";
 
 export interface Election {
+  /** Serializes overlapping primary snapshot and ballot publications. */
+  primarySnapshotRevision?: number;
   brazilPresidentialRound?: 1 | 2;
   brazilPresidentialMode?: "plurality" | "indirect" | "majority";
   brazilPresidentialPredecessorId?: ObjectId;
@@ -81,6 +83,8 @@ export interface Election {
   status: ElectionStatus;
   /** Temporary guard to prevent concurrent resolution processes from corrupting office data. */
   resolving?: boolean;
+  /** When the current `resolving` claim was taken; a claim older than the lease cutoff can be retaken. */
+  resolvingAt?: Date;
   totalSeats?: number;
   startTime?: Date;
   endTime?: Date;
@@ -146,6 +150,8 @@ export interface Election {
   };
   /** Campaign Here boosts: districtIndex → partySeqId → active boost % (0..7.5). */
   districtCampaignBoosts?: Record<string, Record<string, number>>;
+  /** Last completed decay, committed with the boost map. */
+  districtCampaignBoostLastDecayTurn?: number;
   /**
    * True when this snap was IMPOSED by a peace settlement's regime change rather
    * than called from inside the country.
@@ -248,8 +254,16 @@ export interface ElectionCandidate {
    * withdrawals (inactivity, party switch, retirement) leave this unset.
    */
   withdrawnBy?: "candidate";
-  /** For president: running mate character ID. Cannot be current President. */
+  /**
+   * For president: running mate character ID. Cannot be current President.
+   * Only set once the named character has accepted the invitation:
+   * resolution reads this field, so nobody reaches the slate unasked.
+   */
   runningMateId?: ObjectId;
+  /** Character invited to be this nominee's running mate who has not answered yet. */
+  pendingRunningMateId?: ObjectId;
+  /** When the pending running-mate invitation was sent. */
+  pendingRunningMateInvitedAt?: Date;
   /** Bound Russian tickets can pair a player or NPC nominee with an NPC vice-president. */
   russianRunningMateNppId?: ObjectId;
   /** Native Russian paired ballot is immutable once counting starts. */

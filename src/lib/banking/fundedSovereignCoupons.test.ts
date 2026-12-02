@@ -60,6 +60,32 @@ function openClaims(db: InMemoryDb): FundedSovereignCouponClaim[] {
 }
 
 describe("funded sovereign coupon claims", () => {
+  it("pays the full claim when a large pool needs a separate cash remainder", async () => {
+    const db = world(15_000);
+    const openingPool = 100_000_000_000_000;
+    db.collection("bondMarketPools").docs[0].cashLocal = openingPool;
+    const coupon = { ...bond(), couponRate: 4.848, publicFloat: 1, holders: [] };
+    const input = {
+      turn: 12,
+      bonds: [coupon],
+      anchorRate: 1,
+      forexEnabled: false,
+      corporateQuotes: new Map(),
+    };
+    const owed = perTurnCouponPayment(coupon.couponRate, BOND_UNIT_FACE_VALUE);
+    for (const turn of [12, 12, 13, 13]) {
+      await settleFundedSovereignCoupons(db as unknown as Db, savedBudget(db), { ...input, turn });
+    }
+    const pool = db.collection("bondMarketPools").docs[0];
+    expect(openClaims(db)).toEqual([]);
+    expect(savedBudget(db).treasuryCashLocal).toBeCloseTo(15_000 - 2 * owed, 10);
+    expect(Number(pool.cashLocal) - openingPool).toBe(2.015625);
+    expect(Number(pool.cashLocal) - openingPool + Number(pool.cashRemainderLocal)).toBeCloseTo(
+      2 * owed,
+      10
+    );
+  });
+
   it("debits Treasury once and pays public float plus frozen non-bank holders", async () => {
     const db = world();
     const args = {

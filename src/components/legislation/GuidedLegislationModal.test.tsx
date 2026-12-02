@@ -116,7 +116,11 @@ const metricBoard = {
   ],
 };
 
-function stubCatalog(response: unknown = catalog, legislationTypes: unknown[] = []) {
+function stubCatalog(
+  response: unknown = catalog,
+  legislationTypes: unknown[] = [],
+  metricsResponse: unknown = metricBoard
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -127,7 +131,7 @@ function stubCatalog(response: unknown = catalog, legislationTypes: unknown[] = 
           url.includes("reset-legislation")
             ? response
             : url.includes("reset-metrics")
-              ? metricBoard
+              ? metricsResponse
               : legislationTypes,
       };
     })
@@ -136,14 +140,16 @@ function stubCatalog(response: unknown = catalog, legislationTypes: unknown[] = 
 
 function renderModal(
   onSuccess = vi.fn(),
-  countryId: "US" | "JP" | "UK" = "US",
+  countryId: "US" | "JP" | "UK" | "CA" | "IE" | "SCO" | "WAL" = "US",
   onClose = vi.fn(),
   options: {
     canSubmit?: boolean;
     hasActiveBill?: boolean;
     scope?: "national" | "regional";
     proposeViaPartyNpp?: boolean;
+    partyNppUsesStateStrength?: boolean;
     offerTrade?: boolean;
+    initialRequest?: { title: string; summary: string };
   } = {}
 ) {
   render(
@@ -164,8 +170,10 @@ function renderModal(
         initialChamber="house"
         canSubmit={options.canSubmit}
         proposeViaPartyNpp={options.proposeViaPartyNpp}
+        partyNppUsesStateStrength={options.partyNppUsesStateStrength}
         offerTrade={options.offerTrade}
         hasActiveBill={options.hasActiveBill}
+        initialRequest={options.initialRequest}
         onClose={onClose}
         onSuccess={onSuccess}
       />
@@ -191,6 +199,60 @@ afterEach(() => {
 });
 
 describe("GuidedLegislationModal", () => {
+  it.each(["US", "UK", "JP", "CA", "IE", "SCO", "WAL"] as const)(
+    "shows observed metric directions for %s through policy selection and review",
+    async (countryId) => {
+      stubCatalog({ ...catalog, year: 2027 });
+      renderModal(vi.fn(), countryId);
+      fireEvent.change(await screen.findByLabelText("Policy domain"), {
+        target: { value: "Health and care" },
+      });
+      fireEvent.click(screen.getByText("Primary care access").closest("button")!);
+      expect(screen.getByText("At equilibrium")).toBeTruthy();
+      expect(screen.getByText("▲")).toBeTruthy();
+      expect(screen.queryByText(/Direction unavailable/)).toBeNull();
+      fireEvent.click(screen.getByText("Community clinic expansion").closest("button")!);
+      expect(screen.getByText("▲")).toBeTruthy();
+      expect(screen.queryByText(/Direction unavailable/)).toBeNull();
+    }
+  );
+
+  it("keeps Canadian directions unavailable when the observation is missing", async () => {
+    stubCatalog({ ...catalog, year: 2027 }, [], { metrics: [] });
+    renderModal(vi.fn(), "CA");
+    fireEvent.change(await screen.findByLabelText("Policy domain"), {
+      target: { value: "Health and care" },
+    });
+    fireEvent.click(screen.getByText("Primary care access").closest("button")!);
+    expect(screen.getByText(/Direction unavailable/)).toBeTruthy();
+    expect(screen.getByText("At equilibrium")).toBeTruthy();
+    expect(screen.queryByText("▲")).toBeNull();
+  });
+
+  it("shows a downward direction for a Canadian option worse than current law", async () => {
+    stubCatalog({
+      ...catalog,
+      year: 2027,
+      families: catalog.families.map((family) => ({
+        ...family,
+        options: family.options.map((option) => ({
+          ...option,
+          primaryMetricEffects: option.primaryMetricEffects.map((effect) => ({
+            ...effect,
+            favorableNormalizedPoints: -effect.favorableNormalizedPoints,
+          })),
+        })),
+      })),
+    });
+    renderModal(vi.fn(), "CA");
+    fireEvent.change(await screen.findByLabelText("Policy domain"), {
+      target: { value: "Health and care" },
+    });
+    fireEvent.click(screen.getByText("Primary care access").closest("button")!);
+    expect(screen.getByText("▼")).toBeTruthy();
+    expect(screen.queryByText(/Direction unavailable/)).toBeNull();
+  });
+
   it("shows both leans for privacy options and preserves them through review", async () => {
     const fixture = {
       ...catalog,
@@ -372,6 +434,18 @@ describe("GuidedLegislationModal", () => {
     expect(screen.queryByText("Loading the reviewed catalog...")).toBeNull();
   });
 
+  it("prefills a presidential request in the normal custom bill draft", async () => {
+    stubCatalog();
+    renderModal(vi.fn(), "US", vi.fn(), {
+      initialRequest: { title: "Clean Water", summary: "Protect our water" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Custom Bill" }));
+    expect((screen.getByLabelText("Bill title") as HTMLInputElement).value).toBe("Clean Water");
+    expect((screen.getByLabelText("Message body") as HTMLTextAreaElement).value).toBe(
+      "Protect our water"
+    );
+  });
+
   it("keeps long custom messages separate from policy summaries across path changes", async () => {
     stubCatalog();
     renderModal();
@@ -486,7 +560,7 @@ describe("GuidedLegislationModal", () => {
     fireEvent.change(screen.getByLabelText("Metric to affect"), { target: { value: "16" } });
     fireEvent.click(screen.getByText("Primary care access").closest("button")!);
     expect(screen.getByText("At equilibrium")).toBeTruthy();
-    expect(screen.getByText("▲").className).toContain("text-sm");
+    expect(screen.getByText("▲").className).toContain("text-body");
     expect(screen.queryByText(/Effective health coverage: \+0\.24$/)).toBeNull();
     expect(screen.getByText("Allocation +125/yr")).toBeTruthy();
     expect(screen.getByText("Budget change +25/yr")).toBeTruthy();
@@ -512,7 +586,7 @@ describe("GuidedLegislationModal", () => {
     expect(screen.queryByText(/L19/)).toBeNull();
     fireEvent.click(screen.getByText("Community clinic expansion").closest("button")!);
 
-    expect(screen.getByText("▲").className).toContain("text-sm");
+    expect(screen.getByText("▲").className).toContain("text-body");
     expect(
       screen.getByText("Expected metric direction from current law at full implementation")
     ).toBeTruthy();
@@ -745,6 +819,47 @@ describe("GuidedLegislationModal", () => {
     expect(domain).toBeTruthy();
   });
 
+  it.each(["bias", "ban", "repeal_ban"] as const)(
+    "proposes a Canadian union law through a party legislator: %s",
+    async (action) => {
+      stubCatalog();
+      mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
+      renderModal(vi.fn(), "CA", vi.fn(), { proposeViaPartyNpp: true });
+
+      fireEvent.change(await screen.findByLabelText("Policy domain"), {
+        target: { value: "Union law" },
+      });
+      fireEvent.change(screen.getByLabelText("Union-law action"), { target: { value: action } });
+      if (action === "bias") {
+        fireEvent.change(screen.getByRole("slider"), { target: { value: "30" } });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
+      fireEvent.click(screen.getByRole("button", { name: "Edit union-law provision" }));
+      expect(
+        screen.getByRole<HTMLSelectElement>("combobox", { name: "Union-law action" }).value
+      ).toBe(action);
+      fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
+
+      fireEvent.change(screen.getByLabelText("Bill title"), {
+        target: { value: "National Union Act" },
+      });
+      fireEvent.change(screen.getByLabelText("Summary"), {
+        target: { value: "Set national union policy." },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Propose bill" }));
+      await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
+      expect(mocks.postBill.mock.calls[0][0].body).toMatchObject({
+        category: "industry",
+        proposeViaPartyNpp: true,
+        provisions: [
+          action === "bias"
+            ? { type: "union_law", bias: 30 }
+            : { type: "union_law", bias: 0, banAction: action },
+        ],
+      });
+    }
+  );
+
   it.each(["national", "regional"] as const)(
     "drafts subsidies and mixed bills at %s scope",
     async (scope) => {
@@ -811,7 +926,11 @@ describe("GuidedLegislationModal", () => {
   it("submits a chair-directed regional bill without a governor queue or client-chosen NPP", async () => {
     stubCatalog();
     mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
-    renderModal(vi.fn(), "UK", vi.fn(), { scope: "regional", proposeViaPartyNpp: true });
+    renderModal(vi.fn(), "UK", vi.fn(), {
+      scope: "regional",
+      proposeViaPartyNpp: true,
+      partyNppUsesStateStrength: true,
+    });
     await addProvision("Health and care", "Primary care access", "Community clinic expansion");
     fireEvent.change(screen.getByLabelText("Bill title"), {
       target: { value: "Regional Clinics Act" },
@@ -819,11 +938,15 @@ describe("GuidedLegislationModal", () => {
     fireEvent.change(screen.getByLabelText("Summary"), {
       target: { value: "Expand regional clinics." },
     });
+    expect(screen.getByText(/Filing costs 4 to 8 state party Political Strength/)).toBeTruthy();
+    expect(screen.getByText(/Costs 4 to 8 state party Political Strength and/)).toBeTruthy();
+    expect(screen.queryByText(/Costs 10 action points/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Propose bill" }));
     await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
     const request = mocks.postBill.mock.calls[0][0];
     expect(request.url).toBe("/api/country/UK/region/NIR/legislature/bills");
     expect(request.body.proposeViaPartyNpp).toBe(true);
+    expect(request.body.expectStatePartyStrength).toBe(true);
     expect(request.body.targetNppId).toBeUndefined();
     expect(request.body.provisions[0]).toMatchObject({ scope: "regional", regionId: "NIR" });
   });

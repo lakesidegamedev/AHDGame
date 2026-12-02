@@ -4,6 +4,8 @@ import {
 } from "@/lib/campaigns/campaignCurrency";
 import * as Sentry from "@sentry/nextjs";
 import { getDb } from "@/lib/mongodb";
+import { recordAuditBulk } from "@/lib/audit/recordAudit";
+import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import { ObjectId } from "mongodb";
 import type { Document, UpdateFilter } from "mongodb";
 import type { Campaign, Election, ElectionCandidate } from "@/lib/db/types";
@@ -59,6 +61,15 @@ export interface CampaignTurnResults {
   totalActionsGenerated: number;
   totalMaintenancePaid: number;
   campaignsAutoDowngraded: number;
+}
+
+interface OppositionResearchTrace {
+  campaign: Campaign;
+  targetId: ObjectId;
+  baseDrain: number;
+  shield: number;
+  seasonMultiplier: number;
+  researchDelta: number;
 }
 
 export async function processCampaignTurn(turnNumber: number): Promise<CampaignTurnResults> {
@@ -291,6 +302,7 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
         const candidateOps: {
           updateOne: { filter: { _id: ObjectId }; update: UpdateFilter<ElectionCandidate> };
         }[] = [];
+        const oppositionResearch: OppositionResearchTrace[] = [];
         const passiveEffectsData: {
           /** Absent on the one pass-level entry: the state-attack drain. */
           campaign?: Campaign;
@@ -780,6 +792,16 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
               const key = campaign.oppositionTargetId.toString();
               const shield = oppoShieldByCharacterId.get(key) ?? 0;
               const favorabilityDebuff = -oppoDrainPerTurn * (1 - shield) * seasonMultiplier;
+              if (!campaign.candidateIsNPP) {
+                oppositionResearch.push({
+                  campaign,
+                  targetId: campaign.oppositionTargetId,
+                  baseDrain: oppoDrainPerTurn,
+                  shield,
+                  seasonMultiplier,
+                  researchDelta: favorabilityDebuff,
+                });
+              }
               favorabilityChanges.set(key, {
                 collection: "unknown", // Will be determined when applying
                 amount: favorabilityDebuff,
@@ -914,13 +936,13 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
         }
 
         // Apply passive effects using bulkWrite
-        await applyPassiveEffectsBulk(passiveEffectsData, db);
+        await applyPassiveEffectsBulk(passiveEffectsData, db, turnNumber, oppositionResearch);
 
         console.log(`[Turn] Campaign turn: processed ${campaignsProcessed} campaign(s)`);
 
         if (fundraiseTxEntries.length > 0) {
           const thresholds = await loadTxThresholds(db);
-          void emitTxBulk(db, fundraiseTxEntries, thresholds);
+          await emitTxBulk(db, fundraiseTxEntries, thresholds);
         }
 
         return {
@@ -943,7 +965,9 @@ async function applyPassiveEffectsBulk(
     campaign?: Campaign;
     favorabilityChanges: Map<string, { collection: string; amount: number }>;
   }[],
-  db: ReturnType<typeof getDb> extends Promise<infer T> ? T : never
+  db: ReturnType<typeof getDb> extends Promise<infer T> ? T : never,
+  turn: number,
+  oppositionResearch: readonly OppositionResearchTrace[]
 ): Promise<void> {
   const buildClampedFavorabilityUpdate = (amount: number) => [
     {
@@ -974,14 +998,15 @@ async function applyPassiveEffectsBulk(
   }
 
   // Resolve unknown targets (opposition research targets) — bulk lookup
+  const characterTargetIds = new Set<string>();
   if (unknownTargets.size > 0) {
     const unknownIds = [...unknownTargets.keys()].map((id) => new ObjectId(id));
     const foundChars = await charactersCollection(db)
       .find({ _id: { $in: unknownIds } }, { projection: { _id: 1 } })
       .toArray();
-    const charIdSet = new Set(foundChars.map((c) => c._id.toString()));
+    for (const target of foundChars) characterTargetIds.add(target._id.toString());
     for (const [targetId, amount] of unknownTargets.entries()) {
-      if (charIdSet.has(targetId)) {
+      if (characterTargetIds.has(targetId)) {
         characterUpdates.set(targetId, (characterUpdates.get(targetId) ?? 0) + amount);
       } else {
         nppUpdates.set(targetId, (nppUpdates.get(targetId) ?? 0) + amount);
@@ -1019,6 +1044,36 @@ async function applyPassiveEffectsBulk(
   const characterUpdatesFinal = await applyDiminishing("characters", characterUpdates);
   const nppUpdatesFinal = await applyDiminishing("npps", nppUpdates);
 
+  // A bulk result identifies the matched targets only when every operation matched.
+  function auditResearchBatch(
+    type: "character" | "npp",
+    updates: Map<string, number>,
+    matchedCount: number
+  ) {
+    const entries: ActionAuditInput[] = [];
+    for (const { campaign, targetId, ...effect } of oppositionResearch) {
+      const id = targetId.toHexString();
+      const targetType = characterTargetIds.has(id) ? "character" : "npp";
+      const requestedFavorabilityDelta = updates.get(id);
+      if (targetType !== type || requestedFavorabilityDelta === undefined) continue;
+      entries.push({
+        source: "turn",
+        action: "campaign.oppositionResearch",
+        category: "election",
+        turn,
+        subject: { type: "campaign", id: campaign._id },
+        counterparty: { type, id: targetId },
+        refs: { electionId: campaign.electionId },
+        outcome: matchedCount === updates.size ? "ok" : "error",
+        ...(matchedCount === updates.size
+          ? {}
+          : { reason: "favorability batch had unmatched targets" }),
+        meta: { ...effect, requestedFavorabilityDelta },
+      });
+    }
+    if (entries.length > 0) recordAuditBulk(entries);
+  }
+
   // Build bulkWrite operations
   if (characterUpdatesFinal.size > 0) {
     const charOps = [...characterUpdatesFinal.entries()].map(([targetId, amount]) => ({
@@ -1027,7 +1082,8 @@ async function applyPassiveEffectsBulk(
         update: buildClampedFavorabilityUpdate(amount),
       },
     }));
-    await charactersCollection(db).bulkWrite(charOps);
+    const result = await charactersCollection(db).bulkWrite(charOps);
+    auditResearchBatch("character", characterUpdatesFinal, result.matchedCount);
   }
 
   if (nppUpdatesFinal.size > 0) {
@@ -1037,6 +1093,7 @@ async function applyPassiveEffectsBulk(
         update: buildClampedFavorabilityUpdate(amount),
       },
     }));
-    await nppsCollection<Document>(db).bulkWrite(nppOps);
+    const result = await nppsCollection<Document>(db).bulkWrite(nppOps);
+    auditResearchBatch("npp", nppUpdatesFinal, result.matchedCount);
   }
 }

@@ -32,6 +32,9 @@ import type {
   Time,
   UTCTimestamp,
 } from "lightweight-charts";
+import { formatPercentDelta } from "@/lib/ui/numbers";
+import { toneForDelta, toneText } from "@/lib/ui/tone";
+import { pillClass } from "@/components/ui/selectedState";
 
 /* ------------------------------------------------------------------ */
 /* Range model: turns on the wire, labels in the UI.                   */
@@ -78,6 +81,37 @@ interface CandleDto {
   totalTurns?: number;
 }
 
+/** Gain colour when the range closed above where it opened, loss colour when below, else neutral. */
+export function rangeTagColor(
+  candles: readonly { open: number; close: number }[],
+  up: string,
+  down: string
+): string {
+  const first = candles.find((c) => Number.isFinite(c.open));
+  const last = [...candles].reverse().find((c) => Number.isFinite(c.close));
+  if (!first || !last || last.close === first.open) return "";
+  return last.close > first.open ? up : down;
+}
+
+function hasFinitePrices(candle: CandleDto): boolean {
+  return [candle.open, candle.high, candle.low, candle.close].every(Number.isFinite);
+}
+
+function chartCandles(points: CandleDto[]): CandleDto[] {
+  // The chart requires unique, increasing timestamps across fallback and quarter candles.
+  const byTime = new Map<number, CandleDto>();
+  for (const point of points) {
+    const existing = byTime.get(point.time);
+    if (
+      Number.isFinite(point.time) &&
+      (!existing || hasFinitePrices(point) || !hasFinitePrices(existing))
+    ) {
+      byTime.set(point.time, point);
+    }
+  }
+  return [...byTime.values()].sort((a, b) => a.time - b.time);
+}
+
 interface CandlesResponse {
   exchange: string;
   turns: number;
@@ -88,6 +122,8 @@ interface CandlesResponse {
   points: CandleDto[];
   intradayTurns: number;
   totalTurns: number;
+  /** Turns in the requested window, whether or not each has a recorded close. */
+  windowTurns?: number;
   firstIntradayTurn: number | null;
   calendar?: GameDateAnchor | null;
   asOf?: string | null;
@@ -232,11 +268,14 @@ export function MarketOverview({
       const down = cssVar("--error", "#ef4444");
       const muted = cssVar("--muted", "#8f8f9d");
       const border = cssVar("--card-border", "#2a2a3d");
-      const turnLabel = (time: number): string => {
+      const gameDate = (time: number): string => {
         const candle = candlesRef.current.find((row) => row.time === time);
         if (!candle) return "";
-        const label = marketTurnLabel(candle.endTurn ?? candle.turn, calendarRef.current);
-        return quarterRef.current ? `${label} ${quarterClock(time)}` : label;
+        return marketTurnLabel(candle.endTurn ?? candle.turn, calendarRef.current);
+      };
+      const turnLabel = (time: number): string => {
+        const label = gameDate(time);
+        return label && quarterRef.current ? `${label} ${quarterClock(time)}` : label;
       };
 
       chart = createChart(container, {
@@ -246,7 +285,7 @@ export function MarketOverview({
           background: { color: "transparent" },
           textColor: muted,
           fontFamily: "inherit",
-          fontSize: 11,
+          fontSize: 12,
         },
         grid: { vertLines: { color: border }, horzLines: { color: border } },
         localization: { timeFormatter: (time: Time) => turnLabel(Number(time)) },
@@ -260,8 +299,9 @@ export function MarketOverview({
           borderColor: border,
           timeVisible: true,
           secondsVisible: false,
-          tickMarkFormatter: (time: Time) =>
-            quarterRef.current ? quarterClock(Number(time)) : turnLabel(Number(time)),
+          // The axis is in game time, like the rest of the game. A 15-minute
+          // candle's real clock time is still in the crosshair label.
+          tickMarkFormatter: (time: Time) => gameDate(Number(time)),
         },
       });
       chartRef.current = chart;
@@ -369,7 +409,7 @@ export function MarketOverview({
         calendarRef.current = json.calendar ?? null;
         quarterRef.current = json.resolution === "15m";
         setMeta(json);
-        setCandles(json.points ?? []);
+        setCandles(chartCandles(json.points ?? []));
         setBucketTurns(json.bucketTurns ?? 1);
         setTotalTurns(json.totalTurns ?? json.points.length);
         setFirstIntradayTurn(
@@ -413,7 +453,7 @@ export function MarketOverview({
     // the exchange did not trade) renders as a gap instead.
     candleSeries.setData(
       candles.map((c): CandlestickData<UTCTimestamp> | WhitespaceData<UTCTimestamp> =>
-        [c.open, c.high, c.low, c.close].every(Number.isFinite)
+        hasFinitePrices(c)
           ? {
               time: c.time as UTCTimestamp,
               open: c.open,
@@ -431,6 +471,10 @@ export function MarketOverview({
         color: c.close >= c.open ? `${up}80` : `${down}80`,
       }))
     );
+    // The last-value tag takes the colour of the latest candle by default, so a
+    // market up over the range shows a red tag after one down turn. Colour it by
+    // the range change instead, the same direction the header shows.
+    candleSeries.applyOptions({ priceLineColor: rangeTagColor(candles, up, down) });
     const key = `${exchangeApi}:${turns}`;
     const dataKey = `${meta?.exchange ?? exchangeApi}:${meta?.turns ?? turns}`;
     if (dataKey === key && fittedRange.current !== key && candles.length > 0) {
@@ -549,7 +593,7 @@ export function MarketOverview({
         void import("lightweight-charts").then(({ LineSeries }) => {
           if (cancelled || !chart || compareRef.current) return;
           compareRef.current = chart.addSeries(LineSeries, {
-            color: cssVar("--primary", "#dc2626"),
+            color: cssVar("--primary", "#4f46e5"),
             lineWidth: 2,
             priceScaleId: "compare",
             priceLineVisible: false,
@@ -575,7 +619,7 @@ export function MarketOverview({
         setCompareCoverage(
           `${json.intradayTurns ?? 0}/${json.totalTurns ?? json.points.length} turns with live prints; older comparison levels use recorded closes`
         );
-        const points = (json.points ?? []).filter((p) => p.time >= base);
+        const points = chartCandles(json.points ?? []).filter((p) => p.time >= base);
         const opening = points[0]?.open;
         applyLine(
           opening > 0
@@ -599,6 +643,8 @@ export function MarketOverview({
     };
   }, [candles, chartReady, compare, exchangeApi, turns]);
 
+  const hasPlottable = candles.some((c) => hasFinitePrices(c) && c.high > 0);
+  const noChart = failed || !hasPlottable;
   const last = candles[candles.length - 1];
   const first = candles[0];
   const rangeChg = last && first ? last.close - first.open : 0;
@@ -625,24 +671,30 @@ export function MarketOverview({
       <div className="px-4 pt-4 pb-3 border-b border-card-border">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <h3 className="text-sm font-semibold text-muted">
+            <h3 className="text-body-lg font-semibold text-muted">
               {exchangeLabel} · listed market cap
             </h3>
-            {!loading && last && (
-              <div className="text-sm tabular-nums">
-                <span className="font-mono font-bold text-foreground">
-                  {formatAmount(last.close)}
-                </span>{" "}
-                <span
-                  title={`${range} raw capitalization change from first open to last close; includes changes in listings and valuation coverage`}
-                  className={`font-mono font-bold ${rangeChg >= 0 ? "text-success" : "text-error"}`}
-                >
-                  {rangeChg >= 0 ? "+" : ""}
-                  {formatAmount(Math.round(rangeChg))} ({rangeChg >= 0 ? "+" : ""}
-                  {rangeChgPct.toFixed(2)}%)
-                </span>
-              </div>
-            )}
+            <p className="basis-full text-body-sm text-muted">
+              The combined value of the companies listed here, which are the game&apos;s modelled
+              corporations. It is not the whole national stock market and is not comparable to GDP.
+            </p>
+            {/* Holds its line while loading so the chart below does not jump. */}
+            <div className="min-h-5 text-body tabular-nums">
+              {!loading && last && (
+                <>
+                  <span className="font-mono font-bold text-foreground">
+                    {formatAmount(last.close)}
+                  </span>{" "}
+                  <span
+                    title={`${range} raw capitalization change from first open to last close; includes changes in listings and valuation coverage`}
+                    className={`font-mono font-bold ${toneText(toneForDelta(rangeChg))}`}
+                  >
+                    {rangeChg > 0 ? "+" : ""}
+                    {formatAmount(Math.round(rangeChg))} ({formatPercentDelta(rangeChgPct, 2)})
+                  </span>
+                </>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             {RANGES.map((r) => (
@@ -657,11 +709,10 @@ export function MarketOverview({
                     ? "Full recorded history"
                     : `Last ${r.turns} turns in the game calendar (48 turns per year)`
                 }
-                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors whitespace-nowrap ${
+                aria-pressed={range === r.key}
+                className={`whitespace-nowrap px-2.5 py-1 text-body-sm font-medium ${pillClass(
                   range === r.key
-                    ? "bg-primary/10 text-primary border-primary/20"
-                    : "bg-card-elevated border-card-border text-muted hover:text-foreground hover:bg-card-elevated/80"
-                }`}
+                )}`}
               >
                 {r.label}
               </button>
@@ -671,7 +722,7 @@ export function MarketOverview({
               disabled={!canUseLogScale}
               aria-pressed={effectiveLogScale}
               title="Logarithmic price scale keeps large historical spikes visible"
-              className="px-2.5 py-1 rounded-md text-xs font-medium border border-card-border text-muted"
+              className={`whitespace-nowrap px-2.5 py-1 text-body-sm font-medium ${pillClass(effectiveLogScale)} disabled:opacity-50`}
             >
               {effectiveLogScale ? "Log scale" : "Linear scale"}
             </button>
@@ -680,11 +731,7 @@ export function MarketOverview({
               onClick={() => setShowMa20((v) => !v)}
               aria-pressed={showMa20}
               title="20-candle moving average of closes"
-              className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors whitespace-nowrap ${
-                showMa20
-                  ? "bg-primary/10 text-primary border-primary/20"
-                  : "bg-card-elevated border-card-border text-muted hover:text-foreground"
-              }`}
+              className={`whitespace-nowrap px-2.5 py-1 text-body-sm font-medium ${pillClass(showMa20)}`}
             >
               MA-20
             </button>
@@ -692,11 +739,7 @@ export function MarketOverview({
               onClick={() => setShowMa50((v) => !v)}
               aria-pressed={showMa50}
               title="50-candle moving average of closes"
-              className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors whitespace-nowrap ${
-                showMa50
-                  ? "bg-primary/10 text-primary border-primary/20"
-                  : "bg-card-elevated border-card-border text-muted hover:text-foreground"
-              }`}
+              className={`whitespace-nowrap px-2.5 py-1 text-body-sm font-medium ${pillClass(showMa50)}`}
             >
               MA-50
             </button>
@@ -723,7 +766,7 @@ export function MarketOverview({
                     : { kind: "sector", sector: key as OperatingSectorType }
                 );
               }}
-              className="px-2 py-1 rounded-md text-xs font-medium border bg-card-elevated border-card-border text-muted hover:text-foreground max-w-44"
+              className="px-2 py-1 rounded-md text-body-sm font-medium border bg-card-elevated border-card-border text-muted hover:text-foreground max-w-44"
             >
               <option value="">Compare…</option>
               <optgroup label="Exchanges">
@@ -742,7 +785,7 @@ export function MarketOverview({
               </optgroup>
             </select>
             {compareLabel && (
-              <span className="text-[11px] text-muted">
+              <span className="text-body-sm text-muted">
                 vs {compareLabel} · {compareCoverage ?? "loading coverage"} ·{" "}
                 <button onClick={() => setCompare(null)} className="text-primary hover:underline">
                   clear
@@ -750,14 +793,14 @@ export function MarketOverview({
               </span>
             )}
             {compareError && (
-              <span className="text-[11px] text-error">Comparison series unavailable</span>
+              <span className="text-body-sm text-error">Comparison series unavailable</span>
             )}
           </div>
         </div>
       </div>
 
       <div className="px-4 pt-3">
-        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-success" />
             <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-error" />
@@ -771,7 +814,7 @@ export function MarketOverview({
           )}
           {!loading && candles.length > 0 && (
             <span>
-              {intradayTurns}/{totalTurns} turns with intraday prints
+              {intradayTurns}/{meta?.windowTurns ?? totalTurns} turns with intraday prints
               {intradayTurns === 0 ? " (turn closes only)" : ""}
             </span>
           )}
@@ -783,38 +826,61 @@ export function MarketOverview({
             </span>
           )}
         </div>
-        {last && (
-          <p className="mb-2 text-xs text-muted">
-            Through {marketTurnLabel(last.endTurn ?? last.turn, meta?.calendar ?? null, true)}
-            {bucketed && (last.endTurn ?? last.turn) - last.turn + 1 < bucketTurns
-              ? " · partial bucket"
-              : ""}
-            {meta?.asOf && (
-              <>
-                {" "}
-                · Observed <RelativeTime value={meta.asOf} /> ({" "}
-                <LocalTime
-                  value={meta.asOf}
-                  options={{ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }}
-                />
-                ) · refreshes every minute
-              </>
-            )}
-          </p>
-        )}
+        <p className="mb-2 min-h-4 text-body-sm text-muted">
+          {last && (
+            <>
+              Through {marketTurnLabel(last.endTurn ?? last.turn, meta?.calendar ?? null, true)}
+              {bucketed && (last.endTurn ?? last.turn) - last.turn + 1 < bucketTurns
+                ? " · partial bucket"
+                : ""}
+              {meta?.asOf && (
+                <>
+                  {" "}
+                  · Observed <RelativeTime value={meta.asOf} /> ({" "}
+                  <LocalTime
+                    value={meta.asOf}
+                    options={{ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }}
+                  />
+                  ) · refreshes every minute
+                </>
+              )}
+            </>
+          )}
+        </p>
+        <div className="relative h-60 sm:h-80">
+          <div ref={containerRef} className={`h-full w-full ${noChart ? "invisible" : ""}`} />
+          <div
+            ref={tooltipRef}
+            style={{ display: "none" }}
+            className="pointer-events-none absolute z-10 rounded-lg border border-card-border bg-card-elevated px-2.5 py-1.5 text-body-sm shadow-lg whitespace-normal"
+          />
+          {loading && candles.length === 0 && (
+            <Skeleton className="absolute inset-0 h-full w-full" />
+          )}
+          {!loading && noChart && (
+            <p className="absolute inset-0 flex items-center justify-center bg-card px-4 text-center text-body text-muted">
+              {failed
+                ? "Market data could not be refreshed. Try again shortly."
+                : candles.length === 0
+                  ? "No market history available yet for this range."
+                  : "No listed company has a market value yet, so there is nothing to chart."}
+            </p>
+          )}
+        </div>
+        {/* Below the chart: these arrive with the data and would push it down. */}
         {(meta?.invalidVolumeTrades ?? 0) > 0 && (
-          <p className="mb-2 text-xs text-warning">
+          <p className="mt-2 text-body-sm text-warning">
             Turnover incomplete: {meta?.invalidVolumeTrades} invalid trade records excluded.
           </p>
         )}
         {(meta?.missingTurns ?? 0) + (meta?.invalidPriceTurns ?? 0) > 0 && (
-          <p className="mb-2 text-xs text-warning">
+          <p className="mt-2 text-body-sm text-warning">
             History coverage: {meta?.missingTurns ?? 0} missing turns;{" "}
             {meta?.invalidPriceTurns ?? 0} invalid valuations excluded.
           </p>
         )}
         {candles.some((c) => c.notes?.length) && (
-          <details className="mb-2 text-xs text-muted">
+          <details className="mt-2 text-body-sm text-muted">
             <summary className="cursor-pointer">
               Valuation and coverage events ({candles.filter((c) => c.notes?.length).length})
             </summary>
@@ -833,26 +899,8 @@ export function MarketOverview({
             </ul>
           </details>
         )}
-        <div className="relative h-60 sm:h-80">
-          <div ref={containerRef} className="h-full w-full" />
-          <div
-            ref={tooltipRef}
-            style={{ display: "none" }}
-            className="pointer-events-none absolute z-10 rounded-lg border border-card-border bg-card-elevated px-2.5 py-1.5 text-xs shadow-lg whitespace-normal"
-          />
-          {loading && candles.length === 0 && (
-            <Skeleton className="absolute inset-0 h-full w-full" />
-          )}
-          {!loading && (failed || candles.length === 0) && (
-            <p className="absolute inset-0 flex items-center justify-center bg-card text-sm text-muted">
-              {failed
-                ? "Market data could not be refreshed. Try again shortly."
-                : "No market history available yet for this range."}
-            </p>
-          )}
-        </div>
       </div>
-      <div className="px-4 py-2 text-[11px] text-muted border-t border-card-border mt-3">
+      <div className="px-4 py-2 text-body-sm text-muted border-t border-card-border mt-3">
         Game-calendar ranges: 4 turns per month, 48 per year. Raw listed capitalization in anchor
         units,{" "}
         {bucketed

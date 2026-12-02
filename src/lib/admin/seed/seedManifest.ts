@@ -148,7 +148,13 @@ const REFERENCE: CollectionEntry[] = [
     notes:
       "Reset with world budgets, including optional independently settled all-household resource controls. Historical source imports never create these cash-flow receipts.",
   },
-  { name: "stateBudgets", category: "reference", seededBy: "seedBudgets" },
+  {
+    name: "stateBudgets",
+    category: "reference",
+    seededBy: "seedBudgets",
+    notes:
+      "World reset replaces the budget, including regional cash, debt and settlement receipts.",
+  },
   {
     name: "regionalBudgets",
     category: "runtime",
@@ -208,10 +214,22 @@ const REFERENCE: CollectionEntry[] = [
       "Settled funded supply and demand per turn (requested and offered units by commodity and state), read by the price phase on funded turns.",
   },
   {
+    name: "producerMarketCompanyBooks",
+    category: "runtime",
+    notes:
+      "Each company's part of the funded country books, one document per world, turn and good, read by _id for the commodity page's producer and consumer lists. Only the last few turns are kept. Wiped on reset.",
+  },
+  {
     name: "producerHouseholdSource",
     category: "runtime",
     notes:
       "One document per world: each country's plant-economy share at its first funded turn, read every turn to hold household transfers steady. Wiped on reset.",
+  },
+  {
+    name: "producerWideEconomyBaseline",
+    category: "runtime",
+    notes:
+      "One document per world: the wider-economy buyer's per-good units and each state's real GDP at the turn it was switched on, read every turn it runs. Wiped on reset.",
   },
   {
     name: "producerPublicCarry",

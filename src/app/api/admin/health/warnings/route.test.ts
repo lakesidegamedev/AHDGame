@@ -379,7 +379,7 @@ describe("GET /api/admin/health/warnings", () => {
     // one malformed row must not take the whole response down with it.
     it("falls back to createdAt when realTime is missing", async () => {
       seedTurnLog(
-        { corporationTurn: ranFor(400_000) },
+        { corporationTurn: ranFor(phaseTimeoutMs("corporationTurn") * 0.83) },
         { realTime: undefined, createdAt: new Date("2026-04-29T05:30:00.000Z") }
       );
 
@@ -396,7 +396,7 @@ describe("GET /api/admin/health/warnings", () => {
 
     it("drops a row with no usable timestamp instead of 500ing the endpoint", async () => {
       seedTurnLog(
-        { corporationTurn: ranFor(400_000) },
+        { corporationTurn: ranFor(phaseTimeoutMs("corporationTurn") * 0.83) },
         { realTime: undefined, createdAt: undefined }
       );
 

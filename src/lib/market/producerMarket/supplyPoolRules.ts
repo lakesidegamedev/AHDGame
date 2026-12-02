@@ -1,6 +1,12 @@
+export interface ProducerSupplyShare {
+  offerId: string;
+  share: number;
+}
+
 /** Lazy pro-rata stock at one price. Direct withdrawals retain the same physical stock. */
 export class ProducerSupplyPool {
   private readonly weights = new Map<string, number>();
+  private shares?: readonly ProducerSupplyShare[];
   private weight = 0;
   private correction = 0;
   private factor = 1;
@@ -14,6 +20,7 @@ export class ProducerSupplyPool {
     if (!Number.isFinite(units) || units < 0 || this.factor !== 1 || this.weights.has(id))
       throw new Error("Invalid producer supply opening");
     this.weights.set(id, units);
+    this.shares = undefined;
     this.marks.set(id, 0);
     this.sold.set(id, 0);
     this.addWeight(units);
@@ -37,6 +44,7 @@ export class ProducerSupplyPool {
     const prior = this.weights.get(id)!;
     const next = this.factor > 0 ? units / this.factor : 0;
     this.weights.set(id, next);
+    this.shares = undefined;
     if (this.activeCount > 0) {
       this.addWeight(-prior);
       this.addWeight(next);
@@ -44,6 +52,18 @@ export class ProducerSupplyPool {
       this.weight = 0;
       this.correction = 0;
     }
+  }
+
+  /** Pooled withdrawals scale every seller equally, so their shares can be reused. */
+  supplyShares(): readonly ProducerSupplyShare[] {
+    if (this.shares) return this.shares;
+    const total = this.weight + this.correction;
+    const shares: ProducerSupplyShare[] = [];
+    for (const [offerId, weight] of this.weights) {
+      if (weight > 0) shares.push({ offerId, share: weight / total });
+    }
+    this.shares = shares;
+    return shares;
   }
 
   pooledSold(id: string): number {
@@ -68,9 +88,17 @@ export class ProducerSupplyPool {
       throw new Error("Producer supply overflow");
   }
 
-  take(units: number): void {
+  take(requested: number): void {
     const total = this.total;
-    if (!(units > 0) || units > total) throw new Error("Invalid pooled producer withdrawal");
+    // Callers size a purchase from sums over the same stock, so rounding can
+    // ask a few ulps past the pool. That dust takes the whole pool; a real
+    // overdraw still stops the turn.
+    if (!(requested > 0) || requested > total + Math.max(1e-9, total * 1e-12))
+      throw new Error(
+        `Invalid pooled producer withdrawal: requested ${requested} of ${total} (${this.activeCount} sellers)`
+      );
+    const units = Math.min(requested, total);
+    if (!(units > 0)) return;
     this.hasPooledSales = true;
     const perWeight = units / Math.max(0, this.weight + this.correction);
     this.soldPerWeight += perWeight;

@@ -34,7 +34,6 @@ import {
   RETAIL_GDP_DEMAND_SCALE,
   RETAIL_GDP_MULTIPLIER_MAX,
 } from "@/lib/constants/commodities";
-import { retailLegacyDemandFactor } from "@/lib/market/retailDemandTransition";
 import {
   loadActiveSectorDemandModifierPctMap,
   loadActiveSectorOutputDemandModifierPctMap,
@@ -71,7 +70,7 @@ import { readProducerPathClaim } from "@/lib/market/producerMarket/liveMode";
 
 import { applySphereRoutedMacroContributions } from "@/lib/world/spheres";
 
-import { depletedCapacityDoc } from "@/lib/extraction/depletion";
+import { depletedCapacityDoc, extractionOpeningDoc } from "@/lib/extraction/depletion";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { resolveCommodityNominalIndices } from "@/lib/market/commodityNominalIndex";
@@ -103,6 +102,7 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { readPreviousCommodityPrices } from "./commodity/previousPrices";
 
 export interface CommodityPriceTurnResult {
   commoditiesUpdated: number;
@@ -172,8 +172,6 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
           marketSystemMode: 1,
           productLinesV2Enabled: 1,
           commandEconomyEnabled: 1,
-          retailDemandTransitionStartTurn: 1,
-          retailDemandTransitionTurns: 1,
           commodityNominalPriceIndex: 1,
           commodityNominalPriceIndexTurn: 1,
           stateGdpAnchorPhaseStartTurn: 1,
@@ -325,33 +323,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         projection: { commodity: 1, nudgePrice: 1 },
       })
       .toArray(),
-    // Existing commodity prices for drift baseline and peg state
-    commodityPricesCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            commodity: 1,
-            globalPrice: 1,
-            statePrices: 1,
-            // Sourcing quotes these as each foreign seller's ask.
-            nationalPrices: 1,
-            hardPeg: 1,
-            stateHardPegs: 1,
-            stateNudges: 1,
-            scarcityMult: 1,
-            scarcityMultByCountry: 1,
-            // Momentum-mode ratchet (commodityFixStage >= 1) reads its
-            // trailing imbalance window back from the previous turn.
-            scarcityImbalanceHistory: 1,
-            scarcityImbalanceHistoryByCountry: 1,
-            // Plants household re-anchor: prior global supply for the
-            // PLANTS_HOUSEHOLD_SUPPLY_CAP clamp.
-            globalSupply: 1,
-          },
-        }
-      )
-      .toArray(),
+    readPreviousCommodityPrices(db, turn),
     stateBudgetsCollection(db)
       .find({}, { projection: { stateId: 1, stateGdp: 1 } })
       .toArray(),
@@ -534,10 +506,6 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
     commodityFixStage,
     GOVERNMENT_DEMAND_SUPPLY_CAP
   );
-  const retailSelfLoopFactor =
-    plantsLedgerEnabled && householdConsumptionEnabled
-      ? retailLegacyDemandFactor(ledgerConfig, turn)
-      : 1;
 
   // Pre-compute extraction capacity multipliers
   const extractionSectors = sectorData.filter((s) => s.sectorType === "extraction");
@@ -570,7 +538,9 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
     // instead of re-reading gameConfig — same value, one fewer round trip, and
     // no way for the two reads to disagree mid-turn.
     const plantsEnabled = plantsLedgerEnabled;
-    const rationingDocs = plantsEnabled ? capacityDocs.map(depletedCapacityDoc) : capacityDocs;
+    const rationingDocs = plantsEnabled
+      ? capacityDocs.map((doc) => depletedCapacityDoc(extractionOpeningDoc(doc, turn)))
+      : capacityDocs;
     extractionMultipliers = computeExtractionCapacityMultipliers(
       plantsEnabled
         ? withRealizedOutputCaps(extractionInputs, realizedFractionBySectorId)
@@ -584,6 +554,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         extractionInputs,
         extractionMultipliers,
         now,
+        turn,
         realizedFractionBySectorId
       );
     }
@@ -625,7 +596,6 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       // plants, and on modern worlds (eraUnitScale 1), this is a pure no-op.
       plantsLedgerEnabled ? ledgerEraUnitScale : 1,
       sectorOutputDemandModifierPct,
-      retailSelfLoopFactor,
       // Issue #2054: the same era table the clearing offer splits on, so the
       // measured-production mix split is weight-identical on both sides.
       LEDGER_BASE_PRICES,

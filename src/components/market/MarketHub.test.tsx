@@ -138,24 +138,38 @@ describe("MarketHub", () => {
     expect(await screen.findByTestId("market-chart")).toBeTruthy();
     expect(screen.queryByText("Market index")).toBeNull();
     expect(screen.queryByText("Open supply offers")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Hide chart" }));
+    const toggle = screen.getByRole("button", { name: "Hide chart" });
+    await waitFor(() => expect(toggle.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(toggle);
     expect(screen.queryByTestId("market-chart")).toBeNull();
     expect(window.localStorage.getItem("market.chartOpen")).toBe("0");
     await waitFor(() => expect(calls.some((u) => u.startsWith("/api/bonds"))).toBe(true));
+  });
+
+  it("counts open Supply Deals from all sources on Overview", async () => {
+    search = "";
+    render(<MarketHub />);
+
+    expect(await screen.findByText("7 open across all sources")).toBeTruthy();
+    expect(
+      calls.some((url) => url.startsWith("/api/supply-offers") && url.includes("kind=all"))
+    ).toBe(true);
   });
 
   it("restores a collapsed chart from storage", async () => {
     search = "";
     window.localStorage.setItem("market.chartOpen", "0");
     render(<MarketHub />);
+    expect(screen.getByRole("button", { name: "Hide chart" }).hasAttribute("disabled")).toBe(true);
     await waitFor(() => expect(calls.some((u) => u.startsWith("/api/bonds"))).toBe(true));
+    const toggle = await screen.findByRole("button", { name: "Show chart" });
+    expect(toggle.hasAttribute("disabled")).toBe(false);
     expect(screen.queryByTestId("market-chart")).toBeNull();
-    expect(screen.getByRole("button", { name: "Show chart" })).toBeTruthy();
   });
 
   it("renders the server commodity preview without fetching full listings on hydration", async () => {
     search = "";
-    render(<MarketHub previews={{ stocks: [], movers: [commodity("oil", 120)] }} />);
+    render(<MarketHub previews={{ stocks: [], movers: [commodity("oil", 120)], capped: [] }} />);
     expect(screen.getByRole("link", { name: /oil/ })).toBeTruthy();
     await waitFor(() => expect(calls.some((u) => u.startsWith("/api/bonds"))).toBe(true));
     expect(calls.some((u) => u.startsWith("/api/commodities"))).toBe(false);
@@ -242,9 +256,9 @@ describe("MarketHub", () => {
   it("shows volume, value and a premium chip for an offer", async () => {
     search = "tab=supply";
     render(<MarketHub />);
-    await waitFor(() => expect(screen.getByText("+10%")).toBeTruthy(), { timeout: 5000 });
+    await waitFor(() => expect(screen.getByText("Market +10%")).toBeTruthy(), { timeout: 5000 });
     expect(screen.getByText("Offering")).toBeTruthy();
-    expect(screen.getByText("~A660")).toBeTruthy();
+    expect(screen.getByText("~A22")).toBeTruthy();
   });
 
   it("falls back to the overview for an unknown tab", () => {

@@ -4,12 +4,10 @@ import {
   DEPOSIT_CEILING_PER_CAPACITY_UNIT,
   MAX_BRANCH_CAPACITY_SHARE,
   MIN_BRANCH_CAPACITY_SHARE,
-  commodityProductionCapacityScale,
   computeDepositCeiling,
   financialSectorCapacityUnits,
   getBranchCapacityShare,
 } from "../capacityAllocation";
-import type { BankCharter } from "@/lib/db/types/bank";
 
 describe("capacityAllocation pure math", () => {
   it("defaults unset branchCapacityShare to 0.5", () => {
@@ -50,25 +48,19 @@ describe("capacityAllocation pure math", () => {
     expect(units).toBeCloseTo(250, 5);
   });
 
-  it("commodityProductionCapacityScale is 1 when banking off or unchartered", () => {
-    const active: BankCharter = {
-      type: "retail",
-      status: "active",
-      currency: "USD",
-      charteredTurn: 1,
-      postedCapital: 1,
-      depositOffset: 0,
-      lendingOffset: 0,
-      branchCapacityShare: 0.4,
-    };
-    expect(commodityProductionCapacityScale(active, false)).toBe(1);
-    expect(commodityProductionCapacityScale(undefined, true)).toBe(1);
-    expect(commodityProductionCapacityScale({ ...active, status: "revoked" }, true)).toBe(1);
-    expect(commodityProductionCapacityScale(active, true)).toBeCloseTo(0.6, 10);
-  });
-
   it("CEO slider band is 0.1..0.9", () => {
     expect(MIN_BRANCH_CAPACITY_SHARE).toBe(0.1);
     expect(MAX_BRANCH_CAPACITY_SHARE).toBe(0.9);
   });
+  it.each([0, -1, NaN, Infinity])(
+    "does not count undelivered or invalid explicit stock %s as revenue-based capacity",
+    (stock) => {
+      expect(
+        financialSectorCapacityUnits(
+          { capitalStock: stock, revenue: 1000000, sectorType: "financial" },
+          1
+        )
+      ).toBe(0);
+    }
+  );
 });

@@ -329,7 +329,7 @@ export interface CampaignBlendVM {
     atCap: boolean;
     canAppoint: boolean;
   };
-  ticket: { runningMateName: string | null };
+  ticket: { runningMateName: string | null; pendingRunningMateName: string | null };
 }
 
 const PANE_TITLES: Record<CampaignRail, string> = {
@@ -471,7 +471,7 @@ export function buildCampaignBlendViewModel(inp: CampaignBlendInput): CampaignBl
   }
   if (campaign.actions != null) {
     vitals.push({
-      label: "Actions",
+      label: "Campaign actions",
       value:
         campaign.actionsCap != null
           ? `${campaign.actions} / ${campaign.actionsCap}`
@@ -544,7 +544,7 @@ export function buildCampaignBlendViewModel(inp: CampaignBlendInput): CampaignBl
       unlocked: t.unlocked,
       starterEffect: t.starterEffect,
       starterCostText: t.starterCost
-        ? `${money(t.starterCost.funds, sym)} · ${t.starterCost.actions}a`
+        ? `${money(t.starterCost.funds, sym)} · ${t.starterCost.actions} campaign actions`
         : "",
       starterAffordable: canAfford(t.starterCost),
       requiresTarget: t.requiresTarget,
@@ -561,7 +561,9 @@ export function buildCampaignBlendViewModel(inp: CampaignBlendInput): CampaignBl
           maxLevel: b.maxLevel,
           segments: blendSegments(b.level, b.maxLevel, OPS_LEVER_COLOR[key]),
           effect: `${b.currentEffect ? `Current: ${b.currentEffect}` : ""}${b.next ? `${b.currentEffect ? " · " : ""}Next: ${b.next.effect}` : ""}`,
-          costText: b.next ? `${money(b.next.funds, sym)} · ${b.next.actions}a` : "",
+          costText: b.next
+            ? `${money(b.next.funds, sym)} · ${b.next.actions} campaign actions`
+            : "",
           maintenanceText: b.next?.maintenance
             ? `+${money(b.next.maintenance, sym)}/turn upkeep`
             : "",
@@ -680,7 +682,7 @@ export function buildCampaignBlendViewModel(inp: CampaignBlendInput): CampaignBl
     else if (campaign.campaignSuspended) rallyBlockedReason = "Campaigning is suspended.";
     else if (own.rallyFiredThisTurn) rallyBlockedReason = "Already fired this turn.";
     else if (actionsNow < own.rallyOneShotActionCost)
-      rallyBlockedReason = "Not enough actions to rally.";
+      rallyBlockedReason = "Not enough campaign actions to rally.";
   }
 
   const support: SupportVM | null = own
@@ -722,7 +724,7 @@ export function buildCampaignBlendViewModel(inp: CampaignBlendInput): CampaignBl
           strengthAdded,
           costFunds,
           costActions,
-          costText: `${money(costFunds, symbol)} and ${costActions} action${costActions === 1 ? "" : "s"}`,
+          costText: `${money(costFunds, symbol)} and ${costActions} personal action${costActions === 1 ? "" : "s"}`,
           newBoostPct: campaignStrengthBoostPercent(
             currentStrength + strengthAdded,
             campaignStrengthMaxBonus
@@ -796,6 +798,6 @@ export function buildCampaignBlendViewModel(inp: CampaignBlendInput): CampaignBl
       atCap: campaign.managers.length >= MAX_MANAGERS,
       canAppoint: campaign.canAppointManagers && campaign.managers.length < MAX_MANAGERS,
     },
-    ticket: { runningMateName },
+    ticket: { runningMateName, pendingRunningMateName: campaign.pendingRunningMateName ?? null },
   };
 }

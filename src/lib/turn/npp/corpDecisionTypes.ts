@@ -142,6 +142,8 @@ export interface NppCorpDecision {
     /** Sectors the brain would have divested; autopilot keeps them. */
     losingSectors: number;
   };
+  /** Budgets autopilot changed this turn, for the owner's record. */
+  autopilotBudgetChanges?: import("@/lib/corporations/rules/autopilotBudgetRule").AutopilotBudgetChanges;
   /**
    * Non-cash field writes only. `liquidCapital` MUST NOT appear here — the NPP
    * ops are appended to the corporation bulkWrite AFTER this turn's income
@@ -180,6 +182,8 @@ export interface NppCorpDecision {
     sectorType: CorporationType;
     units: number;
     countryId: string;
+    /** Extraction recipe, so the claim nets the gap of the resource it mines. */
+    strategyId?: string | null;
   }>;
   strategy?: NppStrategyState;
   reinvestments?: Array<{
@@ -261,4 +265,15 @@ export interface NppPlantsContext {
     countryId: string,
     sectorType: CorporationType
   ) => number;
+}
+
+/** The sold-share reading world for one decision (rules/fundedSellThrough nppSoldShare). */
+export function soldShareWorldOfDecision(
+  ctx: Pick<NppCorpDecisionContext, "fundedWorldEpoch" | "transitionFirstFundedTurn" | "turn">
+): import("./rules/fundedSellThrough").SoldShareWorld {
+  return {
+    fundedWorldEpoch: ctx.fundedWorldEpoch,
+    firstFundedTurn: ctx.transitionFirstFundedTurn,
+    turn: ctx.turn,
+  };
 }

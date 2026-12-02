@@ -1,3 +1,4 @@
+import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { ObjectId } from "mongodb";
 import type { Db, Filter } from "mongodb";
 import { sendCountryGameEvent, DISCORD_COLORS } from "@/lib/discordWebhooks";
@@ -20,19 +21,12 @@ import {
   senateElectionRoleToLeader,
 } from "@/lib/congress/leadership/electionRoleMap";
 import type {
-  CongressLeader,
   SenateLeadershipElection,
   SenateLeadershipElectionRole,
   HouseLeadershipElection,
   HouseLeadershipElectionRole,
   SenateLeadershipNomination,
   HouseLeadershipNomination,
-  SpeakerElection,
-  SpeakerNomination,
-  BundestagspraesidentElection,
-  NpcscChairElection,
-  CppccChairElection,
-  ElectedOfficial,
   LeadershipRole,
 } from "@/lib/db/types";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -111,6 +105,18 @@ export async function resolveLeadershipElection(
   leaderRole: LeadershipRole,
   chamber: ChamberKind,
   force = false
+): Promise<boolean> {
+  return withSessionDb(db, (tx) =>
+    resolveLeadershipElectionInTransaction(tx, role, leaderRole, chamber, force)
+  );
+}
+
+async function resolveLeadershipElectionInTransaction(
+  db: Db,
+  role: SenateLeadershipElectionRole | HouseLeadershipElectionRole,
+  leaderRole: LeadershipRole,
+  chamber: ChamberKind,
+  force: boolean
 ): Promise<boolean> {
   type ChamberNomination = SenateLeadershipNomination | HouseLeadershipNomination;
 
@@ -199,22 +205,23 @@ export async function resolveLeadershipElection(
     { upsert: true }
   );
 
-  // Mark leadership achievement
-  try {
-    const { markCongressLeadershipHeld } = await import("@/lib/wiki/markCongressLeadership");
-    await markCongressLeadershipHeld(db, winner.nomineeId.toString(), now);
-  } catch (err) {
-    console.error(
-      JSON.stringify({
-        error: "mark_leadership_failed",
-        operation: "leadership_election_resolution",
-        chamber,
-        role,
-        timestamp: now.toISOString(),
-        details: err instanceof Error ? err.message : "Unknown error",
-      })
-    );
-  }
+  await afterCommit(db, async () => {
+    try {
+      const { markCongressLeadershipHeld } = await import("@/lib/wiki/markCongressLeadership");
+      await markCongressLeadershipHeld(unboundDb(db), winner.nomineeId.toString(), now);
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          error: "mark_leadership_failed",
+          operation: "leadership_election_resolution",
+          chamber,
+          role,
+          timestamp: now.toISOString(),
+          details: err instanceof Error ? err.message : "Unknown error",
+        })
+      );
+    }
+  });
 
   // Atomically claim the close so a concurrent resolver (turn phase racing a
   // real-time action, or two containers overlapping on redeploy) cannot also
@@ -235,14 +242,16 @@ export async function resolveLeadershipElection(
         { projection: { avatarUrl: 1 } }
       )
     )?.avatarUrl;
-    sendCountryGameEvent("US", {
-      title: `Leadership Election Result — ${roleLabel}`,
-      description: `**${winner.nomineeName}** has been elected as **${roleLabel}** in the ${chamberLabel}.`,
-      color: DISCORD_COLORS.leadership,
-      footer: { text: "A House Divided" },
-      timestamp: now.toISOString(),
-      ...(nomineeAvatarUrl ? { thumbnail: { url: nomineeAvatarUrl } } : {}),
-    }).catch(() => {});
+    await afterCommit(db, () =>
+      sendCountryGameEvent("US", {
+        title: `Leadership Election Result: ${roleLabel}`,
+        description: `**${winner.nomineeName}** has been elected as **${roleLabel}** in the ${chamberLabel}.`,
+        color: DISCORD_COLORS.leadership,
+        footer: { text: "A House Divided" },
+        timestamp: now.toISOString(),
+        ...(nomineeAvatarUrl ? { thumbnail: { url: nomineeAvatarUrl } } : {}),
+      }).catch(() => {})
+    );
   }
 
   return true;
@@ -392,22 +401,31 @@ export async function clearIneligibleHouseLeadershipNominations(
     "majority_whip",
     "minority_whip",
   ];
+  const policiesByRole = new Map<HouseLeadershipElectionRole, RoleEligibilityPolicy>();
   for (const role of roles) {
     const policy = POLICY_BY_ROLE[houseElectionRoleToLeader(role)];
-    if (policy.kind === "any-seated") continue; // no party can be ineligible
-    const noms = await houseLeadershipNominationsCollection(db)
-      .find({ role, status: { $in: ["open", "voting"] } })
-      .toArray();
-    const toFail = noms
-      .filter((n) => !isPartyEligible(policy, n.nomineeParty ?? null, ctx))
-      .map((n) => n._id);
-    if (toFail.length > 0) {
-      await houseLeadershipNominationsCollection(db).updateMany(
-        { _id: { $in: toFail } },
-        { $set: { status: "failed", updatedAt: now } }
-      );
-    }
+    if (policy.kind !== "any-seated") policiesByRole.set(role, policy);
   }
+  if (policiesByRole.size === 0) return;
+
+  const activeStatuses: HouseLeadershipNomination["status"][] = ["open", "voting"];
+  const nominations = houseLeadershipNominationsCollection(db);
+  const activeNominations = await nominations
+    .find({ role: { $in: [...policiesByRole.keys()] }, status: { $in: activeStatuses } })
+    .toArray();
+
+  const toFail = activeNominations
+    .filter((nomination) => {
+      const policy = policiesByRole.get(nomination.role);
+      return policy !== undefined && !isPartyEligible(policy, nomination.nomineeParty ?? null, ctx);
+    })
+    .map((nomination) => nomination._id);
+  if (toFail.length === 0) return;
+
+  await nominations.updateMany(
+    { _id: { $in: toFail }, status: { $in: activeStatuses } },
+    { $set: { status: "failed", updatedAt: now } }
+  );
 }
 
 /**
@@ -525,6 +543,8 @@ export async function triggerLeadershipElectionsAfterChamberVote(
           $set: {
             _id: "current",
             status: "voting",
+            rejectionVotes: {},
+            outcome: null,
             startedAt: now,
             endsAt,
             endsOnTurn,

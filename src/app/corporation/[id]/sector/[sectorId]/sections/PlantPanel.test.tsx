@@ -115,8 +115,47 @@ describe("PlantPanel facility sizing", () => {
     );
 
     // 40 units ordered is 40 assembly plants, not floor(40 / 25) = 1.
-    expect(screen.getByText("0 of 40 plants built")).toBeTruthy();
+    expect(screen.getByText("0 of 40 plants finished")).toBeTruthy();
     expect(screen.queryByText(/0 of 1 plant built/)).toBeNull();
+  });
+
+  it("labels the build bar as capacity arrived, not plants finished or money paid", () => {
+    const partial = {
+      ...plants,
+      capacityUnits: 250,
+      plantCount: undefined,
+      strategyId: "vehicle_assembly",
+      buildQueue: [
+        {
+          orderIndex: 0,
+          startTurn: 100,
+          onlineTurn: 140,
+          turnsRemaining: 6,
+          smooth: true,
+          unitsPerTurn: 1,
+          unitsOrdered: 40,
+          unitsDelivered: 0,
+          costPaidAnchor: 170_000,
+          progress: 0.85,
+        },
+      ],
+    } as unknown as PlantsData;
+    render(
+      <PlantPanel
+        plants={partial}
+        sectorType="manufacturing"
+        averageWageLevel={1}
+        isCeo={false}
+        busy={false}
+        message=""
+        onOpenBuild={noop}
+        onCancelOrder={noop}
+        onMothball={noop}
+        onReactivate={noop}
+      />
+    );
+    expect(screen.getByText(/Bar: 85% of the ordered capacity has arrived/)).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("85");
   });
 });
 
@@ -159,10 +198,14 @@ describe("PlantPanel vehicle recipe", () => {
     );
 
     // Same size as the ledger and the build dialog: one vehicle unit per plant.
-    expect(screen.getByText("12 of 40 plants built")).toBeTruthy();
-    expect(screen.getByText(/about 2 plants arriving each turn · done on turn 551/)).toBeTruthy();
+    expect(screen.getByText("12 of 40 plants finished")).toBeTruthy();
+    expect(
+      screen.getByText(
+        /about 2 plants arriving each turn · done on turn 551 \(\d+ to go\) · only finished plants run/
+      )
+    ).toBeTruthy();
     expect(screen.getByText("41")).toBeTruthy();
-    expect(screen.getByText(/28 more being built/)).toBeTruthy();
+    expect(screen.getByText(/28 more still being built/)).toBeTruthy();
     expect(screen.queryByText(/units per day/)).toBeNull();
   });
 });

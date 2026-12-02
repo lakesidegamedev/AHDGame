@@ -1,15 +1,15 @@
 "use client";
 
+import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
+import { getPositionLabels } from "./helpers";
+import type { PartyData } from "./types";
+import type {
+  CommitteeMemberView,
+  LeadershipStateView,
+} from "@/lib/countries/uk/leadership/leadershipCommands";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
 import { getMessageStyle } from "@/lib/utils/formatters";
-
-interface CommitteeMemberView {
-  characterId: string;
-  name: string;
-  role: "chair" | "viceChair" | "treasurer" | "member";
-  faction: string | null;
-}
 
 interface LeadershipState {
   partyName: string;
@@ -21,7 +21,7 @@ interface LeadershipState {
     removalMajorityPct: number;
     survivalImmunityTurns: number;
   };
-  leader: { characterId: string; name: string } | null;
+  leader: LeadershipStateView["leader"];
   committee: {
     members: CommitteeMemberView[];
     control: {
@@ -61,9 +61,11 @@ interface LeadershipState {
 export function LeadershipPanel({
   countryCode,
   partyId,
+  leadershipTitles,
 }: {
   countryCode: string;
   partyId: string;
+  leadershipTitles?: PartyData["leadershipTitles"];
 }) {
   const [data, setData] = useState<LeadershipState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -135,7 +137,7 @@ export function LeadershipPanel({
 
   if (error && !data) {
     return (
-      <div className="rounded-md border border-error/40 bg-error/10 px-4 py-3 text-sm">
+      <div className="rounded-md border border-error/40 bg-error/10 px-4 py-3 text-body">
         <p>{error}</p>
         <button
           type="button"
@@ -151,6 +153,7 @@ export function LeadershipPanel({
   if (!data) return null;
   const busy = acting !== null;
   const challenge = data.activeChallenge;
+  const labels = getPositionLabels(countryCode, leadershipTitles);
 
   return (
     <div className="space-y-6">
@@ -159,9 +162,11 @@ export function LeadershipPanel({
       </div>
 
       <section aria-label="Party leadership" className="rounded-lg border border-card-border p-4">
-        <h3 className="text-heading-sm font-bold">
-          {data.committeeName}: {data.leader ? data.leader.name : "Vacant"}
-        </h3>
+        <OfficeholderPortrait
+          compact
+          role={<h3 className="text-body-lg font-bold">{labels.chair}</h3>}
+          holder={data.leader && { name: data.leader.name, ...data.leader.profile }}
+        />
         <p className="mt-1 text-body-sm text-muted">
           {data.leader
             ? `Sitting party leader. A successful challenge vacates the chair; the existing chair election seats the successor. The government is unaffected.`
@@ -170,7 +175,7 @@ export function LeadershipPanel({
         {data.immunity.protected && (
           <p className="mt-2 text-body-sm text-warning">
             The leader survived a recent ballot and is immune for {data.immunity.turnsRemaining}{" "}
-            more turn(s).
+            more {data.immunity.turnsRemaining === 1 ? "turn" : "turns"}.
           </p>
         )}
         <dl className="mt-3 grid grid-cols-2 gap-2 text-body-sm sm:grid-cols-4">
@@ -197,7 +202,7 @@ export function LeadershipPanel({
         aria-label="Governing committee"
         className="rounded-lg border border-card-border p-4"
       >
-        <h3 className="text-heading-sm font-bold">
+        <h3 className="text-body-lg font-bold">
           {data.committeeName} ({data.committee.control.totalSeats} seats)
         </h3>
         <p className="mt-1 text-body-sm text-muted">
@@ -205,13 +210,15 @@ export function LeadershipPanel({
             ? `Leading faction: ${data.committee.control.leadingFaction} (${data.committee.control.leadingSeats} seats${data.committee.control.majorityHeld ? ", majority" : ", no majority"})`
             : `No faction alignment recorded`}
         </p>
-        <ul className="mt-3 space-y-1 text-body-sm">
+        <ul role="list" className="mt-3 space-y-1 text-body-sm">
           {data.committee.members.map((m) => (
-            <li key={m.characterId} className="flex justify-between gap-2">
-              <span>
-                {m.name} <span className="text-muted">({m.role})</span>
-              </span>
-              <span className="text-muted">{m.faction ?? "unaligned"}</span>
+            <li key={m.characterId} className="border-b border-card-border py-2">
+              <OfficeholderPortrait
+                compact
+                role={m.role === "member" ? "Committee member" : labels[m.role]}
+                detail={m.faction ?? "unaligned"}
+                holder={{ name: m.name, ...m.profile }}
+              />
             </li>
           ))}
           {data.committee.members.length === 0 && (
@@ -244,7 +251,8 @@ export function LeadershipPanel({
             <h4 className="font-semibold">Amend removal rules</h4>
             {!data.amendment.canAmendNow && (
               <p className="text-body-sm text-warning">
-                Recently amended; available again in {data.amendment.turnsUntilAmendable} turn(s).
+                Recently amended; available again in {data.amendment.turnsUntilAmendable}{" "}
+                {data.amendment.turnsUntilAmendable === 1 ? "turn" : "turns"}.
               </p>
             )}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -310,7 +318,7 @@ export function LeadershipPanel({
         aria-label="Leadership challenge"
         className="rounded-lg border border-card-border p-4"
       >
-        <h3 className="text-heading-sm font-bold">Leadership challenge</h3>
+        <h3 className="text-body-lg font-bold">Leadership challenge</h3>
         {!challenge && (
           <>
             <p className="mt-1 text-body-sm text-muted">
@@ -408,7 +416,8 @@ export function LeadershipPanel({
                 <p>
                   Ballot ({challenge.ballot.electorate === "mps" ? "MPs vote" : "members vote"}):{" "}
                   {challenge.ballot.votesFor} remove / {challenge.ballot.votesAgainst} retain,
-                  closes in {challenge.ballot.turnsRemaining} turn(s).
+                  closes in {challenge.ballot.turnsRemaining}{" "}
+                  {challenge.ballot.turnsRemaining === 1 ? "turn" : "turns"}.
                 </p>
                 <div className="mt-2 flex gap-2">
                   {(["aye", "nay"] as const).map((vote) => (
@@ -463,7 +472,7 @@ export function LeadershipPanel({
       </section>
 
       <section aria-label="Leadership history" className="rounded-lg border border-card-border p-4">
-        <h3 className="text-heading-sm font-bold">Recent history</h3>
+        <h3 className="text-body-lg font-bold">Recent history</h3>
         <ul className="mt-2 space-y-1 text-body-sm text-muted">
           {data.history
             .slice(-10)
