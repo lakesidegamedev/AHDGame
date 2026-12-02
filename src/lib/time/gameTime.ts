@@ -226,7 +226,10 @@ export function invalidateGameTimeCache(): void {
 }
 
 /** Helper: check if a timestamp has passed relative to game time */
-export function hasGameTimePassed(timestamp: Date | string, gameTime: GameTimeContext): boolean {
+export function hasGameTimePassed(
+  timestamp: Date | string,
+  gameTime: Pick<GameTimeContext, "effectiveNow">
+): boolean {
   const ts = typeof timestamp === "string" ? new Date(timestamp) : timestamp;
   // Use >= so that a timestamp exactly equal to effectiveNow is treated as passed.
   // Elections start at startTime === lastTurnProcessed; strict > would leave them "upcoming".

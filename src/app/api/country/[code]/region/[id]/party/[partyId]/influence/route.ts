@@ -25,6 +25,7 @@ import {
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { NPP_MANAGEMENT_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { isElectionEnded } from "@/lib/elections/phases";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -120,10 +121,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     const gameState = await gameStateCollection(db).findOne(
       { _id: "current" },
-      { projection: { currentTurn: 1 } }
+      { projection: { currentTurn: 1, pausedAt: 1, lastTurnProcessed: 1 } }
     );
     const turn = gameState?.currentTurn ?? 0;
-    const now = new Date();
+    const effectiveNow = gameState?.pausedAt ?? gameState?.lastTurnProcessed ?? new Date();
     const races = await electionsCollection(db)
       .find({
         countryId,
@@ -133,9 +134,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       })
       .limit(100)
       .toArray();
-    const open = races.filter((race) =>
-      typeof race.endTurn === "number" ? turn < race.endTurn : !race.endTime || race.endTime > now
-    );
+    const open = races.filter((race) => !isElectionEnded(race, turn, { effectiveNow }));
     const candidates = open.length
       ? await electionCandidatesCollection(db)
           .find({ electionId: { $in: open.map((race) => race._id) }, status: "active" })

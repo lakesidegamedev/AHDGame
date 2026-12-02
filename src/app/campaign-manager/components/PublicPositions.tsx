@@ -1,15 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
 type Position = {
   id: string;
   nppName: string;
   candidateName: string;
+  createdAt: string;
   stance: "support" | "oppose";
 };
 export function PublicPositions({ electionId }: { electionId: string }) {
   const t = useTranslations("elections.publicPositions");
+  const format = useFormatter();
   const [result, setResult] = useState<{ electionId: string; positions: Position[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -36,7 +38,13 @@ export function PublicPositions({ electionId }: { electionId: string }) {
       <ul>
         {positions.map((position) => (
           <li className="text-body" key={position.id}>
-            {t(position.stance, { npp: position.nppName, candidate: position.candidateName })}
+            {t(position.stance, { npp: position.nppName, candidate: position.candidateName })}{" "}
+            <time className="text-body-sm text-muted" dateTime={position.createdAt}>
+              {format.dateTime(new Date(position.createdAt), {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </time>
           </li>
         ))}
       </ul>

@@ -125,16 +125,28 @@ for (const scope of ["state", "national"] as const) {
 }
 
 it.each([
-  { sample: 0, expected: "success", publicCount: 1 },
-  { sample: 0.999, expected: "failure", publicCount: 0 },
+  { sample: 0, expected: "success", publicCount: 1, paused: false },
+  { sample: 0, expected: "success", publicCount: 1, paused: true },
+  { sample: 0.999, expected: "failure", publicCount: 0, paused: false },
 ])(
-  "state election requests record $expected and spend once",
-  async ({ sample, expected, publicCount }) => {
+  "state election requests record $expected and spend once (paused=$paused)",
+  async ({ sample, expected, publicCount, paused }) => {
     const f = setup();
     const electionId = new ObjectId();
     const candidateId = new ObjectId();
+    if (paused) {
+      await f.memory
+        .collection("gameState")
+        .updateOne({ _id: "current" }, { $set: { pausedAt: new Date("2000-01-01T10:00:00Z") } });
+    }
     f.memory.seed("elections", [
-      { _id: electionId, countryId: "US", state: "TX", status: "active", endTurn: 200 },
+      {
+        _id: electionId,
+        countryId: "US",
+        state: "TX",
+        status: "active",
+        ...(paused ? { endTime: new Date("2000-01-01T12:00:00Z") } : { endTurn: 200 }),
+      },
     ]);
     f.memory.seed("electionCandidates", [
       {

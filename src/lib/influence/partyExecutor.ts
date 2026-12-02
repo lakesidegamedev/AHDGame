@@ -2,7 +2,7 @@ import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type {
   NPPInfluenceAttempt,
   InfluenceOutcome,
@@ -43,6 +43,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { isElectionEnded } from "@/lib/elections/phases";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { nppInfluenceAttemptsCollection } from "@/lib/db/repositories/nppInfluenceAttempts";
 
@@ -195,10 +196,10 @@ async function executeStatePartyInfluenceCore(
     const actorFence = await charactersCollection(db).updateOne(
       {
         _id: input.actorCharacterId,
-        ...(party.countryId === "US"
+        ...(party.countryId === COUNTRY_CONFIGS.US.id
           ? {
               $or: [
-                { countryId: "US" as const },
+                { countryId: party.countryId },
                 { countryId: { $exists: false } },
                 { countryId: { $type: "null" as const } },
               ],
@@ -256,10 +257,8 @@ async function executeStatePartyInfluenceCore(
     const election = await electionsCollection(db).findOne({
       _id: new ObjectId(input.context.electionId!),
     });
-    const closed =
-      typeof election?.endTurn === "number"
-        ? currentTurn >= election.endTurn
-        : !!election?.endTime && Date.now() >= election.endTime.getTime();
+    const effectiveNow = gameState?.pausedAt ?? gameState?.lastTurnProcessed ?? new Date();
+    const closed = election && isElectionEnded(election, currentTurn, { effectiveNow });
     if (!election || closed)
       return {
         success: false,
@@ -814,10 +813,10 @@ export async function getStatePartyInfluenceOptions(
       homeState: statePartyOrg.stateId,
       party: statePartyOrg.partyId,
       retiredAt: null,
-      ...(party.countryId === "US"
+      ...(party.countryId === COUNTRY_CONFIGS.US.id
         ? {
             $or: [
-              { countryId: "US" as const },
+              { countryId: party.countryId },
               { countryId: { $exists: false } },
               { countryId: { $type: "null" as const } },
             ],

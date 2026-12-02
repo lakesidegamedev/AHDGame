@@ -142,9 +142,11 @@ export async function applyPartyInfluenceEffects(
           !isSelfEndorsementCandidate(npp, candidate) &&
           nppCanPlausiblyEndorseElection(npp, election)
         ) {
-          const gameState = await gameStateCollection<{ _id: string; currentTurn?: number }>(
-            db
-          ).findOne({ _id: "current" }, { projection: { currentTurn: 1 } });
+          const gameState = await gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { currentTurn: 1, pausedAt: 1, lastTurnProcessed: 1 } }
+          );
+          const effectiveNow = gameState?.pausedAt ?? gameState?.lastTurnProcessed ?? now;
           await upsertNppEndorsement(db, {
             npp,
             candidate,
@@ -155,7 +157,7 @@ export async function applyPartyInfluenceEffects(
             electionPhaseAtDecision: getEndorsementDecisionPhase(
               election,
               gameState?.currentTurn ?? 0,
-              now
+              effectiveNow
             ),
             arrangedBy: input.actorCharacterId,
             arrangedByParty: String(party.sequentialId),
