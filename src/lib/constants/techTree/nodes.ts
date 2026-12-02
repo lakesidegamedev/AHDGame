@@ -78,9 +78,10 @@ export const DECADE_COST: Record<string, number> = {
 };
 
 /**
- * v3 (slots 10–15): rdScore cost multipliers over DECADE_COST. Specialization
- * entries (10–12) cost double, capstones (13–15) triple — the deep tree is the
- * pacing brake, not a repricing of the legacy 9 slots players already bought.
+ * v3 (slots 10–15): rdScore cost multipliers over DECADE_COST (capped below by
+ * MAX_SPEC_RD_COST and MAX_CAPSTONE_RD_COST). Specialization entries (10–12)
+ * cost double, capstones (13–15) triple — the deep tree is the pacing brake,
+ * not a repricing of the legacy 9 slots players already bought.
  */
 export const SLOT_COST_MULT: Record<number, number> = {
   10: 2,
@@ -90,6 +91,15 @@ export const SLOT_COST_MULT: Record<number, number> = {
   14: 3,
   15: 3,
 };
+
+/**
+ * R&D score caps for specialization entries (slots 10–12) and capstones
+ * (slots 13–15). Kept below RD_DIMINISHING_THRESHOLD (100) so late-decade
+ * specializations and capstones stay reachable against the 3%/turn decay
+ * and doubled diminishing returns above 100.
+ */
+export const MAX_SPEC_RD_COST = 80;
+export const MAX_CAPSTONE_RD_COST = 95;
 
 /** First v3 slot: specialization entries begin here. */
 export const V3_SPEC_SLOTS = [10, 11, 12] as const;
@@ -6405,8 +6415,12 @@ function specToNodeV3(
   baseCost: number
 ): TechTreeNode {
   const isSpec = slot >= 10 && slot <= 12;
+  const cost = Math.min(
+    baseCost * (SLOT_COST_MULT[slot] ?? 1),
+    isSpec ? MAX_SPEC_RD_COST : MAX_CAPSTONE_RD_COST
+  );
   return {
-    ...specToNode(spec, idOf(slot), decadeId, lane, slot, baseCost * (SLOT_COST_MULT[slot] ?? 1)),
+    ...specToNode(spec, idOf(slot), decadeId, lane, slot, cost),
     prereqIds: isSpec ? [idOf(8), idOf(9)] : [idOf(slot - 3)],
     exclusiveGroup: isSpec ? `${idOf(0).replace(/-0$/, "")}-spec` : undefined,
   };
