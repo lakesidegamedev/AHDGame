@@ -21,6 +21,7 @@ import { TierSettingPanel } from "./components/TierSettingPanel";
 import { ActingLockProvider } from "./components/ActingLock";
 import { ActingOfficeNotice } from "./components/ActingOfficeNotice";
 import { RegionalTargetPanel } from "./components/RegionalTargetPanel";
+import { DirectivesPanel } from "./components/DirectivesPanel";
 import { AdvocacyTogglePanel } from "./components/AdvocacyTogglePanel";
 import { MinisterialOrderPanel } from "./components/MinisterialOrderPanel";
 import { EmergencyMechanicPanel } from "./components/EmergencyMechanicPanel";
@@ -423,6 +424,13 @@ export default function CabinetOfficePage() {
               )}
               {activeTab === "overview" && (
                 <>
+                  <DirectivesPanel
+                    countryCode={countryCode}
+                    positionId={positionId}
+                    mechanics={mechanics}
+                    regions={regions}
+                    settingsRevision={JSON.stringify(data.currentSettings)}
+                  />
                   {mechanics.tierSetting && (
                     <TierSettingPanel
                       config={mechanics.tierSetting}

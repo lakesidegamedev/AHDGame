@@ -22,6 +22,8 @@ export const RUNTIME_ACTINGAPPOINTMENTCHARGES: CollectionEntry[] = [
 
   { name: "ministerialOrders", category: "runtime" },
 
+  { name: "cabinetDirectives", category: "runtime" },
+
   { name: "governmentApprovals", category: "runtime" },
 
   {
