@@ -427,7 +427,7 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const planned = planConservedSpendingPowerMoves({
       worldEpoch: "ep-1",
       turn: 10,
-      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300, shortfall: 0 }],
+      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300 }],
       countryCurrency: new Map([["US", "USD"]]),
       rateOf: () => 1,
       centralBankCashLocalById: pureCashMap,
@@ -444,7 +444,7 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const ok = await settleConservedSpendingPowerMoves(okMem as unknown as Db, {
       worldEpoch: "ep-1",
       turn: 10,
-      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300, shortfall: 0 }],
+      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300 }],
       countryCurrency: new Map([["US", "USD"]]),
       rateOf: () => 1,
       centralBankCashLocalById: okCashMap,
@@ -463,7 +463,7 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const rej = await settleConservedSpendingPowerMoves(rejMem as unknown as Db, {
       worldEpoch: "ep-1",
       turn: 10,
-      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300, shortfall: 0 }],
+      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300 }],
       countryCurrency: new Map([["US", "USD"]]),
       rateOf: () => 1,
       centralBankCashLocalById: staleCashMap,
@@ -831,4 +831,29 @@ it("preserves the existing consumer procurement share when the active ramp is lo
   };
   expect(resolveRampPlantShare(plan, "US", 0.001, 0.005)).toBe(0.005);
   expect(resolveRampPlantShare(plan, "US", 0.001, 0.0015)).toBe(0.002);
+});
+
+it("scales all member-country credits against one shared central bank balance", () => {
+  const bankId = getBankId("SCO");
+  expect(getBankId("WAL")).toBe(bankId);
+  const moves = planConservedSpendingPowerMoves({
+    worldEpoch: "ep-1",
+    turn: 10,
+    transfers: [
+      { walletId: "hh:SCO", countryId: "SCO", amount: 300 },
+      { walletId: "hh:WAL", countryId: "WAL", amount: 700 },
+    ],
+    countryCurrency: new Map([
+      ["SCO", "GBP"],
+      ["WAL", "GBP"],
+    ]),
+    rateOf: () => 1,
+    centralBankCashLocalById: new Map([[bankId, 500]]),
+  });
+  expect(moves).toHaveLength(1);
+  expect(moves[0].legs.map(({ kind, amount }) => [kind, amount])).toEqual([
+    ["debit", 500],
+    ["credit", 150],
+    ["credit", 350],
+  ]);
 });
