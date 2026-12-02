@@ -857,3 +857,22 @@ it("scales all member-country credits against one shared central bank balance", 
     ["credit", 350],
   ]);
 });
+
+it("keeps the represented bank debit equal to multi-wallet credits after cent trimming", () => {
+  const [move] = planConservedSpendingPowerMoves({
+    worldEpoch: "ep-1",
+    turn: 10,
+    transfers: [
+      { walletId: "hh:US-1", countryId: "US", amount: 1.18 },
+      { walletId: "hh:US-2", countryId: "US", amount: 1.18 },
+    ],
+    countryCurrency: new Map([["US", "USD"]]),
+    rateOf: () => 1,
+    centralBankCashLocalById: new Map([[getBankId("US"), 1e15]]),
+  });
+  expect(move?.legs.map(({ kind, amount }) => [kind, amount])).toEqual([
+    ["debit", 2.25],
+    ["credit", 1.07],
+    ["credit", 1.18],
+  ]);
+});
