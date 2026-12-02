@@ -12,8 +12,8 @@ export type UKRegionalCouncilCohort = 1 | 2 | 3 | 4 | 5;
  * terms. The cohorts are balanced by council seats (105-129 seats each), not
  * by region count, so no single year recreates the old nationwide wipe.
  *
- * Cohort 5 resolves with the next Commons general election. Cohorts 1-4 are
- * off-cycle local elections and receive the opposition-party midterm boost.
+ * Cohorts 1-4 retain the existing opposition-party midterm boost; cohort 5
+ * remains neutral. Commons now follows a separate four-year cadence.
  */
 export const UK_REGIONAL_COUNCIL_COHORT_BY_REGION: Readonly<
   Record<string, UKRegionalCouncilCohort>
@@ -67,7 +67,7 @@ export function getUKRegionalCouncilElectionYear(
 
 /**
  * Transition/founding elections use cycle 0 and stay neutral. Thereafter,
- * cohorts 1-4 are UK regional midterms; cohort 5 is on-cycle with Commons.
+ * cohorts 1-4 receive the existing regional boost; cohort 5 remains neutral.
  */
 export function isUKRegionalCouncilMidterm(input: {
   countryId: string | null | undefined;

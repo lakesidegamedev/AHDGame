@@ -1,5 +1,6 @@
+import { recoverImposedCommonsCloses } from "@/lib/countries/uk/elections/imposedCommonsSchedule";
 import { withCampaignRules } from "@/lib/campaignTargeting/rules";
-import type { Election, GameState } from "@/lib/db/types";
+import type { Election } from "@/lib/db/types";
 import { getUkCommonsSeats } from "@/lib/constants/states";
 import { loadApportionment } from "@/lib/elections/apportionment";
 import { getSeatIdFromElection } from "@/lib/seats";
@@ -163,10 +164,18 @@ export async function spawnCommonsElection(
   if (foundingPhaseActive(ctx)) return;
   // A called snap, and every regular spawned on its shifted term clock,
   // anchors the next regular. See `planNextLowerChamberCycle`.
+  const recoveredCloses = await recoverImposedCommonsCloses(db, [fromElection], (endTime) =>
+    endTimeToLarpTurn(endTime, now, currentTurn)
+  );
+  const previous = {
+    ...fromElection,
+    preservedCommonsCloseTurn:
+      fromElection.preservedCommonsCloseTurn ?? recoveredCloses.get(fromElection._id.toString()),
+  };
   const plan = planNextLowerChamberCycle({
     electionType: "commons",
     snapType: "snap_commons",
-    prev: fromElection,
+    prev: previous,
     currentTurn,
     ctx,
     endTimeToTurn: (endTime) => endTimeToLarpTurn(endTime, now, currentTurn),
@@ -180,7 +189,7 @@ export async function spawnCommonsElection(
   const { spawn } = plan;
 
   const canonical = DEFAULT_DURATIONS.commons;
-  // Open the primary immediately: Commons' 5-year cycle (240 turns) far exceeds
+  // Open the primary immediately: Commons' 4-year cycle (192 turns) far exceeds
   // its 48h `durationHours`, so the canonical `startTurn` would otherwise land a
   // long "Opens in X turns" dead zone after the prior general ends. Mirror
   // `spawnBundestagElection` — the primary fills the gap while `primaryEndTurn` /

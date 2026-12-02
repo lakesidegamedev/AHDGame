@@ -137,8 +137,8 @@ export const UK_COMMONS_CYCLE1_END_TURN = (2024 - STARTING_YEAR) * TURNS_PER_YEA
 
 /**
  * UK parliamentary cycle period in hours (= turns).
- * 5 game-years × 48 turns/year = 240 turns.
- * Each election lasts 48h (24h primary + 24h general); the remaining 192h
+ * 4 game-years × 48 turns/year = 192 turns.
+ * Each election lasts 48h (24h primary + 24h general); the remaining 144h
  * is a gap before the next election spawns.
  */
 export const UK_COMMONS_CYCLE_PERIOD_HOURS = TURNS_PER_YEAR * 4; // 192

@@ -126,9 +126,9 @@ describe("planNextLowerChamberCycle", () => {
       1229
     );
     expect(plan?.spawn.cycle).toBe(7);
-    expect(plan?.spawn.endTurn).toBe(1468);
-    expect(plan?.electionYear).toBe(1982);
-    expect(plan?.shiftedScheduleEndTurn).toBe(1468);
+    expect(plan?.spawn.endTurn).toBe(1420);
+    expect(plan?.electionYear).toBe(1981);
+    expect(plan?.shiftedScheduleEndTurn).toBe(1420);
   });
 
   it("keeps the reset term clock for the Parliament after that, instead of snapping back to the canonical cycle", () => {
@@ -144,22 +144,38 @@ describe("planNextLowerChamberCycle", () => {
       1469
     );
     expect(plan?.spawn.cycle).toBe(8);
-    expect(plan?.spawn.endTurn).toBe(1708);
-    expect(plan?.electionYear).toBe(1987);
-    expect(plan?.shiftedScheduleEndTurn).toBe(1708);
+    expect(plan?.spawn.endTurn).toBe(1660);
+    expect(plan?.electionYear).toBe(1986);
+    expect(plan?.shiftedScheduleEndTurn).toBe(1660);
   });
 
-  it("leaves an unshifted regular on the canonical calendar with no stamp", () => {
+  it("anchors an old regular to its published close", () => {
     const plan = planFor(
       { electionType: "commons", cycle: 5, endTime: new Date(NOW.getTime() - MS) },
       1132
     );
     expect(plan?.spawn.cycle).toBe(6);
-    expect(plan?.electionYear).toBe(1980);
-    expect(plan?.shiftedScheduleEndTurn).toBeUndefined();
+    expect(plan?.electionYear).toBe(1979);
+    expect(plan?.shiftedScheduleEndTurn).toBe(1323);
   });
 
-  it("returns an imposed snap's successor to the canonical calendar", () => {
+  it("retains the cancelled regular close after an imposed snap", () => {
+    const plan = planFor(
+      {
+        electionType: "snap_commons",
+        cycle: 6,
+        imposedSnap: true,
+        preservedCommonsCloseTurn: 1400,
+        endTime: new Date(NOW.getTime() - MS),
+      },
+      1229
+    );
+    expect(plan?.spawn.cycle).toBe(7);
+    expect(plan?.spawn.endTurn).toBe(1400);
+    expect(plan?.shiftedScheduleEndTurn).toBe(1400);
+  });
+
+  it("uses the former canonical schedule for a legacy imposed snap without a recoverable row", () => {
     const plan = planFor(
       {
         electionType: "snap_commons",
@@ -169,12 +185,11 @@ describe("planNextLowerChamberCycle", () => {
       },
       1229
     );
-    expect(plan?.spawn.cycle).toBe(7);
-    expect(plan?.electionYear).toBe(1985);
-    expect(plan?.shiftedScheduleEndTurn).toBeUndefined();
+    expect(plan?.spawn.endTurn).toBe(1611);
+    expect(plan?.shiftedScheduleEndTurn).toBe(1611);
   });
 
-  it("falls back to the canonical calendar when the shifted deadline has already passed", () => {
+  it("advances the preserved clock when a deadline has passed", () => {
     // A long pause can leave no room for a primary before the shifted date.
     // Spawning nothing forever would be worse than rejoining the canonical cycle.
     const plan = planFor(
@@ -187,7 +202,7 @@ describe("planNextLowerChamberCycle", () => {
       1700
     );
     expect(plan).not.toBeNull();
-    expect(plan?.shiftedScheduleEndTurn).toBeUndefined();
-    expect(plan?.spawn.endTurn).toBeGreaterThan(1700);
+    expect(plan?.shiftedScheduleEndTurn).toBe(1852);
+    expect(plan?.spawn.endTurn).toBe(1852);
   });
 });

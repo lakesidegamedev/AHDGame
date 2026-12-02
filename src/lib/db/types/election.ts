@@ -162,6 +162,10 @@ export interface Election {
    * rescheduling every future election is not. Absent on every other election.
    */
   imposedSnap?: boolean;
+  /** Scheduled regular Commons close retained when an imposed snap cancels it. */
+  preservedCommonsCloseTurn?: number;
+  /** Imposed snap was issued without a regular Commons election to preserve. */
+  imposedCommonsNoPriorSchedule?: boolean;
   /**
    * First election after a one-party-state conversion: the former ruling
    * party's reserved share of each region's seats and, on a forced

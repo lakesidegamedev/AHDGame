@@ -317,7 +317,16 @@ async function triggerSnapElectionInTransaction(
         electionType: { $in: [lowerChamberKey, ...byElectionTypesFor(lowerChamberKey)] },
         status: { $in: ["active", "upcoming"] as ElectionStatus[] },
       },
-      { projection: { _id: 1 } }
+      {
+        projection: {
+          _id: 1,
+          state: 1,
+          electionType: 1,
+          endTurn: 1,
+          endTime: 1,
+          shiftedScheduleEndTurn: 1,
+        },
+      }
     )
     .toArray();
   const cancelledElectionIds = electionsToCancel.map((e) => e._id);
@@ -384,6 +393,17 @@ async function triggerSnapElectionInTransaction(
     const regionId = r._id as string;
     const prev = lastByRegion.get(regionId);
     const cycle = (prev?.cycle ?? 0) + 1;
+    const cancelledRegular =
+      imposed && countryId === COUNTRY_CONFIGS.UK.id
+        ? electionsToCancel.find((e) => e.electionType === "commons" && e.state === regionId)
+        : undefined;
+    const preservedCommonsCloseTurn =
+      cancelledRegular?.shiftedScheduleEndTurn ??
+      cancelledRegular?.endTurn ??
+      (cancelledRegular?.endTime
+        ? currentTurn +
+          Math.round((new Date(cancelledRegular.endTime).getTime() - now.getTime()) / 3_600_000)
+        : undefined);
     const japanRules =
       countryId === COUNTRY_CONFIGS.JP.id
         ? japanShugiinRulesForRegion(
@@ -426,6 +446,10 @@ async function triggerSnapElectionInTransaction(
       // chamber is the settlement's business and rescheduling every future
       // election is not.
       ...(imposed && { imposedSnap: true }),
+      ...(preservedCommonsCloseTurn != null && { preservedCommonsCloseTurn }),
+      ...(imposed &&
+        countryId === COUNTRY_CONFIGS.UK.id &&
+        !cancelledRegular && { imposedCommonsNoPriorSchedule: true }),
       ...(opts.conversionTerms && { conversionTerms: opts.conversionTerms }),
       totalSeats: japanRules?.totalSeats ?? seatsByRegion.get(regionId) ?? 1,
       startTime: now,

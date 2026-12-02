@@ -14,6 +14,7 @@
  * so the general still lands on its real-world year.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { ObjectId } from "mongodb";
 import type { Election } from "@/lib/db/types";
 import { canonicalTurnsForCycle } from "@/lib/elections/canonicalCycle";
 import { DEFAULT_CYCLE_ANCHOR_CONTEXT } from "@/lib/elections/cycleAnchorContext";
@@ -37,12 +38,14 @@ function makeMockDb(opts: {
   states: Array<Record<string, unknown>>;
   completed: Array<Partial<Election>>;
   live?: Array<Partial<Election>>;
+  cancelled?: Array<Partial<Election>>;
   currentTurn: number;
 }) {
-  const { states, completed, live = [], currentTurn } = opts;
+  const { states, completed, live = [], cancelled = [], currentTurn } = opts;
   const insertCalls: Omit<Election, "_id">[][] = [];
   const electionsCollection = {
     find: vi.fn().mockImplementation((filter: Record<string, unknown>) => {
+      if (filter.status === "cancelled") return { toArray: vi.fn().mockResolvedValue(cancelled) };
       if (filter.$or) return { toArray: vi.fn().mockResolvedValue([]) };
       const statusIn = (filter.status as { $in?: string[] } | undefined)?.$in ?? [];
       const isCompleted = statusIn.includes("completed") || statusIn.includes("resolved");
@@ -155,6 +158,30 @@ describe("next-cycle primaries open immediately (no 'Opens in X turns' dead zone
     expect(new Date(doc.startTime!).getTime()).toBe(NOW.getTime());
     expect(doc.primaryEndTurn).toBe(exp2.primaryEndTurn);
     expect(doc.endTurn).toBe(exp2.endTurn);
+  });
+
+  it("recovers an imposed snap's cancelled published close in turn catch-up", async () => {
+    const createdAt = new Date("2026-02-01T00:00:00Z");
+    const mock = makeMockDb({
+      states: [{ _id: "LON" }],
+      currentTurn: 400,
+      completed: [
+        {
+          _id: new ObjectId(),
+          state: "LON",
+          electionType: "snap_commons",
+          cycle: 3,
+          imposedSnap: true,
+          createdAt,
+          updatedAt: OLD,
+        },
+      ],
+      cancelled: [{ state: "LON", electionType: "commons", endTurn: 550, updatedAt: createdAt }],
+    });
+    await mount(mock);
+    const { ensureUKElections } = await import("@/lib/elections/scheduling");
+    await ensureUKElections(NOW);
+    expect(mock.insertCalls.flat().find((d) => d.state === "LON")?.endTurn).toBe(550);
   });
 
   it("ensureUKRegionalCouncilElections spawns the region's cohort cycle active now", async () => {

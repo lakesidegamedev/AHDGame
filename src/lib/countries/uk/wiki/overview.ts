@@ -24,7 +24,7 @@ Two mechanics have no US equivalent.
 
 **No-confidence votes.** Any sitting MP, in government or opposition, can table a motion of no confidence against the sitting PM. It needs a majority of the **whole** Commons (326 of 650), so abstentions and absent members count against the motion. The vote lasts 24 hours, and only one motion can run at a time, with at least 48 turns between filings. If it passes, the PM is removed immediately, the cabinet is cleared, and government formation restarts. If it fails, the PM stays. See [No-Confidence Votes](/wiki/no-confidence-votes).
 
-**Snap elections.** A sitting PM can call an early Commons election before the five-year maximum. It resets all regions at once and runs as a 48-hour sprint. A PM can call at most 2 snaps per appointment, with a 336-turn (2 real weeks) cooldown after the first, and cannot call one while a no-confidence vote or the post-election confidence motion is open. Calling a snap vacates the PM seat and clears the cabinet, so the winner is chosen through government formation afterward. If no PM is seated within 96 turns, a snap is triggered automatically. The [Snap Elections](/wiki/snap-elections) guide covers the mechanics and costs in detail.
+**Snap elections.** A sitting PM can call an early Commons election before the four-year maximum. It resets all regions at once and runs as a 48-hour sprint. A PM can call at most 2 snaps per appointment, with a 336-turn (2 real weeks) cooldown after the first, and cannot call one while a no-confidence vote or the post-election confidence motion is open. Calling a snap vacates the PM seat and clears the cabinet, so the winner is chosen through government formation afterward. If no PM is seated within 96 turns, a snap is triggered automatically. The [Snap Elections](/wiki/snap-elections) guide covers the mechanics and costs in detail.
 
 How well the government is regarded is computed from the country's own metrics and the national effects layered on them (a war, a national address, international statements, the state of the cabinet), not from the PM's favorability. See [Government Approval](/wiki/government-approval).
 
@@ -63,14 +63,14 @@ Take a region that elects 10 MPs with 100,000 votes cast, so one seat costs a qu
 uk-regional-seat-allocation
 \`\`\`
 
-A Commons election window is 48 turns, which is 48 real hours: 24 for the primary and 24 for the general election. The maximum gap between Commons elections is five years (240 turns, 10 real days). The government can call an election earlier. A successful no-confidence vote removes the Prime Minister and starts government formation. An automatic snap election follows if the vacancy deadline expires before a replacement takes office.
+A Commons election window is 48 turns, which is 48 real hours: 24 for the primary and 24 for the general election. The maximum gap between Commons elections is four years (192 turns, 8 real days). The government can call an election earlier. A successful no-confidence vote removes the Prime Minister and starts government formation. An automatic snap election follows if the vacancy deadline expires before a replacement takes office.
 
 ## Offices
 
 | Office | How filled | Term | Seats |
 | --- | --- | --- | --- |
 | Prime Minister | Confidence vote of Commons MPs | No fixed term | 1 |
-| Member of Parliament (MP) | Regional multi-seat election | Up to 5 years | 650 modern / 625 in 1953 |
+| Member of Parliament (MP) | Regional multi-seat election | Up to 4 years | 650 modern / 625 in 1953 |
 | Regional Councillor | Multi-seat regional election | Up to 5 years | 578 total |
 | Monarch | Imperial character (ceremonial) | Lifetime | 1 |
 | Governor of the Bank of England | Appointed action | 4 years | 1 |

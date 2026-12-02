@@ -101,7 +101,14 @@ export function planNextLowerChamberCycle(params: {
   prev:
     | Pick<
         Election,
-        "electionType" | "endTime" | "endTurn" | "imposedSnap" | "cycle" | "shiftedScheduleEndTurn"
+        | "electionType"
+        | "endTime"
+        | "endTurn"
+        | "imposedSnap"
+        | "cycle"
+        | "shiftedScheduleEndTurn"
+        | "preservedCommonsCloseTurn"
+        | "imposedCommonsNoPriorSchedule"
       >
     | null
     | undefined;
@@ -118,7 +125,7 @@ export function planNextLowerChamberCycle(params: {
     ctx,
     ...(countryId ? { countryId } : {}),
   };
-  if (electionType === "commons" && prev && !(prev.electionType === snapType && prev.imposedSnap)) {
+  if (electionType === "commons" && prev) {
     let anchor: number | null = null;
     if (prev.electionType === electionType) {
       anchor =
@@ -131,7 +138,15 @@ export function planNextLowerChamberCycle(params: {
           (prev.cycle - 1) * UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS;
       }
     } else if (prev.electionType === snapType) {
-      anchor = prev.endTurn ?? (prev.endTime ? endTimeToTurn(prev.endTime) : null);
+      anchor = prev.imposedSnap
+        ? prev.preservedCommonsCloseTurn != null
+          ? prev.preservedCommonsCloseTurn - UK_COMMONS_CYCLE_PERIOD_HOURS
+          : !prev.imposedCommonsNoPriorSchedule
+            ? getCycleAnchors(ctx).ukCommons +
+              prev.cycle * UK_REGIONAL_COUNCIL_CYCLE_PERIOD_HOURS -
+              UK_COMMONS_CYCLE_PERIOD_HOURS
+            : null
+        : (prev.endTurn ?? (prev.endTime ? endTimeToTurn(prev.endTime) : null));
     }
     if (anchor != null) {
       for (let skipped = 0; skipped < 20; skipped++) {

@@ -1,3 +1,4 @@
+import { recoverImposedCommonsCloses } from "./imposedCommonsSchedule";
 import { yearOfTurn } from "@/lib/utils/gameDate";
 import { readUKDevolutionState } from "../devolution/service";
 import { executiveCycleAnchor } from "../devolution/rules";
@@ -33,13 +34,8 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 /**
  * Ensure every UK region has an active/upcoming Commons election.
  *
- * Spawns anchor to the canonical LARP schedule via
- * {@link pickNextCanonicalCycle}. A regular fast-forward stays on calendar
- * (endTurn = anchors.ukCommons + (N - 1) x UK_COMMONS_CYCLE_PERIOD_HOURS). A
- * snap election resets the term clock: the post-snap regular ends at
- * `snap.endTurn + 240`, and later regulars count from that shifted schedule
- * until another snap. The stamp is the scheduled turn, so admin acceleration
- * cannot drag the calendar. See `planNextLowerChamberCycle`.
+ * Commons terms use the previous published close plus 192 turns. Called
+ * snaps reset the clock; imposed snaps retain the canceled regular close.
  *
  * If currentTurn has eaten too deep into the next canonical window, the spawner
  * walks forward rather than producing a stub race.
@@ -92,6 +88,14 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
     .sort({ updatedAt: -1 })
     .toArray();
 
+  const recoveredCloses = await recoverImposedCommonsCloses(
+    db,
+    regionIds
+      .map((id) => completedElections.find((e) => e.state === id))
+      .filter((e): e is Election => e != null),
+    (endTime) => endTimeToLarpTurn(endTime, now, currentTurn)
+  );
+
   function lastCompleted(regionId: string): Election | undefined {
     return completedElections.find((e) => e.state === regionId);
   }
@@ -130,7 +134,13 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
   for (const regionId of regionIds) {
     if (liveCommons.has(regionId)) continue;
 
-    const prev = lastCompleted(regionId);
+    const rawPrev = lastCompleted(regionId);
+    const prev = rawPrev && {
+      ...rawPrev,
+      preservedCommonsCloseTurn:
+        rawPrev.preservedCommonsCloseTurn ??
+        (rawPrev._id ? recoveredCloses.get(rawPrev._id.toString()) : undefined),
+    };
     if (justResolvedInSameTurn(prev, now, currentTurn)) continue;
 
     // Snap shift: a called snap, and every regular spawned on its shifted
@@ -146,7 +156,7 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
     if (!plan) continue;
     const { spawn } = plan;
 
-    // Open the primary immediately: UK Commons' 5-year cycle (240 turns) far
+    // Open the primary immediately: UK Commons' 4-year cycle (192 turns) far
     // exceeds its 48h `durationHours`, so the canonical `startTurn` would
     // otherwise land a long "Opens in X turns" dead zone after the prior
     // general ends. Mirror DE — the primary fills the gap; `primaryEndTurn` /
@@ -214,8 +224,8 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
  *
  * Councils are split across five annual cohorts, each retaining a five-year
  * term. The transition/founding cycle 0 is synchronized; every later cycle
- * uses the region's cohort anchor. Cohort 5 lands with the next Commons
- * election while cohorts 1-4 form the annual midterms.
+ * uses the region's cohort anchor. The existing cohort-based boost remains
+ * unchanged as Commons follows its separate four-year cadence.
  */
 export async function ensureUKRegionalCouncilElections(
   now: Date,

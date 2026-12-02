@@ -87,6 +87,13 @@ import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVot
  * 2019-default preset for back-compat with callers that haven't been
  * threaded yet (tests + any legacy code path).
  */
+/** Existing Commons deadlines remain binding when its term length changes. */
+export function hasPublishedCommonsDeadline(election: Election): boolean {
+  return (
+    election.electionType === "commons" && (election.endTurn != null || election.endTime != null)
+  );
+}
+
 export function canonicalTurns(
   election: Election,
   priorEndTurn?: number | null,
@@ -95,6 +102,18 @@ export function canonicalTurns(
   if (ctx.preset === "1991-default") {
     const frozen = frozenNativeCampaignTurns1991(election);
     if (frozen !== undefined) return frozen;
+  }
+  if (
+    election.electionType === "commons" &&
+    election.endTurn != null &&
+    election.primaryEndTurn != null &&
+    election.startTurn != null
+  ) {
+    return {
+      endTurn: election.endTurn,
+      primaryEndTurn: election.primaryEndTurn,
+      startTurn: election.startTurn,
+    };
   }
   const shifted = canadianShiftedTimerTurns(election);
   if (shifted) return shifted;
@@ -547,6 +566,11 @@ export const POST = withAdminRoute(async (_auth) => {
   let skipped = 0;
 
   for (const election of elections) {
+    // Published Commons deadlines predate the cadence change and remain binding.
+    if (hasPublishedCommonsDeadline(election)) {
+      skipped++;
+      continue;
+    }
     const canonical = canonicalTurns(election, priorEndTurnFor(election), ctx);
     if (!canonical) {
       skipped++;
@@ -584,7 +608,9 @@ export const POST = withAdminRoute(async (_auth) => {
     // can under-count valid cycles. The history-aware canonicalTurns above
     // already computes correct timestamps for post-snap cycles.
     const hasPriorSnapShift =
-      priorEndTurnFor(election) != null || canadianShiftedTimerTurns(election) != null;
+      priorEndTurnFor(election) != null ||
+      canadianShiftedTimerTurns(election) != null ||
+      (election.electionType === "commons" && election.endTurn != null);
     if (!hasPriorSnapShift) {
       const classForCycle =
         election.electionType === "sangiin"

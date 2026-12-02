@@ -215,10 +215,10 @@ describe("canonicalTurnsForCycle", () => {
       expect(canonicalTurnsForCycle({ electionType: "commons", cycle: 1 })?.endTurn).toBe(267);
     });
 
-    it("with priorEndTurn applies snap shift (priorEndTurn + 240)", () => {
+    it("with priorEndTurn applies snap shift (priorEndTurn + 192)", () => {
       expect(
         canonicalTurnsForCycle({ electionType: "commons", cycle: 4, priorEndTurn: 348 })?.endTurn
-      ).toBe(588);
+      ).toBe(540);
     });
   });
 
@@ -438,7 +438,7 @@ describe("pickNextCanonicalCycle — 24h+24h gate", () => {
       prevCycle: 1,
       currentTurn: 5, // prev ended just 5 turns ago (admin accelerated)
     });
-    expect(r1?.endTurn).toBe(507); // 267 + 240 — canonical cycle 2, not 5 + 240
+    expect(r1?.endTurn).toBe(459); // 267 + 192 — canonical cycle 2, not 5 + 240
   });
 
   it("applies snap shift when priorEndTurn is passed explicitly", () => {
@@ -448,7 +448,7 @@ describe("pickNextCanonicalCycle — 24h+24h gate", () => {
       currentTurn: 350,
       priorEndTurn: 348, // snap ended turn 348
     });
-    expect(r?.endTurn).toBe(588); // 348 + 240
+    expect(r?.endTurn).toBe(540); // 348 + 240
   });
 
   describe("holyrood / senedd (devolved standup, 2019-default)", () => {

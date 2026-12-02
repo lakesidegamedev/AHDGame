@@ -56,6 +56,7 @@ function setupMocks(opts: {
   regions?: Array<{ _id: string }>;
   seats?: Array<{ state: string; totalSeats: number }>;
   priorElections?: Array<{ state: string; electionType: string; cycle: number }>;
+  cancelTargets?: Array<Record<string, unknown>>;
 }) {
   db = createMockDb();
   // gameState
@@ -88,7 +89,7 @@ function setupMocks(opts: {
 
   // elections — find (to-cancel, returns ids), updateMany (cancel by _id),
   // find (prior elections for cycle inheritance), insertMany (spawn snaps).
-  const cancelTargets = [{ _id: new ObjectId() }, { _id: new ObjectId() }];
+  const cancelTargets = opts.cancelTargets ?? [{ _id: new ObjectId() }, { _id: new ObjectId() }];
   const toCancelCursor = {
     toArray: vi.fn().mockResolvedValue(cancelTargets),
     sort: vi.fn().mockReturnThis(),
@@ -1033,6 +1034,30 @@ describe("regime-change snaps", () => {
     });
     const inserted = db.collectionMocks["elections"]!.insertMany.mock.calls[0]?.[0];
     expect(inserted[0].imposedSnap).toBe(true);
+  });
+
+  it("pins the canceled Commons scheduled close on an imposed snap", async () => {
+    setupMocks({
+      currentTurn: 100,
+      govDoc: { _id: "UK", countryId: "UK", status: "formed", pmCharacterId: new ObjectId() },
+      regions: [{ _id: "LON" }],
+      seats: [{ state: "LON", totalSeats: 10 }],
+      cancelTargets: [
+        {
+          _id: new ObjectId(),
+          state: "LON",
+          electionType: "commons",
+          endTurn: 310,
+          shiftedScheduleEndTurn: 350,
+        },
+      ],
+    });
+    await triggerSnapElection(db as unknown as Db, "UK", new Date(), {
+      reason: "regime-change",
+      bypassLimits: true,
+    });
+    const inserted = db.collectionMocks["elections"]!.insertMany.mock.calls[0]?.[0];
+    expect(inserted[0]).toMatchObject({ preservedCommonsCloseTurn: 350 });
   });
 
   it("stamps a conversion's terms on every race it spawns, and only then", async () => {

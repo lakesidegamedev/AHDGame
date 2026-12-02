@@ -20,8 +20,8 @@ export const DEFAULT_DURATIONS: Record<
   governor: { durationHours: 192, primaryDurationHours: 168, generalDurationHours: 24 }, // 4 years (168-turn primary + 24-turn general)
   stateSenate: { durationHours: 192, primaryDurationHours: 168, generalDurationHours: 24 }, // 4 years (168-turn primary + 24-turn general)
   president: { durationHours: 192, primaryDurationHours: 168, generalDurationHours: 24 }, // 4 years (168-turn primary + 24-turn general)
-  commons: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 }, // 48h election (24h primary + 24h general); 5-year cycle gap handled in ensureUKElections
-  regionalCouncil: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 }, // synchronized with Commons cycle
+  commons: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 }, // 48h election (24h primary + 24h general); 4-year cycle gap handled in ensureUKElections
+  regionalCouncil: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 }, // five-year staggered regional cycle
   // JP election types
   shugiin: { durationHours: 192, primaryDurationHours: 168, generalDurationHours: 24 }, // 4 game-years (168-turn primary + 24-turn general)
   sangiin: { durationHours: 144, primaryDurationHours: 120, generalDurationHours: 24 }, // half-elections every 3 game-years

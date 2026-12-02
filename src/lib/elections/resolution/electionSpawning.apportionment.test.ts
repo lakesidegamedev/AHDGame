@@ -4,7 +4,7 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
-import { spawnHouseElection } from "./electionSpawning";
+import { spawnCommonsElection, spawnHouseElection } from "./electionSpawning";
 import type { Election } from "@/lib/db/types";
 
 /**
@@ -74,5 +74,36 @@ describe("spawnHouseElection — seat count follows the live apportionment (#119
     const inserted = vi.mocked(db.collection("elections").insertOne).mock
       .calls[0][0] as unknown as Election;
     expect(inserted.totalSeats).toBe(22);
+  });
+});
+
+it("direct Commons resolution preserves an imposed snap's cancelled deadline", async () => {
+  const db = createMockDb();
+  const createdAt = new Date("2026-01-01T00:00:00Z");
+  const elections = db.collection("elections");
+  elections.findOne = vi.fn().mockResolvedValue(null);
+  elections.find = vi
+    .fn()
+    .mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ state: "LON", updatedAt: createdAt, endTurn: 550 }]),
+    } as never);
+  elections.insertOne = vi.fn().mockResolvedValue({ insertedId: new ObjectId() });
+  db.collection("gameState").findOne = vi.fn().mockResolvedValue({ currentTurn: 400 });
+  await spawnCommonsElection(
+    db as never,
+    {
+      _id: new ObjectId(),
+      countryId: "UK",
+      electionType: "snap_commons",
+      state: "LON",
+      cycle: 3,
+      imposedSnap: true,
+      createdAt,
+    } as Election,
+    new Date("2026-02-01T00:00:00Z")
+  );
+  expect(vi.mocked(elections.insertOne).mock.calls[0][0]).toMatchObject({
+    endTurn: 550,
+    shiftedScheduleEndTurn: 550,
   });
 });

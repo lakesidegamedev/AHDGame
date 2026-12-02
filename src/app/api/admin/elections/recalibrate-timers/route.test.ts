@@ -11,6 +11,7 @@ vi.mock("@/lib/turnSystem", () => ({
 
 import {
   canonicalTurns,
+  hasPublishedCommonsDeadline,
   shouldReactivatePrematureElection,
   effectiveStartTurn,
 } from "@/lib/api/commands/admin/elections/recalibrate-timers/handlers";
@@ -41,13 +42,22 @@ describe("effectiveStartTurn — recalibrated active elections open immediately"
   });
 });
 
+describe("published Commons deadlines", () => {
+  it("protects both turn-based and legacy date-only elections", () => {
+    expect(hasPublishedCommonsDeadline(e("commons", 2, { endTurn: 507 }))).toBe(true);
+    expect(hasPublishedCommonsDeadline(e("commons", 2, { endTime: new Date() }))).toBe(true);
+    expect(hasPublishedCommonsDeadline(e("regionalCouncil", 2, { endTurn: 507 }))).toBe(false);
+    expect(hasPublishedCommonsDeadline(e("commons", 2))).toBe(false);
+  });
+});
+
 describe("canonicalTurns — bootstrap anchors", () => {
   it("commons cycle 1 → 267 (July 2024)", () => {
     expect(canonicalTurns(e("commons", 1))?.endTurn).toBe(267);
   });
 
-  it("commons cycle 2 → 267 + 240 = 507", () => {
-    expect(canonicalTurns(e("commons", 2))?.endTurn).toBe(507);
+  it("commons cycle 2 → 267 + 192 = 459", () => {
+    expect(canonicalTurns(e("commons", 2))?.endTurn).toBe(459);
   });
 
   it("shugiin cycle 1 → 288 (LARP year 2024)", () => {
@@ -60,8 +70,8 @@ describe("canonicalTurns — bootstrap anchors", () => {
 });
 
 describe("canonicalTurns — snap-shifted anchors", () => {
-  it("commons cycle 4 with priorEndTurn 300 → 300 + 240 = 540", () => {
-    expect(canonicalTurns(e("commons", 4), 300)?.endTurn).toBe(540);
+  it("commons cycle 4 with priorEndTurn 300 → 300 + 192 = 492", () => {
+    expect(canonicalTurns(e("commons", 4), 300)?.endTurn).toBe(492);
   });
 
   it("regionalCouncil cycle 3 ignores priorEndTurn and retains its cohort anchor", () => {
