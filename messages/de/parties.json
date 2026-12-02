@@ -19,7 +19,7 @@
       "shortTitle": "Künftige britische Parteiführungswahlen auf {turns} Runden festlegen.",
       "label": "Wahldauer in Runden (mindestens {min}, höchstens {max})",
       "invalid": "Die Dauer muss zwischen {min} und {max} Runden liegen.",
-      "ukShort": "Dieser Vorschlag gilt nur für künftige britische Parteiführungswahlen. Laufende Abstimmungen und Ausschusswahlen behalten ihre bisherige Dauer.",
+      "ukShort": "Britische Parteiführungswahlen können nur 96 Runden (vier Tage) dauern. Dieser Vorschlag gilt nur für künftige Führungswahlen; laufende Abstimmungen und Ausschusswahlen behalten ihre bisherige Dauer.",
       "standard": "Reguläre Dauern gelten auch für Ausschusswahlen und können laufende Abstimmungen ändern."
     },
     "memberRoster": {
