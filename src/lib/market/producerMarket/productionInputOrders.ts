@@ -68,7 +68,7 @@ export function buildProducerInputOrders({
   });
   const resources = new Map<string, { available: number; coefficients: number[] }>();
   const resource = (commodity: string, book: string) => {
-    const key = JSON.stringify([commodity, book]);
+    const key = `${commodity}\0${book}`;
     let row = resources.get(key);
     if (!row) {
       row = { available: 0, coefficients: Array(segments.length).fill(0) };
@@ -93,14 +93,14 @@ export function buildProducerInputOrders({
   for (const offer of input.residualOffers ?? []) {
     if (input.electricityNetwork && offer.commodity === "energy") continue;
     if (!offer.countryId || !(offer.units > 0)) continue;
-    const key = JSON.stringify([offer.commodity, offer.book]);
+    const key = `${offer.commodity}\0${offer.book}`;
     const set = wideCountries.get(key) ?? new Set<string>();
     set.add(offer.countryId);
     wideCountries.set(key, set);
   }
   const realOnly = new Map<string, { available: number; coefficients: number[] }>();
   const realOnlyRow = (commodity: string, book: string) => {
-    const key = JSON.stringify([commodity, book]);
+    const key = `${commodity}\0${book}`;
     if (!wideCountries.has(key)) return undefined;
     let row = realOnly.get(key);
     if (!row) {
@@ -119,7 +119,7 @@ export function buildProducerInputOrders({
         Math.max(0, segment.to * recipe.unitsPerOutput - owned) -
         Math.max(0, segment.from * recipe.unitsPerOutput - owned);
       resource(recipe.commodity, recipe.book).coefficients[j] += need;
-      const own = wideCountries.get(JSON.stringify([recipe.commodity, recipe.book]));
+      const own = wideCountries.get(`${recipe.commodity}\0${recipe.book}`);
       const row =
         country && own?.has(country) ? undefined : realOnlyRow(recipe.commodity, recipe.book);
       if (row) row.coefficients[j] += need;
@@ -152,7 +152,7 @@ export function buildProducerInputOrders({
       Math.min(offer.units, offer.deliverableUnits ?? offer.units)
     );
   for (const offer of input.residualOffers ?? [])
-    if (wideCountries.get(JSON.stringify([offer.commodity, offer.book]))?.has(offer.countryId!))
+    if (wideCountries.get(`${offer.commodity}\0${offer.book}`)?.has(offer.countryId!))
       resource(offer.commodity, offer.book).available += offer.units;
   const feasible = feasibleProduction({
     activities: segments.map((s) => ({

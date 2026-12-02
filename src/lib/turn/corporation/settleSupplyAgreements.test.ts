@@ -521,40 +521,43 @@ describe("settleSupplyAgreements delivery persistence", () => {
       thresholds: {} as never,
     });
 
-    expect(db.collectionMocks.supplyAgreements.bulkWrite).toHaveBeenCalledWith([
-      {
-        updateOne: {
-          filter: {
-            _id: agreementId,
-            $or: [{ lastDeliveryTurn: { $exists: false } }, { lastDeliveryTurn: { $lte: 5 } }],
-          },
-          update: {
-            $set: {
-              lastDeliveryTurn: 5,
-              lastDeliveredUnits: 30,
-              lastBuyerConsumptionUnits: 30,
-              previousDeliveryTurn: 4,
-              previousDeliveredUnits: 0,
-              previousBuyerConsumptionUnits: 25,
-              // #1147: persisted so the contract row can explain its own
-              // charge. Zero here means no production sink, so nothing is owed.
-              lastShortfallUnits: 0,
-              lastShortfallPenaltyAnchor: 0,
-              lastSupplierCashDelta: 0,
-              lastBuyerCashDelta: 0,
-              lastUnpaidSettlementAnchor: 0,
-              updatedAt: now,
+    expect(db.collectionMocks.supplyAgreements.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: {
+              _id: agreementId,
+              $or: [{ lastDeliveryTurn: { $exists: false } }, { lastDeliveryTurn: { $lte: 5 } }],
             },
-            $unset: {
-              lastAchievableUnits: "",
-              lastCreditedProductionUnits: "",
-              lastSupplierCashCurrency: "",
-              lastBuyerCashCurrency: "",
+            update: {
+              $set: {
+                lastDeliveryTurn: 5,
+                lastDeliveredUnits: 30,
+                lastBuyerConsumptionUnits: 30,
+                previousDeliveryTurn: 4,
+                previousDeliveredUnits: 0,
+                previousBuyerConsumptionUnits: 25,
+                // #1147: persisted so the contract row can explain its own
+                // charge. Zero here means no production sink, so nothing is owed.
+                lastShortfallUnits: 0,
+                lastShortfallPenaltyAnchor: 0,
+                lastSupplierCashDelta: 0,
+                lastBuyerCashDelta: 0,
+                lastUnpaidSettlementAnchor: 0,
+                updatedAt: now,
+              },
+              $unset: {
+                lastAchievableUnits: "",
+                lastCreditedProductionUnits: "",
+                lastSupplierCashCurrency: "",
+                lastBuyerCashCurrency: "",
+              },
             },
           },
         },
-      },
-    ]);
+      ],
+      { ordered: false }
+    );
   });
 
   it("uses the current database balance for the solvency floor", async () => {

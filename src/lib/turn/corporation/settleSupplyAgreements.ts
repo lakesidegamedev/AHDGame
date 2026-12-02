@@ -63,7 +63,6 @@ import type { CorporationLookups } from "./types";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { emitTxBulk } from "@/lib/financialTxLog/emit";
 import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
-import { partitionedBulkWrite } from "./partitionedBulkWrite";
 import { fundedContractDeliveries, type FundedPairFlows } from "./rules/contractFundedDeliveries";
 import {
   resolveCorpLiquidCurrencyCode,
@@ -952,9 +951,9 @@ async function publishSupplyProjectionPart(
         },
       });
     }
-    // One op per live agreement (~27k on a mature world), each keyed by its
-    // own `_id`, so the batches can be applied side by side.
-    await partitionedBulkWrite(supplyAgreementsCollection(db), deliveryOps);
+    // Each op in a projection chunk updates a distinct agreement `_id`, so
+    // unordered bulkWrite avoids serializing 1,024 updates inside the tx.
+    await supplyAgreementsCollection(db).bulkWrite(deliveryOps, { ordered: false });
   }
   if (txEntries.length > 0) await emitTxBulk(db, txEntries, thresholds);
 }

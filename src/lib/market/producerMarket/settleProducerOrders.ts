@@ -52,45 +52,89 @@ export function settleProducerOrders(
         eligible: eligibleSetOf(order),
         quantityGroup,
         wanted,
-        orderLimitId: JSON.stringify(["order", order.id]),
-        accountLimitId: JSON.stringify(["account", order.accountId]),
-        spendLimitId: order.spendGroup && JSON.stringify(["spend", order.spendGroup.id]),
-        quantityLimitId:
-          order.quantityGroup && JSON.stringify(["quantity", order.quantityGroup.id]),
+        orderLimitId: `o:${order.id}`,
+        accountLimitId: `a:${order.accountId}`,
+        spendLimitId: order.spendGroup ? `s:${order.spendGroup.id}` : undefined,
+        quantityLimitId: order.quantityGroup ? `q:${order.quantityGroup.id}` : undefined,
         orderBudget: carriedOrder
           ? carriedOrder.orderBudget
           : (order.maximumSpend ?? Number.MAX_VALUE),
       };
     });
     type Member = (typeof members)[number];
+    let maxMemberLimitPrice = -Infinity;
+    let initialWanted = 0;
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      if (m.wanted > 0) {
+        initialWanted += m.wanted;
+        if (m.order.maximumUnitPrice > maxMemberLimitPrice)
+          maxMemberLimitPrice = m.order.maximumUnitPrice;
+      }
+    }
+    if (!(initialWanted > 0)) return;
     const key = bookKey(group[0].commodity, group[0].book);
     const pairRouted = members.some((m) => context.hasRestrictions(m.order));
     const routed = pairRouted || members.some((m) => m.eligible);
     // Reachability depends on route classes, not the number of plants sharing
     // each class. Reuse member cohorts across every supplier and price level.
-    const classes = [...new Set(members.map((m) => m.eligible))];
-    const classOf = new Map(classes.map((set, i) => [set, i]));
+    const classes: (ReadonlySet<string> | null | undefined)[] = [];
+    const classOf = new Map<ReadonlySet<string> | null | undefined, number>();
+    const membersByClass: Member[][] = [];
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i];
+      let ci = classOf.get(m.eligible);
+      if (ci === undefined) {
+        ci = classes.length;
+        classes.push(m.eligible);
+        classOf.set(m.eligible, ci);
+        membersByClass.push([]);
+      }
+      membersByClass[ci].push(m);
+    }
     const cohortMembers = new Map<string, Member[]>();
     const reachability = new Map<string, { key: string; live: Member[] }>();
     const reachable = (supplier: ProducerOffer) => {
       let result = reachability.get(supplier.id);
       if (!result) {
-        const indices = classes.flatMap((set, i) => (!set || set.has(supplier.id) ? [i] : []));
-        const allowed = new Set(indices);
-        const eligibleMembers = pairRouted
-          ? members.filter(
-              (m) => allowed.has(classOf.get(m.eligible)!) && context.mayTrade(m.order, supplier)
-            )
-          : undefined;
-        const key = JSON.stringify(
-          eligibleMembers ? eligibleMembers.map((m) => m.order.id) : indices
-        );
-        let live = cohortMembers.get(key);
-        if (!live) {
-          live = eligibleMembers ?? members.filter((m) => allowed.has(classOf.get(m.eligible)!));
-          cohortMembers.set(key, live);
+        const matchedClasses: number[] = [];
+        for (let i = 0; i < classes.length; i++) {
+          const set = classes[i];
+          if (!set || set.has(supplier.id)) matchedClasses.push(i);
         }
-        result = { key, live };
+        if (pairRouted) {
+          const eligibleMembers: Member[] = [];
+          const ids: string[] = [];
+          for (let ci = 0; ci < matchedClasses.length; ci++) {
+            const bucket = membersByClass[matchedClasses[ci]];
+            for (let j = 0; j < bucket.length; j++) {
+              const m = bucket[j];
+              if (context.mayTrade(m.order, supplier)) {
+                eligibleMembers.push(m);
+                ids.push(m.order.id);
+              }
+            }
+          }
+          const cKey = ids.join(",");
+          let live = cohortMembers.get(cKey);
+          if (!live) {
+            live = eligibleMembers;
+            cohortMembers.set(cKey, live);
+          }
+          result = { key: cKey, live };
+        } else {
+          const cKey = matchedClasses.join(",");
+          let live = cohortMembers.get(cKey);
+          if (!live) {
+            live = [];
+            for (let ci = 0; ci < matchedClasses.length; ci++) {
+              const bucket = membersByClass[matchedClasses[ci]];
+              for (let j = 0; j < bucket.length; j++) live.push(bucket[j]);
+            }
+            cohortMembers.set(cKey, live);
+          }
+          result = { key: cKey, live };
+        }
         reachability.set(supplier.id, result);
       }
       return result;
@@ -124,6 +168,17 @@ export function settleProducerOrders(
     ];
     for (const { price, pool, curve } of segments) {
       context.input.checkBudget?.();
+      if (!(pool.total > 0)) continue;
+      if (!curve && price > maxMemberLimitPrice) break;
+      let anyEligibleAtPrice = false;
+      for (let i = 0; i < members.length; i++) {
+        const m = members[i];
+        if (m.wanted > 0 && price <= m.order.maximumUnitPrice) {
+          anyEligibleAtPrice = true;
+          break;
+        }
+      }
+      if (!anyEligibleAtPrice) continue;
       // What a member could still buy at this level: target, reservation group,
       // limit price, and the order, account and spend-group budgets.
       const capOf = (m: Member): number => {
@@ -199,10 +254,11 @@ export function settleProducerOrders(
           suppliers ? routedPools.get(suppliers)!.stock.total : pool.total,
           segmentLimit?.left ?? Infinity
         );
+      const openingCap = new Map<Member, number>();
       for (let round = 0; round <= members.length + cohorts.size; round++) {
         // Nothing is bought until the proposals are set, so each member's cap
         // is read once per round; purchases below read it afresh.
-        const openingCap = new Map<Member, number>();
+        openingCap.clear();
         const capAtOpen = (m: Member): number => {
           let cap = openingCap.get(m);
           if (cap === undefined) openingCap.set(m, (cap = capOf(m)));
@@ -368,6 +424,96 @@ export function settleProducerOrders(
         wanted = Math.max(0, wanted - take);
         if (quantityGroup) quantityGroup.remaining = Math.max(0, quantityGroup.remaining - take);
         orderBudget = Math.max(0, orderBudget - amount);
+      }
+      return;
+    }
+    if (!order.supplierOfferId && order.contractUnitPrice == null) {
+      const ownTake = (0, context.fillOwnStock)(order, wanted);
+      wanted = Math.max(0, wanted - ownTake);
+      if (quantityGroup && ownTake > 0)
+        quantityGroup.remaining = Math.max(0, quantityGroup.remaining - ownTake);
+      if (!(wanted > 0)) return;
+      const pools = context.sortedPoolsByBook.get(key) ?? [];
+      for (let pi = 0; pi < pools.length; pi++) {
+        const [price, pool] = pools[pi];
+        if (!(wanted > 0) || price > order.maximumUnitPrice) break;
+        if (!(pool.total > 0)) continue;
+        const poolOffers = context.offersByPool.get(pool) ?? [];
+        const group: ProducerOffer[] = [];
+        let total = 0;
+        for (let oi = 0; oi < poolOffers.length; oi++) {
+          const offer = poolOffers[oi];
+          if (offer.accountId === order.accountId) continue;
+          if (!context.mayTrade(order, offer)) continue;
+          if (eligible && !eligible.has(offer.id)) continue;
+          const avail = context.remaining.get(offer.id)!;
+          if (!(avail > 0)) continue;
+          group.push(offer);
+          total += avail;
+        }
+        if (!(total > 0)) continue;
+        const budget = Math.min(
+          context.budgets.get(order.accountId)!,
+          orderBudget,
+          (0, context.groupBudget)(order)
+        );
+        const take = Math.min(wanted, total, price === 0 ? wanted : budget / price);
+        if (!(take > 0)) continue;
+        const fill = context.fillsWithCountries(
+          order,
+          {
+            orderId: order.id,
+            kind: "sale",
+            unitPrice: price,
+            units: take,
+          },
+          group
+        );
+        context.fills.push(fill);
+        if (order.wholeUnits) {
+          context.wholePurchases.record(order, fill, () =>
+            directSupplyShares(group, context.remaining.get, total)
+          );
+        }
+        for (let gi = 0; gi < group.length; gi++) {
+          const offer = group[gi];
+          const available = context.remaining.get(offer.id)!;
+          const units = Math.min(available, (take / total) * available);
+          if (!(units > 0)) continue;
+          (0, context.recordDelivery)(offer, order, units);
+          const amount = units * price;
+          if (!Number.isFinite(amount)) throw new Error("Non-finite trade value");
+          context.tradeCount++;
+          const observed = context.prices.get(key) ?? {
+            commodity: order.commodity,
+            book: order.book,
+            units: 0,
+            value: 0,
+            unitPrice: 0,
+          };
+          observed.units += units;
+          observed.value += amount;
+          observed.unitPrice = observed.value / observed.units;
+          context.prices.set(key, observed);
+          wanted = Math.max(0, wanted - units);
+          if (quantityGroup) quantityGroup.remaining = Math.max(0, quantityGroup.remaining - units);
+          context.remaining.set(offer.id, Math.max(0, available - units));
+          orderBudget = Math.max(0, orderBudget - amount);
+          context.budgets.set(
+            order.accountId,
+            Math.max(0, context.budgets.get(order.accountId)! - amount)
+          );
+          (0, context.spendFromGroup)(order, amount);
+          (0, context.debit)(order.accountId, amount);
+          context.cash.set(offer.accountId, (0, context.credited)(offer.accountId, amount));
+          const buyer = context.orderResults.get(order.id)!;
+          buyer.deliveredUnits += units;
+          buyer.cost += amount;
+          const seller = context.offerResults.get(offer.id)!;
+          seller.soldUnits += units;
+          seller.deliveredUnits += units;
+          seller.revenue += amount;
+        }
       }
       return;
     }
@@ -700,7 +846,7 @@ export function settleProducerOrders(
       if (order.demandStep && order.demandStep > 0) row.funded += delivered;
     }
     for (const [key, units] of context.deliveredAcross) {
-      const [seller, buyer, commodity] = JSON.parse(key) as [string, string, string];
+      const [seller, buyer, commodity] = key.split("\0");
       (0, context.countryBookRow)(buyer, commodity).imports += units;
       (0, context.countryBookRow)(seller, commodity).exports += units;
     }
