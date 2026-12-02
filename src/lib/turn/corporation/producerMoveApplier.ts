@@ -85,7 +85,7 @@ export function producerMoveApplier(db: Db, turn: number) {
       // A Treasury-funded move whose guarded debit found less cash than read
       // moved nothing; the public buyer goes without this turn.
       if (result.status === "rejected" && options.tolerateRejected) continue;
-      // Reconcile a previously applied funding batch rather than minting it twice.
+      // Reconcile funding batches without minting the same cash twice.
       if (result.status === "rejected") {
         const corrected = await reconcileAppliedFunding(db, move);
         if (corrected) continue;
