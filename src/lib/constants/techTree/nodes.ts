@@ -91,6 +91,22 @@ export const SLOT_COST_MULT: Record<number, number> = {
   15: 3,
 };
 
+/**
+ * R&D score caps for specialization entries (slots 10–12) and capstones
+ * (slots 13–15). Kept below RD_DIMINISHING_THRESHOLD (100) so late-decade
+ * specializations and capstones stay reachable against the 3%/turn decay
+ * and doubled diminishing returns above 100.
+ */
+export const MAX_SPEC_RD_COST = 80;
+export const MAX_CAPSTONE_RD_COST = 95;
+
+export function v3SlotRdCost(baseCost: number, slot: number): number {
+  const raw = baseCost * (SLOT_COST_MULT[slot] ?? 1);
+  if (slot >= 10 && slot <= 12) return Math.min(raw, MAX_SPEC_RD_COST);
+  if (slot >= 13) return Math.min(raw, MAX_CAPSTONE_RD_COST);
+  return raw;
+}
+
 /** First v3 slot: specialization entries begin here. */
 export const V3_SPEC_SLOTS = [10, 11, 12] as const;
 /** Capstone slots: one per specialization, prereq = its entry. */
@@ -6406,7 +6422,7 @@ function specToNodeV3(
 ): TechTreeNode {
   const isSpec = slot >= 10 && slot <= 12;
   return {
-    ...specToNode(spec, idOf(slot), decadeId, lane, slot, baseCost * (SLOT_COST_MULT[slot] ?? 1)),
+    ...specToNode(spec, idOf(slot), decadeId, lane, slot, v3SlotRdCost(baseCost, slot)),
     prereqIds: isSpec ? [idOf(8), idOf(9)] : [idOf(slot - 3)],
     exclusiveGroup: isSpec ? `${idOf(0).replace(/-0$/, "")}-spec` : undefined,
   };
