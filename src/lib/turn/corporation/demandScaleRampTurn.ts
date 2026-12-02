@@ -419,6 +419,40 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
   };
 }
 
+export async function confirmedSpendingPowerTransfersAnchor(
+  db: Db,
+  worldEpoch: string,
+  turn: number
+): Promise<number> {
+  const prefix = `producer-hh-spending-power-transfer:${worldEpoch}:${turn}:`;
+  const records = await bankMoneyMovesCollection<{
+    _id: string;
+    status: MoneyMoveStatus;
+    legs: (MoneyMoveLeg & { applied?: boolean })[];
+  }>(db)
+    .find(
+      { _id: { $gte: prefix, $lt: prefix + "\uFFFF" }, status: "applied" },
+      { projection: { legs: 1 } }
+    )
+    .toArray();
+  return records.reduce(
+    (total, record) =>
+      total +
+      record.legs.reduce((subtotal, leg) => {
+        const rate = leg.valuation?.localPerAnchor;
+        return leg.kind === "credit" &&
+          leg.applied &&
+          leg.collection === PRODUCER_ACCOUNTS &&
+          typeof rate === "number" &&
+          Number.isFinite(rate) &&
+          rate > 0
+          ? subtotal + leg.amount / rate
+          : subtotal;
+      }, 0),
+    0
+  );
+}
+
 export interface ConservedSpendingPowerReconciliation {
   confirmedCreditAnchorByWallet: ReadonlyMap<string, number>;
   remainingBroadMoneyAnchorByCountry: ReadonlyMap<string, number>;

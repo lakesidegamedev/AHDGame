@@ -6,6 +6,7 @@
  * independent circuit breakers and 12-turn green-streak plateau gates.
  */
 import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
+import { HOUSEHOLD_SPENDING_POWER_SHARE } from "../householdSpendingPowerRules";
 import type { PurchaseOrder } from "../producerQuotes";
 
 export const DEMAND_SCALE_RAMP_STAGE = {
@@ -40,6 +41,7 @@ export interface DemandScaleRampEnvInput {
   demandScaleRampHoldTurns?: number;
   demandScaleRampPlateaus?: readonly number[];
   demandScaleRampConserveM2?: boolean;
+  householdSpendingPowerShare?: number;
 }
 
 export interface DemandScaleRampConfig {
@@ -56,6 +58,7 @@ export interface DemandScaleRampConfig {
   conserveM2: boolean;
   /** Target PCE share of (pop * medianIncome) at demandScale = 1.0. */
   targetHouseholdPceShare: number;
+  initialHouseholdSpendingPowerShare: number;
   /** Maximum lead above activeCapacityGdpShare when all tripwires are clear. */
   maxLeadPremium: number;
   /** Largest upward relative step per turn. */
@@ -181,6 +184,11 @@ export function normalizeDemandScaleRampConfig(
     plateauHoldTurns,
     conserveM2: env.demandScaleRampConserveM2 !== false,
     targetHouseholdPceShare: DEFAULT_DEMAND_SCALE_TARGET_PCE_SHARE,
+    initialHouseholdSpendingPowerShare: clamp(
+      finiteOr(env.householdSpendingPowerShare, HOUSEHOLD_SPENDING_POWER_SHARE),
+      Number.EPSILON,
+      1
+    ),
     maxLeadPremium: DEFAULT_DEMAND_SCALE_MAX_LEAD_PREMIUM,
     maxRisePerTurn: DEFAULT_DEMAND_SCALE_MAX_RISE_PER_TURN,
     maxDropPerTurn: DEFAULT_DEMAND_SCALE_MAX_DROP_PER_TURN,
@@ -271,11 +279,13 @@ export function stepDemandScaleRamp(
     };
   }
 
-  const floor = Math.min(DEMAND_SCALE_MIN_ACTIVE_FLOOR, activeCeiling);
-  const prevScale =
-    prev && Number.isFinite(prev.demandScale) && prev.demandScale > 0
-      ? clamp(prev.demandScale, floor, maxCap)
-      : clamp(capShare, floor, activeCeiling);
+  const startupScale = Math.min(
+    activeCeiling,
+    config.initialHouseholdSpendingPowerShare / config.targetHouseholdPceShare
+  );
+  const floor = Math.min(DEMAND_SCALE_MIN_ACTIVE_FLOOR, startupScale);
+  const hasPriorScale = prev != null && Number.isFinite(prev.demandScale) && prev.demandScale > 0;
+  const prevScale = hasPriorScale ? clamp(prev.demandScale, 0, maxCap) : startupScale;
 
   // Lead-car pull tapers smoothly to 1.00 near the active plateau ceiling; soft pause zeroes lead.
   const ceilingHeadroom =
@@ -287,11 +297,9 @@ export function stepDemandScaleRamp(
   const rawTarget = clamp(capShare * leadMultiplier, floor, activeCeiling);
   const maxUp = config.paused ? prevScale : prevScale * (1 + config.maxRisePerTurn);
   const minDown = prevScale * (1 - config.maxDropPerTurn);
-  const nextScale = clamp(
-    rawTarget,
-    Math.min(minDown, activeCeiling),
-    Math.min(maxUp, activeCeiling)
-  );
+  const nextScale = hasPriorScale
+    ? clamp(rawTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))
+    : startupScale;
 
   // Milestone plateau verification gate (strictly consecutive turns, frozen when paused).
   const isConsecutiveTurn = prev != null && prev.turn === turn - 1;

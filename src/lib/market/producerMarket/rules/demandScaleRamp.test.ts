@@ -404,3 +404,18 @@ it("treats a fully exhausted active extraction allocation as a physical supply b
     stepDemandScaleRamp(undefined, telemetry, normalizeDemandScaleRampConfig({}), 12).tripwireReason
   ).toBe("physical_supply_wall");
 });
+
+it("starts at the configured legacy household top-up rate before taking its first glide step", () => {
+  const legacyShare = 0.0000714;
+  const config = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    householdSpendingPowerShare: legacyShare,
+  });
+  const first = stepDemandScaleRamp(undefined, CALM_TELEMETRY, config, 362);
+  const second = stepDemandScaleRamp(first.nextState, CALM_TELEMETRY, config, 363);
+  expect(first.householdSpendingPowerShare).toBeCloseTo(legacyShare, 12);
+  expect(second.householdSpendingPowerShare).toBeGreaterThan(legacyShare);
+  expect(second.householdSpendingPowerShare).toBeLessThanOrEqual(
+    legacyShare * (1 + config.maxRisePerTurn) + Number.EPSILON
+  );
+});

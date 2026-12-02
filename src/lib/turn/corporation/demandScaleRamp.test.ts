@@ -333,6 +333,7 @@ async function runRampFixtureTurn(options: FixtureOptions) {
     .docs.find((d) => d._id === `${worldEpoch}:${options.turn}`) as
     | {
         books?: unknown[];
+        householdSpendingPowerTransfers?: { totalAnchor: number };
         demandScaleRamp?: Record<
           string,
           {
@@ -537,6 +538,7 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
       expect(conservedPowerMoves[0]?.legs.some((l: { kind: string }) => l.kind === "mint")).toBe(
         false
       );
+      expect(run.outcomeDoc?.householdSpendingPowerTransfers?.totalAnchor).toBeGreaterThan(0);
       // Zero audit mismatch warnings in settleFundedProducerTurn!
       const auditWarnings = (run.result.turnWarnings ?? []).filter((w) =>
         w.includes("New household income audit")

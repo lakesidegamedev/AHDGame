@@ -114,7 +114,10 @@ import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producer
 import { fundedBuyerDemandRows } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
 import type { DemandScaleRampCountryState } from "@/lib/market/producerMarket/rules/demandScaleRamp";
-import type { DemandScaleRampCountryTelemetryRecord } from "@/lib/turn/corporation/demandScaleRampTurn";
+import {
+  confirmedSpendingPowerTransfersAnchor,
+  type DemandScaleRampCountryTelemetryRecord,
+} from "@/lib/turn/corporation/demandScaleRampTurn";
 
 export async function settleFundedProducerTurn(
   context: RunFundedProducerTurnStageContext
@@ -597,6 +600,9 @@ export async function publishFundedProducerTurn(
   };
   const newIncomeRecord = (source: "growth" | "spendingPower") =>
     newIncomeRecords[source].totalAnchor > 0 ? newIncomeRecords[source] : null;
+  const conservedSpendingPower = context.demand.nextDemandScaleRampByCountry
+    ? await confirmedSpendingPowerTransfersAnchor(context.db, context.worldEpoch, context.turn)
+    : 0;
   let newIncomeAudit: string | null = null;
   if (plannedNewIncome) {
     const minted = await newHouseholdIncomeMinted(context.db, context.turn);
@@ -806,6 +812,9 @@ export async function publishFundedProducerTurn(
       // The population-times-wage top-up, recorded as its own source.
       ...(newIncomeRecord("spendingPower")
         ? { householdSpendingPower: newIncomeRecord("spendingPower") }
+        : {}),
+      ...(conservedSpendingPower > 0
+        ? { householdSpendingPowerTransfers: { totalAnchor: conservedSpendingPower } }
         : {}),
       // M4 demand-scale ramp telemetry (recorded in both MEASURE stage 1 and ACTIVE stage 2).
       ...(Object.keys(context.demand.demandScaleRampTelemetry ?? {}).length > 0
