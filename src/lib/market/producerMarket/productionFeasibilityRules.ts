@@ -35,15 +35,24 @@ export function feasibleProduction(input: {
   // Identical columns affect the objective and every resource only through
   // their total activity. Solve their aggregate once, then give each member
   // the same fraction. This is an exact reduction, without rounded grouping.
+  // Encode only non-zero entries per column to avoid allocating and
+  // stringifying dense zero vectors across hundreds of constraints.
   const groups = new Map<string, number[]>();
+  const colNonZeros: string[][] = Array.from({ length: n }, (_, j) => [
+    String(input.activities[j].value),
+  ]);
+  for (let i = 0; i < m; i++) {
+    const coeffs = input.constraints[i].coefficients;
+    for (let j = 0; j < n; j++) {
+      const v = coeffs[j];
+      if (v !== 0) colNonZeros[j].push(`${i}:${v}`);
+    }
+  }
   for (let j = 0; j < n; j++) {
-    const key = JSON.stringify([
-      input.activities[j].value,
-      ...input.constraints.map((constraint) => constraint.coefficients[j]),
-    ]);
-    const members = groups.get(key) ?? [];
-    members.push(j);
-    groups.set(key, members);
+    const key = colNonZeros[j].join("|");
+    const members = groups.get(key);
+    if (members) members.push(j);
+    else groups.set(key, [j]);
   }
   if (groups.size < n) {
     const members = [...groups.values()];
@@ -136,16 +145,34 @@ export function feasibleProduction(input: {
     nonbasic[oldBasic] = values[leaving] < 0.5 * upper(oldBasic) ? 0 : upper(oldBasic);
     // Slack variables have no finite upper bound, so a leaving slack is zero.
     if (oldBasic >= n) nonbasic[oldBasic] = 0;
-    const pivotValue = coefficients[leaving][entering];
-    for (let j = 0; j < width; j++) coefficients[leaving][j] /= pivotValue;
+    const pivotRow = coefficients[leaving];
+    const pivotValue = pivotRow[entering];
+    const nzCols: number[] = [];
+    for (let j = 0; j < width; j++) {
+      const v = pivotRow[j];
+      if (v !== 0) {
+        pivotRow[j] = v / pivotValue;
+        nzCols.push(j);
+      }
+    }
+    const nzLen = nzCols.length;
     for (let i = 0; i < m; i++) {
       if (i === leaving) continue;
-      const factor = coefficients[i][entering];
+      const rowI = coefficients[i];
+      const factor = rowI[entering];
       if (Math.abs(factor) < 1e-15) continue;
-      for (let j = 0; j < width; j++) coefficients[i][j] -= factor * coefficients[leaving][j];
+      for (let k = 0; k < nzLen; k++) {
+        const j = nzCols[k];
+        rowI[j] -= factor * pivotRow[j];
+      }
     }
     const cost = reduced[entering];
-    for (let j = 0; j < width; j++) reduced[j] -= cost * coefficients[leaving][j];
+    if (cost !== 0) {
+      for (let k = 0; k < nzLen; k++) {
+        const j = nzCols[k];
+        reduced[j] -= cost * pivotRow[j];
+      }
+    }
     values[leaving] = enteringValue;
     nonbasic[entering] = 0;
     isBasic[oldBasic] = 0;
