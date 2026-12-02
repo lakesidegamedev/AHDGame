@@ -30,8 +30,8 @@ import { resolvePrimariesIfNeeded } from "@/lib/turn/primaryResolution";
 import {
   findUsPresidentialPairIds,
   hasUnfinishedUsNominations,
-} from "@/lib/elections/usPresidentialNomination";
-import { recoverUsNominationWindows } from "@/lib/elections/usNominationRecovery";
+} from "@/lib/countries/us/usPresidentialNomination";
+import { recoverUsNominationWindows } from "@/lib/countries/us/usNominationRecovery";
 import type { ElectionCandidate, Character } from "@/lib/db/types";
 import { ObjectId } from "mongodb";
 import { parseSeatId } from "@/lib/seats/seatId";

@@ -17,7 +17,7 @@ import {
 } from "./primaryResolution";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/elections/usPresidentialNomination", () => ({
+vi.mock("@/lib/countries/us/usPresidentialNomination", () => ({
   finalizeUsPresidentialNominees: vi.fn().mockResolvedValue([]),
   findUsPresidentialPairIds: vi.fn(async (_db: Db, elections: Election[]) =>
     elections.filter((election) => election.usDualNominationPending).map((election) => election._id)
@@ -186,7 +186,7 @@ describe("resolvePrimariesIfNeeded", () => {
       );
       await resolvePrimariesIfNeeded(NOW, 100);
       const { finalizeUsPresidentialNominees } =
-        await import("@/lib/elections/usPresidentialNomination");
+        await import("@/lib/countries/us/usPresidentialNomination");
       expect(finalizeUsPresidentialNominees).toHaveBeenCalledOnce();
       expect(db.collectionMocks.elections.updateMany).toHaveBeenCalledTimes(1);
       const [, , nomineeIds, winnerIds, , resolutions] = vi.mocked(finalizeUsPresidentialNominees)
@@ -257,7 +257,7 @@ describe("resolvePrimariesIfNeeded", () => {
     );
     await resolvePrimariesIfNeeded(NOW, 100);
     const { finalizeUsPresidentialNominees } =
-      await import("@/lib/elections/usPresidentialNomination");
+      await import("@/lib/countries/us/usPresidentialNomination");
     expect(finalizeUsPresidentialNominees).toHaveBeenCalledWith(
       db,
       electionId,

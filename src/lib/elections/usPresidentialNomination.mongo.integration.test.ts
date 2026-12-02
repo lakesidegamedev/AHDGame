@@ -1,14 +1,14 @@
 import { MongoClient, ObjectId } from "mongodb";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   finalizeUsPresidentialNominees,
   findUsPresidentialPairIds,
-} from "./usPresidentialNomination";
+} from "@/lib/countries/us/usPresidentialNomination";
 import { ensureBoundedNpcCandidateGuards } from "@/lib/admin/seed/indexes/boundedNpcCandidates";
 import { prepareCompatibleLegacyCandidacy } from "./activeCandidacy";
 import type { Election, ElectionVoteTally } from "@/lib/db/types";
-import { fileUsDualCandidacy } from "./usDualCandidacyFiling";
-import { recoverUsNominationWindows } from "./usNominationRecovery";
+import { fileUsDualCandidacy } from "@/lib/countries/us/usDualCandidacyFiling";
+import { recoverUsNominationWindows } from "@/lib/countries/us/usNominationRecovery";
 import type { ElectionCandidate } from "@/lib/db/types";
 import { finishFinalizedElectionCleanup } from "@/lib/elections/resolution/finalizedElectionCleanup";
 vi.mock("@/lib/turn/partyOrg", () => ({ updatePartyPresence: vi.fn() }));

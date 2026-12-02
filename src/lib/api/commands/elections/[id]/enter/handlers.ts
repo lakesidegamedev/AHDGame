@@ -30,7 +30,7 @@ import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import {
   fileUsDualCandidacy,
   UsCandidacyAdmissionError,
-} from "@/lib/elections/usDualCandidacyFiling";
+} from "@/lib/countries/us/usDualCandidacyFiling";
 import { usCandidacyKind } from "@/lib/countries/us/rules/dualCandidacy";
 import { findVoluntaryWithdrawals } from "@/lib/elections/voluntaryWithdrawal";
 import { DEFAULT_CANDIDATE_SUPPORT } from "@/lib/elections/engine/electionFormulaFactors";

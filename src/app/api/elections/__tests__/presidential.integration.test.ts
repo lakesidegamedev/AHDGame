@@ -150,9 +150,21 @@ describe("Presidential Election Integration Tests", () => {
 
       const mockDb = {
         collection: vi.fn().mockImplementation((name: string) => {
+          if (name === "gameState") {
+            return {
+              findOne: vi
+                .fn()
+                .mockResolvedValue({
+                  _id: "current",
+                  currentTurn: 1,
+                  pausedAt: new Date("2026-04-01"),
+                }),
+            };
+          }
           if (name === "elections") {
             return {
               findOne: vi.fn().mockResolvedValue(mockElection),
+              updateOne: vi.fn().mockResolvedValue({ matchedCount: 1 }),
               find: vi.fn().mockReturnValue({
                 project: vi.fn().mockReturnValue({
                   toArray: vi.fn().mockResolvedValue([]),

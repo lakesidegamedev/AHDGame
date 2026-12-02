@@ -26,8 +26,8 @@ import { getDb } from "@/lib/mongodb";
 import {
   finalizeUsPresidentialNominees,
   findUsPresidentialPairIds,
-} from "@/lib/elections/usPresidentialNomination";
-import { recoverUsNominationWindows } from "@/lib/elections/usNominationRecovery";
+} from "@/lib/countries/us/usPresidentialNomination";
+import { recoverUsNominationWindows } from "@/lib/countries/us/usNominationRecovery";
 import { accumulateNGPresidentVoteTurn } from "@/lib/elections/resolution/ngPresidentAccumulation";
 import { TALLY_WITH_SNAPSHOT_TURNS_ONLY } from "@/lib/elections/engine/tallyProjections";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";

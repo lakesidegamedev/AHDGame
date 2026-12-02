@@ -10,8 +10,8 @@ import {
   canShareUsSenateAndPresidentialPrimary,
   findBlockingActiveCandidacy,
   prepareCompatibleLegacyCandidacy,
-} from "./activeCandidacy";
-import { isPrimaryClosed } from "./electionDeadlineFilters";
+} from "@/lib/elections/activeCandidacy";
+import { isPrimaryClosed } from "@/lib/elections/electionDeadlineFilters";
 import { usCandidacyKind } from "@/lib/countries/us/rules/dualCandidacy";
 
 export class UsCandidacyAdmissionError extends Error {}

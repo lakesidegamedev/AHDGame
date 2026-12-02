@@ -78,9 +78,11 @@ const LADDER_TOPS: Record<string, string | number> = {
 describe("fresh-world flag policy", () => {
   it("seeds NPP autonomy at v6", () => {
     expect(Object.keys(FRESH_WORLD_FLAG_EXCLUSIONS)).toEqual([
+      "usDualCandidacyEnabled",
       "electricityNetworkMode",
       "nppAutonomyLevel",
     ]);
+    expect(DEFAULT_GAME_STATE_FLAGS.usDualCandidacyEnabled).toBe(false);
     expect(DEFAULT_GAME_STATE_FLAGS.nppAutonomyLevel).toBe("v6");
     expect(DEFAULT_GAME_STATE_FLAGS.nppAutonomyEnabled).toBe(true);
   });

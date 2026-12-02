@@ -47,7 +47,7 @@ import { resolvePrimariesIfNeeded } from "@/lib/turn/primaryResolution";
 import {
   findUsPresidentialPairIds,
   hasUnfinishedUsNominations,
-} from "@/lib/elections/usPresidentialNomination";
+} from "@/lib/countries/us/usPresidentialNomination";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {

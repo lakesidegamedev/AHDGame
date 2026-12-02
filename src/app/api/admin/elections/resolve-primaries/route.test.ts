@@ -4,7 +4,7 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/elections/usNominationRecovery", () => ({
+vi.mock("@/lib/countries/us/usNominationRecovery", () => ({
   recoverUsNominationWindows: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/turn/primaryResolution", () => ({

@@ -35,7 +35,7 @@ import {
 } from "@/lib/countries/hu/constituencyByElections1991";
 import { seatHu1991Assembly } from "@/lib/countries/hu/assemblySeating1991";
 import { getDb } from "@/lib/mongodb";
-import { recoverUsNominationWindows } from "@/lib/elections/usNominationRecovery";
+import { recoverUsNominationWindows } from "@/lib/countries/us/usNominationRecovery";
 import { ObjectId } from "mongodb";
 import {
   readyRussianDumaCohorts,

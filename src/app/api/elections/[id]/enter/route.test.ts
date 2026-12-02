@@ -37,7 +37,7 @@ vi.mock("@/lib/elections/electionParamResolution", () => ({
 vi.mock("@/lib/elections/activeCandidacy", () => ({
   findBlockingActiveCandidacy: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("@/lib/elections/usDualCandidacyFiling", () => ({
+vi.mock("@/lib/countries/us/usDualCandidacyFiling", () => ({
   UsCandidacyAdmissionError: class extends Error {},
   fileUsDualCandidacy: vi.fn((db: Db, candidate: Document) =>
     db.collection<Document>("electionCandidates").insertOne(candidate)

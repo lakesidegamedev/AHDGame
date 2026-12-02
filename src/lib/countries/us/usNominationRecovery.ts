@@ -18,7 +18,11 @@ export async function recoverUsNominationWindows(
     await electionsCollection(db)
       .find({
         ...(ids ? { _id: { $in: ids } } : {}),
-        countryId: { $in: [COUNTRY_CONFIGS.US.id, null] },
+        $or: [
+          { countryId: COUNTRY_CONFIGS.US.id },
+          { countryId: { $exists: false } },
+          { countryId: { $type: "null" } },
+        ],
         electionType: "president",
         usDualNominationPending: true,
         status: { $in: ["active", "upcoming", "completed"] },
