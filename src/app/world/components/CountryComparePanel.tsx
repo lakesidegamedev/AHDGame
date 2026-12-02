@@ -397,8 +397,8 @@ export default function CountryComparePanel({ fullscreen = false }: { fullscreen
       )}
       {showDebt && (
         <div className="mt-4">
-          <h3 className="text-body-sm font-semibold">Debt</h3>
-          <p className="mt-0.5 text-[11px] text-muted">
+          <h3 className="text-title font-semibold">Debt</h3>
+          <p className="mt-0.5 text-body-sm text-muted">
             Rate today, the ratio in five years at today&apos;s primary balance, and the balance
             that would hold it flat.
           </p>
