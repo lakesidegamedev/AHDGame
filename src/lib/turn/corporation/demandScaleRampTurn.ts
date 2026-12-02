@@ -96,6 +96,7 @@ export function evaluateDemandScaleRampForTurn(input: {
   lookups: CorporationLookups;
   states: ReadonlyArray<{ _id: unknown; countryId?: string; gdp?: number; population?: number }>;
   activePlantVaByState: ReadonlyMap<string, number>;
+  extractionCeilingBySector?: ReadonlyMap<string, number>;
   householdWallets: ReadonlyMap<string, { accountId: string; stateId: string; countryId: string }>;
   householdOpening: ReadonlyMap<string, number>;
   wageBillByWallet: ReadonlyMap<string, number>;
@@ -153,12 +154,10 @@ export function evaluateDemandScaleRampForTurn(input: {
         typeof sector.producerSettlement?.profit === "number"
           ? sector.producerSettlement.profit
           : null;
-      const extUtil =
-        typeof (sector as { extractionCapacityUtilization?: number })
-          .extractionCapacityUtilization === "number"
-          ? (sector as { extractionCapacityUtilization?: number }).extractionCapacityUtilization
-          : null;
-      list.push({ profit, extractionUtilization: extUtil });
+      list.push({
+        profit,
+        extractionUtilization: input.extractionCeilingBySector?.get(sector._id.toString()),
+      });
       sectorsByCountry.set(countryId, list);
     }
   }
@@ -297,14 +296,13 @@ function allocateTurnConservedSpendingPower(input: {
 
 /** Resolves the effective country plant share when the M4 ramp is active. */
 export function resolveRampPlantShare(
-  plan: DemandScaleRampTurnPlan | null,
+  plan: Pick<DemandScaleRampTurnPlan, "active" | "plantShareByCountry"> | null,
   countryId: string,
   baseShare: number,
   overlayShare?: number
 ): number {
   const rampShare = plan?.active ? plan.plantShareByCountry.get(countryId) : undefined;
-  if (rampShare !== undefined) return Math.max(baseShare, rampShare);
-  return overlayShare !== undefined ? Math.max(baseShare, overlayShare) : baseShare;
+  return Math.max(baseShare, overlayShare ?? baseShare, rampShare ?? baseShare);
 }
 
 /**

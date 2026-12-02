@@ -280,6 +280,7 @@ export async function buildProducerTurnDemand(
   >();
   const wageBillByWallet = new Map<string, number>();
   const activePlantVaByState = new Map<string, number>();
+  const extractionCeilingBySector = new Map<string, number>();
   const activeConsumerOutputByState = new Map<string, number>();
   const spendingPowerPlants = new Map<string, SpendingPowerPlant[]>();
   const planCountry = new Map<string, string>();
@@ -307,6 +308,7 @@ export async function buildProducerTurnDemand(
           walletScopes: scopes,
           headcount,
           activeValueAddedAnchor,
+          extractionCeilingFactor,
           techLaborCostMultiplier,
         } = prepareProducerPhysicalSector({
           worldEpoch,
@@ -319,6 +321,8 @@ export async function buildProducerTurnDemand(
         });
         const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
         const plan = shadowCountryBooks(prepared.plan, sectorCountry);
+        if (extractionCeilingFactor !== undefined)
+          extractionCeilingBySector.set(sectorId, extractionCeilingFactor);
         const freightGap = input.freightGapsByCountry?.get(sectorCountry);
         if (
           freightGap &&
@@ -598,6 +602,7 @@ export async function buildProducerTurnDemand(
     lookups,
     states,
     activePlantVaByState,
+    extractionCeilingBySector,
     householdWallets,
     householdOpening,
     wageBillByWallet,

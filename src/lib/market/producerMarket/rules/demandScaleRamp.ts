@@ -426,11 +426,7 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
       sectorCount += 1;
       if (s.profit >= 0) profitableCount += 1;
     }
-    if (
-      typeof s.extractionUtilization === "number" &&
-      Number.isFinite(s.extractionUtilization) &&
-      s.extractionUtilization > 0
-    ) {
+    if (typeof s.extractionUtilization === "number" && Number.isFinite(s.extractionUtilization)) {
       minExtractionUtil = Math.min(minExtractionUtil, clamp01(s.extractionUtilization));
     }
   }

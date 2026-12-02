@@ -22,6 +22,7 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   evaluateDemandScaleRampForTurn,
   planConservedSpendingPowerMoves,
+  resolveRampPlantShare,
   settleConservedSpendingPowerMoves,
 } from "./demandScaleRampTurn";
 import { producerMoveApplier } from "./producerMoveApplier";
@@ -95,7 +96,6 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       inputsConsumed: 500_000,
       profit: 900_000,
     },
-    extractionCapacityUtilization: 1,
   };
 
   memory.seed("gameState", [
@@ -820,4 +820,13 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     expect(offMsPerTurn).toBeLessThan(1);
     expect(onMsPerTurn).toBeLessThan(5);
   });
+});
+
+it("preserves the existing consumer procurement share when the active ramp is lower", () => {
+  const plan = {
+    active: true,
+    plantShareByCountry: new Map([["US", 0.002]]),
+  };
+  expect(resolveRampPlantShare(plan, "US", 0.001, 0.005)).toBe(0.005);
+  expect(resolveRampPlantShare(plan, "US", 0.001, 0.0015)).toBe(0.002);
 });

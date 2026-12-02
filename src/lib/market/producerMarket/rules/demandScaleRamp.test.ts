@@ -390,3 +390,17 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
     expect(mixedBook.marketFillRate).toBeLessThan(0.15);
   });
 });
+
+it("treats a fully exhausted active extraction allocation as a physical supply brake", () => {
+  const telemetry = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 500,
+    bookGdpPerTurnAnchor: 10_000,
+    priceRatios: [1],
+    sectors: [{ extractionUtilization: null }, { extractionUtilization: 0 }],
+  });
+  expect(telemetry.extractionCeilingFactor).toBe(0);
+  expect(
+    stepDemandScaleRamp(undefined, telemetry, normalizeDemandScaleRampConfig({}), 12).tripwireReason
+  ).toBe("physical_supply_wall");
+});
