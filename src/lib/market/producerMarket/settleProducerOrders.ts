@@ -78,8 +78,8 @@ export function settleProducerOrders(
     const routed = pairRouted || members.some((m) => m.eligible);
     // Reachability depends on route classes, not the number of plants sharing
     // each class. Reuse member cohorts across every supplier and price level.
-    const classes: (ReadonlySet<string> | undefined)[] = [];
-    const classOf = new Map<ReadonlySet<string> | undefined, number>();
+    const classes: (ReadonlySet<string> | null | undefined)[] = [];
+    const classOf = new Map<ReadonlySet<string> | null | undefined, number>();
     const membersByClass: Member[][] = [];
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
