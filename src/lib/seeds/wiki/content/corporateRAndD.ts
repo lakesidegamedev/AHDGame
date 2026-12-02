@@ -97,7 +97,7 @@ Reaching the end of either branch in your lane opens a final **specialization ti
 | **Premium** | More plant output and marketing strength |
 | **Resilience** | Protection from dominance penalties and tariffs, plus cheaper expansion |
 
-You may complete exactly one specialization per decade. Choosing one locks the other two. Switching requires abandoning that decade and giving up its lane-specific and specialization progress. Specializations cost twice the decade's base research cost, and their capstones cost three times the base cost. The final specialization decides whether that decade favors scale, premium output, or resilience.
+You may complete exactly one specialization per decade. Choosing one locks the other two. Switching requires abandoning that decade and giving up its lane-specific and specialization progress. Specializations cost twice the decade's base research cost (capped at 80 R&D), and their capstones cost three times the base cost (capped at 95 R&D). The final specialization decides whether that decade favors scale, premium output, or resilience.
 
 ## Buying a node
 
@@ -112,7 +112,7 @@ Additional gates:
 - **Prerequisites**: earlier slots in the same lane must be owned.
 - **Method unlocks**: some sector nodes unlock new operating strategies that stay locked until researched.
 
-Unlocks are atomic: insufficient R&D or cash rejects the purchase, and lane commitment is enforced so you cannot buy both Corporate and Sector tracks in the same decade without abandoning first. Unlocking spends the score immediately; the budget keeps refilling it for the next node. Every main node in a decade costs the same score, while specializations cost double and capstones triple, so fund R&D before an unlock push, not after.
+Unlocks are atomic: insufficient R&D or cash rejects the purchase, and lane commitment is enforced so you cannot buy both Corporate and Sector tracks in the same decade without abandoning first. Unlocking spends the score immediately; the budget keeps refilling it for the next node. Every main node in a decade costs the same score, while specializations cost double (up to 80 R&D) and capstones triple (up to 95 R&D), so fund R&D before an unlock push, not after.
 
 ## What nodes do
 
