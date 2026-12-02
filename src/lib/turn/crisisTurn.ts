@@ -1,5 +1,4 @@
-import { ensureGovernmentApproval } from "@/lib/approval/ensureGovernmentApproval";
-import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
+import { writeCrisisApprovalPressure } from "@/lib/approval/nationalCrisisApproval";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { logWireEvent } from "@/lib/wireEvent";
 import { createNotifications } from "@/lib/notifications";
@@ -46,7 +45,6 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
-import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 
 /**
  * Process active crises for the current turn.
@@ -163,7 +161,8 @@ export async function processCrisisTurn(
           effectsToApply,
           targetStateIds,
           countryByState,
-          statesByCountry
+          statesByCountry,
+          turn
         );
       }
     }
@@ -291,7 +290,8 @@ export async function applyCrisisTurnEffects(
   effects: CrisisEffect[],
   targetStateIds: string[],
   countryByState: Map<string, string>,
-  statesByCountry: Map<string, string[]>
+  statesByCountry: Map<string, string[]>,
+  turn: number
 ): Promise<void> {
   await applyMetricEffects(
     db,
@@ -304,7 +304,8 @@ export async function applyCrisisTurnEffects(
     targetStateIds,
     countryByState,
     statesByCountry,
-    effects.filter((e) => e.targetType === "approval")
+    effects.filter((e) => e.targetType === "approval"),
+    turn
   );
   await applyProfitMarginEffects(
     db,
@@ -589,7 +590,8 @@ async function applyApprovalEffects(
   targetStateIds: string[],
   countryByState: Map<string, string>,
   statesByCountry: Map<string, string[]>,
-  effects: CrisisEffect[]
+  effects: CrisisEffect[],
+  turn: number
 ): Promise<void> {
   if (effects.length === 0) return;
 
@@ -610,15 +612,14 @@ async function applyApprovalEffects(
     affectedCountries = [...countries];
   }
 
-  if (affectedCountries.length > 0) {
-    await ensureGovernmentApproval(db, affectedCountries);
-    await governmentApprovalsCollection<Document>(db).updateMany(
-      {
-        _id: { $in: affectedCountries.map((id) => id as unknown as import("mongodb").ObjectId) },
-      },
-      approvalDeltaUpdate(approvalDelta)
-    );
-  }
+  await writeCrisisApprovalPressure(
+    db,
+    affectedCountries,
+    crisis._id,
+    "authored",
+    turn,
+    approvalDelta
+  );
 }
 
 async function applyInflationEffects(
