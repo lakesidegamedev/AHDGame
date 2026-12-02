@@ -1,0 +1,859 @@
+import { describe, expect, it, vi } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
+import { measureFiscalScales } from "@/lib/budget/fiscalScaleTurn";
+import { getBankId } from "@/lib/centralBank/helpers";
+import { COMMODITY_BASE_PRICES, COMMODITY_TYPES } from "@/lib/constants/commodities";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
+import {
+  HOUSEHOLD_SPENDING_POWER_KIND,
+  HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND,
+  PRODUCER_ACCOUNTS,
+  conservedHouseholdSpendingPowerMoves,
+  producerMoveLedgerLegs,
+} from "@/lib/market/producerMarket/liveFundingRules";
+import {
+  DEMAND_SCALE_RAMP_STAGE,
+  type DemandScaleRampCountryState,
+} from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import { makeCorporation } from "@/lib/test-utils/factories";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import {
+  evaluateDemandScaleRampForTurn,
+  planConservedSpendingPowerMoves,
+  resolveRampPlantShare,
+  settleConservedSpendingPowerMoves,
+} from "./demandScaleRampTurn";
+import { producerMoveApplier } from "./producerMoveApplier";
+import { runFundedProducerTurn } from "./fundedProducerTurn";
+import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
+import { producerStageEnv } from "./producerStageEnv";
+import { producerWalletId } from "./producerWallets";
+import type { CorporationLookups } from "./types";
+
+vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+
+interface FixtureOptions {
+  turn: number;
+  rampStage: number;
+  rampPaused?: boolean;
+  fiscalScaleStage: number;
+  externalBroadMoney?: number;
+  priorRampState?: DemandScaleRampCountryState;
+  priorShadowRampState?: DemandScaleRampCountryState;
+  priceRatio?: number;
+  failAfterConservedFunding?: boolean;
+  drainCentralBankBeforeConservedMove?: boolean;
+}
+
+async function runRampFixtureTurn(options: FixtureOptions) {
+  const memory = createInMemoryDb();
+  const db = memory as unknown as Db;
+  const worldEpoch = "epoch-ramp-test";
+  const corpId = new ObjectId();
+  const sectorId = new ObjectId();
+  const centralBankId = getBankId("US");
+  const openingBroadMoney = options.externalBroadMoney ?? 50_000_000_000;
+
+  const corp = makeCorporation({
+    _id: corpId,
+    name: "Heartland Foods",
+    countryId: "US",
+    liquidCurrencyCode: "USD",
+    liquidCapital: 100_000_000,
+    totalShares: 1_000_000,
+    ceoType: "npp",
+    producerPayables: { worldEpoch, turn: options.turn - 1, claims: [] },
+  });
+  const sector = {
+    _id: sectorId,
+    corporationId: corpId,
+    sectorType: "agriculture" as const,
+    strategyId: "standard",
+    countryId: "US",
+    stateId: "US_CA",
+    capitalStock: (2_000_000 * TURNS_PER_DAY) / (1 - CAPITAL_DEPRECIATION_PER_TURN),
+    capacityBookAnchor: 2_000_000,
+    activeCapacityPercent: 100,
+    mothballed: false,
+    buildQueue: [],
+    realizedRevenue: 2_000_000 * TURNS_PER_DAY,
+    producerCapacity: {
+      worldEpoch,
+      turn: options.turn - 1,
+    },
+    producerInventory: {
+      worldEpoch,
+      turn: options.turn - 1,
+      inputStock: [],
+      outputStock: [{ commodity: "food", book: "world", units: 2_000 }],
+    },
+    producerSettlement: {
+      worldEpoch,
+      turn: options.turn - 1,
+      revenue: 2_000_000,
+      inputsConsumed: 500_000,
+      profit: 900_000,
+    },
+  };
+
+  memory.seed("gameState", [
+    {
+      _id: "current",
+      worldEpochId: worldEpoch,
+      isActive: true,
+      processingKind: "turn",
+      isProcessing: true,
+      processingTargetTurn: options.turn,
+    },
+  ]);
+  memory.seed("corporations", [{ ...corp }]);
+  memory.seed("corporateSectors", [sector]);
+  memory.seed("states", [
+    {
+      _id: "US_CA",
+      countryId: "US",
+      gdp: 4_000_000, // $4T in millions
+      population: 40_000_000,
+      workingAgePopulation: 25_000_000,
+    },
+  ]);
+  memory.seed("federalBudget", [
+    {
+      _id: "US_FEDERAL",
+      countryId: "US",
+      currencyCode: "USD",
+      gdp: 4_000_000_000_000,
+      treasuryCashLocal: 500_000_000,
+      fiscalScale: {
+        turn: options.turn - 1,
+        scale: 0.005,
+        rawScale: 0.005,
+        capped: false,
+        source: "observed",
+        fundedOutputLocal: 400_000_000,
+        smoothedFundedOutputLocal: 400_000_000,
+        bookGdpPerTurnLocal: 4_000_000_000_000 / 48,
+        history: [],
+      },
+      spending: {
+        total: 630_000_000_000,
+        debtInterest: 0,
+        byCategory: {
+          healthcare: 300_000_000_000,
+          defense: 150_000_000_000,
+          socialSecurity: 100_000_000_000,
+          infrastructure: 80_000_000_000,
+        },
+      },
+    },
+  ]);
+  memory.seed("stateBudgets", []);
+  memory.seed("statePolicies", []);
+  memory.seed("macroCountries", []);
+  memory.seed("centralBanks", [
+    {
+      _id: centralBankId,
+      countryId: "US",
+      externalBroadMoney: openingBroadMoney,
+    },
+  ]);
+  if (options.priorRampState || options.priorShadowRampState) {
+    memory.seed("producerHouseholdSource", [
+      {
+        _id: worldEpoch,
+        worldEpoch,
+        turn: options.turn - 1,
+        ...(options.priorRampState
+          ? { demandScaleRampByCountry: { US: options.priorRampState } }
+          : {}),
+        ...(options.priorShadowRampState
+          ? { demandScaleRampShadowByCountry: { US: options.priorShadowRampState } }
+          : {}),
+      },
+    ]);
+  }
+  memory.seed("producerMarketOutcomes", [
+    {
+      _id: `${worldEpoch}:${options.turn - 1}`,
+      worldEpoch,
+      turn: options.turn - 1,
+      books: [
+        {
+          countryId: "US",
+          commodity: "food",
+          supply: 1000,
+          demand: 950,
+          filled: 950,
+          imports: 0,
+          exports: 0,
+        },
+      ],
+    },
+  ]);
+
+  const ratio = options.priceRatio ?? 1.0;
+  const priceRatioByCommodity = new Map(COMMODITY_TYPES.map((c) => [c, ratio] as const));
+  const lookups = {
+    preset: "2027-default",
+    eraYear: 2033,
+    eraUnitScale: 1,
+    gdpAnchorRate: 1,
+    corporations: [corp],
+    sectorsByCorp: new Map([[corpId.toString(), [sector]]]),
+    corpById: new Map([[corpId.toString(), corp]]),
+    federalBudgets: memory.collection("federalBudget").docs,
+    exchangeRatesByCurrency: new Map([["USD", 1]]),
+    priceRatioByCommodity,
+    statePriceRatioByState: new Map(),
+    stateMetricsByState: new Map([["US_CA", { economic: { medianIncome: { value: 80_000 } } }]]),
+    politicalBoardByState: new Map(),
+    stateTransportSpendingByState: new Map(),
+    statePopulationByState: new Map([["US_CA", 40_000_000]]),
+    stateIncomeSharesByState: new Map(),
+    stateGdpByState: new Map([["US_CA", 4_000_000]]),
+    countryGdpByCountry: new Map([["US", 4_000_000]]),
+    stateCountryMap: new Map([["US_CA", "US"]]),
+    primeRateByCountry: new Map([["US", 4.5]]),
+    labourTightnessByState: new Map([["US_CA", 0.1]]),
+    workforceSkillByState: new Map([["US_CA", 50]]),
+    rawWorkforceSkillByState: new Map([["US_CA", 50]]),
+    activeDisasterEffectsByState: new Map(),
+    stateResourceCapacityByState: new Map(),
+    extractionCapacityUtilBySector: new Map(),
+    marketShareBySectorId: new Map(),
+    stateSectorSpecializationByState: new Map(),
+    domesticCorpTaxRateByCountry: new Map(),
+    foreignCorpTaxRateByCountry: new Map(),
+    domesticStateCorpTaxRateByState: new Map(),
+    foreignStateCorpTaxRateByState: new Map(),
+    personalTopIncomeTaxRateByState: new Map(),
+    activeSubsidies: [],
+    subsidiesByKey: new Map(),
+    tariffsByKey: new Map(),
+    activeFtaPairs: new Set(),
+    embargoesByPair: new Map(),
+  } as unknown as CorporationLookups;
+
+  const env = {
+    lookups,
+    currentTurn: options.turn,
+    currentYear: 2033,
+    techTreesEnabled: false,
+    labour: {
+      wagesEnabled: false,
+      unionsEnabled: false,
+      fullEnabled: false,
+      noStrikeProtectedSectorIds: new Set<string>(),
+      wageFloorBySectorId: new Map<string, number>(),
+    },
+    wageIndexByState: new Map(),
+    automationIndexByState: new Map(),
+    labourDemandByState: new Map(),
+    labourDemandWageIndexByState: new Map(),
+    pendingStrikeEvents: [],
+    fiscalScaleStage: options.fiscalScaleStage,
+    fundedBookStage: 1,
+    householdSpendingPowerStage: 1,
+    householdSpendingPowerStartTurn: 1,
+    demandScaleRampStage: options.rampStage,
+    demandScaleRampPaused: options.rampPaused === true,
+    demandScaleRampMax: 0.25,
+    demandScaleRampHoldTurns: 12,
+    demandScaleRampConserveM2: true,
+  } as unknown as ProducerPhysicalEnv;
+
+  const runTurn = () =>
+    runFundedProducerTurn(db, {
+      turn: options.turn,
+      worldEpoch,
+      firstFundedTurn: 1,
+      seedHouseholds: false,
+      lookups,
+      env,
+    });
+
+  if (options.failAfterConservedFunding) {
+    const ledger = memory.collection("ledgerEntries");
+    const insert = ledger.insertMany.bind(ledger);
+    let crashed = false;
+    const spy = vi.spyOn(ledger, "insertMany").mockImplementation(async (...args) => {
+      const funded = memory
+        .collection("bankMoneyMoves")
+        .docs.some(
+          (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND && m.status === "applied"
+        );
+      if (!crashed && funded) {
+        crashed = true;
+        throw new Error("interrupted after conserved spending-power transfer");
+      }
+      return insert(...args);
+    });
+    await expect(runTurn()).rejects.toThrow("interrupted after conserved spending-power transfer");
+    spy.mockRestore();
+  }
+
+  let drainSpy: ReturnType<typeof vi.spyOn> | undefined;
+  if (options.drainCentralBankBeforeConservedMove) {
+    const movesCol = memory.collection("bankMoneyMoves");
+    const origInsertOne = movesCol.insertOne.bind(movesCol);
+    drainSpy = vi.spyOn(movesCol, "insertOne").mockImplementation(async (doc, ...rest) => {
+      if (doc && (doc as { kind?: string }).kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND) {
+        const cb = memory.collection("centralBanks").docs.find((d) => d._id === centralBankId);
+        if (cb) cb.externalBroadMoney = 0;
+      }
+      return origInsertOne(doc, ...rest);
+    });
+  }
+
+  const result = await runTurn();
+  drainSpy?.mockRestore();
+
+  const bankMoves = memory.collection("bankMoneyMoves").docs as Array<{
+    _id: string;
+    kind: string;
+    status?: string;
+    legs: Array<{ kind: string; amount: number; collection?: string; path?: string }>;
+  }>;
+  const centralBank = memory
+    .collection("centralBanks")
+    .docs.find((d) => d._id === centralBankId) as
+    { _id: string; externalBroadMoney?: number } | undefined;
+  const sourceDoc = memory
+    .collection("producerHouseholdSource")
+    .docs.find((d) => d._id === worldEpoch) as
+    | {
+        demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState>;
+        demandScaleRampShadowByCountry?: Record<string, DemandScaleRampCountryState>;
+      }
+    | undefined;
+  const outcomeDoc = memory
+    .collection("producerMarketOutcomes")
+    .docs.find((d) => d._id === `${worldEpoch}:${options.turn}`) as
+    | {
+        books?: unknown[];
+        householdSpendingPowerTransfers?: { totalAnchor: number };
+        demandScaleRamp?: Record<
+          string,
+          {
+            demandScale: number;
+            activeCeiling: number;
+            plateauIndex?: number;
+            tripwireReason?: string;
+          }
+        >;
+      }
+    | undefined;
+  const hhWalletId = producerWalletId(worldEpoch, {
+    kind: "households",
+    countryId: "US",
+    stateId: "US_CA",
+    currency: "USD",
+  });
+  const hhWallet = memory.collection(PRODUCER_ACCOUNTS).docs.find((d) => d._id === hhWalletId);
+
+  return {
+    memory,
+    db,
+    result,
+    bankMoves,
+    centralBank,
+    openingBroadMoney,
+    sourceDoc,
+    outcomeDoc,
+    hhWallet,
+    hhWalletId,
+  };
+}
+
+describe("demandScaleRamp turn integration, M2 conservation, and kill switches", () => {
+  it("defaults all ramp switches safely to OFF in producerStageEnv", () => {
+    const empty = producerStageEnv(null);
+    expect(empty.demandScaleRampStage).toBe(0);
+    expect(empty.demandScaleRampPaused).toBe(false);
+    expect(empty.demandScaleRampMax).toBeUndefined();
+
+    const active = producerStageEnv({
+      producerDemandScaleRampStage: 2,
+      producerDemandScaleRampPaused: true,
+      producerDemandScaleRampMax: 0.1,
+      producerDemandScaleRampHoldTurns: 8,
+      producerDemandScaleRampPlateaus: [0.01, 0.05, 0.1],
+      producerDemandScaleRampConserveM2: true,
+    });
+    expect(active.demandScaleRampStage).toBe(2);
+    expect(active.demandScaleRampPaused).toBe(true);
+    expect(active.demandScaleRampMax).toBe(0.1);
+    expect(active.demandScaleRampHoldTurns).toBe(8);
+    expect(active.demandScaleRampPlateaus).toEqual([0.01, 0.05, 0.1]);
+    expect(active.demandScaleRampConserveM2).toBe(true);
+  });
+
+  it("emits balanced double-entry conserved spending-power moves with zero mint legs and exact ledger legs", () => {
+    const moves = conservedHouseholdSpendingPowerMoves("ep-1", 40, [
+      {
+        countryId: "US",
+        centralBankId: getBankId("US"),
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        centralBankCashLocal: 1_000,
+        credits: [
+          { walletId: "hh:US:CA", amountLocal: 600 },
+          { walletId: "hh:US:TX", amountLocal: 600 },
+        ],
+      },
+    ]);
+    expect(moves).toHaveLength(1);
+    const move = moves[0]!;
+    expect(move.kind).toBe(HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND);
+    expect(move.legs.some((l) => l.kind === "mint")).toBe(false);
+    const debit = move.legs.find((l) => l.kind === "debit");
+    const credits = move.legs.filter((l) => l.kind === "credit");
+    expect(debit?.amount).toBe(1000); // pro-rata capped strictly at available externalBroadMoney!
+    expect(credits.reduce((s, c) => s + c.amount, 0)).toBe(1000);
+
+    const ledgerLegs = producerMoveLedgerLegs(move);
+    expect(ledgerLegs).not.toBeNull();
+    const sumAnchor = ledgerLegs!.reduce((s, l) => s + l.anchorAmount, 0);
+    expect(Math.abs(sumAnchor)).toBeLessThan(1e-6);
+    expect(ledgerLegs!.some((l) => l.account.startsWith("external_deposits:"))).toBe(true);
+    expect(ledgerLegs!.some((l) => l.account.startsWith("economy_wallet:"))).toBe(true);
+  });
+
+  it("only decrements centralBankCashLocalById when confirmed applied and refreshes from DB on rejection", async () => {
+    const bankId = getBankId("US");
+    const pureCashMap = new Map([[bankId, 500]]);
+    const planned = planConservedSpendingPowerMoves({
+      worldEpoch: "ep-1",
+      turn: 10,
+      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300 }],
+      countryCurrency: new Map([["US", "USD"]]),
+      rateOf: () => 1,
+      centralBankCashLocalById: pureCashMap,
+    });
+    expect(planned).toHaveLength(1);
+    // Pure planning never mutates caller snapshot before move settlement.
+    expect(pureCashMap.get(bankId)).toBe(500);
+
+    // Confirmed settlement decrements centralBankCashLocalById and reports confirmed credit.
+    const okMem = createInMemoryDb();
+    okMem.seed("centralBanks", [{ _id: bankId, countryId: "US", externalBroadMoney: 500 }]);
+    okMem.seed(PRODUCER_ACCOUNTS, [{ _id: "hh:US:CA", cash: 0 }]);
+    const okCashMap = new Map([[bankId, 500]]);
+    const ok = await settleConservedSpendingPowerMoves(okMem as unknown as Db, {
+      worldEpoch: "ep-1",
+      turn: 10,
+      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300 }],
+      countryCurrency: new Map([["US", "USD"]]),
+      rateOf: () => 1,
+      centralBankCashLocalById: okCashMap,
+      apply: producerMoveApplier(okMem as unknown as Db, 10),
+    });
+    expect(ok.hadRejectedMove).toBe(false);
+    expect(ok.confirmedCreditAnchorByWallet.get("hh:US:CA")).toBeCloseTo(300, 6);
+    expect(okCashMap.get(bankId)).toBe(200);
+    expect(ok.remainingBroadMoneyAnchorByCountry.get("US")).toBeCloseTo(200, 6);
+
+    // Rejected guarded debit reports zero confirmed credit and refreshes live pool cash from DB.
+    const rejMem = createInMemoryDb();
+    rejMem.seed("centralBanks", [{ _id: bankId, countryId: "US", externalBroadMoney: 50 }]);
+    rejMem.seed(PRODUCER_ACCOUNTS, [{ _id: "hh:US:CA", cash: 0 }]);
+    const staleCashMap = new Map([[bankId, 500]]);
+    const rej = await settleConservedSpendingPowerMoves(rejMem as unknown as Db, {
+      worldEpoch: "ep-1",
+      turn: 10,
+      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300 }],
+      countryCurrency: new Map([["US", "USD"]]),
+      rateOf: () => 1,
+      centralBankCashLocalById: staleCashMap,
+      apply: producerMoveApplier(rejMem as unknown as Db, 10),
+    });
+    expect(rej.hadRejectedMove).toBe(true);
+    expect(rej.confirmedCreditAnchorByWallet.size).toBe(0);
+    expect(staleCashMap.get(bankId)).toBe(50);
+    expect(rej.remainingBroadMoneyAnchorByCountry.get("US")).toBeCloseTo(50, 6);
+  });
+
+  it("Stage 1 MEASURE persists only shadow state and never alters money or active ramp state", async () => {
+    const run = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.MEASURE,
+      fiscalScaleStage: 0,
+    });
+    const transferMoves = run.bankMoves.filter(
+      (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
+    );
+    expect(transferMoves).toHaveLength(0);
+    expect(run.sourceDoc?.demandScaleRampShadowByCountry?.US).toBeDefined();
+    expect(run.sourceDoc?.demandScaleRampByCountry).toBeUndefined();
+    expect(run.outcomeDoc?.demandScaleRamp?.US).toBeDefined();
+    expect(run.outcomeDoc?.demandScaleRamp?.US?.activeCeiling).toBe(0.01);
+  });
+
+  it("shadow-to-active rollout starts cleanly at plateau 0 (1%) without inheriting shadow plateau state", async () => {
+    const activeAfterShadow = await runRampFixtureTurn({
+      turn: 51,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      priorShadowRampState: {
+        demandScale: 0.08,
+        plateauIndex: 2,
+        greenStreakAtPlateau: 7,
+        turn: 50,
+      },
+    });
+    expect(activeAfterShadow.outcomeDoc?.demandScaleRamp?.US?.activeCeiling).toBe(0.01);
+    expect(activeAfterShadow.outcomeDoc?.demandScaleRamp?.US?.plateauIndex).toBe(0);
+    expect(activeAfterShadow.sourceDoc?.demandScaleRampByCountry?.US?.plateauIndex).toBe(0);
+    expect(
+      activeAfterShadow.sourceDoc?.demandScaleRampByCountry?.US?.demandScale
+    ).toBeLessThanOrEqual(0.01);
+    // Shadow state remains preserved separately.
+    expect(activeAfterShadow.sourceDoc?.demandScaleRampShadowByCountry?.US?.plateauIndex).toBe(2);
+  });
+
+  it.each([0, FISCAL_SCALE_STAGE.TAX_AND_SPEND])(
+    "Stage 2 ACTIVE conserves M2 (zero minted spending power, zero audit warnings) on fiscalScaleStage=%i",
+    async (fiscalScaleStage) => {
+      const run = await runRampFixtureTurn({
+        turn: 50,
+        rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+        fiscalScaleStage,
+        priorRampState: {
+          demandScale: 0.005,
+          plateauIndex: 0,
+          greenStreakAtPlateau: 0,
+          turn: 49,
+        },
+      });
+      const mintedPowerMoves = run.bankMoves.filter(
+        (m) => m.kind === HOUSEHOLD_SPENDING_POWER_KIND
+      );
+      const conservedPowerMoves = run.bankMoves.filter(
+        (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
+      );
+      expect(mintedPowerMoves).toHaveLength(0);
+      expect(conservedPowerMoves).toHaveLength(1);
+      expect(conservedPowerMoves[0]?.legs.some((l: { kind: string }) => l.kind === "mint")).toBe(
+        false
+      );
+      expect(run.outcomeDoc?.householdSpendingPowerTransfers?.totalAnchor).toBeGreaterThan(0);
+      // Zero audit mismatch warnings in settleFundedProducerTurn!
+      const auditWarnings = (run.result.turnWarnings ?? []).filter((w) =>
+        w.includes("New household income audit")
+      );
+      expect(auditWarnings).toEqual([]);
+      // Broad money decreased by conserved outflow (net of any bank deposit sweep), never negative.
+      expect(run.centralBank?.externalBroadMoney).toBeLessThan(run.openingBroadMoney);
+      expect(run.centralBank?.externalBroadMoney).toBeGreaterThanOrEqual(0);
+      // Persisted state advanced cleanly and telemetry recorded.
+      expect(run.sourceDoc?.demandScaleRampByCountry?.US?.turn).toBe(50);
+      expect(run.outcomeDoc?.demandScaleRamp?.US?.demandScale).toBeGreaterThan(0);
+    }
+  );
+
+  it("reconciles household demand and bank moves when a conserved transfer is rejected mid-turn", async () => {
+    const prior = {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    };
+    const rejectedRun = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      externalBroadMoney: 50_000_000_000,
+      priorRampState: prior,
+      drainCentralBankBeforeConservedMove: true,
+    });
+    const zeroPoolBaseline = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      externalBroadMoney: 0,
+      priorRampState: prior,
+    });
+    const conservedMoves = rejectedRun.bankMoves.filter(
+      (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
+    );
+    expect(conservedMoves).toHaveLength(1);
+    expect(conservedMoves[0]?.status).toBe("rejected");
+    // Household wallet and bank deposit moves match the zero-pool baseline — never sized from rejected cash.
+    expect((rejectedRun.hhWallet as { cash?: number } | undefined)?.cash ?? 0).toBeCloseTo(
+      (zeroPoolBaseline.hhWallet as { cash?: number } | undefined)?.cash ?? 0,
+      2
+    );
+    const rejectedBankDeposits = rejectedRun.bankMoves.filter(
+      (m) =>
+        m.kind === "producer_household_bank_deposit" ||
+        m.kind === "producer_household_bank_withdrawal"
+    );
+    const baselineBankDeposits = zeroPoolBaseline.bankMoves.filter(
+      (m) =>
+        m.kind === "producer_household_bank_deposit" ||
+        m.kind === "producer_household_bank_withdrawal"
+    );
+    expect(rejectedBankDeposits.map((m) => ({ kind: m.kind, legs: m.legs }))).toEqual(
+      baselineBankDeposits.map((m) => ({ kind: m.kind, legs: m.legs }))
+    );
+    expect(rejectedRun.centralBank?.externalBroadMoney).toBeCloseTo(
+      zeroPoolBaseline.centralBank?.externalBroadMoney ?? 0,
+      2
+    );
+    // Settled market books (household order demand & fills) also match zero-pool baseline exactly.
+    expect(rejectedRun.outcomeDoc?.books).toEqual(zeroPoolBaseline.outcomeDoc?.books);
+  });
+
+  it("recovers idempotently on retry after conserved funding drained the broad-money pool", async () => {
+    const prior = {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    };
+    // Constrained pool (100k < full requested spending power) so Attempt #1 drains externalBroadMoney to 0,
+    // forcing Attempt #2 to see 0 in DB and reconcile household demand back to the confirmed 100k journaled leg.
+    const clean = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      externalBroadMoney: 100_000,
+      priorRampState: prior,
+    });
+    const recovered = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      externalBroadMoney: 100_000,
+      priorRampState: prior,
+      failAfterConservedFunding: true,
+    });
+    const cleanMoves = clean.bankMoves.filter(
+      (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
+    );
+    const recoveredMoves = recovered.bankMoves.filter(
+      (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
+    );
+    expect(recoveredMoves).toHaveLength(1);
+    expect(recoveredMoves[0]!.legs).toEqual(cleanMoves[0]!.legs);
+    expect((recovered.hhWallet as { cash?: number } | undefined)?.cash ?? 0).toBeCloseTo(
+      (clean.hhWallet as { cash?: number } | undefined)?.cash ?? 0,
+      2
+    );
+    expect(recovered.centralBank?.externalBroadMoney).toBeCloseTo(
+      clean.centralBank?.externalBroadMoney ?? 0,
+      2
+    );
+    expect(recovered.sourceDoc?.demandScaleRampByCountry?.US).toEqual(
+      clean.sourceDoc?.demandScaleRampByCountry?.US
+    );
+  });
+
+  it("soft freeze kill switch (paused=true) freezes scale & plateau unlocks while hard kill switch (stage=0) disables ramp", async () => {
+    const prior: DemandScaleRampCountryState = {
+      demandScale: 0.008,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 11,
+      turn: 59,
+    };
+    const pausedRun = await runRampFixtureTurn({
+      turn: 60,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      rampPaused: true,
+      fiscalScaleStage: 0,
+      priorRampState: prior,
+    });
+    const nextState = pausedRun.sourceDoc?.demandScaleRampByCountry?.US;
+    expect(nextState).toBeDefined();
+    expect(nextState!.demandScale).toBeLessThanOrEqual(prior.demandScale);
+    expect(nextState!.plateauIndex).toBe(0);
+    expect(nextState!.greenStreakAtPlateau).toBe(0);
+    expect(pausedRun.outcomeDoc?.demandScaleRamp?.US?.tripwireReason).toBe("operator_paused");
+
+    const killedRun = await runRampFixtureTurn({
+      turn: 61,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.OFF,
+      fiscalScaleStage: 0,
+      priorRampState: prior,
+    });
+    expect(killedRun.outcomeDoc?.demandScaleRamp).toBeUndefined();
+    expect(
+      killedRun.bankMoves.filter((m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND)
+    ).toHaveLength(0);
+  });
+
+  it("aligns measureFiscalScales with capacity-backed demandScale when useDemandScaleRampFloor is active", async () => {
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    const worldEpoch = "epoch-fiscal-sync";
+    memory.seed("corporateSectors", [
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        // Depressed settled output (0.5% of book GDP per turn = 1000)
+        producerSettlement: { turn: 70, revenue: 6, inputsConsumed: 1 },
+      },
+    ]);
+    memory.seed("producerHouseholdSource", [
+      {
+        _id: worldEpoch,
+        worldEpoch,
+        turn: 70,
+        demandScaleRampByCountry: {
+          US: { demandScale: 0.05, plateauIndex: 1, greenStreakAtPlateau: 0, turn: 70 },
+        },
+      },
+    ]);
+    const budget = {
+      _id: "US_FEDERAL",
+      countryId: "US" as const,
+      currencyCode: "USD",
+      gdp: 48_000, // bookGdpPerTurn = 1,000
+      fiscalScale: {
+        turn: 69,
+        scale: 0.04,
+        rawScale: 0.04,
+        capped: false,
+        source: "observed" as const,
+        fundedOutputLocal: 40,
+        smoothedFundedOutputLocal: 40,
+        bookGdpPerTurnLocal: 1_000,
+        history: [],
+      },
+    };
+    memory.seed("federalBudget", [budget]);
+
+    const offMeasured = await measureFiscalScales(db, {
+      turn: 70,
+      stage: FISCAL_SCALE_STAGE.MEASURE,
+      budgets: [budget],
+      rateByCurrency: new Map([["USD", 1]]),
+      worldEpoch,
+      useDemandScaleRampFloor: false,
+    });
+    // Without ramp floor, smoothed output falls toward settled 5 (scale shrinks below 0.04).
+    expect(offMeasured.states.get("US_FEDERAL")!.scale).toBeLessThan(0.04);
+
+    // Reset stored turn stamp so we can measure with ramp floor active on the same turn.
+    await db
+      .collection<{ _id: string }>("federalBudget")
+      .updateOne({ _id: "US_FEDERAL" }, { $set: { fiscalScale: budget.fiscalScale } });
+    const onMeasured = await measureFiscalScales(db, {
+      turn: 70,
+      stage: FISCAL_SCALE_STAGE.MEASURE,
+      budgets: [budget],
+      rateByCurrency: new Map([["USD", 1]]),
+      worldEpoch,
+      useDemandScaleRampFloor: true,
+    });
+    // With ramp floor (0.05 * 1000 = 50 > settled 5), fiscalScale climbs smoothly above 0.04!
+    expect(onMeasured.states.get("US_FEDERAL")!.scale).toBeGreaterThan(0.04);
+  });
+
+  it("benchmark: turn-cost overhead across 15 countries / 200 states stays well under 5ms per turn", () => {
+    const countries = Array.from({ length: 15 }, (_, i) => `C${i}`);
+    const states = Array.from({ length: 200 }, (_, i) => ({
+      _id: `ST_${i}`,
+      countryId: countries[i % countries.length]!,
+      gdp: 200_000,
+      population: 2_000_000,
+    }));
+    const activePlantVaByState = new Map(states.map((s) => [s._id, 50_000]));
+    const householdWallets = new Map(
+      states.map((s) => [
+        `hh:${s._id}`,
+        { accountId: `hh:${s._id}`, stateId: s._id, countryId: s.countryId },
+      ])
+    );
+    const householdOpening = new Map(states.map((s) => [`hh:${s._id}`, 100_000]));
+    const wageBillByWallet = new Map(states.map((s) => [`hh:${s._id}`, 80_000]));
+    const priorBooks = countries.flatMap((c) =>
+      Object.keys(COMMODITY_BASE_PRICES).map((commodity) => ({
+        countryId: c,
+        commodity,
+        supply: 1000,
+        demand: 950,
+        filled: 950,
+        imports: 0,
+        exports: 0,
+      }))
+    );
+    const lookups = {
+      preset: "2027-default",
+      corporations: [],
+      sectorsByCorp: new Map(),
+      federalBudgets: countries.map((countryId) => ({ countryId, currencyCode: "USD" })),
+      priceRatioByCommodity: new Map(COMMODITY_TYPES.map((c) => [c, 1.05] as const)),
+      labourTightnessByState: new Map(states.map((s) => [s._id, 0.25])),
+    } as unknown as CorporationLookups;
+
+    const baseInput = {
+      turn: 100,
+      lookups,
+      states,
+      activePlantVaByState,
+      householdWallets,
+      householdOpening,
+      wageBillByWallet,
+      priorBooks,
+    };
+
+    const t0Off = performance.now();
+    for (let i = 0; i < 50; i++) {
+      evaluateDemandScaleRampForTurn({
+        ...baseInput,
+        env: { demandScaleRampStage: 0 } as ProducerPhysicalEnv,
+      });
+    }
+    const offMsPerTurn = (performance.now() - t0Off) / 50;
+
+    const t0On = performance.now();
+    for (let i = 0; i < 50; i++) {
+      evaluateDemandScaleRampForTurn({
+        ...baseInput,
+        turn: 100 + i,
+        env: { demandScaleRampStage: 2, demandScaleRampMax: 0.25 } as ProducerPhysicalEnv,
+      });
+    }
+    const onMsPerTurn = (performance.now() - t0On) / 50;
+
+    expect(offMsPerTurn).toBeLessThan(1);
+    expect(onMsPerTurn).toBeLessThan(5);
+  });
+});
+
+it("preserves the existing consumer procurement share when the active ramp is lower", () => {
+  const plan = {
+    active: true,
+    plantShareByCountry: new Map([["US", 0.002]]),
+  };
+  expect(resolveRampPlantShare(plan, "US", 0.001, 0.005)).toBe(0.005);
+  expect(resolveRampPlantShare(plan, "US", 0.001, 0.0015)).toBe(0.002);
+});
+
+it("scales all member-country credits against one shared central bank balance", () => {
+  const bankId = getBankId("SCO");
+  expect(getBankId("WAL")).toBe(bankId);
+  const moves = planConservedSpendingPowerMoves({
+    worldEpoch: "ep-1",
+    turn: 10,
+    transfers: [
+      { walletId: "hh:SCO", countryId: "SCO", amount: 300 },
+      { walletId: "hh:WAL", countryId: "WAL", amount: 700 },
+    ],
+    countryCurrency: new Map([
+      ["SCO", "GBP"],
+      ["WAL", "GBP"],
+    ]),
+    rateOf: () => 1,
+    centralBankCashLocalById: new Map([[bankId, 500]]),
+  });
+  expect(moves).toHaveLength(1);
+  expect(moves[0].legs.map(({ kind, amount }) => [kind, amount])).toEqual([
+    ["debit", 500],
+    ["credit", 150],
+    ["credit", 350],
+  ]);
+});

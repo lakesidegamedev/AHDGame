@@ -323,6 +323,101 @@ export function newHouseholdIncomeMoves(
 export const NEW_HOUSEHOLD_INCOME_KIND = "producer_household_new_income";
 /** Money-move kind of the spending power top-up: newly created money too. */
 export const HOUSEHOLD_SPENDING_POWER_KIND = "producer_household_spending_power";
+/** Money-move kind of conserved spending-power transfers from externalBroadMoney (delta M2 = 0). */
+export const HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND = "producer_household_spending_power_transfer";
+
+/**
+ * Conserved double-entry spending-power transfers from a country's existing
+ * broad-money pool (`centralBanks.externalBroadMoney`) to its state household
+ * wallets (`producerEconomyAccounts`).
+ *
+ * One atomic move per country (one guarded debit on `externalBroadMoney` plus
+ * matching per-state wallet credits summing to the exact debit) guarantees
+ * zero M2 creation, zero overdraft, and no repeated debit account across states.
+ */
+export function conservedHouseholdSpendingPowerMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly {
+    countryId: string;
+    centralBankId: string;
+    currencyCode: string;
+    localPerAnchor: number;
+    centralBankCashLocal: number;
+    credits: readonly { walletId: string; amountLocal: number }[];
+  }[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.localPerAnchor) > 0 && positive(r.centralBankCashLocal) > 0)
+    .flatMap((r) => {
+      const valid = r.credits
+        .filter((c) => positive(c.amountLocal) >= 0.01)
+        .sort((a, b) => (a.walletId < b.walletId ? -1 : 1));
+      if (valid.length === 0) return [];
+      const rawTotal = valid.reduce((sum, c) => sum + c.amountLocal, 0);
+      if (!(rawTotal > 0)) return [];
+      const scale = Math.min(1, r.centralBankCashLocal / rawTotal);
+      const roundedCredits = valid
+        .map((c) => ({
+          walletId: c.walletId,
+          amountLocal: Math.floor(c.amountLocal * scale * 100) / 100,
+        }))
+        .filter((c) => c.amountLocal >= 0.01);
+      if (roundedCredits.length === 0) return [];
+      const sumCredits =
+        Math.round(roundedCredits.reduce((sum, c) => sum + c.amountLocal, 0) * 100) / 100;
+      const cappedDebit = cashAmountWithinPrecision(r.centralBankCashLocal, -sumCredits);
+      if (!(cappedDebit > 0) || !cashDeltaIsRepresented(r.centralBankCashLocal, -cappedDebit))
+        return [];
+      // If precision rounding trimmed the debit slightly, trim the largest credit to keep exact balance.
+      let finalCredits = roundedCredits;
+      if (cappedDebit < sumCredits) {
+        const ratio = cappedDebit / sumCredits;
+        finalCredits = roundedCredits
+          .map((c) => ({
+            walletId: c.walletId,
+            amountLocal: Math.floor(c.amountLocal * ratio * 100) / 100,
+          }))
+          .filter((c) => c.amountLocal >= 0.01);
+      }
+      const debitAmount =
+        Math.round(finalCredits.reduce((sum, c) => sum + c.amountLocal, 0) * 100) / 100;
+      if (
+        !(debitAmount > 0) ||
+        debitAmount > r.centralBankCashLocal ||
+        !cashDeltaIsRepresented(r.centralBankCashLocal, -debitAmount)
+      )
+        return [];
+      const val = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
+      return [
+        {
+          key: `producer-hh-spending-power-transfer:${worldEpoch}:${turn}:${r.countryId}`,
+          kind: HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND,
+          turn,
+          legs: [
+            {
+              kind: "debit" as const,
+              amount: debitAmount,
+              valuation: val,
+              collection: "centralBanks",
+              filter: { _id: r.centralBankId, externalBroadMoney: { $gte: debitAmount } },
+              path: "externalBroadMoney",
+              note: "conserved household spending power transferred from broad-money pool",
+            },
+            ...finalCredits.map((c) => ({
+              kind: "credit" as const,
+              amount: c.amountLocal,
+              valuation: val,
+              collection: PRODUCER_ACCOUNTS,
+              filter: { _id: c.walletId },
+              path: "cash",
+              note: "conserved household spending power transfer",
+            })),
+          ],
+        },
+      ];
+    });
+}
 
 /** Burns what a public buyer did not spend. */
 export function publicReturnMoves(
