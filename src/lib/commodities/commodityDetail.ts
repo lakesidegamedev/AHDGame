@@ -230,9 +230,13 @@ export async function getCommodityDetailData(
             .limit(1)
             .toArray()
         : Promise.resolve([] as SourcingNetworkDoc[]),
-      gameConfigCollection<{ _id: string; producerPriceMaxMove?: number }>(db).findOne(
+      gameConfigCollection<{
+        _id: string;
+        producerPriceMaxMove?: number;
+        producerScarcityMaxMove?: number;
+      }>(db).findOne(
         { _id: "default" },
-        { projection: { producerPriceMaxMove: 1 } }
+        { projection: { producerPriceMaxMove: 1, producerScarcityMaxMove: 1 } }
       ),
     ]);
     // Country views read the funded country book of the price row's turn when
@@ -1018,7 +1022,8 @@ export async function getCommodityDetailData(
         supply: currentPrice?.globalSupply ?? 0,
         demand: currentPrice?.globalDemand ?? 0,
         attribution: currentPrice?.priceAttribution ?? null,
-        configuredMaxMove: priceConfigDoc?.producerPriceMaxMove,
+        configuredMaxMove:
+          priceConfigDoc?.producerScarcityMaxMove ?? priceConfigDoc?.producerPriceMaxMove,
         ...(worldMarket ? { shownSupply: worldMarket.supply } : {}),
       }),
       priceChange:

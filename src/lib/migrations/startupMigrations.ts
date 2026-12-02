@@ -1,3 +1,4 @@
+import { migration as fundedPricePaceDecouple } from "./entries/2026-12-01-funded-price-pace-decouple";
 import { migration as partyFundsVoteIndex } from "./entries/2026-11-30-party-funds-vote-index";
 import { migration as cnWikiPurgeAvailability } from "./entries/2026-11-26-cn-wiki-purge-availability";
 import { migration as supplyAgreementPlanIndex } from "./entries/2026-11-26-supply-agreement-plan-index";
@@ -143,6 +144,7 @@ export const REQUIRED_STARTUP_MIGRATIONS: readonly Migration[] = [
   faqPartyLeadership,
   wartimeCrisisDescription,
   crisisFadeDescriptions,
+  fundedPricePaceDecouple,
 ];
 
 /** Index metadata can disappear on reset even when migration markers survive. */

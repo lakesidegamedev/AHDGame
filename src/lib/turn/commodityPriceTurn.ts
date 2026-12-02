@@ -484,6 +484,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         marketRecoveryStage: 1,
         inputDemandRealPhaseStartTurn: 1,
         producerPriceMaxMove: 1,
+        producerScarcityMaxMove: 1,
         producerPriceMaxMultiplier: 1,
         producerSoftPriceCeilingStage: 1,
       },

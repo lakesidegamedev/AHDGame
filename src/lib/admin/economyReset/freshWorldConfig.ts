@@ -163,6 +163,7 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
     "fresh-world flag (FRESH_WORLD_GAME_CONFIG_FLAGS): a rebuilt economy starts with almost no plants, so it needs the demand floor to have anything to build into",
   producerShortageBuildFactor: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
   producerPriceMaxMove: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
+  producerScarcityMaxMove: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
   producerPriceMaxMultiplier: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
   marketGovernorRampTurns:
     "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS): the legacy-to-plants ramp is complete",
@@ -198,12 +199,14 @@ const FRESH_PLANTS_INTERVENTIONS_OFF = Object.freeze({
 /**
  * Funded-market settings a rebuilt economy starts with. A seeded world
  * starts far short of real demand: short plants build in a quarter of the
- * time, prices move at most 2% a turn up to 3x, and the governor ramp
- * finishes in one turn. Unsetting the ramp falls back to a 240-turn default.
+ * time, published prices move at most 4% a turn up to 3x while scarcity memory
+ * moves at most 2.5% a turn, and the governor ramp finishes in one turn.
+ * Unsetting the ramp falls back to a 240-turn default.
  */
 const FRESH_PLANTS_SETTINGS = Object.freeze({
   producerShortageBuildFactor: 0.25,
-  producerPriceMaxMove: 0.02,
+  producerPriceMaxMove: 0.04,
+  producerScarcityMaxMove: 0.025,
   producerPriceMaxMultiplier: 3,
   marketGovernorRampTurns: 1,
 } as const satisfies Partial<GameConfig>);

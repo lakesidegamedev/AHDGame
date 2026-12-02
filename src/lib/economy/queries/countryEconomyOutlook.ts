@@ -47,6 +47,7 @@ import {
   HOUSEHOLD_PRICE_INDEX_BASELINE,
 } from "@/lib/economy/householdPriceIndex";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { buildDebtOutlook, type DebtOutlook } from "@/lib/economy/debtOutlook";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -127,6 +128,8 @@ export interface CountryEconomyOutlook {
     concentration: number;
     status: ConcentrationStatus;
   };
+  /** Compact debt read for the comparison panel; null without a positive debt ratio. */
+  debt: DebtOutlook | null;
   /**
    * Command / dual-track shortage-economy readouts. Null for market economies
    * and when the feature flag is off with no persisted fields (byte-identical UI).
@@ -276,6 +279,7 @@ export async function buildCountryEconomyOutlook(
   const debtInputs = budget && ratioGdp > 0 ? sovereignInputsFromBudget(budget) : null;
   const debtRate = debtInputs ? explainSovereignRate(debtInputs) : null;
   const debtPath = debtRate?.path ?? null;
+  const debtOutlook = debtInputs && debtRate ? buildDebtOutlook(debtInputs, debtRate) : null;
 
   const publishedBoard = await readResetMetricBoard(db, countryId);
   const publishedObservations =
@@ -367,6 +371,15 @@ export async function buildCountryEconomyOutlook(
       concentration: clampConcentration(budget?.stateOwnershipConcentration ?? 0),
       status: concentrationStatus(budget?.stateOwnershipConcentration ?? 0),
     },
+    debt: debtOutlook
+      ? {
+          ...debtOutlook,
+          effectiveRatePct: round2(debtOutlook.effectiveRatePct),
+          projectedDebtToGdpPct: round2(debtOutlook.projectedDebtToGdpPct),
+          stabilisingPrimaryBalancePct: round2(debtOutlook.stabilisingPrimaryBalancePct),
+          basisRatePct: round2(debtOutlook.basisRatePct),
+        }
+      : null,
     plannedEconomy,
     currentYear,
     commandEconomyEnabled,

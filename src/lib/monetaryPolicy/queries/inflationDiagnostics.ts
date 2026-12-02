@@ -35,6 +35,7 @@ import {
   type InflationBreakdown,
 } from "@/lib/budget/inflation";
 import { savingsFlowPressureRatio } from "@/lib/budget/savingsFlowPressure";
+import { calculateFxInflationPressure } from "@/lib/turn/rules/fxInflationPressure";
 import {
   commodityPressureForCountry,
   loadCommodityPressureSnapshots,
@@ -231,8 +232,7 @@ export async function loadInflationDiagnostics(
       typeof fxDoc?.baseRate === "number" && Number.isFinite(fxDoc.baseRate)
         ? fxDoc.baseRate
         : null;
-    const forexPressure =
-      fxRate != null && fxBaseRate != null && fxBaseRate > 0 ? fxRate / fxBaseRate - 1.0 : 0.0;
+    const forexPressure = calculateFxInflationPressure(fxDoc?.rateHistory ?? [], currentTurn);
 
     // Savings flows are keyed by currency jurisdiction (= the bank's own
     // countryId), matching nationalSavingsBalance on the bank doc — mirrors

@@ -15,6 +15,12 @@ import {
 import { costPassThroughMultiplier } from "@/lib/market/costPassThrough";
 import { computeGlobalCommodityPrice } from "@/lib/market/globalCommodityPrice";
 import { clampFundedPrice, type FundedPricePace } from "@/lib/market/fundedPriceClamp";
+import {
+  driftFundedPrice,
+  FUNDED_NATIONAL_CALM_DRIFT_RATE,
+  FUNDED_NATIONAL_SHOCK_DRIFT_RATE,
+  fundedDriftRate,
+} from "@/lib/market/rules/fundedPriceDrift";
 import { getPriceSoftKnee } from "@/lib/constants/commodities";
 import {
   updateScarcityMultiplier,
@@ -299,6 +305,7 @@ export function priceCommodity(
     previousPrice: existing?.globalPrice,
     hardPeg: existing?.hardPeg ?? undefined,
     nudge: nudgeMap.get(commodity) ?? undefined,
+    resolveDriftRate: fundedPricing ? (prev, target) => fundedDriftRate(prev, target) : undefined,
   });
   // Funded turns: the configured pace bounds the published price, not only
   // the scarcity multiplier. Admin pegs and nudges are never clamped.
@@ -309,7 +316,18 @@ export function priceCommodity(
     ? globalResult.appliedPrice
     : paced(globalResult.appliedPrice, existing?.globalPrice);
   const effBasePrice = globalResult.effectiveBasePrice;
-  const priceAttribution = globalResult.attribution;
+  // When funded pacing/ceiling clamps the global price, reconcile attribution so
+  // appliedPrice equals the published globalPrice while appliedPrice - adjustmentLag
+  // still recovers marketTargetPrice exactly for cappedGoodTarget.
+  const priceAttribution =
+    !globalPegged && globalMktPrice !== globalResult.appliedPrice
+      ? {
+          ...globalResult.attribution,
+          appliedPrice: globalMktPrice,
+          adjustmentLag:
+            globalResult.attribution.adjustmentLag + (globalMktPrice - globalResult.appliedPrice),
+        }
+      : globalResult.attribution;
   appliedGlobalPrices.set(commodity, globalMktPrice);
 
   // ── National prices per country ───────────────────────────────────────
@@ -345,9 +363,19 @@ export function priceCommodity(
       nationalPrices[countryId] = marketNationalPrice;
     }
     // Partial adjustment from last turn's price damps the exporter cobweb (#4605).
+    // Funded turns use shock-responsive drift so ordinary noise stays calm even
+    // under a wider published-price pace while genuine shocks reprice quickly.
+    const previousNational = existing?.nationalPrices?.[countryId];
     nationalPrices[countryId] = paced(
-      adjustNationalPrice(existing?.nationalPrices?.[countryId], nationalPrices[countryId]),
-      existing?.nationalPrices?.[countryId]
+      fundedPricing
+        ? driftFundedPrice(
+            previousNational,
+            nationalPrices[countryId],
+            FUNDED_NATIONAL_CALM_DRIFT_RATE,
+            FUNDED_NATIONAL_SHOCK_DRIFT_RATE
+          )
+        : adjustNationalPrice(previousNational, nationalPrices[countryId]),
+      previousNational
     );
     nationalSupply[countryId] = Math.round(bal.supply * 100) / 100;
     nationalDemand[countryId] = Math.round(bal.demand * 100) / 100;
@@ -381,19 +409,22 @@ export function priceCommodity(
       const book = reachableBooks.get(countryId)?.get(commodity);
       if (!book || (book.supply <= 0 && book.demand <= 0)) continue;
       // Plants take their reference price from this book, so it moves at the
-      // same pace as the published global and national prices. Unpaced, a glut
-      // halved it in one turn and the next turn's asks, markdown floor and
-      // household ceilings followed it down.
+      // same pace as the published global and national prices. On funded turns,
+      // apply the same shock-responsive drift so ordinary S/D noise does not
+      // whipsaw plant reference prices while genuine gluts/shortages still
+      // close rapidly.
+      const reachTarget = computeMarketPrice(
+        effBaseFor(countryId),
+        book.supply + NATIONAL_COMMODITY_STABILIZER,
+        book.demand + NATIONAL_COMMODITY_STABILIZER,
+        priceKnee
+      );
+      const previousReachable = existing?.reachablePrices?.[countryId];
       reachablePrices[countryId] =
         pegged ??
         paced(
-          computeMarketPrice(
-            effBaseFor(countryId),
-            book.supply + NATIONAL_COMMODITY_STABILIZER,
-            book.demand + NATIONAL_COMMODITY_STABILIZER,
-            priceKnee
-          ),
-          existing?.reachablePrices?.[countryId]
+          fundedPricing ? driftFundedPrice(previousReachable, reachTarget) : reachTarget,
+          previousReachable
         );
     }
   }
@@ -465,12 +496,15 @@ export function priceCommodity(
           plannedShare(countryId, priceCurrentYear, commandEconomyEnabled)
         );
       }
-      const previousPrice = existing?.statePrices?.[stateId] ?? targetPrice;
+      const previousState = existing?.statePrices?.[stateId];
+      const previousPrice = previousState ?? targetPrice;
       statePrice = paced(
-        Math.round(
-          (previousPrice + COMMODITY_PRICE_DRIFT_RATE * (targetPrice - previousPrice)) * 100
-        ) / 100,
-        existing?.statePrices?.[stateId]
+        fundedPricing
+          ? driftFundedPrice(previousState, targetPrice)
+          : Math.round(
+              (previousPrice + COMMODITY_PRICE_DRIFT_RATE * (targetPrice - previousPrice)) * 100
+            ) / 100,
+        previousState
       );
     }
 
