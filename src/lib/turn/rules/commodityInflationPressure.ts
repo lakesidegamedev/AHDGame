@@ -1,0 +1,224 @@
+/**
+ * Pure commodity cost-push rules for inflation: blends 12-turn and 24-turn
+ * annualized changes in a country's national commodity prices, combining the
+ * unweighted all-commodity median with the household-basket weighted median
+ * whenever the present household basket is broad enough that no single staple
+ * carries half or more of its weight.
+ *
+ * PURE: plain snapshot objects in, plain numbers out.
+ */
+import type { CommodityType } from "@/lib/constants/commodities";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { HOUSEHOLD_CONSUMER_BASKET } from "@/lib/market/producerMarket/householdRules";
+
+/**
+ * Lookback windows for the commodity cost-push signal (annualized):
+ *
+ * Blending the 24-turn (half-year, ^2) and 12-turn (quarter, ^4) windows 50/50
+ * keeps broad turning points responsive when prices flip from rising to falling
+ * without letting raw quarter-window jitter dominate CPI. On young worlds where
+ * only the 12-turn window exists, it falls back cleanly to that single window.
+ */
+export const COMMODITY_INFLATION_LOOKBACK_TURNS = TURNS_PER_YEAR / 2;
+/** Shorter quarter window blended with the half-year window (and fallback on young worlds). */
+export const COMMODITY_INFLATION_SHORT_LOOKBACK_TURNS = 12;
+
+/** Minimum distinct household staples required before blending the household weighted median. */
+const MIN_HOUSEHOLD_STAPLE_ROWS = 3;
+
+export interface CommodityPriceLike {
+  commodity: string;
+  nationalPrices?: Record<string, number>;
+  turn?: number;
+  updatedAt?: Date;
+}
+
+export interface CommodityPriceHistoryLike {
+  commodity: string;
+  nationalPrices?: Record<string, number>;
+}
+
+export interface CommodityPressureSnapshot {
+  commodity: string;
+  nationalPrices?: Record<string, number>;
+  /** The same commodity's national prices one primary lookback window ago. */
+  priorNationalPrices?: Record<string, number>;
+  /** Turns between the current and primary prior snapshots, for annualizing the change. */
+  lookbackTurns: number;
+  /** Optional shorter lookback (12-turn) national prices blended 50/50 when available. */
+  shortPriorNationalPrices?: Record<string, number>;
+  /** Turns between the current and short prior snapshots, for annualizing the change. */
+  shortLookbackTurns?: number;
+}
+
+function pickPreferredCommodityDoc<T extends CommodityPriceLike>(
+  current: T | undefined,
+  candidate: T
+): T {
+  if (!current) return candidate;
+  const currentTurn = typeof current.turn === "number" ? current.turn : -1;
+  const candidateTurn = typeof candidate.turn === "number" ? candidate.turn : -1;
+  if (candidateTurn !== currentTurn) {
+    return candidateTurn > currentTurn ? candidate : current;
+  }
+  const currentUpdated = current.updatedAt instanceof Date ? current.updatedAt.getTime() : 0;
+  const candidateUpdated = candidate.updatedAt instanceof Date ? candidate.updatedAt.getTime() : 0;
+  return candidateUpdated > currentUpdated ? candidate : current;
+}
+
+export function buildCommodityPressureSnapshots(
+  commodityPriceDocs: CommodityPriceLike[],
+  commodityPriceHistoryDocs: CommodityPriceHistoryLike[],
+  priorHistoryDocs: CommodityPriceHistoryLike[],
+  lookbackTurns: number,
+  shortPriorHistoryDocs?: CommodityPriceHistoryLike[],
+  shortLookbackTurns?: number
+): CommodityPressureSnapshot[] {
+  const currentByCommodity = new Map<string, CommodityPriceLike>();
+  for (const doc of commodityPriceDocs) {
+    currentByCommodity.set(
+      doc.commodity,
+      pickPreferredCommodityDoc(currentByCommodity.get(doc.commodity), doc)
+    );
+  }
+
+  const historyByCommodity = new Map(
+    commodityPriceHistoryDocs.map((doc) => [doc.commodity, doc] as const)
+  );
+  const priorByCommodity = new Map(priorHistoryDocs.map((doc) => [doc.commodity, doc] as const));
+  const shortPriorByCommodity =
+    shortPriorHistoryDocs && shortPriorHistoryDocs.length > 0 && shortLookbackTurns
+      ? new Map(shortPriorHistoryDocs.map((doc) => [doc.commodity, doc] as const))
+      : null;
+
+  return [...currentByCommodity.values()].map((doc) => ({
+    commodity: doc.commodity,
+    nationalPrices: historyByCommodity.get(doc.commodity)?.nationalPrices ?? doc.nationalPrices,
+    priorNationalPrices: priorByCommodity.get(doc.commodity)?.nationalPrices,
+    lookbackTurns,
+    ...(shortPriorByCommodity && shortLookbackTurns
+      ? {
+          shortPriorNationalPrices: shortPriorByCommodity.get(doc.commodity)?.nationalPrices,
+          shortLookbackTurns,
+        }
+      : {}),
+  }));
+}
+
+/** Median of a non-empty numeric list. */
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Weighted median of positive-weight pairs. Unlike a weighted mean, a single
+ * runaway staple cannot drag the basket as long as no single entry holds >= 50%
+ * of the total weight present.
+ */
+export function weightedMedian(entries: readonly { value: number; weight: number }[]): number {
+  const sorted = [...entries].sort((a, b) => a.value - b.value);
+  const totalWeight = sorted.reduce((sum, entry) => sum + entry.weight, 0);
+  if (!(totalWeight > 0)) return 0;
+  let cumulative = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    cumulative += sorted[i].weight;
+    if (cumulative > totalWeight * 0.5) return sorted[i].value;
+    if (cumulative === totalWeight * 0.5 && i + 1 < sorted.length) {
+      return (sorted[i].value + sorted[i + 1].value) / 2;
+    }
+  }
+  return sorted[sorted.length - 1].value;
+}
+
+/**
+ * Per-commodity clamp on the ANNUALIZED price change. A row moving more than
+ * +200%/yr or less than -50%/yr is a market pathology (or corrupt data), not a
+ * consumer-price signal. The median is already robust to a handful of
+ * outliers, so this only guards against garbage.
+ */
+const COMMODITY_PRESSURE_ROW_FLOOR = -0.5;
+const COMMODITY_PRESSURE_ROW_CEILING = 2.0;
+
+function windowCommodityPressure(
+  snapshots: CommodityPressureSnapshot[],
+  countryId: string,
+  pickPrior: (doc: CommodityPressureSnapshot) => {
+    priorPrices: Record<string, number> | undefined;
+    lookbackTurns: number | undefined;
+  }
+): number | null {
+  const rows: { commodity: string; change: number }[] = [];
+  for (const doc of snapshots) {
+    const nationalPrice = doc.nationalPrices?.[countryId];
+    const { priorPrices, lookbackTurns } = pickPrior(doc);
+    const priorPrice = priorPrices?.[countryId];
+    if (
+      typeof nationalPrice === "number" &&
+      Number.isFinite(nationalPrice) &&
+      nationalPrice > 0 &&
+      typeof priorPrice === "number" &&
+      Number.isFinite(priorPrice) &&
+      priorPrice > 0 &&
+      typeof lookbackTurns === "number" &&
+      Number.isFinite(lookbackTurns) &&
+      lookbackTurns > 0
+    ) {
+      // Scale a partial-year window up to an annual rate.
+      const annualized = Math.pow(nationalPrice / priorPrice, TURNS_PER_YEAR / lookbackTurns) - 1.0;
+      const clamped = Math.max(
+        COMMODITY_PRESSURE_ROW_FLOOR,
+        Math.min(COMMODITY_PRESSURE_ROW_CEILING, annualized)
+      );
+      if (Number.isFinite(clamped)) rows.push({ commodity: doc.commodity, change: clamped });
+    }
+  }
+  if (rows.length === 0) return null;
+  const allMedian = median(rows.map((row) => row.change));
+  const householdEntries: { value: number; weight: number }[] = [];
+  let totalHouseholdWeight = 0;
+  let maxHouseholdWeight = 0;
+  for (const row of rows) {
+    const weight = HOUSEHOLD_CONSUMER_BASKET[row.commodity as CommodityType];
+    if (typeof weight === "number" && Number.isFinite(weight) && weight > 0) {
+      householdEntries.push({ value: row.change, weight });
+      totalHouseholdWeight += weight;
+      if (weight > maxHouseholdWeight) maxHouseholdWeight = weight;
+    }
+  }
+  // Guard against partial price history: if fewer than 3 household staples
+  // have history, or any single staple holds >= 50% of the present household
+  // weight, fall back to the unweighted all-commodity median so one staple can
+  // never dominate the signal.
+  if (
+    householdEntries.length < MIN_HOUSEHOLD_STAPLE_ROWS ||
+    !(maxHouseholdWeight < totalHouseholdWeight * 0.5)
+  ) {
+    return allMedian;
+  }
+  return 0.5 * allMedian + 0.5 * weightedMedian(householdEntries);
+}
+
+/**
+ * Annualized commodity cost-push signal for one country; 0 with no lookback.
+ * Blends 12-turn and 24-turn windows 50/50 when both exist, and weights each
+ * window 50/50 between the unweighted all-commodity median and the
+ * household-basket weighted median when the present household basket is broad
+ * enough that no single staple carries half or more of its weight.
+ */
+export function commodityPressureForCountry(
+  snapshots: CommodityPressureSnapshot[],
+  countryId: string
+): number {
+  const primary = windowCommodityPressure(snapshots, countryId, (doc) => ({
+    priorPrices: doc.priorNationalPrices,
+    lookbackTurns: doc.lookbackTurns,
+  }));
+  const short = windowCommodityPressure(snapshots, countryId, (doc) => ({
+    priorPrices: doc.shortPriorNationalPrices,
+    lookbackTurns: doc.shortLookbackTurns,
+  }));
+  if (primary != null && short != null) return 0.5 * short + 0.5 * primary;
+  return primary ?? short ?? 0.0;
+}

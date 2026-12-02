@@ -48,6 +48,7 @@ export const GAME_CONFIG_SURVIVORS: readonly GameConfigSurvivor[] = Object.freez
       "nppInsolvencyGraceTurns",
       "producerLabourWageMaxShare",
       "producerPriceMaxMove",
+      "producerScarcityMaxMove",
       "producerPriceMaxMultiplier",
       "producerRunPaceDrop",
       "producerSalesAdvanceRevenueShare",
