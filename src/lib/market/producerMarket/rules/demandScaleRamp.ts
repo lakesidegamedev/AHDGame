@@ -5,6 +5,7 @@
  * and residual wideEconomy tapering to installed active capacity behind four
  * independent circuit breakers and 12-turn green-streak plateau gates.
  */
+import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
 import type { PurchaseOrder } from "../producerQuotes";
 
 export const DEMAND_SCALE_RAMP_STAGE = {
@@ -292,8 +293,9 @@ export function stepDemandScaleRamp(
     Math.min(maxUp, activeCeiling)
   );
 
-  // Milestone plateau verification gate (strictly frozen when operator paused).
-  let greenStreak = Math.max(0, Math.trunc(prev?.greenStreakAtPlateau ?? 0));
+  // Milestone plateau verification gate (strictly consecutive turns, frozen when paused).
+  const isConsecutiveTurn = prev != null && prev.turn === turn - 1;
+  let greenStreak = isConsecutiveTurn ? Math.max(0, Math.trunc(prev.greenStreakAtPlateau ?? 0)) : 0;
   if (config.paused) {
     greenStreak = 0;
   } else if (hasPlateaus && plateauIndex < plateaus.length - 1) {
@@ -314,9 +316,11 @@ export function stepDemandScaleRamp(
         plateauIndex += 1;
         greenStreak = 0;
       }
-    } else if (!allGatesGreen) {
+    } else {
       greenStreak = 0;
     }
+  } else {
+    greenStreak = 0;
   }
 
   return {
@@ -357,6 +361,8 @@ export interface CountryTelemetryInputs {
   priceRatios: readonly number[];
   /** Previous turn's funded country book rows for this country (optional). */
   priorBookRows?: readonly CountryBookSample[];
+  /** Optional unit price overrides by commodity for value-weighted demand fill rate. */
+  unitPriceByCommodity?: ReadonlyMap<string, number>;
   /** Active operating sectors' prior profit & extraction utilization readings. */
   sectors?: readonly { profit?: number | null; extractionUtilization?: number | null }[];
   /** Civilian labor tightness (desiredWorkers / laborForce) weighted across states. */
@@ -387,19 +393,30 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
 
   let shortCount = 0;
   let activeGoods = 0;
-  let supplySum = 0;
-  let filledSum = 0;
+  let demandValueSum = 0;
+  let filledValueSum = 0;
   for (const row of input.priorBookRows ?? []) {
     const sup = Math.max(0, finiteOr(row.supply, 0));
     const dem = Math.max(0, finiteOr(row.demand, 0));
     if (sup <= 0 && dem <= 0) continue;
     activeGoods += 1;
     if (dem > sup * 1.1) shortCount += 1;
-    supplySum += sup;
-    filledSum += Math.min(sup, Math.max(0, finiteOr(row.filled, Math.min(sup, dem))));
+    if (dem > 0) {
+      const override = input.unitPriceByCommodity?.get(row.commodity);
+      const baseUnit = COMMODITY_BASE_PRICES[row.commodity as CommodityType];
+      const unitWeight =
+        typeof override === "number" && Number.isFinite(override) && override > 0
+          ? override
+          : typeof baseUnit === "number" && Number.isFinite(baseUnit) && baseUnit > 0
+            ? baseUnit
+            : 1;
+      const fulfilled = Math.min(dem, Math.max(0, finiteOr(row.filled, Math.min(sup, dem))));
+      demandValueSum += dem * unitWeight;
+      filledValueSum += fulfilled * unitWeight;
+    }
   }
   const shortageGoodShare = activeGoods > 0 ? shortCount / activeGoods : 0;
-  const marketFillRate = supplySum > 0 ? clamp01(filledSum / supplySum) : 1;
+  const marketFillRate = demandValueSum > 0 ? clamp01(filledValueSum / demandValueSum) : 1;
 
   let sectorCount = 0;
   let profitableCount = 0;

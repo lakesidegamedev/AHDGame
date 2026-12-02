@@ -27,6 +27,7 @@ export function snapshotFundedHost(context: P) {
     nextBondCouponsInByCurrency,
     nextHouseholdBankDepositByState,
     nextDemandScaleRampByCountry,
+    nextDemandScaleRampShadowByCountry,
     demandScaleRampTelemetry,
   } = context.demand;
   return {
@@ -80,6 +81,9 @@ export function snapshotFundedHost(context: P) {
         : {}),
       ...(Object.keys(nextDemandScaleRampByCountry ?? {}).length > 0
         ? { nextDemandScaleRampByCountry }
+        : {}),
+      ...(Object.keys(nextDemandScaleRampShadowByCountry ?? {}).length > 0
+        ? { nextDemandScaleRampShadowByCountry }
         : {}),
       ...(Object.keys(demandScaleRampTelemetry ?? {}).length > 0
         ? { demandScaleRampTelemetry }

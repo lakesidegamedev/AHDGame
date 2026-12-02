@@ -320,6 +320,7 @@ export type FundedPublicationContext = Pick<
     nextBondCouponsInByCurrency?: Readonly<Record<string, number>>;
     nextHouseholdBankDepositByState?: Readonly<Record<string, number>>;
     nextDemandScaleRampByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
+    nextDemandScaleRampShadowByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
     demandScaleRampTelemetry?: Readonly<Record<string, DemandScaleRampCountryTelemetryRecord>>;
     /** New household income paid this turn (absent on older recovery snapshots). */
     newHouseholdIncome?: readonly NewHouseholdIncomeRow[];
@@ -727,7 +728,8 @@ export async function publishFundedProducerTurn(
     Object.keys(context.demand.nextEquityDividendsInByCurrency ?? {}).length > 0 ||
     Object.keys(context.demand.nextBondCouponsInByCurrency ?? {}).length > 0 ||
     Object.keys(context.demand.nextHouseholdBankDepositByState ?? {}).length > 0 ||
-    Object.keys(context.demand.nextDemandScaleRampByCountry ?? {}).length > 0;
+    Object.keys(context.demand.nextDemandScaleRampByCountry ?? {}).length > 0 ||
+    Object.keys(context.demand.nextDemandScaleRampShadowByCountry ?? {}).length > 0;
   if (hasFloatPoolBaselines)
     await producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
       { _id: context.worldEpoch },
@@ -744,6 +746,9 @@ export async function publishFundedProducerTurn(
             : {}),
           ...(Object.keys(context.demand.nextDemandScaleRampByCountry ?? {}).length > 0
             ? { demandScaleRampByCountry: context.demand.nextDemandScaleRampByCountry }
+            : {}),
+          ...(Object.keys(context.demand.nextDemandScaleRampShadowByCountry ?? {}).length > 0
+            ? { demandScaleRampShadowByCountry: context.demand.nextDemandScaleRampShadowByCountry }
             : {}),
         },
         $setOnInsert: {

@@ -128,7 +128,10 @@ import {
 import {
   applyHouseholdSpendingPowerAndRamp,
   evaluateDemandScaleRampForTurn,
+  rampDemandResultFields,
+  reconcileRampHouseholdsWithConfirmedTransfers,
   resolveRampPlantShare,
+  type ConservedSpendingPowerReconciliation,
 } from "./demandScaleRampTurn";
 
 /**
@@ -774,13 +777,7 @@ export async function buildProducerTurnDemand(
     : [];
   for (const r of newHouseholdIncomeRows)
     householdIncome.set(r.walletId, (householdIncome.get(r.walletId) ?? 0) + r.amount);
-  const {
-    allNewIncomeRows,
-    newHouseholdIncomeTotal,
-    newIncomeByWallet,
-    conservedSpendingPowerTransfers,
-    remainingBroadMoneyByCountry,
-  } = applyHouseholdSpendingPowerAndRamp({
+  const rampSpending = applyHouseholdSpendingPowerAndRamp({
     turn: input.turn,
     env: input.env,
     plan: demandScaleRampPlan,
@@ -799,37 +796,38 @@ export async function buildProducerTurnDemand(
     lookups,
     householdWallets
   );
-  const {
-    householdTransfers,
-    householdTransferTotal,
-    floatPoolTransfers,
-    floatPoolHouseholdIncomeAnchor,
-    tieredHouseholdSpecs,
-    householdBankTransfers,
-    householdBankDepositsAnchor,
-    householdBankWithdrawalsAnchor,
-    nextHouseholdBankDepositByState,
-  } = applyConsumerEconomyHouseholdFlows({
-    enableBankDeposits: bankDepositsOn,
-    enableIncomeTiers: incomeTiersOn,
-    wholeUnits: wholeUnitsOn,
-    priceHeadroom: PRICE_HEADROOM,
-    useDemandCurve: Boolean(demandCurve),
-    incomeIndexByState: demandCurve?.incomeIndexByState,
-    tagCountry,
-    basket: activeBasket,
-    mobilityWeightsByState: publicTransitOverlay?.householdWeightsByState,
-    consumerOverlay,
-    federalHouseholdTransfers,
-    newIncomeByWallet,
+  const runHouseholdFlows = (
+    opening: Map<string, number>,
+    newIncome: ReadonlyMap<string, number>,
+    broadMoney?: ReadonlyMap<string, number>
+  ) =>
+    applyConsumerEconomyHouseholdFlows({
+      enableBankDeposits: bankDepositsOn,
+      enableIncomeTiers: incomeTiersOn,
+      wholeUnits: wholeUnitsOn,
+      priceHeadroom: PRICE_HEADROOM,
+      useDemandCurve: Boolean(demandCurve),
+      incomeIndexByState: demandCurve?.incomeIndexByState,
+      tagCountry,
+      basket: activeBasket,
+      mobilityWeightsByState: publicTransitOverlay?.householdWeightsByState,
+      consumerOverlay,
+      federalHouseholdTransfers,
+      newIncomeByWallet: newIncome,
+      householdOpening: opening,
+      lookups,
+      householdWallets,
+      wageBillByWallet,
+      priorHouseholdBankDepositByState: input.priorHouseholdBankDepositByState,
+      centralBankExternalBroadMoneyByCountry: broadMoney,
+      refPrice,
+    });
+  const householdFlows = runHouseholdFlows(
     householdOpening,
-    lookups,
-    householdWallets,
-    wageBillByWallet,
-    priorHouseholdBankDepositByState: input.priorHouseholdBankDepositByState,
-    centralBankExternalBroadMoneyByCountry: remainingBroadMoneyByCountry,
-    refPrice,
-  });
+    rampSpending.newIncomeByWallet,
+    rampSpending.remainingBroadMoneyByCountry
+  );
+  const { tieredHouseholdSpecs } = householdFlows;
   const budgetCountries = new Set(lookups.federalBudgets.map((b) => String(b.countryId)));
   // Construction work on outstanding build orders, bought from producers. The
   // builds were paid when placed; this gives that cash its destination.
@@ -1221,7 +1219,7 @@ export async function buildProducerTurnDemand(
       (e): e is readonly [CommodityType, number] => e[1] != null
     )
   );
-  return {
+  const result = {
     electricityNetwork:
       env.electricityNetworkMode && env.electricityNetworkMode !== "off"
         ? buildElectricityNetwork(
@@ -1262,27 +1260,24 @@ export async function buildProducerTurnDemand(
     headcountBySectorId,
     householdForPayee,
     householdSeed,
-    householdTransfers,
-    householdTransferTotal,
+    householdTransfers: householdFlows.householdTransfers,
+    householdTransferTotal: householdFlows.householdTransferTotal,
     consumerEconomyActive: consumerShare > 0 || stateBudgetsOn || bankDepositsOn || incomeTiersOn,
-    floatPoolTransfers,
-    floatPoolHouseholdIncomeAnchor,
+    floatPoolTransfers: householdFlows.floatPoolTransfers,
+    floatPoolHouseholdIncomeAnchor: householdFlows.floatPoolHouseholdIncomeAnchor,
     nextEquityDividendsInByCurrency: consumerOverlay?.nextEquityDividendsInByCurrency ?? {},
     nextBondCouponsInByCurrency: consumerOverlay?.nextBondCouponsInByCurrency ?? {},
-    householdBankTransfers,
-    householdBankDepositsAnchor,
-    householdBankWithdrawalsAnchor,
-    nextHouseholdBankDepositByState,
+    householdBankTransfers: householdFlows.householdBankTransfers,
+    householdBankDepositsAnchor: householdFlows.householdBankDepositsAnchor,
+    householdBankWithdrawalsAnchor: householdFlows.householdBankWithdrawalsAnchor,
+    nextHouseholdBankDepositByState: householdFlows.nextHouseholdBankDepositByState,
     consumerMacroIncomeByState: consumerOverlay?.macroIncomeByState ?? new Map<string, number>(),
-    newHouseholdIncome: allNewIncomeRows,
-    newHouseholdIncomeTotal,
-    conservedSpendingPowerTransfers,
-    ...(demandScaleRampPlan
-      ? {
-          nextDemandScaleRampByCountry: demandScaleRampPlan.nextStateByCountry,
-          demandScaleRampTelemetry: demandScaleRampPlan.telemetryByCountry,
-        }
-      : {}),
+    newHouseholdIncome: rampSpending.allNewIncomeRows,
+    newHouseholdIncomeTotal: rampSpending.newHouseholdIncomeTotal,
+    conservedSpendingPowerTransfers: rampSpending.conservedSpendingPowerTransfers,
+    ...rampDemandResultFields(demandScaleRampPlan),
+    reconcileConservedSpendingPower: undefined as
+      ((confirmed: ConservedSpendingPowerReconciliation) => boolean) | undefined,
     householdSpendingPowerStartTurnToStamp:
       input.env.householdSpendingPowerStartTurn == null ? input.turn : undefined,
     householdSource,
@@ -1317,6 +1312,17 @@ export async function buildProducerTurnDemand(
     skipped,
     states,
   };
+  if (rampSpending.conservesM2) {
+    result.reconcileConservedSpendingPower = (confirmed) =>
+      reconcileRampHouseholdsWithConfirmedTransfers({
+        rampSpending,
+        confirmed,
+        runHouseholdFlows,
+        publicTransitOn,
+        demand: result,
+      });
+  }
+  return result;
 }
 
 /** Freight (and any other country-scoped shadow commodity) trades on one book per country. */

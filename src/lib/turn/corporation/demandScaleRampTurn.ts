@@ -9,8 +9,10 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { nationalTightnessWorkerWeighted } from "@/lib/labour/labourMarket";
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
+import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
 import {
   householdSpendingPowerOn,
   spendingPowerTopUps,
@@ -19,7 +21,12 @@ import {
 } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import type { NewHouseholdIncomeRow } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
 import type { MoneyMove, MoneyMoveLeg, MoneyMoveStatus } from "@/lib/banking/moneyMove";
-import { conservedHouseholdSpendingPowerMoves } from "@/lib/market/producerMarket/liveFundingRules";
+import {
+  PRODUCER_ACCOUNTS,
+  conservedHouseholdSpendingPowerMoves,
+} from "@/lib/market/producerMarket/liveFundingRules";
+import type { HouseholdBankTransferRow } from "./consumerEconomyDemand";
+import type { applyConsumerEconomyHouseholdFlows } from "./consumerEconomyTurnHelpers";
 import {
   allocateConservedSpendingPower,
   buildCountryRampTelemetry,
@@ -375,6 +382,9 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
     );
     newIncomeByWallet.set(r.walletId, (newIncomeByWallet.get(r.walletId) ?? 0) + r.amount);
   }
+  const baseHouseholdOpening = new Map(input.householdOpening);
+  const baseNewIncomeByWallet = new Map(newIncomeByWallet);
+  const plannedConservedByWallet = new Map<string, number>();
   for (const t of conservedSpendingPowerTransfers) {
     if (!(t.amount > 0)) continue;
     input.householdOpening.set(
@@ -382,6 +392,10 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
       (input.householdOpening.get(t.walletId) ?? 0) + t.amount
     );
     newIncomeByWallet.set(t.walletId, (newIncomeByWallet.get(t.walletId) ?? 0) + t.amount);
+    plannedConservedByWallet.set(
+      t.walletId,
+      (plannedConservedByWallet.get(t.walletId) ?? 0) + t.amount
+    );
   }
   const remainingBroadMoneyByCountry =
     conservedSpendingPowerTransfers.length > 0 && input.availableBroadMoneyAnchorByCountry
@@ -395,19 +409,28 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
         })()
       : input.availableBroadMoneyAnchorByCountry;
   return {
+    conservesM2,
     allNewIncomeRows,
     newHouseholdIncomeTotal,
     newIncomeByWallet,
     conservedSpendingPowerTransfers,
     remainingBroadMoneyByCountry,
+    baseHouseholdOpening,
+    baseNewIncomeByWallet,
+    plannedConservedByWallet,
   };
 }
 
+export interface ConservedSpendingPowerReconciliation {
+  confirmedCreditAnchorByWallet: ReadonlyMap<string, number>;
+  remainingBroadMoneyAnchorByCountry: ReadonlyMap<string, number>;
+  hadRejectedMove: boolean;
+}
+
 /**
- * Plans one atomic conserved spending-power move per country from
- * `centralBanks.externalBroadMoney` to state household wallets, mutating the
- * caller's `centralBankCashLocalById` snapshot downward so downstream household
- * bank-deposit withdrawals never race or overdraw the same pool.
+ * Purely plans one atomic conserved spending-power move per country from
+ * `centralBanks.externalBroadMoney` to state household wallets without mutating
+ * caller cash snapshots before moves are confirmed applied.
  */
 export function planConservedSpendingPowerMoves(input: {
   worldEpoch: string;
@@ -415,7 +438,7 @@ export function planConservedSpendingPowerMoves(input: {
   transfers: readonly ConservedSpendingPowerRow[];
   countryCurrency: ReadonlyMap<string, CurrencyCode>;
   rateOf: (code: string | null | undefined) => number;
-  centralBankCashLocalById: Map<string, number>;
+  centralBankCashLocalById: ReadonlyMap<string, number>;
   /** Move keys already journaled by an earlier attempt of this turn (skip re-planning). */
   claimedMoveKeys?: ReadonlySet<string>;
 }): MoneyMove[] {
@@ -447,35 +470,35 @@ export function planConservedSpendingPowerMoves(input: {
       credits,
     });
   }
-  const moves = conservedHouseholdSpendingPowerMoves(input.worldEpoch, input.turn, rows);
-  for (const move of moves) {
-    const debitLeg = move.legs.find(
-      (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
-    );
-    if (debitLeg && debitLeg.kind === "debit" && debitLeg.filter?._id != null) {
-      const bankId = String(debitLeg.filter._id);
-      const cur = input.centralBankCashLocalById.get(bankId) ?? 0;
-      input.centralBankCashLocalById.set(bankId, Math.max(0, cur - debitLeg.amount));
-    }
-  }
-  return moves;
+  return conservedHouseholdSpendingPowerMoves(input.worldEpoch, input.turn, rows);
 }
 
 /**
- * Crash-recovery mirror of `recoverFloatPayoutMoves`: freezes any conserved
- * spending-power moves already claimed by an earlier attempt of this turn so
- * retries replay idempotently without move-mismatch errors or double debits.
+ * Applies conserved spending-power moves (freezing any already-journaled retry
+ * legs), updates `centralBankCashLocalById` strictly from confirmed debits or
+ * live DB balances on rejection, and returns confirmed per-wallet credits.
  */
-export async function recoverAndPlanConservedSpendingPowerMoves(
+export async function settleConservedSpendingPowerMoves(
   db: Db,
-  input: Omit<Parameters<typeof planConservedSpendingPowerMoves>[0], "claimedMoveKeys">
-): Promise<MoneyMove[]> {
+  input: {
+    worldEpoch: string;
+    turn: number;
+    transfers: readonly ConservedSpendingPowerRow[];
+    countryCurrency: ReadonlyMap<string, CurrencyCode>;
+    rateOf: (code: string | null | undefined) => number;
+    centralBankCashLocalById: Map<string, number>;
+    apply: (
+      moves: MoneyMove[],
+      options: { tolerateRejected: boolean; onApplied: (move: MoneyMove) => void }
+    ) => Promise<void>;
+  }
+): Promise<ConservedSpendingPowerReconciliation> {
   const prefix = `producer-hh-spending-power-transfer:${input.worldEpoch}:${input.turn}:`;
   const journal = await bankMoneyMovesCollection<{
     _id: string;
     kind: string;
     status: MoneyMoveStatus;
-    legs: MoneyMoveLeg[];
+    legs: (MoneyMoveLeg & { applied?: boolean })[];
   }>(db)
     .find(
       { _id: { $gte: prefix, $lt: prefix + "\uFFFF" } },
@@ -483,6 +506,15 @@ export async function recoverAndPlanConservedSpendingPowerMoves(
     )
     .toArray();
   const claimedMoveKeys = new Set(journal.map((record) => record._id));
+  const debitAlreadyAppliedKeys = new Set<string>();
+  for (const record of journal) {
+    const debitLeg = record.legs.find(
+      (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
+    );
+    if (record.status === "applied" || debitLeg?.applied === true) {
+      debitAlreadyAppliedKeys.add(record._id);
+    }
+  }
   const resumed: MoneyMove[] = journal
     .filter((record) => record.status !== "rejected")
     .map((record) => ({
@@ -491,17 +523,200 @@ export async function recoverAndPlanConservedSpendingPowerMoves(
       turn: input.turn,
       legs: record.legs,
     }));
-  for (const record of journal) {
-    if (record.status === "applied" || record.status === "rejected") continue;
-    const debitLeg = record.legs.find(
+  const fresh = planConservedSpendingPowerMoves({ ...input, claimedMoveKeys });
+  const moves = [...resumed, ...fresh];
+
+  const appliedKeys = new Set<string>();
+  const confirmedCreditAnchorByWallet = new Map<string, number>();
+  if (moves.length > 0) {
+    await input.apply(moves, {
+      tolerateRejected: true,
+      onApplied: (move) => {
+        appliedKeys.add(move.key);
+        for (const leg of move.legs) {
+          if (
+            leg.kind === "credit" &&
+            leg.collection === PRODUCER_ACCOUNTS &&
+            typeof leg.filter?._id === "string"
+          ) {
+            const rate = leg.valuation?.localPerAnchor;
+            if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+              confirmedCreditAnchorByWallet.set(
+                leg.filter._id,
+                (confirmedCreditAnchorByWallet.get(leg.filter._id) ?? 0) + leg.amount / rate
+              );
+            }
+          }
+        }
+        if (!debitAlreadyAppliedKeys.has(move.key)) {
+          const debitLeg = move.legs.find(
+            (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
+          );
+          if (debitLeg && debitLeg.kind === "debit" && debitLeg.filter?._id != null) {
+            const bankId = String(debitLeg.filter._id);
+            const cur = input.centralBankCashLocalById.get(bankId) ?? 0;
+            input.centralBankCashLocalById.set(bankId, Math.max(0, cur - debitLeg.amount));
+          }
+        }
+      },
+    });
+  }
+
+  const rejectedBankIds = new Set<string>();
+  for (const move of moves) {
+    if (appliedKeys.has(move.key)) continue;
+    const debitLeg = move.legs.find(
       (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
     );
     if (debitLeg && debitLeg.kind === "debit" && debitLeg.filter?._id != null) {
-      const bankId = String(debitLeg.filter._id);
-      const cur = input.centralBankCashLocalById.get(bankId) ?? 0;
-      input.centralBankCashLocalById.set(bankId, Math.max(0, cur - debitLeg.amount));
+      rejectedBankIds.add(String(debitLeg.filter._id));
     }
   }
-  const fresh = planConservedSpendingPowerMoves({ ...input, claimedMoveKeys });
-  return [...resumed, ...fresh];
+  if (rejectedBankIds.size > 0) {
+    const liveBanks = await centralBanksCollection<{
+      _id: string;
+      externalBroadMoney?: number;
+    }>(db)
+      .find({ _id: { $in: [...rejectedBankIds] } }, { projection: { externalBroadMoney: 1 } })
+      .toArray();
+    const liveById = new Map(liveBanks.map((b) => [b._id, Math.max(0, b.externalBroadMoney ?? 0)]));
+    for (const bankId of rejectedBankIds) {
+      input.centralBankCashLocalById.set(bankId, liveById.get(bankId) ?? 0);
+    }
+  }
+
+  const remainingBroadMoneyAnchorByCountry = new Map<string, number>();
+  for (const [countryId, currency] of input.countryCurrency) {
+    const bankId = getBankId(countryId as CountryId);
+    const cashLocal = input.centralBankCashLocalById.get(bankId);
+    if (cashLocal !== undefined) {
+      remainingBroadMoneyAnchorByCountry.set(
+        countryId,
+        Math.max(0, cashLocal / input.rateOf(currency))
+      );
+    }
+  }
+
+  return {
+    confirmedCreditAnchorByWallet,
+    remainingBroadMoneyAnchorByCountry,
+    hadRejectedMove: rejectedBankIds.size > 0,
+  };
+}
+
+function mapsDiffer(
+  a: ReadonlyMap<string, number>,
+  b: ReadonlyMap<string, number>,
+  tol = 1e-4
+): boolean {
+  for (const [k, v] of a) {
+    if (Math.abs(v - (b.get(k) ?? 0)) > tol) return true;
+  }
+  for (const [k, v] of b) {
+    if (!a.has(k) && Math.abs(v) > tol) return true;
+  }
+  return false;
+}
+
+/** Returns the persisted shadow-vs-active state and telemetry fields for demand results. */
+export function rampDemandResultFields(plan: DemandScaleRampTurnPlan | null) {
+  if (!plan) return {};
+  return {
+    ...(plan.active
+      ? { nextDemandScaleRampByCountry: plan.nextStateByCountry }
+      : { nextDemandScaleRampShadowByCountry: plan.nextStateByCountry }),
+    demandScaleRampTelemetry: plan.telemetryByCountry,
+  };
+}
+
+/**
+ * Rebuilds household specs, bank transfers, and opening cash strictly from
+ * confirmed journaled conserved transfers whenever applied legs or remaining
+ * broad money differ from the initial plan (rejection, rounding, or retry).
+ */
+export function reconcileRampHouseholdsWithConfirmedTransfers(input: {
+  rampSpending: Pick<
+    ReturnType<typeof applyHouseholdSpendingPowerAndRamp>,
+    | "plannedConservedByWallet"
+    | "remainingBroadMoneyByCountry"
+    | "baseHouseholdOpening"
+    | "baseNewIncomeByWallet"
+  >;
+  confirmed: ConservedSpendingPowerReconciliation;
+  runHouseholdFlows: (
+    opening: Map<string, number>,
+    newIncome: ReadonlyMap<string, number>,
+    broadMoney?: ReadonlyMap<string, number>
+  ) => ReturnType<typeof applyConsumerEconomyHouseholdFlows>;
+  publicTransitOn: boolean;
+  demand: {
+    households: HouseholdSpec[];
+    householdBankTransfers: HouseholdBankTransferRow[];
+    householdBankDepositsAnchor: number;
+    householdBankWithdrawalsAnchor: number;
+    nextHouseholdBankDepositByState: Record<string, number>;
+    accounts: { id: string; cash: number }[];
+    openingById: Map<string, number>;
+  };
+}): boolean {
+  const { rampSpending } = input;
+  const walletDiff = mapsDiffer(
+    rampSpending.plannedConservedByWallet,
+    input.confirmed.confirmedCreditAnchorByWallet
+  );
+  const poolDiff = rampSpending.remainingBroadMoneyByCountry
+    ? mapsDiffer(
+        rampSpending.remainingBroadMoneyByCountry,
+        input.confirmed.remainingBroadMoneyAnchorByCountry
+      )
+    : false;
+  if (!walletDiff && !poolDiff && !input.confirmed.hadRejectedMove) return false;
+
+  const eligibleByKey = new Map<string, readonly string[]>();
+  for (const h of input.demand.households) {
+    for (const p of h.products) {
+      const eligible = (p as { eligibleOfferIds?: readonly string[] }).eligibleOfferIds;
+      if (eligible) eligibleByKey.set(`${h.accountId}|${p.commodity}|${p.book}`, eligible);
+    }
+  }
+
+  const nextOpening = new Map(rampSpending.baseHouseholdOpening);
+  const nextNewIncome = new Map(rampSpending.baseNewIncomeByWallet);
+  for (const [walletId, amount] of input.confirmed.confirmedCreditAnchorByWallet) {
+    if (!(amount > 0)) continue;
+    nextOpening.set(walletId, (nextOpening.get(walletId) ?? 0) + amount);
+    nextNewIncome.set(walletId, (nextNewIncome.get(walletId) ?? 0) + amount);
+  }
+
+  const rebuilt = input.runHouseholdFlows(
+    nextOpening,
+    nextNewIncome,
+    input.confirmed.remainingBroadMoneyAnchorByCountry
+  );
+  if (rebuilt.tieredHouseholdSpecs.length > 0) {
+    const nextHouseholds = input.publicTransitOn
+      ? rebuilt.tieredHouseholdSpecs.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
+      : rebuilt.tieredHouseholdSpecs;
+    if (eligibleByKey.size > 0) {
+      for (const h of nextHouseholds) {
+        for (const p of h.products) {
+          const eligible = eligibleByKey.get(`${h.accountId}|${p.commodity}|${p.book}`);
+          if (eligible) (p as { eligibleOfferIds?: readonly string[] }).eligibleOfferIds = eligible;
+        }
+      }
+    }
+    input.demand.households = nextHouseholds;
+  }
+  input.demand.householdBankTransfers = rebuilt.householdBankTransfers;
+  input.demand.householdBankDepositsAnchor = rebuilt.householdBankDepositsAnchor;
+  input.demand.householdBankWithdrawalsAnchor = rebuilt.householdBankWithdrawalsAnchor;
+  input.demand.nextHouseholdBankDepositByState = rebuilt.nextHouseholdBankDepositByState;
+  for (const acct of input.demand.accounts) {
+    const updated = nextOpening.get(acct.id);
+    if (updated !== undefined) {
+      acct.cash = updated;
+      input.demand.openingById.set(acct.id, updated);
+    }
+  }
+  return true;
 }

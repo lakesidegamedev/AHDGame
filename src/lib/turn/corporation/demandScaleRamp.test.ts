@@ -22,7 +22,9 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   evaluateDemandScaleRampForTurn,
   planConservedSpendingPowerMoves,
+  settleConservedSpendingPowerMoves,
 } from "./demandScaleRampTurn";
+import { producerMoveApplier } from "./producerMoveApplier";
 import { runFundedProducerTurn } from "./fundedProducerTurn";
 import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
 import { producerStageEnv } from "./producerStageEnv";
@@ -38,8 +40,10 @@ interface FixtureOptions {
   fiscalScaleStage: number;
   externalBroadMoney?: number;
   priorRampState?: DemandScaleRampCountryState;
+  priorShadowRampState?: DemandScaleRampCountryState;
   priceRatio?: number;
   failAfterConservedFunding?: boolean;
+  drainCentralBankBeforeConservedMove?: boolean;
 }
 
 async function runRampFixtureTurn(options: FixtureOptions) {
@@ -155,13 +159,18 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       externalBroadMoney: openingBroadMoney,
     },
   ]);
-  if (options.priorRampState) {
+  if (options.priorRampState || options.priorShadowRampState) {
     memory.seed("producerHouseholdSource", [
       {
         _id: worldEpoch,
         worldEpoch,
         turn: options.turn - 1,
-        demandScaleRampByCountry: { US: options.priorRampState },
+        ...(options.priorRampState
+          ? { demandScaleRampByCountry: { US: options.priorRampState } }
+          : {}),
+        ...(options.priorShadowRampState
+          ? { demandScaleRampShadowByCountry: { US: options.priorShadowRampState } }
+          : {}),
       },
     ]);
   }
@@ -285,11 +294,26 @@ async function runRampFixtureTurn(options: FixtureOptions) {
     spy.mockRestore();
   }
 
+  let drainSpy: ReturnType<typeof vi.spyOn> | undefined;
+  if (options.drainCentralBankBeforeConservedMove) {
+    const movesCol = memory.collection("bankMoneyMoves");
+    const origInsertOne = movesCol.insertOne.bind(movesCol);
+    drainSpy = vi.spyOn(movesCol, "insertOne").mockImplementation(async (doc, ...rest) => {
+      if (doc && (doc as { kind?: string }).kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND) {
+        const cb = memory.collection("centralBanks").docs.find((d) => d._id === centralBankId);
+        if (cb) cb.externalBroadMoney = 0;
+      }
+      return origInsertOne(doc, ...rest);
+    });
+  }
+
   const result = await runTurn();
+  drainSpy?.mockRestore();
 
   const bankMoves = memory.collection("bankMoneyMoves").docs as Array<{
     _id: string;
     kind: string;
+    status?: string;
     legs: Array<{ kind: string; amount: number; collection?: string; path?: string }>;
   }>;
   const centralBank = memory
@@ -299,14 +323,24 @@ async function runRampFixtureTurn(options: FixtureOptions) {
   const sourceDoc = memory
     .collection("producerHouseholdSource")
     .docs.find((d) => d._id === worldEpoch) as
-    { demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState> } | undefined;
+    | {
+        demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState>;
+        demandScaleRampShadowByCountry?: Record<string, DemandScaleRampCountryState>;
+      }
+    | undefined;
   const outcomeDoc = memory
     .collection("producerMarketOutcomes")
     .docs.find((d) => d._id === `${worldEpoch}:${options.turn}`) as
     | {
+        books?: unknown[];
         demandScaleRamp?: Record<
           string,
-          { demandScale: number; activeCeiling: number; tripwireReason?: string }
+          {
+            demandScale: number;
+            activeCeiling: number;
+            plateauIndex?: number;
+            tripwireReason?: string;
+          }
         >;
       }
     | undefined;
@@ -386,22 +420,61 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     expect(ledgerLegs!.some((l) => l.account.startsWith("economy_wallet:"))).toBe(true);
   });
 
-  it("decrements centralBankCashLocalById in-place so bank-deposit withdrawals cannot overdraw", () => {
+  it("only decrements centralBankCashLocalById when confirmed applied and refreshes from DB on rejection", async () => {
     const bankId = getBankId("US");
-    const cashMap = new Map([[bankId, 500]]);
-    const moves = planConservedSpendingPowerMoves({
+    const pureCashMap = new Map([[bankId, 500]]);
+    const planned = planConservedSpendingPowerMoves({
       worldEpoch: "ep-1",
       turn: 10,
       transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300, shortfall: 0 }],
       countryCurrency: new Map([["US", "USD"]]),
       rateOf: () => 1,
-      centralBankCashLocalById: cashMap,
+      centralBankCashLocalById: pureCashMap,
     });
-    expect(moves).toHaveLength(1);
-    expect(cashMap.get(bankId)).toBe(200);
+    expect(planned).toHaveLength(1);
+    // Pure planning never mutates caller snapshot before move settlement.
+    expect(pureCashMap.get(bankId)).toBe(500);
+
+    // Confirmed settlement decrements centralBankCashLocalById and reports confirmed credit.
+    const okMem = createInMemoryDb();
+    okMem.seed("centralBanks", [{ _id: bankId, countryId: "US", externalBroadMoney: 500 }]);
+    okMem.seed(PRODUCER_ACCOUNTS, [{ _id: "hh:US:CA", cash: 0 }]);
+    const okCashMap = new Map([[bankId, 500]]);
+    const ok = await settleConservedSpendingPowerMoves(okMem as unknown as Db, {
+      worldEpoch: "ep-1",
+      turn: 10,
+      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300, shortfall: 0 }],
+      countryCurrency: new Map([["US", "USD"]]),
+      rateOf: () => 1,
+      centralBankCashLocalById: okCashMap,
+      apply: producerMoveApplier(okMem as unknown as Db, 10),
+    });
+    expect(ok.hadRejectedMove).toBe(false);
+    expect(ok.confirmedCreditAnchorByWallet.get("hh:US:CA")).toBeCloseTo(300, 6);
+    expect(okCashMap.get(bankId)).toBe(200);
+    expect(ok.remainingBroadMoneyAnchorByCountry.get("US")).toBeCloseTo(200, 6);
+
+    // Rejected guarded debit reports zero confirmed credit and refreshes live pool cash from DB.
+    const rejMem = createInMemoryDb();
+    rejMem.seed("centralBanks", [{ _id: bankId, countryId: "US", externalBroadMoney: 50 }]);
+    rejMem.seed(PRODUCER_ACCOUNTS, [{ _id: "hh:US:CA", cash: 0 }]);
+    const staleCashMap = new Map([[bankId, 500]]);
+    const rej = await settleConservedSpendingPowerMoves(rejMem as unknown as Db, {
+      worldEpoch: "ep-1",
+      turn: 10,
+      transfers: [{ walletId: "hh:US:CA", countryId: "US", amount: 300, shortfall: 0 }],
+      countryCurrency: new Map([["US", "USD"]]),
+      rateOf: () => 1,
+      centralBankCashLocalById: staleCashMap,
+      apply: producerMoveApplier(rejMem as unknown as Db, 10),
+    });
+    expect(rej.hadRejectedMove).toBe(true);
+    expect(rej.confirmedCreditAnchorByWallet.size).toBe(0);
+    expect(staleCashMap.get(bankId)).toBe(50);
+    expect(rej.remainingBroadMoneyAnchorByCountry.get("US")).toBeCloseTo(50, 6);
   });
 
-  it("Stage 1 MEASURE records telemetry and state without altering money or conserved transfers", async () => {
+  it("Stage 1 MEASURE persists only shadow state and never alters money or active ramp state", async () => {
     const run = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.MEASURE,
@@ -411,9 +484,32 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
       (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
     );
     expect(transferMoves).toHaveLength(0);
-    expect(run.sourceDoc?.demandScaleRampByCountry?.US).toBeDefined();
+    expect(run.sourceDoc?.demandScaleRampShadowByCountry?.US).toBeDefined();
+    expect(run.sourceDoc?.demandScaleRampByCountry).toBeUndefined();
     expect(run.outcomeDoc?.demandScaleRamp?.US).toBeDefined();
     expect(run.outcomeDoc?.demandScaleRamp?.US?.activeCeiling).toBe(0.01);
+  });
+
+  it("shadow-to-active rollout starts cleanly at plateau 0 (1%) without inheriting shadow plateau state", async () => {
+    const activeAfterShadow = await runRampFixtureTurn({
+      turn: 51,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      priorShadowRampState: {
+        demandScale: 0.08,
+        plateauIndex: 2,
+        greenStreakAtPlateau: 7,
+        turn: 50,
+      },
+    });
+    expect(activeAfterShadow.outcomeDoc?.demandScaleRamp?.US?.activeCeiling).toBe(0.01);
+    expect(activeAfterShadow.outcomeDoc?.demandScaleRamp?.US?.plateauIndex).toBe(0);
+    expect(activeAfterShadow.sourceDoc?.demandScaleRampByCountry?.US?.plateauIndex).toBe(0);
+    expect(
+      activeAfterShadow.sourceDoc?.demandScaleRampByCountry?.US?.demandScale
+    ).toBeLessThanOrEqual(0.01);
+    // Shadow state remains preserved separately.
+    expect(activeAfterShadow.sourceDoc?.demandScaleRampShadowByCountry?.US?.plateauIndex).toBe(2);
   });
 
   it.each([0, FISCAL_SCALE_STAGE.TAX_AND_SPEND])(
@@ -455,28 +551,81 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     }
   );
 
-  it("recovers idempotently if a turn crashes right after conserved spending-power funding", async () => {
+  it("reconciles household demand and bank moves when a conserved transfer is rejected mid-turn", async () => {
+    const prior = {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    };
+    const rejectedRun = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      externalBroadMoney: 50_000_000_000,
+      priorRampState: prior,
+      drainCentralBankBeforeConservedMove: true,
+    });
+    const zeroPoolBaseline = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      externalBroadMoney: 0,
+      priorRampState: prior,
+    });
+    const conservedMoves = rejectedRun.bankMoves.filter(
+      (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
+    );
+    expect(conservedMoves).toHaveLength(1);
+    expect(conservedMoves[0]?.status).toBe("rejected");
+    // Household wallet and bank deposit moves match the zero-pool baseline — never sized from rejected cash.
+    expect((rejectedRun.hhWallet as { cash?: number } | undefined)?.cash ?? 0).toBeCloseTo(
+      (zeroPoolBaseline.hhWallet as { cash?: number } | undefined)?.cash ?? 0,
+      2
+    );
+    const rejectedBankDeposits = rejectedRun.bankMoves.filter(
+      (m) =>
+        m.kind === "producer_household_bank_deposit" ||
+        m.kind === "producer_household_bank_withdrawal"
+    );
+    const baselineBankDeposits = zeroPoolBaseline.bankMoves.filter(
+      (m) =>
+        m.kind === "producer_household_bank_deposit" ||
+        m.kind === "producer_household_bank_withdrawal"
+    );
+    expect(rejectedBankDeposits.map((m) => ({ kind: m.kind, legs: m.legs }))).toEqual(
+      baselineBankDeposits.map((m) => ({ kind: m.kind, legs: m.legs }))
+    );
+    expect(rejectedRun.centralBank?.externalBroadMoney).toBeCloseTo(
+      zeroPoolBaseline.centralBank?.externalBroadMoney ?? 0,
+      2
+    );
+    // Settled market books (household order demand & fills) also match zero-pool baseline exactly.
+    expect(rejectedRun.outcomeDoc?.books).toEqual(zeroPoolBaseline.outcomeDoc?.books);
+  });
+
+  it("recovers idempotently on retry after conserved funding drained the broad-money pool", async () => {
+    const prior = {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    };
+    // Constrained pool (100k < full requested spending power) so Attempt #1 drains externalBroadMoney to 0,
+    // forcing Attempt #2 to see 0 in DB and reconcile household demand back to the confirmed 100k journaled leg.
     const clean = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
       fiscalScaleStage: 0,
-      priorRampState: {
-        demandScale: 0.005,
-        plateauIndex: 0,
-        greenStreakAtPlateau: 0,
-        turn: 49,
-      },
+      externalBroadMoney: 100_000,
+      priorRampState: prior,
     });
     const recovered = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
       fiscalScaleStage: 0,
-      priorRampState: {
-        demandScale: 0.005,
-        plateauIndex: 0,
-        greenStreakAtPlateau: 0,
-        turn: 49,
-      },
+      externalBroadMoney: 100_000,
+      priorRampState: prior,
       failAfterConservedFunding: true,
     });
     const cleanMoves = clean.bankMoves.filter(
@@ -487,6 +636,10 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     );
     expect(recoveredMoves).toHaveLength(1);
     expect(recoveredMoves[0]!.legs).toEqual(cleanMoves[0]!.legs);
+    expect((recovered.hhWallet as { cash?: number } | undefined)?.cash ?? 0).toBeCloseTo(
+      (clean.hhWallet as { cash?: number } | undefined)?.cash ?? 0,
+      2
+    );
     expect(recovered.centralBank?.externalBroadMoney).toBeCloseTo(
       clean.centralBank?.externalBroadMoney ?? 0,
       2

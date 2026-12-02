@@ -58,7 +58,7 @@ import {
   demandScaleRampMeasureOn,
   type DemandScaleRampCountryState,
 } from "@/lib/market/producerMarket/rules/demandScaleRamp";
-import { recoverAndPlanConservedSpendingPowerMoves } from "./demandScaleRampTurn";
+import { settleConservedSpendingPowerMoves } from "./demandScaleRampTurn";
 import type { ProducerSectorSettlement } from "@/lib/db/types/producerEconomy";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
@@ -406,6 +406,7 @@ async function prepareRunFundedProducerTurn(
           floatCouponsBaselineByCurrency?: Record<string, number>;
           householdBankDepositByState?: Record<string, number>;
           demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState>;
+          demandScaleRampShadowByCountry?: Record<string, DemandScaleRampCountryState>;
         }>(db).findOne({ _id: worldEpoch })
       : null;
   const openingShareByCountry =
@@ -608,7 +609,9 @@ async function prepareRunFundedProducerTurn(
       : {}),
     ...(rampMeasureOn
       ? {
-          priorDemandScaleRampByCountry: householdSourceDoc?.demandScaleRampByCountry,
+          priorDemandScaleRampByCountry: rampActive
+            ? householdSourceDoc?.demandScaleRampByCountry
+            : householdSourceDoc?.demandScaleRampShadowByCountry,
           priorBooks: lastOutcome?.books,
         }
       : {}),
@@ -898,17 +901,19 @@ async function prepareRunFundedProducerTurn(
     );
 
   // Conserved M4 spending-power transfers from `centralBanks.externalBroadMoney`
-  // into household wallets (delta M2 = 0, guarded against pool overdraft and crash-retry safe).
+  // into household wallets (delta M2 = 0); reconcile household orders & bank
+  // transfers strictly against confirmed journaled legs before settlement.
   if (rampActive) {
-    const conservedMoves = await recoverAndPlanConservedSpendingPowerMoves(db, {
+    const settledConserved = await settleConservedSpendingPowerMoves(db, {
       worldEpoch,
       turn,
       transfers: demand.conservedSpendingPowerTransfers ?? [],
       countryCurrency,
       rateOf,
       centralBankCashLocalById,
+      apply,
     });
-    if (conservedMoves.length > 0) await apply(conservedMoves, { tolerateRejected: true });
+    demand.reconcileConservedSpendingPower?.(settledConserved);
   }
 
   // First live funded turn after spending power shipped: stamp the start of its ramp.

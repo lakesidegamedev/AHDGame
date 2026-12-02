@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COMMODITY_BASE_PRICES } from "@/lib/constants/commodities";
 import {
   DEFAULT_DEMAND_SCALE_HOLD_TURNS,
   DEFAULT_DEMAND_SCALE_MAX,
@@ -265,7 +266,10 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
     expect(tel.maxPriceRatio).toBe(2.2);
     expect(tel.p90PriceRatio).toBe(1.2);
     expect(tel.shortageGoodShare).toBe(0.5);
-    expect(tel.marketFillRate).toBeCloseTo(195 / 200, 6);
+    const expectedWeightedFill =
+      (95 * COMMODITY_BASE_PRICES.food + 100 * COMMODITY_BASE_PRICES.steel) /
+      (95 * COMMODITY_BASE_PRICES.food + 130 * COMMODITY_BASE_PRICES.steel);
+    expect(tel.marketFillRate).toBeCloseTo(expectedWeightedFill, 6);
     expect(tel.profitableSectorShare).toBe(0.5);
     expect(tel.extractionCeilingFactor).toBe(0.8);
     expect(tel.householdWalletTurns).toBe(1.5);
@@ -301,5 +305,88 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
     expect(tapered).toHaveLength(1);
     expect(tapered[0]?.units).toBe(75);
     expect(tapered[0]?.maximumSpend).toBe(750);
+  });
+
+  it("resets plateau hold streak on a green dip below plateau or a skipped turn while preserving same-turn replay", () => {
+    const cfg = normalizeDemandScaleRampConfig({
+      demandScaleRampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      demandScaleRampHoldTurns: 4,
+    });
+    const atPlateau: DemandScaleRampTelemetry = {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.0095,
+    };
+    const belowPlateau: DemandScaleRampTelemetry = {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.004,
+    };
+
+    // Build a 3-turn streak near the 1% plateau.
+    let state: DemandScaleRampCountryState = {
+      demandScale: 0.0098,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 10,
+    };
+    for (let t = 11; t <= 13; t++) {
+      state = stepDemandScaleRamp(state, atPlateau, cfg, t).nextState;
+    }
+    expect(state.plateauIndex).toBe(0);
+    expect(state.greenStreakAtPlateau).toBe(3);
+
+    // Same-turn replay preserves exact streak and scale without double-stepping.
+    const replayed = stepDemandScaleRamp(state, atPlateau, cfg, 13);
+    expect(replayed.nextState).toEqual(state);
+
+    // A green turn below the plateau must reset the hold streak to 0.
+    const dipped = stepDemandScaleRamp({ ...state, demandScale: 0.005 }, belowPlateau, cfg, 14);
+    expect(dipped.nextState.plateauIndex).toBe(0);
+    expect(dipped.nextState.greenStreakAtPlateau).toBe(0);
+
+    // A skipped turn (turn 13 -> turn 15) must reset the prior streak before counting turn 15.
+    const skipped = stepDemandScaleRamp(state, atPlateau, cfg, 15);
+    expect(skipped.nextState.plateauIndex).toBe(0);
+    expect(skipped.nextState.greenStreakAtPlateau).toBe(1);
+  });
+
+  it("measures marketFillRate as base-price-weighted fulfilled demand over requested demand", () => {
+    // 100 supplied, 200 requested, 100 filled => 50% demand fulfillment (fails 85% gate).
+    const shortBook = buildCountryRampTelemetry({
+      countryId: "US",
+      activeCapacityVaAnchor: 1_000,
+      bookGdpPerTurnAnchor: 100_000,
+      priceRatios: [1.0],
+      priorBookRows: [
+        { countryId: "US", commodity: "food", supply: 100, demand: 200, filled: 100 },
+      ],
+    });
+    expect(shortBook.marketFillRate).toBeCloseTo(0.5, 6);
+
+    // 100 supplied, 50 requested, 50 filled => 100% demand fulfillment (passes 85% gate).
+    const surplusBook = buildCountryRampTelemetry({
+      countryId: "US",
+      activeCapacityVaAnchor: 1_000,
+      bookGdpPerTurnAnchor: 100_000,
+      priceRatios: [1.0],
+      priorBookRows: [{ countryId: "US", commodity: "food", supply: 100, demand: 50, filled: 50 }],
+    });
+    expect(surplusBook.marketFillRate).toBeCloseTo(1.0, 6);
+
+    // Comparable weighting across commodities: high-unit cheap good filled cannot mask unfilled expensive good.
+    const mixedBook = buildCountryRampTelemetry({
+      countryId: "US",
+      activeCapacityVaAnchor: 1_000,
+      bookGdpPerTurnAnchor: 100_000,
+      priceRatios: [1.0],
+      priorBookRows: [
+        { countryId: "US", commodity: "natural_gas", supply: 1000, demand: 1000, filled: 1000 },
+        { countryId: "US", commodity: "vehicles", supply: 10, demand: 10, filled: 0 },
+      ],
+    });
+    const expectedMixed =
+      (1000 * COMMODITY_BASE_PRICES.natural_gas) /
+      (1000 * COMMODITY_BASE_PRICES.natural_gas + 10 * COMMODITY_BASE_PRICES.vehicles);
+    expect(mixedBook.marketFillRate).toBeCloseTo(expectedMixed, 6);
+    expect(mixedBook.marketFillRate).toBeLessThan(0.15);
   });
 });
