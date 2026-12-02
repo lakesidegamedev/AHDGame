@@ -85,6 +85,15 @@ describe("funded reachable books", () => {
     expect(books.get("US")!.get("natural_gas")).toMatchObject({ demand: 220, domesticDemand: 100 });
   });
 
+  it("excludes spilloverRequested from reachable and domestic demand", () => {
+    const books = fundedReachableBooks(
+      [row({ commodity: "food", supply: 100, demand: 180, spilloverRequested: 80 })],
+      countries,
+      commodities
+    );
+    expect(books.get("US")!.get("food")).toMatchObject({ demand: 100, domesticDemand: 100 });
+  });
+
   it("keeps the modelled book until the stage is on and the funded market published rows", () => {
     const modelled = fundedReachableBooks(
       [row({ supply: 10, demand: 90 })],

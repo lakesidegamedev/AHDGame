@@ -343,6 +343,8 @@ export function wideEconomyLaneShortage(input: {
     book: string;
     requestedUnits: number;
     deliveredUnits: number;
+    spilloverRequestedUnits?: number;
+    spilloverOrderId?: string;
   }[];
   orders: readonly Pick<PurchaseOrder, "id" | "commodity" | "book">[];
   fills: readonly { orderId: string; units: number; spillBook?: string }[];
@@ -351,27 +353,41 @@ export function wideEconomyLaneShortage(input: {
 }): Record<string, number> {
   const prefix = wideEconomyFillBook("");
   const orderById = new Map(input.orders.map((o) => [o.id, o]));
-  const seeded = new Map<string, number>();
+  const spilloverIds = new Set(input.outcomes.flatMap((o) => o.spilloverOrderId ?? []));
+  const seededByOrder = new Map<string, number>();
+  const seededByLane = new Map<string, number>();
   for (const f of input.fills) {
     if (!f.spillBook?.startsWith(prefix)) continue;
+    const units = finitePositive(f.units);
+    if (spilloverIds.has(f.orderId)) {
+      seededByOrder.set(f.orderId, (seededByOrder.get(f.orderId) ?? 0) + units);
+      continue;
+    }
     const o = orderById.get(f.orderId);
     if (!o) continue;
     const lane = input.laneKey(o.commodity, o.book);
-    seeded.set(lane, (seeded.get(lane) ?? 0) + finitePositive(f.units));
+    seededByLane.set(lane, (seededByLane.get(lane) ?? 0) + units);
   }
   const asked = new Map<string, number>();
   const got = new Map<string, number>();
   for (const o of input.outcomes) {
     if (input.isWideAccount(o.accountId)) continue;
     const lane = input.laneKey(o.commodity, o.book);
-    asked.set(lane, (asked.get(lane) ?? 0) + finitePositive(o.requestedUnits));
-    got.set(lane, (got.get(lane) ?? 0) + finitePositive(o.deliveredUnits));
+    const req = finitePositive(o.requestedUnits);
+    const firstChoice = Math.max(
+      0,
+      req - Math.min(req, finitePositive(o.spilloverRequestedUnits ?? 0))
+    );
+    asked.set(lane, (asked.get(lane) ?? 0) + firstChoice);
+    const fallback = o.spilloverOrderId ? (seededByOrder.get(o.spilloverOrderId) ?? 0) : 0;
+    const delivered = Math.max(0, finitePositive(o.deliveredUnits) - fallback);
+    got.set(lane, (got.get(lane) ?? 0) + Math.min(firstChoice, delivered));
   }
   const out: Record<string, number> = {};
   for (const lane of [...asked.keys()].sort()) {
     const a = asked.get(lane)!;
     if (!(a > 0)) continue;
-    const real = Math.max(0, (got.get(lane) ?? 0) - (seeded.get(lane) ?? 0));
+    const real = Math.min(a, Math.max(0, (got.get(lane) ?? 0) - (seededByLane.get(lane) ?? 0)));
     out[lane] = Math.min(1, Math.max(0, (a - real) / a));
   }
   return out;
@@ -435,6 +451,7 @@ export function wideEconomyLaneSurplus(input: {
     book: string;
     deliveredUnits: number;
     requestedUnits?: number;
+    spilloverRequestedUnits?: number;
   }[];
   isWideAccount: (accountId: string) => boolean;
   laneKey: (commodity: string, book: string) => string;
@@ -455,7 +472,11 @@ export function wideEconomyLaneSurplus(input: {
   for (const o of input.outcomes) {
     const lane = input.laneKey(o.commodity, o.book);
     if (!input.isWideAccount(o.accountId)) {
-      const asked = finitePositive(o.requestedUnits ?? 0);
+      const req = finitePositive(o.requestedUnits ?? 0);
+      const asked = Math.max(
+        0,
+        req - Math.min(req, finitePositive(o.spilloverRequestedUnits ?? 0))
+      );
       if (asked - finitePositive(o.deliveredUnits) > 1e-6 * Math.max(1, asked)) realShort.add(lane);
       continue;
     }

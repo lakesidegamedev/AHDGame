@@ -129,4 +129,100 @@ describe("same-turn spillover", () => {
     expect(none.stats.extraRequested).toBe(0);
     expect(none.orders).toEqual(orders);
   });
+
+  it("ignores lower demand-curve steps and raises spendGroup alongside spilled top steps", () => {
+    const careGroup = { id: "hh:care", maximumSpend: 100 };
+    const foodGroup = { id: "hh:food", maximumSpend: 100 };
+    const ladderOrders: PurchaseOrder[] = [
+      {
+        ...order("care:0", "healthcare_services", 10, 10),
+        maximumSpend: 100,
+        spendGroup: careGroup,
+      },
+      {
+        ...order("care:1", "healthcare_services", 2, 8.5),
+        maximumSpend: 17,
+        demandStep: 1,
+        spendGroup: careGroup,
+      },
+      { ...order("food:0", "food", 20, 5), maximumSpend: 100, spendGroup: foodGroup },
+      {
+        ...order("food:1", "food", 3, 4.25),
+        maximumSpend: 12.75,
+        demandStep: 1,
+        spendGroup: foodGroup,
+      },
+    ];
+    // Step 0 of healthcare delivered 100%; unfilled bargain step 1 must strand nothing.
+    const fullTop = spilloverOrders({
+      orders: ladderOrders,
+      accounts: new Set(["hh"]),
+      outcomes: new Map([
+        ["care:0", { cost: 95, deliveredUnits: 10 }],
+        ["care:1", { cost: 0, deliveredUnits: 0 }],
+        ["food:0", { cost: 90, deliveredUnits: 20 }],
+        ["food:1", { cost: 0, deliveredUnits: 0 }],
+      ]),
+      unsoldUnits: new Map([[laneKey("food", "world"), 50]]),
+      laneKey,
+      share: 0.7,
+    });
+    expect(fullTop.stats.strandedSpend).toBe(0);
+    expect(fullTop.stats.extraRequested).toBe(0);
+
+    // Partial top-step fill spills only top-step shortfall and raises food's spendGroup on all steps.
+    const shortTop = spilloverOrders({
+      orders: ladderOrders,
+      accounts: new Set(["hh"]),
+      outcomes: new Map([
+        ["care:0", { cost: 40, deliveredUnits: 4 }],
+        ["care:1", { cost: 0, deliveredUnits: 0 }],
+        ["food:0", { cost: 90, deliveredUnits: 20 }],
+        ["food:1", { cost: 0, deliveredUnits: 0 }],
+      ]),
+      unsoldUnits: new Map([[laneKey("food", "world"), 50]]),
+      laneKey,
+      share: 0.7,
+    });
+    expect(shortTop.stats.strandedSpend).toBeCloseTo(60, 10);
+    expect(shortTop.stats.extraRequested).toBeCloseTo(42, 10);
+    const food0 = shortTop.orders.find((o) => o.id === "food:0")!;
+    const food1 = shortTop.orders.find((o) => o.id === "food:1")!;
+    expect(food0.maximumSpend).toBeCloseTo(142, 10);
+    expect(food0.spendGroup!.maximumSpend).toBeCloseTo(142, 10);
+    expect(food1.spendGroup!.maximumSpend).toBeCloseTo(142, 10);
+    expect(food1.units).toBe(3);
+    expect(foodGroup.maximumSpend).toBe(100);
+  });
+
+  it("caps per-lane spillover to unsold units across households and redirects overflow to other open lanes", () => {
+    const multiOrders: PurchaseOrder[] = [
+      { ...order("a:care", "healthcare_services", 20, 10), accountId: "hh-a" },
+      { ...order("a:food", "food", 20, 5), accountId: "hh-a" },
+      { ...order("a:tv", "electronics", 5, 20), accountId: "hh-a" },
+      { ...order("b:care", "healthcare_services", 20, 10), accountId: "hh-b" },
+      { ...order("b:food", "food", 20, 5), accountId: "hh-b" },
+      { ...order("b:tv", "electronics", 5, 20), accountId: "hh-b" },
+    ];
+    // Each household strands 200 (pool 140); food has only 4 unsold units (20 value), tv has 50.
+    const next = spilloverOrders({
+      orders: multiOrders,
+      accounts: new Set(["hh-a", "hh-b"]),
+      outcomes: new Map(),
+      unsoldUnits: new Map([
+        [laneKey("food", "world"), 4],
+        [laneKey("electronics", "world"), 50],
+      ]),
+      laneKey,
+      share: 0.7,
+    });
+    const foodExtra = (next.extraUnits.get("a:food") ?? 0) + (next.extraUnits.get("b:food") ?? 0);
+    const tvExtra = (next.extraUnits.get("a:tv") ?? 0) + (next.extraUnits.get("b:tv") ?? 0);
+    expect(foodExtra).toBeCloseTo(4, 9);
+    expect(next.extraUnits.get("a:food")).toBeCloseTo(2, 9);
+    expect(next.extraUnits.get("b:food")).toBeCloseTo(2, 9);
+    // Remaining 280 - 20 = 260 spills cleanly onto electronics (13 units total).
+    expect(tvExtra).toBeCloseTo(260 / 20, 9);
+    expect(next.stats.extraRequested).toBeCloseTo(280, 9);
+  });
 });

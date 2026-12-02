@@ -190,6 +190,8 @@ export type ProducerEconomyResult = {
      * spillover after a first choice sold out. Absent when none.
      */
     spilloverRequestedUnits?: number;
+    /** Matches substitution orders to their fallback fills. */
+    spilloverOrderId?: string;
   }>;
   /** What households bought through stores and direct this turn, and what each store earned. */
   storeSales?: import("./storeSalesRules").StoreSales;

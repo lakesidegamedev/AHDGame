@@ -921,17 +921,28 @@ export function advanceProducerEconomy(
     addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
     let spillover: { strandedSpend: number; extraRequested: number; recovered: number } | undefined;
     if ((input.spilloverShare ?? 0) > 0 && householdIds.size > 0) {
-      const offerLane = new Map(
+      const maxHouseholdBid = new Map<string, number>();
+      for (const o of consumerOrders) {
+        if (!householdIds.has(o.accountId) || (o.demandStep && o.demandStep > 0)) continue;
+        const lane = laneKeyOf(o.commodity, o.book);
+        maxHouseholdBid.set(lane, Math.max(maxHouseholdBid.get(lane) ?? 0, o.maximumUnitPrice));
+      }
+      const offerInfo = new Map(
         [...(input.externalOffers ?? []), ...offers].map((o) => [
           o.id,
-          laneKeyOf(o.commodity, o.book),
+          { lane: laneKeyOf(o.commodity, o.book), unitPrice: o.unitPrice },
         ])
       );
       const unsoldUnits = new Map<string, number>();
       for (const o of market.offers) {
-        const lane = offerLane.get(o.id);
-        if (lane)
-          unsoldUnits.set(lane, (unsoldUnits.get(lane) ?? 0) + (o.offeredUnits - o.deliveredUnits));
+        const info = offerInfo.get(o.id);
+        if (!info) continue;
+        const maxBid = maxHouseholdBid.get(info.lane);
+        if (maxBid == null || !(info.unitPrice <= maxBid)) continue;
+        unsoldUnits.set(
+          info.lane,
+          (unsoldUnits.get(info.lane) ?? 0) + (o.offeredUnits - o.deliveredUnits)
+        );
       }
       // What the wider economy's seller filled still counts as stranded here,
       // so spillover moves that spend to real stock first and the seller only
