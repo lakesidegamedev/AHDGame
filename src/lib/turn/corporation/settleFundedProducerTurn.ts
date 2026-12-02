@@ -52,9 +52,12 @@ import {
   backgroundReturnMoves,
   investmentReturnMoves,
   batchProducerMoves,
+  statePublicReturnMoves,
   treasuryPublicReturnMoves,
   publicReturnMoves,
+  type StateBudgetCashSource,
 } from "@/lib/market/producerMarket/liveFundingRules";
+import { stateBudgetKey } from "@/lib/turn/corporation/publicTransitDemand";
 
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 import {
@@ -138,6 +141,7 @@ export async function settleFundedProducerTurn(
       // turn; buying them here as well would spend each budget twice.
       externalOrders: [
         ...context.demand.publicBuyerOrders,
+        ...(context.demand.statePublicBuyerOrders ?? []),
         ...context.demand.investmentBuyerOrders,
         ...context.demand.backgroundOrders,
       ],
@@ -288,6 +292,10 @@ export type FundedPublicationContext = Pick<
   | "input"
   | "fundedReceiptOf"
 > & {
+  /** Per-state public transport buyer wallet (absent on older recovery snapshots). */
+  statePublicWallet?: (countryId: string, stateId: string) => string;
+  /** Canonical state/regional cash source per `${countryId}:${stateId}` funded this turn. */
+  statePublicFunded?: ReadonlyMap<string, StateBudgetCashSource> | null;
   /** Last turn's posture anchors; null or absent seeds the next ones from this turn's clearing. */
   priorPostureAnchors?: Readonly<Record<string, number>> | null;
   hasBaselineMacroIncome?: boolean;
@@ -302,6 +310,7 @@ export type FundedPublicationContext = Pick<
     | "householdSource"
   > & {
     funding: { countryId: string }[];
+    stateTransportFunding?: { countryId: string; stateId: string }[];
     investmentFunding: { countryId: string }[];
     consumerMacroIncomeByState?: ReadonlyMap<string, number>;
     publicShareByCountry?: Record<string, { share: number }>;
@@ -917,6 +926,14 @@ export async function publishFundedProducerTurn(
       id: (0, context.investmentWallet)(f.countryId),
     })),
   ];
+  const statePublicReturnWallets =
+    context.statePublicWallet && (context.demand.stateTransportFunding?.length ?? 0) > 0
+      ? context.demand.stateTransportFunding!.map((s) => ({
+          countryId: s.countryId,
+          stateId: s.stateId,
+          id: context.statePublicWallet!(s.countryId, s.stateId),
+        }))
+      : [];
   const wideEconomyWallets = [...context.scopeById].filter(([, s]) => s.kind === "wideEconomy");
   const heldLocal = new Map(
     (
@@ -926,6 +943,7 @@ export async function publishFundedProducerTurn(
             _id: {
               $in: [
                 ...returnWallets.map((w) => w.id),
+                ...statePublicReturnWallets.map((w) => w.id),
                 ...context.traders.map((t) => t.accountId),
                 ...wideEconomyWallets.map(([id]) => id),
                 ...context.tariffCollector.values(),
@@ -1010,6 +1028,35 @@ export async function publishFundedProducerTurn(
         )
       )
     );
+  // Return unspent state/regional transport cash directly to the originating
+  // state/regional budget — never burned and never credited to federal cash.
+  if (statePublicReturnWallets.length > 0 && context.statePublicFunded) {
+    const statePublicReturnRows = statePublicReturnWallets.flatMap((w) => {
+      const left = heldLocal.get(w.id) ?? 0;
+      if (!(Number.isFinite(left) && left > 0)) return [];
+      const budget = context.statePublicFunded!.get(stateBudgetKey(w.countryId, w.stateId));
+      const currency = context.countryCurrency.get(w.countryId);
+      if (!budget || !currency) return [];
+      return [
+        {
+          countryId: w.countryId,
+          stateId: w.stateId,
+          walletId: w.id,
+          collection: budget.collection,
+          budgetId: budget.budgetId,
+          path: budget.path,
+          amountLocal: left,
+          currencyCode: currency,
+          localPerAnchor: (0, context.rateOf)(currency),
+        },
+      ];
+    });
+    if (statePublicReturnRows.length > 0)
+      await (0, context.apply)(
+        statePublicReturnMoves(context.worldEpoch, context.turn, statePublicReturnRows),
+        { statePublicBatchWorldEpoch: context.worldEpoch }
+      );
+  }
   // Faster construction where the funded book is short (fresh worlds start far
   // short of real demand; gameConfig.producerShortageBuildFactor).
   if (buildSpeedupOn && pressureNow) {

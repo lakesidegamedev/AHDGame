@@ -430,6 +430,103 @@ export function treasuryPublicReturnMoves(
     }));
 }
 
+/** Canonical cash location of a state/regional budget (`regionalBudgets.financing.cash` or `stateBudgets.balance`). */
+export interface StateBudgetCashSource {
+  collection: "stateBudgets" | "regionalBudgets";
+  budgetId: string;
+  path: "balance" | "financing.cash";
+  countryId: string;
+  stateId: string;
+  cashLocal: number;
+}
+
+/**
+ * Funds each state's public transport buyer strictly from that state's
+ * canonical budget cash (`regionalBudgets.financing.cash` or
+ * `stateBudgets.balance`). Never draws federal Treasury cash and never mints
+ * money on any fiscal stage. One guarded move per state (never batched).
+ */
+export function statePublicFundingMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly (WalletAmount & {
+    countryId: string;
+    stateId: string;
+    collection: "stateBudgets" | "regionalBudgets";
+    budgetId: string;
+    path: "balance" | "financing.cash";
+  })[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.amountLocal) > 0)
+    .map((r) => ({
+      key: `producer-state-public-funding:${worldEpoch}:${turn}:${r.countryId}:${r.stateId}`,
+      kind: "producer_state_public_funding",
+      turn,
+      legs: [
+        {
+          kind: "debit",
+          amount: r.amountLocal,
+          valuation: valuation(r),
+          collection: r.collection,
+          filter: { _id: r.budgetId, [r.path]: { $gte: r.amountLocal } },
+          path: r.path,
+          note: "state transport purchases paid from state/regional budget cash",
+        },
+        {
+          kind: "credit",
+          amount: r.amountLocal,
+          valuation: valuation(r),
+          collection: PRODUCER_ACCOUNTS,
+          filter: { _id: r.walletId },
+          path: "cash",
+          note: "state public transport buyer funding",
+        },
+      ],
+    }));
+}
+
+/** Returns unspent state public transport funding directly to the originating state/regional budget. */
+export function statePublicReturnMoves(
+  worldEpoch: string,
+  turn: number,
+  rows: readonly (WalletAmount & {
+    countryId: string;
+    stateId: string;
+    collection: "stateBudgets" | "regionalBudgets";
+    budgetId: string;
+    path: "balance" | "financing.cash";
+  })[]
+): MoneyMove[] {
+  return rows
+    .filter((r) => positive(r.amountLocal) > 0)
+    .map((r) => ({
+      key: `producer-state-public-return:${worldEpoch}:${turn}:${r.countryId}:${r.stateId}`,
+      kind: "producer_state_public_return",
+      turn,
+      legs: [
+        {
+          kind: "debit",
+          amount: r.amountLocal,
+          valuation: valuation(r),
+          collection: PRODUCER_ACCOUNTS,
+          filter: { _id: r.walletId, cash: { $gte: r.amountLocal } },
+          path: "cash",
+          note: "unspent state public transport funding",
+        },
+        {
+          kind: "credit",
+          amount: r.amountLocal,
+          valuation: valuation(r),
+          collection: r.collection,
+          filter: { _id: r.budgetId },
+          path: r.path,
+          note: "unspent state public transport funding returns to state/regional budget cash",
+        },
+      ],
+    }));
+}
+
 /**
  * Fiscal scale stage 2: one country's tax collected from its household
  * wallets into Treasury cash. Each wallet debit is guarded by its own cash.
@@ -876,10 +973,14 @@ export function producerMoveLedgerLegs(move: MoneyMove): LedgerLeg[] | null {
       });
       continue;
     }
-    if (leg.collection === "equityMarketPools") {
-      // `equityMarketPools` is conservation-checked by `poolConservationResidual`
-      // rather than `balanceSnapshot`; represent its debit on the shadow ledger
-      // as a named excluded-pool transfer contra so `economy_wallet` reconciles.
+    if (
+      leg.collection === "equityMarketPools" ||
+      leg.collection === "stateBudgets" ||
+      leg.collection === "regionalBudgets"
+    ) {
+      // `equityMarketPools`, `stateBudgets`, and `regionalBudgets` are outside
+      // `balanceSnapshot`; represent their leg on the shadow ledger as a named
+      // transfer contra so `economy_wallet` reconciles.
       const sign = leg.kind === "debit" ? -1 : 1;
       legs.push({
         account: mintSinkAccount(leg.kind === "debit" ? 1 : -1, move.kind, currency),

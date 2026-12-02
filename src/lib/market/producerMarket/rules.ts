@@ -779,8 +779,15 @@ function prepareSettleProducerMarket(input: {
   }
   // Phase 1: every freight order with a state clears its own state's offers
   // first, carrying its residual target and budget into the ordinary pass.
+  // Orders marked `stateFirstAfterHigherPriority` defer their state-first pass
+  // until higher-priority tiers (such as factory inputs) have cleared.
+  const transitFreightBooks = new Set<string>();
   for (const order of orders) {
     if (order.commodity !== "freight" || !order.stateId) continue;
+    if (order.stateFirstAfterHigherPriority) {
+      if (!order.afterMarket) transitFreightBooks.add(order.book);
+      continue;
+    }
     const quantityGroup = order.quantityGroup && quantityGroups.get(order.quantityGroup.id);
     const prior = carried.get(order.id);
     const wanted = prior
@@ -958,6 +965,11 @@ function prepareSettleProducerMarket(input: {
   // the ordinary path.
   const fairGroupOf = new Map<string, PurchaseOrder[]>();
   {
+    const outsideFirstAccounts = new Set(
+      transitFreightBooks.size > 0 && input.ownSitesFirst
+        ? input.offers.filter((offer) => offer.sellOutsideFirst).map((offer) => offer.accountId)
+        : []
+    );
     const groups = new Map<string, PurchaseOrder[]>();
     for (const order of orders) {
       if (!order.fairShare || order.supplierOfferId) continue;
@@ -966,7 +978,16 @@ function prepareSettleProducerMarket(input: {
         order.commodity,
         order.book,
         order.priority ?? 0,
-        marketFirst.has(order.accountId),
+        marketFirst.has(order.accountId) ||
+          (order.commodity === "freight" &&
+            transitFreightBooks.has(order.book) &&
+            outsideFirstAccounts.has(order.accountId)),
+        Boolean(
+          order.stateFirstAfterHigherPriority &&
+          order.commodity === "freight" &&
+          order.stateId &&
+          !order.afterMarket
+        ),
       ]);
       const group = groups.get(key) ?? [];
       group.push(order);
@@ -992,6 +1013,7 @@ function prepareSettleProducerMarket(input: {
       filledByCountry,
       fillOwnStock,
       fillLocalOffers,
+      fillStateFreight,
       fills,
       fillsWithCountries,
       groupBudget,

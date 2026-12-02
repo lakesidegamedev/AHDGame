@@ -15,13 +15,20 @@ export const PUBLIC_CARRY_DEFAULT_SHARE = 0.5;
 
 export type LineCarry = Record<string, number>;
 
-export function carryLineKey(commodity: string, book: string): string {
-  return `${commodity}|${book}`;
+export function carryLineKey(commodity: string, book: string, stateId?: string): string {
+  return stateId ? `${commodity}|${book}|${stateId}` : `${commodity}|${book}`;
 }
 
 /** The id publicOrders gives a public buyer's order for one line. */
-export function publicOrderId(accountId: string, commodity: string, book: string): string {
-  return `public:${accountId}:${commodity}:${book}`;
+export function publicOrderId(
+  accountId: string,
+  commodity: string,
+  book: string,
+  stateId?: string
+): string {
+  return stateId
+    ? `public:${accountId}:${commodity}:${book}:${stateId}`
+    : `public:${accountId}:${commodity}:${book}`;
 }
 
 function positive(x: number | undefined): number {
@@ -30,10 +37,10 @@ function positive(x: number | undefined): number {
 
 /** Adds last turn's carry to the matching lines. Carry for a line that no longer exists is dropped. */
 export function withCarriedLines<
-  T extends { commodity: string; book: string; amountLocal: number },
+  T extends { commodity: string; book: string; stateId?: string; amountLocal: number },
 >(lines: readonly T[], carry: LineCarry | undefined): T[] {
   return lines.map((l) => {
-    const extra = positive(carry?.[carryLineKey(l.commodity, l.book)]);
+    const extra = positive(carry?.[carryLineKey(l.commodity, l.book, l.stateId)]);
     return extra > 0 ? { ...l, amountLocal: l.amountLocal + extra } : { ...l };
   });
 }
@@ -42,6 +49,7 @@ export interface CarryOrder {
   id: string;
   commodity: string;
   book: string;
+  stateId?: string;
   /** The line's order budget this turn: fresh outlay plus carried-in. */
   budget: number;
   /** The line's fresh outlay this turn. */
@@ -74,7 +82,7 @@ export function nextLineCarry(
     if (!r || !(requested > 0) || !(o.budget > 0)) continue;
     const unfilled = Math.max(0, 1 - positive(r.deliveredUnits) / requested);
     const keep = Math.min(o.budget * unfilled * s, PUBLIC_CARRY_MAX_TURNS * positive(o.fresh));
-    if (keep > 0) out[carryLineKey(o.commodity, o.book)] = keep;
+    if (keep > 0) out[carryLineKey(o.commodity, o.book, o.stateId)] = keep;
   }
   return out;
 }

@@ -183,6 +183,8 @@ export type ProducerEconomyResult = {
     book: string;
     /** Buyer account, so demand can be placed where the buyer is. */
     accountId: string;
+    /** Optional state tag on state-localized public freight orders for carry matching. */
+    stateId?: string;
     requestedUnits: number;
     deliveredUnits: number;
     /**

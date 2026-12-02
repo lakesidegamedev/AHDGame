@@ -106,6 +106,13 @@ export interface PurchaseOrder {
    * order meets only its own book.
    */
   spillBooks?: readonly string[];
+  /**
+   * Defers a state-tagged freight order's state-first pass until every higher
+   * priority tier (e.g. producer inputs at priority 1) has cleared both local
+   * and national books, so public and household transit orders cannot starve
+   * factory freight inputs during acute shortages.
+   */
+  stateFirstAfterHigherPriority?: boolean;
 }
 
 export interface ProducerTrade {

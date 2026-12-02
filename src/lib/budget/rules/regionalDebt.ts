@@ -35,6 +35,7 @@ export function settleRegionalDebt(input: {
   openingCash: number;
   annualRevenue: number;
   annualPrimarySpending: number;
+  primarySpendingAlreadyPaid?: number;
   turn: number;
   turnsPerYear: number;
 }): RegionalDebtLedger {
@@ -70,7 +71,11 @@ function settleAtScale(
   const interestPaid = Math.round(annualInterest / input.turnsPerYear);
   const revenue = Math.round(cents(input.annualRevenue) / input.turnsPerYear);
   const spending = Math.round(cents(input.annualPrimarySpending) / input.turnsPerYear);
-  const operatingChange = revenue - spending - interestPaid;
+  const paid = Math.min(
+    Math.max(0, spending),
+    Math.max(0, cents(input.primarySpendingAlreadyPaid ?? 0))
+  );
+  const operatingChange = revenue - (spending - paid) - interestPaid;
   const available = cash + operatingChange;
   if (!Number.isSafeInteger(operatingChange) || !Number.isSafeInteger(available))
     throw new RangeError("Regional cash settlement exceeds the supported range");
