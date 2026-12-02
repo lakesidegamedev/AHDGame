@@ -60,6 +60,7 @@ import {
 } from "@/lib/market/producerMarket/rules/demandScaleRamp";
 import {
   loadLiveHouseholdWalletCashAnchorByCountry,
+  persistRampOpeningWalletCashSnapshot,
   settleConservedSpendingPowerMoves,
 } from "./demandScaleRampTurn";
 import type { ProducerSectorSettlement } from "@/lib/db/types/producerEconomy";
@@ -443,7 +444,7 @@ async function prepareRunFundedProducerTurn(
   const clearingOn = (input.env.clearingReferenceStage ?? 0) >= 1;
   const shortageOn = (input.env.shortageGrowthStage ?? 0) >= 1;
   const freightDispatchOn = lookups.preset === "2027-default" && openingTurn === turn - 1;
-  const [lastOutcome, liveHouseholdWalletCashAnchorByCountry] = await Promise.all([
+  const [lastOutcome, liveWalletSnapshot] = await Promise.all([
     producerMarketOutcomesCollection<{
       _id: string;
       clearingPrices?: Record<string, number>;
@@ -476,7 +477,12 @@ async function prepareRunFundedProducerTurn(
       }
     ),
     rampMeasureOn
-      ? loadLiveHouseholdWalletCashAnchorByCountry(db, { worldEpoch, turn, rateOf })
+      ? loadLiveHouseholdWalletCashAnchorByCountry(db, {
+          worldEpoch,
+          turn,
+          rates,
+          budgetCountries: new Set(countryCurrency.keys()),
+        })
       : Promise.resolve(undefined),
   ]);
   // The first turn with no stored posture anchors seeds them from the recent
@@ -622,7 +628,7 @@ async function prepareRunFundedProducerTurn(
               ? householdSourceDoc?.demandScaleRampByCountry
               : householdSourceDoc?.demandScaleRampShadowByCountry,
             priorBooks: lastOutcome?.books,
-            liveHouseholdWalletCashAnchorByCountry,
+            liveHouseholdWalletCashAnchorByCountry: liveWalletSnapshot?.cashByCountry,
           },
         }
       : {}),
@@ -848,6 +854,16 @@ async function prepareRunFundedProducerTurn(
       ])
     )
   );
+
+  // Persist pre-move opening household wallet balances before any same-turn
+  // household transfer runs so crash retries see exact opening cash.
+  if (rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot) {
+    await persistRampOpeningWalletCashSnapshot(db, {
+      worldEpoch,
+      turn,
+      cashByCountry: liveWalletSnapshot.cashByCountry,
+    });
+  }
 
   await apply(
     batchProducerMoves(

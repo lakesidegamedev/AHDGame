@@ -136,9 +136,9 @@ export interface ProducerGameConfig {
   producerDemandScaleRampConserveM2?: boolean;
   /** Maximum per-turn relative rise of demandScale (0.005..0.25; default 0.035). */
   producerDemandScaleRampMaxRise?: number;
-  /** Maximum lead premium above active capacity when brakes are clear (0..1.0; default 0.14). */
+  /** Maximum lead premium above active capacity for capacityTarget (0..1.0; default 0.14). */
   producerDemandScaleRampMaxLead?: number;
-  /** Optional green-brake glide blend toward active plateau ceiling (0..1.0; default 0 = capacity-tethered). */
+  /** Optional glide blend toward active plateau ceiling (0..1.0; default 0). Supersedes maxLead only while brakeHeat === 0; snaps immediately back to capacityTarget on any brake heat or pause. */
   producerDemandScaleRampGlideShare?: number;
 
   /**

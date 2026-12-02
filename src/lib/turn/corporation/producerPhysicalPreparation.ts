@@ -201,9 +201,9 @@ export type ProducerPhysicalEnv = Pick<
   demandScaleRampConserveM2?: boolean;
   /** gameConfig.producerDemandScaleRampMaxRise: max per-turn rise of demandScale (default 0.035). */
   demandScaleRampMaxRise?: number;
-  /** gameConfig.producerDemandScaleRampMaxLead: max lead premium over active capacity (default 0.14). */
+  /** gameConfig.producerDemandScaleRampMaxLead: max lead premium for capacityTarget (default 0.14). */
   demandScaleRampMaxLead?: number;
-  /** gameConfig.producerDemandScaleRampGlideShare: green-brake glide blend toward active ceiling (default 0). */
+  /** gameConfig.producerDemandScaleRampGlideShare: glide blend toward activeCeiling while brakeHeat === 0 (supersedes maxLead; snaps to 0 on any brake heat; default 0). */
   demandScaleRampGlideShare?: number;
   /** gameConfig.producerStockCover: turns of recent sales a seller may carry before marking down (0 or absent = off). */
   stockCoverTurns?: number;

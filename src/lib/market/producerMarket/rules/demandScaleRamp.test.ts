@@ -553,6 +553,24 @@ it("reaches the 1% plateau within 48 turns when glide tuning is configured and s
   }
   expect(lastDecision.demandScale).toBeCloseTo(0.01, 6);
 
+  // Even partial brake heat (0 < brakeHeat < 1) immediately zeroes glideShare and falls back to capacityTarget.
+  const partialBrake = stepDemandScaleRamp(
+    state,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.002,
+      avgPriceRatio: 1.065,
+      medianPriceRatio: 1.065, // +6.5% drift => brakeHeat = 0.5
+      p90PriceRatio: 1.1,
+    },
+    cfg,
+    49
+  );
+  expect(partialBrake.brakeHeat).toBeGreaterThan(0);
+  expect(partialBrake.brakeHeat).toBeLessThan(1);
+  // Without binary snap-back, rawTarget would still glide 50% toward 0.01 (~0.006); binary snap drops straight to capacityTarget (~0.00235) and cools demand!
+  expect(partialBrake.demandScale).toBeLessThan(state.demandScale);
+
   // If broad inflation accelerates sharply, glide immediately snaps back and cools demand.
   const overheated = stepDemandScaleRamp(
     state,
@@ -568,4 +586,33 @@ it("reaches the 1% plateau within 48 turns when glide tuning is configured and s
   );
   expect(overheated.brakeHeat).toBe(1);
   expect(overheated.demandScale).toBeLessThan(state.demandScale);
+});
+
+it("blocks plateau unlocks whenever shortage_breadth (or any brake) is active", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampHoldTurns: 12,
+    demandScaleRampPlateaus: [0.01, 0.05],
+  });
+  const stateNearUnlock: DemandScaleRampCountryState = {
+    demandScale: 0.0098,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 11,
+    turn: 99,
+    medianPriceEma: 1.0,
+    p90PriceEma: 1.1,
+    maxPriceEma: 1.25,
+    shortageShareEma: 0.1,
+  };
+  // All non-shortage gates are green, but shortage_breadth trips (shortageGoodShare = 0.70 > 0.45).
+  const blocked = stepDemandScaleRamp(
+    stateNearUnlock,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0095, shortageGoodShare: 0.7 },
+    cfg,
+    100
+  );
+  expect(blocked.tripwireReason).toBe("shortage_breadth");
+  expect(blocked.brakeHeat).toBeGreaterThan(0);
+  expect(blocked.nextState.plateauIndex).toBe(0);
+  expect(blocked.nextState.greenStreakAtPlateau).toBe(0);
 });

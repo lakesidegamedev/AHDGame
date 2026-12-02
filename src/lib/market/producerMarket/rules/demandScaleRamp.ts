@@ -66,13 +66,13 @@ export interface DemandScaleRampConfig {
   /** Target PCE share of (pop * medianIncome) at demandScale = 1.0. */
   targetHouseholdPceShare: number;
   initialHouseholdSpendingPowerShare: number;
-  /** Maximum lead above activeCapacityGdpShare when all tripwires are clear. */
+  /** Maximum lead above activeCapacityGdpShare for capacityTarget (superseded by glideShare only when brakeHeat === 0). */
   maxLeadPremium: number;
   /** Largest upward relative step per turn. */
   maxRisePerTurn: number;
   /** Largest downward relative step per turn. */
   maxDropPerTurn: number;
-  /** Blend [0..1] from capacity target toward active plateau ceiling while brakes are clear. */
+  /** Blend [0..1] from capacityTarget toward activeCeiling when brakeHeat === 0 (snaps to 0 on any brake heat or pause). */
   glideShare: number;
 }
 
@@ -359,11 +359,12 @@ export function stepDemandScaleRamp(
     effectiveMaxLead * (1 - brakeHeat) + 1.0 * brakeHeat - 0.06 * severeOverheat;
 
   const capacityTarget = clamp(capShare * leadMultiplier, floor, activeCeiling);
-  // Optional green-brake glide toward active plateau ceiling; snaps back to capacity on any brake heat.
+  // Optional green-brake glide toward activeCeiling: supersedes maxLeadPremium only when
+  // brakeHeat === 0 and !paused, snapping immediately back to capacityTarget on any brake heat.
   const rawTarget =
-    !config.paused && config.glideShare > 0 && activeCeiling > capacityTarget
+    !config.paused && brakeHeat === 0 && config.glideShare > 0 && activeCeiling > capacityTarget
       ? clamp(
-          capacityTarget + (activeCeiling - capacityTarget) * config.glideShare * (1 - brakeHeat),
+          capacityTarget + (activeCeiling - capacityTarget) * config.glideShare,
           floor,
           activeCeiling
         )
@@ -374,7 +375,7 @@ export function stepDemandScaleRamp(
     ? clamp(rawTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))
     : startupScale;
 
-  // Milestone plateau verification gate (strictly consecutive turns, frozen when paused).
+  // Milestone plateau verification gate (strictly consecutive turns, frozen when paused or braking).
   const isConsecutiveTurn = prev != null && prev.turn === turn - 1;
   let greenStreak = isConsecutiveTurn ? Math.max(0, Math.trunc(prev.greenStreakAtPlateau ?? 0)) : 0;
   if (config.paused) {
@@ -382,6 +383,7 @@ export function stepDemandScaleRamp(
   } else if (hasPlateaus && plateauIndex < plateaus.length - 1) {
     const nearPlateau = capShare >= activeCeiling * 0.82 || nextScale >= activeCeiling * 0.95;
     const allGatesGreen =
+      brakeHeat === 0 &&
       medianPriceDrift <= 0.04 &&
       p90PriceDrift <= 0.08 &&
       (maxPrice <= 2.8 || maxPriceDrift <= 0.15) &&

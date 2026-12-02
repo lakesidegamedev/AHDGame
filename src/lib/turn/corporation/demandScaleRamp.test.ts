@@ -22,7 +22,9 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   evaluateDemandScaleRampForTurn,
   loadLiveHouseholdWalletCashAnchorByCountry,
+  persistRampOpeningWalletCashSnapshot,
   planConservedSpendingPowerMoves,
+  rampOpeningWalletSnapshotId,
   resolveRampPlantShare,
   settleConservedSpendingPowerMoves,
 } from "./demandScaleRampTurn";
@@ -921,10 +923,10 @@ it("keeps the represented bank debit equal to multi-wallet credits after cent tr
   ]);
 });
 
-it("reads live producerEconomyAccounts wallet balances for wallet_overhang and backs out same-turn retry transfers", async () => {
+it("reads live producerEconomyAccounts wallet balances safely, skips missing rates, and reuses exact pre-move opening snapshots on retry", async () => {
   // With gdp = 4T/yr (83.33B/turn) and prior demandScale = 0.005, expected PCE inflow is ~241.7M/turn.
   // Seeding 1.0B live household wallet cash => ~4.14 turns (> 2.3), which must trip wallet_overhang!
-  const overhangRun = await runRampFixtureTurn({
+  const cleanOverhang = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
     fiscalScaleStage: 0,
@@ -936,52 +938,134 @@ it("reads live producerEconomyAccounts wallet balances for wallet_overhang and b
       turn: 49,
     },
   });
-  expect(overhangRun.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns).toBeGreaterThan(3);
-  expect(overhangRun.outcomeDoc?.demandScaleRamp?.US?.tripwireReason).toBe("wallet_overhang");
-  expect(overhangRun.outcomeDoc?.demandScaleRamp?.US?.brakeHeat).toBe(1);
+  expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns).toBeGreaterThan(3);
+  expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.tripwireReason).toBe("wallet_overhang");
+  expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.brakeHeat).toBe(1);
 
-  // Same-turn applied conserved spending-power transfer is backed out on crash retry so walletTurns stays exact.
-  const retryMem = createInMemoryDb();
-  const walletId = producerWalletId("ep-retry", {
+  // Full crash-retry after household transfers & conserved funding mutated wallets:
+  // retry must read exact persisted pre-move opening balance, matching the clean run verbatim!
+  const crashedOverhang = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 1_000_000_000,
+    failAfterConservedFunding: true,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  expect(crashedOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns).toBeCloseTo(
+    cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns ?? 0,
+    6
+  );
+  expect(crashedOverhang.outcomeDoc?.demandScaleRamp?.US?.tripwireReason).toBe("wallet_overhang");
+
+  // Unobserved/missing currencies and non-budget countries never throw; persisted pre-move snapshot
+  // survives arbitrary same-turn household wallet mutations without touching `{ _id: worldEpoch }`.
+  const mem = createInMemoryDb();
+  const db = mem as unknown as Db;
+  const usWalletId = producerWalletId("ep-snap", {
     kind: "households",
     countryId: "US",
     stateId: "US_CA",
     currency: "USD",
   });
-  retryMem.seed(PRODUCER_ACCOUNTS, [
+  mem.seed(PRODUCER_ACCOUNTS, [
     {
-      _id: walletId,
-      worldEpoch: "ep-retry",
+      _id: usWalletId,
+      worldEpoch: "ep-snap",
       kind: "households",
       countryId: "US",
       stateId: "US_CA",
       currency: "USD",
-      cash: 800,
+      cash: 500,
     },
-  ]);
-  retryMem.seed("bankMoneyMoves", [
     {
-      _id: "producer-hh-spending-power-transfer:ep-retry:50:US",
-      kind: HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND,
-      status: "applied",
-      legs: [
-        {
-          kind: "credit",
-          amount: 300,
-          valuation: { currencyCode: "USD", localPerAnchor: 1 },
-          collection: PRODUCER_ACCOUNTS,
-          filter: { _id: walletId },
-          path: "cash",
-        },
-      ],
+      _id: "legacy-missing-rate-wallet",
+      worldEpoch: "ep-snap",
+      kind: "households",
+      countryId: "US",
+      stateId: "US_NY",
+      currency: "ZZZ", // unobserved currency — must skip & warn, never throw!
+      cash: 9_999,
+    },
+    {
+      _id: "foreign-non-budget-wallet",
+      worldEpoch: "ep-snap",
+      kind: "households",
+      countryId: "XX",
+      stateId: "XX_1",
+      currency: "XXX",
+      cash: 8_888,
     },
   ]);
-  const openingMap = await loadLiveHouseholdWalletCashAnchorByCountry(retryMem as unknown as Db, {
-    worldEpoch: "ep-retry",
+  const initial = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
+    worldEpoch: "ep-snap",
     turn: 50,
-    rateOf: () => 1,
+    rates: new Map([["USD", 1]]),
+    budgetCountries: new Set(["US"]),
   });
-  expect(openingMap.get("US")).toBeCloseTo(500, 6);
+  expect(initial.fromPersistedSnapshot).toBe(false);
+  expect(initial.cashByCountry.get("US")).toBeCloseTo(500, 6);
+  expect(initial.cashByCountry.has("XX")).toBe(false);
+
+  await persistRampOpeningWalletCashSnapshot(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    cashByCountry: initial.cashByCountry,
+  });
+  // Stored under its own _id so `{ _id: worldEpoch }` is untouched.
+  expect(
+    mem.collection("producerHouseholdSource").docs.find((d) => d._id === "ep-snap")
+  ).toBeUndefined();
+  expect(
+    mem
+      .collection("producerHouseholdSource")
+      .docs.find((d) => d._id === rampOpeningWalletSnapshotId("ep-snap"))
+  ).toBeDefined();
+
+  // Mutate the live household wallet (simulating transfers, wages, spending, bank sweeps before crash).
+  const walletDoc = mem.collection(PRODUCER_ACCOUNTS).docs.find((d) => d._id === usWalletId) as {
+    cash: number;
+  };
+  walletDoc.cash = 1_450;
+
+  // Retry on the same turn reuses exact pre-move opening balance (500, not 1_450), and a second persist is a no-op!
+  const retried = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    rates: new Map([["USD", 1]]),
+    budgetCountries: new Set(["US"]),
+  });
+  expect(retried.fromPersistedSnapshot).toBe(true);
+  expect(retried.cashByCountry.get("US")).toBeCloseTo(500, 6);
+
+  // Attempting to persist again on turn 50 must not overwrite the opening snapshot.
+  await persistRampOpeningWalletCashSnapshot(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    cashByCountry: new Map([["US", 1_450]]),
+  });
+  const stillOriginal = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    rates: new Map([["USD", 1]]),
+    budgetCountries: new Set(["US"]),
+  });
+  expect(stillOriginal.cashByCountry.get("US")).toBeCloseTo(500, 6);
+
+  // Next turn (51) reads fresh live balances (1_450) instead of stale turn-50 snapshot.
+  const nextTurn = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
+    worldEpoch: "ep-snap",
+    turn: 51,
+    rates: new Map([["USD", 1]]),
+    budgetCountries: new Set(["US"]),
+  });
+  expect(nextTurn.fromPersistedSnapshot).toBe(false);
+  expect(nextTurn.cashByCountry.get("US")).toBeCloseTo(1_450, 6);
 });
 
 it("keeps full lead multiplier on legacy high flat prices and honors opt-in glide knobs in Stage 2 ACTIVE", async () => {
