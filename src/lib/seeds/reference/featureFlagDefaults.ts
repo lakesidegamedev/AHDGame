@@ -186,6 +186,10 @@ export const NON_GAMEPLAY_GAME_CONFIG_FIELDS: Readonly<Record<string, string>> =
     "superseded alternative to householdConsumptionEnabled; enabling both double-counts consumer demand",
   marketGovernorGlideMode:
     "operator transition control for one world's launch-governor glide, set with its start turn; fresh worlds have no glide",
+  producerDemandScaleRampPaused:
+    "ops soft-freeze kill switch for the opt-in M4 demand-scale ramp; absent defaults unpaused while producerDemandScaleRampStage defaults off",
+  producerDemandScaleRampConserveM2:
+    "funding-mode guard for the opt-in M4 demand-scale ramp; absent defaults true (conserved externalBroadMoney transfers, delta M2 = 0) when the ramp is enabled",
 };
 
 /**

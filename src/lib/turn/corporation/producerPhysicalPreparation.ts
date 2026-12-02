@@ -187,6 +187,18 @@ export type ProducerPhysicalEnv = Pick<
   wholeUnitOrdersStage?: number;
   /** gameConfig.producerPublicTransitStage: >= 1 enables public transit vs. automobiles & highways mobility demand. */
   publicTransitStage?: number;
+  /** gameConfig.producerDemandScaleRampStage: 0 = off (hard kill switch), 1 = measure only, 2 = active M4 plateau ramp. */
+  demandScaleRampStage?: number;
+  /** gameConfig.producerDemandScaleRampPaused: soft freeze kill switch locking demandScale & plateau unlocks. */
+  demandScaleRampPaused?: boolean;
+  /** gameConfig.producerDemandScaleRampMax: hard GDP-share ceiling (default 0.25). */
+  demandScaleRampMax?: number;
+  /** gameConfig.producerDemandScaleRampHoldTurns: consecutive green turns per plateau (default 12). */
+  demandScaleRampHoldTurns?: number;
+  /** gameConfig.producerDemandScaleRampPlateaus: ordered GDP-share plateaus (default [0.01, 0.05, 0.1, 0.25]). */
+  demandScaleRampPlateaus?: readonly number[];
+  /** gameConfig.producerDemandScaleRampConserveM2: transfer spending power from externalBroadMoney (default true). */
+  demandScaleRampConserveM2?: boolean;
   /** gameConfig.producerStockCover: turns of recent sales a seller may carry before marking down (0 or absent = off). */
   stockCoverTurns?: number;
   /** gameConfig.producerCreditRunTurns: credit cap in turns of wage and site bills (absent = default, 0 = off). */
@@ -899,6 +911,8 @@ export function prepareProducerPhysicalSector(input: {
     techLaborCostMultiplier: tech.laborCostMultiplier,
     suspended,
     activeValueAddedAnchor,
+    extractionCeilingFactor:
+      operatingType === "extraction" && plan.activeFraction > 0 ? extraction : undefined,
     baselineLabourCost,
   };
 }

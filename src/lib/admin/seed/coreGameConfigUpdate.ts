@@ -112,6 +112,7 @@ export const TURN_ANCHORED_GAME_CONFIG_KEPT: Readonly<Record<string, string>> = 
   marketGuardGraceTurns: "admin tuning knob (a duration, not an anchor)",
   marketGovernorGlideTurns: "admin tuning knob (a duration, not an anchor)",
   householdSpendingPowerRampTurns: "admin tuning knob (a duration, not an anchor)",
+  producerDemandScaleRampHoldTurns: "admin tuning knob (a duration, not an anchor)",
   producerCreditRunTurns: "admin tuning knob (a duration, not an anchor)",
   producerCreditStuckTurns: "admin tuning knob (a duration, not an anchor)",
   capacityBuildReserveTurns:

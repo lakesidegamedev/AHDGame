@@ -58,6 +58,7 @@ import type { SovereignCouponCorporationQuote } from "@/lib/banking/rules/sovere
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { collectFiscalTaxes, measureFiscalScales } from "@/lib/budget/fiscalScaleTurn";
+import { demandScaleRampActive } from "@/lib/market/producerMarket/rules/demandScaleRamp";
 import {
   FISCAL_SCALE_CLAIM_LOAD_LIMIT,
   FISCAL_SCALE_STAGE,
@@ -181,6 +182,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           privateBankingEnabled: 1,
           treasuryCashLedgerEnabled: 1,
           fiscalScaleStage: 1,
+          producerDemandScaleRampStage: 1,
           sovereignCouponGroupedAccrualEnabled: 1,
         },
       }
@@ -195,6 +197,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   const bankTreasury = config?.privateBankingEnabled === true;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
   const fiscalScaleStage = normalizeFiscalScaleStage(config?.fiscalScaleStage);
+  const demandScaleRampOn = demandScaleRampActive({
+    demandScaleRampStage: config?.producerDemandScaleRampStage,
+  });
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
 
   // Projected read: see `treasuryBudgetProjection`. The rows are a narrower
@@ -295,6 +300,8 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       stage: fiscalScaleStage,
       budgets: allBudgets.filter((b) => liveCountries.has(String(b.countryId ?? b._id))),
       rateByCurrency,
+      worldEpoch: gameStateDoc?.worldEpochId ?? undefined,
+      useDemandScaleRampFloor: demandScaleRampOn,
     });
     for (const [budgetId, state] of measured.states) fiscalScaleByBudget.set(budgetId, state.scale);
     steps.mark("fiscalScale");
