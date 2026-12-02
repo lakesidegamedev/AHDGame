@@ -78,9 +78,10 @@ export const DECADE_COST: Record<string, number> = {
 };
 
 /**
- * v3 (slots 10–15): rdScore cost multipliers over DECADE_COST. Specialization
- * entries (10–12) cost double, capstones (13–15) triple — the deep tree is the
- * pacing brake, not a repricing of the legacy 9 slots players already bought.
+ * v3 (slots 10–15): rdScore cost multipliers over DECADE_COST (capped below by
+ * MAX_SPEC_RD_COST and MAX_CAPSTONE_RD_COST). Specialization entries (10–12)
+ * cost double, capstones (13–15) triple — the deep tree is the pacing brake,
+ * not a repricing of the legacy 9 slots players already bought.
  */
 export const SLOT_COST_MULT: Record<number, number> = {
   10: 2,
