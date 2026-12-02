@@ -13,7 +13,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
 import { logger } from "@/lib/observability/logger";
-import { nationalTightnessWorkerWeighted } from "@/lib/labour/labourMarket";
+import { measureCorporateLaborPool, type EmploymentState } from "@/lib/labour/rules/employment";
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
 import {
@@ -63,7 +63,8 @@ export interface DemandScaleRampCountryTelemetryRecord {
   marketFillRate: number;
   profitableSectorShare: number;
   householdWalletTurns: number;
-  laborTightness: number;
+  laborTightness: number | null;
+  laborCoverage: number;
   extractionCeilingFactor: number;
 }
 
@@ -231,10 +232,7 @@ export function evaluateDemandScaleRampForTurn(input: {
 
   const activeVaByCountry = new Map<string, number>();
   const gdpMillionsByCountry = new Map<string, number>();
-  const tightnessReadingsByCountry = new Map<
-    string,
-    Array<{ tightness: number | undefined; workers: number }>
-  >();
+  const employmentByCountry = new Map<string, (EmploymentState | undefined)[]>();
 
   for (const s of input.states) {
     const countryId = s.countryId;
@@ -246,12 +244,10 @@ export function evaluateDemandScaleRampForTurn(input: {
       countryId,
       (gdpMillionsByCountry.get(countryId) ?? 0) + Math.max(0, s.gdp ?? 0)
     );
-    const tightness = lookups.labourTightnessByState?.get(stateId);
-    const pop = Math.max(0, s.population ?? 0);
-    if (tightness !== undefined && pop > 0) {
-      const list = tightnessReadingsByCountry.get(countryId) ?? [];
-      list.push({ tightness, workers: pop * 0.62 });
-      tightnessReadingsByCountry.set(countryId, list);
+    if ((s.population ?? 0) > 0) {
+      const employment = employmentByCountry.get(countryId) ?? [];
+      employment.push(lookups.stateMetricsByState?.get(stateId)?.labourEmployment);
+      employmentByCountry.set(countryId, employment);
     }
   }
 
@@ -318,8 +314,10 @@ export function evaluateDemandScaleRampForTurn(input: {
       countryReachable && countryReachable.size > 0
         ? [...countryReachable.values()]
         : globalPriceRatios;
-    const laborTightness =
-      nationalTightnessWorkerWeighted(tightnessReadingsByCountry.get(countryId) ?? []) ?? 0;
+    const labor = measureCorporateLaborPool(
+      employmentByCountry.get(countryId) ?? [],
+      input.turn - 1
+    );
 
     const activeVa = activeVaByCountry.get(countryId) ?? 0;
     const activeCapShare = gdpPerTurnAnchor > 0 ? activeVa / gdpPerTurnAnchor : 0;
@@ -339,7 +337,7 @@ export function evaluateDemandScaleRampForTurn(input: {
       priceRatios,
       priorBookRows: booksByCountry.get(countryId),
       sectors: sectorsByCountry.get(countryId),
-      laborTightness,
+      ...labor,
       householdWalletCashAnchor: liveWalletCash ?? walletCashByCountry.get(countryId) ?? 0,
       householdTurnIncomeAnchor,
     });
@@ -373,6 +371,7 @@ export function evaluateDemandScaleRampForTurn(input: {
       profitableSectorShare: telemetry.profitableSectorShare,
       householdWalletTurns: telemetry.householdWalletTurns,
       laborTightness: telemetry.laborTightness,
+      laborCoverage: labor.laborCoverage,
       extractionCeilingFactor: telemetry.extractionCeilingFactor,
     };
 
