@@ -31,6 +31,7 @@ import sys
 import urllib.request
 
 MAINTAINERS = {"Egg3901", "arle-bina"}
+REVIEW_MAINTAINERS = MAINTAINERS | {"TheSimonella"}
 BOTS = {"dependabot[bot]", "github-actions[bot]"}
 # Operator bots can approve another author's economy change on the exact revision.
 # Their approval comments continue to relay maintainer decisions.
@@ -107,7 +108,7 @@ def is_promote(pr):
 
 
 def approved_by_review(reviews, head, author, *, economy_only=False):
-    approvers = MAINTAINERS | OPERATOR_BOTS if economy_only else MAINTAINERS
+    approvers = REVIEW_MAINTAINERS | OPERATOR_BOTS if economy_only else REVIEW_MAINTAINERS
     return any(
         r["user"]["login"] in approvers and r["user"]["login"] != author
         and r["state"] == "APPROVED" and r.get("commit_id") == head
@@ -117,10 +118,10 @@ def approved_by_review(reviews, head, author, *, economy_only=False):
 
 def approved_commits(reviews, comments, author):
     """Every commit a maintainer approved, newest last (comment SHAs may be prefixes)."""
-    shas = [r.get("commit_id") for r in reviews if r["user"]["login"] in MAINTAINERS and r["state"] == "APPROVED"]
+    shas = [r.get("commit_id") for r in reviews if r["user"]["login"] in REVIEW_MAINTAINERS and r["user"]["login"] != author and r["state"] == "APPROVED"]
     for c in comments:
         who = (c.get("user") or {}).get("login")
-        if who == author or (who not in MAINTAINERS and who not in OPERATOR_BOTS):
+        if who == author or (who not in REVIEW_MAINTAINERS and who not in OPERATOR_BOTS):
             continue
         m = APPROVE_COMMENT.match(c.get("body") or "")
         if m:
@@ -150,7 +151,7 @@ def approved_by_comment(comments, head, author):
     head = head.lower()
     for c in comments:
         who = (c.get("user") or {}).get("login")
-        if who not in MAINTAINERS and who not in OPERATOR_BOTS:
+        if who not in REVIEW_MAINTAINERS and who not in OPERATOR_BOTS:
             continue
         if who == author:
             continue
