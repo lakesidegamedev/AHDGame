@@ -77,6 +77,9 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
       plateauIndex: 0,
       greenStreakAtPlateau: 11,
       turn: 50,
+      medianPriceEma: 1.0,
+      p90PriceEma: 1.1,
+      maxPriceEma: 1.25,
     };
     // Calm turn while paused: zero upward rise, plateau does NOT unlock, streak resets to 0.
     const held = stepDemandScaleRamp(
@@ -167,10 +170,19 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
       plateauIndex: 0,
       greenStreakAtPlateau: 0,
       turn: 10,
+      medianPriceEma: 1.0,
+      p90PriceEma: 1.1,
+      maxPriceEma: 1.25,
     };
     const singleOutlier = stepDemandScaleRamp(
       prev,
-      { ...CALM_TELEMETRY, avgPriceRatio: 1.05, p90PriceRatio: 1.25, maxPriceRatio: 2.1 },
+      {
+        ...CALM_TELEMETRY,
+        avgPriceRatio: 1.05,
+        medianPriceRatio: 1.01,
+        p90PriceRatio: 1.12,
+        maxPriceRatio: 2.1,
+      },
       cfg,
       11
     );
@@ -271,7 +283,7 @@ describe("demandScaleRamp rules (M4 milestone plateaus + circuit breakers)", () 
       (95 * COMMODITY_BASE_PRICES.food + 130 * COMMODITY_BASE_PRICES.steel);
     expect(tel.marketFillRate).toBeCloseTo(expectedWeightedFill, 6);
     expect(tel.profitableSectorShare).toBe(0.5);
-    expect(tel.extractionCeilingFactor).toBe(0.8);
+    expect(tel.extractionCeilingFactor).toBeCloseTo(0.875, 6);
     expect(tel.householdWalletTurns).toBe(1.5);
 
     const tapered = scaleWideEconomyOrdersByCountry(
@@ -418,4 +430,189 @@ it("starts at the configured legacy household top-up rate before taking its firs
   expect(second.householdSpendingPowerShare).toBeLessThanOrEqual(
     legacyShare * (1 + config.maxRisePerTurn) + Number.EPSILON
   );
+});
+
+it("does not trap legacy high flat/cooling prices while still braking on new price acceleration", () => {
+  const cfg = normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 });
+  // Turn-367-like legacy distribution: 8 shortage goods 3.3x..5.9x, oversupplied goods 0.43x..1.02x.
+  const legacyPrices = [
+    5.9, 5.9, 5.07, 4.47, 4.06, 3.9, 3.63, 3.31, 2.58, 2.37, 2.26, 1.87, 1.77, 1.69, 1.5, 1.31,
+    1.27, 1.24, 1.23, 1.2, 1.12, 1.02, 1.02, 0.99, 0.87, 0.84, 0.43,
+  ];
+  const tel = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 5_000,
+    bookGdpPerTurnAnchor: 1_000_000,
+    priceRatios: legacyPrices,
+    laborTightness: 0.2,
+    householdWalletCashAnchor: 120,
+    householdTurnIncomeAnchor: 100,
+  });
+  expect(tel.medianPriceRatio).toBeCloseTo(1.69, 6);
+  expect(tel.p90PriceRatio).toBeCloseTo(5.07, 6);
+  expect(tel.maxPriceRatio).toBeCloseTo(5.9, 6);
+
+  const flatTelemetry: DemandScaleRampTelemetry = {
+    ...tel,
+    shortageGoodShare: 0.35,
+    profitableSectorShare: 0.45, // deflationary oversupply in non-shortage sectors
+  };
+  const turn1 = stepDemandScaleRamp(
+    { demandScale: 0.004, plateauIndex: 0, greenStreakAtPlateau: 0, turn: 366 },
+    flatTelemetry,
+    cfg,
+    367
+  );
+  expect(turn1.brakeHeat).toBe(0);
+  expect(turn1.severeOverheat).toBe(0);
+  expect(turn1.tripwireReason).toBeNull();
+  expect(turn1.leadMultiplier).toBeGreaterThan(1.1);
+
+  // Prices cool slightly on turn 368 while oversupplied sectors remain unprofitable: still full lead!
+  const coolingTelemetry: DemandScaleRampTelemetry = {
+    ...flatTelemetry,
+    medianPriceRatio: 1.65,
+    p90PriceRatio: 4.95,
+    maxPriceRatio: 5.8,
+  };
+  const turn2 = stepDemandScaleRamp(turn1.nextState, coolingTelemetry, cfg, 368);
+  expect(turn2.brakeHeat).toBe(0);
+  expect(turn2.leadMultiplier).toBeGreaterThan(1.1);
+  expect(turn2.demandScale).toBeGreaterThan(turn1.demandScale);
+
+  // Same-turn replay preserves EMAs & state verbatim.
+  expect(stepDemandScaleRamp(turn2.nextState, coolingTelemetry, cfg, 368).nextState).toEqual(
+    turn2.nextState
+  );
+
+  // Now if broad prices actually surge +15% above rolling baseline, momentum brakes fire cleanly!
+  const surge = stepDemandScaleRamp(
+    turn2.nextState,
+    {
+      ...coolingTelemetry,
+      medianPriceRatio: 1.95,
+      p90PriceRatio: 5.9,
+      maxPriceRatio: 6.5,
+    },
+    cfg,
+    369
+  );
+  expect(surge.brakeHeat).toBe(1);
+  expect(surge.severeOverheat).toBeGreaterThan(0);
+  expect(surge.leadMultiplier).toBeLessThan(1.0);
+});
+
+it("averages extraction utilization across sectors so one depleted mine does not freeze the country", () => {
+  const tel = buildCountryRampTelemetry({
+    countryId: "US",
+    activeCapacityVaAnchor: 5_000,
+    bookGdpPerTurnAnchor: 1_000_000,
+    priceRatios: [1.0],
+    sectors: [
+      { profit: 100, extractionUtilization: 1.0 },
+      { profit: 100, extractionUtilization: 1.0 },
+      { profit: 100, extractionUtilization: 1.0 },
+      { profit: 100, extractionUtilization: 1.0 },
+      { profit: 100, extractionUtilization: 0.6 },
+    ],
+  });
+  expect(tel.extractionCeilingFactor).toBeCloseTo(0.92, 6);
+  const res = stepDemandScaleRamp(
+    { demandScale: 0.004, plateauIndex: 0, greenStreakAtPlateau: 0, turn: 10 },
+    tel,
+    normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 }),
+    11
+  );
+  expect(res.tripwireReason).toBeNull();
+  expect(res.brakeHeat).toBe(0);
+});
+
+it("reaches the 1% plateau within 48 turns when glide tuning is configured and snaps back on inflation", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampMaxRise: 0.1,
+    demandScaleRampMaxLead: 0.35,
+    demandScaleRampGlideShare: 1,
+  });
+  let state: DemandScaleRampCountryState | undefined;
+  let lastDecision = stepDemandScaleRamp(
+    state,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0008 },
+    cfg,
+    1
+  );
+  state = lastDecision.nextState;
+  for (let t = 2; t <= 48; t++) {
+    lastDecision = stepDemandScaleRamp(
+      state,
+      { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0008 * Math.pow(1.02, t - 1) },
+      cfg,
+      t
+    );
+    state = lastDecision.nextState;
+  }
+  expect(lastDecision.demandScale).toBeCloseTo(0.01, 6);
+
+  // Even partial brake heat (0 < brakeHeat < 1) immediately zeroes glideShare and falls back to capacityTarget.
+  const partialBrake = stepDemandScaleRamp(
+    state,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.002,
+      avgPriceRatio: 1.065,
+      medianPriceRatio: 1.065, // +6.5% drift => brakeHeat = 0.5
+      p90PriceRatio: 1.1,
+    },
+    cfg,
+    49
+  );
+  expect(partialBrake.brakeHeat).toBeGreaterThan(0);
+  expect(partialBrake.brakeHeat).toBeLessThan(1);
+  // Without binary snap-back, rawTarget would still glide 50% toward 0.01 (~0.006); binary snap drops straight to capacityTarget (~0.00235) and cools demand!
+  expect(partialBrake.demandScale).toBeLessThan(state.demandScale);
+
+  // If broad inflation accelerates sharply, glide immediately snaps back and cools demand.
+  const overheated = stepDemandScaleRamp(
+    state,
+    {
+      ...CALM_TELEMETRY,
+      activeCapacityGdpShare: 0.002,
+      avgPriceRatio: 1.2,
+      medianPriceRatio: 1.2,
+      p90PriceRatio: 1.35,
+    },
+    cfg,
+    49
+  );
+  expect(overheated.brakeHeat).toBe(1);
+  expect(overheated.demandScale).toBeLessThan(state.demandScale);
+});
+
+it("blocks plateau unlocks whenever shortage_breadth (or any brake) is active", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampHoldTurns: 12,
+    demandScaleRampPlateaus: [0.01, 0.05],
+  });
+  const stateNearUnlock: DemandScaleRampCountryState = {
+    demandScale: 0.0098,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 11,
+    turn: 99,
+    medianPriceEma: 1.0,
+    p90PriceEma: 1.1,
+    maxPriceEma: 1.25,
+    shortageShareEma: 0.1,
+  };
+  // All non-shortage gates are green, but shortage_breadth trips (shortageGoodShare = 0.70 > 0.45).
+  const blocked = stepDemandScaleRamp(
+    stateNearUnlock,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0095, shortageGoodShare: 0.7 },
+    cfg,
+    100
+  );
+  expect(blocked.tripwireReason).toBe("shortage_breadth");
+  expect(blocked.brakeHeat).toBeGreaterThan(0);
+  expect(blocked.nextState.plateauIndex).toBe(0);
+  expect(blocked.nextState.greenStreakAtPlateau).toBe(0);
 });
