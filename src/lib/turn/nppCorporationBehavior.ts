@@ -909,6 +909,7 @@ async function processNppCorporationDecisions(
         shortageEntryEligible: entryCohortEligible && borrowAllowed,
         retailExpansionPaused,
         caretakerMandate: corp.caretakerCeo?.mandate ?? "active",
+        settledBudgetBasis: preloaded?.settledBudgetBasisByCorpId?.get(corp._id.toString()),
         strategyLoopEnabled,
         debtServiceAnchor: netPerTurnDebtServiceAnchor({
           issuerBonds: issuerBondsByCorpId.get(corp._id.toString()),

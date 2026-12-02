@@ -2,10 +2,15 @@ import type { Db } from "mongodb";
 import type { Bond, Corporation } from "@/lib/db/types";
 import { isCorporateIssuerBond } from "@/lib/bonds/corporateCredit";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
+import type { NppCorpDecisionContext } from "./corpDecisionTypes";
 
 export interface NppCorporationDecisionPreload {
   groupMembership?: import("@/lib/corporations/groups/groupMembership").GroupMembership;
   corporations: readonly Corporation[];
+  settledBudgetBasisByCorpId?: ReadonlyMap<
+    string,
+    NonNullable<NppCorpDecisionContext["settledBudgetBasis"]>
+  >;
   issuerBondsByCorpId: ReadonlyMap<string, Bond[]>;
   heldBondsByCorpId: ReadonlyMap<string, { bond: Bond; units: number }[]>;
   /**
