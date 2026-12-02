@@ -287,6 +287,69 @@ describe("POST /api/congress/bills", () => {
     expect(lastCharUpdate?.$inc?.politicalInfluence).toBeUndefined();
   });
 
+  it("files a 100% tariff bill for a seated representative in a v2 world", async () => {
+    await wireDb();
+    const charId = new ObjectId();
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: new ObjectId().toString(), isAdmin: false },
+    } as never);
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: charId,
+      name: "Rep. Tester",
+      party: "1",
+      countryId: "US",
+      actions: 100,
+      nationalInfluence: 0,
+    });
+    db.collectionMocks["electedOfficials"]!.findOne.mockResolvedValue({
+      characterId: charId,
+      officeType: "house",
+    });
+    db.collectionMocks["characters"]!.updateOne.mockResolvedValue({ modifiedCount: 1 } as never);
+    db.collectionMocks["bills"]!.insertOne.mockResolvedValue({
+      acknowledged: true,
+      insertedId: new ObjectId(),
+    } as never);
+    db.collection("gameState");
+    db.collectionMocks["gameState"]!.findOne.mockResolvedValue({
+      _id: "current",
+      resetWorldId: "world-1",
+      legislationSystemVersion: "v2",
+      resetVersionSeeds: {
+        legislation: {
+          worldId: "world-1",
+          revision: 6,
+          countries: ["US"],
+          sourceTurn: 1,
+          completedAt: "2026-10-04T00:00:00.000Z",
+          verificationHash: "legislation",
+        },
+      },
+    });
+
+    const { POST } = await import("./route");
+    const provisions = [{ type: "tariff", scopeType: "economy_wide", rate: 100 }];
+    const response = await POST(
+      new Request("http://localhost/api/congress/bills", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Customs Duties Act",
+          summary: "Set an economy-wide tariff.",
+          chamber: "house",
+          category: "trade",
+          provisions,
+        }),
+      })
+    );
+    expect(response.status, await response.text()).toBe(201);
+    expect(db.collectionMocks["bills"]!.insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "trade", provisions, status: "proposed" })
+    );
+  });
+
   it("rejects a duplicate tariff scope across active US congress bills", async () => {
     await wireDb();
     const userId = new ObjectId().toString();
