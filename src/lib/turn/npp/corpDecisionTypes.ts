@@ -37,6 +37,8 @@ export interface NppCorpDecisionContext {
   engineSix?: boolean;
   /** Net per-turn debt service in anchor currency; positive is a drag. */
   debtServiceAnchor?: number;
+  /** Current funded accounts in anchor currency per turn, with overhead already deducted. */
+  settledBudgetBasis?: { revenue: number; incomePreDividends: number };
   /** Persisted strategy memory; absent adopts the legacy expand behavior. */
   strategy?: NppStrategyState;
   strategyEligible?: boolean;
