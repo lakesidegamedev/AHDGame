@@ -114,8 +114,10 @@ export interface DemandScaleRampTelemetry {
   profitableSectorShare: number;
   /** Household wallet cash / per-turn household inflow (turns). */
   householdWalletTurns: number;
-  /** Civilian labor tightness (desiredWorkers / laborForce); >= 0.88 trips supply-wall brake. */
-  laborTightness: number;
+  /** Desired corporate jobs divided by employed corporate workers plus jobseekers. */
+  laborTightness: number | null;
+  /** Share of populated regions with a current labor ledger. */
+  laborCoverage?: number;
   /** Mean extraction deposit ceiling factor across extraction sectors (1.0 = unbound). */
   extractionCeilingFactor: number;
 }
@@ -255,6 +257,8 @@ export function stepDemandScaleRamp(
   const profitableShare = clamp01(finiteOr(telemetry.profitableSectorShare, 1));
   const walletTurns = Math.max(0, finiteOr(telemetry.householdWalletTurns, 1));
   const laborTightness = Math.max(0, finiteOr(telemetry.laborTightness, 0));
+  const laborCoverageComplete =
+    Number.isFinite(telemetry.laborTightness) && (telemetry.laborCoverage ?? 1) === 1;
   const extractionFactor = clamp01(finiteOr(telemetry.extractionCeilingFactor, 1));
   const capShare = clamp01(finiteOr(telemetry.activeCapacityGdpShare, 0));
 
@@ -359,10 +363,13 @@ export function stepDemandScaleRamp(
     effectiveMaxLead * (1 - brakeHeat) + 1.0 * brakeHeat - 0.06 * severeOverheat;
 
   const capacityTarget = clamp(capShare * leadMultiplier, floor, activeCeiling);
-  // Optional green-brake glide toward activeCeiling: supersedes maxLeadPremium only when
-  // brakeHeat === 0 and !paused, snapping immediately back to capacityTarget on any brake heat.
+  // Only fully measured labor pools can qualify for the optional glide above capacity.
   const rawTarget =
-    !config.paused && brakeHeat === 0 && config.glideShare > 0 && activeCeiling > capacityTarget
+    !config.paused &&
+    brakeHeat === 0 &&
+    laborCoverageComplete &&
+    config.glideShare > 0 &&
+    activeCeiling > capacityTarget
       ? clamp(
           capacityTarget + (activeCeiling - capacityTarget) * config.glideShare,
           floor,
@@ -390,6 +397,7 @@ export function stepDemandScaleRamp(
       fillRate >= 0.85 &&
       profitableShare >= 0.75 &&
       walletTurns <= 2.6 &&
+      laborCoverageComplete &&
       laborTightness <= 0.92 &&
       extractionFactor >= 0.88;
 
@@ -461,8 +469,8 @@ export interface CountryTelemetryInputs {
   unitPriceByCommodity?: ReadonlyMap<string, number>;
   /** Active operating sectors' prior profit & extraction utilization readings. */
   sectors?: readonly { profit?: number | null; extractionUtilization?: number | null }[];
-  /** Civilian labor tightness (desiredWorkers / laborForce) weighted across states. */
-  laborTightness?: number;
+  laborTightness?: number | null;
+  laborCoverage?: number;
   /** Total opening household wallet cash (anchor) across states in this country. */
   householdWalletCashAnchor?: number;
   /** Total per-turn household income (wages + transfers + float, anchor) in this country. */
@@ -552,7 +560,10 @@ export function buildCountryRampTelemetry(input: CountryTelemetryInputs): Demand
     marketFillRate,
     profitableSectorShare,
     householdWalletTurns,
-    laborTightness: Math.max(0, finiteOr(input.laborTightness, 0)),
+    laborTightness: Number.isFinite(input.laborTightness)
+      ? Math.max(0, finiteOr(input.laborTightness, 0))
+      : null,
+    laborCoverage: input.laborCoverage,
     extractionCeilingFactor,
   };
 }

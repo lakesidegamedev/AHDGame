@@ -6,6 +6,7 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { COMMODITY_BASE_PRICES, COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
+import { initializeEmployment, type EmploymentState } from "@/lib/labour/rules/employment";
 import {
   HOUSEHOLD_SPENDING_POWER_KIND,
   HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND,
@@ -51,6 +52,7 @@ interface FixtureOptions {
   maxRise?: number;
   maxLead?: number;
   glideShare?: number;
+  openingEmployment?: EmploymentState | null;
   failAfterConservedFunding?: boolean;
   drainCentralBankBeforeConservedMove?: boolean;
 }
@@ -235,7 +237,18 @@ async function runRampFixtureTurn(options: FixtureOptions) {
     exchangeRatesByCurrency: new Map([["USD", 1]]),
     priceRatioByCommodity,
     statePriceRatioByState: new Map(),
-    stateMetricsByState: new Map([["US_CA", { economic: { medianIncome: { value: 80_000 } } }]]),
+    stateMetricsByState: new Map([
+      [
+        "US_CA",
+        {
+          economic: { medianIncome: { value: 80_000 } },
+          labourEmployment:
+            options.openingEmployment === undefined
+              ? initializeEmployment(1_000, 10, 100, options.turn - 1)
+              : options.openingEmployment,
+        },
+      ],
+    ]),
     politicalBoardByState: new Map(),
     stateTransportSpendingByState: new Map(),
     statePopulationByState: new Map([["US_CA", 40_000_000]]),
@@ -377,6 +390,8 @@ async function runRampFixtureTurn(options: FixtureOptions) {
             medianPriceDrift?: number;
             p90PriceDrift?: number;
             householdWalletTurns?: number;
+            laborTightness?: number | null;
+            laborCoverage?: number;
             tripwireReason?: string | null;
           }
         >;
@@ -405,6 +420,39 @@ async function runRampFixtureTurn(options: FixtureOptions) {
 }
 
 describe("demandScaleRamp turn integration, M2 conservation, and kill switches", () => {
+  it("uses the last settled labor pool, including jobseekers, for the ramp brake", async () => {
+    const openingEmployment = initializeEmployment(1_000, 20, 300, 49);
+    const run = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      fiscalScaleStage: 0,
+      openingEmployment,
+    });
+
+    expect(run.outcomeDoc?.demandScaleRamp?.US).toMatchObject({
+      laborTightness: 0.6,
+      laborCoverage: 1,
+      brakeHeat: 0,
+    });
+  });
+
+  it.each([null, initializeEmployment(1_000, 20, 300, 48)])(
+    "publishes unknown coverage when the prior turn has no employment ledger",
+    async (openingEmployment) => {
+      const run = await runRampFixtureTurn({
+        turn: 50,
+        rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+        fiscalScaleStage: 0,
+        openingEmployment,
+      });
+
+      expect(run.outcomeDoc?.demandScaleRamp?.US).toMatchObject({
+        laborTightness: null,
+        laborCoverage: 0,
+      });
+    }
+  );
+
   it("defaults all ramp switches safely to OFF in producerStageEnv", () => {
     const empty = producerStageEnv(null);
     expect(empty.demandScaleRampStage).toBe(0);
