@@ -157,7 +157,9 @@ describe("tech tree content (v3 specializations)", () => {
             expect(node.cost, `${type}:${node.id}`).toBeLessThan(RD_DIMINISHING_THRESHOLD);
           } else if (node.slot >= 13) {
             expect(node.cost, `${type}:${node.id}`).toBe(Math.min(base * 3, MAX_CAPSTONE_RD_COST));
-            expect(node.cost, `${type}:${node.id}`).toBeGreaterThan(Math.min(base * 2, MAX_SPEC_RD_COST));
+            expect(node.cost, `${type}:${node.id}`).toBeGreaterThan(
+              Math.min(base * 2, MAX_SPEC_RD_COST)
+            );
             expect(node.cost, `${type}:${node.id}`).toBeLessThan(RD_DIMINISHING_THRESHOLD);
           }
         }
