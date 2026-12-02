@@ -26,6 +26,8 @@ export function snapshotFundedHost(context: P) {
     nextEquityDividendsInByCurrency,
     nextBondCouponsInByCurrency,
     nextHouseholdBankDepositByState,
+    nextDemandScaleRampByCountry,
+    demandScaleRampTelemetry,
   } = context.demand;
   return {
     version: 1 as const,
@@ -75,6 +77,12 @@ export function snapshotFundedHost(context: P) {
         : {}),
       ...(Object.keys(nextHouseholdBankDepositByState ?? {}).length > 0
         ? { nextHouseholdBankDepositByState }
+        : {}),
+      ...(Object.keys(nextDemandScaleRampByCountry ?? {}).length > 0
+        ? { nextDemandScaleRampByCountry }
+        : {}),
+      ...(Object.keys(demandScaleRampTelemetry ?? {}).length > 0
+        ? { demandScaleRampTelemetry }
         : {}),
       funding: context.demand.funding.map((f) => ({ countryId: f.countryId })),
       stateTransportFunding: (context.demand.stateTransportFunding ?? []).map((s) => ({

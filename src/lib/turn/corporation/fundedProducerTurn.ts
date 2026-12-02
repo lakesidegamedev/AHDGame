@@ -53,6 +53,12 @@ import {
   type CloseTransfer,
 } from "@/lib/market/producerMarket/liveFundingRules";
 import { planStatePublicFundingMoves } from "./publicTransitDemand";
+import {
+  demandScaleRampActive,
+  demandScaleRampMeasureOn,
+  type DemandScaleRampCountryState,
+} from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import { recoverAndPlanConservedSpendingPowerMoves } from "./demandScaleRampTurn";
 import type { ProducerSectorSettlement } from "@/lib/db/types/producerEconomy";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
@@ -380,15 +386,18 @@ async function prepareRunFundedProducerTurn(
         )
       : undefined;
   const incomeFloor = input.env.householdIncomeFloor ?? 0;
+  const rampMeasureOn = demandScaleRampMeasureOn(input.env);
+  const rampActive = demandScaleRampActive(input.env);
   const consumerEconomyOn = (input.env.consumerEconomyStage ?? 0) >= 1;
   const stateBudgetsOn = consumerEconomyOn || (input.env.stateBudgetsStage ?? 0) >= 1;
-  const bankDepositsOn = consumerEconomyOn || (input.env.householdBankDepositsStage ?? 0) >= 1;
+  const bankDepositsOn =
+    consumerEconomyOn || (input.env.householdBankDepositsStage ?? 0) >= 1 || rampActive;
   const floatIncomeOn = (input.env.floatIncomeStage ?? 0) >= 1;
   const externalConsumerOn = (input.env.externalConsumerStage ?? 0) >= 1;
   const consumerFeaturesOn =
     consumerEconomyOn || stateBudgetsOn || bankDepositsOn || floatIncomeOn || externalConsumerOn;
   const householdSourceDoc =
-    incomeFloor > 0 || consumerFeaturesOn
+    incomeFloor > 0 || consumerFeaturesOn || rampMeasureOn
       ? await producerHouseholdSourceCollection<{
           _id: string;
           shareByCountry?: Record<string, number>;
@@ -396,6 +405,7 @@ async function prepareRunFundedProducerTurn(
           floatDividendsBaselineByCurrency?: Record<string, number>;
           floatCouponsBaselineByCurrency?: Record<string, number>;
           householdBankDepositByState?: Record<string, number>;
+          demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState>;
         }>(db).findOne({ _id: worldEpoch })
       : null;
   const openingShareByCountry =
@@ -444,17 +454,19 @@ async function prepareRunFundedProducerTurn(
         laneClearingPrices: 1,
         lanePostureAnchors: 1,
         bookPressure: 1,
-        ...(freightDispatchOn
-          ? {
-              books: {
-                $filter: {
-                  input: { $ifNull: ["$books", []] },
-                  as: "book",
-                  cond: { $eq: ["$$book.commodity", "freight"] },
+        ...(rampMeasureOn
+          ? { books: 1 }
+          : freightDispatchOn
+            ? {
+                books: {
+                  $filter: {
+                    input: { $ifNull: ["$books", []] },
+                    as: "book",
+                    cond: { $eq: ["$$book.commodity", "freight"] },
+                  },
                 },
-              },
-            }
-          : {}),
+              }
+            : {}),
       },
     }
   );
@@ -593,6 +605,12 @@ async function prepareRunFundedProducerTurn(
       : {}),
     ...(freightDispatchOn && lastOutcome?.books
       ? { freightGapsByCountry: fundedFreightGaps(lastOutcome.books) }
+      : {}),
+    ...(rampMeasureOn
+      ? {
+          priorDemandScaleRampByCountry: householdSourceDoc?.demandScaleRampByCountry,
+          priorBooks: lastOutcome?.books,
+        }
       : {}),
     // Read whatever pressure was recorded, whatever the shortage stages: the
     // oversupply cut must never treat a market whose buyers went short as a glut.
@@ -878,6 +896,20 @@ async function prepareRunFundedProducerTurn(
         newIncomeMoves.filter((m) => m.kind === kind)
       )
     );
+
+  // Conserved M4 spending-power transfers from `centralBanks.externalBroadMoney`
+  // into household wallets (delta M2 = 0, guarded against pool overdraft and crash-retry safe).
+  if (rampActive) {
+    const conservedMoves = await recoverAndPlanConservedSpendingPowerMoves(db, {
+      worldEpoch,
+      turn,
+      transfers: demand.conservedSpendingPowerTransfers ?? [],
+      countryCurrency,
+      rateOf,
+      centralBankCashLocalById,
+    });
+    if (conservedMoves.length > 0) await apply(conservedMoves, { tolerateRejected: true });
+  }
 
   // First live funded turn after spending power shipped: stamp the start of its ramp.
   // The guard keeps the first stamp; the shadow never writes.

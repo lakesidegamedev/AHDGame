@@ -113,6 +113,8 @@ import { producerEconomyAccountsCollection } from "@/lib/db/repositories/produce
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { fundedBuyerDemandRows } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
+import type { DemandScaleRampCountryState } from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import type { DemandScaleRampCountryTelemetryRecord } from "@/lib/turn/corporation/demandScaleRampTurn";
 
 export async function settleFundedProducerTurn(
   context: RunFundedProducerTurnStageContext
@@ -317,6 +319,8 @@ export type FundedPublicationContext = Pick<
     nextEquityDividendsInByCurrency?: Readonly<Record<string, number>>;
     nextBondCouponsInByCurrency?: Readonly<Record<string, number>>;
     nextHouseholdBankDepositByState?: Readonly<Record<string, number>>;
+    nextDemandScaleRampByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
+    demandScaleRampTelemetry?: Readonly<Record<string, DemandScaleRampCountryTelemetryRecord>>;
     /** New household income paid this turn (absent on older recovery snapshots). */
     newHouseholdIncome?: readonly NewHouseholdIncomeRow[];
   };
@@ -722,7 +726,8 @@ export async function publishFundedProducerTurn(
   const hasFloatPoolBaselines =
     Object.keys(context.demand.nextEquityDividendsInByCurrency ?? {}).length > 0 ||
     Object.keys(context.demand.nextBondCouponsInByCurrency ?? {}).length > 0 ||
-    Object.keys(context.demand.nextHouseholdBankDepositByState ?? {}).length > 0;
+    Object.keys(context.demand.nextHouseholdBankDepositByState ?? {}).length > 0 ||
+    Object.keys(context.demand.nextDemandScaleRampByCountry ?? {}).length > 0;
   if (hasFloatPoolBaselines)
     await producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
       { _id: context.worldEpoch },
@@ -736,6 +741,9 @@ export async function publishFundedProducerTurn(
             : {}),
           ...(Object.keys(context.demand.nextHouseholdBankDepositByState ?? {}).length > 0
             ? { householdBankDepositByState: context.demand.nextHouseholdBankDepositByState }
+            : {}),
+          ...(Object.keys(context.demand.nextDemandScaleRampByCountry ?? {}).length > 0
+            ? { demandScaleRampByCountry: context.demand.nextDemandScaleRampByCountry }
             : {}),
         },
         $setOnInsert: {
@@ -793,6 +801,10 @@ export async function publishFundedProducerTurn(
       // The population-times-wage top-up, recorded as its own source.
       ...(newIncomeRecord("spendingPower")
         ? { householdSpendingPower: newIncomeRecord("spendingPower") }
+        : {}),
+      // M4 demand-scale ramp telemetry (recorded in both MEASURE stage 1 and ACTIVE stage 2).
+      ...(Object.keys(context.demand.demandScaleRampTelemetry ?? {}).length > 0
+        ? { demandScaleRamp: context.demand.demandScaleRampTelemetry }
         : {}),
       // Unsold share of new plant output per lane, read by the next turns to
       // size the wider economy's buyer on oversupplied lanes (wideEconomySurplusBoost).

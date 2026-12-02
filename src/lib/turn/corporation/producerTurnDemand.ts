@@ -100,12 +100,7 @@ import {
   newHouseholdIncome,
   newHouseholdIncomeOn,
 } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
-import {
-  householdSpendingPowerOn,
-  spendingPowerTopUps,
-  type SpendingPowerPlant,
-  type SpendingPowerStateInput,
-} from "@/lib/market/producerMarket/householdSpendingPowerRules";
+import type { SpendingPowerPlant } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import { clampWageLevel } from "@/lib/labour/laborCost";
 import { producerWalletId } from "./producerWallets";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -124,6 +119,17 @@ import {
   type WideEconomyMarketRow,
 } from "@/lib/market/producerMarket/wideEconomyRules";
 import { resolvePriceIndex, toRealOutput } from "@/lib/metricEngine/rules/priceLevel";
+import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
+import {
+  demandScaleRampActive,
+  scaleWideEconomyOrdersByCountry,
+  type DemandScaleRampCountryState,
+} from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import {
+  applyHouseholdSpendingPowerAndRamp,
+  evaluateDemandScaleRampForTurn,
+  resolveRampPlantShare,
+} from "./demandScaleRampTurn";
 
 /**
  * Funded-market demand for one producer turn: every plant prepared from its
@@ -187,6 +193,10 @@ export async function buildProducerTurnDemand(
     freightGapsByCountry?: ReadonlyMap<string, number>;
     /** Last turn's buyer pressure per lane (`commodity|book`: requested / delivered). */
     lastBookPressure?: Readonly<Record<string, number>>;
+    /** Prior per-country M4 demand-scale ramp states (persisted on producerHouseholdSource). */
+    priorDemandScaleRampByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
+    /** Previous turn's country books (for M4 demand-scale ramp shortage & fill telemetry). */
+    priorBooks?: readonly FundedCountryBookRow[];
   }
 ) {
   const { worldEpoch, carry } = input;
@@ -210,8 +220,10 @@ export async function buildProducerTurnDemand(
     (env.consumerEconomyStage ?? 0) >= 1
       ? consumerEconomyShare(env.consumerEconomyStage, env.consumerEconomyStartTurn, input.turn)
       : 0;
+  const demandScaleRampOn = demandScaleRampActive(env);
   const stateBudgetsOn = consumerShare > 0 || (env.stateBudgetsStage ?? 0) >= 1;
-  const bankDepositsOn = consumerShare > 0 || (env.householdBankDepositsStage ?? 0) >= 1;
+  const bankDepositsOn =
+    consumerShare > 0 || (env.householdBankDepositsStage ?? 0) >= 1 || demandScaleRampOn;
   const incomeTiersOn = consumerShare > 0 || (env.incomeTiersStage ?? 0) >= 1;
   const floatIncomeOn = (env.floatIncomeStage ?? 0) >= 1;
   const externalConsumerOn = (env.externalConsumerStage ?? 0) >= 1;
@@ -577,16 +589,30 @@ export async function buildProducerTurnDemand(
     consumerShare > 0
       ? blendWeights(HOUSEHOLD_CONSUMER_BASKET, CONSUMER_ECONOMY_BASKET, consumerShare)
       : HOUSEHOLD_CONSUMER_BASKET;
+  const demandScaleRampPlan = evaluateDemandScaleRampForTurn({
+    turn: input.turn,
+    env,
+    lookups,
+    states,
+    activePlantVaByState,
+    householdWallets,
+    householdOpening,
+    wageBillByWallet,
+    priorStateByCountry: input.priorDemandScaleRampByCountry,
+    priorBooks: input.priorBooks,
+  });
   const effectivePublicPlantShareByCountry = new Map<string, number>();
   const baseFunding = publicBuyerFunding(
     lookups.federalBudgets.map((b) => {
       const countryId = String(b.countryId);
       const code = resolveCountryCurrencyCode(b);
       const rate = (code && lookups.exchangeRatesByCurrency.get(code)) || 1;
-      const baseShare = shareFor(countryId);
-      const plantShare = consumerOverlay
-        ? Math.max(baseShare, consumerOverlay.effectiveShareByCountry.get(countryId) ?? 0)
-        : baseShare;
+      const plantShare = resolveRampPlantShare(
+        demandScaleRampPlan,
+        countryId,
+        shareFor(countryId),
+        consumerOverlay?.effectiveShareByCountry.get(countryId)
+      );
       effectivePublicPlantShareByCountry.set(countryId, plantShare);
       const byCategory = Object.fromEntries(
         Object.entries(b.spending?.byCategory ?? {}).map(([k, v]) => [k, (v as number) / rate])
@@ -670,7 +696,12 @@ export async function buildProducerTurnDemand(
     };
   });
   const currentShares = new Map(
-    Object.entries(publicShareByCountry).map(([id, v]) => [id, v.share])
+    Object.entries(publicShareByCountry).map(([id, v]) => [
+      id,
+      demandScaleRampPlan?.active
+        ? Math.max(v.share, demandScaleRampPlan.plantShareByCountry.get(id) ?? 0)
+        : v.share,
+    ])
   );
   // Steady household income (producerHouseholdIncomeFloor > 0): hold each
   // country's opening share and top up to the income floor from its own
@@ -743,45 +774,26 @@ export async function buildProducerTurnDemand(
     : [];
   for (const r of newHouseholdIncomeRows)
     householdIncome.set(r.walletId, (householdIncome.get(r.walletId) ?? 0) + r.amount);
-  const spendingPowerStartTurn = input.env.householdSpendingPowerStartTurn ?? input.turn;
-  const localPerAnchorForPower = new Map(
-    [...budgetCurrencyByCountry].flatMap(([countryId, code]) => {
-      const rate = lookups.exchangeRatesByCurrency.get(code);
-      return rate != null && Number.isFinite(rate) && rate > 0 ? [[countryId, rate] as const] : [];
-    })
-  );
-  const spendingPowerStates = new Map<string, SpendingPowerStateInput>(
-    states.map((s) => [
-      String(s._id),
-      {
-        population: s.population ?? 0,
-        workingAgePopulation: s.workingAgePopulation,
-        medianIncomeLocal: lookups.stateMetricsByState?.get(String(s._id))?.economic?.medianIncome
-          ?.value,
-      },
-    ])
-  );
-  const spendingPowerRows = householdSpendingPowerOn(input.env)
-    ? spendingPowerTopUps({
-        wallets: [...householdWallets.values()],
-        stateById: spendingPowerStates,
-        localPerAnchorByCountry: localPerAnchorForPower,
-        plantsByState: spendingPowerPlants,
-        incomeByWallet: householdIncome,
-        cashByWallet: householdOpening,
-        turn: input.turn,
-        startTurn: spendingPowerStartTurn,
-        rampTurns: input.env.householdSpendingPowerRampTurns,
-        share: input.env.householdSpendingPowerShare,
-      }).map((r) => ({ ...r, source: "spendingPower" as const, share: 0 }))
-    : [];
-  const allNewIncomeRows = [...newHouseholdIncomeRows, ...spendingPowerRows];
-  const newHouseholdIncomeTotal = allNewIncomeRows.reduce((sum, r) => sum + r.amount, 0);
-  const newIncomeByWallet = new Map<string, number>();
-  for (const r of allNewIncomeRows) {
-    householdOpening.set(r.walletId, (householdOpening.get(r.walletId) ?? 0) + r.amount);
-    newIncomeByWallet.set(r.walletId, (newIncomeByWallet.get(r.walletId) ?? 0) + r.amount);
-  }
+  const {
+    allNewIncomeRows,
+    newHouseholdIncomeTotal,
+    newIncomeByWallet,
+    conservedSpendingPowerTransfers,
+    remainingBroadMoneyByCountry,
+  } = applyHouseholdSpendingPowerAndRamp({
+    turn: input.turn,
+    env: input.env,
+    plan: demandScaleRampPlan,
+    lookups,
+    states,
+    budgetCurrencyByCountry,
+    householdWallets,
+    spendingPowerPlants,
+    householdIncome,
+    newHouseholdIncomeRows,
+    availableBroadMoneyAnchorByCountry: input.centralBankExternalBroadMoneyByCountry,
+    householdOpening,
+  });
   const demandCurve = buildHouseholdDemandCurveInput(
     input.env.demandCurve,
     lookups,
@@ -815,7 +827,7 @@ export async function buildProducerTurnDemand(
     householdWallets,
     wageBillByWallet,
     priorHouseholdBankDepositByState: input.priorHouseholdBankDepositByState,
-    centralBankExternalBroadMoneyByCountry: input.centralBankExternalBroadMoneyByCountry,
+    centralBankExternalBroadMoneyByCountry: remainingBroadMoneyByCountry,
     refPrice,
   });
   const budgetCountries = new Set(lookups.federalBudgets.map((b) => String(b.countryId)));
@@ -919,12 +931,18 @@ export async function buildProducerTurnDemand(
     wideOn && wideLineInput
       ? wideEconomyBoostedOrders(buildWideEconomyOrders(wideLineInput), wideSurplusBoost, laneKeyOf)
       : [];
-  const wideEconomyOrders = blendConsumerWideEconomyOrders(
+  const blendedWideEconomyOrders = blendConsumerWideEconomyOrders(
     externalConsumerOn,
     consumerShare > 0 ? consumerShare : 1,
     legacyWideEconomyOrders,
     consumerOverlay?.externalConsumerOrders ?? []
   );
+  const wideEconomyOrders = demandScaleRampPlan?.active
+    ? scaleWideEconomyOrdersByCountry(
+        blendedWideEconomyOrders,
+        demandScaleRampPlan.wideEconomyFactorByCountry
+      )
+    : blendedWideEconomyOrders;
   // A persistently short lane gets a bigger seller, residual only as ever.
   const wideBoost = buildWideEconomyShortageBoost(input.wideEconomyShortageHistory ?? []);
   const wideEconomyOffers = wideOn && wideLineInput ? buildWideEconomyOffers(wideLineInput) : [];
@@ -1258,6 +1276,13 @@ export async function buildProducerTurnDemand(
     consumerMacroIncomeByState: consumerOverlay?.macroIncomeByState ?? new Map<string, number>(),
     newHouseholdIncome: allNewIncomeRows,
     newHouseholdIncomeTotal,
+    conservedSpendingPowerTransfers,
+    ...(demandScaleRampPlan
+      ? {
+          nextDemandScaleRampByCountry: demandScaleRampPlan.nextStateByCountry,
+          demandScaleRampTelemetry: demandScaleRampPlan.telemetryByCountry,
+        }
+      : {}),
     householdSpendingPowerStartTurnToStamp:
       input.env.householdSpendingPowerStartTurn == null ? input.turn : undefined,
     householdSource,
