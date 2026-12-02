@@ -119,11 +119,9 @@ import {
   type WideEconomyMarketRow,
 } from "@/lib/market/producerMarket/wideEconomyRules";
 import { resolvePriceIndex, toRealOutput } from "@/lib/metricEngine/rules/priceLevel";
-import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 import {
   demandScaleRampActive,
   scaleWideEconomyOrdersByCountry,
-  type DemandScaleRampCountryState,
 } from "@/lib/market/producerMarket/rules/demandScaleRamp";
 import {
   applyHouseholdSpendingPowerAndRamp,
@@ -132,6 +130,7 @@ import {
   reconcileRampHouseholdsWithConfirmedTransfers,
   resolveRampPlantShare,
   type ConservedSpendingPowerReconciliation,
+  type DemandScaleRampTurnContext,
 } from "./demandScaleRampTurn";
 
 /**
@@ -196,10 +195,8 @@ export async function buildProducerTurnDemand(
     freightGapsByCountry?: ReadonlyMap<string, number>;
     /** Last turn's buyer pressure per lane (`commodity|book`: requested / delivered). */
     lastBookPressure?: Readonly<Record<string, number>>;
-    /** Prior per-country M4 demand-scale ramp states (persisted on producerHouseholdSource). */
-    priorDemandScaleRampByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
-    /** Previous turn's country books (for M4 demand-scale ramp shortage & fill telemetry). */
-    priorBooks?: readonly FundedCountryBookRow[];
+    /** M4 demand-scale ramp prior state, prior books, and live household wallet balances. */
+    demandScaleRampContext?: DemandScaleRampTurnContext;
   }
 ) {
   const { worldEpoch, carry } = input;
@@ -606,8 +603,7 @@ export async function buildProducerTurnDemand(
     householdWallets,
     householdOpening,
     wageBillByWallet,
-    priorStateByCountry: input.priorDemandScaleRampByCountry,
-    priorBooks: input.priorBooks,
+    ...input.demandScaleRampContext,
   });
   const effectivePublicPlantShareByCountry = new Map<string, number>();
   const baseFunding = publicBuyerFunding(
