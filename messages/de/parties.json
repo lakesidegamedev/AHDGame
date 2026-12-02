@@ -1,5 +1,20 @@
 {
   "parties": {
+    "stateElectionPositions": {
+      "title": "Öffentliche Wahlstellungnahme anfordern",
+      "description": "Bitte eine lokale Parteiperson, einen Kandidaten zu unterstützen oder abzulehnen. Die Anfrage kostet einen NPP-Aktionspunkt des Landesverbands und kann abgelehnt werden. Ablehnung ist eine öffentliche Stellungnahme ohne direkten Stimmenabzug.",
+      "npp": "Politiker",
+      "race": "Wahl",
+      "candidate": "Kandidat",
+      "stance": "Position",
+      "chooseNpp": "Politiker wählen",
+      "chooseRace": "Wahl wählen",
+      "chooseCandidate": "Kandidat wählen",
+      "support": "Unterstützen",
+      "oppose": "Ablehnen",
+      "request": "Stellungnahme anfordern",
+      "error": "Die Stellungnahme konnte nicht angefordert werden."
+    },
     "memberRoster": {
       "economic": "Wirtschaft",
       "social": "Gesellschaft",

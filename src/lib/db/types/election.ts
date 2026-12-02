@@ -30,6 +30,7 @@ export type UKElectionType =
 export type ElectionStatus = "upcoming" | "active" | "completed" | "resolved" | "cancelled";
 
 export interface Election {
+  partyPositionRevision?: number;
   /** Serializes overlapping primary snapshot and ballot publications. */
   primarySnapshotRevision?: number;
   brazilPresidentialRound?: 1 | 2;
@@ -200,6 +201,7 @@ export interface Election {
 export type CandidateStatus = "active" | "withdrawn";
 
 export interface ElectionCandidate {
+  partyPositionRevision?: number;
   /** Candidate-owned regional ad flights; effects expire by game turn. */
   targetedAds?: import("@/lib/campaignTargeting/rules").TargetedAd[];
   targetedAdsRevision?: number;

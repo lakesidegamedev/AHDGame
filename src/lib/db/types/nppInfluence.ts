@@ -14,6 +14,13 @@ export type InfluenceType =
 export type InfluenceOutcome = "success" | "failure" | "backfire";
 
 export interface NPPInfluenceAttempt {
+  publicElectionPosition?: {
+    electionId: ObjectId;
+    candidateId: ObjectId;
+    candidateName: string;
+    nppName: string;
+    stance: "support" | "oppose";
+  };
   _id: ObjectId;
   characterId: ObjectId;
   nppId: ObjectId;

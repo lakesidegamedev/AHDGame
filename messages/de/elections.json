@@ -1,5 +1,11 @@
 {
   "elections": {
+    "publicPositions": {
+      "title": "Öffentliche Stellungnahmen",
+      "unavailable": "Öffentliche Stellungnahmen sind nicht verfügbar.",
+      "support": "{npp} unterstützte {candidate} öffentlich.",
+      "oppose": "{npp} sprach sich öffentlich gegen {candidate} aus."
+    },
     "error": {
       "description": "Die Wahlseite konnte nicht geladen werden. Das kann ein vorübergehendes Problem sein.",
       "backToElections": "Zurück zu den Wahlen",

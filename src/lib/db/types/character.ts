@@ -189,6 +189,7 @@ export interface CareerEvent {
 }
 
 export interface Character {
+  partyPositionRevision?: number;
   /** Write fence shared by concurrent news publications and their cooldown checks. */
   newsPublicationRevision?: number;
   /** Atomic stock-credit evidence, retained until an immutable tax plan is published. */
