@@ -646,7 +646,7 @@ export function advanceProducerEconomy(
     landedGate(unseen).forEach((o, i) => gated.set(unseen[i], o));
     return orders.map((o) => gated.get(o)!);
   };
-  const trial = (track = false, buyerOrders = consumerOrders) => {
+  const trial = (track = false, buyerOrders = consumerOrders, omitReceiptFills = false) => {
     trialRuns++;
     const proposedOffers: ProducerOffer[] = [
       ...(input.externalOffers ?? []),
@@ -673,6 +673,7 @@ export function advanceProducerEconomy(
       offers: proposedOffers,
       orders: withWideFallback(buying(gateOrders([...buyerOrders, ...inputOrders()]))),
       deferWholePurchasesOnOverdraft: true,
+      ...(omitReceiptFills ? { omitReceiptFills: true } : {}),
       ...(track ? { trackCountryBooks: true } : {}),
       ...(track && spilloverUnits.size > 0 ? { spilloverUnitsByOrder: spilloverUnits } : {}),
       ...(Object.keys(inputCredit).length > 0 ? { credit: { ...inputCredit } } : {}),
@@ -703,13 +704,13 @@ export function advanceProducerEconomy(
   // Settle at the current plan with every company closing on cash: a line its
   // sales did not cover is cut and the clearing repeated. Without credit no
   // buyer can spend past its cash, so the last resort always closes.
-  const settleWithinCredit = (track = false) => {
+  const settleWithinCredit = (track = false, omitReceiptFills = false) => {
     for (let attempt = 0; attempt < 8; attempt++) {
-      const settled = trial(track);
+      const settled = trial(track, consumerOrders, omitReceiptFills);
       if (!cutShortCredit(settled)) return settled;
     }
     for (const id of Object.keys(inputCredit)) delete inputCredit[id];
-    return trial(track);
+    return trial(track, consumerOrders, omitReceiptFills);
   };
   let market: ReturnType<typeof settleProducerMarket> | undefined;
   const passes = input.maximumPlanningPasses ?? 128;
@@ -784,7 +785,7 @@ export function advanceProducerEconomy(
     : consumerOrders;
   for (let pass = 0; pass < passes; pass++) {
     const passStarted = performance.now();
-    market = trial(false, planningBuyerOrders);
+    market = trial(false, planningBuyerOrders, true);
     clock.lap("planningTrialMs");
     const bought = new Map(market.orders.map((o) => [o.id, o.deliveredUnits]));
     const storeResale = storeResaleRunUnits(market);
@@ -913,14 +914,19 @@ export function advanceProducerEconomy(
   // actually produced (the last pass may have lowered plans after clearing).
   clock.lap("billingMs");
   addStageTiming(timings, "planningTrialRuns", trialRuns);
-  const clearFinalMarket = (track: boolean) => {
+  const clearFinalMarket = (track: boolean, keepReceipt = true) => {
     spilloverUnits = new Map();
+    const hasSpillover = (input.spilloverShare ?? 0) > 0 && householdIds.size > 0;
     const trialsBeforeFinal = trialRuns;
-    let market = settleWithinCredit(track);
+    // When spillover is enabled, the pre-spillover clearing is replaced if any
+    // spillover orders are generated; omit non-wide fills and country-book
+    // tracking on the provisional pass (wideEconomySeededFills only reads
+    // spillBook fills, which fillLocalOffers always records).
+    let market = settleWithinCredit(hasSpillover ? false : track, hasSpillover || !keepReceipt);
     clock.lap("finalClearingMs");
     addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
     let spillover: { strandedSpend: number; extraRequested: number; recovered: number } | undefined;
-    if ((input.spilloverShare ?? 0) > 0 && householdIds.size > 0) {
+    if (hasSpillover) {
       const maxHouseholdBid = new Map<string, number>();
       for (const o of consumerOrders) {
         if (!householdIds.has(o.accountId) || (o.demandStep && o.demandStep > 0)) continue;
@@ -980,22 +986,33 @@ export function advanceProducerEconomy(
         spilloverUnits = next.extraUnits;
         const trialsBeforeSpillover = trialRuns;
         clock.lap("spilloverPrepMs");
-        market = settleWithinCredit(track);
+        market = settleWithinCredit(track, !keepReceipt);
         clock.lap("spilloverClearingMs");
         addStageTiming(timings, "spilloverTrialRuns", trialRuns - trialsBeforeSpillover);
         spillover = { ...next.stats, recovered: spend(market.orders) - before };
+      } else if (track || keepReceipt) {
+        // Rare path: spillover generated zero extra units, so rebuild full
+        // receipt and country books for the kept pre-spillover market.
+        const trialsBeforeRebuild = trialRuns;
+        market = settleWithinCredit(track, !keepReceipt);
+        clock.lap("finalClearingMs");
+        addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeRebuild);
       }
     }
     return { market, spillover };
   };
   const trackCountryBooks = input.trackCountryBooks === true;
   const reconcileStores = billedRunShare.size > 0 && householdIds.size > 0 && storeSites.length > 0;
-  let settlement = clearFinalMarket(trackCountryBooks);
+  const willHaveResidual = (input.residualOrders?.length ?? 0) > 0;
+  let hasFullSettlement = !reconcileStores && !willHaveResidual;
+  let settlement = clearFinalMarket(
+    hasFullSettlement ? trackCountryBooks : false,
+    hasFullSettlement
+  );
   if (reconcileStores) {
     // Refunding another slice of store wages can lower household sales again.
     // Only reduce runs here so this pass cannot expand their input commitments.
     const maximumStoreAdjustments = 12;
-    let adjustedRun = false;
     for (let pass = 0; pass < maximumStoreAdjustments; pass++) {
       const resale = storeResaleRunUnits(settlement.market);
       let adjusted = false;
@@ -1009,16 +1026,12 @@ export function advanceProducerEconomy(
       }
       if (!adjusted) break;
       rebuildConsumerOrders();
-      settlement = clearFinalMarket(false);
-      adjustedRun = true;
-    }
-    if (adjustedRun && trackCountryBooks) {
-      rebuildConsumerOrders();
-      settlement = clearFinalMarket(true);
+      settlement = clearFinalMarket(false, false);
+      hasFullSettlement = false;
     }
   }
   market = settlement.market;
-  const { spillover } = settlement;
+  let { spillover } = settlement;
   // Residual buyers use stock left by real buyers. Retail runs and wages
   // depend on real purchases, so settle residual demand after those runs reconcile.
   const wideBuyers = residualWideEconomyBuyers({
@@ -1034,6 +1047,13 @@ export function advanceProducerEconomy(
     market = settleWithinCredit(trackCountryBooks);
     clock.lap("residualClearingMs");
     addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
+  } else if (!hasFullSettlement) {
+    // No residual clearing replaced the provisional settlement, so build the
+    // full receipt and country books once on the converged store plans.
+    rebuildConsumerOrders();
+    settlement = clearFinalMarket(trackCountryBooks, true);
+    market = settlement.market;
+    spillover = settlement.spillover;
   }
   market = withWideEconomyFills(market, [...wideOffers, ...wideBoostOffers]);
   const wideSales = wideEconomySales(market, [...wideOffers, ...wideBoostOffers]);
