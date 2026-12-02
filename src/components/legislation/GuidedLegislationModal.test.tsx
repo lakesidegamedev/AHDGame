@@ -273,6 +273,30 @@ describe("GuidedLegislationModal", () => {
     expect(screen.getByText("Social")).toBeTruthy();
   });
 
+  it("proposes a 100% tariff from the current US Trade form", async () => {
+    stubCatalog();
+    mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
+    renderModal();
+    fireEvent.change(await screen.findByLabelText("Policy domain"), { target: { value: "Trade" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tariffs" }));
+    fireEvent.input(screen.getByLabelText("Rate"), { target: { value: "100" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
+    expect(screen.getByText(/100%.*tariff/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /tariff provisions/i }));
+    expect((screen.getByLabelText("Rate") as HTMLInputElement).value).toBe("100");
+    fireEvent.click(screen.getByRole("button", { name: "Add to draft bill" }));
+    fireEvent.change(screen.getByLabelText("Bill title"), { target: { value: "Tariff Act" } });
+    fireEvent.change(screen.getByLabelText("Summary"), {
+      target: { value: "Adjust import duties." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Propose bill" }));
+    await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
+    expect(mocks.postBill.mock.calls[0][0].body).toMatchObject({
+      category: "trade",
+      provisions: [{ type: "tariff", scopeType: "economy_wide", rate: 100 }],
+    });
+  });
+
   it.each(["embargo", "end_embargo"] as const)("submits a national Trade %s", async (action) => {
     stubCatalog();
     mocks.postBill.mockResolvedValue({ response: { ok: true }, data: {}, cancelled: false });
