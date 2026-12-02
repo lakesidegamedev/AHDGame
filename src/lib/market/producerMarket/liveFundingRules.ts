@@ -360,34 +360,32 @@ export function conservedHouseholdSpendingPowerMoves(
       const roundedCredits = valid
         .map((c) => ({
           walletId: c.walletId,
-          amountLocal: Math.floor(c.amountLocal * scale * 100) / 100,
+          cents: Math.floor(c.amountLocal * scale * 100),
         }))
-        .filter((c) => c.amountLocal >= 0.01);
+        .filter((c) => c.cents > 0);
       if (roundedCredits.length === 0) return [];
-      const sumCredits =
-        Math.round(roundedCredits.reduce((sum, c) => sum + c.amountLocal, 0) * 100) / 100;
-      const cappedDebit = cashAmountWithinPrecision(r.centralBankCashLocal, -sumCredits);
-      if (!(cappedDebit > 0) || !cashDeltaIsRepresented(r.centralBankCashLocal, -cappedDebit))
-        return [];
-      // If precision rounding trimmed the debit slightly, trim the largest credit to keep exact balance.
-      let finalCredits = roundedCredits;
-      if (cappedDebit < sumCredits) {
-        const ratio = cappedDebit / sumCredits;
-        finalCredits = roundedCredits
-          .map((c) => ({
-            walletId: c.walletId,
-            amountLocal: Math.floor(c.amountLocal * ratio * 100) / 100,
-          }))
-          .filter((c) => c.amountLocal >= 0.01);
-      }
-      const debitAmount =
-        Math.round(finalCredits.reduce((sum, c) => sum + c.amountLocal, 0) * 100) / 100;
+      const sumCents = roundedCredits.reduce((sum, c) => sum + c.cents, 0);
+      const debitAmount = cashAmountWithinPrecision(r.centralBankCashLocal, -sumCents / 100);
       if (
         !(debitAmount > 0) ||
         debitAmount > r.centralBankCashLocal ||
         !cashDeltaIsRepresented(r.centralBankCashLocal, -debitAmount)
       )
         return [];
+
+      // Trim exactly the difference from the represented debit. Rounding each
+      // credit again can put their sum outside the bank balance's precision.
+      let centsToTrim = sumCents - Math.round(debitAmount * 100);
+      if (centsToTrim > 0) {
+        const largestFirst = [...roundedCredits].sort((a, b) => b.cents - a.cents);
+        for (const credit of largestFirst) {
+          const trim = Math.min(credit.cents, centsToTrim);
+          credit.cents -= trim;
+          centsToTrim -= trim;
+          if (centsToTrim === 0) break;
+        }
+      }
+      const finalCredits = roundedCredits.filter((credit) => credit.cents > 0);
       const val = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
       return [
         {
@@ -406,7 +404,7 @@ export function conservedHouseholdSpendingPowerMoves(
             },
             ...finalCredits.map((c) => ({
               kind: "credit" as const,
-              amount: c.amountLocal,
+              amount: c.cents / 100,
               valuation: val,
               collection: PRODUCER_ACCOUNTS,
               filter: { _id: c.walletId },
