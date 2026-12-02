@@ -204,7 +204,7 @@ export async function validateBillProvisions(
       rawType !== "reset_law" &&
       rawType !== "subsidy" &&
       rawType !== "end_subsidy" &&
-      !(sourceCountry === "US" && rawType === "tariff") &&
+      !(countryHasFeature("guidedTariffs", sourceCountry) && rawType === "tariff") &&
       rawType !== "embargo" &&
       rawType !== "end_embargo" &&
       !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law")

@@ -258,7 +258,7 @@ function useGuidedLegislationModalContext({
   const { showToast } = useToast();
   const enabledCountryIds = useEnabledCountryIds();
   const canOfferTrade = scope === "national" && offerTrade && !queue;
-  const canOfferTariffs = canOfferTrade && countryId === "US";
+  const canOfferTariffs = canOfferTrade && countryHasFeature("guidedTariffs", countryId);
   const [tradeMode, setTradeMode] = useState<"embargo" | "tariff">("embargo");
   const [tariffRows, setTariffRows] = useState<TariffProvisionInput[]>([
     { scopeType: "economy_wide", rate: 10 },
