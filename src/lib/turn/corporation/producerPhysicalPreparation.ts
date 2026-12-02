@@ -199,6 +199,12 @@ export type ProducerPhysicalEnv = Pick<
   demandScaleRampPlateaus?: readonly number[];
   /** gameConfig.producerDemandScaleRampConserveM2: transfer spending power from externalBroadMoney (default true). */
   demandScaleRampConserveM2?: boolean;
+  /** gameConfig.producerDemandScaleRampMaxRise: max per-turn rise of demandScale (default 0.035). */
+  demandScaleRampMaxRise?: number;
+  /** gameConfig.producerDemandScaleRampMaxLead: max lead premium over active capacity (default 0.14). */
+  demandScaleRampMaxLead?: number;
+  /** gameConfig.producerDemandScaleRampGlideShare: green-brake glide blend toward active ceiling (default 0). */
+  demandScaleRampGlideShare?: number;
   /** gameConfig.producerStockCover: turns of recent sales a seller may carry before marking down (0 or absent = off). */
   stockCoverTurns?: number;
   /** gameConfig.producerCreditRunTurns: credit cap in turns of wage and site bills (absent = default, 0 = off). */
