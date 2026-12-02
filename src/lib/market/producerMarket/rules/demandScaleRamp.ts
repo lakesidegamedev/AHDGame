@@ -1,0 +1,539 @@
+/**
+ * Ultra-safe M4 milestone-plateau demand-scale ramp rules (pure, portable).
+ *
+ * Couples public procurement, conserved household spending power, fiscal scaling,
+ * and residual wideEconomy tapering to installed active capacity behind four
+ * independent circuit breakers and 12-turn green-streak plateau gates.
+ */
+import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
+import { HOUSEHOLD_SPENDING_POWER_SHARE } from "../householdSpendingPowerRules";
+import type { PurchaseOrder } from "../producerQuotes";
+
+export const DEMAND_SCALE_RAMP_STAGE = {
+  OFF: 0,
+  MEASURE: 1,
+  ACTIVE: 2,
+} as const;
+
+type DemandScaleRampStage = (typeof DEMAND_SCALE_RAMP_STAGE)[keyof typeof DEMAND_SCALE_RAMP_STAGE];
+
+/** Default M4 milestone plateaus as fractions of national book GDP (1%, 5%, 10%, 25%). */
+export const DEFAULT_DEMAND_SCALE_PLATEAUS: readonly number[] = [0.01, 0.05, 0.1, 0.25];
+/** Default hard ceiling on demandScale (25% of macro book GDP). */
+export const DEFAULT_DEMAND_SCALE_MAX = 0.25;
+/** Default consecutive green stability turns required at a plateau before unlocking next. */
+export const DEFAULT_DEMAND_SCALE_HOLD_TURNS = 12;
+/** Default household PCE share of (population * medianIncome) at demandScale = 1.0. */
+const DEFAULT_DEMAND_SCALE_TARGET_PCE_SHARE = 0.58;
+/** Default maximum lead over active capacity when all circuit breakers are green (+14%). */
+const DEFAULT_DEMAND_SCALE_MAX_LEAD_PREMIUM = 0.14;
+/** Default maximum relative upward glide of demandScale per turn (+3.5%). */
+const DEFAULT_DEMAND_SCALE_MAX_RISE_PER_TURN = 0.035;
+/** Default maximum relative downward glide of demandScale per turn (-4.0%). */
+const DEFAULT_DEMAND_SCALE_MAX_DROP_PER_TURN = 0.04;
+/** Floor preventing startup wobbles from zeroing an active country's scale. */
+const DEMAND_SCALE_MIN_ACTIVE_FLOOR = 0.0004;
+
+export interface DemandScaleRampEnvInput {
+  demandScaleRampStage?: number;
+  demandScaleRampPaused?: boolean;
+  demandScaleRampMax?: number;
+  demandScaleRampHoldTurns?: number;
+  demandScaleRampPlateaus?: readonly number[];
+  demandScaleRampConserveM2?: boolean;
+  householdSpendingPowerShare?: number;
+}
+
+export interface DemandScaleRampConfig {
+  stage: DemandScaleRampStage;
+  /** Soft freeze kill switch: halts upward ramp & plateau unlocks while allowing cooling. */
+  paused: boolean;
+  /** Hard upper ceiling on demandScale in [0.001, 1.0]. */
+  maxDemandScale: number;
+  /** Ordered ascending milestone plateaus in (0, maxDemandScale]. */
+  milestonePlateaus: readonly number[];
+  /** Consecutive green turns required before unlocking the next milestone plateau. */
+  plateauHoldTurns: number;
+  /** When true, household spending-power top-ups transfer from externalBroadMoney (delta M2 = 0). */
+  conserveM2: boolean;
+  /** Target PCE share of (pop * medianIncome) at demandScale = 1.0. */
+  targetHouseholdPceShare: number;
+  initialHouseholdSpendingPowerShare: number;
+  /** Maximum lead above activeCapacityGdpShare when all tripwires are clear. */
+  maxLeadPremium: number;
+  /** Largest upward relative step per turn. */
+  maxRisePerTurn: number;
+  /** Largest downward relative step per turn. */
+  maxDropPerTurn: number;
+}
+
+export interface DemandScaleRampCountryState {
+  /** Persisted glided demandScale in (0, maxDemandScale]. */
+  demandScale: number;
+  /** 0-based index into milestonePlateaus currently unlocked. */
+  plateauIndex: number;
+  /** Consecutive turns all stability gates passed while near the active plateau. */
+  greenStreakAtPlateau: number;
+  /** Last turn this state was evaluated (for replay idempotency). */
+  turn: number;
+}
+
+export interface DemandScaleRampTelemetry {
+  /** Active installed capacity value-added per turn / book GDP per turn (0..1). */
+  activeCapacityGdpShare: number;
+  /** Mean commodity price / base ratio (1.0 = neutral). */
+  avgPriceRatio: number;
+  /** 90th-percentile (3rd-highest) commodity price / base ratio (robust to 1 outlier like ordnance). */
+  p90PriceRatio: number;
+  /** Highest single-commodity price / base ratio. */
+  maxPriceRatio: number;
+  /** Fraction of traded commodities with demand > 1.10 * supply (0..1). */
+  shortageGoodShare: number;
+  /** Aggregate sell-through fill rate (filled / supply, 0..1). */
+  marketFillRate: number;
+  /** Fraction of operating sectors with positive profit (0..1). */
+  profitableSectorShare: number;
+  /** Household wallet cash / per-turn household inflow (turns). */
+  householdWalletTurns: number;
+  /** Civilian labor tightness (desiredWorkers / laborForce); >= 0.88 trips supply-wall brake. */
+  laborTightness: number;
+  /** Extraction deposit ceiling factor (1.0 = unbound, < 1.0 = deposit-bound). */
+  extractionCeilingFactor: number;
+}
+
+export type DemandScaleRampTripwire =
+  | "operator_paused"
+  | "physical_supply_wall"
+  | "tail_price_spike"
+  | "avg_price_heat"
+  | "shortage_breadth"
+  | "sector_solvency"
+  | "wallet_overhang";
+
+export interface DemandScaleRampDecision {
+  nextState: DemandScaleRampCountryState;
+  /** Unified country demand scale applied across publicBuyer, transfers, fiscalScale & HH power. */
+  demandScale: number;
+  /** Household spending-power share of (pop * medianIncome) for this country. */
+  householdSpendingPowerShare: number;
+  /** Scaling factor for residual wideEconomy orders (`max(0, 1 - demandScale)`). */
+  residualWideEconomyFactor: number;
+  /** Effective lead multiplier applied over activeCapacityGdpShare. */
+  leadMultiplier: number;
+  /** Currently unlocked plateau ceiling (or maxDemandScale). */
+  activeCeiling: number;
+  /** Combined circuit-breaker heat in [0, 1]. */
+  brakeHeat: number;
+  /** Severe overheat cooling signal in [0, 1]. */
+  severeOverheat: number;
+  /** Highest-priority tripwire currently active, or null when all clear. */
+  tripwireReason: DemandScaleRampTripwire | null;
+}
+
+const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
+const clamp01 = (x: number): number => clamp(x, 0, 1);
+const finiteOr = (x: unknown, fallback: number): number =>
+  typeof x === "number" && Number.isFinite(x) ? x : fallback;
+
+function normalizeDemandScaleRampStage(raw: unknown): DemandScaleRampStage {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return DEMAND_SCALE_RAMP_STAGE.OFF;
+  const n = Math.trunc(raw);
+  if (n >= DEMAND_SCALE_RAMP_STAGE.ACTIVE) return DEMAND_SCALE_RAMP_STAGE.ACTIVE;
+  if (n >= DEMAND_SCALE_RAMP_STAGE.MEASURE) return DEMAND_SCALE_RAMP_STAGE.MEASURE;
+  return DEMAND_SCALE_RAMP_STAGE.OFF;
+}
+
+export function demandScaleRampMeasureOn(env: DemandScaleRampEnvInput): boolean {
+  return normalizeDemandScaleRampStage(env.demandScaleRampStage) >= DEMAND_SCALE_RAMP_STAGE.MEASURE;
+}
+
+export function demandScaleRampActive(env: DemandScaleRampEnvInput): boolean {
+  return normalizeDemandScaleRampStage(env.demandScaleRampStage) >= DEMAND_SCALE_RAMP_STAGE.ACTIVE;
+}
+
+export function normalizeDemandScaleRampConfig(
+  env: DemandScaleRampEnvInput
+): DemandScaleRampConfig {
+  const stage = normalizeDemandScaleRampStage(env.demandScaleRampStage);
+  const maxDemandScale = clamp(
+    finiteOr(env.demandScaleRampMax, DEFAULT_DEMAND_SCALE_MAX),
+    0.001,
+    1.0
+  );
+  const rawPlateaus =
+    Array.isArray(env.demandScaleRampPlateaus) && env.demandScaleRampPlateaus.length > 0
+      ? env.demandScaleRampPlateaus
+      : DEFAULT_DEMAND_SCALE_PLATEAUS;
+  const filtered = [
+    ...new Set(
+      rawPlateaus
+        .filter((p) => typeof p === "number" && Number.isFinite(p) && p > 0)
+        .map((p) => Math.min(maxDemandScale, p))
+    ),
+  ].sort((a, b) => a - b);
+  const milestonePlateaus = filtered.length > 0 ? filtered : [maxDemandScale];
+  const plateauHoldTurns = Math.max(
+    1,
+    Math.trunc(finiteOr(env.demandScaleRampHoldTurns, DEFAULT_DEMAND_SCALE_HOLD_TURNS))
+  );
+  return {
+    stage,
+    paused: env.demandScaleRampPaused === true,
+    maxDemandScale,
+    milestonePlateaus,
+    plateauHoldTurns,
+    conserveM2: env.demandScaleRampConserveM2 !== false,
+    targetHouseholdPceShare: DEFAULT_DEMAND_SCALE_TARGET_PCE_SHARE,
+    initialHouseholdSpendingPowerShare: clamp(
+      finiteOr(env.householdSpendingPowerShare, HOUSEHOLD_SPENDING_POWER_SHARE),
+      Number.EPSILON,
+      1
+    ),
+    maxLeadPremium: DEFAULT_DEMAND_SCALE_MAX_LEAD_PREMIUM,
+    maxRisePerTurn: DEFAULT_DEMAND_SCALE_MAX_RISE_PER_TURN,
+    maxDropPerTurn: DEFAULT_DEMAND_SCALE_MAX_DROP_PER_TURN,
+  };
+}
+
+/**
+ * Advances one country's M4 milestone-plateau demand scale by one turn.
+ *
+ * Replay-safe: if `prev.turn === turn`, returns the prior scale without double-stepping.
+ */
+export function stepDemandScaleRamp(
+  prev: DemandScaleRampCountryState | null | undefined,
+  telemetry: DemandScaleRampTelemetry,
+  config: DemandScaleRampConfig,
+  turn: number
+): DemandScaleRampDecision {
+  const maxCap = clamp(config.maxDemandScale, 0.001, 1.0);
+  const plateaus = config.milestonePlateaus.filter((p) => Number.isFinite(p) && p > 0);
+  const hasPlateaus = plateaus.length > 0;
+  let plateauIndex = hasPlateaus
+    ? clamp(Math.trunc(prev?.plateauIndex ?? 0), 0, plateaus.length - 1)
+    : 0;
+  const activeCeiling = hasPlateaus ? Math.min(maxCap, plateaus[plateauIndex]!) : maxCap;
+
+  const avgPrice = finiteOr(telemetry.avgPriceRatio, 1);
+  const p90Price = finiteOr(telemetry.p90PriceRatio, avgPrice);
+  const maxPrice = finiteOr(telemetry.maxPriceRatio, p90Price);
+  const shortageShare = clamp01(finiteOr(telemetry.shortageGoodShare, 0));
+  const fillRate = clamp01(finiteOr(telemetry.marketFillRate, 1));
+  const profitableShare = clamp01(finiteOr(telemetry.profitableSectorShare, 1));
+  const walletTurns = Math.max(0, finiteOr(telemetry.householdWalletTurns, 1));
+  const laborTightness = Math.max(0, finiteOr(telemetry.laborTightness, 0));
+  const extractionFactor = clamp01(finiteOr(telemetry.extractionCeilingFactor, 1));
+  const capShare = clamp01(finiteOr(telemetry.activeCapacityGdpShare, 0));
+
+  // 4 independent circuit-breaker tripwires.
+  const avgPriceHeat = clamp01((avgPrice - 1.15) / 0.2);
+  const tailPriceHeat = Math.max(
+    clamp01((p90Price - 1.55) / 0.45),
+    clamp01((maxPrice - 2.75) / 0.55)
+  );
+  const shortageHeat = clamp01((shortageShare - 0.25) / 0.2);
+  const laborWallHeat = clamp01((laborTightness - 0.88) / 0.12);
+  const extWallHeat = clamp01((0.9 - extractionFactor) / 0.12);
+  const supplyWallHeat = Math.max(laborWallHeat, extWallHeat);
+  const solvencyHeat = clamp01((0.7 - profitableShare) / 0.25);
+  const walletHeat = clamp01((walletTurns - 2.3) / 0.8);
+
+  const brakeHeat = Math.max(
+    avgPriceHeat,
+    tailPriceHeat,
+    shortageHeat,
+    supplyWallHeat,
+    solvencyHeat,
+    walletHeat
+  );
+  const severeOverheat = Math.max(
+    clamp01((avgPrice - 1.38) / 0.25),
+    clamp01((p90Price - 2.15) / 0.45),
+    clamp01((maxPrice - 3.2) / 0.4),
+    clamp01((laborTightness - 1.0) / 0.25),
+    clamp01((0.8 - extractionFactor) / 0.2)
+  );
+
+  let tripwireReason: DemandScaleRampTripwire | null = null;
+  if (supplyWallHeat >= 0.5) tripwireReason = "physical_supply_wall";
+  else if (tailPriceHeat >= 0.5) tripwireReason = "tail_price_spike";
+  else if (avgPriceHeat >= 0.5) tripwireReason = "avg_price_heat";
+  else if (shortageHeat >= 0.5) tripwireReason = "shortage_breadth";
+  else if (solvencyHeat >= 0.5) tripwireReason = "sector_solvency";
+  else if (walletHeat >= 0.5) tripwireReason = "wallet_overhang";
+  else if (config.paused) tripwireReason = "operator_paused";
+
+  // Same-turn replay: keep exact state & scale without double-stepping.
+  if (prev && prev.turn === turn && Number.isFinite(prev.demandScale) && prev.demandScale > 0) {
+    const frozenScale = clamp(prev.demandScale, 0, activeCeiling);
+    return {
+      nextState: { ...prev, demandScale: frozenScale },
+      demandScale: frozenScale,
+      householdSpendingPowerShare: clamp(frozenScale * config.targetHouseholdPceShare, 0, 1),
+      residualWideEconomyFactor: Math.max(0, 1 - frozenScale),
+      leadMultiplier: 1,
+      activeCeiling,
+      brakeHeat,
+      severeOverheat,
+      tripwireReason,
+    };
+  }
+
+  const startupScale = Math.min(
+    activeCeiling,
+    config.initialHouseholdSpendingPowerShare / config.targetHouseholdPceShare
+  );
+  const floor = Math.min(DEMAND_SCALE_MIN_ACTIVE_FLOOR, startupScale);
+  const hasPriorScale = prev != null && Number.isFinite(prev.demandScale) && prev.demandScale > 0;
+  const prevScale = hasPriorScale ? clamp(prev.demandScale, 0, maxCap) : startupScale;
+
+  // Lead-car pull tapers smoothly to 1.00 near the active plateau ceiling; soft pause zeroes lead.
+  const ceilingHeadroom =
+    activeCeiling > 0 ? clamp01((activeCeiling - capShare) / (activeCeiling * 0.25)) : 0;
+  const effectiveMaxLead = config.paused ? 1.0 : 1 + config.maxLeadPremium * ceilingHeadroom;
+  const leadMultiplier =
+    effectiveMaxLead * (1 - brakeHeat) + 1.0 * brakeHeat - 0.06 * severeOverheat;
+
+  const rawTarget = clamp(capShare * leadMultiplier, floor, activeCeiling);
+  const maxUp = config.paused ? prevScale : prevScale * (1 + config.maxRisePerTurn);
+  const minDown = prevScale * (1 - config.maxDropPerTurn);
+  const nextScale = hasPriorScale
+    ? clamp(rawTarget, Math.min(minDown, activeCeiling), Math.min(maxUp, activeCeiling))
+    : startupScale;
+
+  // Milestone plateau verification gate (strictly consecutive turns, frozen when paused).
+  const isConsecutiveTurn = prev != null && prev.turn === turn - 1;
+  let greenStreak = isConsecutiveTurn ? Math.max(0, Math.trunc(prev.greenStreakAtPlateau ?? 0)) : 0;
+  if (config.paused) {
+    greenStreak = 0;
+  } else if (hasPlateaus && plateauIndex < plateaus.length - 1) {
+    const nearPlateau = capShare >= activeCeiling * 0.82 || nextScale >= activeCeiling * 0.95;
+    const allGatesGreen =
+      avgPrice <= 1.24 &&
+      p90Price <= 1.85 &&
+      maxPrice <= 3.0 &&
+      fillRate >= 0.85 &&
+      profitableShare >= 0.75 &&
+      walletTurns <= 2.6 &&
+      laborTightness <= 0.92 &&
+      extractionFactor >= 0.88;
+
+    if (nearPlateau && allGatesGreen) {
+      greenStreak += 1;
+      if (greenStreak >= config.plateauHoldTurns) {
+        plateauIndex += 1;
+        greenStreak = 0;
+      }
+    } else {
+      greenStreak = 0;
+    }
+  } else {
+    greenStreak = 0;
+  }
+
+  return {
+    nextState: {
+      demandScale: nextScale,
+      plateauIndex,
+      greenStreakAtPlateau: greenStreak,
+      turn,
+    },
+    demandScale: nextScale,
+    householdSpendingPowerShare: clamp(
+      nextScale * config.targetHouseholdPceShare,
+      0,
+      config.targetHouseholdPceShare
+    ),
+    residualWideEconomyFactor: Math.max(0, 1 - nextScale),
+    leadMultiplier,
+    activeCeiling,
+    brakeHeat,
+    severeOverheat,
+    tripwireReason,
+  };
+}
+
+interface CountryBookSample {
+  countryId: string;
+  commodity: string;
+  supply: number;
+  demand: number;
+  filled?: number;
+}
+
+export interface CountryTelemetryInputs {
+  countryId: string;
+  activeCapacityVaAnchor: number;
+  bookGdpPerTurnAnchor: number;
+  /** Commodity price / base ratios observed for this country (fallback: global price ratios). */
+  priceRatios: readonly number[];
+  /** Previous turn's funded country book rows for this country (optional). */
+  priorBookRows?: readonly CountryBookSample[];
+  /** Optional unit price overrides by commodity for value-weighted demand fill rate. */
+  unitPriceByCommodity?: ReadonlyMap<string, number>;
+  /** Active operating sectors' prior profit & extraction utilization readings. */
+  sectors?: readonly { profit?: number | null; extractionUtilization?: number | null }[];
+  /** Civilian labor tightness (desiredWorkers / laborForce) weighted across states. */
+  laborTightness?: number;
+  /** Total opening household wallet cash (anchor) across states in this country. */
+  householdWalletCashAnchor?: number;
+  /** Total per-turn household income (wages + transfers + float, anchor) in this country. */
+  householdTurnIncomeAnchor?: number;
+}
+
+/** Derives per-country circuit-breaker telemetry from live turn inputs. */
+export function buildCountryRampTelemetry(input: CountryTelemetryInputs): DemandScaleRampTelemetry {
+  const gdp = finiteOr(input.bookGdpPerTurnAnchor, 0);
+  const va = Math.max(0, finiteOr(input.activeCapacityVaAnchor, 0));
+  const activeCapacityGdpShare = gdp > 0 ? clamp01(va / gdp) : 0;
+
+  const validPrices = input.priceRatios
+    .filter((r) => typeof r === "number" && Number.isFinite(r) && r > 0)
+    .sort((a, b) => b - a);
+  const avgPriceRatio =
+    validPrices.length > 0 ? validPrices.reduce((s, r) => s + r, 0) / validPrices.length : 1;
+  const maxPriceRatio = validPrices[0] ?? 1;
+  const p90Idx = Math.min(
+    Math.max(0, validPrices.length - 1),
+    Math.max(0, Math.floor(validPrices.length * 0.1))
+  );
+  const p90PriceRatio = validPrices[p90Idx] ?? maxPriceRatio;
+
+  let shortCount = 0;
+  let activeGoods = 0;
+  let demandValueSum = 0;
+  let filledValueSum = 0;
+  for (const row of input.priorBookRows ?? []) {
+    const sup = Math.max(0, finiteOr(row.supply, 0));
+    const dem = Math.max(0, finiteOr(row.demand, 0));
+    if (sup <= 0 && dem <= 0) continue;
+    activeGoods += 1;
+    if (dem > sup * 1.1) shortCount += 1;
+    if (dem > 0) {
+      const override = input.unitPriceByCommodity?.get(row.commodity);
+      const baseUnit = COMMODITY_BASE_PRICES[row.commodity as CommodityType];
+      const unitWeight =
+        typeof override === "number" && Number.isFinite(override) && override > 0
+          ? override
+          : typeof baseUnit === "number" && Number.isFinite(baseUnit) && baseUnit > 0
+            ? baseUnit
+            : 1;
+      const fulfilled = Math.min(dem, Math.max(0, finiteOr(row.filled, Math.min(sup, dem))));
+      demandValueSum += dem * unitWeight;
+      filledValueSum += fulfilled * unitWeight;
+    }
+  }
+  const shortageGoodShare = activeGoods > 0 ? shortCount / activeGoods : 0;
+  const marketFillRate = demandValueSum > 0 ? clamp01(filledValueSum / demandValueSum) : 1;
+
+  let sectorCount = 0;
+  let profitableCount = 0;
+  let minExtractionUtil = 1;
+  for (const s of input.sectors ?? []) {
+    if (typeof s.profit === "number" && Number.isFinite(s.profit)) {
+      sectorCount += 1;
+      if (s.profit >= 0) profitableCount += 1;
+    }
+    if (typeof s.extractionUtilization === "number" && Number.isFinite(s.extractionUtilization)) {
+      minExtractionUtil = Math.min(minExtractionUtil, clamp01(s.extractionUtilization));
+    }
+  }
+  const profitableSectorShare = sectorCount > 0 ? profitableCount / sectorCount : 1;
+
+  const walletCash = Math.max(0, finiteOr(input.householdWalletCashAnchor, 0));
+  const turnIncome = Math.max(0, finiteOr(input.householdTurnIncomeAnchor, 0));
+  const householdWalletTurns = turnIncome > 0 ? walletCash / turnIncome : 0;
+
+  return {
+    activeCapacityGdpShare,
+    avgPriceRatio,
+    p90PriceRatio,
+    maxPriceRatio,
+    shortageGoodShare,
+    marketFillRate,
+    profitableSectorShare,
+    householdWalletTurns,
+    laborTightness: Math.max(0, finiteOr(input.laborTightness, 0)),
+    extractionCeilingFactor: minExtractionUtil,
+  };
+}
+
+export interface ConservedSpendingPowerAllocation {
+  walletId: string;
+  countryId: string;
+  /** Allocated amount in anchor currency, strictly bounded by available externalBroadMoney. */
+  amountAnchor: number;
+  /** Unfunded shortfall in anchor currency if externalBroadMoney was exhausted. */
+  shortfallAnchor: number;
+}
+
+/**
+ * Allocates household spending-power top-ups strictly within each country's
+ * available `centralBanks.externalBroadMoney` (pro rata on binding countries),
+ * guaranteeing zero M2 creation and zero overdraft of broad-money reserves.
+ */
+export function allocateConservedSpendingPower(input: {
+  requests: readonly { walletId: string; countryId: string; amountAnchor: number }[];
+  availableBroadMoneyAnchorByCountry: ReadonlyMap<string, number>;
+}): ConservedSpendingPowerAllocation[] {
+  const requestedByCountry = new Map<string, number>();
+  for (const r of input.requests) {
+    if (!(r.amountAnchor > 0) || !Number.isFinite(r.amountAnchor)) continue;
+    requestedByCountry.set(
+      r.countryId,
+      (requestedByCountry.get(r.countryId) ?? 0) + r.amountAnchor
+    );
+  }
+  const out: ConservedSpendingPowerAllocation[] = [];
+  for (const r of [...input.requests].sort((a, b) => (a.walletId < b.walletId ? -1 : 1))) {
+    if (!(r.amountAnchor > 0) || !Number.isFinite(r.amountAnchor)) continue;
+    const totalReq = requestedByCountry.get(r.countryId) ?? 0;
+    const avail = Math.max(
+      0,
+      finiteOr(input.availableBroadMoneyAnchorByCountry.get(r.countryId), 0)
+    );
+    const scale = totalReq > 0 ? Math.min(1, avail / totalReq) : 0;
+    const allocated = r.amountAnchor * scale;
+    out.push({
+      walletId: r.walletId,
+      countryId: r.countryId,
+      amountAnchor: allocated,
+      shortfallAnchor: Math.max(0, r.amountAnchor - allocated),
+    });
+  }
+  return out;
+}
+
+/**
+ * Tapers residual `wideEconomy` buyer orders per country by `(1 - demandScale)`
+ * so the background buyer fades smoothly to zero as modeled production reaches
+ * 100% of national book GDP.
+ */
+export function scaleWideEconomyOrdersByCountry(
+  orders: readonly PurchaseOrder[],
+  factorByCountry: ReadonlyMap<string, number>
+): PurchaseOrder[] {
+  if (factorByCountry.size === 0) return [...orders];
+  const out: PurchaseOrder[] = [];
+  for (const order of orders) {
+    const factor = order.countryId ? factorByCountry.get(order.countryId) : undefined;
+    if (factor === undefined) {
+      out.push(order);
+      continue;
+    }
+    const clamped = clamp01(factor);
+    if (!(clamped > 0)) continue;
+    if (clamped >= 1) {
+      out.push(order);
+      continue;
+    }
+    out.push({
+      ...order,
+      units: order.units * clamped,
+      ...(typeof order.maximumSpend === "number"
+        ? { maximumSpend: order.maximumSpend * clamped }
+        : {}),
+    });
+  }
+  return out;
+}

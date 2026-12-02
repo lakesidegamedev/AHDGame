@@ -62,6 +62,12 @@ export function producerStageEnv(
         producerExternalConsumerStage?: number;
         producerWholeUnitOrdersStage?: number;
         producerPublicTransitStage?: number;
+        producerDemandScaleRampStage?: number;
+        producerDemandScaleRampPaused?: boolean;
+        producerDemandScaleRampMax?: number;
+        producerDemandScaleRampHoldTurns?: number;
+        producerDemandScaleRampPlateaus?: number[];
+        producerDemandScaleRampConserveM2?: boolean;
         producerStockCover?: number;
         producerCreditRunTurns?: number;
         producerCreditStuckTurns?: number;
@@ -174,6 +180,12 @@ export function producerStageEnv(
     externalConsumerStage: config?.producerExternalConsumerStage ?? 0,
     wholeUnitOrdersStage: config?.producerWholeUnitOrdersStage ?? 0,
     publicTransitStage: config?.producerPublicTransitStage ?? 0,
+    demandScaleRampStage: config?.producerDemandScaleRampStage ?? 0,
+    demandScaleRampPaused: config?.producerDemandScaleRampPaused === true,
+    demandScaleRampMax: config?.producerDemandScaleRampMax,
+    demandScaleRampHoldTurns: config?.producerDemandScaleRampHoldTurns,
+    demandScaleRampPlateaus: config?.producerDemandScaleRampPlateaus,
+    demandScaleRampConserveM2: config?.producerDemandScaleRampConserveM2,
     stockCoverTurns: config?.producerStockCover,
     creditRunTurns: config?.producerCreditRunTurns,
     creditStuckTurns: config?.producerCreditStuckTurns,

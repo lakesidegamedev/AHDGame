@@ -1,0 +1,723 @@
+/**
+ * Turn-side orchestrator for the opt-in M4 milestone-plateau demand-scale ramp
+ * (`producerDemandScaleRampStage`: 0 = off, 1 = shadow measure, 2 = active).
+ */
+import type { Db } from "mongodb";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import type { CurrencyCode } from "@/lib/constants/currencies";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { getBankId } from "@/lib/centralBank/helpers";
+import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { nationalTightnessWorkerWeighted } from "@/lib/labour/labourMarket";
+import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
+import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
+import {
+  householdSpendingPowerOn,
+  spendingPowerTopUps,
+  type SpendingPowerPlant,
+  type SpendingPowerStateInput,
+} from "@/lib/market/producerMarket/householdSpendingPowerRules";
+import type { NewHouseholdIncomeRow } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
+import type { MoneyMove, MoneyMoveLeg, MoneyMoveStatus } from "@/lib/banking/moneyMove";
+import {
+  PRODUCER_ACCOUNTS,
+  conservedHouseholdSpendingPowerMoves,
+} from "@/lib/market/producerMarket/liveFundingRules";
+import type { HouseholdBankTransferRow } from "./consumerEconomyDemand";
+import type { applyConsumerEconomyHouseholdFlows } from "./consumerEconomyTurnHelpers";
+import {
+  buildCountryRampTelemetry,
+  demandScaleRampActive,
+  demandScaleRampMeasureOn,
+  normalizeDemandScaleRampConfig,
+  stepDemandScaleRamp,
+  type DemandScaleRampConfig,
+  type DemandScaleRampCountryState,
+  type DemandScaleRampDecision,
+  type DemandScaleRampTripwire,
+} from "@/lib/market/producerMarket/rules/demandScaleRamp";
+import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
+import type { CorporationLookups } from "./types";
+
+export interface DemandScaleRampCountryTelemetryRecord {
+  demandScale: number;
+  activeCeiling: number;
+  plateauIndex: number;
+  greenStreakAtPlateau: number;
+  leadMultiplier: number;
+  brakeHeat: number;
+  tripwireReason: DemandScaleRampTripwire | null;
+  activeCapacityGdpShare: number;
+  avgPriceRatio: number;
+  p90PriceRatio: number;
+  maxPriceRatio: number;
+  shortageGoodShare: number;
+  marketFillRate: number;
+  profitableSectorShare: number;
+  householdWalletTurns: number;
+  laborTightness: number;
+  extractionCeilingFactor: number;
+}
+
+export interface DemandScaleRampTurnPlan {
+  config: DemandScaleRampConfig;
+  active: boolean;
+  /** Next persisted state per country (written onto `producerHouseholdSource`). */
+  nextStateByCountry: Record<string, DemandScaleRampCountryState>;
+  /** Compact per-country diagnostics (written onto `producerMarketOutcomes`). */
+  telemetryByCountry: Record<string, DemandScaleRampCountryTelemetryRecord>;
+  /** Per-country decisions keyed by countryId. */
+  decisionsByCountry: Map<string, DemandScaleRampDecision>;
+  /** Unified plantShare overrides when `active === true` (empty in MEASURE mode). */
+  plantShareByCountry: Map<string, number>;
+  /** Per-country household spending-power shares when `active === true`. */
+  spendingPowerShareByCountry: Map<string, number>;
+  /** Residual wideEconomy order taper factor `(1 - demandScale)` when `active === true`. */
+  wideEconomyFactorByCountry: Map<string, number>;
+}
+
+export interface ConservedSpendingPowerRow {
+  walletId: string;
+  countryId: string;
+  amount: number;
+}
+
+/**
+ * Evaluates the M4 demand-scale ramp for every budget country using already
+ * pre-fetched turn lookups and prior-turn books (zero extra DB round-trips).
+ */
+export function evaluateDemandScaleRampForTurn(input: {
+  turn: number;
+  env: ProducerPhysicalEnv;
+  lookups: CorporationLookups;
+  states: ReadonlyArray<{ _id: unknown; countryId?: string; gdp?: number; population?: number }>;
+  activePlantVaByState: ReadonlyMap<string, number>;
+  extractionCeilingBySector?: ReadonlyMap<string, number>;
+  householdWallets: ReadonlyMap<string, { accountId: string; stateId: string; countryId: string }>;
+  householdOpening: ReadonlyMap<string, number>;
+  wageBillByWallet: ReadonlyMap<string, number>;
+  priorStateByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
+  priorBooks?: readonly FundedCountryBookRow[];
+}): DemandScaleRampTurnPlan | null {
+  if (!demandScaleRampMeasureOn(input.env)) return null;
+  const config = normalizeDemandScaleRampConfig(input.env);
+  const active = demandScaleRampActive(input.env);
+  const { lookups } = input;
+
+  const activeVaByCountry = new Map<string, number>();
+  const gdpMillionsByCountry = new Map<string, number>();
+  const tightnessReadingsByCountry = new Map<
+    string,
+    Array<{ tightness: number | undefined; workers: number }>
+  >();
+
+  for (const s of input.states) {
+    const countryId = s.countryId;
+    if (!countryId) continue;
+    const stateId = String(s._id);
+    const va = input.activePlantVaByState.get(stateId) ?? 0;
+    if (va > 0) activeVaByCountry.set(countryId, (activeVaByCountry.get(countryId) ?? 0) + va);
+    gdpMillionsByCountry.set(
+      countryId,
+      (gdpMillionsByCountry.get(countryId) ?? 0) + Math.max(0, s.gdp ?? 0)
+    );
+    const tightness = lookups.labourTightnessByState?.get(stateId);
+    const pop = Math.max(0, s.population ?? 0);
+    if (tightness !== undefined && pop > 0) {
+      const list = tightnessReadingsByCountry.get(countryId) ?? [];
+      list.push({ tightness, workers: pop * 0.62 });
+      tightnessReadingsByCountry.set(countryId, list);
+    }
+  }
+
+  const booksByCountry = new Map<string, FundedCountryBookRow[]>();
+  for (const row of input.priorBooks ?? []) {
+    const list = booksByCountry.get(row.countryId) ?? [];
+    list.push(row);
+    booksByCountry.set(row.countryId, list);
+  }
+
+  const sectorsByCountry = new Map<
+    string,
+    Array<{ profit?: number | null; extractionUtilization?: number | null }>
+  >();
+  for (const corp of lookups.corporations) {
+    for (const sector of lookups.sectorsByCorp.get(corp._id.toString()) ?? []) {
+      const countryId = String(sector.countryId ?? corp.countryId ?? "");
+      if (!countryId) continue;
+      const list = sectorsByCountry.get(countryId) ?? [];
+      const profit =
+        typeof sector.producerSettlement?.profit === "number"
+          ? sector.producerSettlement.profit
+          : null;
+      list.push({
+        profit,
+        extractionUtilization: input.extractionCeilingBySector?.get(sector._id.toString()),
+      });
+      sectorsByCountry.set(countryId, list);
+    }
+  }
+
+  const walletCashByCountry = new Map<string, number>();
+  const walletWageByCountry = new Map<string, number>();
+  for (const w of input.householdWallets.values()) {
+    walletCashByCountry.set(
+      w.countryId,
+      (walletCashByCountry.get(w.countryId) ?? 0) +
+        Math.max(0, input.householdOpening.get(w.accountId) ?? 0)
+    );
+    walletWageByCountry.set(
+      w.countryId,
+      (walletWageByCountry.get(w.countryId) ?? 0) +
+        Math.max(0, input.wageBillByWallet.get(w.accountId) ?? 0)
+    );
+  }
+
+  const globalPriceRatios = [...(lookups.priceRatioByCommodity?.values() ?? [])];
+
+  const nextStateByCountry: Record<string, DemandScaleRampCountryState> = {};
+  const telemetryByCountry: Record<string, DemandScaleRampCountryTelemetryRecord> = {};
+  const decisionsByCountry = new Map<string, DemandScaleRampDecision>();
+  const plantShareByCountry = new Map<string, number>();
+  const spendingPowerShareByCountry = new Map<string, number>();
+  const wideEconomyFactorByCountry = new Map<string, number>();
+
+  const countries = [...new Set(lookups.federalBudgets.map((b) => String(b.countryId)))].sort();
+  for (const countryId of countries) {
+    const gdpPerTurnAnchor =
+      (gdpToAnchor(gdpMillionsByCountry.get(countryId) ?? 0, countryId as never, lookups.preset) *
+        1_000_000) /
+      TURNS_PER_YEAR;
+    const countryReachable = lookups.reachablePriceRatioByCountry?.get(countryId);
+    const priceRatios =
+      countryReachable && countryReachable.size > 0
+        ? [...countryReachable.values()]
+        : globalPriceRatios;
+    const laborTightness =
+      nationalTightnessWorkerWeighted(tightnessReadingsByCountry.get(countryId) ?? []) ?? 0;
+
+    const activeVa = activeVaByCountry.get(countryId) ?? 0;
+    const activeCapShare = gdpPerTurnAnchor > 0 ? activeVa / gdpPerTurnAnchor : 0;
+    const priorScale = input.priorStateByCountry?.[countryId]?.demandScale ?? 0;
+    const operatingScale = Math.max(activeCapShare, priorScale);
+    const expectedPceInflow = operatingScale * config.targetHouseholdPceShare * gdpPerTurnAnchor;
+    const householdTurnIncomeAnchor = Math.max(
+      walletWageByCountry.get(countryId) ?? 0,
+      expectedPceInflow
+    );
+
+    const telemetry = buildCountryRampTelemetry({
+      countryId,
+      activeCapacityVaAnchor: activeVa,
+      bookGdpPerTurnAnchor: gdpPerTurnAnchor,
+      priceRatios,
+      priorBookRows: booksByCountry.get(countryId),
+      sectors: sectorsByCountry.get(countryId),
+      laborTightness,
+      householdWalletCashAnchor: walletCashByCountry.get(countryId) ?? 0,
+      householdTurnIncomeAnchor,
+    });
+
+    const decision = stepDemandScaleRamp(
+      input.priorStateByCountry?.[countryId],
+      telemetry,
+      config,
+      input.turn
+    );
+
+    nextStateByCountry[countryId] = decision.nextState;
+    decisionsByCountry.set(countryId, decision);
+    telemetryByCountry[countryId] = {
+      demandScale: decision.demandScale,
+      activeCeiling: decision.activeCeiling,
+      plateauIndex: decision.nextState.plateauIndex,
+      greenStreakAtPlateau: decision.nextState.greenStreakAtPlateau,
+      leadMultiplier: decision.leadMultiplier,
+      brakeHeat: decision.brakeHeat,
+      tripwireReason: decision.tripwireReason,
+      activeCapacityGdpShare: telemetry.activeCapacityGdpShare,
+      avgPriceRatio: telemetry.avgPriceRatio,
+      p90PriceRatio: telemetry.p90PriceRatio,
+      maxPriceRatio: telemetry.maxPriceRatio,
+      shortageGoodShare: telemetry.shortageGoodShare,
+      marketFillRate: telemetry.marketFillRate,
+      profitableSectorShare: telemetry.profitableSectorShare,
+      householdWalletTurns: telemetry.householdWalletTurns,
+      laborTightness: telemetry.laborTightness,
+      extractionCeilingFactor: telemetry.extractionCeilingFactor,
+    };
+
+    if (active) {
+      plantShareByCountry.set(countryId, decision.demandScale);
+      spendingPowerShareByCountry.set(countryId, decision.householdSpendingPowerShare);
+      wideEconomyFactorByCountry.set(countryId, decision.residualWideEconomyFactor);
+    }
+  }
+
+  return {
+    config,
+    active,
+    nextStateByCountry,
+    telemetryByCountry,
+    decisionsByCountry,
+    plantShareByCountry,
+    spendingPowerShareByCountry,
+    wideEconomyFactorByCountry,
+  };
+}
+
+/** Resolves the effective country plant share when the M4 ramp is active. */
+export function resolveRampPlantShare(
+  plan: Pick<DemandScaleRampTurnPlan, "active" | "plantShareByCountry"> | null,
+  countryId: string,
+  baseShare: number,
+  overlayShare?: number
+): number {
+  const rampShare = plan?.active ? plan.plantShareByCountry.get(countryId) : undefined;
+  return Math.max(baseShare, overlayShare ?? baseShare, rampShare ?? baseShare);
+}
+
+/**
+ * Computes household spending-power top-ups (honoring per-country M4 ramp shares),
+ * routes them into conserved `externalBroadMoney` transfers when `conserveM2` is on,
+ * updates `householdOpening` / `newIncomeByWallet`, and returns the remaining
+ * per-country broad money pool for downstream household bank moves.
+ */
+export function applyHouseholdSpendingPowerAndRamp(input: {
+  turn: number;
+  env: ProducerPhysicalEnv;
+  plan: DemandScaleRampTurnPlan | null;
+  lookups: CorporationLookups;
+  states: ReadonlyArray<{
+    _id: unknown;
+    population?: number;
+    workingAgePopulation?: number;
+  }>;
+  budgetCurrencyByCountry: ReadonlyMap<string, CurrencyCode>;
+  householdWallets: ReadonlyMap<string, { accountId: string; stateId: string; countryId: string }>;
+  spendingPowerPlants: ReadonlyMap<string, readonly SpendingPowerPlant[]>;
+  householdIncome: ReadonlyMap<string, number>;
+  newHouseholdIncomeRows: readonly NewHouseholdIncomeRow[];
+  availableBroadMoneyAnchorByCountry?: ReadonlyMap<string, number>;
+  householdOpening: Map<string, number>;
+}) {
+  const localPerAnchorForPower = new Map(
+    [...input.budgetCurrencyByCountry].flatMap(([countryId, code]) => {
+      const rate = input.lookups.exchangeRatesByCurrency.get(code);
+      return rate != null && Number.isFinite(rate) && rate > 0 ? [[countryId, rate] as const] : [];
+    })
+  );
+  const spendingPowerStates = new Map<string, SpendingPowerStateInput>(
+    input.states.map((s) => [
+      String(s._id),
+      {
+        population: s.population ?? 0,
+        workingAgePopulation: s.workingAgePopulation,
+        medianIncomeLocal: input.lookups.stateMetricsByState?.get(String(s._id))?.economic
+          ?.medianIncome?.value,
+      },
+    ])
+  );
+  const rawSpendingPowerRows =
+    householdSpendingPowerOn(input.env) || input.plan?.active === true
+      ? spendingPowerTopUps({
+          wallets: [...input.householdWallets.values()],
+          stateById: spendingPowerStates,
+          localPerAnchorByCountry: localPerAnchorForPower,
+          plantsByState: input.spendingPowerPlants,
+          incomeByWallet: input.householdIncome,
+          cashByWallet: input.householdOpening,
+          turn: input.turn,
+          startTurn: input.env.householdSpendingPowerStartTurn ?? input.turn,
+          rampTurns: input.plan?.active ? 0 : input.env.householdSpendingPowerRampTurns,
+          share: input.env.householdSpendingPowerShare,
+          ...(input.plan?.active ? { shareByCountry: input.plan.spendingPowerShareByCountry } : {}),
+        }).map((r) => ({ ...r, source: "spendingPower" as const, share: 0 }))
+      : [];
+  const conservesM2 = input.plan?.active === true && input.plan.config.conserveM2;
+  const conservedSpendingPowerTransfers = conservesM2
+    ? rawSpendingPowerRows.map(({ walletId, countryId, amount }) => ({
+        walletId,
+        countryId,
+        amount,
+      }))
+    : [];
+  const mintedSpendingPowerRows = conservesM2 ? [] : rawSpendingPowerRows;
+  const allNewIncomeRows = [...input.newHouseholdIncomeRows, ...mintedSpendingPowerRows];
+  const newHouseholdIncomeTotal = allNewIncomeRows.reduce((sum, r) => sum + r.amount, 0);
+  const newIncomeByWallet = new Map<string, number>();
+  for (const r of allNewIncomeRows) {
+    input.householdOpening.set(
+      r.walletId,
+      (input.householdOpening.get(r.walletId) ?? 0) + r.amount
+    );
+    newIncomeByWallet.set(r.walletId, (newIncomeByWallet.get(r.walletId) ?? 0) + r.amount);
+  }
+  const baseHouseholdOpening = new Map(input.householdOpening);
+  const baseNewIncomeByWallet = new Map(newIncomeByWallet);
+  const plannedConservedByWallet = new Map<string, number>();
+  for (const t of conservedSpendingPowerTransfers) {
+    if (!(t.amount > 0)) continue;
+    input.householdOpening.set(
+      t.walletId,
+      (input.householdOpening.get(t.walletId) ?? 0) + t.amount
+    );
+    newIncomeByWallet.set(t.walletId, (newIncomeByWallet.get(t.walletId) ?? 0) + t.amount);
+    plannedConservedByWallet.set(
+      t.walletId,
+      (plannedConservedByWallet.get(t.walletId) ?? 0) + t.amount
+    );
+  }
+  return {
+    conservesM2,
+    allNewIncomeRows,
+    newHouseholdIncomeTotal,
+    newIncomeByWallet,
+    conservedSpendingPowerTransfers,
+    remainingBroadMoneyByCountry: input.availableBroadMoneyAnchorByCountry,
+    baseHouseholdOpening,
+    baseNewIncomeByWallet,
+    plannedConservedByWallet,
+  };
+}
+
+export async function confirmedSpendingPowerTransfersAnchor(
+  db: Db,
+  worldEpoch: string,
+  turn: number
+): Promise<number> {
+  const prefix = `producer-hh-spending-power-transfer:${worldEpoch}:${turn}:`;
+  const records = await bankMoneyMovesCollection<{
+    _id: string;
+    status: MoneyMoveStatus;
+    legs: (MoneyMoveLeg & { applied?: boolean })[];
+  }>(db)
+    .find(
+      { _id: { $gte: prefix, $lt: prefix + "\uFFFF" }, status: "applied" },
+      { projection: { legs: 1 } }
+    )
+    .toArray();
+  return records.reduce(
+    (total, record) =>
+      total +
+      record.legs.reduce((subtotal, leg) => {
+        const rate = leg.valuation?.localPerAnchor;
+        return leg.kind === "credit" &&
+          leg.applied &&
+          leg.collection === PRODUCER_ACCOUNTS &&
+          typeof rate === "number" &&
+          Number.isFinite(rate) &&
+          rate > 0
+          ? subtotal + leg.amount / rate
+          : subtotal;
+      }, 0),
+    0
+  );
+}
+
+export interface ConservedSpendingPowerReconciliation {
+  confirmedCreditAnchorByWallet: ReadonlyMap<string, number>;
+  remainingBroadMoneyAnchorByCountry: ReadonlyMap<string, number>;
+  hadRejectedMove: boolean;
+}
+
+/**
+ * Plans one journaled spending-power move per bank from
+ * `centralBanks.externalBroadMoney` to state household wallets without mutating
+ * caller cash snapshots before moves are confirmed applied.
+ */
+export function planConservedSpendingPowerMoves(input: {
+  worldEpoch: string;
+  turn: number;
+  transfers: readonly ConservedSpendingPowerRow[];
+  countryCurrency: ReadonlyMap<string, CurrencyCode>;
+  rateOf: (code: string | null | undefined) => number;
+  centralBankCashLocalById: ReadonlyMap<string, number>;
+  /** Move keys already journaled by an earlier attempt of this turn (skip re-planning). */
+  claimedMoveKeys?: ReadonlySet<string>;
+}): MoneyMove[] {
+  const byBank = new Map<
+    string,
+    {
+      currency: CurrencyCode;
+      credits: Array<{ walletId: string; amountLocal: number }>;
+    }
+  >();
+  for (const t of input.transfers) {
+    if (!(t.amount > 0)) continue;
+    const currency = input.countryCurrency.get(t.countryId);
+    if (!currency) continue;
+    const bankId = getBankId(t.countryId as CountryId);
+    const group = byBank.get(bankId) ?? { currency, credits: [] };
+    if (group.currency !== currency)
+      throw new Error("Conserved household funding must use each bank's shared currency");
+    group.credits.push({ walletId: t.walletId, amountLocal: t.amount * input.rateOf(currency) });
+    byBank.set(bankId, group);
+  }
+  const rows: Parameters<typeof conservedHouseholdSpendingPowerMoves>[2][number][] = [];
+  for (const [bankId, { currency, credits }] of [...byBank].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const key = `producer-hh-spending-power-transfer:${input.worldEpoch}:${input.turn}:${bankId}`;
+    if (input.claimedMoveKeys?.has(key)) continue;
+    const availableLocal = input.centralBankCashLocalById.get(bankId) ?? 0;
+    if (!(availableLocal > 0)) continue;
+    rows.push({
+      countryId: bankId,
+      centralBankId: bankId,
+      currencyCode: currency,
+      localPerAnchor: input.rateOf(currency),
+      centralBankCashLocal: availableLocal,
+      credits,
+    });
+  }
+  return conservedHouseholdSpendingPowerMoves(input.worldEpoch, input.turn, rows);
+}
+
+/**
+ * Applies conserved spending-power moves (freezing any already-journaled retry
+ * legs), updates `centralBankCashLocalById` strictly from confirmed debits or
+ * live DB balances on rejection, and returns confirmed per-wallet credits.
+ */
+export async function settleConservedSpendingPowerMoves(
+  db: Db,
+  input: {
+    worldEpoch: string;
+    turn: number;
+    transfers: readonly ConservedSpendingPowerRow[];
+    countryCurrency: ReadonlyMap<string, CurrencyCode>;
+    rateOf: (code: string | null | undefined) => number;
+    centralBankCashLocalById: Map<string, number>;
+    apply: (
+      moves: MoneyMove[],
+      options: { tolerateRejected: boolean; onApplied: (move: MoneyMove) => void }
+    ) => Promise<void>;
+  }
+): Promise<ConservedSpendingPowerReconciliation> {
+  const prefix = `producer-hh-spending-power-transfer:${input.worldEpoch}:${input.turn}:`;
+  const journal = await bankMoneyMovesCollection<{
+    _id: string;
+    kind: string;
+    status: MoneyMoveStatus;
+    legs: (MoneyMoveLeg & { applied?: boolean })[];
+  }>(db)
+    .find(
+      { _id: { $gte: prefix, $lt: prefix + "\uFFFF" } },
+      { projection: { kind: 1, status: 1, legs: 1 } }
+    )
+    .toArray();
+  const claimedMoveKeys = new Set(journal.map((record) => record._id));
+  const debitAlreadyAppliedKeys = new Set<string>();
+  for (const record of journal) {
+    const debitLeg = record.legs.find(
+      (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
+    );
+    if (record.status === "applied" || debitLeg?.applied === true) {
+      debitAlreadyAppliedKeys.add(record._id);
+    }
+  }
+  const resumed: MoneyMove[] = journal
+    .filter((record) => record.status !== "rejected")
+    .map((record) => ({
+      key: record._id,
+      kind: record.kind,
+      turn: input.turn,
+      legs: record.legs,
+    }));
+  const fresh = planConservedSpendingPowerMoves({ ...input, claimedMoveKeys });
+  const moves = [...resumed, ...fresh];
+
+  const appliedKeys = new Set<string>();
+  const confirmedCreditAnchorByWallet = new Map<string, number>();
+  if (moves.length > 0) {
+    await input.apply(moves, {
+      tolerateRejected: true,
+      onApplied: (move) => {
+        appliedKeys.add(move.key);
+        for (const leg of move.legs) {
+          if (
+            leg.kind === "credit" &&
+            leg.collection === PRODUCER_ACCOUNTS &&
+            typeof leg.filter?._id === "string"
+          ) {
+            const rate = leg.valuation?.localPerAnchor;
+            if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+              confirmedCreditAnchorByWallet.set(
+                leg.filter._id,
+                (confirmedCreditAnchorByWallet.get(leg.filter._id) ?? 0) + leg.amount / rate
+              );
+            }
+          }
+        }
+        if (!debitAlreadyAppliedKeys.has(move.key)) {
+          const debitLeg = move.legs.find(
+            (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
+          );
+          if (debitLeg && debitLeg.kind === "debit" && debitLeg.filter?._id != null) {
+            const bankId = String(debitLeg.filter._id);
+            const cur = input.centralBankCashLocalById.get(bankId) ?? 0;
+            input.centralBankCashLocalById.set(bankId, Math.max(0, cur - debitLeg.amount));
+          }
+        }
+      },
+    });
+  }
+
+  const rejectedBankIds = new Set<string>();
+  for (const move of moves) {
+    if (appliedKeys.has(move.key)) continue;
+    const debitLeg = move.legs.find(
+      (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
+    );
+    if (debitLeg && debitLeg.kind === "debit" && debitLeg.filter?._id != null) {
+      rejectedBankIds.add(String(debitLeg.filter._id));
+    }
+  }
+  if (rejectedBankIds.size > 0) {
+    const liveBanks = await centralBanksCollection<{
+      _id: string;
+      externalBroadMoney?: number;
+    }>(db)
+      .find({ _id: { $in: [...rejectedBankIds] } }, { projection: { externalBroadMoney: 1 } })
+      .toArray();
+    const liveById = new Map(liveBanks.map((b) => [b._id, Math.max(0, b.externalBroadMoney ?? 0)]));
+    for (const bankId of rejectedBankIds) {
+      input.centralBankCashLocalById.set(bankId, liveById.get(bankId) ?? 0);
+    }
+  }
+
+  const remainingBroadMoneyAnchorByCountry = new Map<string, number>();
+  for (const [countryId, currency] of input.countryCurrency) {
+    const bankId = getBankId(countryId as CountryId);
+    const cashLocal = input.centralBankCashLocalById.get(bankId);
+    if (cashLocal !== undefined) {
+      remainingBroadMoneyAnchorByCountry.set(
+        countryId,
+        Math.max(0, cashLocal / input.rateOf(currency))
+      );
+    }
+  }
+
+  return {
+    confirmedCreditAnchorByWallet,
+    remainingBroadMoneyAnchorByCountry,
+    hadRejectedMove: rejectedBankIds.size > 0,
+  };
+}
+
+function mapsDiffer(
+  a: ReadonlyMap<string, number>,
+  b: ReadonlyMap<string, number>,
+  tol = 1e-4
+): boolean {
+  for (const [k, v] of a) {
+    if (Math.abs(v - (b.get(k) ?? 0)) > tol) return true;
+  }
+  for (const [k, v] of b) {
+    if (!a.has(k) && Math.abs(v) > tol) return true;
+  }
+  return false;
+}
+
+/** Returns the persisted shadow-vs-active state and telemetry fields for demand results. */
+export function rampDemandResultFields(plan: DemandScaleRampTurnPlan | null) {
+  if (!plan) return {};
+  return {
+    ...(plan.active
+      ? { nextDemandScaleRampByCountry: plan.nextStateByCountry }
+      : { nextDemandScaleRampShadowByCountry: plan.nextStateByCountry }),
+    demandScaleRampTelemetry: plan.telemetryByCountry,
+  };
+}
+
+/**
+ * Rebuilds household specs, bank transfers, and opening cash strictly from
+ * confirmed journaled conserved transfers whenever applied legs or remaining
+ * broad money differ from the initial plan (rejection, rounding, or retry).
+ */
+export function reconcileRampHouseholdsWithConfirmedTransfers(input: {
+  rampSpending: Pick<
+    ReturnType<typeof applyHouseholdSpendingPowerAndRamp>,
+    | "plannedConservedByWallet"
+    | "remainingBroadMoneyByCountry"
+    | "baseHouseholdOpening"
+    | "baseNewIncomeByWallet"
+  >;
+  confirmed: ConservedSpendingPowerReconciliation;
+  runHouseholdFlows: (
+    opening: Map<string, number>,
+    newIncome: ReadonlyMap<string, number>,
+    broadMoney?: ReadonlyMap<string, number>
+  ) => ReturnType<typeof applyConsumerEconomyHouseholdFlows>;
+  publicTransitOn: boolean;
+  demand: {
+    households: HouseholdSpec[];
+    householdBankTransfers: HouseholdBankTransferRow[];
+    householdBankDepositsAnchor: number;
+    householdBankWithdrawalsAnchor: number;
+    nextHouseholdBankDepositByState: Record<string, number>;
+    accounts: { id: string; cash: number }[];
+    openingById: Map<string, number>;
+  };
+}): boolean {
+  const { rampSpending } = input;
+  const walletDiff = mapsDiffer(
+    rampSpending.plannedConservedByWallet,
+    input.confirmed.confirmedCreditAnchorByWallet
+  );
+  const poolDiff = rampSpending.remainingBroadMoneyByCountry
+    ? mapsDiffer(
+        rampSpending.remainingBroadMoneyByCountry,
+        input.confirmed.remainingBroadMoneyAnchorByCountry
+      )
+    : false;
+  if (!walletDiff && !poolDiff && !input.confirmed.hadRejectedMove) return false;
+
+  const eligibleByKey = new Map<string, readonly string[]>();
+  for (const h of input.demand.households) {
+    for (const p of h.products) {
+      const eligible = (p as { eligibleOfferIds?: readonly string[] }).eligibleOfferIds;
+      if (eligible) eligibleByKey.set(`${h.accountId}|${p.commodity}|${p.book}`, eligible);
+    }
+  }
+
+  const nextOpening = new Map(rampSpending.baseHouseholdOpening);
+  const nextNewIncome = new Map(rampSpending.baseNewIncomeByWallet);
+  for (const [walletId, amount] of input.confirmed.confirmedCreditAnchorByWallet) {
+    if (!(amount > 0)) continue;
+    nextOpening.set(walletId, (nextOpening.get(walletId) ?? 0) + amount);
+    nextNewIncome.set(walletId, (nextNewIncome.get(walletId) ?? 0) + amount);
+  }
+
+  const rebuilt = input.runHouseholdFlows(
+    nextOpening,
+    nextNewIncome,
+    input.confirmed.remainingBroadMoneyAnchorByCountry
+  );
+  if (rebuilt.tieredHouseholdSpecs.length > 0) {
+    const nextHouseholds = input.publicTransitOn
+      ? rebuilt.tieredHouseholdSpecs.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
+      : rebuilt.tieredHouseholdSpecs;
+    if (eligibleByKey.size > 0) {
+      for (const h of nextHouseholds) {
+        for (const p of h.products) {
+          const eligible = eligibleByKey.get(`${h.accountId}|${p.commodity}|${p.book}`);
+          if (eligible) (p as { eligibleOfferIds?: readonly string[] }).eligibleOfferIds = eligible;
+        }
+      }
+    }
+    input.demand.households = nextHouseholds;
+  }
+  input.demand.householdBankTransfers = rebuilt.householdBankTransfers;
+  input.demand.householdBankDepositsAnchor = rebuilt.householdBankDepositsAnchor;
+  input.demand.householdBankWithdrawalsAnchor = rebuilt.householdBankWithdrawalsAnchor;
+  input.demand.nextHouseholdBankDepositByState = rebuilt.nextHouseholdBankDepositByState;
+  for (const acct of input.demand.accounts) {
+    const updated = nextOpening.get(acct.id);
+    if (updated !== undefined) {
+      acct.cash = updated;
+      input.demand.openingById.set(acct.id, updated);
+    }
+  }
+  return true;
+}

@@ -116,6 +116,26 @@ export interface ProducerGameConfig {
   producerPublicTransitStage?: number;
 
   /**
+   * Ultra-safe M4 milestone-plateau demand-scale ramp:
+   * - `0` or absent: OFF (hard kill switch, legacy rules unchanged).
+   * - `1`: MEASURE only (records per-country telemetry & tripwires, changes no demand or money).
+   * - `2`: ACTIVE (unifies plantShare, conserved household spending power from
+   *   `centralBanks.externalBroadMoney`, automatic household bank deposits,
+   *   capacity-backed fiscalScale, and tapering residual wideEconomy).
+   */
+  producerDemandScaleRampStage?: number;
+  /** Soft freeze kill switch: freezes demandScale flat & halts plateau unlocks while keeping cooling brakes armed. */
+  producerDemandScaleRampPaused?: boolean;
+  /** Maximum fraction of macro book GDP the ramp may reach (0.001..1.0; default 0.25). */
+  producerDemandScaleRampMax?: number;
+  /** Consecutive green stability turns required at each plateau before unlocking next (default 12). */
+  producerDemandScaleRampHoldTurns?: number;
+  /** Custom ascending GDP-share milestone plateaus (default `[0.01, 0.05, 0.1, 0.25]`). */
+  producerDemandScaleRampPlateaus?: number[];
+  /** When true (default), household spending-power top-ups transfer from externalBroadMoney (delta M2 = 0). */
+  producerDemandScaleRampConserveM2?: boolean;
+
+  /**
    * Funded producer market: > 0 makes a seller mark its ask down as carried stock
    * exceeds this many turns of its recent sales (down to the market floor) and
    * write off a small share of the excess each turn. 0 or absent = off.

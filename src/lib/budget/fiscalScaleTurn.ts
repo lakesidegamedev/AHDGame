@@ -31,6 +31,9 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import type { Document } from "mongodb";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
+import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import type { DemandScaleRampCountryState } from "@/lib/market/producerMarket/rules/demandScaleRamp";
 
 type ScaleBudget = Pick<
   FederalBudget,
@@ -91,9 +94,21 @@ export async function measureFiscalScales(
     budgets: readonly ScaleBudget[];
     /** Local currency units per anchor unit. */
     rateByCurrency: ReadonlyMap<string, number>;
+    /** World epoch + active M4 ramp: aligns fiscalScale floor with capacity-backed demandScale. */
+    worldEpoch?: string;
+    useDemandScaleRampFloor?: boolean;
   }
 ): Promise<FiscalScaleMeasurement> {
-  const outputAnchor = await loadFundedOutputAnchorByCountry(db, input.turn);
+  const [outputAnchor, rampSource] = await Promise.all([
+    loadFundedOutputAnchorByCountry(db, input.turn),
+    input.useDemandScaleRampFloor && input.worldEpoch
+      ? producerHouseholdSourceCollection<{
+          _id: string;
+          demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState>;
+        }>(db).findOne({ _id: input.worldEpoch }, { projection: { demandScaleRampByCountry: 1 } })
+      : Promise.resolve(null),
+  ]);
+  const rampByCountry = rampSource?.demandScaleRampByCountry;
   const states = new Map<string, FiscalScaleState>();
   const logged: { countryId: string; state: FiscalScaleState }[] = [];
   const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
@@ -103,10 +118,26 @@ export async function measureFiscalScales(
     const currency = resolveCountryCurrencyCode(budget) ?? "USD";
     const rate = input.rateByCurrency.get(currency);
     const anchor = outputAnchor.get(countryId);
-    const fundedOutputLocal =
+    const settledLocal =
       anchor !== undefined && typeof rate === "number" && Number.isFinite(rate) && rate > 0
         ? anchor * rate
         : null;
+    const rampScale = rampByCountry?.[countryId]?.demandScale;
+    const bookGdpPerTurnLocal =
+      typeof budget.gdp === "number" && Number.isFinite(budget.gdp) && budget.gdp > 0
+        ? budget.gdp / TURNS_PER_YEAR
+        : 0;
+    const rampFloorLocal =
+      typeof rampScale === "number" &&
+      Number.isFinite(rampScale) &&
+      rampScale > 0 &&
+      bookGdpPerTurnLocal > 0
+        ? rampScale * bookGdpPerTurnLocal
+        : null;
+    const fundedOutputLocal =
+      settledLocal !== null && rampFloorLocal !== null
+        ? Math.max(settledLocal, rampFloorLocal)
+        : (settledLocal ?? rampFloorLocal);
     const prior = budget.fiscalScale ?? null;
     measured.push({
       budget,
