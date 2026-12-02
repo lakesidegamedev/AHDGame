@@ -911,6 +911,8 @@ export function prepareProducerPhysicalSector(input: {
     techLaborCostMultiplier: tech.laborCostMultiplier,
     suspended,
     activeValueAddedAnchor,
+    extractionCeilingFactor:
+      operatingType === "extraction" && plan.activeFraction > 0 ? extraction : undefined,
     baselineLabourCost,
   };
 }
