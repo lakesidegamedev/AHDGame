@@ -280,6 +280,97 @@ describe("real lane shortage", () => {
     // 100 asked, 90 received, 20 of it from the wider economy: real unmet 30%.
     expect(shortage["advertising|world"]).toBeCloseTo(0.3, 9);
   });
+
+  it("subtracts fallback fills before capping credited first-choice delivery", () => {
+    const shortage = wideEconomyLaneShortage({
+      outcomes: [
+        {
+          accountId: "hh",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 30,
+          deliveredUnits: 30,
+          spilloverRequestedUnits: 20,
+          spilloverOrderId: "o",
+        },
+      ],
+      orders: [{ id: "o", commodity: "food", book: "world" }],
+      fills: [
+        { orderId: "o", units: 20, spillBook: "wide:world" },
+        { orderId: "o", units: 10 },
+      ],
+      isWideAccount: (id) => id.startsWith("wide:"),
+      laneKey: laneKeyOf,
+    });
+    expect(shortage["food|world"]).toBe(0);
+  });
+
+  it("excludes spillover units from lane shortage and surplus real-short checks", () => {
+    const shortage = wideEconomyLaneShortage({
+      outcomes: [
+        {
+          accountId: "hh",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 150,
+          deliveredUnits: 105,
+          spilloverRequestedUnits: 50,
+        },
+      ],
+      orders: [],
+      fills: [],
+      isWideAccount: (id) => id.startsWith("wide:"),
+      laneKey: laneKeyOf,
+    });
+    expect(shortage["food|world"]).toBe(0);
+
+    const surplus = wideEconomyLaneSurplus({
+      products: [{ commodity: "food", book: "world", producedUnits: 100, soldUnits: 60 }],
+      outcomes: [
+        {
+          accountId: "hh",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 120,
+          deliveredUnits: 60,
+          spilloverRequestedUnits: 60,
+        },
+      ],
+      isWideAccount: (id) => id.startsWith("wide:"),
+      laneKey: laneKeyOf,
+    });
+    expect(surplus["food|world"]).toBeCloseTo(0.4, 9);
+  });
+
+  it("caps credited first-choice deliveries per order so one household's substitution cannot hide another's shortage", () => {
+    const shortage = wideEconomyLaneShortage({
+      outcomes: [
+        // Household A: 20 units bought purely via spillover (0 first-choice demand).
+        {
+          accountId: "hh:a",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 20,
+          deliveredUnits: 20,
+          spilloverRequestedUnits: 20,
+        },
+        // Household B: 30 first-choice units requested, only 10 delivered (20 unfilled).
+        {
+          accountId: "hh:b",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 30,
+          deliveredUnits: 10,
+          spilloverRequestedUnits: 0,
+        },
+      ],
+      orders: [],
+      fills: [],
+      isWideAccount: (id) => id.startsWith("wide:"),
+      laneKey: laneKeyOf,
+    });
+    expect(shortage["food|world"]).toBeCloseTo(20 / 30, 9);
+  });
 });
 
 describe("the buyer on oversupplied lanes", () => {

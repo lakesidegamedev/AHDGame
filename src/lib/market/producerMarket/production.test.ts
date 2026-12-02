@@ -1872,6 +1872,7 @@ describe("spillover measurement tags", () => {
                 ([k]) =>
                   k !== "spilloverRequested" &&
                   k !== "spilloverRequestedUnits" &&
+                  k !== "spilloverOrderId" &&
                   k !== "planning" &&
                   k !== "soldTo" &&
                   k !== "cashChanges" &&
@@ -1922,6 +1923,67 @@ describe("spillover measurement tags", () => {
         .reduce((sum, o) => sum + (o.spilloverRequestedUnits ?? 0), 0);
       expect(row.spilloverRequested ?? 0).toBeCloseTo(tagged, 9);
     }
+  });
+
+  it("prevents demand-curve phantom spillover, allows spilled spend past spendGroup, and ignores overpriced stock", () => {
+    const runCurve = (steelStock: number, foodStock: number, overpricedFood = 0) =>
+      advanceProducerEconomy({
+        turn: 1,
+        accounts: [
+          { id: "scarce-corp", cash: 0 },
+          { id: "plenty-corp", cash: 0 },
+          { id: "dear-corp", cash: 0 },
+          { id: "chem-corp", cash: 0 },
+          { id: "hh-a", cash: 1000 },
+          { id: "services", cash: 0 },
+        ],
+        carryLossByCommodity: { steel: 0, food: 0, chemicals: 0 },
+        producers: [
+          stock("scarce", "steel", steelStock, 10),
+          stock("plenty", "food", foodStock, 5),
+          ...(overpricedFood > 0 ? [stock("dear", "food", overpricedFood, 20)] : []),
+          stock("chem", "chemicals", 500, 2),
+        ],
+        households: [
+          {
+            accountId: "hh-a",
+            countryId: "US",
+            spendFraction: 1,
+            demandCurve: { incomeIndex: 1 },
+            products: [
+              { commodity: "steel", book: "world", maximumUnitPrice: 12, weight: 1 },
+              { commodity: "food", book: "world", maximumUnitPrice: 6, weight: 1 },
+              { commodity: "chemicals", book: "world", maximumUnitPrice: 3, weight: 1 },
+            ],
+          },
+        ],
+        spilloverShare: 0.7,
+        trackCountryBooks: true,
+      });
+
+    // When steel's top step fills in full, unfilled bargain steps must create zero spillover.
+    const fullTop = runCurve(100, 1000);
+    expect(fullTop.spillover).toBeUndefined();
+
+    // Food has 75 affordable units (+ 500 overpriced at 20); spillover caps to affordable unsold,
+    // raises spendGroup past its 333.33 cap (75 * 5 = 375), and sends overflow to chemicals.
+    const tightFood = runCurve(2, 75, 500);
+    const foodOutcomes = tightFood.orderOutcomes.filter(
+      (o) => o.accountId === "hh-a" && o.commodity === "food"
+    );
+    const foodTop = foodOutcomes.find((o) => (o.spilloverRequestedUnits ?? 0) > 0)!;
+    const foodDelivered = foodOutcomes.reduce((sum, o) => sum + o.deliveredUnits, 0);
+    expect(foodTop).toBeDefined();
+    expect(foodTop.spilloverRequestedUnits!).toBeLessThan(18);
+    expect(foodDelivered).toBeCloseTo(75, 6);
+    const chemOut = tightFood.orderOutcomes.find(
+      (o) =>
+        o.accountId === "hh-a" &&
+        o.commodity === "chemicals" &&
+        (o.spilloverRequestedUnits ?? 0) > 0
+    )!;
+    expect(chemOut.spilloverRequestedUnits!).toBeGreaterThan(30);
+    expect(chemOut.deliveredUnits).toBeCloseTo(chemOut.requestedUnits, 6);
   });
 });
 
