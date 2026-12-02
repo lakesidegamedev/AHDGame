@@ -68,6 +68,9 @@ export function producerStageEnv(
         producerDemandScaleRampHoldTurns?: number;
         producerDemandScaleRampPlateaus?: number[];
         producerDemandScaleRampConserveM2?: boolean;
+        producerDemandScaleRampMaxRise?: number;
+        producerDemandScaleRampMaxLead?: number;
+        producerDemandScaleRampGlideShare?: number;
         producerStockCover?: number;
         producerCreditRunTurns?: number;
         producerCreditStuckTurns?: number;
@@ -186,6 +189,9 @@ export function producerStageEnv(
     demandScaleRampHoldTurns: config?.producerDemandScaleRampHoldTurns,
     demandScaleRampPlateaus: config?.producerDemandScaleRampPlateaus,
     demandScaleRampConserveM2: config?.producerDemandScaleRampConserveM2,
+    demandScaleRampMaxRise: config?.producerDemandScaleRampMaxRise,
+    demandScaleRampMaxLead: config?.producerDemandScaleRampMaxLead,
+    demandScaleRampGlideShare: config?.producerDemandScaleRampGlideShare,
     stockCoverTurns: config?.producerStockCover,
     creditRunTurns: config?.producerCreditRunTurns,
     creditStuckTurns: config?.producerCreditStuckTurns,

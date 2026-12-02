@@ -21,7 +21,10 @@ import { makeCorporation } from "@/lib/test-utils/factories";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   evaluateDemandScaleRampForTurn,
+  loadLiveHouseholdWalletCashAnchorByCountry,
+  persistRampOpeningWalletCashSnapshot,
   planConservedSpendingPowerMoves,
+  rampOpeningWalletSnapshotId,
   resolveRampPlantShare,
   settleConservedSpendingPowerMoves,
 } from "./demandScaleRampTurn";
@@ -40,9 +43,14 @@ interface FixtureOptions {
   rampPaused?: boolean;
   fiscalScaleStage: number;
   externalBroadMoney?: number;
+  openingHouseholdWalletCash?: number;
   priorRampState?: DemandScaleRampCountryState;
   priorShadowRampState?: DemandScaleRampCountryState;
   priceRatio?: number;
+  priceRatioByCommodity?: ReadonlyMap<string, number>;
+  maxRise?: number;
+  maxLead?: number;
+  glideShare?: number;
   failAfterConservedFunding?: boolean;
   drainCentralBankBeforeConservedMove?: boolean;
 }
@@ -159,6 +167,25 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       externalBroadMoney: openingBroadMoney,
     },
   ]);
+  if (options.openingHouseholdWalletCash !== undefined) {
+    const seededWalletId = producerWalletId(worldEpoch, {
+      kind: "households",
+      countryId: "US",
+      stateId: "US_CA",
+      currency: "USD",
+    });
+    memory.seed(PRODUCER_ACCOUNTS, [
+      {
+        _id: seededWalletId,
+        worldEpoch,
+        kind: "households",
+        countryId: "US",
+        stateId: "US_CA",
+        currency: "USD",
+        cash: options.openingHouseholdWalletCash,
+      },
+    ]);
+  }
   if (options.priorRampState || options.priorShadowRampState) {
     memory.seed("producerHouseholdSource", [
       {
@@ -194,7 +221,8 @@ async function runRampFixtureTurn(options: FixtureOptions) {
   ]);
 
   const ratio = options.priceRatio ?? 1.0;
-  const priceRatioByCommodity = new Map(COMMODITY_TYPES.map((c) => [c, ratio] as const));
+  const priceRatioByCommodity =
+    options.priceRatioByCommodity ?? new Map(COMMODITY_TYPES.map((c) => [c, ratio] as const));
   const lookups = {
     preset: "2027-default",
     eraYear: 2033,
@@ -262,6 +290,9 @@ async function runRampFixtureTurn(options: FixtureOptions) {
     demandScaleRampMax: 0.25,
     demandScaleRampHoldTurns: 12,
     demandScaleRampConserveM2: true,
+    ...(options.maxRise !== undefined ? { demandScaleRampMaxRise: options.maxRise } : {}),
+    ...(options.maxLead !== undefined ? { demandScaleRampMaxLead: options.maxLead } : {}),
+    ...(options.glideShare !== undefined ? { demandScaleRampGlideShare: options.glideShare } : {}),
   } as unknown as ProducerPhysicalEnv;
 
   const runTurn = () =>
@@ -340,7 +371,13 @@ async function runRampFixtureTurn(options: FixtureOptions) {
             demandScale: number;
             activeCeiling: number;
             plateauIndex?: number;
-            tripwireReason?: string;
+            leadMultiplier?: number;
+            brakeHeat?: number;
+            medianPriceRatio?: number;
+            medianPriceDrift?: number;
+            p90PriceDrift?: number;
+            householdWalletTurns?: number;
+            tripwireReason?: string | null;
           }
         >;
       }
@@ -373,6 +410,9 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     expect(empty.demandScaleRampStage).toBe(0);
     expect(empty.demandScaleRampPaused).toBe(false);
     expect(empty.demandScaleRampMax).toBeUndefined();
+    expect(empty.demandScaleRampMaxRise).toBeUndefined();
+    expect(empty.demandScaleRampMaxLead).toBeUndefined();
+    expect(empty.demandScaleRampGlideShare).toBeUndefined();
 
     const active = producerStageEnv({
       producerDemandScaleRampStage: 2,
@@ -381,6 +421,9 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
       producerDemandScaleRampHoldTurns: 8,
       producerDemandScaleRampPlateaus: [0.01, 0.05, 0.1],
       producerDemandScaleRampConserveM2: true,
+      producerDemandScaleRampMaxRise: 0.1,
+      producerDemandScaleRampMaxLead: 0.35,
+      producerDemandScaleRampGlideShare: 1,
     });
     expect(active.demandScaleRampStage).toBe(2);
     expect(active.demandScaleRampPaused).toBe(true);
@@ -388,6 +431,9 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     expect(active.demandScaleRampHoldTurns).toBe(8);
     expect(active.demandScaleRampPlateaus).toEqual([0.01, 0.05, 0.1]);
     expect(active.demandScaleRampConserveM2).toBe(true);
+    expect(active.demandScaleRampMaxRise).toBe(0.1);
+    expect(active.demandScaleRampMaxLead).toBe(0.35);
+    expect(active.demandScaleRampGlideShare).toBe(1);
   });
 
   it("emits balanced double-entry conserved spending-power moves with zero mint legs and exact ledger legs", () => {
@@ -875,4 +921,200 @@ it("keeps the represented bank debit equal to multi-wallet credits after cent tr
     ["credit", 1.07],
     ["credit", 1.18],
   ]);
+});
+
+it("reads live producerEconomyAccounts wallet balances safely, skips missing rates, and reuses exact pre-move opening snapshots on retry", async () => {
+  // With gdp = 4T/yr (83.33B/turn) and prior demandScale = 0.005, expected PCE inflow is ~241.7M/turn.
+  // Seeding 1.0B live household wallet cash => ~4.14 turns (> 2.3), which must trip wallet_overhang!
+  const cleanOverhang = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 1_000_000_000,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns).toBeGreaterThan(3);
+  expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.tripwireReason).toBe("wallet_overhang");
+  expect(cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.brakeHeat).toBe(1);
+
+  // Full crash-retry after household transfers & conserved funding mutated wallets:
+  // retry must read exact persisted pre-move opening balance, matching the clean run verbatim!
+  const crashedOverhang = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    openingHouseholdWalletCash: 1_000_000_000,
+    failAfterConservedFunding: true,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 0,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  expect(crashedOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns).toBeCloseTo(
+    cleanOverhang.outcomeDoc?.demandScaleRamp?.US?.householdWalletTurns ?? 0,
+    6
+  );
+  expect(crashedOverhang.outcomeDoc?.demandScaleRamp?.US?.tripwireReason).toBe("wallet_overhang");
+
+  // Unobserved/missing currencies and non-budget countries never throw; persisted pre-move snapshot
+  // survives arbitrary same-turn household wallet mutations without touching `{ _id: worldEpoch }`.
+  const mem = createInMemoryDb();
+  const db = mem as unknown as Db;
+  const usWalletId = producerWalletId("ep-snap", {
+    kind: "households",
+    countryId: "US",
+    stateId: "US_CA",
+    currency: "USD",
+  });
+  mem.seed(PRODUCER_ACCOUNTS, [
+    {
+      _id: usWalletId,
+      worldEpoch: "ep-snap",
+      kind: "households",
+      countryId: "US",
+      stateId: "US_CA",
+      currency: "USD",
+      cash: 500,
+    },
+    {
+      _id: "legacy-missing-rate-wallet",
+      worldEpoch: "ep-snap",
+      kind: "households",
+      countryId: "US",
+      stateId: "US_NY",
+      currency: "ZZZ", // unobserved currency — must skip & warn, never throw!
+      cash: 9_999,
+    },
+    {
+      _id: "foreign-non-budget-wallet",
+      worldEpoch: "ep-snap",
+      kind: "households",
+      countryId: "XX",
+      stateId: "XX_1",
+      currency: "XXX",
+      cash: 8_888,
+    },
+  ]);
+  const initial = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    rates: new Map([["USD", 1]]),
+    budgetCountries: new Set(["US"]),
+  });
+  expect(initial.fromPersistedSnapshot).toBe(false);
+  expect(initial.cashByCountry.get("US")).toBeCloseTo(500, 6);
+  expect(initial.cashByCountry.has("XX")).toBe(false);
+
+  await persistRampOpeningWalletCashSnapshot(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    cashByCountry: initial.cashByCountry,
+  });
+  // Stored under its own _id so `{ _id: worldEpoch }` is untouched.
+  expect(
+    mem.collection("producerHouseholdSource").docs.find((d) => d._id === "ep-snap")
+  ).toBeUndefined();
+  expect(
+    mem
+      .collection("producerHouseholdSource")
+      .docs.find((d) => d._id === rampOpeningWalletSnapshotId("ep-snap"))
+  ).toBeDefined();
+
+  // Mutate the live household wallet (simulating transfers, wages, spending, bank sweeps before crash).
+  const walletDoc = mem.collection(PRODUCER_ACCOUNTS).docs.find((d) => d._id === usWalletId) as {
+    cash: number;
+  };
+  walletDoc.cash = 1_450;
+
+  // Retry on the same turn reuses exact pre-move opening balance (500, not 1_450), and a second persist is a no-op!
+  const retried = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    rates: new Map([["USD", 1]]),
+    budgetCountries: new Set(["US"]),
+  });
+  expect(retried.fromPersistedSnapshot).toBe(true);
+  expect(retried.cashByCountry.get("US")).toBeCloseTo(500, 6);
+
+  // Attempting to persist again on turn 50 must not overwrite the opening snapshot.
+  await persistRampOpeningWalletCashSnapshot(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    cashByCountry: new Map([["US", 1_450]]),
+  });
+  const stillOriginal = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
+    worldEpoch: "ep-snap",
+    turn: 50,
+    rates: new Map([["USD", 1]]),
+    budgetCountries: new Set(["US"]),
+  });
+  expect(stillOriginal.cashByCountry.get("US")).toBeCloseTo(500, 6);
+
+  // Next turn (51) reads fresh live balances (1_450) instead of stale turn-50 snapshot.
+  const nextTurn = await loadLiveHouseholdWalletCashAnchorByCountry(db, {
+    worldEpoch: "ep-snap",
+    turn: 51,
+    rates: new Map([["USD", 1]]),
+    budgetCountries: new Set(["US"]),
+  });
+  expect(nextTurn.fromPersistedSnapshot).toBe(false);
+  expect(nextTurn.cashByCountry.get("US")).toBeCloseTo(1_450, 6);
+});
+
+it("keeps full lead multiplier on legacy high flat prices and honors opt-in glide knobs in Stage 2 ACTIVE", async () => {
+  const legacyValues = [
+    5.9, 5.9, 5.07, 4.47, 4.06, 3.9, 3.63, 3.31, 2.58, 2.37, 2.26, 1.87, 1.77, 1.69, 1.5, 1.31,
+    1.27, 1.24, 1.23, 1.2, 1.12, 1.02, 1.02, 0.99, 0.87, 0.84, 0.43,
+  ];
+  const priceMap = new Map(
+    COMMODITY_TYPES.map((c, i) => [c, legacyValues[i % legacyValues.length]!] as const)
+  );
+  // plateauIndex=1 (5% ceiling) keeps activeCapacityGdpShare (~1.09%) well below ceiling so lead does not taper.
+  const run = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    priceRatioByCommodity: priceMap,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 1,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  const telemetry = run.outcomeDoc?.demandScaleRamp?.US;
+  expect(telemetry?.brakeHeat).toBe(0);
+  expect(telemetry?.tripwireReason).toBeNull();
+  expect(telemetry?.leadMultiplier).toBeCloseTo(1.14, 4);
+  expect(telemetry?.demandScale).toBeCloseTo(0.005 * 1.035, 6);
+  expect(telemetry?.medianPriceDrift).toBeCloseTo(0, 6);
+  expect(telemetry?.medianPriceRatio).toBeCloseTo(1.69, 2);
+
+  // Operator-tuned 48-turn glide knobs accelerate demandScale cleanly when momentum brakes are clear.
+  const tunedRun = await runRampFixtureTurn({
+    turn: 50,
+    rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+    fiscalScaleStage: 0,
+    priceRatioByCommodity: priceMap,
+    maxRise: 0.1,
+    maxLead: 0.35,
+    glideShare: 1,
+    priorRampState: {
+      demandScale: 0.005,
+      plateauIndex: 1,
+      greenStreakAtPlateau: 0,
+      turn: 49,
+    },
+  });
+  const tuned = tunedRun.outcomeDoc?.demandScaleRamp?.US;
+  expect(tuned?.brakeHeat).toBe(0);
+  expect(tuned?.leadMultiplier).toBeCloseTo(1.35, 4);
+  expect(tuned?.demandScale).toBeCloseTo(0.005 * 1.1, 6);
 });

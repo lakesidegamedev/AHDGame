@@ -10,6 +10,9 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
+import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
+import { logger } from "@/lib/observability/logger";
 import { nationalTightnessWorkerWeighted } from "@/lib/labour/labourMarket";
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
@@ -51,7 +54,10 @@ export interface DemandScaleRampCountryTelemetryRecord {
   tripwireReason: DemandScaleRampTripwire | null;
   activeCapacityGdpShare: number;
   avgPriceRatio: number;
+  medianPriceRatio: number;
+  medianPriceDrift: number;
   p90PriceRatio: number;
+  p90PriceDrift: number;
   maxPriceRatio: number;
   shortageGoodShare: number;
   marketFillRate: number;
@@ -59,6 +65,122 @@ export interface DemandScaleRampCountryTelemetryRecord {
   householdWalletTurns: number;
   laborTightness: number;
   extractionCeilingFactor: number;
+}
+
+export interface DemandScaleRampTurnContext {
+  priorStateByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
+  priorBooks?: readonly FundedCountryBookRow[];
+  liveHouseholdWalletCashAnchorByCountry?: ReadonlyMap<string, number>;
+}
+
+export interface LiveHouseholdWalletCashSnapshot {
+  cashByCountry: Map<string, number>;
+  /** True when loaded from this turn's persisted pre-move opening snapshot (crash retry). */
+  fromPersistedSnapshot: boolean;
+}
+
+export function rampOpeningWalletSnapshotId(worldEpoch: string): string {
+  return `${worldEpoch}:ramp-wallet-opening`;
+}
+
+/**
+ * Loads pre-move household wallet balances per budget country (anchor units) for
+ * `wallet_overhang`. On crash retry, returns this turn's persisted pre-move
+ * opening snapshot so no same-turn household flow can skew the measurement.
+ */
+export async function loadLiveHouseholdWalletCashAnchorByCountry(
+  db: Db,
+  input: {
+    worldEpoch: string;
+    turn: number;
+    rates: ReadonlyMap<string, number>;
+    budgetCountries?: ReadonlySet<string>;
+  }
+): Promise<LiveHouseholdWalletCashSnapshot> {
+  const snapshotId = rampOpeningWalletSnapshotId(input.worldEpoch);
+  const existingSnapshot = await producerHouseholdSourceCollection<{
+    _id: string;
+    turn?: number;
+    byCountry?: Record<string, number>;
+  }>(db).findOne({ _id: snapshotId }, { projection: { turn: 1, byCountry: 1 } });
+  if (existingSnapshot?.turn === input.turn && existingSnapshot.byCountry) {
+    return {
+      cashByCountry: new Map(
+        Object.entries(existingSnapshot.byCountry).filter(
+          ([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0
+        )
+      ),
+      fromPersistedSnapshot: true,
+    };
+  }
+
+  const accounts = await producerEconomyAccountsCollection<{
+    _id: string;
+    countryId?: string;
+    currency?: string;
+    cash?: number;
+  }>(db)
+    .find(
+      { worldEpoch: input.worldEpoch, kind: "households" },
+      { projection: { countryId: 1, currency: 1, cash: 1 } }
+    )
+    .toArray();
+
+  const cashByCountry = new Map<string, number>();
+  const missingCurrencies = new Set<string>();
+  for (const acct of accounts) {
+    const countryId = acct.countryId;
+    if (!countryId) continue;
+    if (input.budgetCountries && !input.budgetCountries.has(countryId)) continue;
+    const rate = acct.currency ? input.rates.get(acct.currency) : undefined;
+    if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) {
+      missingCurrencies.add(acct.currency ?? "<missing>");
+      continue;
+    }
+    const anchor = Math.max(0, acct.cash ?? 0) / rate;
+    cashByCountry.set(countryId, (cashByCountry.get(countryId) ?? 0) + anchor);
+  }
+  if (missingCurrencies.size > 0) {
+    logger.warn("demandScaleRamp", "skipped household wallets without observed exchange rate", {
+      turn: input.turn,
+      currencies: [...missingCurrencies].sort(),
+    });
+  }
+  return { cashByCountry, fromPersistedSnapshot: false };
+}
+
+/**
+ * Atomically records this turn's pre-move opening household wallet balances
+ * before any same-turn household wallet transfer executes (idempotent per turn;
+ * stored under its own `_id` so it never collides with `{ _id: worldEpoch }`).
+ */
+export async function persistRampOpeningWalletCashSnapshot(
+  db: Db,
+  input: {
+    worldEpoch: string;
+    turn: number;
+    cashByCountry: ReadonlyMap<string, number>;
+  }
+): Promise<void> {
+  const snapshotId = rampOpeningWalletSnapshotId(input.worldEpoch);
+  const byCountry = Object.fromEntries(input.cashByCountry);
+  const col = producerHouseholdSourceCollection<{
+    _id: string;
+    worldEpoch?: string;
+    turn?: number;
+    byCountry?: Record<string, number>;
+  }>(db);
+  const updated = await col.updateOne(
+    { _id: snapshotId, turn: { $ne: input.turn } },
+    { $set: { worldEpoch: input.worldEpoch, turn: input.turn, byCountry } }
+  );
+  if (updated.matchedCount === 0) {
+    await col.updateOne(
+      { _id: snapshotId },
+      { $setOnInsert: { worldEpoch: input.worldEpoch, turn: input.turn, byCountry } },
+      { upsert: true }
+    );
+  }
 }
 
 export interface DemandScaleRampTurnPlan {
@@ -100,6 +222,7 @@ export function evaluateDemandScaleRampForTurn(input: {
   wageBillByWallet: ReadonlyMap<string, number>;
   priorStateByCountry?: Readonly<Record<string, DemandScaleRampCountryState>>;
   priorBooks?: readonly FundedCountryBookRow[];
+  liveHouseholdWalletCashAnchorByCountry?: ReadonlyMap<string, number>;
 }): DemandScaleRampTurnPlan | null {
   if (!demandScaleRampMeasureOn(input.env)) return null;
   const config = normalizeDemandScaleRampConfig(input.env);
@@ -208,6 +331,7 @@ export function evaluateDemandScaleRampForTurn(input: {
       expectedPceInflow
     );
 
+    const liveWalletCash = input.liveHouseholdWalletCashAnchorByCountry?.get(countryId);
     const telemetry = buildCountryRampTelemetry({
       countryId,
       activeCapacityVaAnchor: activeVa,
@@ -216,7 +340,7 @@ export function evaluateDemandScaleRampForTurn(input: {
       priorBookRows: booksByCountry.get(countryId),
       sectors: sectorsByCountry.get(countryId),
       laborTightness,
-      householdWalletCashAnchor: walletCashByCountry.get(countryId) ?? 0,
+      householdWalletCashAnchor: liveWalletCash ?? walletCashByCountry.get(countryId) ?? 0,
       householdTurnIncomeAnchor,
     });
 
@@ -239,7 +363,10 @@ export function evaluateDemandScaleRampForTurn(input: {
       tripwireReason: decision.tripwireReason,
       activeCapacityGdpShare: telemetry.activeCapacityGdpShare,
       avgPriceRatio: telemetry.avgPriceRatio,
+      medianPriceRatio: telemetry.medianPriceRatio ?? telemetry.avgPriceRatio,
+      medianPriceDrift: decision.medianPriceDrift,
       p90PriceRatio: telemetry.p90PriceRatio,
+      p90PriceDrift: decision.p90PriceDrift,
       maxPriceRatio: telemetry.maxPriceRatio,
       shortageGoodShare: telemetry.shortageGoodShare,
       marketFillRate: telemetry.marketFillRate,

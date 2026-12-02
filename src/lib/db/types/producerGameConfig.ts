@@ -134,6 +134,12 @@ export interface ProducerGameConfig {
   producerDemandScaleRampPlateaus?: number[];
   /** When true (default), household spending-power top-ups transfer from externalBroadMoney (delta M2 = 0). */
   producerDemandScaleRampConserveM2?: boolean;
+  /** Maximum per-turn relative rise of demandScale (0.005..0.25; default 0.035). */
+  producerDemandScaleRampMaxRise?: number;
+  /** Maximum lead premium above active capacity for capacityTarget (0..1.0; default 0.14). */
+  producerDemandScaleRampMaxLead?: number;
+  /** Optional glide blend toward active plateau ceiling (0..1.0; default 0). Supersedes maxLead only while brakeHeat === 0; snaps immediately back to capacityTarget on any brake heat or pause. */
+  producerDemandScaleRampGlideShare?: number;
 
   /**
    * Funded producer market: > 0 makes a seller mark its ask down as carried stock
