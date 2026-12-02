@@ -204,7 +204,9 @@ export async function createMissingNationalElections(
   for (const party of parties) {
     const partyCountryId = party.countryId ?? "US";
     const effectiveDurationTurns =
-      party.customElectionDurationTurns ?? cycleDurationFor(partyCountryId);
+      (partyCountryId === "UK" ? party.customUkLeadershipDurationTurns : undefined) ??
+      party.customElectionDurationTurns ??
+      cycleDurationFor(partyCountryId);
     for (const position of NATIONAL_ALL_POSITIONS) {
       const key = `${partyCountryId}:${String(party.sequentialId)}_${position}`;
       const firstTermChairIsProtected =

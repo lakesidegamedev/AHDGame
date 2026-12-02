@@ -241,21 +241,31 @@ export async function applyElectionDurationEffect(
   if (!proposal.electionDuration) throw new Error("Not an electionDuration proposal");
   const newDurationTurns = proposal.electionDuration.durationTurns;
   const now = new Date();
+  const party = await politicalPartiesCollection(db).findOne(
+    { _id: proposal.partyId },
+    { projection: { sequentialId: 1, countryId: 1 } }
+  );
+  if ((party?.countryId ?? "US") === "UK" && proposal.electionDuration.leadershipOnly === true) {
+    await politicalPartiesCollection(db).updateOne(
+      { _id: proposal.partyId },
+      { $set: { customUkLeadershipDurationTurns: newDurationTurns, updatedAt: now } }
+    );
+    return;
+  }
 
   // 1. Persist the custom duration on the party doc — controls FUTURE
   //    election spawns in createMissingNationalElections /
   //    createMissingCommitteeElections.
   await politicalPartiesCollection(db).updateOne(
     { _id: proposal.partyId },
-    { $set: { customElectionDurationTurns: newDurationTurns, updatedAt: now } }
+    {
+      $set: { customElectionDurationTurns: newDurationTurns, updatedAt: now },
+      $unset: { customUkLeadershipDurationTurns: "" },
+    }
   );
 
   // 2. Look up the party so we can scope election queries by
   //    sequentialId + countryId — that's the shape election rows store.
-  const party = await politicalPartiesCollection(db).findOne(
-    { _id: proposal.partyId },
-    { projection: { sequentialId: 1, countryId: 1 } }
-  );
   if (!party || party.sequentialId === undefined) return;
   const partyKey = String(party.sequentialId);
   const countryKey = party.countryId ?? "US";

@@ -1,4 +1,5 @@
 "use client";
+import { useTranslations } from "next-intl";
 
 import { formatMoney } from "@/lib/ui/numbers";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
@@ -77,6 +78,7 @@ function ProposalTitle({
   currencyCode?: string;
 }) {
   const tExpel = useTranslations("parties.expulsion");
+  const t = useTranslations("parties.leadershipDuration");
   const currency =
     currencyCode ??
     (countryCode ? COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as CountryId] : "");
@@ -117,6 +119,9 @@ function ProposalTitle({
     );
   }
   if (proposal.type === "electionDuration" && proposal.electionDuration) {
+    if (countryCode?.toUpperCase() === "UK" && proposal.electionDuration.leadershipOnly === true) {
+      return <span>{t("shortTitle", { turns: proposal.electionDuration.durationTurns })}</span>;
+    }
     const weeks = (proposal.electionDuration.durationTurns / 168).toFixed(1).replace(/\.0$/, "");
     return (
       <span>

@@ -479,3 +479,38 @@ describe("member expulsion and unban proposals", () => {
     expect((await badResponse.json()).error).toMatch(/not currently banned/i);
   });
 });
+
+it.each([
+  ["UK", 95, 400],
+  ["UK", 96, 200],
+  ["UK", 168, 200],
+  ["UK", 420, 200],
+  ["US", 96, 400],
+  ["US", 168, 200],
+] as const)(
+  "validates %s leadership proposal at %i turns",
+  async (countryId, durationTurns, status) => {
+    vi.mocked(findPartyBySequentialId).mockResolvedValue({ ...source, countryId } as never);
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: { userId: "test", character: { _id: chairId, countryId, party: "1" } },
+    } as never);
+    const response = await POST(
+      new Request("http://localhost/api/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "electionDuration", durationTurns }),
+      }),
+      { params: Promise.resolve({ code: countryId.toLowerCase(), id: "1" }) }
+    );
+    expect(response.status).toBe(status);
+    if (status === 200) {
+      expect(db.collection("committeeProposals").insertOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          electionDuration:
+            countryId === "UK" ? { durationTurns, leadershipOnly: true } : { durationTurns },
+        })
+      );
+    }
+  }
+);

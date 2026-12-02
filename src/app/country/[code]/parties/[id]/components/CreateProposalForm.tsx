@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import {
+  NATIONAL_ELECTION_MAX_DURATION_TURNS,
+  nationalLeadershipDurationMinimum,
+} from "@/lib/elections/party/nationalPartyElectionConstants";
 import { partyApiUrl } from "@/lib/urls";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import type { PartyLeadershipTitles } from "@/lib/db/types/party";
@@ -94,6 +98,8 @@ export function CreateProposalForm({
   onCreated: () => void;
 }) {
   const tExpel = useTranslations("parties.expulsion");
+  const t = useTranslations("parties.leadershipDuration");
+  const minimumDuration = nationalLeadershipDurationMinimum(countryCode);
   const lockFor = (o: OfficerOption) =>
     removalLocks.find((l) => l.characterId === o.id && l.role === o.role);
   const [open, setOpen] = useState(false);
@@ -274,8 +280,11 @@ export function CreateProposalForm({
       } else if (type === "electionMethod") {
         body = { type, method: electionMethod };
       } else if (type === "electionDuration") {
-        if (electionDurationTurns < 168 || electionDurationTurns > 420) {
-          setMsg("Duration must be between 168 and 420 turns (1 to 2.5 weeks)");
+        if (
+          electionDurationTurns < minimumDuration ||
+          electionDurationTurns > NATIONAL_ELECTION_MAX_DURATION_TURNS
+        ) {
+          setMsg(t("invalid", { min: minimumDuration, max: NATIONAL_ELECTION_MAX_DURATION_TURNS }));
           setSubmitting(false);
           return;
         }
@@ -554,20 +563,19 @@ export function CreateProposalForm({
       {type === "electionDuration" && (
         <div className="space-y-2">
           <label className="block text-body-sm text-muted">
-            Election duration (turns): 168 min (1 week), 420 max (2.5 weeks)
+            {t("label", { min: minimumDuration, max: NATIONAL_ELECTION_MAX_DURATION_TURNS })}
           </label>
           <input
             type="number"
-            min={168}
-            max={420}
+            min={minimumDuration}
+            max={NATIONAL_ELECTION_MAX_DURATION_TURNS}
             step={1}
             className="w-full bg-background border border-card-border rounded px-3 py-1.5 text-body"
             value={electionDurationTurns}
             onChange={(e) => setElectionDurationTurns(Number(e.target.value))}
           />
           <p className="text-body-sm text-muted">
-            ≈ {(electionDurationTurns / 168).toFixed(1)} week(s). Applies to new elections created
-            after this proposal passes.
+            {countryCode.toUpperCase() === "UK" ? t("ukShort") : t("standard")}
           </p>
         </div>
       )}

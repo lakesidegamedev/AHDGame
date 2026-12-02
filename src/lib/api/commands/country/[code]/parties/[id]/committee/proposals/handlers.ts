@@ -18,6 +18,10 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { createProposalSchema } from "@/lib/api/schemas/parties";
 import {
+  isUkLeadershipDurationCountry,
+  nationalLeadershipDurationMinimum,
+} from "@/lib/elections/party/nationalPartyElectionConstants";
+import {
   getEligibleVoterSet,
   isPositionShiftLocked,
   isProposalTypeLocked,
@@ -562,6 +566,12 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(parsed.status, parsed.error);
     }
     const body = parsed.data;
+    if (
+      body.type === "electionDuration" &&
+      body.durationTurns < nationalLeadershipDurationMinimum(countryId)
+    ) {
+      return errorResponse(400, "Election duration must be at least 168 turns.");
+    }
     if (body.type === "rename" && !canRenameParty(party)) {
       return errorResponse(400, DEFAULT_PARTY_RENAME_ERROR);
     }
@@ -818,7 +828,12 @@ export async function POST(request: Request, { params }: RouteParams) {
         body.type === "merge" ? { targetPartyId: new ObjectId(body.targetPartyId) } : undefined,
       electionMethod: body.type === "electionMethod" ? { method: body.method } : undefined,
       electionDuration:
-        body.type === "electionDuration" ? { durationTurns: body.durationTurns } : undefined,
+        body.type === "electionDuration"
+          ? {
+              durationTurns: body.durationTurns,
+              ...(isUkLeadershipDurationCountry(countryId) ? { leadershipOnly: true } : {}),
+            }
+          : undefined,
       removeOfficeHolder:
         body.type === "removeOfficeHolder"
           ? {

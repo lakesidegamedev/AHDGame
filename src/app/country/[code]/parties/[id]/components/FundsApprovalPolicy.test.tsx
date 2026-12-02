@@ -5,6 +5,8 @@ import { NextIntlClientProvider } from "next-intl";
 import messages from "@/../messages/en/parties.json";
 import { CreateProposalForm } from "./CreateProposalForm";
 
+vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

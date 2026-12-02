@@ -15,6 +15,13 @@
       "request": "Request position",
       "error": "Could not request the position."
     },
+    "leadershipDuration": {
+      "shortTitle": "Set future UK party leadership elections to {turns} turns.",
+      "label": "Election duration in turns (minimum {min}, maximum {max})",
+      "invalid": "Duration must be between {min} and {max} turns.",
+      "ukShort": "This proposal applies to future UK party leadership elections only. Current ballots and committee elections keep their existing timing.",
+      "standard": "Standard durations also apply to committee elections and may update open ballots."
+    },
     "memberRoster": {
       "economic": "Economic",
       "social": "Social",

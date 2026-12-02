@@ -88,6 +88,7 @@ export const PARTY_FIELD_CONTRACT: PartyFieldContract = Object.freeze({
   renewalOrigin: clear(WORLD),
   leadershipElectionMethod: clear(WORLD),
   customElectionDurationTurns: clear(WORLD),
+  customUkLeadershipDurationTurns: clear(WORLD),
   positionShiftCooldowns: clear(WORLD),
   proposalCooldowns: clear(WORLD),
   psCapEarnedRegions: clear(WORLD),
