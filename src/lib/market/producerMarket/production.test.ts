@@ -1872,6 +1872,7 @@ describe("spillover measurement tags", () => {
                 ([k]) =>
                   k !== "spilloverRequested" &&
                   k !== "spilloverRequestedUnits" &&
+                  k !== "spilloverOrderId" &&
                   k !== "planning" &&
                   k !== "soldTo" &&
                   k !== "cashChanges" &&

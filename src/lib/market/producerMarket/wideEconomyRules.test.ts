@@ -281,6 +281,30 @@ describe("real lane shortage", () => {
     expect(shortage["advertising|world"]).toBeCloseTo(0.3, 9);
   });
 
+  it("subtracts fallback fills before capping credited first-choice delivery", () => {
+    const shortage = wideEconomyLaneShortage({
+      outcomes: [
+        {
+          accountId: "hh",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 30,
+          deliveredUnits: 30,
+          spilloverRequestedUnits: 20,
+          spilloverOrderId: "o",
+        },
+      ],
+      orders: [{ id: "o", commodity: "food", book: "world" }],
+      fills: [
+        { orderId: "o", units: 20, spillBook: "wide:world" },
+        { orderId: "o", units: 10 },
+      ],
+      isWideAccount: (id) => id.startsWith("wide:"),
+      laneKey: laneKeyOf,
+    });
+    expect(shortage["food|world"]).toBe(0);
+  });
+
   it("excludes spillover units from lane shortage and surplus real-short checks", () => {
     const shortage = wideEconomyLaneShortage({
       outcomes: [
