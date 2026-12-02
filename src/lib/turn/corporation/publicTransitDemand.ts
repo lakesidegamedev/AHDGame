@@ -280,17 +280,30 @@ interface StatePublicFundingJournal {
   _id: string;
   kind: string;
   legs: MoneyMove["legs"];
-  statePublicFunding: StatePublicFundingClaim;
+  statePublicFunding?: StatePublicFundingClaim;
+  statePublicFundingBatch?: StatePublicFundingClaim[];
 }
 
-function readClaimedStatePublicFunding(db: Db, worldEpoch: string, turn: number) {
+type ClaimedStatePublicFunding = StatePublicFundingClaim & { replay?: MoneyMove };
+
+async function readClaimedStatePublicFunding(db: Db, worldEpoch: string, turn: number) {
   const prefix = `producer-state-public-funding:${worldEpoch}:${turn}:`;
-  return bankMoneyMovesCollection<StatePublicFundingJournal>(db)
+  const journal = await bankMoneyMovesCollection<StatePublicFundingJournal>(db)
     .find(
-      { _id: { $gte: prefix, $lt: prefix + "\uFFFF" }, statePublicFunding: { $exists: true } },
-      { projection: { kind: 1, legs: 1, statePublicFunding: 1 } }
+      { _id: { $gte: prefix, $lt: prefix + "\uFFFF" } },
+      { projection: { kind: 1, legs: 1, statePublicFunding: 1, statePublicFundingBatch: 1 } }
     )
     .toArray();
+  return journal.flatMap<ClaimedStatePublicFunding>((row) =>
+    row.statePublicFunding
+      ? [
+          {
+            ...row.statePublicFunding,
+            replay: { key: row._id, kind: row.kind, turn, legs: row.legs },
+          },
+        ]
+      : (row.statePublicFundingBatch ?? [])
+  );
 }
 
 /** Loads enacted transport laws and canonical state/regional cash in parallel and builds the mobility overlay. */
@@ -331,9 +344,7 @@ export async function loadPublicTransitOverlay<T extends FundingEntryWithBudgetL
       entry,
     ])
   );
-  for (const {
-    statePublicFunding: { funding, budget },
-  } of claimedStatePublicFunding) {
+  for (const { funding, budget } of claimedStatePublicFunding) {
     const key = stateBudgetKey(funding.countryId, funding.stateId);
     stateTransportFunding.set(key, funding);
     statePublicBudgets.set(key, budget);
@@ -375,7 +386,7 @@ export function planStatePublicFundingMoves(input: {
   turn: number;
   stateTransportFunding: readonly StateTransportFundingEntry[] | undefined;
   statePublicBudgets: ReadonlyMap<string, StateBudgetCashSource> | null | undefined;
-  claimedStatePublicFunding?: readonly StatePublicFundingJournal[];
+  claimedStatePublicFunding?: readonly ClaimedStatePublicFunding[];
   countryCurrency: ReadonlyMap<string, CurrencyCode>;
   rateOf: (code: string | null | undefined) => number;
   statePublicWallet: (countryId: string, stateId: string) => string;
@@ -383,7 +394,7 @@ export function planStatePublicFundingMoves(input: {
   const statePublicFunded = new Map<string, StateBudgetCashSource>();
   const claims = new Map(
     input.claimedStatePublicFunding?.map((row) => {
-      const { countryId, stateId } = row.statePublicFunding.funding;
+      const { countryId, stateId } = row.funding;
       return [stateBudgetKey(countryId, stateId), row] as const;
     })
   );
@@ -391,8 +402,8 @@ export function planStatePublicFundingMoves(input: {
     const key = stateBudgetKey(s.countryId, s.stateId);
     const claim = claims.get(key);
     if (claim) {
-      statePublicFunded.set(key, claim.statePublicFunding.budget);
-      return [{ key: claim._id, kind: claim.kind, turn: input.turn, legs: claim.legs }];
+      statePublicFunded.set(key, claim.budget);
+      return claim.replay ? [claim.replay] : [];
     }
     const budget = input.statePublicBudgets?.get(key);
     if (!budget || !(budget.cashLocal > 0)) return [];

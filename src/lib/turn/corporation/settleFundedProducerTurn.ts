@@ -1053,7 +1053,8 @@ export async function publishFundedProducerTurn(
     });
     if (statePublicReturnRows.length > 0)
       await (0, context.apply)(
-        statePublicReturnMoves(context.worldEpoch, context.turn, statePublicReturnRows)
+        statePublicReturnMoves(context.worldEpoch, context.turn, statePublicReturnRows),
+        { statePublicBatchWorldEpoch: context.worldEpoch }
       );
   }
   // Faster construction where the funded book is short (fresh worlds start far

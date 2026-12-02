@@ -1,3 +1,5 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { createHash } from "node:crypto";
 import { logger } from "@/lib/observability/logger";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
@@ -753,7 +755,11 @@ async function prepareRunFundedProducerTurn(
     rateOf,
     statePublicWallet,
   });
-  if (statePublicMoves.length > 0) await apply(statePublicMoves, { tolerateRejected: true });
+  if (statePublicMoves.length > 0)
+    await apply(statePublicMoves, {
+      tolerateRejected: true,
+      statePublicBatchWorldEpoch: worldEpoch,
+    });
   await apply(
     batchProducerMoves(
       worldEpoch,
@@ -1419,11 +1425,75 @@ function validRevenueShare(share: number | undefined): share is number {
   return typeof share === "number" && Number.isFinite(share) && share > 0 && share <= 1;
 }
 
+class ProducerMoveDeliveryError extends Error {}
+
+interface ProducerMoveOptions {
+  tolerateRejected?: boolean;
+  onApplied?: (move: MoneyMove) => void;
+  statePublicBatchWorldEpoch?: string;
+}
+
 export function producerMoveApplier(db: Db, turn: number) {
-  return async (
+  const apply = async (
     moves: ReturnType<typeof publicFundingMoves>,
-    options: { tolerateRejected?: boolean; onApplied?: (move: MoneyMove) => void } = {}
+    options: ProducerMoveOptions = {}
   ) => {
+    const epoch = options.statePublicBatchWorldEpoch;
+    const funding = moves[0]?.kind === "producer_state_public_funding";
+    if (
+      epoch &&
+      moves.length > 1 &&
+      db.client &&
+      (!funding || moves.every((move) => move.record?.statePublicFunding)) &&
+      (await assertTransactionSupportAtBoot())
+    ) {
+      const ordered = [...moves].sort(
+        (a, b) =>
+          (funding ? a.legs[0].collection! : a.legs[1].collection!).localeCompare(
+            funding ? b.legs[0].collection! : b.legs[1].collection!
+          ) || a.key.localeCompare(b.key)
+      );
+      const [batch] = batchProducerMoves(epoch, turn, ordered);
+      const digest = createHash("sha256")
+        .update(ordered.map((move) => move.key).join("\n"))
+        .digest("hex")
+        .slice(0, 16);
+      const flow = funding ? "funding" : "return";
+      try {
+        await withSessionDb(db, (transactionDb) =>
+          producerMoveApplier(
+            transactionDb,
+            turn
+          )([
+            {
+              ...batch,
+              key: `producer-state-public-${flow}:${epoch}:${turn}:batch:${digest}`,
+              record: {
+                ...batch.record,
+                ...(funding
+                  ? {
+                      statePublicFundingBatch: ordered.map(
+                        (move) => move.record!.statePublicFunding
+                      ),
+                    }
+                  : {}),
+              },
+            },
+          ])
+        );
+        return;
+      } catch (error) {
+        // Only a known rolled-back delivery can be split. Isolating a refusal
+        // keeps the other states in batches and preserves their funding.
+        if (!(error instanceof ProducerMoveDeliveryError)) throw error;
+        if (funding && ordered.length > 4) {
+          const midpoint = Math.floor(ordered.length / 2);
+          await apply(ordered.slice(0, midpoint), options);
+          await apply(ordered.slice(midpoint), options);
+          return;
+        }
+      }
+    }
     const entries: LedgerEntry[] = [];
     for (const move of moves) {
       let result = await applyMoneyMove(db, move);
@@ -1443,7 +1513,7 @@ export function producerMoveApplier(db: Db, turn: number) {
         if (await householdOpeningAlreadyApplied(db, move)) continue;
       }
       if (result.status !== "applied" && result.status !== "replayed")
-        throw new Error(
+        throw new ProducerMoveDeliveryError(
           `Producer money move ${move.key} ${result.status}${result.error ? `: ${result.error}` : ""}`
         );
       options.onApplied?.(move);
@@ -1475,4 +1545,5 @@ export function producerMoveApplier(db: Db, turn: number) {
           if (writeErrors ? writeErrors.some((e) => e.code !== 11000) : code !== 11000) throw error;
         });
   };
+  return apply;
 }

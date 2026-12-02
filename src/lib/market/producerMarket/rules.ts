@@ -781,9 +781,13 @@ function prepareSettleProducerMarket(input: {
   // first, carrying its residual target and budget into the ordinary pass.
   // Orders marked `stateFirstAfterHigherPriority` defer their state-first pass
   // until higher-priority tiers (such as factory inputs) have cleared.
+  const transitFreightBooks = new Set<string>();
   for (const order of orders) {
-    if (order.commodity !== "freight" || !order.stateId || order.stateFirstAfterHigherPriority)
+    if (order.commodity !== "freight" || !order.stateId) continue;
+    if (order.stateFirstAfterHigherPriority) {
+      if (!order.afterMarket) transitFreightBooks.add(order.book);
       continue;
+    }
     const quantityGroup = order.quantityGroup && quantityGroups.get(order.quantityGroup.id);
     const prior = carried.get(order.id);
     const wanted = prior
@@ -961,16 +965,6 @@ function prepareSettleProducerMarket(input: {
   // the ordinary path.
   const fairGroupOf = new Map<string, PurchaseOrder[]>();
   {
-    const transitFreightBooks = new Set(
-      orders.flatMap((order) =>
-        order.stateFirstAfterHigherPriority &&
-        order.commodity === "freight" &&
-        order.stateId &&
-        !order.afterMarket
-          ? [order.book]
-          : []
-      )
-    );
     const outsideFirstAccounts = new Set(
       transitFreightBooks.size > 0 && input.ownSitesFirst
         ? input.offers.filter((offer) => offer.sellOutsideFirst).map((offer) => offer.accountId)
