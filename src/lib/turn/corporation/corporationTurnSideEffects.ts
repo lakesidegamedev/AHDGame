@@ -243,6 +243,16 @@ export async function runCorporationTurnSideEffects({
           lookups.exchangeRatesByCurrency,
           treasuryCashLedgerEnabled
         ),
+        ...(funded
+          ? {
+              settledBudgetBasisByCorpId: new Map(
+                corpSnapshots.map(({ corpId, revenue, incomePreDividends }) => [
+                  corpId.toString(),
+                  { revenue, incomePreDividends },
+                ])
+              ),
+            }
+          : {}),
         issuerBondsByCorpId: lookups.bondsByCorpId,
         heldBondsByCorpId: lookups.bondsHeldByCorpId,
         ...(options.batchNppMarketEntryCredit ? { batchRelocationCredit: true } : {}),
