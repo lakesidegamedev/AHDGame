@@ -32,8 +32,8 @@ import urllib.request
 
 MAINTAINERS = {"Egg3901", "arle-bina"}
 BOTS = {"dependabot[bot]", "github-actions[bot]"}
-# Operator bots follow every rule that applies to contributors. The only difference is that
-# their `/approve <sha>` comment relaying a maintainer's approval is honoured.
+# Operator bots can approve another author's economy change on the exact revision.
+# Their approval comments continue to relay maintainer decisions.
 OPERATOR_BOTS = {"keir-bot"}
 # Contributors with a clean record in economy code. Their economy PRs merge on the normal
 # gate unless they disclose a conflict; a conflicted PR always needs a maintainer.
@@ -106,8 +106,13 @@ def is_promote(pr):
     return bool(head_repo) and head_repo == base_repo and (head.get("ref"), base.get("ref")) in PROMOTE_PAIRS
 
 
-def approved_by_review(reviews, head):
-    return any(r["user"]["login"] in MAINTAINERS and r["state"] == "APPROVED" and r.get("commit_id") == head for r in reviews)
+def approved_by_review(reviews, head, author, *, economy_only=False):
+    approvers = MAINTAINERS | OPERATOR_BOTS if economy_only else MAINTAINERS
+    return any(
+        r["user"]["login"] in approvers and r["user"]["login"] != author
+        and r["state"] == "APPROVED" and r.get("commit_id") == head
+        for r in reviews
+    )
 
 
 def approved_commits(reviews, comments, author):
@@ -174,7 +179,7 @@ def evaluate(pr, files, fetch_approvals, guard_only=False, changed_since=None):
     if economy or rules:
         head = pr["head"]["sha"]
         reviews, comments = fetch_approvals()
-        approved = approved_by_review(reviews, head) or approved_by_comment(comments, head, author)
+        approved = approved_by_review(reviews, head, author, economy_only=bool(economy and not rules)) or approved_by_comment(comments, head, author)
         # Governance files always need approval on the exact head; economy approval carries
         # over pushes that leave economy code untouched.
         if not approved and economy and not rules and changed_since:

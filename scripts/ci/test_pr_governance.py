@@ -80,6 +80,17 @@ class GovernanceTests(unittest.TestCase):
         self.assertTrue(run(pr(), reviews=[old]))
         self.assertTrue(run(pr(), reviews=[dict(ok, user={"login": "randomuser"})]))
 
+    def test_operator_review_approves_only_another_authors_exact_economy_head(self):
+        review = {"user": {"login": "keir-bot"}, "state": "APPROVED", "commit_id": HEAD}
+        self.assertEqual(run(pr(), reviews=[review]), [])
+        self.assertTrue(run(pr(author="keir-bot"), reviews=[review]))
+        self.assertTrue(run(pr(), files=ECON + [".github/workflows/a.yml"], reviews=[review]))
+        self.assertTrue(run(pr(), reviews=[dict(review, commit_id="1" * 40)],
+                            changed={"1" * 40: ["README.md"]}))
+        p = pr()
+        p["body"] = ""
+        self.assertTrue(run(p, reviews=[review]))
+
     def test_rules_files_need_approval_and_guard_only_skips_economy(self):
         self.assertTrue(run(pr(), files=[".github/workflows/a.yml"]))
         self.assertEqual(run(pr(), guard_only=True), [])
