@@ -100,13 +100,6 @@ export const SLOT_COST_MULT: Record<number, number> = {
 export const MAX_SPEC_RD_COST = 80;
 export const MAX_CAPSTONE_RD_COST = 95;
 
-export function v3SlotRdCost(baseCost: number, slot: number): number {
-  const raw = baseCost * (SLOT_COST_MULT[slot] ?? 1);
-  if (slot >= 10 && slot <= 12) return Math.min(raw, MAX_SPEC_RD_COST);
-  if (slot >= 13) return Math.min(raw, MAX_CAPSTONE_RD_COST);
-  return raw;
-}
-
 /** First v3 slot: specialization entries begin here. */
 export const V3_SPEC_SLOTS = [10, 11, 12] as const;
 /** Capstone slots: one per specialization, prereq = its entry. */
@@ -6421,8 +6414,12 @@ function specToNodeV3(
   baseCost: number
 ): TechTreeNode {
   const isSpec = slot >= 10 && slot <= 12;
+  const cost = Math.min(
+    baseCost * (SLOT_COST_MULT[slot] ?? 1),
+    isSpec ? MAX_SPEC_RD_COST : MAX_CAPSTONE_RD_COST
+  );
   return {
-    ...specToNode(spec, idOf(slot), decadeId, lane, slot, v3SlotRdCost(baseCost, slot)),
+    ...specToNode(spec, idOf(slot), decadeId, lane, slot, cost),
     prereqIds: isSpec ? [idOf(8), idOf(9)] : [idOf(slot - 3)],
     exclusiveGroup: isSpec ? `${idOf(0).replace(/-0$/, "")}-spec` : undefined,
   };
