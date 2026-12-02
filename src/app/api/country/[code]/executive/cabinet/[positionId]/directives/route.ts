@@ -47,7 +47,7 @@ export async function GET(_request: Request, { params }: Params) {
       return errorResponse(403, "Only the head of government or minister can view directives");
     const currentHead = headId ? await fenceDirectiveHead(db, countryId, headId, false) : null;
     const directives =
-      currentHead && member
+      currentHead && member && headId
         ? await cabinetDirectives(db)
             .find({
               countryId,

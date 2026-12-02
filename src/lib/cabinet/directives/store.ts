@@ -2,6 +2,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { DirectiveAction } from "./rules";
 import type { DirectiveHeadIdentity } from "./headFence";
+import { cabinetDirectivesCollection } from "@/lib/db/repositories/cabinetDirectives";
 
 export interface CabinetDirective {
   _id: ObjectId;
@@ -20,5 +21,5 @@ export interface CabinetDirective {
 }
 
 export function cabinetDirectives(db: Db) {
-  return db.collection<CabinetDirective>("cabinetDirectives");
+  return cabinetDirectivesCollection(db);
 }
