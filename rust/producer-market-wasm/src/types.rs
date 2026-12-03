@@ -135,6 +135,8 @@ pub struct ProducerFill {
     pub skip_outside_first: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supplier_offer_ids: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplier_set_index: Option<usize>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -166,7 +168,7 @@ pub struct SettleProducerMarketInput {
     pub market_first_accounts: Option<Vec<String>>,
     #[serde(default)]
     pub track_internal_deliveries: Option<bool>,
-    #[serde(default)]
+    #[serde(default, alias = "omitReceiptFills")]
     pub skip_trade_receipt_fills: Option<bool>,
     #[serde(default)]
     pub account_kinds: Option<IndexMap<String, String>>,
@@ -286,6 +288,8 @@ pub struct ProducerTradeReceiptOut {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pair_restriction_exempt_commodities: Option<Vec<String>>,
     pub fills: Vec<ProducerFill>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplier_offer_sets: Option<Vec<Vec<String>>>,
     pub trade_count: usize,
 }
 

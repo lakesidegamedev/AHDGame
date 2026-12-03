@@ -1,8 +1,11 @@
+use rustc_hash::FxHashMap;
+
 /// Exact port of `ProducerSupplyPool` in `supplyPoolRules.ts`.
-/// Uses Kahan-compensated weight summation and lazy `sold_per_weight` scaling
-/// so taking from a pooled price level is O(1).
+/// Uses Kahan-compensated weight summation, lazy `sold_per_weight` scaling,
+/// and O(1) `pos_by_offer` lookup so both pooled and direct takes are O(1).
 pub struct ProducerSupplyPool {
     offer_indices: Vec<usize>,
+    pos_by_offer: FxHashMap<usize, usize>,
     weights: Vec<f64>,
     accrued_sold: Vec<f64>,
     weight_sum: f64,
@@ -15,11 +18,14 @@ pub struct ProducerSupplyPool {
 impl ProducerSupplyPool {
     pub fn new(entries: Vec<(usize, f64)>) -> Self {
         let mut offer_indices = Vec::with_capacity(entries.len());
+        let mut pos_by_offer = FxHashMap::with_capacity_and_hasher(entries.len(), Default::default());
         let mut weights = Vec::with_capacity(entries.len());
         let mut weight_sum = 0.0_f64;
         let mut comp = 0.0_f64;
         for (idx, w) in entries {
             if w > 0.0 {
+                let pos = offer_indices.len();
+                pos_by_offer.insert(idx, pos);
                 offer_indices.push(idx);
                 weights.push(w);
                 let y = w - comp;
@@ -31,6 +37,7 @@ impl ProducerSupplyPool {
         let len = offer_indices.len();
         Self {
             offer_indices,
+            pos_by_offer,
             weights,
             accrued_sold: vec![0.0; len],
             weight_sum,
@@ -50,7 +57,7 @@ impl ProducerSupplyPool {
         if !(self.remaining_total > 0.0) {
             return 0.0;
         }
-        if let Some(pos) = self.offer_indices.iter().position(|&i| i == offer_idx) {
+        if let Some(&pos) = self.pos_by_offer.get(&offer_idx) {
             (self.weights[pos] * self.factor).max(0.0)
         } else {
             0.0
@@ -92,7 +99,7 @@ impl ProducerSupplyPool {
         if !(units > 0.0) || !(self.remaining_total > 0.0) {
             return 0.0;
         }
-        if let Some(pos) = self.offer_indices.iter().position(|&i| i == offer_idx) {
+        if let Some(&pos) = self.pos_by_offer.get(&offer_idx) {
             let cur_rem = (self.weights[pos] * self.factor).max(0.0);
             let taken = units.min(cur_rem);
             if !(taken > 0.0) {
