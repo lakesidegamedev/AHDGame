@@ -19,6 +19,9 @@ function stubDb(opts: {
           find: () => ({ sort: () => ({ toArray: async () => opts.contracts }) }),
         };
       }
+      if (name === "defenceBoardOffers") {
+        return { find: () => ({ sort: () => ({ toArray: async () => [] }) }) };
+      }
       if (name === "corporateSectors") {
         return { find: () => ({ toArray: async () => opts.sectors ?? [] }) };
       }

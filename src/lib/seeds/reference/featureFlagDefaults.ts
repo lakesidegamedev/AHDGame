@@ -127,6 +127,9 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   crisisV2StagesEnabled: true,
   campaignLiveGdpBasisEnabled: true,
   cyberOperationsEnabled: true,
+  // The defence requirements board: the ministry posts production from arsenal shortfalls.
+  // A running world has no stage, so its procurement is unchanged until an operator sets one.
+  defenceBoardStage: 1,
 } as const satisfies Partial<GameConfig>;
 
 export type FreshWorldGameConfigFlagKey = keyof typeof FRESH_WORLD_GAME_CONFIG_FLAGS;

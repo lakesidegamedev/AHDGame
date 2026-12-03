@@ -65,9 +65,10 @@ export function driftReadiness(
   current: number,
   posture: Posture,
   arrearsRatio = 0,
-  tier?: string | null
+  tier?: string | null,
+  arsenalSuppression = 0
 ): number {
-  const target = readinessBaselineOf(posture, arrearsRatio, tier);
+  const target = readinessBaselineOf(posture, arrearsRatio, tier, arsenalSuppression);
   if (current < target) return Math.min(target, current + READINESS_DRIFT_STEP);
   if (current > target) return Math.max(target, current - READINESS_DRIFT_STEP);
   return current;
@@ -173,16 +174,27 @@ export async function applyReadinessDrift(
    * The defence seat's department-wide readiness setting. Seatless nations have none and
    * pass null, which reads as "standard", the posture they actually run at.
    */
-  tier?: string | null
+  tier?: string | null,
+  /** Share of readiness the country's unmet materiel reserve costs, 0..1. */
+  arsenalSuppression = 0
 ): Promise<void> {
   const ops = units
-    .map((u) => ({ u, next: driftReadiness(u.readiness, u.posture, arrearsRatio, tier) }))
+    .map((u) => ({
+      u,
+      next: driftReadiness(u.readiness, u.posture, arrearsRatio, tier, arsenalSuppression),
+    }))
     .filter(({ u, next }) => next !== u.readiness)
     .map(({ u, next }) => ({
       updateOne: { filter: { _id: u._id }, update: { $set: { readiness: next } } },
     }));
   if (ops.length) await getMilitaryUnitsCollection(db).bulkWrite(ops);
   for (const unit of units) {
-    unit.readiness = driftReadiness(unit.readiness, unit.posture, arrearsRatio, tier);
+    unit.readiness = driftReadiness(
+      unit.readiness,
+      unit.posture,
+      arrearsRatio,
+      tier,
+      arsenalSuppression
+    );
   }
 }
