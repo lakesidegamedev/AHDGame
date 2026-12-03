@@ -48,9 +48,26 @@ export function runRustSettleProducerMarket(
   const mod = loadWasmModule();
   if (!mod) return null;
 
+  // Deduplicate shared eligibleOfferIds arrays by reference so JSON stays compact
+  // and Rust builds each HashSet once instead of once per order.
+  const eligibleSetTable: (readonly string[])[] = [];
+  const eligibleSetIndex = new Map<readonly string[], number>();
+  const orders = input.orders.map((o) => {
+    if (!o.eligibleOfferIds) return o;
+    let idx = eligibleSetIndex.get(o.eligibleOfferIds);
+    if (idx === undefined) {
+      idx = eligibleSetTable.length;
+      eligibleSetTable.push(o.eligibleOfferIds);
+      eligibleSetIndex.set(o.eligibleOfferIds, idx);
+    }
+    return { ...o, eligibleOfferIds: undefined, eligibleSetIndex: idx };
+  });
+
   // Serialize Maps/Sets to JSON-friendly shapes expected by Rust serde
   const payload = {
     ...input,
+    orders,
+    eligibleOfferSets: eligibleSetTable.length > 0 ? eligibleSetTable : undefined,
     checkBudget: undefined,
     blockedAccountPairs: input.blockedAccountPairs
       ? [...input.blockedAccountPairs.entries()].map(([k, v]) => [k, [...v]])
