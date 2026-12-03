@@ -295,11 +295,17 @@ function* replayTrades(
       bookRank.set(offer, rank);
       bookOf.set(offer, key);
     });
+  const namedByIds = new WeakMap<
+    readonly string[],
+    { book: string; unitPrice: number | null; offers: ProducerOffer[] }
+  >();
   const namedSuppliers = (
     ids: readonly string[],
     book: string,
     unitPrice: number | null
   ): ProducerOffer[] => {
+    const cached = namedByIds.get(ids);
+    if (cached && cached.book === book && cached.unitPrice === unitPrice) return cached.offers;
     const named: ProducerOffer[] = [];
     for (const id of new Set(ids)) {
       const offer = offersById.get(id);
@@ -307,7 +313,9 @@ function* replayTrades(
       if (unitPrice != null && !sameValueZero(offer.unitPrice, unitPrice)) continue;
       named.push(offer);
     }
-    return named.sort((a, b) => bookRank.get(a)! - bookRank.get(b)!);
+    named.sort((a, b) => bookRank.get(a)! - bookRank.get(b)!);
+    if (ids.length > 2) namedByIds.set(ids, { book, unitPrice, offers: named });
+    return named;
   };
   let fillIndex = 0;
   for (const fill of receipt.fills) {
@@ -378,7 +386,6 @@ function* replayTrades(
     const order = orders.get(fill.orderId);
     if (!order) throw new Error("Missing producer trade order");
     const eligible = eligibleSetOf(order);
-    const suppliers = fill.supplierOfferIds && new Set(fill.supplierOfferIds);
     const internal = fill.kind === "internalTransfer";
     const book = bookKey(order.commodity, fill.spillBook ?? order.book);
     const matchesOrder = (offer: ProducerOffer) =>
@@ -391,7 +398,6 @@ function* replayTrades(
           order.contractUnitPrice != null && order.supplierOfferId === offer.id
         )) &&
       (!order.supplierOfferId || offer.id === order.supplierOfferId) &&
-      (!suppliers || suppliers.has(offer.id)) &&
       (!eligible || eligible.has(offer.id) || !!order.fallbackOfferIds?.includes(offer.id)) &&
       (!fill.sellerState || offer.stateId === fill.sellerState) &&
       (!fill.homeCountry || offer.countryId === order.countryId) &&

@@ -6,7 +6,7 @@ use crate::types::*;
 use crate::whole_purchases::{
     apply_fill_release, whole_unit_release, SupplyShare, WholePurchaseReservations,
 };
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 const DUST: f64 = 1e-12;
@@ -78,6 +78,7 @@ struct MarketCtx<'a> {
     skip_fills: bool,
     track_internal: bool,
     fills: Vec<ProducerFill>,
+    pro_rata_supplier_sets: IndexSet<Vec<usize>>,
     trade_count: usize,
     prices: FxHashMap<(&'a str, &'a str), PriceRow>,
     internal_deliveries: FxHashMap<(String, String), InternalDelivery>,
@@ -201,7 +202,7 @@ impl<'a> MarketCtx<'a> {
         self.remaining[offer_idx]
     }
 
-    fn execute_direct_trade(
+    fn execute_direct_trade<const RECORD_FILL: bool>(
         &mut self,
         order_idx: usize,
         offer_idx: usize,
@@ -267,7 +268,7 @@ impl<'a> MarketCtx<'a> {
         self.record_delivery_across(offer, order, actual);
         self.trade_count += 1;
 
-        if !self.skip_fills || spill_book.is_some() || (!internal && order.whole_units.unwrap_or(false)) {
+        if RECORD_FILL && (!self.skip_fills || spill_book.is_some() || (!internal && order.whole_units.unwrap_or(false))) {
             let fill_idx = self.fills.len();
             self.fills.push(ProducerFill {
                 grid: None,
@@ -626,6 +627,7 @@ pub fn settle_producer_market(
         skip_fills,
         track_internal,
         fills: Vec::new(),
+        pro_rata_supplier_sets: IndexSet::new(),
         trade_count: 0,
         prices: FxHashMap::default(),
         internal_deliveries: FxHashMap::default(),
@@ -1239,7 +1241,7 @@ pub fn settle_producer_market(
                     if !(take > DUST) {
                         continue;
                     }
-                    let moved = ctx.execute_direct_trade(
+                    let moved = ctx.execute_direct_trade::<true>(
                         oi,
                         fi,
                         take,
@@ -1311,7 +1313,7 @@ pub fn settle_producer_market(
                     continue;
                 }
                 let sb = Some(input.offers[fi].book.clone());
-                let moved = ctx.execute_direct_trade(oi, fi, take, price, None, false, None, false, sb);
+                let moved = ctx.execute_direct_trade::<true>(oi, fi, take, price, None, false, None, false, sb);
                 wanted -= moved;
             }
         }
@@ -1539,7 +1541,17 @@ pub fn settle_producer_market(
     // Deduplicate repeated supplier_offer_ids lists across fills so output JSON stays compact
     let mut supplier_offer_sets: Vec<Vec<String>> = Vec::new();
     let mut sup_set_map: FxHashMap<Vec<String>, usize> = FxHashMap::default();
+    // Resolve temporary pro-rata indices in receipt order, also sharing sets from ordinary fills.
+    let mut resolved = vec![None; ctx.pro_rata_supplier_sets.len()];
     for fill in &mut ctx.fills {
+        if let Some(group) = fill.supplier_set_index {
+            if let Some(index) = resolved[group] {
+                fill.supplier_set_index = Some(index);
+                continue;
+            }
+            let ids = &ctx.pro_rata_supplier_sets[group];
+            fill.supplier_offer_ids = Some(ids.iter().map(|&i| input.offers[i].id.clone()).collect());
+        }
         if let Some(ids) = fill.supplier_offer_ids.take() {
             if ids.len() <= 2 {
                 fill.supplier_offer_ids = Some(ids);
@@ -1552,6 +1564,7 @@ pub fn settle_producer_market(
                     supplier_offer_sets.push(ids);
                     next
                 };
+                if let Some(group) = fill.supplier_set_index { resolved[group] = Some(idx); }
                 fill.supplier_set_index = Some(idx);
             }
         }
@@ -2026,7 +2039,7 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                             .min(ctx.offer_remaining(fi))
                             .min(ctx.order_remaining_units(oi));
                         if take > DUST {
-                            moved_round += ctx.execute_direct_trade(
+                            moved_round += ctx.execute_direct_trade::<true>(
                                 oi, fi, take, price, None, false, None, false, None,
                             );
                         }
@@ -2094,7 +2107,7 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
                     let max_by_budget = if price > 0.0 { budget / price } else { wanted };
                     let take = wanted.min(avail).min(max_by_budget);
                     if take > DUST {
-                        ctx.execute_direct_trade(oi, fi, take, price, None, false, None, false, None);
+                        ctx.execute_direct_trade::<true>(oi, fi, take, price, None, false, None, false, None);
                     }
                 }
             }
@@ -2542,47 +2555,51 @@ fn take_pro_rata_from_offers(
     let shares = pro_rata_shares(take, &weights);
     let mut total_moved = 0.0;
     let first_fill_idx = ctx.fills.len();
-    let mut active_offer_ids: Vec<String> = Vec::new();
+    let whole_units = ctx.input.orders[oi].whole_units.unwrap_or(false);
+    let record_group = !whole_units && (!ctx.skip_fills || spill_book.is_some());
+    let mut suppliers = Vec::new();
     for (&fi, &sh) in offer_idxs.iter().zip(shares.iter()) {
-        if sh > DUST {
-            let moved = ctx.execute_direct_trade(
-                oi,
-                fi,
-                sh,
-                price,
-                own_tier_opt,
-                skip_outside_first,
-                seller_state.clone(),
-                home_country,
-                spill_book.clone(),
-            );
-            if moved > DUST {
-                total_moved += moved;
-                active_offer_ids.push(ctx.input.offers[fi].id.clone());
+        if !(sh > DUST) {
+            continue;
+        }
+        let first = ctx.fills.len() == first_fill_idx;
+        let moved = if whole_units || (record_group && first) {
+            ctx.execute_direct_trade::<true>(
+                oi, fi, sh, price, own_tier_opt, skip_outside_first,
+                seller_state.clone(), home_country, spill_book.clone(),
+            )
+        } else {
+            ctx.execute_direct_trade::<false>(
+                oi, fi, sh, price, own_tier_opt, skip_outside_first, None, home_country, None,
+            )
+        };
+        if !(moved > DUST) {
+            continue;
+        }
+        total_moved += moved;
+        if record_group {
+            suppliers.push(fi);
+            if !first {
+                let fill = &mut ctx.fills[first_fill_idx];
+                if fill.seller_country != ctx.input.offers[fi].country_id {
+                    fill.seller_country = None;
+                }
             }
         }
     }
-    // Collapse multiple same-price fills from one pro-rata take into a single receipt fill
-    // with supplierOfferIds, keeping receipt space linear.
-    if ctx.fills.len() > first_fill_idx + 1 && !ctx.input.orders[oi].whole_units.unwrap_or(false) {
-        let mut combined = ctx.fills[first_fill_idx].clone();
-        let mut sum_units = combined.units;
-        let mut single_country = combined.seller_country.clone();
-        for f in &ctx.fills[first_fill_idx + 1..] {
-            sum_units += f.units;
-            if single_country != f.seller_country {
-                single_country = None;
+    if suppliers.len() > 1 {
+        let eligible = ctx.order_eligible_set(oi).is_some();
+        let fill = &mut ctx.fills[first_fill_idx];
+        fill.units = total_moved;
+        if fill.kind == "sale" && (fill.supplier_offer_ids.is_some() || eligible) {
+            if suppliers.len() > 2 {
+                let (index, _) = ctx.pro_rata_supplier_sets.insert_full(suppliers);
+                fill.supplier_offer_ids = None;
+                fill.supplier_set_index = Some(index);
+            } else {
+                fill.supplier_offer_ids = Some(suppliers.iter().map(|&i| ctx.input.offers[i].id.clone()).collect());
             }
         }
-        combined.units = sum_units;
-        combined.seller_country = single_country;
-        if combined.kind == "sale"
-            && (combined.supplier_offer_ids.is_some() || ctx.order_eligible_set(oi).is_some())
-        {
-            combined.supplier_offer_ids = Some(active_offer_ids);
-        }
-        ctx.fills.truncate(first_fill_idx);
-        ctx.fills.push(combined);
     }
     total_moved
 }
