@@ -117,6 +117,14 @@ describe("getCountryForCurrency", () => {
     expect(getCountryForCurrency("CAD")).toBe("CA");
   });
 
+  it("resolves modern currencies to the anchor shared with their predecessor", () => {
+    expect(getCountryForCurrency("RUB")).toBe("RU");
+    expect(getCountryForCurrency("TRY")).toBe("TR");
+    expect(getCountryForCurrency("PLN")).toBe("PL");
+    expect(getCountryForCurrency("RON")).toBe("RO");
+    expect(getCountryForCurrency("BGN")).toBe("BG");
+  });
+
   it("returns null for a currency no country uses, keeping the trade guard", () => {
     expect(getCountryForCurrency(UNKNOWN_CURRENCY)).toBeNull();
   });

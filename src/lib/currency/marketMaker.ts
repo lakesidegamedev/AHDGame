@@ -63,18 +63,24 @@ interface MarketMakerTradeResult {
   tradeHistoryId?: ObjectId;
 }
 
+/** Modern currencies whose anchor country still maps to its predecessor in the
+ * era-blind identity table (RU→SUR, TR→TRL, PL→PLZ, RO→ROL, BG→BGL). The live
+ * exchangeRates doc is keyed by country, so the shared anchor backs both codes. */
+const MODERN_SHARED_ANCHOR_CURRENCIES = new Set<CurrencyCode>(["RUB", "TRY", "PLN", "RON", "BGN"]);
+
 /**
  * Look up the anchor countryId whose exchangeRates doc backs a currency.
  * Uses the explicit {@link CURRENCY_ANCHOR_COUNTRY} map so EUR always resolves to
  * DE (the country that holds the live EUR rate), never to IE which has no doc.
- * Returns null for a currency no country actually uses (e.g. CAD, which only has
- * a USD-parity fallback in the anchor map) — preserving the "Invalid currency
+ *
+ * Returns null for a currency with no anchor, preserving the "Invalid currency
  * code" trade guard.
  */
 export function getCountryForCurrency(currencyCode: CurrencyCode): CountryId | null {
   const anchor = CURRENCY_ANCHOR_COUNTRY[currencyCode];
-  if (!anchor || COUNTRY_CURRENCY_MAP[anchor] !== currencyCode) return null;
-  return anchor;
+  if (!anchor) return null;
+  if (COUNTRY_CURRENCY_MAP[anchor] === currencyCode) return anchor;
+  return MODERN_SHARED_ANCHOR_CURRENCIES.has(currencyCode) ? anchor : null;
 }
 
 /**
