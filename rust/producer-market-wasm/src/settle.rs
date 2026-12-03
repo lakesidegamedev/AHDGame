@@ -90,14 +90,14 @@ struct MarketCtx<'a> {
     by_book: FxHashMap<(String, String), Vec<PriceLevel>>,
     /// Offer index -> (book_key_tuple, level_idx)
     offer_pool_loc: Vec<Option<((String, String), usize)>>,
-    /// Deduplicated eligible offer sets table + per-order index into it
-    eligible_sets_table: Vec<FxHashSet<String>>,
+    /// Deduplicated eligible offer sets table (indexed by offer_idx: usize) + per-order index into it
+    eligible_sets_table: Vec<FxHashSet<usize>>,
     order_eligible_idx: Vec<Option<usize>>,
 }
 
 impl<'a> MarketCtx<'a> {
     #[inline]
-    fn order_eligible_set(&self, oi: usize) -> Option<&FxHashSet<String>> {
+    fn order_eligible_set(&self, oi: usize) -> Option<&FxHashSet<usize>> {
         self.order_eligible_idx[oi].map(|idx| &self.eligible_sets_table[idx])
     }
 
@@ -499,12 +499,16 @@ pub fn settle_producer_market(
     let mut order_results = Vec::with_capacity(input.orders.len());
     let mut quantity_groups: FxHashMap<String, QuantityGroupState> = FxHashMap::default();
     let mut spend_groups: FxHashMap<String, SpendGroupState> = FxHashMap::default();
-    let mut eligible_sets_table: Vec<FxHashSet<String>> = input
+    let mut eligible_sets_table: Vec<FxHashSet<usize>> = input
         .eligible_offer_sets
         .as_ref()
         .map(|sets| {
             sets.iter()
-                .map(|ids| ids.iter().cloned().collect::<FxHashSet<String>>())
+                .map(|ids| {
+                    ids.iter()
+                        .filter_map(|id| offer_idx_by_id.get(id).copied())
+                        .collect::<FxHashSet<usize>>()
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -556,7 +560,11 @@ pub fn settle_producer_market(
             order_eligible_idx.push(Some(set_idx));
         } else if let Some(ref ids) = order.eligible_offer_ids {
             let idx = eligible_sets_table.len();
-            eligible_sets_table.push(ids.iter().cloned().collect());
+            eligible_sets_table.push(
+                ids.iter()
+                    .filter_map(|id| offer_idx_by_id.get(id).copied())
+                    .collect(),
+            );
             order_eligible_idx.push(Some(idx));
         } else {
             order_eligible_idx.push(None);
@@ -805,7 +813,7 @@ pub fn settle_producer_market(
                         continue;
                     }
                     if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                        if !elig.contains(&offer.id) {
+                        if !elig.contains(&fi) {
                             continue;
                         }
                     }
@@ -1104,7 +1112,7 @@ pub fn settle_producer_market(
                         continue;
                     }
                     if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                        if !elig.contains(&offer.id) {
+                        if !elig.contains(&fi) {
                             continue;
                         }
                     }
@@ -1230,7 +1238,7 @@ pub fn settle_producer_market(
                         continue;
                     }
                     if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                        if !elig.contains(&offer.id) {
+                        if !elig.contains(&fi) {
                             continue;
                         }
                     }
@@ -1823,17 +1831,18 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                     }
                 }
             } else {
-                // Routed/restricted demand-curve fair-share: one pass grouped by (eligible_set_idx, max_price)
-                let mut by_class: IndexMap<(Option<usize>, u64), Vec<(usize, f64)>> = IndexMap::new();
+                // Routed/restricted demand-curve fair-share: one pass grouped by eligible_set_idx ONLY
+                let mut by_class: IndexMap<Option<usize>, (Vec<(usize, f64)>, f64)> = IndexMap::new();
                 for &(oi, rem) in &active {
-                    let key = (
-                        ctx.order_eligible_idx[oi],
-                        ctx.input.orders[oi].maximum_unit_price.to_bits(),
-                    );
-                    by_class.entry(key).or_default().push((oi, rem));
+                    let key = ctx.order_eligible_idx[oi];
+                    let lim = ctx.input.orders[oi].maximum_unit_price;
+                    let entry = by_class.entry(key).or_insert_with(|| (Vec::new(), 0.0));
+                    entry.0.push((oi, rem));
+                    if lim > entry.1 {
+                        entry.1 = lim;
+                    }
                 }
-                for ((elig_idx, max_p_bits), class_orders) in by_class {
-                    let max_p = f64::from_bits(max_p_bits);
+                for (elig_idx, (class_orders, max_p)) in by_class {
                     let class_want: f64 = class_orders.iter().map(|&(_, r)| r).sum();
                     let mut candidates = Vec::new();
                     for li in 0..level_count {
@@ -1844,7 +1853,7 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                         for &fi in &ctx.by_book.get(&bk).unwrap()[li].offer_indices {
                             let offer = &ctx.input.offers[fi];
                             if let Some(eidx) = elig_idx {
-                                if !ctx.eligible_sets_table[eidx].contains(&offer.id) {
+                                if !ctx.eligible_sets_table[eidx].contains(&fi) {
                                     continue;
                                 }
                             }
@@ -1868,28 +1877,46 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                         if !(g.units > 1e-9) {
                             continue;
                         }
-                        let weights: Vec<f64> = class_orders
+                        let eligible_class: Vec<(usize, f64)> = class_orders
+                            .iter()
+                            .copied()
+                            .filter(|&(oi, _)| {
+                                ctx.input.orders[oi].maximum_unit_price + DUST >= g.unit_price
+                                    && ctx.order_remaining_units(oi) > 1e-9
+                                    && ctx.order_remaining_budget(oi) > 1e-9
+                            })
+                            .collect();
+                        if eligible_class.is_empty() {
+                            continue;
+                        }
+                        let weights: Vec<f64> = eligible_class
                             .iter()
                             .map(|&(oi, _)| ctx.order_remaining_units(oi))
                             .collect();
                         let proposed = pro_rata_shares(g.units, &weights);
-                        let limits = build_fair_limits(ctx, &class_orders, g.unit_price);
+                        let limits = build_fair_limits(ctx, &eligible_class, g.unit_price);
                         let shares = cap_shared_shares(&proposed, &limits);
-                        for (idx_a, &(oi, _)) in class_orders.iter().enumerate() {
-                            let take = shares[idx_a].min(ctx.order_remaining_units(oi));
-                            if take > 1e-9 {
-                                take_pro_rata_from_offers(
-                                    ctx,
-                                    oi,
-                                    &g.offer_indices,
-                                    take,
-                                    g.unit_price,
-                                    None,
-                                    false,
-                                    None,
-                                    false,
-                                    None,
-                                );
+                        if ctx.skip_fills && !ctx.tracked
+                            && eligible_class.iter().all(|&(oi, _)| !ctx.input.orders[oi].whole_units.unwrap_or(false))
+                        {
+                            execute_batch_fair_pro_rata(ctx, &eligible_class, &shares, &g.offer_indices, g.unit_price);
+                        } else {
+                            for (idx_a, &(oi, _)) in eligible_class.iter().enumerate() {
+                                let take = shares[idx_a].min(ctx.order_remaining_units(oi));
+                                if take > 1e-9 {
+                                    take_pro_rata_from_offers(
+                                        ctx,
+                                        oi,
+                                        &g.offer_indices,
+                                        take,
+                                        g.unit_price,
+                                        None,
+                                        false,
+                                        None,
+                                        false,
+                                        None,
+                                    );
+                                }
                             }
                         }
                     }
@@ -1972,7 +1999,7 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                             continue;
                         }
                         if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                            if !elig.contains(&offer.id) {
+                            if !elig.contains(&fi) {
                                 continue;
                             }
                         }
@@ -2100,7 +2127,7 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
                     continue;
                 }
                 if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                    if !elig.contains(&offer.id) {
+                    if !elig.contains(&fi) {
                         continue;
                     }
                 }
@@ -2146,7 +2173,7 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
                         continue;
                     }
                     if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                        if !elig.contains(&offer.id) {
+                        if !elig.contains(&fi) {
                             continue;
                         }
                     }
@@ -2238,7 +2265,7 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
         for fi in offer_idxs {
             let offer = &ctx.input.offers[fi];
             if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                if !elig.contains(&offer.id) {
+                if !elig.contains(&fi) {
                     continue;
                 }
             }
@@ -2320,7 +2347,7 @@ fn clear_local_filtered(ctx: &mut MarketCtx, oi: usize, same_state: bool, same_c
                     continue;
                 }
                 if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                    if !elig.contains(&offer.id) {
+                    if !elig.contains(&fi) {
                         continue;
                     }
                 }
@@ -2378,7 +2405,7 @@ fn clear_local_filtered(ctx: &mut MarketCtx, oi: usize, same_state: bool, same_c
                 continue;
             }
             if let Some(ref elig) = ctx.order_eligible_set(oi) {
-                if !elig.contains(&offer.id) {
+                if !elig.contains(&fi) {
                     continue;
                 }
             }
@@ -2443,6 +2470,93 @@ fn build_fair_limits(ctx: &MarketCtx, active: &[(usize, f64)], price: f64) -> Ve
             lims
         })
         .collect()
+}
+
+fn execute_batch_fair_pro_rata(
+    ctx: &mut MarketCtx,
+    eligible_orders: &[(usize, f64)],
+    shares: &[f64],
+    offer_idxs: &[usize],
+    price: f64,
+) {
+    let mut total_avail = 0.0;
+    let mut weights = Vec::with_capacity(offer_idxs.len());
+    for &fi in offer_idxs {
+        let r = ctx.offer_remaining(fi);
+        weights.push(r);
+        total_avail += r;
+    }
+    if !(total_avail > DUST) {
+        return;
+    }
+    let mut total_wanted = 0.0;
+    let mut takes = Vec::with_capacity(eligible_orders.len());
+    for (idx_a, &(oi, _)) in eligible_orders.iter().enumerate() {
+        let rem = ctx.order_remaining_units(oi);
+        let budget = ctx.order_remaining_budget(oi);
+        let max_b = if price > 0.0 { budget / price } else { rem };
+        let t = shares[idx_a].min(rem).min(max_b);
+        if t > 1e-9 {
+            takes.push((oi, t));
+            total_wanted += t;
+        }
+    }
+    if !(total_wanted > DUST) {
+        return;
+    }
+    let scale = (total_avail / total_wanted).min(1.0);
+    let actual_total = total_wanted * scale;
+    if !(actual_total > DUST) {
+        return;
+    }
+    for (oi, t) in takes {
+        let actual = t * scale;
+        let amount = actual * price;
+        let order = &ctx.input.orders[oi];
+        ctx.order_results[oi].delivered_units += actual;
+        ctx.order_results[oi].cost += amount;
+        if let Some(qg) = &order.quantity_group {
+            if let Some(st) = ctx.quantity_groups.get_mut(&qg.id) {
+                st.remaining = (st.remaining - actual).max(0.0);
+            }
+        }
+        if let Some(b) = ctx.budgets.get_mut(&order.account_id) {
+            *b = (*b - amount).max(0.0);
+        }
+        ctx.spend_from_group(order, amount);
+        if let Some(c) = ctx.cash.get_mut(&order.account_id) {
+            *c -= amount;
+        }
+        ctx.order_spent[oi] += amount;
+    }
+    let offer_shares = pro_rata_shares(actual_total, &weights);
+    for (&fi, &sh) in offer_idxs.iter().zip(offer_shares.iter()) {
+        if !(sh > DUST) {
+            continue;
+        }
+        let avail = ctx.offer_remaining(fi);
+        let actual = sh.min(avail);
+        if !(actual > DUST) {
+            continue;
+        }
+        ctx.remaining[fi] = (avail - actual).max(0.0);
+        if let Some((ref bk, li)) = ctx.offer_pool_loc[fi] {
+            if let Some(levels) = ctx.by_book.get_mut(bk) {
+                levels[li].pool.take_offer(fi, actual);
+            }
+        }
+        let offer = &ctx.input.offers[fi];
+        let amount = actual * price;
+        ctx.offer_results[fi].sold_units += actual;
+        ctx.offer_results[fi].delivered_units += actual;
+        ctx.offer_results[fi].revenue += amount;
+        if let Some(c) = ctx.cash.get_mut(&offer.account_id) {
+            *c += amount;
+        }
+    }
+    let first_order = &ctx.input.orders[eligible_orders[0].0];
+    ctx.record_price(&first_order.commodity, &first_order.book, actual_total, actual_total * price);
+    ctx.trade_count += eligible_orders.len() * offer_idxs.len();
 }
 
 fn take_pro_rata_from_offers(
