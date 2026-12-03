@@ -69,6 +69,8 @@ pub struct PurchaseOrder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eligible_offer_ids: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eligible_set_index: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quantity_group: Option<QuantityGroup>,
@@ -142,6 +144,8 @@ pub struct SettleProducerMarketInput {
     pub accounts: Vec<MarketAccount>,
     pub offers: Vec<ProducerOffer>,
     pub orders: Vec<PurchaseOrder>,
+    #[serde(default)]
+    pub eligible_offer_sets: Option<Vec<Vec<String>>>,
     #[serde(default)]
     pub electricity_network: Option<ElectricityNetwork>,
     #[serde(default)]
