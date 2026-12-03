@@ -28,11 +28,11 @@ function plan(): SupplyAgreementSettlements & {
       ["seller", 100],
     ]),
     txEntries: [],
-    settledCount: 2500,
+    settledCount: 9000,
     totalPremiumAnchor: 100,
     settledPremiums: [],
     damages: [],
-    deliveries: Array.from({ length: 2500 }, () => ({
+    deliveries: Array.from({ length: 9000 }, () => ({
       agreementId: new ObjectId().toString(),
       supplierCorpId: "seller",
       buyerCorpId: "buyer",
@@ -102,13 +102,13 @@ describe("frozen supply cash and bounded receipt tails", () => {
     };
     await expect(replaySupplyPlan(fault.db, manifest, apply)).rejects.toThrow();
     expect(fault.crashed).toBe(true);
-    expect(memory.collection("projectionCount").docs[0].count).toBeGreaterThanOrEqual(1024);
-    expect(memory.collection("projectionCount").docs[0].count).toBeLessThan(2500);
+    expect(memory.collection("projectionCount").docs[0].count).toBeGreaterThanOrEqual(4096);
+    expect(memory.collection("projectionCount").docs[0].count).toBeLessThan(9000);
     expect(await pendingSupplyCashPlans(db)).toEqual([manifest]);
     await replaySupplyPlan(fault.db, manifest, apply);
-    expect(memory.collection("projectionCount").docs[0].count).toBe(2500);
+    expect(memory.collection("projectionCount").docs[0].count).toBe(9000);
     expect(await pendingSupplyCashPlans(db)).toEqual([]);
     await replaySupplyPlan(fault.db, manifest, apply);
-    expect(memory.collection("projectionCount").docs[0].count).toBe(2500);
+    expect(memory.collection("projectionCount").docs[0].count).toBe(9000);
   });
 });

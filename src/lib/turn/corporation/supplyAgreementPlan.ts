@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import { BSON, type Db } from "mongodb";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
@@ -7,7 +7,8 @@ import type { SupplyAgreementSettlements } from "./settleSupplyAgreementsAllocat
 const CASH_PHASE = "supply-agreement-cash";
 const CHUNK_PHASE = "supply-agreement-plan-chunk";
 const PROJECTION_PHASE = "supply-agreement-projection";
-const CHUNK_ROWS = 1024;
+const CHUNK_ROWS = 4096;
+const MAX_PART_BYTES = 15 * 1024 * 1024;
 export type SupplyPlanPart = Pick<
   SupplyAgreementSettlements,
   "deliveries" | "damages" | "settledPremiums" | "txEntries"
@@ -70,16 +71,27 @@ export async function prepareSupplyCashPlan(
     async (db) => {
       const plan = await prepare(db);
       const count = Math.max(
-        ...[plan.deliveries, plan.damages, plan.settledPremiums, plan.txEntries].map((rows) =>
-          Math.ceil(rows.length / CHUNK_ROWS)
-        )
+        plan.deliveries.length,
+        plan.damages.length,
+        plan.settledPremiums.length,
+        plan.txEntries.length
       );
       const docs: StoredPlanPart[] = [];
-      for (let index = 0; index < count; index++) {
-        const start = index * CHUNK_ROWS,
-          end = start + CHUNK_ROWS;
+      const slice = (start: number, end: number): SupplyPlanPart => ({
+        deliveries: plan.deliveries.slice(start, end),
+        damages: plan.damages.slice(start, end),
+        settledPremiums: plan.settledPremiums.slice(start, end),
+        txEntries: plan.txEntries.slice(start, end),
+      });
+      for (let start = 0; start < count;) {
+        let end = Math.min(start + CHUNK_ROWS, count);
+        let result = slice(start, end);
+        while (BSON.calculateObjectSize(result) > MAX_PART_BYTES && end - start > 1) {
+          end = start + Math.ceil((end - start) / 2);
+          result = slice(start, end);
+        }
         docs.push({
-          _id: `supply-plan:${worldId}:${turn}:${index}`,
+          _id: `supply-plan:${worldId}:${turn}:${docs.length}`,
           kind: "turn-value-settlement",
           phase: CHUNK_PHASE,
           status: "applied",
@@ -89,13 +101,9 @@ export async function prepareSupplyCashPlan(
           legs: [],
           projections: [],
           createdAt: now,
-          result: {
-            deliveries: plan.deliveries.slice(start, end),
-            damages: plan.damages.slice(start, end),
-            settledPremiums: plan.settledPremiums.slice(start, end),
-            txEntries: plan.txEntries.slice(start, end),
-          },
+          result,
         });
+        start = end;
       }
       if (docs.length)
         await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: true });
