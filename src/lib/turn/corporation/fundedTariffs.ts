@@ -89,9 +89,10 @@ export function tariffsAtClose(input: {
   table: ImportTariffTable;
   collectorOf: (countryId: string) => string | null;
   closingCash: Map<string, number>;
+  trades?: Parameters<typeof fundedTariffs>[0]["trades"];
 }): TariffClose {
   const result = fundedTariffs({
-    trades: producerTradeFlows(input.market.tradeReceipt),
+    trades: input.trades ?? producerTradeFlows(input.market.tradeReceipt),
     table: input.table,
     collectorOf: input.collectorOf,
     cashOf: (id) => input.closingCash.get(id) ?? 0,
@@ -158,12 +159,16 @@ export function collectionsAtClose(input: {
 }): TariffClose | null {
   if (!input.table && !input.levyByPlant.size) return null;
   const collectorOf = (c: string) => input.collectors.get(c) ?? null;
+  const sharedTrades =
+    input.table && input.levyByPlant.size > 0
+      ? [...producerTradeFlows(input.market.tradeReceipt)]
+      : undefined;
   const tariffs = input.table
-    ? tariffsAtClose({ ...input, collectorOf, table: input.table })
+    ? tariffsAtClose({ ...input, collectorOf, table: input.table, trades: sharedTrades })
     : { transfers: [], paidByAccount: new Map<string, number>(), meta: emptyTariffMeta() };
   if (!input.levyByPlant.size) return tariffs;
   const close = automationLevyTransfers({
-    trades: producerTradeFlows(input.market.tradeReceipt),
+    trades: sharedTrades ?? producerTradeFlows(input.market.tradeReceipt),
     levyByPlant: input.levyByPlant,
     collectorOf,
     cashOf: (id) => input.closingCash.get(id) ?? 0,

@@ -1087,16 +1087,26 @@ async function prepareRunFundedProducerTurn(
     const carryTargetByCountry: Record<string, LineCarry> = {};
     if (carryShare > 0) {
       // Settled outcomes name account, commodity, book, and optional public stateId.
-      const outcomes = (market.orderOutcomes ?? []).map((o) => ({
-        id: publicOrderId(o.accountId, o.commodity, o.book, o.stateId),
-        requestedUnits: o.requestedUnits,
-        deliveredUnits: o.deliveredUnits,
-      }));
+      // Index once before iterating all countries (avoids O(countries * orders) map rebuilds).
+      const outcomesById = new Map<
+        string,
+        { id: string; requestedUnits: number; deliveredUnits: number }
+      >();
+      for (const o of market.orderOutcomes ?? []) {
+        const id = publicOrderId(o.accountId, o.commodity, o.book, o.stateId);
+        outcomesById.set(id, {
+          id,
+          requestedUnits: o.requestedUnits,
+          deliveredUnits: o.deliveredUnits,
+        });
+      }
+      const carryOrdersByCountry = new Map(
+        demand.publicCarryOrders.map((o) => [o.countryId, o.orders])
+      );
       for (const f of demand.funding) {
-        const orders =
-          demand.publicCarryOrders.find((o) => o.countryId === f.countryId)?.orders ?? [];
+        const orders = carryOrdersByCountry.get(f.countryId) ?? [];
         const wanted = withHeldCarry(
-          nextLineCarry(orders, outcomes, carryShare),
+          nextLineCarry(orders, outcomesById, carryShare),
           demand.publicCarryHeld.get(f.countryId),
           new Map(orders.map((o) => [carryLineKey(o.commodity, o.book, o.stateId), o.fresh]))
         );
