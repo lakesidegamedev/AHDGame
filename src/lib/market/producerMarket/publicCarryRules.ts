@@ -74,7 +74,9 @@ export function nextLineCarry(
 ): LineCarry {
   const s = Math.min(1, Math.max(0, share));
   if (!(s > 0)) return {};
-  const byId = outcomes instanceof Map ? outcomes : new Map(outcomes.map((o) => [o.id, o]));
+  const byId: ReadonlyMap<string, CarryOutcome> = Array.isArray(outcomes)
+    ? new Map(outcomes.map((o) => [o.id, o]))
+    : (outcomes as ReadonlyMap<string, CarryOutcome>);
   const out: LineCarry = {};
   for (const o of orders) {
     const r = byId.get(o.id);
