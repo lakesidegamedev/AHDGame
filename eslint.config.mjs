@@ -30,6 +30,7 @@ const eslintConfig = defineConfig([
     "public/landing/js/**",
     // Generated wasm-pack bindings
     "rust/producer-market-wasm/pkg/**",
+    "rust/**/target/**",
     // Stale git worktrees — not part of the project build
     ".worktrees/**",
     "worktrees/**",

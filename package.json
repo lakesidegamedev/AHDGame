@@ -6,6 +6,7 @@
     "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
   },
   "scripts": {
+    "build:producer-market-native": "node scripts/build-producer-market-native.mjs",
     "dev": "next dev",
     "design:build": "node scripts/build-design-md.mjs",
     "design:check": "node scripts/build-design-md.mjs --check",

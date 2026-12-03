@@ -14,3 +14,4 @@ src/data/
 docs/design-handoffs/
 src/lib/turn/npp/__fixtures__/strategyCadence.golden.json
 rust/producer-market-wasm/pkg/
+rust/**/target/

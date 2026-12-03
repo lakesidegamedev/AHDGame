@@ -1,0 +1,18 @@
+[package]
+name = "producer-market-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+producer-market-wasm = { path = "../producer-market-wasm" }
+napi = { version = "2", default-features = false, features = ["napi4", "dyn-symbols"] }
+napi-derive = "2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

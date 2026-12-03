@@ -1,11 +1,8 @@
-use rustc_hash::FxHashMap;
-
 /// Exact port of `ProducerSupplyPool` in `supplyPoolRules.ts`.
 /// Uses Kahan-compensated weight summation, lazy `sold_per_weight` scaling,
-/// and O(1) `pos_by_offer` lookup so both pooled and direct takes are O(1).
+/// and caller-supplied positions for constant-time direct takes.
 pub struct ProducerSupplyPool {
     offer_indices: Vec<usize>,
-    pos_by_offer: FxHashMap<usize, usize>,
     weights: Vec<f64>,
     accrued_sold: Vec<f64>,
     weight_sum: f64,
@@ -18,14 +15,11 @@ pub struct ProducerSupplyPool {
 impl ProducerSupplyPool {
     pub fn new(entries: Vec<(usize, f64)>) -> Self {
         let mut offer_indices = Vec::with_capacity(entries.len());
-        let mut pos_by_offer = FxHashMap::with_capacity_and_hasher(entries.len(), Default::default());
         let mut weights = Vec::with_capacity(entries.len());
         let mut weight_sum = 0.0_f64;
         let mut comp = 0.0_f64;
         for (idx, w) in entries {
             if w > 0.0 {
-                let pos = offer_indices.len();
-                pos_by_offer.insert(idx, pos);
                 offer_indices.push(idx);
                 weights.push(w);
                 let y = w - comp;
@@ -37,7 +31,6 @@ impl ProducerSupplyPool {
         let len = offer_indices.len();
         Self {
             offer_indices,
-            pos_by_offer,
             weights,
             accrued_sold: vec![0.0; len],
             weight_sum,
@@ -53,15 +46,11 @@ impl ProducerSupplyPool {
         self.remaining_total
     }
 
-    pub fn remaining_of(&self, offer_idx: usize) -> f64 {
+    pub fn remaining_of(&self, pos: usize) -> f64 {
         if !(self.remaining_total > 0.0) {
             return 0.0;
         }
-        if let Some(&pos) = self.pos_by_offer.get(&offer_idx) {
-            (self.weights[pos] * self.factor).max(0.0)
-        } else {
-            0.0
-        }
+        (self.weights[pos] * self.factor).max(0.0)
     }
 
     #[inline]
@@ -95,36 +84,32 @@ impl ProducerSupplyPool {
 
     /// Take `units` from a specific offer in the pool (for direct/named/own trades),
     /// shrinking its remaining weight without affecting other offers.
-    pub fn take_offer(&mut self, offer_idx: usize, units: f64) -> f64 {
+    pub fn take_offer(&mut self, pos: usize, units: f64) -> f64 {
         if !(units > 0.0) || !(self.remaining_total > 0.0) {
             return 0.0;
         }
-        if let Some(&pos) = self.pos_by_offer.get(&offer_idx) {
-            let cur_rem = (self.weights[pos] * self.factor).max(0.0);
-            let taken = units.min(cur_rem);
-            if !(taken > 0.0) {
-                return 0.0;
-            }
-            // Adjust weight so that new_w * factor == cur_rem - taken,
-            // preserving any already-accrued pooled sales for this offer.
-            if self.factor > 1e-12 {
-                let delta_w = taken / self.factor;
-                self.accrued_sold[pos] += delta_w * self.sold_per_weight;
-                self.weights[pos] = (self.weights[pos] - delta_w).max(0.0);
-                self.weight_sum = (self.weight_sum - delta_w).max(0.0);
-            } else {
-                self.accrued_sold[pos] += self.weights[pos] * self.sold_per_weight;
-                self.weights[pos] = 0.0;
-            }
-            self.remaining_total = (self.remaining_total - taken).max(0.0);
-            if self.remaining_total <= 1e-12 {
-                self.remaining_total = 0.0;
-                self.factor = 0.0;
-            }
-            taken
-        } else {
-            0.0
+        let cur_rem = (self.weights[pos] * self.factor).max(0.0);
+        let taken = units.min(cur_rem);
+        if !(taken > 0.0) {
+            return 0.0;
         }
+        // Adjust weight so that new_w * factor == cur_rem - taken,
+        // preserving any already-accrued pooled sales for this offer.
+        if self.factor > 1e-12 {
+            let delta_w = taken / self.factor;
+            self.accrued_sold[pos] += delta_w * self.sold_per_weight;
+            self.weights[pos] = (self.weights[pos] - delta_w).max(0.0);
+            self.weight_sum = (self.weight_sum - delta_w).max(0.0);
+        } else {
+            self.accrued_sold[pos] += self.weights[pos] * self.sold_per_weight;
+            self.weights[pos] = 0.0;
+        }
+        self.remaining_total = (self.remaining_total - taken).max(0.0);
+        if self.remaining_total <= 1e-12 {
+            self.remaining_total = 0.0;
+            self.factor = 0.0;
+        }
+        taken
     }
 
     /// Remaining units for each offer in the pool: `(offer_idx, remaining_units)`.

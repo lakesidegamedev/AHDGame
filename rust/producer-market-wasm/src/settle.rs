@@ -50,10 +50,6 @@ struct QuantityGroupState {
     remaining: f64,
 }
 
-struct SpendGroupState {
-    remaining: f64,
-}
-
 struct PriceLevel {
     price: f64,
     pool: ProducerSupplyPool,
@@ -62,17 +58,20 @@ struct PriceLevel {
 
 struct MarketCtx<'a> {
     input: &'a SettleProducerMarketInput,
-    cash: FxHashMap<String, f64>,
-    budgets: FxHashMap<String, f64>,
-    credit: FxHashMap<String, f64>,
+    cash: Vec<f64>,
+    budgets: Vec<f64>,
+    order_account: Vec<usize>,
+    fair_totals: Vec<(f64, f64)>,
+    offer_account: Vec<usize>,
     remaining: Vec<f64>,
     offer_idx_by_id: FxHashMap<String, usize>,
     order_idx_by_id: FxHashMap<String, usize>,
     offer_results: Vec<OfferResult>,
     order_results: Vec<OrderResult>,
     order_spent: Vec<f64>,
-    quantity_groups: FxHashMap<String, QuantityGroupState>,
-    spend_groups: FxHashMap<String, SpendGroupState>,
+    quantity_groups: IndexMap<String, QuantityGroupState>,
+    spend_groups: Vec<f64>,
+    order_spend_group: Vec<Option<usize>>,
     blocked: FxHashMap<String, FxHashSet<String>>,
     has_restrictions: bool,
     tracked: bool,
@@ -80,22 +79,27 @@ struct MarketCtx<'a> {
     track_internal: bool,
     fills: Vec<ProducerFill>,
     trade_count: usize,
-    prices: FxHashMap<(String, String), PriceRow>,
+    prices: FxHashMap<(&'a str, &'a str), PriceRow>,
     internal_deliveries: FxHashMap<(String, String), InternalDelivery>,
     delivered_across: FxHashMap<(String, String, String), f64>,
     country_books: FxHashMap<(String, String), FundedCountryBookRow>,
     regional_books: FxHashMap<(String, String), FundedRegionalBookRow>,
     whole_purchases: WholePurchaseReservations,
     /// Book -> sorted price levels (ascending price)
-    by_book: FxHashMap<(String, String), Vec<PriceLevel>>,
-    /// Offer index -> (book_key_tuple, level_idx)
-    offer_pool_loc: Vec<Option<((String, String), usize)>>,
+    book_indices: FxHashMap<(String, String), usize>,
+    price_levels: Vec<Vec<PriceLevel>>,
+    /// Offer index -> (book index, price level, position within pool)
+    offer_pool_loc: Vec<Option<(usize, usize, usize)>>,
     /// Deduplicated eligible offer sets table (indexed by offer_idx: usize) + per-order index into it
     eligible_sets_table: Vec<FxHashSet<usize>>,
     order_eligible_idx: Vec<Option<usize>>,
 }
 
 impl<'a> MarketCtx<'a> {
+    fn levels_for(&self, key: &(String, String)) -> Option<&[PriceLevel]> {
+        self.book_indices.get(key).map(|&i| self.price_levels[i].as_slice())
+    }
+
     #[inline]
     fn order_eligible_set(&self, oi: usize) -> Option<&FxHashSet<usize>> {
         self.order_eligible_idx[oi].map(|idx| &self.eligible_sets_table[idx])
@@ -110,18 +114,15 @@ impl<'a> MarketCtx<'a> {
         !b1 && !b2
     }
 
-    fn group_budget(&self, order: &PurchaseOrder) -> f64 {
-        match &order.spend_group {
-            Some(sg) => self.spend_groups.get(&sg.id).map_or(0.0, |s| s.remaining),
-            None => f64::MAX,
-        }
+    fn group_budget(&self, order_idx: usize) -> f64 {
+        self.order_spend_group[order_idx].map_or(f64::MAX, |i| self.spend_groups[i])
     }
 
-    fn spend_from_group(&mut self, order: &PurchaseOrder, amount: f64) {
-        if let Some(sg) = &order.spend_group {
-            if let Some(st) = self.spend_groups.get_mut(&sg.id) {
-                st.remaining = (st.remaining - amount).max(0.0);
-            }
+    fn debit_budget(&mut self, order_idx: usize, amount: f64) {
+        let budget = &mut self.budgets[self.order_account[order_idx]];
+        *budget = (*budget - amount).max(0.0);
+        if let Some(i) = self.order_spend_group[order_idx] {
+            self.spend_groups[i] = (self.spend_groups[i] - amount).max(0.0);
         }
     }
 
@@ -140,37 +141,29 @@ impl<'a> MarketCtx<'a> {
 
     fn order_remaining_budget(&self, order_idx: usize) -> f64 {
         let order = &self.input.orders[order_idx];
-        let acct = *self.budgets.get(&order.account_id).unwrap_or(&0.0);
+        let acct = self.budgets[self.order_account[order_idx]];
         let max_spend = match order.maximum_spend {
             Some(ms) => (ms - self.order_spent[order_idx]).max(0.0),
             None => f64::MAX,
         };
-        let grp = self.group_budget(order);
+        let grp = self.group_budget(order_idx);
         acct.min(max_spend).min(grp).max(0.0)
     }
 
-    fn record_price(&mut self, commodity: &str, book: &str, units: f64, amount: f64) {
+    fn record_price(&mut self, commodity: &'a str, book: &'a str, units: f64, amount: f64) {
         if !(units > 0.0) {
             return;
         }
-        // Fast path: avoid allocating Strings if price row already exists
-        if let Some(entry) = self.prices.iter_mut().find(|((c, b), _)| c == commodity && b == book).map(|(_, v)| v) {
-            entry.units += units;
-            entry.value += amount;
-            entry.unit_price = entry.value / entry.units;
-            return;
-        }
-        let key = (commodity.to_string(), book.to_string());
-        self.prices.insert(
-            key,
-            PriceRow {
-                commodity: commodity.to_string(),
-                book: book.to_string(),
-                units,
-                value: amount,
-                unit_price: amount / units,
-            },
-        );
+        let row = self.prices.entry((commodity, book)).or_insert_with(|| PriceRow {
+            commodity: commodity.to_owned(),
+            book: book.to_owned(),
+            units: 0.0,
+            value: 0.0,
+            unit_price: 0.0,
+        });
+        row.units += units;
+        row.value += amount;
+        row.unit_price = row.value / row.units;
     }
 
     fn record_delivery_across(&mut self, offer: &ProducerOffer, order: &PurchaseOrder, units: f64) {
@@ -202,10 +195,8 @@ impl<'a> MarketCtx<'a> {
     }
 
     fn offer_remaining(&self, offer_idx: usize) -> f64 {
-        if let Some((ref bk, li)) = self.offer_pool_loc[offer_idx] {
-            if let Some(levels) = self.by_book.get(bk) {
-                return levels[li].pool.remaining_of(offer_idx);
-            }
+        if let Some((book, level, pos)) = self.offer_pool_loc[offer_idx] {
+            return self.price_levels[book][level].pool.remaining_of(pos);
         }
         self.remaining[offer_idx]
     }
@@ -231,10 +222,8 @@ impl<'a> MarketCtx<'a> {
             return 0.0;
         }
         self.remaining[offer_idx] = (avail - actual).max(0.0);
-        if let Some((ref bk, li)) = self.offer_pool_loc[offer_idx] {
-            if let Some(levels) = self.by_book.get_mut(bk) {
-                levels[li].pool.take_offer(offer_idx, actual);
-            }
+        if let Some((book, level, pos)) = self.offer_pool_loc[offer_idx] {
+            self.price_levels[book][level].pool.take_offer(pos, actual);
         }
 
         let order = &self.input.orders[order_idx];
@@ -268,16 +257,9 @@ impl<'a> MarketCtx<'a> {
         } else {
             self.offer_results[offer_idx].sold_units += actual;
             self.offer_results[offer_idx].revenue += amount;
-            if let Some(b) = self.budgets.get_mut(&order.account_id) {
-                *b = (*b - amount).max(0.0);
-            }
-            self.spend_from_group(order, amount);
-            if let Some(c) = self.cash.get_mut(&order.account_id) {
-                *c -= amount;
-            }
-            if let Some(c) = self.cash.get_mut(&offer.account_id) {
-                *c += amount;
-            }
+            self.debit_budget(order_idx, amount);
+            self.cash[self.order_account[order_idx]] -= amount;
+            self.cash[self.offer_account[offer_idx]] += amount;
             self.order_spent[order_idx] += amount;
             self.record_price(&order.commodity, &offer.book, actual, amount);
         }
@@ -342,8 +324,8 @@ impl<'a> MarketCtx<'a> {
             return 0.0;
         }
         let taken = {
-            let levels = match self.by_book.get_mut(bk) {
-                Some(v) => v,
+            let levels = match self.book_indices.get(bk) {
+                Some(&i) => &mut self.price_levels[i],
                 None => return 0.0,
             };
             levels[li].pool.take(units)
@@ -360,16 +342,13 @@ impl<'a> MarketCtx<'a> {
                 st.remaining = (st.remaining - taken).max(0.0);
             }
         }
-        if let Some(b) = self.budgets.get_mut(&order.account_id) {
-            *b = (*b - amount).max(0.0);
-        }
-        self.spend_from_group(order, amount);
-        *self.cash.entry(order.account_id.clone()).or_insert(0.0) -= amount;
+        self.debit_budget(order_idx, amount);
+        self.cash[self.order_account[order_idx]] -= amount;
         self.order_spent[order_idx] += amount;
         self.record_price(&order.commodity, &order.book, taken, amount);
 
         // Determine if all offers in the pool share a single country
-        let shares = self.by_book.get(bk).unwrap()[li].pool.supply_shares();
+        let shares = self.levels_for(bk).unwrap()[li].pool.supply_shares();
         let mut single_country: Option<Option<&str>> = None;
         for &(fi, share) in &shares {
             let offer = &self.input.offers[fi];
@@ -442,28 +421,25 @@ pub fn settle_producer_market(
     input: &SettleProducerMarketInput,
 ) -> Result<ProducerMarketResult, String> {
     // 1. Validate unique IDs & non-negative values
-    let mut cash: FxHashMap<String, f64> = FxHashMap::default();
-    let mut budgets: FxHashMap<String, f64> = FxHashMap::default();
-    let mut credit: FxHashMap<String, f64> = FxHashMap::default();
-
+    let mut account_indices = FxHashMap::default();
+    let mut cash = Vec::with_capacity(input.accounts.len());
     for acc in &input.accounts {
-        if acc.id.is_empty() || cash.contains_key(&acc.id) {
+        if acc.id.is_empty() || account_indices.insert(acc.id.as_str(), cash.len()).is_some() {
             return Err("Duplicate or empty account id".to_string());
         }
-        let c = non_negative(acc.cash, "account cash")?;
-        cash.insert(acc.id.clone(), c);
-        budgets.insert(acc.id.clone(), c);
+        cash.push(non_negative(acc.cash, "account cash")?);
     }
-
-    if let Some(cr_map) = &input.credit {
-        for (id, &val) in cr_map {
-            let v = non_negative(val, "credit")?;
-            credit.insert(id.clone(), v);
-            if let Some(b) = budgets.get_mut(id) {
-                *b += v;
+    let mut budgets = cash.clone();
+    if let Some(credit) = &input.credit {
+        for (id, &val) in credit {
+            let value = non_negative(val, "credit")?;
+            if let Some(&i) = account_indices.get(id.as_str()) {
+                budgets[i] += value;
             }
         }
     }
+    let mut offer_account = Vec::with_capacity(input.offers.len());
+    let mut order_account = Vec::with_capacity(input.orders.len());
 
     let mut offer_idx_by_id: FxHashMap<String, usize> = FxHashMap::default();
     let mut remaining = Vec::with_capacity(input.offers.len());
@@ -473,9 +449,8 @@ pub fn settle_producer_market(
         if offer.id.is_empty() || offer_idx_by_id.contains_key(&offer.id) {
             return Err("Duplicate or empty offer id".to_string());
         }
-        if !cash.contains_key(&offer.account_id) {
-            return Err(format!("Unknown offer account {}", offer.account_id));
-        }
+        offer_account.push(*account_indices.get(offer.account_id.as_str())
+            .ok_or_else(|| format!("Unknown offer account {}", offer.account_id))?);
         non_negative(offer.units, "offer units")?;
         non_negative(offer.unit_price, "offer unitPrice")?;
         let deliverable = match offer.deliverable_units {
@@ -497,8 +472,10 @@ pub fn settle_producer_market(
 
     let mut order_idx_by_id: FxHashMap<String, usize> = FxHashMap::default();
     let mut order_results = Vec::with_capacity(input.orders.len());
-    let mut quantity_groups: FxHashMap<String, QuantityGroupState> = FxHashMap::default();
-    let mut spend_groups: FxHashMap<String, SpendGroupState> = FxHashMap::default();
+    let mut quantity_groups = IndexMap::<String, QuantityGroupState>::new();
+    let mut spend_groups = Vec::new();
+    let mut spend_indices = FxHashMap::default();
+    let mut order_spend_group = Vec::with_capacity(input.orders.len());
     let mut eligible_sets_table: Vec<FxHashSet<usize>> = input
         .eligible_offer_sets
         .as_ref()
@@ -518,9 +495,8 @@ pub fn settle_producer_market(
         if order.id.is_empty() || order_idx_by_id.contains_key(&order.id) {
             return Err("Duplicate or empty order id".to_string());
         }
-        if !cash.contains_key(&order.account_id) {
-            return Err(format!("Unknown order account {}", order.account_id));
-        }
+        order_account.push(*account_indices.get(order.account_id.as_str())
+            .ok_or_else(|| format!("Unknown order account {}", order.account_id))?);
         non_negative(order.units, "order units")?;
         non_negative(order.maximum_unit_price, "order maximumUnitPrice")?;
         if let Some(ms) = order.maximum_spend {
@@ -541,12 +517,17 @@ pub fn settle_producer_market(
                 remaining: qg.maximum_units,
             });
         }
-        if let Some(sg) = &order.spend_group {
+        let group_index = if let Some(sg) = &order.spend_group {
             non_negative(sg.maximum_spend, "spendGroup maximumSpend")?;
-            spend_groups.entry(sg.id.clone()).or_insert(SpendGroupState {
-                remaining: sg.maximum_spend,
-            });
-        }
+            Some(*spend_indices.entry(sg.id.as_str()).or_insert_with(|| {
+                let i = spend_groups.len();
+                spend_groups.push(sg.maximum_spend);
+                i
+            }))
+        } else {
+            None
+        };
+        order_spend_group.push(group_index);
         order_idx_by_id.insert(order.id.clone(), idx);
         order_results.push(OrderResult {
             id: order.id.clone(),
@@ -597,8 +578,9 @@ pub fn settle_producer_market(
         raw_levels.entry(bk).or_default().entry(pkey).or_default().push(idx);
     }
 
-    let mut by_book: FxHashMap<(String, String), Vec<PriceLevel>> = FxHashMap::default();
-    let mut offer_pool_loc: Vec<Option<((String, String), usize)>> = vec![None; input.offers.len()];
+    let mut book_indices = FxHashMap::default();
+    let mut price_levels = Vec::with_capacity(raw_levels.len());
+    let mut offer_pool_loc: Vec<Option<(usize, usize, usize)>> = vec![None; input.offers.len()];
     for (bk, pmap) in raw_levels {
         let mut levels: Vec<(f64, Vec<usize>)> = pmap
             .into_iter()
@@ -608,8 +590,8 @@ pub fn settle_producer_market(
         let mut built = Vec::with_capacity(levels.len());
         for (lvl_idx, (price, idxs)) in levels.into_iter().enumerate() {
             let entries: Vec<(usize, f64)> = idxs.iter().map(|&i| (i, remaining[i])).collect();
-            for &i in &idxs {
-                offer_pool_loc[i] = Some((bk.clone(), lvl_idx));
+            for (pos, &i) in idxs.iter().enumerate() {
+                offer_pool_loc[i] = Some((price_levels.len(), lvl_idx, pos));
             }
             built.push(PriceLevel {
                 price,
@@ -617,14 +599,19 @@ pub fn settle_producer_market(
                 offer_indices: idxs,
             });
         }
-        by_book.insert(bk, built);
+        book_indices.insert(bk, price_levels.len());
+        price_levels.push(built);
     }
 
+    let limit_count = cash.len() + input.orders.len() + spend_groups.len() + quantity_groups.len();
     let mut ctx = MarketCtx {
+        fair_totals: vec![(0.0, 0.0); limit_count],
         input,
         cash,
         budgets,
-        credit,
+        order_account,
+        offer_account,
+        order_spend_group,
         remaining,
         offer_idx_by_id,
         order_idx_by_id,
@@ -646,7 +633,8 @@ pub fn settle_producer_market(
         country_books: FxHashMap::default(),
         regional_books: FxHashMap::default(),
         whole_purchases: WholePurchaseReservations::new(),
-        by_book,
+        book_indices,
+        price_levels,
         offer_pool_loc,
         eligible_sets_table,
         order_eligible_idx,
@@ -717,7 +705,7 @@ pub fn settle_producer_market(
                 if let Some(ms) = order.maximum_spend {
                     units = units.min(ms / price);
                 }
-                let acct_b = opening_budget.get(&order.account_id).copied().unwrap_or(0.0).max(0.0);
+                let acct_b = opening_budget[ctx.order_account[oi]].max(0.0);
                 units = units.min(acct_b / price);
             }
             units = units.max(0.0);
@@ -735,9 +723,7 @@ pub fn settle_producer_market(
                 rrow.funded += units;
             }
             if price > 0.0 {
-                if let Some(b) = opening_budget.get_mut(&order.account_id) {
-                    *b -= units * price;
-                }
+                opening_budget[ctx.order_account[oi]] -= units * price;
             }
             if let Some(qg) = &order.quantity_group {
                 if let Some(l) = group_left.get_mut(&qg.id) {
@@ -912,7 +898,7 @@ pub fn settle_producer_market(
                 rows.push(WeightedLimit {
                     id: format!("cash:{}", order.account_id),
                     coefficient: p.price,
-                    capacity: *ctx.budgets.get(&order.account_id).unwrap_or(&0.0),
+                    capacity: ctx.budgets[ctx.order_account[p.order_idx]],
                 });
                 let order_cash_cap = match order.maximum_spend {
                     Some(ms) => (ms - ctx.order_spent[p.order_idx]).max(0.0),
@@ -927,7 +913,7 @@ pub fn settle_producer_market(
                     rows.push(WeightedLimit {
                         id: format!("spend:{}", sg.id),
                         coefficient: p.price,
-                        capacity: ctx.group_budget(order),
+                        capacity: ctx.group_budget(p.order_idx),
                     });
                 }
                 if let Some(qg) = &order.quantity_group {
@@ -975,12 +961,9 @@ pub fn settle_producer_market(
                 } else {
                     ctx.offer_results[p.offer_idx].sold_units += dispatched;
                     ctx.offer_results[p.offer_idx].revenue += amount;
-                    if let Some(b) = ctx.budgets.get_mut(&order.account_id) {
-                        *b = (*b - amount).max(0.0);
-                    }
-                    ctx.spend_from_group(order, amount);
-                    *ctx.cash.entry(order.account_id.clone()).or_insert(0.0) -= amount;
-                    *ctx.cash.entry(offer.account_id.clone()).or_insert(0.0) += amount;
+                    ctx.debit_budget(p.order_idx, amount);
+                    ctx.cash[ctx.order_account[p.order_idx]] -= amount;
+                    ctx.cash[ctx.offer_account[p.offer_idx]] += amount;
                     ctx.order_spent[p.order_idx] += amount;
                     ctx.record_price(&order.commodity, &order.book, units, amount);
                 }
@@ -1216,16 +1199,16 @@ pub fn settle_producer_market(
                 break;
             }
             let bk = (order.commodity.clone(), sb.clone());
-            let level_count = ctx.by_book.get(&bk).map_or(0, |v| v.len());
+            let level_count = ctx.levels_for(&bk).map_or(0, |v| v.len());
             for li in 0..level_count {
                 if !(wanted > DUST) {
                     break;
                 }
-                let price = ctx.by_book.get(&bk).unwrap()[li].price;
+                let price = ctx.levels_for(&bk).unwrap()[li].price;
                 if price > order.maximum_unit_price + DUST {
                     break;
                 }
-                let offer_idxs: Vec<usize> = ctx.by_book.get(&bk).unwrap()[li].offer_indices.clone();
+                let offer_idxs: Vec<usize> = ctx.levels_for(&bk).unwrap()[li].offer_indices.clone();
                 for fi in offer_idxs {
                     if !(wanted > DUST) {
                         break;
@@ -1319,7 +1302,7 @@ pub fn settle_producer_market(
                 }
                 let mut budget = ctx.order_remaining_budget(oi);
                 if order.fallback_cash_only.unwrap_or(false) {
-                    let c = ctx.cash.get(&order.account_id).copied().unwrap_or(0.0).max(0.0);
+                    let c = ctx.cash[ctx.order_account[oi]].max(0.0);
                     budget = budget.min(c);
                 }
                 let max_by_budget = if price > 0.0 { budget / price } else { wanted };
@@ -1345,7 +1328,8 @@ pub fn settle_producer_market(
     // Stage 5b: Materialize pooled sales into offerResults and cash
     {
         let mut pooled_updates: Vec<(usize, f64)> = Vec::new();
-        for levels in ctx.by_book.values() {
+        for &book in ctx.book_indices.values() {
+            let levels = &ctx.price_levels[book];
             for lvl in levels {
                 if lvl.pool.has_pooled_sales {
                     for (fi, sold) in lvl.pool.sold_entries() {
@@ -1360,13 +1344,13 @@ pub fn settle_producer_market(
             ctx.offer_results[fi].sold_units += units;
             ctx.offer_results[fi].delivered_units += units;
             ctx.offer_results[fi].revenue += amount;
-            *ctx.cash.entry(offer.account_id.clone()).or_insert(0.0) += amount;
+            ctx.cash[ctx.offer_account[fi]] += amount;
         }
     }
 
     // Stage 6: Reconcile whole household purchases (unless deferred on overdraft)
     let mut electricity_summary = grid_ledger.map(|l| l.summary());
-    let has_overdraft = ctx.cash.values().any(|&c| c < -1e-9);
+    let has_overdraft = ctx.cash.iter().any(|&c| c < -1e-9);
     if !ctx.whole_purchases.is_empty()
         && !(input.defer_whole_purchases_on_overdraft.unwrap_or(false) && has_overdraft)
     {
@@ -1413,9 +1397,9 @@ pub fn settle_producer_market(
                     (ctx.order_results[rf.order_idx].delivered_units - cut).max(0.0);
                 ctx.order_results[rf.order_idx].cost =
                     (ctx.order_results[rf.order_idx].cost - refund).max(0.0);
-                *ctx.cash.entry(acct_id.clone()).or_insert(0.0) += refund;
+                ctx.cash[account_indices[acct_id.as_str()]] += refund;
                 // Update observed prices
-                let pkey = (order.commodity.clone(), order.book.clone());
+                let pkey = (order.commodity.as_str(), order.book.as_str());
                 if let Some(prow) = ctx.prices.get_mut(&pkey) {
                     prow.units = (prow.units - cut).max(0.0);
                     prow.value = (prow.value - refund).max(0.0);
@@ -1459,7 +1443,7 @@ pub fn settle_producer_market(
                         (ctx.offer_results[sh.offer_idx].delivered_units - s_disp).max(0.0);
                     ctx.offer_results[sh.offer_idx].revenue =
                         (ctx.offer_results[sh.offer_idx].revenue - s_rev).max(0.0);
-                    *ctx.cash.entry(offer.account_id.clone()).or_insert(0.0) -= s_rev;
+                    ctx.cash[ctx.offer_account[sh.offer_idx]] -= s_rev;
                     if ctx.tracked {
                         if let (Some(sc), Some(bc)) = (&offer.country_id, &order.country_id) {
                             if sc != bc {
@@ -1525,10 +1509,8 @@ pub fn settle_producer_market(
         None
     };
 
-    let mut accounts: Vec<MarketAccount> = ctx
-        .cash
-        .into_iter()
-        .map(|(id, cash)| MarketAccount { id, cash })
+    let mut accounts: Vec<MarketAccount> = input.accounts.iter().zip(ctx.cash)
+        .map(|(account, cash)| MarketAccount { id: account.id.clone(), cash })
         .collect();
     accounts.sort_by(|a, b| a.id.cmp(&b.id));
 
@@ -1723,7 +1705,7 @@ fn clear_orders_slice(
 fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
     let first = &ctx.input.orders[group[0]];
     let bk = (first.commodity.clone(), first.book.clone());
-    let level_count = ctx.by_book.get(&bk).map_or(0, |v| v.len());
+    let level_count = ctx.levels_for(&bk).map_or(0, |v| v.len());
 
     // If demandCurve is active, run one preference-curve pass first (matching settleProducerOrders.ts),
     // then fall through to cheapest-first levels for any remaining demand.
@@ -1749,11 +1731,11 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
             if all_unrestricted {
                 let mut candidates = Vec::new();
                 for li in 0..level_count {
-                    let price = ctx.by_book.get(&bk).unwrap()[li].price;
+                    let price = ctx.levels_for(&bk).unwrap()[li].price;
                     if price > max_limit + DUST {
                         break;
                     }
-                    for &fi in &ctx.by_book.get(&bk).unwrap()[li].offer_indices {
+                    for &fi in &ctx.levels_for(&bk).unwrap()[li].offer_indices {
                         let rem = ctx.offer_remaining(fi);
                         if rem > 1e-9 {
                             let offer = &ctx.input.offers[fi];
@@ -1790,16 +1772,15 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                             .collect();
                         let proposed = pro_rata_shares(g.units, &weights);
                         let limits = build_fair_limits(ctx, &eligible_active, g.unit_price);
-                        let shares = cap_shared_shares(&proposed, &limits);
+                        let shares = cap_shared_shares(proposed, &limits, &mut ctx.fair_totals);
                         let level_idx_opt = if curve.preference_by_account.is_empty() {
-                            ctx.by_book
-                                .get(&bk)
+                            ctx.levels_for(&bk)
                                 .and_then(|lvls| {
                                     lvls.iter()
                                         .position(|l| (l.price - g.unit_price).abs() <= DUST)
                                 })
                                 .filter(|&li| {
-                                    ctx.by_book.get(&bk).unwrap()[li].offer_indices.len()
+                                    ctx.levels_for(&bk).unwrap()[li].offer_indices.len()
                                         == g.offer_indices.len()
                                 })
                         } else {
@@ -1845,11 +1826,11 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                     let class_want: f64 = class_orders.iter().map(|&(_, r)| r).sum();
                     let mut candidates = Vec::new();
                     for li in 0..level_count {
-                        let price = ctx.by_book.get(&bk).unwrap()[li].price;
+                        let price = ctx.levels_for(&bk).unwrap()[li].price;
                         if price > max_p + DUST {
                             break;
                         }
-                        for &fi in &ctx.by_book.get(&bk).unwrap()[li].offer_indices {
+                        for &fi in &ctx.levels_for(&bk).unwrap()[li].offer_indices {
                             let offer = &ctx.input.offers[fi];
                             if let Some(eidx) = elig_idx {
                                 if !ctx.eligible_sets_table[eidx].contains(&fi) {
@@ -1894,7 +1875,7 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                             .collect();
                         let proposed = pro_rata_shares(g.units, &weights);
                         let limits = build_fair_limits(ctx, &eligible_class, g.unit_price);
-                        let shares = cap_shared_shares(&proposed, &limits);
+                        let shares = cap_shared_shares(proposed, &limits, &mut ctx.fair_totals);
                         if ctx.skip_fills && !ctx.tracked
                             && eligible_class.iter().all(|&(oi, _)| !ctx.input.orders[oi].whole_units.unwrap_or(false))
                         {
@@ -1925,8 +1906,8 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
     }
 
     for li in 0..level_count {
-        let price = ctx.by_book.get(&bk).unwrap()[li].price;
-        let offer_idxs: Vec<usize> = ctx.by_book.get(&bk).unwrap()[li].offer_indices.clone();
+        let price = ctx.levels_for(&bk).unwrap()[li].price;
+        let offer_idxs: Vec<usize> = ctx.levels_for(&bk).unwrap()[li].offer_indices.clone();
 
         for _round in 0..32 {
             // Sum available supply at this price level
@@ -1973,7 +1954,7 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                 let weights: Vec<f64> = active.iter().map(|&(_, w)| w).collect();
                 let proposed = pro_rata_shares(total_avail, &weights);
                 let limits = build_fair_limits(ctx, &active, price);
-                let shares = cap_shared_shares(&proposed, &limits);
+                let shares = cap_shared_shares(proposed, &limits, &mut ctx.fair_totals);
                 for (idx_in_active, &(oi, _)) in active.iter().enumerate() {
                     let need = shares[idx_in_active];
                     if need > DUST {
@@ -2024,7 +2005,7 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                 }
 
                 let limits = build_fair_limits(ctx, &active, price);
-                let shares = cap_shared_shares(&proposed, &limits);
+                let shares = cap_shared_shares(proposed.clone(), &limits, &mut ctx.fair_totals);
                 let round_fill_start = ctx.fills.len();
                 for &fi in &offer_idxs {
                     let avail = ctx.offer_remaining(fi);
@@ -2123,11 +2104,11 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
 
     // Open book clearing: own offers always clear free first (pooled across all price levels)
     let bk = (order.commodity.clone(), order.book.clone());
-    let level_count = ctx.by_book.get(&bk).map_or(0, |v| v.len());
+    let level_count = ctx.levels_for(&bk).map_or(0, |v| v.len());
     {
         let mut all_own = Vec::new();
         for li in 0..level_count {
-            for &fi in &ctx.by_book.get(&bk).unwrap()[li].offer_indices {
+            for &fi in &ctx.levels_for(&bk).unwrap()[li].offer_indices {
                 let offer = &ctx.input.offers[fi];
                 if offer.account_id != order.account_id {
                     continue;
@@ -2167,11 +2148,11 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
         if wanted > DUST {
             let mut candidates = Vec::new();
             for li in 0..level_count {
-                let price = ctx.by_book.get(&bk).unwrap()[li].price;
+                let price = ctx.levels_for(&bk).unwrap()[li].price;
                 if price > order.maximum_unit_price + DUST {
                     break;
                 }
-                for &fi in &ctx.by_book.get(&bk).unwrap()[li].offer_indices {
+                for &fi in &ctx.levels_for(&bk).unwrap()[li].offer_indices {
                     let offer = &ctx.input.offers[fi];
                     if offer.account_id == order.account_id
                         || !ctx.may_trade(&order.account_id, &offer.account_id, false)
@@ -2201,14 +2182,13 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
                     // If this group covers the entire price level with no restrictions/eligible filter,
                     // use the O(1) pool so fills stay compact without supplierOfferIds.
                     let full_level = if !ctx.has_restrictions && ctx.order_eligible_set(oi).is_none() {
-                        ctx.by_book
-                            .get(&bk)
+                        ctx.levels_for(&bk)
                             .and_then(|lvls| {
                                 lvls.iter()
                                     .position(|l| (l.price - g.unit_price).abs() <= DUST)
                             })
                             .filter(|&li| {
-                                ctx.by_book.get(&bk).unwrap()[li].offer_indices.len()
+                                ctx.levels_for(&bk).unwrap()[li].offer_indices.len()
                                     == g.offer_indices.len()
                             })
                     } else {
@@ -2244,8 +2224,8 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
         if !(wanted > DUST) {
             break;
         }
-        let price = ctx.by_book.get(&bk).unwrap()[li].price;
-        let offer_idxs: Vec<usize> = ctx.by_book.get(&bk).unwrap()[li].offer_indices.clone();
+        let price = ctx.levels_for(&bk).unwrap()[li].price;
+        let offer_idxs: Vec<usize> = ctx.levels_for(&bk).unwrap()[li].offer_indices.clone();
         let has_own = offer_idxs
             .iter()
             .any(|&fi| ctx.input.offers[fi].account_id == order.account_id);
@@ -2253,7 +2233,7 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
             continue;
         }
         if !ctx.has_restrictions && ctx.order_eligible_set(oi).is_none() && !has_own {
-            let pool_rem = ctx.by_book.get(&bk).unwrap()[li].pool.remaining();
+            let pool_rem = ctx.levels_for(&bk).unwrap()[li].pool.remaining();
             if pool_rem > DUST {
                 let budget = ctx.order_remaining_budget(oi);
                 let max_by_budget = if price > 0.0 { budget / price } else { wanted };
@@ -2331,15 +2311,15 @@ fn clear_local_filtered(ctx: &mut MarketCtx, oi: usize, same_state: bool, same_c
         return;
     }
     let bk = (order.commodity.clone(), order.book.clone());
-    let level_count = ctx.by_book.get(&bk).map_or(0, |v| v.len());
+    let level_count = ctx.levels_for(&bk).map_or(0, |v| v.len());
     if let Some(ref curve) = ctx.input.demand_curve {
         let mut candidates = Vec::new();
         for li in 0..level_count {
-            let price = ctx.by_book.get(&bk).unwrap()[li].price;
+            let price = ctx.levels_for(&bk).unwrap()[li].price;
             if price > order.maximum_unit_price + DUST {
                 break;
             }
-            for &fi in &ctx.by_book.get(&bk).unwrap()[li].offer_indices {
+            for &fi in &ctx.levels_for(&bk).unwrap()[li].offer_indices {
                 let offer = &ctx.input.offers[fi];
                 if same_state && offer.state_id != order.state_id {
                     continue;
@@ -2393,11 +2373,11 @@ fn clear_local_filtered(ctx: &mut MarketCtx, oi: usize, same_state: bool, same_c
         if !(wanted > DUST) {
             break;
         }
-        let price = ctx.by_book.get(&bk).unwrap()[li].price;
+        let price = ctx.levels_for(&bk).unwrap()[li].price;
         if price > order.maximum_unit_price + DUST {
             break;
         }
-        let offer_idxs: Vec<usize> = ctx.by_book.get(&bk).unwrap()[li].offer_indices.clone();
+        let offer_idxs: Vec<usize> = ctx.levels_for(&bk).unwrap()[li].offer_indices.clone();
         let mut matching = Vec::new();
         for fi in offer_idxs {
             let offer = &ctx.input.offers[fi];
@@ -2441,41 +2421,29 @@ fn clear_local_filtered(ctx: &mut MarketCtx, oi: usize, same_state: bool, same_c
     }
 }
 
-fn build_fair_limits(ctx: &MarketCtx, active: &[(usize, f64)], price: f64) -> Vec<Vec<SharedLimitEntry>> {
-    active
-        .iter()
-        .map(|&(oi, _)| {
-            let order = &ctx.input.orders[oi];
-            let mut lims = Vec::new();
-            if price > 0.0 {
-                let acct_budget = *ctx.budgets.get(&order.account_id).unwrap_or(&0.0);
-                lims.push(SharedLimitEntry {
-                    key: format!("acct:{}", order.account_id),
-                    available: acct_budget / price,
-                });
-                if let Some(ms) = order.maximum_spend {
-                    let order_left = (ms - ctx.order_spent[oi]).max(0.0);
-                    lims.push(SharedLimitEntry {
-                        key: format!("orderSpend:{}", order.id),
-                        available: order_left / price,
-                    });
-                }
-                if let Some(sg) = &order.spend_group {
-                    lims.push(SharedLimitEntry {
-                        key: format!("sg:{}", sg.id),
-                        available: ctx.group_budget(order) / price,
-                    });
-                }
+fn build_fair_limits(ctx: &MarketCtx, active: &[(usize, f64)], price: f64) -> Vec<[Option<SharedLimitEntry>; 4]> {
+    let orders_start = ctx.cash.len();
+    let spend_start = orders_start + ctx.input.orders.len();
+    let quantity_start = spend_start + ctx.spend_groups.len();
+    active.iter().map(|&(oi, _)| {
+        let order = &ctx.input.orders[oi];
+        let account = ctx.order_account[oi];
+        let mut limits = [None; 4];
+        if price > 0.0 {
+            limits[0] = Some((account, ctx.budgets[account] / price));
+            if let Some(max) = order.maximum_spend {
+                limits[1] = Some((orders_start + oi, (max - ctx.order_spent[oi]).max(0.0) / price));
             }
-            if let Some(qg) = &order.quantity_group {
-                lims.push(SharedLimitEntry {
-                    key: format!("qg:{}", qg.id),
-                    available: ctx.quantity_groups.get(&qg.id).map_or(0.0, |g| g.remaining),
-                });
+            if let Some(i) = ctx.order_spend_group[oi] {
+                limits[2] = Some((spend_start + i, ctx.spend_groups[i] / price));
             }
-            lims
-        })
-        .collect()
+        }
+        if let Some(qg) = &order.quantity_group {
+            let (i, _, state) = ctx.quantity_groups.get_full(&qg.id).expect("validated quantity group");
+            limits[3] = Some((quantity_start + i, state.remaining));
+        }
+        limits
+    }).collect()
 }
 
 fn execute_batch_fair_pro_rata(
@@ -2526,13 +2494,8 @@ fn execute_batch_fair_pro_rata(
                 st.remaining = (st.remaining - actual).max(0.0);
             }
         }
-        if let Some(b) = ctx.budgets.get_mut(&order.account_id) {
-            *b = (*b - amount).max(0.0);
-        }
-        ctx.spend_from_group(order, amount);
-        if let Some(c) = ctx.cash.get_mut(&order.account_id) {
-            *c -= amount;
-        }
+        ctx.debit_budget(oi, amount);
+        ctx.cash[ctx.order_account[oi]] -= amount;
         ctx.order_spent[oi] += amount;
     }
     let offer_shares = pro_rata_shares(actual_total, &weights);
@@ -2546,19 +2509,14 @@ fn execute_batch_fair_pro_rata(
             continue;
         }
         ctx.remaining[fi] = (avail - actual).max(0.0);
-        if let Some((ref bk, li)) = ctx.offer_pool_loc[fi] {
-            if let Some(levels) = ctx.by_book.get_mut(bk) {
-                levels[li].pool.take_offer(fi, actual);
-            }
+        if let Some((book, level, pos)) = ctx.offer_pool_loc[fi] {
+            ctx.price_levels[book][level].pool.take_offer(pos, actual);
         }
-        let offer = &ctx.input.offers[fi];
         let amount = actual * price;
         ctx.offer_results[fi].sold_units += actual;
         ctx.offer_results[fi].delivered_units += actual;
         ctx.offer_results[fi].revenue += amount;
-        if let Some(c) = ctx.cash.get_mut(&offer.account_id) {
-            *c += amount;
-        }
+        ctx.cash[ctx.offer_account[fi]] += amount;
     }
     let first_order = &ctx.input.orders[eligible_orders[0].0];
     ctx.record_price(&first_order.commodity, &first_order.book, actual_total, actual_total * price);

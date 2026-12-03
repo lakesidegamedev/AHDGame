@@ -8,6 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+libm = "=0.2.16"
 indexmap = { version = "2", features = ["serde"] }
 rustc-hash = "2"
 serde = { version = "1", features = ["derive"] }

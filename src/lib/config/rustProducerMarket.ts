@@ -5,3 +5,7 @@ export function rustProducerMarketMode(): RustProducerMarketMode {
   if (raw === "on" || raw === "shadow") return raw;
   return "off";
 }
+
+export function nativeProducerMarketEnabled(): boolean {
+  return process.env.AHD_NATIVE_PRODUCER_MARKET === "on";
+}

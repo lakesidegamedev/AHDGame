@@ -1,6 +1,8 @@
+import { sortFundedCountryBookRows } from "./fundedBookRules";
 import { createRequire } from "node:module";
 import path from "node:path";
 import {
+  nativeProducerMarketEnabled,
   rustProducerMarketMode,
   type RustProducerMarketMode,
 } from "@/lib/config/rustProducerMarket";
@@ -8,22 +10,30 @@ import type { ProducerMarketResult, SettleProducerMarketStageContext } from "./r
 
 export { rustProducerMarketMode, type RustProducerMarketMode };
 
-interface ProducerMarketWasmModule {
+interface ProducerMarketModule {
   feasible_production_json(inputJson: string): string;
   settle_producer_market_json(inputJson: string): string;
 }
 
-let cachedModule: ProducerMarketWasmModule | null | undefined;
+let cachedModule: ProducerMarketModule | null | undefined;
 
-function loadWasmModule(): ProducerMarketWasmModule | null {
+function loadProducerMarketModule(): ProducerMarketModule | null {
   if (cachedModule !== undefined) return cachedModule;
+  const req = createRequire(import.meta.url);
+  if (nativeProducerMarketEnabled()) {
+    const addon = path.resolve(
+      process.cwd(),
+      `rust/producer-market-native/producer_market_native.${process.platform}-${process.arch}.node`
+    );
+    cachedModule = req(addon) as ProducerMarketModule;
+    return cachedModule;
+  }
   try {
-    const req = createRequire(import.meta.url);
     const pkgPath = path.resolve(
       process.cwd(),
       "rust/producer-market-wasm/pkg/producer_market_wasm.js"
     );
-    cachedModule = req(pkgPath) as ProducerMarketWasmModule;
+    cachedModule = req(pkgPath) as ProducerMarketModule;
   } catch {
     cachedModule = null;
   }
@@ -35,7 +45,7 @@ export function runRustFeasibleProduction(input: {
   constraints: ReadonlyArray<{ available: number; coefficients: readonly number[] }>;
   maximumPivots?: number;
 }): { values: number[]; nonConverged: boolean } | null {
-  const mod = loadWasmModule();
+  const mod = loadProducerMarketModule();
   if (!mod) return null;
   const json = mod.feasible_production_json(JSON.stringify(input));
   return JSON.parse(json) as { values: number[]; nonConverged: boolean };
@@ -45,7 +55,7 @@ export function runRustSettleProducerMarket(
   input: SettleProducerMarketStageContext["input"]
 ): ProducerMarketResult | null {
   input.checkBudget?.();
-  const mod = loadWasmModule();
+  const mod = loadProducerMarketModule();
   if (!mod) return null;
 
   // Deduplicate shared eligibleOfferIds arrays by reference so JSON stays compact
@@ -94,6 +104,9 @@ export function runRustSettleProducerMarket(
       >;
     };
   };
+  if (nativeProducerMarketEnabled() && raw.countryBooks) {
+    raw.countryBooks = sortFundedCountryBookRows(raw.countryBooks);
+  }
   const supSets = raw.tradeReceipt.supplierOfferSets;
   if (supSets) {
     for (const fill of raw.tradeReceipt.fills) {

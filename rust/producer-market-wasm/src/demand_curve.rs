@@ -60,7 +60,7 @@ pub fn allocate_preference_groups(
     let mut weight = vec![0.0_f64; groups.len()];
     for &i in &live {
         let g = &groups[i];
-        let w = g.remaining * (p_min / g.unit_price).powf(price_sensitivity) * g.factor;
+        let w = g.remaining * libm::pow(p_min / g.unit_price, price_sensitivity) * g.factor;
         if !(w > 0.0) || !w.is_finite() {
             return None;
         }
