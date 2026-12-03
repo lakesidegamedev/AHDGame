@@ -146,6 +146,33 @@ describe("MarketPositionPanel NPP grouping", () => {
     expect(screen.queryByText("8,000 units")).toBeNull();
   });
 
+  it("shows unfilled paid orders even when the gap is smaller than a whole site", () => {
+    render(
+      <MarketPositionPanel
+        market={makeMarket([])}
+        sector={sector}
+        corporation={corporation}
+        financials={null}
+        room={{
+          measuredDemandGapUnits: 4,
+          unitsPerFacility: 25,
+          buildDemand: [
+            {
+              commodity: "electronics",
+              scope: "national",
+              funded: 100,
+              delivered: 95,
+              unmet: 5,
+              capacityUnits: 4,
+            },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText("Unfilled paid orders")).toBeTruthy();
+    expect(screen.queryByText("No buyers waiting")).toBeNull();
+  });
+
   it("collapses the NPP field into one row and keeps its corps off screen", () => {
     renderPanel([
       npp("Atlas Mining", 5.56),
