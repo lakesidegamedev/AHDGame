@@ -1,3 +1,4 @@
+import { gzipSync, gunzipSync } from "node:zlib";
 import { BSON, type Db } from "mongodb";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -28,7 +29,7 @@ interface StoredPlanPart {
   status: "applied";
   worldId: string;
   turn: number;
-  result: SupplyPlanPart;
+  result: SupplyPlanPart | { gzipBsonBase64: string };
   currency: "MULTI";
   legs: [];
   projections: [];
@@ -86,9 +87,11 @@ export async function prepareSupplyCashPlan(
       for (let start = 0; start < count;) {
         let end = Math.min(start + CHUNK_ROWS, count);
         let result = slice(start, end);
-        while (BSON.calculateObjectSize(result) > MAX_PART_BYTES && end - start > 1) {
+        let bytes = BSON.calculateObjectSize(result, { ignoreUndefined: false });
+        while (bytes > MAX_PART_BYTES && end - start > 1) {
           end = start + Math.ceil((end - start) / 2);
           result = slice(start, end);
+          bytes = BSON.calculateObjectSize(result, { ignoreUndefined: false });
         }
         docs.push({
           _id: `supply-plan:${worldId}:${turn}:${docs.length}`,
@@ -101,7 +104,14 @@ export async function prepareSupplyCashPlan(
           legs: [],
           projections: [],
           createdAt: now,
-          result,
+          result:
+            bytes >= 256 * 1024
+              ? {
+                  gzipBsonBase64: gzipSync(BSON.serialize(result, { ignoreUndefined: false }), {
+                    level: 1,
+                  }).toString("base64"),
+                }
+              : result,
         });
         start = end;
       }
@@ -155,7 +165,17 @@ export async function replaySupplyPlan(
         })
         .toArray()
     : [];
-  const parts = new Map(stored.map((row) => [row._id, row.result]));
+  const parts = new Map(
+    stored.map(({ _id, result }) => {
+      const part =
+        "gzipBsonBase64" in result
+          ? (BSON.deserialize(
+              gunzipSync(Buffer.from(result.gzipBsonBase64, "base64"))
+            ) as SupplyPlanPart)
+          : result;
+      return [_id, part] as const;
+    })
+  );
   if (parts.size !== manifest.chunkKeys.length)
     throw new Error("Frozen supply settlement plan is incomplete");
   const PROJECTION_CONCURRENCY = 6;
