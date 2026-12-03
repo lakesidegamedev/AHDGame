@@ -312,6 +312,43 @@ describe("convertForExplicitPay", () => {
     expect(result.convertedAmount).toBeGreaterThan(0);
     expect(result.shortfall).toBe(0);
   });
+
+  it("converts USD into modern RUB through the shared RU anchor", async () => {
+    initCollections("exchangeRates", "characters", "tradeHistory", "centralBanks");
+
+    const character = {
+      _id: characterId,
+      countryId: "US",
+      currencyBalances: { campaign: 0, personal: { USD: 500, RUB: 0 } },
+    };
+
+    db.collectionMocks.characters.findOne.mockResolvedValue({
+      currencyBalances: { personal: { USD: 500, RUB: 0 } },
+    });
+    db.collectionMocks.exchangeRates.findOne.mockImplementation(async ({ _id }: { _id: string }) =>
+      _id === "US"
+        ? { _id: "US", countryId: "US", currencyCode: "USD", rate: 1.0 }
+        : { _id: "RU", countryId: "RU", currencyCode: "RUB", rate: 92.5 }
+    );
+    db.collectionMocks.characters.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    db.collectionMocks.tradeHistory.insertOne.mockResolvedValue({ insertedId: new ObjectId() });
+    db.collectionMocks.centralBanks.updateOne.mockResolvedValue({ modifiedCount: 1 });
+
+    const { convertForExplicitPay } = await import("./autoConvert");
+    const result = await convertForExplicitPay(db as unknown as Db, {
+      character: character as never,
+      payCurrency: "USD",
+      requiredCurrency: "RUB",
+      requiredAmount: 9250,
+      turn: 384,
+      forexEnabled: true,
+    });
+
+    expect(result.needed).toBe(true);
+    expect(result.success).toBe(true);
+    expect(result.error).toBeUndefined();
+    expect(result.shortfall).toBe(0);
+  });
 });
 
 it("funds a purchase from euro ledger units without spread even when market quotes are stale", async () => {
