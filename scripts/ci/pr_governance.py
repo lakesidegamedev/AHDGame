@@ -31,14 +31,14 @@ import sys
 import urllib.request
 
 MAINTAINERS = {"Egg3901", "arle-bina"}
-REVIEW_MAINTAINERS = MAINTAINERS | {"TheSimonella"}
+REVIEW_MAINTAINERS = MAINTAINERS | {"HyawiiGithub", "TheSimonella"}
 BOTS = {"dependabot[bot]", "github-actions[bot]"}
 # Operator bots can approve another author's economy change on the exact revision.
 # Their approval comments continue to relay maintainer decisions.
 OPERATOR_BOTS = {"keir-bot"}
 # Contributors with a clean record in economy code. Their economy PRs merge on the normal
 # gate unless they disclose a conflict; a conflicted PR always needs a maintainer.
-TRUSTED = {"HyawiiGithub"}
+TRUSTED = {"HyawiiGithub", "TheSimonella"}
 PROMOTE_PAIRS = {("development", "staging"), ("staging", "main")}
 APPROVE_COMMENT = re.compile(r"\A\s*/approve\s+([0-9a-fA-F]{7,40})(?![0-9a-zA-Z])")
 # Code that moves money, prices, production or turn results for every player.
