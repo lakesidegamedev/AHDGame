@@ -39,9 +39,9 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
     const ts = feasibleProduction(input);
     const rust = runRustFeasibleProduction(input);
     expect(rust).not.toBeNull();
-    expect(rust!.length).toBe(ts.length);
+    expect(rust!.values.length).toBe(ts.length);
     for (let i = 0; i < ts.length; i++) {
-      expect(rust![i]).toBeCloseTo(ts[i], 9);
+      expect(rust!.values[i]).toBeCloseTo(ts[i], 9);
     }
   });
 

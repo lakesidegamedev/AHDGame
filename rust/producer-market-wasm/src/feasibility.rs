@@ -1,7 +1,14 @@
 //! Bounded-variable simplex for producer feasibility (port of productionFeasibilityRules.ts).
 
 use rustc_hash::FxHashMap;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeasibilityOutput {
+    pub values: Vec<f64>,
+    pub non_converged: bool,
+}
 
 const DEGENERATE_PIVOTS_BEFORE_BLAND: usize = 32;
 
@@ -64,7 +71,7 @@ fn reconcile_production(mut result: Vec<f64>, constraints: &[Constraint]) -> Vec
     result
 }
 
-pub fn feasible_production(input: &FeasibilityInput) -> Result<Vec<f64>, String> {
+pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput, String> {
     let n = input.activities.len();
     let m = input.constraints.len();
     let width = n + m;
@@ -130,10 +137,13 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<Vec<f64>, String>
         let mut result = vec![0.0; n];
         for (i, idxs) in members.iter().enumerate() {
             for &j in idxs {
-                result[j] = fractions[i];
+                result[j] = fractions.values[i];
             }
         }
-        return Ok(reconcile_production(result, &input.constraints));
+        return Ok(FeasibilityOutput {
+            values: reconcile_production(result, &input.constraints),
+            non_converged: fractions.non_converged,
+        });
     }
 
     let mut coefficients: Vec<Vec<f64>> = Vec::with_capacity(m);
@@ -206,7 +216,10 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<Vec<f64>, String>
                     result[basic[i]] = values[i];
                 }
             }
-            return Ok(reconcile_production(result, &input.constraints));
+            return Ok(FeasibilityOutput {
+                values: reconcile_production(result, &input.constraints),
+                non_converged: false,
+            });
         };
 
         let mut step = upper(ent);
@@ -301,5 +314,8 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<Vec<f64>, String>
             result[basic[i]] = values[i];
         }
     }
-    Ok(reconcile_production(result, &input.constraints))
+    Ok(FeasibilityOutput {
+        values: reconcile_production(result, &input.constraints),
+        non_converged: true,
+    })
 }
