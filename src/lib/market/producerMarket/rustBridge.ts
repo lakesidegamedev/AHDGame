@@ -1,0 +1,128 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+import type { ProducerMarketResult, SettleProducerMarketStageContext } from "./rules";
+
+export type RustProducerMarketMode = "off" | "shadow" | "on";
+
+interface ProducerMarketWasmModule {
+  feasible_production_json(inputJson: string): string;
+  settle_producer_market_json(inputJson: string): string;
+}
+
+let cachedModule: ProducerMarketWasmModule | null | undefined;
+
+export function rustProducerMarketMode(): RustProducerMarketMode {
+  const raw = process.env.AHD_RUST_PRODUCER_MARKET?.trim().toLowerCase();
+  if (raw === "on" || raw === "shadow") return raw;
+  return "off";
+}
+
+function loadWasmModule(): ProducerMarketWasmModule | null {
+  if (cachedModule !== undefined) return cachedModule;
+  try {
+    const req = createRequire(import.meta.url);
+    const pkgPath = path.resolve(
+      process.cwd(),
+      "rust/producer-market-wasm/pkg/producer_market_wasm.js"
+    );
+    cachedModule = req(pkgPath) as ProducerMarketWasmModule;
+  } catch {
+    cachedModule = null;
+  }
+  return cachedModule;
+}
+
+export function runRustFeasibleProduction(input: {
+  activities: ReadonlyArray<{ id: string; value: number }>;
+  constraints: ReadonlyArray<{ available: number; coefficients: readonly number[] }>;
+  maximumPivots?: number;
+}): number[] | null {
+  const mod = loadWasmModule();
+  if (!mod) return null;
+  const json = mod.feasible_production_json(JSON.stringify(input));
+  return JSON.parse(json) as number[];
+}
+
+export function runRustSettleProducerMarket(
+  input: SettleProducerMarketStageContext["input"]
+): ProducerMarketResult | null {
+  const mod = loadWasmModule();
+  if (!mod) return null;
+
+  // Serialize Maps/Sets to JSON-friendly shapes expected by Rust serde
+  const payload = {
+    ...input,
+    checkBudget: undefined,
+    blockedAccountPairs: input.blockedAccountPairs
+      ? [...input.blockedAccountPairs.entries()].map(([k, v]) => [k, [...v]])
+      : undefined,
+    spilloverUnitsByOrder: input.spilloverUnitsByOrder
+      ? Object.fromEntries(input.spilloverUnitsByOrder.entries())
+      : undefined,
+    accountKinds:
+      "accountKinds" in input && input.accountKinds instanceof Map
+        ? Object.fromEntries(input.accountKinds.entries())
+        : undefined,
+    carriedStockByBook:
+      "carriedStockByBook" in input && input.carriedStockByBook instanceof Map
+        ? Object.fromEntries(input.carriedStockByBook.entries())
+        : undefined,
+  };
+
+  const json = mod.settle_producer_market_json(JSON.stringify(payload));
+  const raw = JSON.parse(json) as ProducerMarketResult & {
+    tradeReceipt: Omit<ProducerMarketResult["tradeReceipt"], "offers" | "orders">;
+  };
+  return {
+    ...raw,
+    tradeReceipt: {
+      ...raw.tradeReceipt,
+      offers: input.offers,
+      orders: input.orders,
+    },
+  };
+}
+
+function approxEqual(a: number, b: number, relTol = 1e-9, absTol = 1e-9): boolean {
+  if (a === b) return true;
+  const diff = Math.abs(a - b);
+  return diff <= Math.max(absTol, relTol * Math.max(Math.abs(a), Math.abs(b)));
+}
+
+export function diffProducerMarketResults(
+  ts: ProducerMarketResult,
+  rust: ProducerMarketResult
+): string[] {
+  const diffs: string[] = [];
+  if (ts.accounts.length !== rust.accounts.length) {
+    diffs.push(`accounts.length ts=${ts.accounts.length} rust=${rust.accounts.length}`);
+  } else {
+    for (let i = 0; i < ts.accounts.length; i++) {
+      const a = ts.accounts[i];
+      const b = rust.accounts[i];
+      if (a.id !== b.id || !approxEqual(a.cash, b.cash)) {
+        diffs.push(`account[${i}] ts=${a.id}:${a.cash} rust=${b.id}:${b.cash}`);
+        if (diffs.length >= 10) return diffs;
+      }
+    }
+  }
+  if (ts.orders.length !== rust.orders.length) {
+    diffs.push(`orders.length ts=${ts.orders.length} rust=${rust.orders.length}`);
+  } else {
+    for (let i = 0; i < ts.orders.length; i++) {
+      const a = ts.orders[i];
+      const b = rust.orders[i];
+      if (
+        a.id !== b.id ||
+        !approxEqual(a.deliveredUnits, b.deliveredUnits) ||
+        !approxEqual(a.cost, b.cost)
+      ) {
+        diffs.push(
+          `order[${i}] ${a.id} ts=(${a.deliveredUnits},${a.cost}) rust=(${b.deliveredUnits},${b.cost})`
+        );
+        if (diffs.length >= 10) return diffs;
+      }
+    }
+  }
+  return diffs;
+}

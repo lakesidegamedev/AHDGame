@@ -37,6 +37,11 @@ import { ProducerSupplyPool } from "./supplyPoolRules";
 import { allocateDemandCurve, type DemandCurveInput } from "./demandCurveRules";
 import { bookKey } from "./bookKey";
 import type { FundedCountryBookRow } from "./fundedBookRules";
+import {
+  diffProducerMarketResults,
+  runRustSettleProducerMarket,
+  rustProducerMarketMode,
+} from "./rustBridge";
 
 /**
  * Every producer sells delivered units at its posted price. Manual, cost-plus
@@ -1071,8 +1076,23 @@ export type SettleProducerMarketStageContext = Extract<
 export function settleProducerMarket(
   ...args: Parameters<typeof prepareSettleProducerMarket>
 ): ProducerMarketResult {
+  const mode = rustProducerMarketMode();
+  if (mode === "on") {
+    const rustResult = runRustSettleProducerMarket(args[0]);
+    if (rustResult) return rustResult;
+  }
   const prepared = prepareSettleProducerMarket(...args);
-  return settleProducerOrders(prepared.context);
+  const tsResult = settleProducerOrders(prepared.context);
+  if (mode === "shadow") {
+    const rustResult = runRustSettleProducerMarket(args[0]);
+    if (rustResult) {
+      const diffs = diffProducerMarketResults(tsResult, rustResult);
+      if (diffs.length > 0) {
+        console.warn("[rust-producer-market shadow mismatch]", diffs.join("; "));
+      }
+    }
+  }
+  return tsResult;
 }
 
 /**

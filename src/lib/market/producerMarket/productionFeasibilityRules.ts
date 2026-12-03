@@ -4,6 +4,8 @@
  * A bounded-variable simplex keeps one row per commodity, rather than adding
  * one dense row per plant just to enforce its nameplate ceiling.
  */
+import { runRustFeasibleProduction, rustProducerMarketMode } from "./rustBridge";
+
 export function feasibleProduction(input: {
   activities: readonly { id: string; value: number }[];
   constraints: readonly { available: number; coefficients: readonly number[] }[];
@@ -17,6 +19,10 @@ export function feasibleProduction(input: {
     if (!a.id || ids.has(a.id) || !Number.isFinite(a.value) || a.value < 0)
       throw new Error("Invalid production activity");
     ids.add(a.id);
+  }
+  if (rustProducerMarketMode() === "on" && n > 0 && m > 0) {
+    const rustResult = runRustFeasibleProduction(input);
+    if (rustResult) return rustResult;
   }
   const rows = input.constraints.map((constraint, i) => {
     if (

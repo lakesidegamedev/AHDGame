@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { feasibleProduction } from "./productionFeasibilityRules";
+import { settleProducerMarket } from "./rules";
+import {
+  diffProducerMarketResults,
+  runRustFeasibleProduction,
+  runRustSettleProducerMarket,
+  rustProducerMarketMode,
+} from "./rustBridge";
+
+describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
+  it("defaults to off and parses shadow/on", () => {
+    const prev = process.env.AHD_RUST_PRODUCER_MARKET;
+    try {
+      delete process.env.AHD_RUST_PRODUCER_MARKET;
+      expect(rustProducerMarketMode()).toBe("off");
+      process.env.AHD_RUST_PRODUCER_MARKET = "shadow";
+      expect(rustProducerMarketMode()).toBe("shadow");
+      process.env.AHD_RUST_PRODUCER_MARKET = "on";
+      expect(rustProducerMarketMode()).toBe("on");
+    } finally {
+      if (prev === undefined) delete process.env.AHD_RUST_PRODUCER_MARKET;
+      else process.env.AHD_RUST_PRODUCER_MARKET = prev;
+    }
+  });
+
+  it("matches feasibleProduction in Rust/WASM", () => {
+    const input = {
+      activities: [
+        { id: "p1", value: 10 },
+        { id: "p2", value: 15 },
+        { id: "p3", value: 8 },
+      ],
+      constraints: [
+        { available: 12, coefficients: [6, 8, 4] },
+        { available: 10, coefficients: [3, 6, 5] },
+      ],
+    };
+    const ts = feasibleProduction(input);
+    const rust = runRustFeasibleProduction(input);
+    expect(rust).not.toBeNull();
+    expect(rust!.length).toBe(ts.length);
+    for (let i = 0; i < ts.length; i++) {
+      expect(rust![i]).toBeCloseTo(ts[i], 9);
+    }
+  });
+
+  it("matches settleProducerMarket in Rust/WASM on pooled and fair-share clearing", () => {
+    const input = {
+      turn: 10,
+      accounts: [
+        { id: "s1", cash: 0 },
+        { id: "s2", cash: 0 },
+        { id: "b1", cash: 100 },
+        { id: "b2", cash: 100 },
+      ],
+      offers: [
+        {
+          id: "o1",
+          accountId: "s1",
+          commodity: "steel",
+          book: "global",
+          units: 6,
+          unitPrice: 10,
+          countryId: "US",
+        },
+        {
+          id: "o2",
+          accountId: "s2",
+          commodity: "steel",
+          book: "global",
+          units: 4,
+          unitPrice: 10,
+          countryId: "DE",
+        },
+      ],
+      orders: [
+        {
+          id: "r1",
+          accountId: "b1",
+          commodity: "steel",
+          book: "global",
+          units: 8,
+          maximumUnitPrice: 15,
+          fairShare: true,
+          countryId: "FR",
+        },
+        {
+          id: "r2",
+          accountId: "b2",
+          commodity: "steel",
+          book: "global",
+          units: 8,
+          maximumUnitPrice: 15,
+          fairShare: true,
+          countryId: "UK",
+        },
+      ],
+      trackCountryBooks: true,
+    };
+    const ts = settleProducerMarket(input);
+    const rust = runRustSettleProducerMarket(input);
+    expect(rust).not.toBeNull();
+    expect(diffProducerMarketResults(ts, rust!)).toEqual([]);
+  });
+});
