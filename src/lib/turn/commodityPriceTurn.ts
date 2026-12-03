@@ -1,4 +1,5 @@
 import { settleCommodityPrices } from "@/lib/market/settleCommodityPrices";
+import { substepMarker } from "@/lib/observability/phaseSubsteps";
 
 /**
  * How commodity prices move each turn. processCommodityPriceTurn sums supply
@@ -678,6 +679,10 @@ export type ProcessCommodityPriceTurnStageContext = Extract<
 export async function processCommodityPriceTurn(
   ...args: Parameters<typeof prepareProcessCommodityPriceTurn>
 ): Promise<CommodityPriceTurnResult> {
+  const steps = substepMarker();
   const prepared = await prepareProcessCommodityPriceTurn(...args);
-  return settleCommodityPrices(prepared.context);
+  steps.mark("prepare");
+  const result = await settleCommodityPrices(prepared.context);
+  steps.mark("settle");
+  return result;
 }

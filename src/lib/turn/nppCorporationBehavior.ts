@@ -447,32 +447,30 @@ async function processNppCorporationDecisions(
   }
   placementSignals.hasSameTypeNppIn = (countryId, sectorType) =>
     sameTypeNpp.has(`${countryId}|${sectorType}`);
-  // Capacity already ordered (build queues) or claimed earlier in this pass. The
-  // measured gap only moves when plants come online, so unmet demand is read net
-  // of it; otherwise two corporations would found into a gap that fits one plant.
-  const demandClaims = await loadInFlightDemandClaims(db, countryOfState, turn);
+  // Batch independent DB lookups needed for gap, pacing, prior prices, and V2 plant state.
+  const [demandClaims, fundedBook, storeSalesLast, priorPrices, manufacturingProductProjectState] =
+    await Promise.all([
+      loadInFlightDemandClaims(db, countryOfState, turn),
+      loadFundedBuildDemand(
+        db,
+        strategyGate?.worldEpochId
+          ? { currentTurn: turn, worldEpochId: strategyGate.worldEpochId }
+          : null
+      ),
+      strategyGate?.worldEpochId
+        ? loadLatestStoreSales(db, strategyGate.worldEpochId, turn)
+        : Promise.resolve(null),
+      loadPriorPriceSnapshots(db, commodityPriceDocs),
+      loadNppProductProjectsV2(db, nppCorps),
+    ]);
   // Queued capacity as the pass found it; the pace ledger counts this pass's
   // grants itself.
   const inFlightAtStart = new Map(demandClaims);
-  // The funded order book the player build dialog reads (corporations/buildRoom):
-  // every buyer, government and company building included. The price documents
-  // stay the reading only on a world that has not published one.
-  const fundedBook = await loadFundedBuildDemand(
-    db,
-    strategyGate?.worldEpochId
-      ? { currentTurn: turn, worldEpochId: strategyGate.worldEpochId }
-      : null
-  );
   const legGap = createLegGapReader({
     fundedRows: fundedBook?.rows ?? null,
     priceDocOf: (commodity) => priceByCommodity.get(commodity),
     isStateScoped: isStateScopedCommodity,
   });
-  // The measured gap and the claim key depend only on the bucket, the recipe and
-  // the price books, none of which move during the pass; claims are read live.
-  const storeSalesLast = strategyGate?.worldEpochId
-    ? await loadLatestStoreSales(db, strategyGate.worldEpochId, turn)
-    : null;
   const gapMemo = new Map<string, { unmet: number | null; claimKey: string }>();
   const readGap = (
     cell: Parameters<NonNullable<PlacementSignals["unmetDemandUnitsOf"]>>[0],
@@ -518,7 +516,6 @@ async function processNppCorporationDecisions(
     grossUnmetOf: (cell, options) => readGap(cell, options).unmet,
     inFlightOf: (gapKey) => inFlightAtStart.get(gapKey) ?? 0,
   });
-  const priorPrices = await loadPriorPriceSnapshots(db, commodityPriceDocs);
   placementSignals.priceSignalPersistedOf = createPricePersistence(priceByCommodity, priorPrices);
   placementSignals.paceRoomUnitsOf = (cell, pending, options) =>
     paceLedger.roomOf(cell, pending, options);
@@ -547,7 +544,6 @@ async function processNppCorporationDecisions(
   // Local revenue share per sector, built once for the cohort's reinvest pricing.
   let localShareOf = buildLocalRevenueShareLookup(globalSectors);
 
-  const manufacturingProductProjectState = await loadNppProductProjectsV2(db, nppCorps);
   const plantsEnabled = manufacturingProductProjectState.plantsEnabled;
   let plants: NppPlantsContext | undefined;
   let conversionPaceShare = 0;
@@ -556,53 +552,56 @@ async function processNppCorporationDecisions(
   let shortageGrowthFinanceConfig: ShortageGrowthFinanceConfig | null = null;
   let bankRates: RelocationPrimeBank[] | undefined;
   if (plantsEnabled) {
-    const gsPlants = await (
-      await getGameStateCollection(db)
-    ).findOne(
-      { _id: "current" },
-      { projection: { currentYear: 1, startingYear: 1, currentTurn: 1, preset: 1 } }
-    );
+    const countryIds = [...new Set(nppCorps.map((c) => c.countryId))];
+    const [gsPlants, bankSnapshot, colByState, nppGameConfig, eraUnitScale] = await Promise.all([
+      getGameStateCollection(db).then((col) =>
+        col.findOne(
+          { _id: "current" },
+          { projection: { currentYear: 1, startingYear: 1, currentTurn: 1, preset: 1 } }
+        )
+      ),
+      loadNppBankRateSnapshot(db, countryIds),
+      loadNppCostOfLivingByState(db),
+      gameConfigCollection<
+        {
+          commandEconomyEnabled?: boolean;
+          producerConversionPaceShare?: number;
+          producerFundedRestartStage?: number;
+          wholePlantsStage?: number;
+          producerCaptiveDeliveryStage?: number;
+          nppDividendAfterTaxStage?: number;
+          nppGrowthPerProductFillStage?: number;
+          plantBuildPriceScale?: number;
+        } & ShortageGrowthFinanceConfigInput
+      >(db).findOne(
+        { _id: "default" as never },
+        {
+          projection: {
+            commandEconomyEnabled: 1,
+            producerConversionPaceShare: 1,
+            producerFundedRestartStage: 1,
+            wholePlantsStage: 1,
+            producerCaptiveDeliveryStage: 1,
+            nppShortageGrowthFinanceStage: 1,
+            nppDividendAfterTaxStage: 1,
+            nppGrowthPerProductFillStage: 1,
+            plantBuildPriceScale: 1,
+            nppShortageGrowthFinanceCandidateLimit: 1,
+            nppShortageGrowthFinanceMaxPaybackTurns: 1,
+            nppShortageGrowthFinanceMaxExposureProfitTurns: 1,
+          },
+        }
+      ),
+      loadWorldEraUnitScale(db),
+    ]);
     const plantsYear =
       gsPlants?.currentYear ??
       (gsPlants?.startingYear ?? STARTING_YEAR) +
         Math.floor(((gsPlants?.currentTurn ?? turn) - 1) / TURNS_PER_YEAR);
 
-    const countryIds = [...new Set(nppCorps.map((c) => c.countryId))];
     // Bank rates are fixed during this phase; reuse this snapshot for quotes.
-    const bankSnapshot = await loadNppBankRateSnapshot(db, countryIds);
     bankRates = bankSnapshot.bankRates;
     const primeByCountry = bankSnapshot.primeByCountry;
-    const colByState = await loadNppCostOfLivingByState(db);
-    const nppGameConfig = await gameConfigCollection<
-      {
-        commandEconomyEnabled?: boolean;
-        producerConversionPaceShare?: number;
-        producerFundedRestartStage?: number;
-        wholePlantsStage?: number;
-        producerCaptiveDeliveryStage?: number;
-        nppDividendAfterTaxStage?: number;
-        nppGrowthPerProductFillStage?: number;
-        plantBuildPriceScale?: number;
-      } & ShortageGrowthFinanceConfigInput
-    >(db).findOne(
-      { _id: "default" as never },
-      {
-        projection: {
-          commandEconomyEnabled: 1,
-          producerConversionPaceShare: 1,
-          producerFundedRestartStage: 1,
-          wholePlantsStage: 1,
-          producerCaptiveDeliveryStage: 1,
-          nppShortageGrowthFinanceStage: 1,
-          nppDividendAfterTaxStage: 1,
-          nppGrowthPerProductFillStage: 1,
-          plantBuildPriceScale: 1,
-          nppShortageGrowthFinanceCandidateLimit: 1,
-          nppShortageGrowthFinanceMaxPaybackTurns: 1,
-          nppShortageGrowthFinanceMaxExposureProfitTurns: 1,
-        },
-      }
-    );
     conversionPaceShare = nppGameConfig?.producerConversionPaceShare ?? 0;
     fundedRestartStage = nppGameConfig?.producerFundedRestartStage ?? 0;
     shortageGrowthFinanceConfig = resolveShortageGrowthFinanceConfig(nppGameConfig);
@@ -613,7 +612,7 @@ async function processNppCorporationDecisions(
     plants = {
       enabled: true,
       year: plantsYear,
-      eraUnitScale: await loadWorldEraUnitScale(db),
+      eraUnitScale,
       buildPriceScale: resolvePlantBuildPriceScale(nppGameConfig?.plantBuildPriceScale),
       preset: resolvePresetIdFromGameState(gsPlants),
       primeRateOf: (cid) => primeByCountry.get(cid) ?? 0,
