@@ -169,9 +169,11 @@ export default function MarketPositionPanel({
             .join(", "),
         })
       : readout?.summary === "none-waiting"
-        ? readout.products.some((p) => p.capHiddenUnmet != null)
-          ? readoutText("sidebarCapped")
-          : readoutText("sidebarNone")
+        ? readout.hasUnfilledOrders
+          ? readoutText("sidebarUnfilled")
+          : readout.products.some((p) => p.capHiddenUnmet != null)
+            ? readoutText("sidebarCapped")
+            : readoutText("sidebarNone")
         : null;
 
   const unservedLines = (room?.buildDemand ?? []).flatMap((row) => {
