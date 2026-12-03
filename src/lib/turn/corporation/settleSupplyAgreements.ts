@@ -966,7 +966,9 @@ async function publishSupplyProjectionPart(
     }
     // Each op in a projection chunk updates a distinct agreement `_id`, so
     // unordered bulkWrite avoids serializing 1,024 updates inside the tx.
-    await supplyAgreementsCollection(db).bulkWrite(deliveryOps, { ordered: false });
+    if (deliveryOps.length > 0) {
+      await supplyAgreementsCollection(db).bulkWrite(deliveryOps, { ordered: false });
+    }
   }
   if (txEntries.length > 0) await emitTxBulk(db, txEntries, thresholds);
 }
