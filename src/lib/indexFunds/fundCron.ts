@@ -308,9 +308,12 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // Load valuation side ledgers once before Pass 1 so NAV includes committed
   // bid escrow and counts queued redemption units as the claims they are.
   const fundIds = redemptionServiceFundIds;
-  const openOrdersEscrowByFundId = await loadOpenOrdersEscrowByFundId(db, fundIds);
-  const queuedUnitsByFundId = await loadQueuedRedemptionUnitsByFundId(db, fundIds);
-  const initialBondPrincipalByFundId = await sumFundBondHoldingsByFundId(db, funds, exchangeRates);
+  const [openOrdersEscrowByFundId, queuedUnitsByFundId, initialBondPrincipalByFundId] =
+    await Promise.all([
+      loadOpenOrdersEscrowByFundId(db, fundIds),
+      loadQueuedRedemptionUnitsByFundId(db, fundIds),
+      sumFundBondHoldingsByFundId(db, funds, exchangeRates),
+    ]);
   // One thresholds read for every bond-reserve purchase row
   // this turn; threaded through each deploy so N funds share it.
   const [bondDeployThresholds, turnLengthMinutes, bondSettleInTransaction] = await Promise.all([
@@ -942,16 +945,14 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // the same pass, providing an immediate rollback path.
   try {
     const activeQuoteFunds = await listActiveFunds(db);
-    const quoteBondValueByFundId = await sumFundBondHoldingsByFundId(
-      db,
-      activeQuoteFunds,
-      exchangeRates
-    );
+    const [quoteBondValueByFundId, currentQueuedUnits] = await Promise.all([
+      sumFundBondHoldingsByFundId(db, activeQuoteFunds, exchangeRates),
+      loadQueuedRedemptionUnitsByFundId(
+        db,
+        activeQuoteFunds.map((fund) => fund._id)
+      ),
+    ]);
     const quoteFunds: IndexFund[] = [];
-    const currentQueuedUnits = await loadQueuedRedemptionUnitsByFundId(
-      db,
-      activeQuoteFunds.map((fund) => fund._id)
-    );
     for (const fund of activeQuoteFunds) {
       const restored = await restoreFundCashBuffer(
         db,
