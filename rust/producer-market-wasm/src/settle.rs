@@ -490,7 +490,7 @@ pub fn settle_producer_market(
             }
             non_negative(cp, "order contractUnitPrice")?;
             if cp > order.maximum_unit_price + DUST {
-                return Err("Contract price exceeds maximumUnitPrice".to_string());
+                return Err("Contract price exceeds buyer limit".to_string());
             }
         }
         if let Some(qg) = &order.quantity_group {
@@ -978,16 +978,18 @@ pub fn settle_producer_market(
         Ok(())
     };
 
-    // Stage 0: Named supplier contracts reserve before own-sites-first
+    // Stage 0: Named supplier contracts with priority >= own-sites-first reserve before own-sites-first
     let mut named_done = vec![false; input.orders.len()];
-    for &oi in &regular_orders {
-        let order = &input.orders[oi];
-        if grid_ledger.is_some() && order.commodity == "energy" {
-            continue;
-        }
-        if order.supplier_offer_id.is_some() {
-            clear_single_order(&mut ctx, oi);
-            named_done[oi] = true;
+    if input.own_sites_first.unwrap_or(false) {
+        for &oi in &regular_orders {
+            let order = &input.orders[oi];
+            if grid_ledger.is_some() && order.commodity == "energy" {
+                continue;
+            }
+            if order.supplier_offer_id.is_some() && order.contract_unit_price.is_some() {
+                clear_single_order(&mut ctx, oi);
+                named_done[oi] = true;
+            }
         }
     }
 
@@ -1083,6 +1085,38 @@ pub fn settle_producer_market(
         run_electricity(&mut ctx, ledger, &regular_orders, false)?;
     }
 
+    // Stage 2b: State-first freight pass (for orders without stateFirstAfterHigherPriority)
+    for &oi in &regular_orders {
+        if named_done[oi] {
+            continue;
+        }
+        let order = &input.orders[oi];
+        if order.commodity != "freight"
+            || order.state_id.is_none()
+            || order.state_first_after_higher_priority.unwrap_or(false)
+            || order.supplier_offer_id.is_some()
+        {
+            continue;
+        }
+        clear_local_filtered(&mut ctx, oi, true, false);
+    }
+
+    // Stage 2c: Home-country-first pass
+    for &oi in &regular_orders {
+        if named_done[oi] {
+            continue;
+        }
+        let order = &input.orders[oi];
+        if (grid_ledger.is_some() && order.commodity == "energy")
+            || !order.home_country_first.unwrap_or(false)
+            || order.country_id.is_none()
+            || order.supplier_offer_id.is_some()
+        {
+            continue;
+        }
+        clear_local_filtered(&mut ctx, oi, false, true);
+    }
+
     // Stage 3: Main clearing pass for regular orders (grouped fair-share + individual orders)
     // Market-first accounts clear after outside buyers in the same priority tier
     let remaining_regular: Vec<usize> = regular_orders
@@ -1091,6 +1125,94 @@ pub fn settle_producer_market(
         .filter(|&oi| !named_done[oi])
         .collect();
     clear_orders_slice(&mut ctx, &remaining_regular, grid_ledger.is_some(), &market_first_set);
+
+    // Stage 3b: Deferred state-first freight pass (stateFirstAfterHigherPriority)
+    for &oi in &regular_orders {
+        if named_done[oi] {
+            continue;
+        }
+        let order = &input.orders[oi];
+        if order.commodity == "freight"
+            && order.state_id.is_some()
+            && order.state_first_after_higher_priority.unwrap_or(false)
+            && order.supplier_offer_id.is_none()
+        {
+            clear_local_filtered(&mut ctx, oi, true, false);
+        }
+    }
+
+    // Stage 3c: Neighbouring spillBooks pass
+    for &oi in &regular_orders {
+        if named_done[oi] {
+            continue;
+        }
+        let order = &input.orders[oi];
+        if grid_ledger.is_some() && order.commodity == "energy" {
+            continue;
+        }
+        let spill_books = match &order.spill_books {
+            Some(sb) if !sb.is_empty() => sb,
+            _ => continue,
+        };
+        for sb in spill_books {
+            let mut wanted = ctx.order_remaining_units(oi);
+            if !(wanted > DUST) {
+                break;
+            }
+            let bk = (order.commodity.clone(), sb.clone());
+            let level_count = ctx.by_book.get(&bk).map_or(0, |v| v.len());
+            for li in 0..level_count {
+                if !(wanted > DUST) {
+                    break;
+                }
+                let price = ctx.by_book.get(&bk).unwrap()[li].price;
+                if price > order.maximum_unit_price + DUST {
+                    break;
+                }
+                let offer_idxs: Vec<usize> = ctx.by_book.get(&bk).unwrap()[li].offer_indices.clone();
+                for fi in offer_idxs {
+                    if !(wanted > DUST) {
+                        break;
+                    }
+                    let offer = &input.offers[fi];
+                    if !ctx.may_trade(&order.account_id, &offer.account_id, false) {
+                        continue;
+                    }
+                    if let Some(ref elig) = ctx.eligible_sets[oi] {
+                        if !elig.contains(&offer.id) {
+                            continue;
+                        }
+                    }
+                    let avail = ctx.offer_remaining(fi);
+                    if !(avail > DUST) {
+                        continue;
+                    }
+                    let budget = ctx.order_remaining_budget(oi);
+                    let max_by_budget = if price > 0.0 && offer.account_id != order.account_id {
+                        budget / price
+                    } else {
+                        wanted
+                    };
+                    let take = wanted.min(avail).min(max_by_budget);
+                    if !(take > DUST) {
+                        continue;
+                    }
+                    let moved = ctx.execute_direct_trade(
+                        oi,
+                        fi,
+                        take,
+                        price,
+                        None,
+                        false,
+                        None,
+                        false,
+                        Some(sb.clone()),
+                    );
+                    wanted -= moved;
+                }
+            }
+        }
+    }
 
     // Stage 4: Fallback offers pass (home=true, then home=false)
     for home in [true, false] {
@@ -1606,6 +1728,73 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
                 continue;
             }
             let moved = ctx.execute_direct_trade(oi, fi, take, price, None, false, None, false, None);
+            wanted -= moved;
+        }
+    }
+}
+
+fn clear_local_filtered(ctx: &mut MarketCtx, oi: usize, same_state: bool, same_country: bool) {
+    let order = &ctx.input.orders[oi];
+    let mut wanted = ctx.order_remaining_units(oi);
+    if !(wanted > DUST) {
+        return;
+    }
+    let bk = (order.commodity.clone(), order.book.clone());
+    let level_count = ctx.by_book.get(&bk).map_or(0, |v| v.len());
+    for li in 0..level_count {
+        if !(wanted > DUST) {
+            break;
+        }
+        let price = ctx.by_book.get(&bk).unwrap()[li].price;
+        if price > order.maximum_unit_price + DUST {
+            break;
+        }
+        let offer_idxs: Vec<usize> = ctx.by_book.get(&bk).unwrap()[li].offer_indices.clone();
+        for fi in offer_idxs {
+            if !(wanted > DUST) {
+                break;
+            }
+            let offer = &ctx.input.offers[fi];
+            if same_state && offer.state_id != order.state_id {
+                continue;
+            }
+            if same_country && offer.country_id != order.country_id {
+                continue;
+            }
+            if !ctx.may_trade(&order.account_id, &offer.account_id, false) {
+                continue;
+            }
+            if let Some(ref elig) = ctx.eligible_sets[oi] {
+                if !elig.contains(&offer.id) {
+                    continue;
+                }
+            }
+            let avail = ctx.offer_remaining(fi);
+            if !(avail > DUST) {
+                continue;
+            }
+            let budget = ctx.order_remaining_budget(oi);
+            let max_by_budget = if price > 0.0 && offer.account_id != order.account_id {
+                budget / price
+            } else {
+                wanted
+            };
+            let take = wanted.min(avail).min(max_by_budget);
+            if !(take > DUST) {
+                continue;
+            }
+            let seller_state = if same_state { offer.state_id.clone() } else { None };
+            let moved = ctx.execute_direct_trade(
+                oi,
+                fi,
+                take,
+                price,
+                None,
+                false,
+                seller_state,
+                same_country,
+                None,
+            );
             wanted -= moved;
         }
     }
