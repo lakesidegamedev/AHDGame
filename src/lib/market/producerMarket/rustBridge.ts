@@ -34,11 +34,11 @@ export function runRustFeasibleProduction(input: {
   activities: ReadonlyArray<{ id: string; value: number }>;
   constraints: ReadonlyArray<{ available: number; coefficients: readonly number[] }>;
   maximumPivots?: number;
-}): number[] | null {
+}): { values: number[]; nonConverged: boolean } | null {
   const mod = loadWasmModule();
   if (!mod) return null;
   const json = mod.feasible_production_json(JSON.stringify(input));
-  return JSON.parse(json) as number[];
+  return JSON.parse(json) as { values: number[]; nonConverged: boolean };
 }
 
 export function runRustSettleProducerMarket(
