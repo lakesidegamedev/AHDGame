@@ -2052,8 +2052,15 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
                         }
                     }
                 }
-                // Collapse per-offer fills from this routed fair-share round by orderId
-                if ctx.fills.len() > round_fill_start + 1
+                // Collapse per-offer fills from this routed fair-share round by orderId only when
+                // all active orders share the same eligible set and there are no pair restrictions
+                // (so producerTrades pro-rata replay matches exact per-offer units).
+                let uniform_elig = !ctx.has_restrictions
+                    && eligible_offers_per_active
+                        .windows(2)
+                        .all(|w| w[0] == w[1]);
+                if uniform_elig
+                    && ctx.fills.len() > round_fill_start + 1
                     && active.iter().all(|&(oi, _)| !ctx.input.orders[oi].whole_units.unwrap_or(false))
                 {
                     let mut by_order: IndexMap<String, ProducerFill> = IndexMap::new();
