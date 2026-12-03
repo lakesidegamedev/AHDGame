@@ -307,7 +307,9 @@ async function applyDefenceDeliveriesInner(
     // Paying for `deliverable` and discovering the contract only accepted `recorded` was the
     // source of the old refund-and-re-bank ladder; there is nothing to refund if nothing has
     // been paid yet.
-    const recorded = await advanceContract(db, contract._id as ObjectId, deliverable);
+    // The completion turn rides the same write that closes the order, so a posted
+    // deadline is judged against when it actually finished rather than a later guess.
+    const recorded = await advanceContract(db, contract._id as ObjectId, deliverable, currentTurn);
     if (recorded < deliverable) {
       // A concurrent delivery took part of the remainder. Those lots were built but not
       // shipped, so they go back into the bank rather than being written off.

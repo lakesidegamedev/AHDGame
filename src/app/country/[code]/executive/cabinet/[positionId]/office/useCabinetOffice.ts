@@ -373,6 +373,8 @@ export interface ArsenalView {
   stock: Record<UnitDomain, number>;
   /** Volume-weighted mean grade (0..3) of what is in store — a new unit's techTier. */
   grade: Record<UnitDomain, number>;
+  /** What the unmet reserve target costs the army, when the requirements board runs. */
+  readiness?: { suppression: number; missingLots: number; targetLots: number };
 }
 
 /** An active procurement contract, as the defence seat sees it. */

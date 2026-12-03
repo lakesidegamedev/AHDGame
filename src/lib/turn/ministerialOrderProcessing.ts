@@ -34,6 +34,13 @@ import { applyReinforcement } from "./reinforcement";
 import { applyDefenseAppropriation } from "./defenseAppropriationTurn";
 import { settleDoctrineIncome } from "@/lib/db/collections/nationalDoctrine";
 import { applyDefenceDeliveries } from "./defenceDeliveryTurn";
+import {
+  boardReadinessFor,
+  defenceBoardEnabled,
+  loadBoardArsenals,
+  refreshDefenceBoards,
+  settleBoardLateFees,
+} from "./defenceBoardTurn";
 import { applyDefenceRefit } from "./defenceRefitTurn";
 import { applyNavalRepair } from "./navalRepairTurn";
 import { applyStateArmsProduction } from "./stateArmsTurn";
@@ -396,19 +403,60 @@ export async function processMinisterialOrders(
               spending: 1,
               baselineSpendingByCategory: 1,
               gdp: 1,
+              militaryPriceBaselineGdp: 1,
             },
           }
         )
         .toArray()
     ).map((budget) => [budget.countryId, budget])
   );
+
+  // The requirements board, read once for the whole sweep. An unmet reserve target costs
+  // the army readiness, so the drift below needs this turn's shortfall the same way it
+  // needs this turn's arrears. The store is read once here and shared with the posting
+  // step at 4a-v rather than twice.
+  const defenceEraMaxGrade = maxTechTierForPreset(appropriationPreset);
+  const defenceBoardOn = await defenceBoardEnabled(db);
+  const defenceArsenals = defenceBoardOn
+    ? await loadBoardArsenals(db, defenseCountryIds)
+    : new Map();
+  const defenceBoardReadiness = defenceBoardOn
+    ? boardReadinessFor({
+        countryIds: defenseCountryIds,
+        budgetByCountry: defenseBudgetByCountry,
+        arsenalByCountry: defenceArsenals,
+        eraMaxGrade: defenceEraMaxGrade,
+      })
+    : new Map<string, { suppression: number }>();
   for (const cid of defenseCountryIds) {
     await applyDefenseAppropriation(
       db,
       cid,
       currentTurn,
       appropriationPreset,
-      defenseUnitsByCountry.get(cid) ?? []
+      defenseUnitsByCountry.get(cid) ?? [],
+      defenceBoardReadiness.get(cid)?.suppression ?? 0
+    );
+  }
+  // Persist the suppression the drift above used, so every reader that projects readiness
+  // outside the turn loop quotes the same target. One write for the whole sweep; the
+  // conflict record is the reason this cannot be recomputed at read time.
+  if (defenceBoardOn && defenseCountryIds.length > 0) {
+    await (
+      await getFederalBudgetCollection(db)
+    ).bulkWrite(
+      defenseCountryIds.map((cid) => ({
+        updateOne: {
+          filter: { countryId: cid },
+          update: {
+            $set: {
+              "defenseAppropriation.arsenalSuppression":
+                defenceBoardReadiness.get(cid)?.suppression ?? 0,
+            },
+          },
+        },
+      })),
+      { ordered: false }
     );
   }
 
@@ -426,7 +474,6 @@ export async function processMinisterialOrders(
   const defenceYear = defenceGameState
     ? (resolveGameYear(defenceGameState) ?? undefined)
     : undefined;
-  const defenceEraMaxGrade = maxTechTierForPreset(appropriationPreset);
   for (const cid of Object.keys(DEFENSE_POSITION_BY_COUNTRY)) {
     if (defenceYear != null) {
       await applyDefenceDeliveries(db, cid, defenceYear, defenceEraMaxGrade, currentTurn);
@@ -459,6 +506,23 @@ export async function processMinisterialOrders(
     if (COVERT_CAPABLE.includes(cid as CountryId)) {
       await applyCovertNuclearTurn(db, cid as CountryId, currentTurn);
     }
+  }
+
+  // 4a-v. The defence requirements board. Runs after deliveries so it prices the arsenal
+  // the sweep just changed, and after the appropriation accrued, so a country that cannot
+  // afford an order does not post one. The budgets are already read above; passing them in
+  // avoids one identical query per country per turn.
+  if (defenceYear != null) {
+    await refreshDefenceBoards(db, {
+      countryIds: Object.keys(DEFENSE_POSITION_BY_COUNTRY),
+      turn: currentTurn,
+      year: defenceYear,
+      eraMaxGrade: defenceEraMaxGrade,
+      budgetByCountry: defenseBudgetByCountry,
+      enabled: defenceBoardOn,
+      arsenalByCountry: defenceArsenals,
+    });
+    await settleBoardLateFees(db, currentTurn);
   }
 
   // Yearly doctrine-point income. Same reach as the appropriation sweep: every

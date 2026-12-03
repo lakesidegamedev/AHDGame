@@ -64,7 +64,12 @@ export default function DefenceContractsTab({
   const { formatAmount } = useCurrency();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sectorId, setSectorId] = useState("");
 
+  const board = defence?.board ?? [];
+  const boardPlants = defence?.boardPlants ?? [];
+  // Default to the first certified plant so a CEO can sign without picking one twice.
+  const chosenPlant = sectorId || boardPlants[0]?._id || "";
   const contracts = defence?.contracts ?? [];
   const pending = contracts.filter((c) => c.status === "pending");
   const active = contracts.filter((c) => c.status === "active");
@@ -73,6 +78,10 @@ export default function DefenceContractsTab({
   const perTurn = active.reduce((s, c) => s + c.projectedLotsPerTurn, 0);
   const outstanding = active.reduce((s, c) => s + Math.max(0, c.lotsOrdered - c.lotsDelivered), 0);
   const grade = Math.max(0, Math.min(3, Math.round(defence?.gradeCeiling ?? 0)));
+  // What the ministry is asking for right now, and how much of it this corporation could
+  // actually sign. The board is long, so the one-line total is what makes it legible.
+  const boardValue = board.reduce((s, o) => s + o.value, 0);
+  const signable = board.filter((o) => o.eligible).length;
   async function setFactories(contractId: string, assignedFactories: number) {
     setBusyId(contractId);
     setError(null);
@@ -88,6 +97,34 @@ export default function DefenceContractsTab({
       if (!res.ok) {
         const payload = (await res.json().catch(() => null)) as { error?: string } | null;
         setError(apiErrorText(payload, "Those production lines could not be assigned."));
+        return;
+      }
+      onUpdate?.();
+    } catch {
+      setError("That request could not be sent.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function signOffer(offerId: string) {
+    if (!chosenPlant) {
+      setError("Choose a plant to build this order first.");
+      return;
+    }
+    setBusyId(offerId);
+    setError(null);
+    try {
+      const res = await fetch(`/api/corporations/${corpId}/defence-contracts/board`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ offerId, sectorId: chosenPlant }),
+      });
+      if (!res.ok) {
+        // Another company may have signed it between render and click, or the plant may have
+        // been re-tooled; the route's message says which.
+        const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+        setError(apiErrorText(payload, "That requirement could not be signed."));
         return;
       }
       onUpdate?.();
@@ -157,6 +194,106 @@ export default function DefenceContractsTab({
       </DenseSection>
 
       <InlineStatus message={error} tone="error" />
+
+      {board.length > 0 && (
+        <DenseSection title="DOD requirements board" meta={`${board.length} open`}>
+          <p className="py-1 text-body-sm text-muted">
+            The defence ministry posts production requirements every turn from what the army is
+            actually short of. Sign one and it becomes a live order with a delivery deadline: finish
+            late and it costs a share of the order. Larger programmes require a delivery record, so
+            a supplier that misses deadlines loses access to the best work.
+          </p>
+          <p className="py-1 text-body-sm text-muted">
+            <span className="font-medium text-foreground">
+              {signable} of {board.length}
+            </span>{" "}
+            can be signed as things stand, across {formatAmount(boardValue)} of posted work. A
+            requirement you cannot take yet names the reason it is out of reach.
+          </p>
+          {isCeo && boardPlants.length > 0 && (
+            <label className="flex flex-wrap items-center gap-2 py-1 text-body-sm text-muted">
+              <span>Build at</span>
+              <select
+                value={chosenPlant}
+                onChange={(e) => setSectorId(e.target.value)}
+                className="rounded border border-card-border bg-background px-2 py-1 text-body-sm text-foreground"
+              >
+                {boardPlants.map((plant) => (
+                  <option key={plant._id} value={plant._id}>
+                    {plant.label} ({plant.components.join(", ")})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <TableScroll>
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <Th>Programme</Th>
+                  <Th>Requirement</Th>
+                  <Th align="right">Lots</Th>
+                  <Th align="right">Per lot</Th>
+                  <Th align="right">Value</Th>
+                  <Th align="right">Deliver in</Th>
+                  <Th align="right">Standing</Th>
+                  {isCeo && (
+                    <Th align="right">
+                      <span className="sr-only">Sign</span>
+                    </Th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {board.map((o) => (
+                  <Fragment key={o._id}>
+                    <tr>
+                      <Td className="text-foreground">
+                        {o.name}
+                        <span className="ml-1.5 text-body-sm text-muted">{o.note}</span>
+                      </Td>
+                      <Td className="text-muted">
+                        {o.basisText} · {o.component} grade {o.grade}
+                      </Td>
+                      <Td align="right">{o.lots.toLocaleString("en-US")}</Td>
+                      <Td align="right">{formatAmount(o.pricePerLot)}</Td>
+                      <Td align="right">{formatAmount(o.value)}</Td>
+                      <Td align="right" className="text-muted">
+                        {o.windowTurns} turns
+                      </Td>
+                      <Td
+                        align="right"
+                        className={o.standing >= o.minStanding ? "text-muted" : "text-warning"}
+                      >
+                        {o.standing}
+                        {o.minStanding > 0 ? ` / ${o.minStanding}` : ""}
+                      </Td>
+                      {isCeo && (
+                        <Td align="right" numeric={false}>
+                          <SmallButton
+                            tone="primary"
+                            disabled={busyId === o._id || !o.eligible || !chosenPlant}
+                            onClick={() => void signOffer(o._id)}
+                          >
+                            Sign
+                          </SmallButton>
+                        </Td>
+                      )}
+                    </tr>
+                    {!o.eligible && o.ineligibleReason && (
+                      <tr>
+                        <td colSpan={isCeo ? 8 : 7} className="pb-1.5 pl-2 text-body-sm text-muted">
+                          Cannot sign: {o.ineligibleReason}.
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        </DenseSection>
+      )}
 
       {isCeo && pending.length > 0 && (
         <DenseSection title="Offers awaiting your answer" meta={`${pending.length}`}>

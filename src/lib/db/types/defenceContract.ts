@@ -26,6 +26,26 @@ export interface DefenceContract {
   _id: ObjectId;
   /** Public tender whose winning bid created this contract; absent on existing contracts. */
   tenderId?: string;
+  /**
+   * The requirements-board posting this order was signed from, and the platform it named.
+   *
+   * Absent on tenders and on legacy awards. Present orders carry a delivery deadline and a
+   * late fee, which is the whole difference between a posted requirement and a negotiated
+   * contract: the board is buying against a shortage, so it needs the materiel by a date.
+   */
+  boardOfferId?: string;
+  programmeName?: string;
+  /** Turn this order must be fully delivered by. Absent means no deadline applies. */
+  dueTurn?: number;
+  /** Turns from signing to `dueTurn`, as posted, so the deadline is legible afterwards. */
+  deliveryWindowTurns?: number;
+  /** Turn the last outstanding lot was delivered, stamped once on completion. */
+  completedTurn?: number;
+  /** Late fee this order accrued at completion, and whether it was actually collected. */
+  lateFee?: number;
+  lateFeePaid?: boolean;
+  /** Set once the fee has been settled, so a later sweep cannot charge it again. */
+  lateFeeSettled?: boolean;
   /** The buying country. Equals the supplying corporation's `countryId` — see above. */
   countryId: CountryId;
   corporationId: ObjectId;

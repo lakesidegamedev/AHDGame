@@ -92,6 +92,8 @@ export function ArsenalTab({
 
   const totalStock = rows.reduce((s, r) => s + r.stock, 0);
   const totalNeeded = rows.reduce((s, r) => s + r.needed, 0);
+  const readiness = arsenal?.readiness;
+  const readinessPenalty = readiness ? Math.round(readiness.suppression * 100) : 0;
   const active = contracts ?? [];
   // An awarded contract does nothing until its supplier accepts. Counting it as active
   // would tell a minister their arsenal is being filled when nobody has agreed to build.
@@ -114,6 +116,21 @@ export function ArsenalTab({
           tone={awaiting > 0 ? "warning" : undefined}
         />
       </div>
+
+      {readinessPenalty > 0 && (
+        <div className="rounded-xl border border-[color-mix(in_srgb,var(--warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--warning)_8%,transparent)] px-4 py-3">
+          <div className="text-body font-semibold text-foreground">
+            Formations are running {readinessPenalty}% below their posture readiness
+          </div>
+          <p className="mt-0.5 text-body-sm text-muted">
+            The store holds {(readiness?.targetLots ?? 0) - (readiness?.missingLots ?? 0)} of its{" "}
+            {(readiness?.targetLots ?? 0).toLocaleString("en-US")} lot reserve target. Every arm
+            that is short, or still flying kit from the last era, pulls the whole force down.
+            Contracts signed on the requirements board close the gap and the penalty lifts as
+            deliveries land.
+          </p>
+        </div>
+      )}
 
       <div className="rounded-xl border border-card-border bg-card">
         <div className="border-b border-card-border px-4 py-2.5">

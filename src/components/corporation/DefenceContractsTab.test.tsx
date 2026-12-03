@@ -36,6 +36,9 @@ const contract = (over: Partial<CorporationContractView> = {}): CorporationContr
 
 const defence = (over: Partial<CorporationDefenceView> = {}): CorporationDefenceView => ({
   contracts: [contract()],
+  board: [],
+  boardPlants: [],
+  standing: 100,
   pendingCount: 0,
   gradeCeiling: 2,
   totalEarned: 40_000,
