@@ -1,3 +1,4 @@
+use crate::demand_curve::DemandCurveInput;
 use crate::electricity::{ElectricityNetwork, GridMarketSummary};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -170,7 +171,7 @@ pub struct SettleProducerMarketInput {
     #[serde(default)]
     pub household_budgets: Option<IndexMap<String, f64>>,
     #[serde(default)]
-    pub demand_curves: Option<Vec<serde_json::Value>>,
+    pub demand_curve: Option<DemandCurveInput>,
     #[serde(default)]
     pub import_tariffs: Option<IndexMap<String, f64>>,
 }
