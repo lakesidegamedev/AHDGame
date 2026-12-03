@@ -80,11 +80,15 @@ class GovernanceTests(unittest.TestCase):
         self.assertTrue(run(pr(), reviews=[old]))
         self.assertTrue(run(pr(), reviews=[dict(ok, user={"login": "randomuser"})]))
 
-    def test_ben_can_review_another_authors_change(self):
-        review = {"user": {"login": "TheSimonella"}, "state": "APPROVED", "commit_id": HEAD}
-        self.assertEqual(run(pr(), reviews=[review]), [])
-        self.assertEqual(run(pr(), files=[".github/workflows/a.yml"], reviews=[review]), [])
-        self.assertTrue(run(pr(author="TheSimonella"), reviews=[review]))
+    def test_developer_can_review_another_authors_change(self):
+        for author in ("HyawiiGithub", "TheSimonella"):
+            with self.subTest(author=author):
+                review = {"user": {"login": author}, "state": "APPROVED", "commit_id": HEAD}
+                self.assertEqual(run(pr(), reviews=[review]), [])
+                self.assertEqual(run(pr(), files=[".github/workflows/a.yml"], reviews=[review]), [])
+                own = pr(author=author)
+                own["body"] = CONFLICT
+                self.assertTrue(run(own, reviews=[review]))
 
     def test_operator_review_approves_only_another_authors_exact_economy_head(self):
         review = {"user": {"login": "keir-bot"}, "state": "APPROVED", "commit_id": HEAD}
@@ -124,11 +128,13 @@ class GovernanceTests(unittest.TestCase):
         self.assertEqual(run(pr(), comments=c, changed={"1111111": ["docs/x.md"]}), [])
 
     def test_trusted_skips_economy_unless_conflicted(self):
-        p = pr(author="HyawiiGithub")
-        self.assertEqual(run(p), [])
-        p["body"] = CONFLICT
-        self.assertTrue(run(p))
-        self.assertTrue(run(pr(author="HyawiiGithub"), files=[".github/a.yml"]))
+        for author in ("HyawiiGithub", "TheSimonella"):
+            with self.subTest(author=author):
+                p = pr(author=author)
+                self.assertEqual(run(p), [])
+                p["body"] = CONFLICT
+                self.assertTrue(run(p))
+                self.assertTrue(run(pr(author=author), files=[".github/a.yml"]))
 
 
 if __name__ == "__main__":
