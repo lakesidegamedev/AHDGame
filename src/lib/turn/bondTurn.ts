@@ -224,6 +224,7 @@ async function processBondTurnInScope(
   const activeBonds = await frozenBondTurnInput(db, "bonds", turn, (tx) =>
     bondsCollection(tx).find({ matured: false }).toArray()
   );
+  steps.mark("load.frozenActiveBonds");
 
   // Fund the exact holder snapshot this bond turn will pay. A funding failure
   // stops this payout phase before any creditor credits can escape its journal.
@@ -298,6 +299,7 @@ async function processBondTurnInScope(
             .toArray()
   );
   const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
+  steps.mark("load.frozenCorporations");
   // Natcorp set is consulted in every later phase (coupon-cost skip, default
   // detection, issuer-coupon ledger row); compute once up-front so Phase 1
   // can also gate the new issuer-side bond_coupon emission on it.
@@ -343,11 +345,13 @@ async function processBondTurnInScope(
       )
     ).map((row) => [row.currency, row.strength])
   );
+  steps.mark("load.fxAndSpreads");
 
   // Primary market: place unsold units from earlier issues as the pools'
   // cash allows, and fund the issuers for them. Runs after this turn's
   // active-bond snapshot, so newly placed units start earning next turn.
   const placement = await placeUnsoldBondUnits(db, turn, now);
+  steps.mark("load.placeUnsold");
   steps.mark("loadAndPlacement");
   if (placement.unitsPlaced > 0) {
     await settlePlacementProceeds(db, placement, fxByCurrency, now);
@@ -1105,6 +1109,7 @@ async function processBondTurnInScope(
       return [...paid];
     }
   );
+  steps.mark("tail.paidCoupons");
   // ── Phase 7: Snapshot bond price history ───────────────────────────────────
   const bondHistorySnapshots = await withTurnValueSettlement(db, "bond-history", turn, (tx) =>
     snapshotBondHistory({
@@ -1117,12 +1122,14 @@ async function processBondTurnInScope(
     })
   );
 
+  steps.mark("tail.bondHistory");
   // Emit bond_coupon / bond_maturity for character holders + gov_coupon_payment
   await withTurnValueSettlement(db, "bond-financial-log", turn, async (tx) => {
     await emitBondTurnLedger({ db: tx, txBondEntries, govCouponByCountry, turn, now });
     return true;
   });
 
+  steps.mark("tail.financialLog");
   const couponFeesByCorp = new Map<string, number>();
   for (const entry of txBondEntries) {
     const fee = entry.meta?.fxSpreadAnchor;
@@ -1144,6 +1151,7 @@ async function processBondTurnInScope(
   // collected during phases 4 and 5. Single insertMany instead of one
   // insertOne per fan-out point.
   await createNotifications(notifications);
+  steps.mark("tail.couponFeesAndNotify");
 
   // Route the FX spreads skimmed from corp foreign-coupon income into the CB
   // system (reserve slice → recipient corp's CB; revenue → bond-currency CB),
@@ -1160,6 +1168,7 @@ async function processBondTurnInScope(
     return true;
   });
 
+  steps.mark("tail.fxFees");
   // Phase 7: auto-resolve lingering corporate defaults. This phase can
   // SELL a corporation's sectors, justified by the CEO having had at least one
   // turn to act. While corporation actions are paused they have had no such turn
@@ -1169,6 +1178,7 @@ async function processBondTurnInScope(
   const { bondsAutoRestructured, bondsAutoRefinanced } = corporationActionsPaused
     ? { bondsAutoRestructured: 0, bondsAutoRefinanced: 0 }
     : await autoResolveLingeringDefaults({ db, turn, now });
+  steps.mark("tail.autoResolveDefaults");
   const sovereignFlows = captureSovereignCashProceeds
     ? await readCapturedSovereignIssuance(db, turn, config?.treasuryCashLedgerEnabled === true, {
         atParIssues,
