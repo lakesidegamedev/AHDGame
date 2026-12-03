@@ -1,108 +1,179 @@
-/// Exact port of `demandCurveRules.ts`.
+use indexmap::IndexMap;
+use serde::Deserialize;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DemandCurveInput {
-    pub id: String,
-    pub utility: f64,
-    pub price: f64,
-    pub available_units: f64,
-    pub max_units: f64,
-    pub preference_group: Option<String>,
+    pub price_sensitivity: f64,
+    #[serde(default)]
+    pub preference_by_account: IndexMap<String, f64>,
 }
 
 #[derive(Clone, Debug)]
-pub struct CurveSegment {
+pub struct DemandCurveOffer {
+    pub offer_idx: usize,
     pub id: String,
-    pub price: f64,
-    pub max_units: f64,
-    pub slope: f64,
+    pub account_id: String,
+    pub unit_price: f64,
+    pub remaining: f64,
 }
 
-fn clamp_units(value: f64, max_units: f64) -> f64 {
-    if !value.is_finite() || value <= 0.0 {
-        0.0
-    } else if value >= max_units {
-        max_units
-    } else {
-        value
-    }
+#[derive(Clone, Debug)]
+pub struct DemandCurveGroup {
+    pub unit_price: f64,
+    pub offer_indices: Vec<usize>,
+    pub units: f64,
 }
 
-/// Allocate budget across a single demand curve (log-utility / inverse-price).
-pub fn allocate_demand_curve(
+pub struct PreferenceGroup {
+    pub unit_price: f64,
+    pub factor: f64,
+    pub remaining: f64,
+}
+
+/// Exact port of `allocatePreferenceGroups` in `demandCurveRules.ts`.
+pub fn allocate_preference_groups(
+    groups: &[PreferenceGroup],
+    wanted: f64,
     budget: f64,
-    items: &[DemandCurveInput],
-) -> Vec<(String, f64)> {
-    if !(budget > 0.0) || items.is_empty() {
-        return Vec::new();
+    price_sensitivity: f64,
+) -> Option<Vec<f64>> {
+    let mut units = vec![0.0_f64; groups.len()];
+    let live: Vec<usize> = groups
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| g.remaining > 0.0)
+        .map(|(i, _)| i)
+        .collect();
+    if live.is_empty() || !(wanted > 0.0) || !(budget > 0.0) {
+        return Some(units);
     }
-    let mut active: Vec<(usize, f64, f64, f64)> = Vec::new();
-    for (i, item) in items.iter().enumerate() {
-        let cap = item.available_units.min(item.max_units);
-        if item.utility > 0.0 && item.price > 0.0 && cap > 0.0 {
-            active.push((i, item.utility, item.price, cap));
+    let mut p_min = f64::INFINITY;
+    for &i in &live {
+        if groups[i].unit_price < p_min {
+            p_min = groups[i].unit_price;
         }
     }
-    if active.is_empty() {
-        return Vec::new();
+    if !(p_min > 0.0) || !p_min.is_finite() {
+        return None;
     }
-    let mut alloc = vec![0.0_f64; items.len()];
-    let mut remaining_budget = budget;
-    let mut active_mask = vec![true; active.len()];
+    let mut weight = vec![0.0_f64; groups.len()];
+    for &i in &live {
+        let g = &groups[i];
+        let w = g.remaining * (p_min / g.unit_price).powf(price_sensitivity) * g.factor;
+        if !(w > 0.0) || !w.is_finite() {
+            return None;
+        }
+        weight[i] = w;
+    }
+    let supply: f64 = live.iter().map(|&i| groups[i].remaining).sum();
+    let mut free = wanted.min(supply);
+    let mut by_cap_ratio = live.clone();
+    by_cap_ratio.sort_by(|&a, &b| {
+        let ra = groups[a].remaining / weight[a];
+        let rb = groups[b].remaining / weight[b];
+        ra.partial_cmp(&rb)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                groups[a]
+                    .unit_price
+                    .partial_cmp(&groups[b].unit_price)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .then_with(|| a.cmp(&b))
+    });
+    let mut open: f64 = live.iter().map(|&i| weight[i]).sum();
+    for (n, &i) in by_cap_ratio.iter().enumerate() {
+        if (free / open) * weight[i] >= groups[i].remaining {
+            units[i] = groups[i].remaining;
+            free -= groups[i].remaining;
+            open -= weight[i];
+            continue;
+        }
+        let rate = free / open;
+        for &rest in &by_cap_ratio[n..] {
+            units[rest] = rate * weight[rest];
+        }
+        break;
+    }
+    let spend: f64 = units
+        .iter()
+        .enumerate()
+        .map(|(i, &u)| u * groups[i].unit_price)
+        .sum();
+    let fit = if spend > budget {
+        (budget / spend) * (1.0 - 1e-12)
+    } else {
+        1.0
+    };
+    for (i, u) in units.iter_mut().enumerate() {
+        *u = (*u * fit).min(groups[i].remaining);
+    }
+    Some(units)
+}
 
-    for _ in 0..active.len() + 2 {
-        if !(remaining_budget > 1e-12) {
-            break;
-        }
-        let mut util_sum = 0.0;
-        for (k, &(_, u, _, _)) in active.iter().enumerate() {
-            if active_mask[k] {
-                util_sum += u;
-            }
-        }
-        if !(util_sum > 0.0) {
-            break;
-        }
-        let mut capped_any = false;
-        let mut spent_this_round = 0.0;
-        for (k, &(idx, u, price, cap)) in active.iter().enumerate() {
-            if !active_mask[k] {
-                continue;
-            }
-            let room = cap - alloc[idx];
-            if !(room > 1e-12) {
-                active_mask[k] = false;
-                continue;
-            }
-            let spend = remaining_budget * (u / util_sum);
-            let units = spend / price;
-            if units >= room - 1e-12 {
-                alloc[idx] = cap;
-                spent_this_round += room * price;
-                active_mask[k] = false;
-                capped_any = true;
-            }
-        }
-        if capped_any {
-            remaining_budget = (remaining_budget - spent_this_round).max(0.0);
-        } else {
-            for (k, &(idx, u, price, cap)) in active.iter().enumerate() {
-                if !active_mask[k] {
-                    continue;
-                }
-                let spend = remaining_budget * (u / util_sum);
-                let add = clamp_units(spend / price, cap - alloc[idx]);
-                alloc[idx] += add;
-            }
-            break;
-        }
+/// Exact port of `allocateDemandCurve` in `demandCurveRules.ts`.
+pub fn allocate_demand_curve(
+    offers: &[DemandCurveOffer],
+    wanted: f64,
+    budget: f64,
+    curve: &DemandCurveInput,
+) -> Option<Vec<DemandCurveGroup>> {
+    let mut live: Vec<&DemandCurveOffer> = offers.iter().filter(|o| o.remaining > 0.0).collect();
+    if live.is_empty() || !(wanted > 0.0) || !(budget > 0.0) {
+        return Some(Vec::new());
     }
-
+    live.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut by_key: IndexMap<(u64, u64), (PreferenceGroup, Vec<usize>)> = IndexMap::new();
+    for offer in live {
+        let factor = curve
+            .preference_by_account
+            .get(&offer.account_id)
+            .copied()
+            .unwrap_or(1.0);
+        let key = (offer.unit_price.to_bits(), factor.to_bits());
+        let entry = by_key.entry(key).or_insert_with(|| {
+            (
+                PreferenceGroup {
+                    unit_price: offer.unit_price,
+                    factor,
+                    remaining: 0.0,
+                },
+                Vec::new(),
+            )
+        });
+        entry.0.remaining += offer.remaining;
+        entry.1.push(offer.offer_idx);
+    }
+    let mut entries: Vec<(PreferenceGroup, Vec<usize>)> = by_key.into_values().collect();
+    entries.sort_by(|a, b| {
+        a.0.unit_price
+            .partial_cmp(&b.0.unit_price)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                a.0.factor
+                    .partial_cmp(&b.0.factor)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+    });
+    let pref_groups: Vec<PreferenceGroup> = entries
+        .iter()
+        .map(|(g, _)| PreferenceGroup {
+            unit_price: g.unit_price,
+            factor: g.factor,
+            remaining: g.remaining,
+        })
+        .collect();
+    let units = allocate_preference_groups(&pref_groups, wanted, budget, curve.price_sensitivity)?;
     let mut out = Vec::new();
-    for (i, item) in items.iter().enumerate() {
-        if alloc[i] > 0.0 {
-            out.push((item.id.clone(), alloc[i]));
+    for ((g, offer_indices), u) in entries.into_iter().zip(units.into_iter()) {
+        if u > 0.0 {
+            out.push(DemandCurveGroup {
+                unit_price: g.unit_price,
+                offer_indices,
+                units: u,
+            });
         }
     }
-    out
+    Some(out)
 }

@@ -22,7 +22,10 @@ export function feasibleProduction(input: {
   }
   if (rustProducerMarketMode() === "on" && n > 0 && m > 0) {
     const rustResult = runRustFeasibleProduction(input);
-    if (rustResult) return rustResult;
+    if (rustResult) {
+      if (rustResult.nonConverged) productionRepairStats.nonConverged++;
+      return rustResult.values;
+    }
   }
   const rows = input.constraints.map((constraint, i) => {
     if (
