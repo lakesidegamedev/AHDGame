@@ -877,6 +877,19 @@ async function publishSupplyProjectionPart(
     const deliveryOps: AnyBulkWriteOperation<SupplyAgreement>[] = [];
     for (const delivery of deliveries) {
       if (!ObjectId.isValid(delivery.agreementId)) continue;
+      // Skip repeat-zero delivery projections when nothing moved on either the
+      // current or prior turn, avoiding thousands of no-op writes per turn.
+      if (
+        delivery.deliveredUnits === 0 &&
+        (delivery.shortfallUnits ?? 0) === 0 &&
+        (delivery.supplierCashDeltaLocal ?? 0) === 0 &&
+        (delivery.buyerCashDeltaLocal ?? 0) === 0 &&
+        (delivery.unpaidSettlementAnchor ?? 0) === 0 &&
+        delivery.previousDeliveredUnits === 0 &&
+        delivery.previousTurn !== undefined &&
+        delivery.marketUnitPrice === undefined
+      )
+        continue;
       const setFields = {
         lastDeliveryTurn: delivery.turn,
         lastDeliveredUnits: delivery.deliveredUnits,

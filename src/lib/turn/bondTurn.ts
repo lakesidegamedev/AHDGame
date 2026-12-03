@@ -943,7 +943,7 @@ async function processBondTurnInScope(
 
   // ── Phase 6: Apply all bulk writes ────────────────────────────────────────
   if (bondOps.length > 0) {
-    await bondsCollection(db).bulkWrite(bondOps);
+    await bondsCollection(db).bulkWrite(bondOps, { ordered: false });
   }
 
   for (const [currency, credit] of poolCreditsLocal)
