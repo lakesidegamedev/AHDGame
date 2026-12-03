@@ -178,6 +178,8 @@ export interface ConflictRecordView {
    */
   arrearsRatio?: number;
   readinessTier?: string | null;
+  /** The viewer nation's unmet materiel reserve share, which suppresses readiness too. */
+  arsenalSuppression?: number;
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -733,6 +735,7 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
                   unopposed,
                   arrearsRatio: c.arrearsRatio,
                   readinessTier: c.readinessTier,
+                  arsenalSuppression: c.arsenalSuppression,
                 }}
               />
             )}

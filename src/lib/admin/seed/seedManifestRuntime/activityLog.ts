@@ -134,6 +134,13 @@ export const RUNTIME_ACTIVITYLOG: CollectionEntry[] = [
   },
 
   {
+    name: "defenceBoardOffers",
+    category: "runtime",
+    notes:
+      "The defence ministry's posted production requirements, generated each turn from the gap between a country's arsenal target and its actual stock. RUNTIME: no seeder writes it; a world with the board off has no rows. Taken offers carry the contract they became, so they are wiped with the contracts they point at.",
+  },
+
+  {
     name: "defenceProcurementAllocations",
     category: "runtime",
     notes:

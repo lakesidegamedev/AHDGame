@@ -45,7 +45,9 @@ export async function applyDefenseAppropriation(
   countryId: string,
   turn: number,
   preset: string,
-  knownUnits?: MilitaryUnit[]
+  knownUnits?: MilitaryUnit[],
+  /** What the country's unmet materiel reserve costs its readiness, 0..1. */
+  arsenalSuppression = 0
 ): Promise<AppropriationSettlement | null> {
   const units =
     knownUnits ??
@@ -102,6 +104,8 @@ export async function applyDefenseAppropriation(
   // Only drift on the run that actually booked the turn. If the guarded write lost to a
   // concurrent turn pass, that pass has already drifted these units and doing it twice would
   // move readiness two steps in one turn.
-  if (settled) await applyReadinessDrift(db, units, settlement.arrearsRatio, tier);
+  if (settled) {
+    await applyReadinessDrift(db, units, settlement.arrearsRatio, tier, arsenalSuppression);
+  }
   return settlement;
 }

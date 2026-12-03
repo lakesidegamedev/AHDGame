@@ -1,0 +1,249 @@
+import { describe, expect, it } from "vitest";
+import {
+  BOARD_MAX_LOTS_PER_OFFER,
+  BOARD_MAX_OPEN_PER_COUNTRY,
+  BOARD_MAX_READINESS_SUPPRESSION,
+  BOARD_NEW_OFFERS_PER_TURN,
+  arsenalReadiness,
+  arsenalTargetLots,
+  boardLateFee,
+  boardRequirements,
+  emptyBoardArsenal,
+  generateBoardOffers,
+  lateTurns,
+  minStandingForGrade,
+  offerDueTurn,
+  offerWindowTurns,
+  perDomainTarget,
+  standingFrom,
+} from "./rules";
+import { programmesFor } from "./programmes";
+
+const PRICE = 1_000_000;
+
+function board(over: Partial<Parameters<typeof generateBoardOffers>[0]> = {}) {
+  return generateBoardOffers({
+    countryId: "US",
+    turn: 10,
+    year: 1965,
+    eraMaxGrade: 3,
+    anchorPrice: PRICE,
+    defenceLine: 60_000_000,
+    arsenal: emptyBoardArsenal(),
+    openCount: 0,
+    outstandingLots: 0,
+    windowLots: 400,
+    ...over,
+  });
+}
+
+const stocked = (lots: number, grade: number) => ({
+  stock: { ground: lots, air: lots, naval: lots, rocket: lots, space: lots, marine: lots },
+  grade: { ground: grade, air: grade, naval: grade, rocket: grade, space: grade, marine: grade },
+});
+
+describe("arsenalReadiness", () => {
+  it("costs nothing when the store meets the target with current kit", () => {
+    const r = arsenalReadiness({ arsenal: stocked(10, 3), targetPerDomain: 10, eraMaxGrade: 3 });
+    expect(r.suppression).toBe(0);
+    expect(r.missingLots).toBe(0);
+  });
+
+  it("an empty store costs the whole suppression cap", () => {
+    const r = arsenalReadiness({
+      arsenal: emptyBoardArsenal(),
+      targetPerDomain: 10,
+      eraMaxGrade: 3,
+    });
+    expect(r.suppression).toBeCloseTo(BOARD_MAX_READINESS_SUPPRESSION, 6);
+    expect(r.missingLots).toBe(60);
+    expect(r.targetLots).toBe(60);
+  });
+
+  it("scales with how much of the target is missing", () => {
+    const half = arsenalReadiness({
+      arsenal: stocked(5, 3),
+      targetPerDomain: 10,
+      eraMaxGrade: 3,
+    });
+    const none = arsenalReadiness({
+      arsenal: emptyBoardArsenal(),
+      targetPerDomain: 10,
+      eraMaxGrade: 3,
+    });
+    expect(half.suppression).toBeGreaterThan(0);
+    expect(half.suppression).toBeLessThan(none.suppression);
+    expect(half.suppression).toBeCloseTo(BOARD_MAX_READINESS_SUPPRESSION / 2, 6);
+  });
+
+  it("charges obsolete kit, but far less than an empty arm", () => {
+    const obsolete = arsenalReadiness({
+      arsenal: stocked(10, 0),
+      targetPerDomain: 10,
+      eraMaxGrade: 3,
+    });
+    expect(obsolete.suppression).toBeGreaterThan(0);
+    expect(obsolete.suppression).toBeLessThan(BOARD_MAX_READINESS_SUPPRESSION / 2);
+  });
+
+  it("never suppresses when there is no reserve target to be short of", () => {
+    const r = arsenalReadiness({
+      arsenal: emptyBoardArsenal(),
+      targetPerDomain: 0,
+      eraMaxGrade: 3,
+    });
+    expect(r.suppression).toBe(0);
+    expect(r.targetLots).toBe(0);
+  });
+
+  it("stays inside the cap even with impossible inputs", () => {
+    const r = arsenalReadiness({
+      arsenal: stocked(-5, -2),
+      targetPerDomain: 10,
+      eraMaxGrade: 99,
+    });
+    expect(r.suppression).toBeLessThanOrEqual(BOARD_MAX_READINESS_SUPPRESSION);
+    expect(r.suppression).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("arsenalTargetLots", () => {
+  it("scales the reserve target with the defence line and the lot price", () => {
+    expect(arsenalTargetLots(0, PRICE)).toBe(0);
+    expect(arsenalTargetLots(60_000_000, 0)).toBe(0);
+    // 20% of a 60m line is 12m, which buys 12 lots at 1m each.
+    expect(arsenalTargetLots(60_000_000, PRICE)).toBe(12);
+    expect(perDomainTarget(12)).toBe(2);
+  });
+});
+
+describe("boardRequirements", () => {
+  it("lists a shortfall for every empty domain, largest first", () => {
+    const reqs = boardRequirements({
+      arsenal: emptyBoardArsenal(),
+      targetPerDomain: 3,
+      eraMaxGrade: 3,
+    });
+    expect(reqs).toHaveLength(6);
+    expect(reqs.every((r) => r.deficitLots === 3 && r.basis === "deficit")).toBe(true);
+  });
+
+  it("keeps buying for a store that is full of obsolete kit", () => {
+    const arsenal = emptyBoardArsenal();
+    for (const domain of Object.keys(arsenal.stock) as Array<keyof typeof arsenal.stock>) {
+      arsenal.stock[domain] = 5;
+      arsenal.grade[domain] = 1;
+    }
+    const reqs = boardRequirements({ arsenal, targetPerDomain: 3, eraMaxGrade: 3 });
+    expect(reqs).toHaveLength(6);
+    expect(reqs.every((r) => r.basis === "modernisation" && r.deficitLots === 0)).toBe(true);
+  });
+
+  it("asks for a reserve tranche when the store is modern but thin", () => {
+    const arsenal = emptyBoardArsenal();
+    for (const domain of Object.keys(arsenal.stock) as Array<keyof typeof arsenal.stock>) {
+      arsenal.stock[domain] = 3;
+      arsenal.grade[domain] = 3;
+    }
+    const reqs = boardRequirements({ arsenal, targetPerDomain: 3, eraMaxGrade: 3 });
+    expect(reqs).toHaveLength(6);
+    expect(reqs.every((r) => r.basis === "reserve")).toBe(true);
+  });
+
+  it("posts nothing when the store is full and modern", () => {
+    const arsenal = emptyBoardArsenal();
+    for (const domain of Object.keys(arsenal.stock) as Array<keyof typeof arsenal.stock>) {
+      arsenal.stock[domain] = 6;
+      arsenal.grade[domain] = 3;
+    }
+    expect(boardRequirements({ arsenal, targetPerDomain: 3, eraMaxGrade: 3 })).toHaveLength(0);
+  });
+});
+
+describe("generateBoardOffers", () => {
+  it("posts new requirements against an empty arsenal", () => {
+    const offers = board();
+    expect(offers.length).toBeGreaterThan(0);
+    expect(offers.length).toBeLessThanOrEqual(BOARD_NEW_OFFERS_PER_TURN);
+    for (const offer of offers) {
+      expect(offer.lots).toBeGreaterThan(0);
+      expect(offer.lots).toBeLessThanOrEqual(BOARD_MAX_LOTS_PER_OFFER);
+      // Grade scales the price, so a grade-1 order lands below the base anchor.
+      expect(offer.pricePerLot).toBeGreaterThan(0);
+      expect(offer.windowTurns).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it("is deterministic for a country and turn", () => {
+    expect(board()).toEqual(board());
+    expect(board({ countryId: "UK" })).not.toEqual(board());
+  });
+
+  it("respects the window the country can actually pay for", () => {
+    const offers = board({ windowLots: 3 });
+    const total = offers.reduce((sum, o) => sum + o.lots, 0);
+    expect(total).toBeLessThanOrEqual(3);
+  });
+
+  it("does not overfill a board that is already long", () => {
+    expect(board({ openCount: BOARD_MAX_OPEN_PER_COUNTRY })).toEqual([]);
+    expect(board({ openCount: BOARD_MAX_OPEN_PER_COUNTRY - 2 })).toHaveLength(2);
+  });
+
+  it("posts nothing when the country has no budget or no price", () => {
+    expect(board({ defenceLine: 0 })).toEqual([]);
+    expect(board({ anchorPrice: 0 })).toEqual([]);
+  });
+
+  it("only offers programmes the world clock has reached", () => {
+    const offers = board({ year: 1953, eraMaxGrade: 1 });
+    const ids = offers.map((o) => o.programmeId);
+    for (const id of ids) {
+      const programme = programmesFor(1953, "ground", 1)
+        .concat(programmesFor(1953, "air", 1))
+        .concat(programmesFor(1953, "naval", 1))
+        .concat(programmesFor(1953, "rocket", 1))
+        .concat(programmesFor(1953, "marine", 1))
+        .find((p) => p.id === id);
+      if (programme) expect(programme.fromYear).toBeLessThanOrEqual(1953);
+    }
+  });
+});
+
+describe("deadlines", () => {
+  it("allows more time for a larger order, never less than four turns", () => {
+    expect(offerWindowTurns(1)).toBeGreaterThanOrEqual(4);
+    expect(offerWindowTurns(10)).toBeGreaterThan(offerWindowTurns(1));
+    expect(offerDueTurn(20, 9)).toBe(29);
+  });
+
+  it("counts late turns from the deadline, floored at zero", () => {
+    expect(lateTurns(30, 30)).toBe(0);
+    expect(lateTurns(29, 30)).toBe(0);
+    expect(lateTurns(33, 30)).toBe(3);
+  });
+});
+
+describe("late fees", () => {
+  it("charges a share of the order per late turn and caps the total", () => {
+    expect(boardLateFee(1_000_000, 0)).toBe(0);
+    expect(boardLateFee(1_000_000, 2)).toBe(40_000);
+    // 2% a turn would exceed the 20% cap after ten turns.
+    expect(boardLateFee(1_000_000, 40)).toBe(200_000);
+  });
+});
+
+describe("supplier standing", () => {
+  it("starts at full marks and falls with late deliveries", () => {
+    expect(standingFrom({ onTime: 0, late: 0 })).toBe(100);
+    expect(standingFrom({ onTime: 0, late: 1 })).toBe(80);
+    expect(standingFrom({ onTime: 4, late: 2 })).toBe(64);
+    expect(standingFrom({ onTime: 0, late: 9 })).toBe(0);
+  });
+
+  it("gates the best programmes behind a record", () => {
+    expect(minStandingForGrade(1)).toBe(0);
+    expect(minStandingForGrade(2)).toBe(40);
+    expect(minStandingForGrade(3)).toBe(70);
+  });
+});

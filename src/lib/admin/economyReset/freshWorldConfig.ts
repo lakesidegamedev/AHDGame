@@ -171,6 +171,8 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
     "fresh-world flag (FRESH_WORLD_GAME_CONFIG_FLAGS): import tariffs are a standing trade rule of every plants economy",
   producerDemandFloorStage:
     "fresh-world flag (FRESH_WORLD_GAME_CONFIG_FLAGS): a rebuilt economy starts with almost no plants, so it needs the demand floor to have anything to build into",
+  defenceBoardStage:
+    "fresh-world flag (FRESH_WORLD_GAME_CONFIG_FLAGS): the defence requirements board is a standing procurement rule of every new world, not a steer on the old economy",
   producerShortageBuildFactor: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
   producerPriceMaxMove: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
   producerScarcityMaxMove: "fresh-world setting written by the reset (FRESH_PLANTS_SETTINGS)",
