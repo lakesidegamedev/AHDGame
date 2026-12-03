@@ -150,19 +150,29 @@ export async function replaySupplyPlan(
   const parts = new Map(stored.map((row) => [row._id, row.result]));
   if (parts.size !== manifest.chunkKeys.length)
     throw new Error("Frozen supply settlement plan is incomplete");
-  for (const key of manifest.chunkKeys) {
-    const part = parts.get(key)!;
-    await withTurnValueSettlement(
-      db,
-      PROJECTION_PHASE,
-      manifest.turn,
-      async (db) => {
-        await apply(db, part);
-        return { deliveries: part.deliveries.length, receipts: part.txEntries.length };
-      },
-      { sourceKey: key, expectedWorldId: manifest.worldId }
-    );
-  }
+  const PROJECTION_CONCURRENCY = 6;
+  let nextIdx = 0;
+  const worker = async () => {
+    while (nextIdx < manifest.chunkKeys.length) {
+      const key = manifest.chunkKeys[nextIdx++];
+      const part = parts.get(key)!;
+      await withTurnValueSettlement(
+        db,
+        PROJECTION_PHASE,
+        manifest.turn,
+        async (db) => {
+          await apply(db, part);
+          return { deliveries: part.deliveries.length, receipts: part.txEntries.length };
+        },
+        { sourceKey: key, expectedWorldId: manifest.worldId }
+      );
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(PROJECTION_CONCURRENCY, manifest.chunkKeys.length) }, () =>
+      worker()
+    )
+  );
   const receiptKeys = [
     `source-value:${manifest.worldId}:${CASH_PHASE}:${manifest.turn}`,
     ...manifest.chunkKeys,

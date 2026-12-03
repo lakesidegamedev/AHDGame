@@ -69,12 +69,12 @@ export interface CarryOutcome {
  */
 export function nextLineCarry(
   orders: readonly CarryOrder[],
-  outcomes: readonly CarryOutcome[],
+  outcomes: readonly CarryOutcome[] | ReadonlyMap<string, CarryOutcome>,
   share: number
 ): LineCarry {
   const s = Math.min(1, Math.max(0, share));
   if (!(s > 0)) return {};
-  const byId = new Map(outcomes.map((o) => [o.id, o]));
+  const byId = outcomes instanceof Map ? outcomes : new Map(outcomes.map((o) => [o.id, o]));
   const out: LineCarry = {};
   for (const o of orders) {
     const r = byId.get(o.id);
