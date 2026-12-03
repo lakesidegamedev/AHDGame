@@ -1,7 +1,7 @@
 /**
  * Aged-world turn benchmark and qualification gate (#2696).
  *
- * Restores a world snapshot (mongodump --gzip --archive) into a scratch
+ * Restores a gzipped mongodump archive or dump directory into a scratch
  * database, runs real turns in-process with a fixed RNG seed, and reports
  * whole-turn and per-phase wall time and Mongo round trips separately for
  * quiet, NPP-action, fund-rebalance and election-deadline turns. A faster
@@ -13,6 +13,9 @@
  *     [--seed aged-benchmark] [--mongo mongodb://127.0.0.1:27018] \
  *     [--bench-db ahd_sim_bench_default] [--json out.json] \
  *     [--baseline before.json] [--wall-tolerance 0.1] [--rt-tolerance 0.05]
+ *
+ * A gzipped dump directory can be supplied with --dump-dir in place of --archive.
+ * --collection-access <json> records observed phase reads and writes on an instrumented run.
  *
  * Gate procedure for a turn performance PR: run once on the base revision with
  * `--json before.json`, then on the PR revision with `--baseline before.json`.
@@ -31,8 +34,8 @@
  * indexes, so `--warmup` turns run first and are left out of the summary.
  */
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { MongoClient } from "mongodb";
 import {
@@ -94,6 +97,8 @@ function sourceRevision(): string {
 
 async function main() {
   const archive = arg("--archive");
+  const dumpDirectory = arg("--dump-dir");
+  const snapshot = archive ?? dumpDirectory;
   const sourceDb = arg("--source-db");
   const mongo = arg("--mongo", "mongodb://127.0.0.1:27018")!;
   const benchDb = arg("--bench-db", "ahd_sim_bench_default")!;
@@ -101,7 +106,12 @@ async function main() {
   const warmup = Number(arg("--warmup", "1"));
   const seed = arg("--seed", "aged-benchmark")!;
   const baselinePath = arg("--baseline");
-  if (!archive || !sourceDb) throw new Error("--archive and --source-db are required");
+  const accessPath = arg("--collection-access");
+  if (!sourceDb || !snapshot || (archive && dumpDirectory))
+    throw new Error("Supply --source-db and exactly one of --archive or --dump-dir");
+  const source = statSync(snapshot);
+  if (archive ? !source.isFile() : !source.isDirectory())
+    throw new Error("Snapshot path does not match its input format");
   if (!isLocal(mongo)) throw new Error(`Refusing a non-local Mongo: ${mongo}`);
   if (!benchDb.startsWith("ahd_sim_bench_"))
     throw new Error("--bench-db must start with ahd_sim_bench_");
@@ -117,7 +127,8 @@ async function main() {
         "--quiet",
         `--uri=${mongo}/`,
         "--gzip",
-        `--archive=${archive}`,
+        archive ? `--archive=${archive}` : `--dir=${dumpDirectory}`,
+        `--nsInclude=${sourceDb}.*`,
         `--nsFrom=${sourceDb}.*`,
         `--nsTo=${benchDb}.*`,
         "--drop",
@@ -148,14 +159,31 @@ async function main() {
       .slice(0, 16);
 
     process.env.MONGODB_URI = `${mongo}/${benchDb}`;
+    process.env.MONGODB_DB = benchDb;
+    // A standalone scratch run has no authentication server or production credentials.
+    process.env.AUTH_SECRET ??= randomUUID();
+    process.env.ADMIN_REGISTRATION_KEY ??= randomUUID();
+    process.env.CRON_SECRET ??= randomUUID();
     // Fixed seed for every engine Math.random caller and salted engine RNG, so
     // both sides of a comparison draw the same numbers.
     process.env.SIM_RNG_SALT = seed;
     Math.random = seededRandom(seed);
+    if (accessPath) process.env.OBSERVABILITY_DB_MONITOR = "true";
     const { processTurn } = await import("@/lib/turnSystem");
+    const access = accessPath
+      ? (await import("./turnCollectionAccess")).observePhaseCollections(benchDb)
+      : undefined;
+    if (access) {
+      const { getMongoClient } = await import("@/lib/mongodb");
+      (await getMongoClient()).on("commandStarted", access.commandStarted);
+    }
     for (let i = 0; i < warmup + turns; i++) {
       const t0 = Date.now();
       const result = await processTurn();
+      if (access && accessPath)
+        writeFileSync(accessPath, JSON.stringify(access.snapshot(), null, 2));
+      if (!result.success || result.turn !== startTurn + i + 1)
+        throw new Error(`Benchmark turn ${startTurn + i + 1} did not complete: ${result.message}`);
       console.log(
         `turn ${result.turn}: ${((Date.now() - t0) / 1000).toFixed(1)}s ${result.success ? "ok" : "FAILED"}${i < warmup ? " (warm-up)" : ""}`
       );
@@ -181,7 +209,7 @@ async function main() {
     );
     const result = buildBenchmarkResult({
       identity: {
-        snapshot: basename(archive),
+        snapshot: basename(snapshot),
         sourceDb,
         startTurn,
         warmupTurns: warmup,
@@ -249,11 +277,13 @@ async function main() {
     }
   } finally {
     await client.close();
-    process.exit(process.exitCode ?? 0);
   }
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+main().then(
+  () => process.exit(process.exitCode ?? 0),
+  (err) => {
+    console.error(err instanceof Error ? err.message : err);
+    process.exit(1);
+  }
+);
