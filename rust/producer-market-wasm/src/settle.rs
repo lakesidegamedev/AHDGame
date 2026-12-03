@@ -1130,13 +1130,22 @@ pub fn settle_producer_market(
     }
 
     // Stage 3: Main clearing pass for regular orders (grouped fair-share + individual orders)
-    // Market-first accounts clear after outside buyers in the same priority tier
+    // Market-first accounts (and accounts with sellOutsideFirst offers when ownSitesFirst is on)
+    // clear after outside buyers in the same priority tier.
+    let mut deferred_in_ordinary = market_first_set.clone();
+    if input.own_sites_first.unwrap_or(false) {
+        for offer in &input.offers {
+            if offer.sell_outside_first.unwrap_or(false) {
+                deferred_in_ordinary.insert(offer.account_id.as_str());
+            }
+        }
+    }
     let remaining_regular: Vec<usize> = regular_orders
         .iter()
         .copied()
         .filter(|&oi| !named_done[oi])
         .collect();
-    clear_orders_slice(&mut ctx, &remaining_regular, grid_ledger.is_some(), &market_first_set);
+    clear_orders_slice(&mut ctx, &remaining_regular, grid_ledger.is_some(), &deferred_in_ordinary);
 
     // Stage 3b: Deferred state-first freight pass (stateFirstAfterHigherPriority)
     for &oi in &regular_orders {
@@ -1995,39 +2004,61 @@ fn clear_single_order(ctx: &mut MarketCtx, oi: usize) {
             }
             continue;
         }
+        // Split into own offers (free, pro rata) then outside offers (pro rata)
+        let mut own_matching = Vec::new();
+        let mut outside_matching = Vec::new();
         for fi in offer_idxs {
-            if !(wanted > DUST) {
-                break;
-            }
             let offer = &ctx.input.offers[fi];
-            let is_own = offer.account_id == order.account_id;
-            if !is_own && price > order.maximum_unit_price + DUST {
-                continue;
-            }
-            if !ctx.may_trade(&order.account_id, &offer.account_id, false) {
-                continue;
-            }
             if let Some(ref elig) = ctx.eligible_sets[oi] {
                 if !elig.contains(&offer.id) {
                     continue;
                 }
             }
-            let avail = ctx.offer_remaining(fi);
-            if !(avail > DUST) {
+            if !(ctx.offer_remaining(fi) > DUST) {
                 continue;
             }
-            let budget = ctx.order_remaining_budget(oi);
-            let max_by_budget = if price > 0.0 && offer.account_id != order.account_id {
-                budget / price
-            } else {
-                wanted
-            };
-            let take = wanted.min(avail).min(max_by_budget);
-            if !(take > DUST) {
-                continue;
+            if offer.account_id == order.account_id {
+                own_matching.push(fi);
+            } else if price <= order.maximum_unit_price + DUST
+                && ctx.may_trade(&order.account_id, &offer.account_id, false)
+            {
+                outside_matching.push(fi);
             }
-            let moved = ctx.execute_direct_trade(oi, fi, take, price, None, false, None, false, None);
+        }
+        if !own_matching.is_empty() && wanted > DUST {
+            let moved = take_pro_rata_from_offers(
+                ctx,
+                oi,
+                &own_matching,
+                wanted,
+                0.0,
+                None,
+                false,
+                None,
+                false,
+                None,
+            );
             wanted -= moved;
+        }
+        if !outside_matching.is_empty() && wanted > DUST {
+            let budget = ctx.order_remaining_budget(oi);
+            let max_by_budget = if price > 0.0 { budget / price } else { wanted };
+            let take = wanted.min(max_by_budget);
+            if take > DUST {
+                let moved = take_pro_rata_from_offers(
+                    ctx,
+                    oi,
+                    &outside_matching,
+                    take,
+                    price,
+                    None,
+                    false,
+                    None,
+                    false,
+                    None,
+                );
+                wanted -= moved;
+            }
         }
     }
 }
