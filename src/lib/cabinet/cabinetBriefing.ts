@@ -61,6 +61,12 @@ import {
   type DefenceSupplierView,
 } from "@/lib/corporations/queries/defenceSuppliers";
 import { lotPrice } from "@/lib/military/arsenal";
+import {
+  arsenalReadiness,
+  arsenalTargetLots,
+  perDomainTarget,
+} from "@/lib/military/procurementBoard/rules";
+import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
 import { DEFENCE_CARRY_REASON_TEXT } from "@/lib/db/types/defenceContract";
 import { terminationBasis, terminationFee } from "@/lib/military/defenceTermination";
 import { DEFENCE_FACTORY_SLOTS_PER_PLANT } from "@/lib/military/defenceLotEconomics";
@@ -427,7 +433,11 @@ export async function buildCabinetBriefing(
   let commissionCandidates: { characterId: string; name: string }[] | undefined;
   let regionThreats: Record<string, ThreatLevel> | undefined;
   /** Defense seat only: the national materiel store and the contracts filling it. */
-  let arsenal: NationalArsenal | undefined;
+  let arsenal:
+    | (NationalArsenal & {
+        readiness?: { suppression: number; missingLots: number; targetLots: number };
+      })
+    | undefined;
   let contracts: DefenceContractView[] | undefined;
   /** Plants the minister may award to, and what a lot from them costs. */
   let suppliers: DefenceSupplierView[] | undefined;
@@ -535,6 +545,26 @@ export async function buildCabinetBriefing(
       countryId,
       militaryPriceAnchor(budget?.gdp, budget?.militaryPriceBaselineGdp)
     );
+    // What the unmet reserve target costs the army. Same target and same inputs as the
+    // board's own postings, so the figure the minister reads is the figure that debuffs
+    // readiness this turn, not a second opinion about it.
+    if (arsenal) {
+      const readiness = arsenalReadiness({
+        arsenal,
+        targetPerDomain: perDomainTarget(
+          arsenalTargetLots(resolveDefenseLineFrom(budget ?? null), lotPricePerLot ?? 0)
+        ),
+        eraMaxGrade: maxTechTierForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET),
+      });
+      arsenal = {
+        ...arsenal,
+        readiness: {
+          suppression: readiness.suppression,
+          missingLots: readiness.missingLots,
+          targetLots: readiness.targetLots,
+        },
+      };
+    }
     suppliers = await listDefenceSuppliers(db, countryId, liveYear ?? 0, lotPricePerLot ?? null);
     if (lotPricePerLot != null && lotPricePerLot > 0) {
       const defenseLine = resolveDefenseLineFrom(budget ?? null);

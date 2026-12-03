@@ -119,6 +119,9 @@ describe("GET /api/corporations/[id]", () => {
         // a corporation can take a fat headline number on a contract it lost money on.
         totalNetMargin: 0,
         totalEncumbered: 0,
+        board: [],
+        boardPlants: [],
+        standing: 100,
       },
     });
   });

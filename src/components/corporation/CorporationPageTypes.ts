@@ -118,8 +118,40 @@ export interface CorporationContractView {
  * Served by `/api/corporations/[id]` as a SIBLING of `corporation`, not a field on it —
  * reading it off the corporation object yields undefined and a permanently empty panel.
  */
+export interface CorporationBoardOfferView {
+  _id: string;
+  name: string;
+  component: string;
+  grade: number;
+  lots: number;
+  pricePerLot: number;
+  value: number;
+  windowTurns: number;
+  minStanding: number;
+  standing: number;
+  basis: string;
+  basisText: string;
+  note: string;
+  postedTurn: number;
+  expiresTurn: number;
+  eligible: boolean;
+  ineligibleReason?: string;
+}
+
+export interface CorporationBoardPlantView {
+  _id: string;
+  label: string;
+  components: string[];
+}
+
 export interface CorporationDefenceView {
   contracts: CorporationContractView[];
+  /** Open requirements the ministry is posting for this corporation's country. */
+  board: CorporationBoardOfferView[];
+  /** Defence plants that can be nominated when signing. */
+  boardPlants: CorporationBoardPlantView[];
+  /** This corporation's standing on its own country's work, 0..100. */
+  standing: number;
   /** Offers awaiting this CEO's answer. */
   pendingCount: number;
   /** Highest grade this corporation can currently deliver (0..3). */
@@ -488,6 +520,12 @@ export interface CorpHistoryPoint {
   marketCap: number;
   /** Live market-cap quote currency; null means anchor, absent means snapshot basis. */
   marketCapCurrencyCode?: CurrencyCode | null;
+  /**
+   * Live share-price quote currency, same convention as
+   * `marketCapCurrencyCode`. Only the newest point carries it, because that is
+   * the one the history routes restate from the live quote.
+   */
+  sharePriceCurrencyCode?: CurrencyCode | null;
   liquidCapital: number;
   revenue: number;
   totalCosts: number;

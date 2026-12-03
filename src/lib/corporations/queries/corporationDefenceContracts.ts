@@ -1,5 +1,8 @@
 import { ObjectId, type Db } from "mongodb";
 import { listContractsForCorp } from "@/lib/db/collections/defenceContracts";
+import { listOpenBoardOffers } from "@/lib/db/collections/defenceBoardOffers";
+import { BOARD_BASIS_TEXT } from "@/lib/db/types/defenceBoardOffer";
+import { standingFromContracts } from "@/lib/military/procurementBoard/sign";
 import { componentsForStrategy, gradeCeilingFor } from "@/lib/military/arsenalComponents";
 import { rawLotsFromSector } from "@/lib/military/arsenal";
 import {
@@ -12,7 +15,6 @@ import {
 } from "@/lib/military/defenceLotEconomics";
 import { loadDefencePriceRatios } from "@/lib/military/defencePriceRatios";
 import { DEFENCE_CARRY_REASON_TEXT, type DefenceCarryReason } from "@/lib/db/types/defenceContract";
-import type { CorporateSector } from "@/lib/db/types/corporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
@@ -82,8 +84,49 @@ export interface CorporationContractView {
   };
 }
 
+/**
+ * One posted requirement on the corporation's national DOD board.
+ *
+ * Eligibility is decided here, on the same questions the signing route asks, so the board
+ * never presents a button that is guaranteed to fail. The route still re-checks everything:
+ * a page that is a turn old is not an authority on a plant's research or standing.
+ */
+export interface CorporationBoardOfferView {
+  _id: string;
+  name: string;
+  component: string;
+  grade: number;
+  lots: number;
+  pricePerLot: number;
+  value: number;
+  /** Turns from signing to the delivery deadline. */
+  windowTurns: number;
+  minStanding: number;
+  standing: number;
+  basis: string;
+  basisText: string;
+  note: string;
+  postedTurn: number;
+  expiresTurn: number;
+  eligible: boolean;
+  ineligibleReason?: string;
+}
+
+/** A defence plant the CEO could sign against. */
+export interface CorporationBoardPlantView {
+  _id: string;
+  label: string;
+  components: string[];
+}
+
 export interface CorporationDefenceView {
   contracts: CorporationContractView[];
+  /** Open requirements the ministry is posting for this corporation's country. */
+  board: CorporationBoardOfferView[];
+  /** Defence plants that can be nominated when signing. */
+  boardPlants: CorporationBoardPlantView[];
+  /** This corporation's standing on its own country's work, 0..100. */
+  standing: number;
   /** Offers awaiting this CEO's answer — nothing is built or billed until they respond. */
   pendingCount: number;
   /** Highest grade this corporation can currently deliver (0..3). */
@@ -119,16 +162,63 @@ export async function loadCorporationDefenceContracts(
     corporationsCollection(db).findOne({ _id: corporationId }),
   ]);
 
-  if (contracts.length === 0) {
+  const gradeCeiling = corp ? gradeCeilingFor(corp, currentYear) : 0;
+
+  // One read for every defence plant. It answers both board questions at once: whether
+  // this corporation can supply a requirement, and which plant a CEO may nominate.
+  const defenceSectors = corp
+    ? await corporateSectorsCollection(db)
+        .find(
+          { corporationId, sectorType: "defense" },
+          { projection: { strategyId: 1, revenue: 1, displayName: 1, stateId: 1, countryId: 1 } }
+        )
+        .toArray()
+    : [];
+
+  const boardPlants: CorporationBoardPlantView[] = defenceSectors
+    .map((sector) => ({
+      _id: sector._id.toString(),
+      label: sector.displayName?.trim() || sector.stateId || "this plant",
+      components: componentsForStrategy(sector.strategyId),
+    }))
+    .filter((plant) => plant.components.length > 0);
+  const supplyable = new Set(boardPlants.flatMap((plant) => plant.components));
+
+  // Reuses the contract list already read above rather than querying it a second time.
+  const standing = corp ? standingFromContracts(contracts, corp.countryId) : 100;
+  const offers = corp ? await listOpenBoardOffers(db, corp.countryId) : [];
+  const board: CorporationBoardOfferView[] = offers.map((offer) => {
+    // Same questions the signing route asks, so the board does not offer a dead button.
+    const reasons: string[] = [];
+    if (!supplyable.has(offer.component)) {
+      reasons.push("no plant on a line that builds this component");
+    }
+    if (gradeCeiling < offer.grade) {
+      reasons.push(`research reaches grade ${gradeCeiling} of ${offer.grade}`);
+    }
+    if (standing < offer.minStanding) {
+      reasons.push(`standing is ${standing} of ${offer.minStanding}`);
+    }
     return {
-      contracts: [],
-      pendingCount: 0,
-      gradeCeiling: corp ? gradeCeilingFor(corp, currentYear) : 0,
-      totalEarned: 0,
-      totalNetMargin: 0,
-      totalEncumbered: 0,
+      _id: offer._id.toString(),
+      name: offer.name,
+      component: offer.component,
+      grade: offer.grade,
+      lots: offer.lots,
+      pricePerLot: offer.pricePerLot,
+      value: offer.pricePerLot * offer.lots,
+      windowTurns: offer.windowTurns,
+      minStanding: offer.minStanding,
+      standing,
+      basis: offer.basis,
+      basisText: BOARD_BASIS_TEXT[offer.basis],
+      note: offer.note,
+      postedTurn: offer.postedTurn,
+      expiresTurn: offer.expiresTurn,
+      eligible: reasons.length === 0,
+      ...(reasons.length > 0 ? { ineligibleReason: reasons.join("; ") } : {}),
     };
-  }
+  });
 
   // One read for every sector the contracts point at, rather than one per contract.
   const sectorIds = [...new Set(contracts.map((c) => c.sectorId.toString()))];
@@ -223,8 +313,11 @@ export async function loadCorporationDefenceContracts(
 
   return {
     contracts: rows,
+    board,
+    boardPlants,
+    standing,
     pendingCount: rows.filter((r) => r.status === "pending").length,
-    gradeCeiling: corp ? gradeCeilingFor(corp, currentYear) : 0,
+    gradeCeiling,
     totalEarned: rows.reduce((s, r) => s + r.earned, 0),
     totalNetMargin: rows.reduce((s, r) => s + r.amountPaid - r.productionCostPaid, 0),
     totalEncumbered: rows.reduce((s, r) => s + r.encumberedAmount, 0),
