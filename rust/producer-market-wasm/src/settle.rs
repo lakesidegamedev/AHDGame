@@ -285,7 +285,7 @@ impl<'a> MarketCtx<'a> {
         self.record_delivery_across(offer, order, actual);
         self.trade_count += 1;
 
-        if !self.skip_fills || (!internal && order.whole_units.unwrap_or(false)) {
+        if !self.skip_fills || spill_book.is_some() || (!internal && order.whole_units.unwrap_or(false)) {
             let fill_idx = self.fills.len();
             self.fills.push(ProducerFill {
                 grid: None,
@@ -1511,8 +1511,7 @@ pub fn settle_producer_market(
                 }
             }
         }
-        let mut rows: Vec<FundedCountryBookRow> = ctx.country_books.into_values().collect();
-        rows.sort_by(|a, b| a.country_id.cmp(&b.country_id).then_with(|| a.commodity.cmp(&b.commodity)));
+        let rows: Vec<FundedCountryBookRow> = ctx.country_books.into_values().collect();
         Some(rows)
     } else {
         None
