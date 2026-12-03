@@ -28,6 +28,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Generated, minified landing islands (see scripts/landing/build-landing-islands.mjs)
     "public/landing/js/**",
+    // Generated wasm-pack bindings
+    "rust/producer-market-wasm/pkg/**",
     // Stale git worktrees — not part of the project build
     ".worktrees/**",
     "worktrees/**",
