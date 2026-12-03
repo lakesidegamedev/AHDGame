@@ -87,8 +87,23 @@ export function runRustSettleProducerMarket(
 
   const json = mod.settle_producer_market_json(JSON.stringify(payload));
   const raw = JSON.parse(json) as ProducerMarketResult & {
-    tradeReceipt: Omit<ProducerMarketResult["tradeReceipt"], "offers" | "orders">;
+    tradeReceipt: Omit<ProducerMarketResult["tradeReceipt"], "offers" | "orders"> & {
+      supplierOfferSets?: string[][];
+      fills: Array<
+        ProducerMarketResult["tradeReceipt"]["fills"][number] & { supplierSetIndex?: number }
+      >;
+    };
   };
+  const supSets = raw.tradeReceipt.supplierOfferSets;
+  if (supSets) {
+    for (const fill of raw.tradeReceipt.fills) {
+      if (fill.supplierSetIndex !== undefined) {
+        fill.supplierOfferIds = supSets[fill.supplierSetIndex];
+        delete fill.supplierSetIndex;
+      }
+    }
+    delete raw.tradeReceipt.supplierOfferSets;
+  }
   return {
     ...raw,
     tradeReceipt: {
