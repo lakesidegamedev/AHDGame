@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { performance } from "node:perf_hooks";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { ObjectId, type Db } from "mongodb";
@@ -265,6 +265,10 @@ describe("frozen producer turn settlement", () => {
   it.each(["shadow", "enforced"] as const)(
     "freezes the %s grid report across an interrupted first funded settlement",
     async (mode) => {
+      vi.stubEnv("AHD_ELECTRICITY_COMPARISON", "on");
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
       const { memory, input, db } = fixture();
       input.production.electricityNetwork = {
         version: "test",

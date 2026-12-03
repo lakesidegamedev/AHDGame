@@ -157,6 +157,9 @@ export async function publishProducerPayables(
         throw new Error("Producer payable publication lost its generation guard");
     }
   };
-  await publish("corporation");
-  await publish("economyAccount");
+  // Finish both replayable writes before releasing the turn for a retry.
+  const outcomes = await Promise.allSettled([publish("corporation"), publish("economyAccount")]);
+  for (const outcome of outcomes) {
+    if (outcome.status === "rejected") throw outcome.reason;
+  }
 }

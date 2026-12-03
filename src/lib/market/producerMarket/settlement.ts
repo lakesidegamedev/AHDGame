@@ -738,12 +738,10 @@ export async function settleProducerTurn(
       };
       clock.lap("closeMs");
       phaseSteps.mark("producerMarket.close");
-      const electricityReport = compareElectricity(
-        production,
-        payload.result,
-        input.targets,
-        electricityPassLimit
-      );
+      const electricityReport =
+        process.env.AHD_ELECTRICITY_COMPARISON === "on"
+          ? compareElectricity(production, payload.result, input.targets, electricityPassLimit)
+          : undefined;
       clock.lap("electricityComparisonMs");
       phaseSteps.mark("producerMarket.electricityComparison");
       validateTargets(payload);
