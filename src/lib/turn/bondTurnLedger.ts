@@ -122,7 +122,8 @@ export async function snapshotBondHistory(args: {
           update: { $setOnInsert: { _id: `bond-history:${doc.bondId}:${doc.turn}`, ...doc } },
           upsert: true,
         },
-      }))
+      })),
+      { ordered: false }
     );
   }
 

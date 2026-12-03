@@ -903,7 +903,8 @@ export async function publishFundedProducerTurn(
               upsert: true,
             },
           };
-        })
+        }),
+        { ordered: false }
       );
     await companyBooks.deleteMany({
       worldEpoch: context.worldEpoch,
