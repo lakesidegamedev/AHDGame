@@ -104,7 +104,10 @@ export function runRustSettleProducerMarket(
     }
     delete raw.tradeReceipt.supplierOfferSets;
   }
-  const { turn, fills, tradeCount, ...restReceipt } = raw.tradeReceipt;
+  const { turn, fills, tradeCount, ...restReceipt } = raw.tradeReceipt as Omit<
+    ProducerMarketResult["tradeReceipt"],
+    "offers" | "orders"
+  >;
   return {
     ...raw,
     tradeReceipt: {
