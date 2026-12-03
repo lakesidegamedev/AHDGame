@@ -46,6 +46,7 @@ export function runRustFeasibleProduction(input: {
 export function runRustSettleProducerMarket(
   input: SettleProducerMarketStageContext["input"]
 ): ProducerMarketResult | null {
+  input.checkBudget?.();
   const mod = loadWasmModule();
   if (!mod) return null;
 
