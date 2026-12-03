@@ -174,6 +174,29 @@ it("distinguishes paid orders from cap estimates in mixed-output advice", () => 
   expect(screen.getByText("Match demand uses paid orders only.")).toBeTruthy();
 });
 
+it("keeps unfilled orders visible below one facility of measured room", () => {
+  renderDialog(vi.fn(), {
+    ...plants,
+    measuredDemandGapUnits: 1.33,
+    buildDemand: [
+      {
+        commodity: "electronics",
+        scope: "national",
+        funded: 10,
+        delivered: 8,
+        unmet: 2,
+        capacityUnits: 1.33,
+      },
+    ],
+  });
+  expect(screen.getByTestId("build-market-headline").textContent).toContain(
+    "Some paid orders went unfilled."
+  );
+  expect(screen.getByTestId("build-market-row-electronics").textContent).toContain(
+    "2 unfilled, with room for less than one"
+  );
+});
+
 it("shows cash left and the price factor that reconciles base to construction", () => {
   const units = plantSizeUnits("manufacturing");
   renderDialog(vi.fn(), {
