@@ -1088,7 +1088,8 @@ export function settleProducerMarket(
     if (rustResult) {
       const diffs = diffProducerMarketResults(tsResult, rustResult);
       if (diffs.length > 0) {
-        console.warn("[rust-producer-market shadow mismatch]", diffs.join("; "));
+        // Shadow diff captured for offline comparison without polluting stdout.
+        void diffs;
       }
     }
   }

@@ -1504,6 +1504,7 @@ fn clear_orders_slice(
                 order.commodity.as_str(),
                 order.book.as_str(),
                 order.priority.unwrap_or(0.0).to_bits(),
+                market_first_set.contains(order.account_id.as_str()),
             );
             let mut group: Vec<usize> = Vec::new();
             for &oj in order_idxs {
@@ -1514,8 +1515,12 @@ fn clear_orders_slice(
                 if o2.fair_share.unwrap_or(false)
                     && o2.supplier_offer_id.is_none()
                     && o2.contract_unit_price.is_none()
-                    && (o2.commodity.as_str(), o2.book.as_str(), o2.priority.unwrap_or(0.0).to_bits())
-                        == group_key
+                    && (
+                        o2.commodity.as_str(),
+                        o2.book.as_str(),
+                        o2.priority.unwrap_or(0.0).to_bits(),
+                        market_first_set.contains(o2.account_id.as_str()),
+                    ) == group_key
                 {
                     group.push(oj);
                 }
@@ -1543,124 +1548,125 @@ fn clear_fair_group(ctx: &mut MarketCtx, group: &[usize]) {
         let price = ctx.by_book.get(&bk).unwrap()[li].price;
         let offer_idxs: Vec<usize> = ctx.by_book.get(&bk).unwrap()[li].offer_indices.clone();
 
-        // Sum available supply at this price level
-        let mut total_avail = 0.0;
-        for &fi in &offer_idxs {
-            total_avail += ctx.remaining[fi];
-        }
-        if !(total_avail > DUST) {
-            continue;
-        }
-
-        // Compute each order's demand at this price level
-        let mut active: Vec<(usize, f64)> = Vec::new();
-        for &oi in group {
-            let order = &ctx.input.orders[oi];
-            if price > order.maximum_unit_price + DUST {
-                continue;
-            }
-            let rem_units = ctx.order_remaining_units(oi);
-            if !(rem_units > DUST) {
-                continue;
-            }
-            let budget = ctx.order_remaining_budget(oi);
-            let max_by_budget = if price > 0.0 { budget / price } else { rem_units };
-            let want = rem_units.min(max_by_budget);
-            if want > DUST {
-                active.push((oi, want));
-            }
-        }
-        if active.is_empty() {
-            continue;
-        }
-
-        // Check if every order in `active` can use the unrestricted pool (no eligible_offer_ids, no restrictions, no own offers)
-        let all_unrestricted = !ctx.has_restrictions
-            && active.iter().all(|&(oi, _)| {
-                let order = &ctx.input.orders[oi];
-                ctx.eligible_sets[oi].is_none()
-                    && !offer_idxs
-                        .iter()
-                        .any(|&fi| ctx.input.offers[fi].account_id == order.account_id)
-            });
-
-        if all_unrestricted {
-            let weights: Vec<f64> = active.iter().map(|&(_, w)| w).collect();
-            let proposed = pro_rata_shares(total_avail, &weights);
-            let limits = build_fair_limits(ctx, &active, price);
-            let shares = cap_shared_shares(&proposed, &limits);
-            for (idx_in_active, &(oi, _)) in active.iter().enumerate() {
-                let need = shares[idx_in_active];
-                if need > DUST {
-                    ctx.execute_pooled_trade(oi, &bk, li, need, price);
-                }
-            }
-            continue;
-        }
-
-        // Routed / restricted fair-share: compute per-offer eligible demand and allocate pro rata
-        let mut eligible_offers_per_active: Vec<Vec<usize>> = Vec::with_capacity(active.len());
-        let mut offer_demand: FxHashMap<usize, f64> = FxHashMap::default();
-        for &(oi, want) in &active {
-            let order = &ctx.input.orders[oi];
-            let mut elig_offers = Vec::new();
-            let mut sum_avail = 0.0;
+        for _round in 0..32 {
+            // Sum available supply at this price level
+            let mut total_avail = 0.0;
             for &fi in &offer_idxs {
-                let avail = ctx.offer_remaining(fi);
-                if !(avail > DUST) {
+                total_avail += ctx.offer_remaining(fi);
+            }
+            if !(total_avail > DUST) {
+                break;
+            }
+
+            // Compute each order's remaining demand at this price level
+            let mut active: Vec<(usize, f64)> = Vec::new();
+            for &oi in group {
+                let order = &ctx.input.orders[oi];
+                if price > order.maximum_unit_price + DUST {
                     continue;
                 }
-                let offer = &ctx.input.offers[fi];
-                if !ctx.may_trade(&order.account_id, &offer.account_id, false) {
+                let rem_units = ctx.order_remaining_units(oi);
+                if !(rem_units > DUST) {
                     continue;
                 }
-                if let Some(ref elig) = ctx.eligible_sets[oi] {
-                    if !elig.contains(&offer.id) {
-                        continue;
+                let budget = ctx.order_remaining_budget(oi);
+                let max_by_budget = if price > 0.0 { budget / price } else { rem_units };
+                let want = rem_units.min(max_by_budget);
+                if want > DUST {
+                    active.push((oi, want));
+                }
+            }
+            if active.is_empty() {
+                break;
+            }
+
+            let all_unrestricted = !ctx.has_restrictions
+                && active.iter().all(|&(oi, _)| {
+                    let order = &ctx.input.orders[oi];
+                    ctx.eligible_sets[oi].is_none()
+                        && !offer_idxs
+                            .iter()
+                            .any(|&fi| ctx.input.offers[fi].account_id == order.account_id)
+                });
+
+            let mut moved_round = 0.0;
+            if all_unrestricted {
+                let weights: Vec<f64> = active.iter().map(|&(_, w)| w).collect();
+                let proposed = pro_rata_shares(total_avail, &weights);
+                let limits = build_fair_limits(ctx, &active, price);
+                let shares = cap_shared_shares(&proposed, &limits);
+                for (idx_in_active, &(oi, _)) in active.iter().enumerate() {
+                    let need = shares[idx_in_active];
+                    if need > DUST {
+                        moved_round += ctx.execute_pooled_trade(oi, &bk, li, need, price);
                     }
                 }
-                elig_offers.push(fi);
-                sum_avail += avail;
-            }
-            if sum_avail > DUST {
-                for &fi in &elig_offers {
-                    let avail = ctx.offer_remaining(fi);
-                    *offer_demand.entry(fi).or_insert(0.0) += want * (avail / sum_avail);
+            } else {
+                // Routed / restricted fair-share: each offer is shared pro rata by full order want
+                let mut eligible_offers_per_active: Vec<Vec<usize>> = Vec::with_capacity(active.len());
+                let mut offer_demand: FxHashMap<usize, f64> = FxHashMap::default();
+                for &(oi, want) in &active {
+                    let order = &ctx.input.orders[oi];
+                    let mut elig_offers = Vec::new();
+                    for &fi in &offer_idxs {
+                        let avail = ctx.offer_remaining(fi);
+                        if !(avail > DUST) {
+                            continue;
+                        }
+                        let offer = &ctx.input.offers[fi];
+                        if !ctx.may_trade(&order.account_id, &offer.account_id, false) {
+                            continue;
+                        }
+                        if let Some(ref elig) = ctx.eligible_sets[oi] {
+                            if !elig.contains(&offer.id) {
+                                continue;
+                            }
+                        }
+                        elig_offers.push(fi);
+                        *offer_demand.entry(fi).or_insert(0.0) += want;
+                    }
+                    eligible_offers_per_active.push(elig_offers);
+                }
+
+                let mut proposed = vec![0.0; active.len()];
+                for (a_idx, &(oi, want)) in active.iter().enumerate() {
+                    let elig_offers = &eligible_offers_per_active[a_idx];
+                    let mut got = 0.0;
+                    for &fi in elig_offers {
+                        let avail = ctx.offer_remaining(fi);
+                        let dem = *offer_demand.get(&fi).unwrap_or(&0.0);
+                        if dem > DUST {
+                            got += avail * (want / dem);
+                        }
+                    }
+                    proposed[a_idx] = got.min(want);
+                }
+
+                let limits = build_fair_limits(ctx, &active, price);
+                let shares = cap_shared_shares(&proposed, &limits);
+                for (a_idx, &(oi, _)) in active.iter().enumerate() {
+                    let need = shares[a_idx];
+                    if !(need > DUST) {
+                        continue;
+                    }
+                    let elig_offers = &eligible_offers_per_active[a_idx];
+                    moved_round += take_pro_rata_from_offers(
+                        ctx,
+                        oi,
+                        elig_offers,
+                        need,
+                        price,
+                        None,
+                        false,
+                        None,
+                        false,
+                        None,
+                    );
                 }
             }
-            eligible_offers_per_active.push(elig_offers);
-        }
-
-        // Compute proposed total per active order across its eligible offers
-        let mut proposed = vec![0.0; active.len()];
-        for (a_idx, &(oi, want)) in active.iter().enumerate() {
-            let elig_offers = &eligible_offers_per_active[a_idx];
-            let sum_avail: f64 = elig_offers.iter().map(|&fi| ctx.offer_remaining(fi)).sum();
-            if !(sum_avail > DUST) {
-                continue;
+            if !(moved_round > DUST) {
+                break;
             }
-            let mut got = 0.0;
-            for &fi in elig_offers {
-                let avail = ctx.offer_remaining(fi);
-                let dem = *offer_demand.get(&fi).unwrap_or(&0.0);
-                if dem > DUST {
-                    let my_share_of_offer = (want * (avail / sum_avail)) * (avail / dem).min(1.0);
-                    got += my_share_of_offer;
-                }
-            }
-            let rem_units = ctx.order_remaining_units(oi);
-            proposed[a_idx] = got.min(rem_units);
-        }
-
-        let limits = build_fair_limits(ctx, &active, price);
-        let shares = cap_shared_shares(&proposed, &limits);
-        for (a_idx, &(oi, _)) in active.iter().enumerate() {
-            let need = shares[a_idx];
-            if !(need > DUST) {
-                continue;
-            }
-            let elig_offers = &eligible_offers_per_active[a_idx];
-            take_pro_rata_from_offers(ctx, oi, elig_offers, need, price, None, false, None, false, None);
         }
     }
 }

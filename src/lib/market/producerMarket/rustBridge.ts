@@ -1,8 +1,12 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import {
+  rustProducerMarketMode,
+  type RustProducerMarketMode,
+} from "@/lib/config/rustProducerMarket";
 import type { ProducerMarketResult, SettleProducerMarketStageContext } from "./rules";
 
-export type RustProducerMarketMode = "off" | "shadow" | "on";
+export { rustProducerMarketMode, type RustProducerMarketMode };
 
 interface ProducerMarketWasmModule {
   feasible_production_json(inputJson: string): string;
@@ -10,12 +14,6 @@ interface ProducerMarketWasmModule {
 }
 
 let cachedModule: ProducerMarketWasmModule | null | undefined;
-
-export function rustProducerMarketMode(): RustProducerMarketMode {
-  const raw = process.env.AHD_RUST_PRODUCER_MARKET?.trim().toLowerCase();
-  if (raw === "on" || raw === "shadow") return raw;
-  return "off";
-}
 
 function loadWasmModule(): ProducerMarketWasmModule | null {
   if (cachedModule !== undefined) return cachedModule;
