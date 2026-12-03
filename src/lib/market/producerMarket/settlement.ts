@@ -1,3 +1,4 @@
+import { electricityComparisonEnabled } from "@/lib/config/electricityComparison";
 import { compareElectricity } from "@/lib/electricityNetwork/comparison";
 import type { ElectricityReport } from "@/lib/electricityNetwork/rules/report";
 import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
@@ -738,10 +739,9 @@ export async function settleProducerTurn(
       };
       clock.lap("closeMs");
       phaseSteps.mark("producerMarket.close");
-      const electricityReport =
-        process.env.AHD_ELECTRICITY_COMPARISON === "on"
-          ? compareElectricity(production, payload.result, input.targets, electricityPassLimit)
-          : undefined;
+      const electricityReport = electricityComparisonEnabled()
+        ? compareElectricity(production, payload.result, input.targets, electricityPassLimit)
+        : undefined;
       clock.lap("electricityComparisonMs");
       phaseSteps.mark("producerMarket.electricityComparison");
       validateTargets(payload);
