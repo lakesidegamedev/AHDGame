@@ -11,7 +11,11 @@ import {
   isTranslatorDomRecursion,
   isValuelessNonErrorRejection,
 } from "@/lib/observability/sentryFilters";
-import { isTauriAclRefusalMessage, isTauriShell } from "@/lib/clientShell/tauriAclFallback";
+import {
+  isTauriAclRefusalMessage,
+  isTauriShell,
+  tauriAclRefusedCommand,
+} from "@/lib/clientShell/tauriAclFallback";
 import { scrubSentryEvent } from "@/lib/observability/scrubSentryEvent";
 import { getClientPlayerContext } from "@/lib/observability/clientPlayerContext";
 import {
@@ -41,6 +45,13 @@ export function withPlayerContext<T extends Sentry.ErrorEvent>(event: T): T {
 
 /** Replays an error the pre-SDK shim caught, through the SDK's normal pipeline. */
 export function captureQueuedError(entry: { kind: string; reason: unknown }): void {
+  if (
+    typeof window !== "undefined" &&
+    isTauriShell(window) &&
+    tauriAclRefusedCommand(entry.reason) !== null
+  ) {
+    return;
+  }
   const hint = { mechanism: { type: `auto.browser.queued.${entry.kind}`, handled: false } };
   if (entry.reason instanceof Error) Sentry.captureException(entry.reason, hint);
   else Sentry.captureMessage(String(entry.reason), "error");
@@ -137,7 +148,7 @@ export function initSentryClient(): typeof Sentry.captureRouterTransitionStart {
 
     // Filter out errors from browser extensions and third-party scripts
     beforeSend(event: Sentry.ErrorEvent, hint) {
-      const message = event.exception?.values?.[0]?.value ?? "";
+      const message = event.exception?.values?.[0]?.value ?? event.message ?? "";
       if (isMarketPollingTeardown(event)) return null;
 
       // Value-less non-Error promise rejections:
