@@ -221,41 +221,45 @@ export function buildProducerInputOrders({
       };
     })
   );
-  const inputOrders = (): PurchaseOrder[] =>
-    inputOrderTemplates.flatMap(
-      ({ p, recipe, id, stock, reserved, internalAccounting, country }) => {
-        const units = Math.max(0, plannedById.get(p.id)! * recipe.unitsPerOutput - stock);
-        const quantityGroup = reserved.length ? { id, maximumUnits: units } : undefined;
-        const publicOrder: PurchaseOrder = {
-          id,
-          ...(internalAccounting ? { internalAccountingSiteId: p.id } : {}),
-          accountId: p.accountId,
-          commodity: recipe.commodity,
-          book: recipe.book,
-          units,
-          maximumUnitPrice: recipe.maximumUnitPrice,
-          priority: 1,
-          fairShare: true,
-          eligibleOfferIds: input.eligibleOffersByOrder?.[id],
-          ...(country ? { countryId: country } : {}),
-          ...(p.stateId ? { stateId: p.stateId } : {}),
-          ...(quantityGroup ? { quantityGroup } : {}),
-        };
-        return [
-          publicOrder,
-          ...reserved.map(({ reservation, reservedId }): PurchaseOrder => ({
-            ...publicOrder,
-            id: reservedId,
-            units: Math.min(units, reservation.units),
-            maximumUnitPrice: reservation.unitPrice,
-            contractUnitPrice: reservation.unitPrice,
-            supplierOfferId: reservation.supplierOfferId,
-            eligibleOfferIds:
-              input.eligibleOffersByOrder?.[reservedId] ?? publicOrder.eligibleOfferIds,
-          })),
-        ];
+  const inputOrders = (): PurchaseOrder[] => {
+    const out: PurchaseOrder[] = [];
+    for (let i = 0; i < inputOrderTemplates.length; i++) {
+      const { p, recipe, id, stock, reserved, internalAccounting, country } =
+        inputOrderTemplates[i];
+      const units = Math.max(0, plannedById.get(p.id)! * recipe.unitsPerOutput - stock);
+      const quantityGroup = reserved.length ? { id, maximumUnits: units } : undefined;
+      const publicOrder: PurchaseOrder = {
+        id,
+        ...(internalAccounting ? { internalAccountingSiteId: p.id } : {}),
+        accountId: p.accountId,
+        commodity: recipe.commodity,
+        book: recipe.book,
+        units,
+        maximumUnitPrice: recipe.maximumUnitPrice,
+        priority: 1,
+        fairShare: true,
+        eligibleOfferIds: input.eligibleOffersByOrder?.[id],
+        ...(country ? { countryId: country } : {}),
+        ...(p.stateId ? { stateId: p.stateId } : {}),
+        ...(quantityGroup ? { quantityGroup } : {}),
+      };
+      out.push(publicOrder);
+      for (let j = 0; j < reserved.length; j++) {
+        const { reservation, reservedId } = reserved[j];
+        out.push({
+          ...publicOrder,
+          id: reservedId,
+          units: Math.min(units, reservation.units),
+          maximumUnitPrice: reservation.unitPrice,
+          contractUnitPrice: reservation.unitPrice,
+          supplierOfferId: reservation.supplierOfferId,
+          eligibleOfferIds:
+            input.eligibleOffersByOrder?.[reservedId] ?? publicOrder.eligibleOfferIds,
+        });
       }
-    );
+    }
+    return out;
+  };
   orders.push(...inputOrders());
   const pendingQuotes: Array<{
     offer: ProducerOffer;
