@@ -225,6 +225,7 @@
       "estimatedBuildRoom": "Room to build (paid orders)",
       "estimateUnavailable": "Estimate unavailable",
       "estimatedBuildPlants": "{plants}",
+      "buildRoomCapacity": "Room for {units} {unit} of new capacity",
       "mixedOutputAppetite": "Some outputs have unmet demand, but that does not guarantee buyers for every output or room for new plants. Review current fills, existing idle capacity and competition before expanding.",
       "foundingShareRoom": "{state} has unclaimed market share worth {plants}. That is not measured buyer demand or guaranteed sales for your first plant. Check current supply and demand before building.",
       "foundingShareLimited": "{state} has unclaimed market share worth only {plants}. You can still build, but may need to win sales from competitors. Market share does not guarantee buyers for your output.",

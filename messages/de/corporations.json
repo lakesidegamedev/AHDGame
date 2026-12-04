@@ -62,6 +62,7 @@
       "noExtraBuyersNote": "Für diese Produktion ist kein unbefriedigter Bedarf messbar, daher wird die zusätzliche Kapazität ohne zusätzliche Verkäufe, nur mit ihren laufenden Kosten, gerechnet. Sektoren desselben Typs mit ähnlichen Kosten zeigen denselben Wert.",
       "warnFreight": "Die Fracht in {state} ist zu {share}% ausgelastet. Produktion für andere Bundesstaaten wird erst versandt, wenn wieder Fracht frei ist. Lokale Verkäufe sind nicht betroffen.",
       "invalidBuildCount": "Gib eine ganze Zahl zwischen 1 und {max, number} ein.",
+      "buildRoomCapacity": "Platz für neue Kapazität von {units} {unit}",
       "marketReadout": {
         "headlineSomeRoom": "Neue {facilities} würden hauptsächlich {waiting} verkaufen. Aufträge und freie Baukapazität stehen unten für jedes Produkt.",
         "headlineUnfilled": "Einige bezahlte Aufträge blieben unerfüllt. Der gemessene Bedarf reicht für keine ganze neue Anlage.",

@@ -745,6 +745,18 @@ export default function SectorDetailPage() {
   const exchange = exchangeName ? sector.countryId! : "global";
   const exchangeLabel = exchangeName ?? "Global";
   const corpHref = `/corporation/${corporation.sequentialId ?? corporation._id}`;
+  const marketBuildRoom = plants
+    ? {
+        demandGapUnits: plants.demandGapUnits,
+        measuredDemandGapUnits: plants.measuredDemandGapUnits,
+        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
+        buildDemand: sector.sectorType === "logistics" ? undefined : plants.buildDemand,
+        unitsPerFacility: plantSizeForSector({
+          sectorType: sector.sectorType,
+          strategyId: plants.strategyId,
+        }),
+      }
+    : null;
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -914,21 +926,7 @@ export default function SectorDetailPage() {
                 supplies={commodities?.supplies ?? []}
                 capitalEnabled={!!capital}
                 clearingEnabled={!!pricing}
-                room={
-                  plants
-                    ? {
-                        demandGapUnits: plants.demandGapUnits,
-                        measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                        roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                        buildDemand:
-                          sector.sectorType === "logistics" ? undefined : plants.buildDemand,
-                        unitsPerFacility: plantSizeForSector({
-                          sectorType: sector.sectorType,
-                          strategyId: plants.strategyId,
-                        }),
-                      }
-                    : null
-                }
+                room={marketBuildRoom}
                 compact
               />
               {!isCeo && sector.forSale && forSaleInfo && (
@@ -1096,15 +1094,7 @@ export default function SectorDetailPage() {
               financials={financials}
               capitalEnabled={!!capital}
               clearingEnabled={!!pricing}
-              room={
-                plants
-                  ? {
-                      demandGapUnits: plants.demandGapUnits,
-                      measuredDemandGapUnits: plants.measuredDemandGapUnits,
-                      roomHeldByOwnIdle: plants.roomHeldByOwnIdle,
-                    }
-                  : null
-              }
+              room={marketBuildRoom}
             />
             {margins && (
               <MarginsPanel

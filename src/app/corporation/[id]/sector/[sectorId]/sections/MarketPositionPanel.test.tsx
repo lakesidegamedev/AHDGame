@@ -92,7 +92,7 @@ describe("MarketPositionPanel NPP grouping", () => {
     expect(screen.getByText("Room to build (paid orders)")).toBeTruthy();
     // 123 units of measured demand at 25 units a plant: about 4 new plants.
     const room = screen.getByText(/^about 4 /);
-    expect(room.getAttribute("title")).toBe("123 units/day of unmet demand");
+    expect(room.getAttribute("title")).toBe("Room for 123 units/day of new capacity");
     expect(screen.queryByText(/320/)).toBeNull();
   });
 
@@ -154,7 +154,7 @@ describe("MarketPositionPanel NPP grouping", () => {
         corporation={corporation}
         financials={null}
         room={{
-          measuredDemandGapUnits: 4,
+          measuredDemandGapUnits: 0,
           unitsPerFacility: 25,
           buildDemand: [
             {
@@ -169,7 +169,9 @@ describe("MarketPositionPanel NPP grouping", () => {
         }}
       />
     );
-    expect(screen.getByText("Unfilled paid orders")).toBeTruthy();
+    expect(screen.getByText("Unfilled paid orders").getAttribute("title")).toBe(
+      "Room for 0 units/day of new capacity"
+    );
     expect(screen.queryByText("No buyers waiting")).toBeNull();
   });
 
