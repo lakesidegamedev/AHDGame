@@ -1,0 +1,3874 @@
+use crate::demand_curve::{allocate_preference_groups, PreferenceGroup};
+use indexmap::IndexMap;
+use rustc_hash::{FxHashMap, FxHashSet};
+
+const NONE: u32 = 0xFFFF_FFFF;
+const UNKNOWN_SUPPLIER: u32 = 0xFFFF_FFFE;
+const EPS_ROUND: f64 = 1e-12;
+
+// Order flags
+const OF_WHOLE_UNITS: u32 = 1 << 0;
+const OF_AFTER_MARKET: u32 = 1 << 1;
+const OF_FALLBACK_CASH_ONLY: u32 = 1 << 2;
+const OF_HOME_COUNTRY_FIRST: u32 = 1 << 3;
+const OF_FAIR_SHARE: u32 = 1 << 4;
+const OF_STATE_FIRST_AFTER_HIGHER: u32 = 1 << 5;
+const OF_HAS_INTERNAL_SITE: u32 = 1 << 6;
+const OF_HAS_MAX_SPEND: u32 = 1 << 7;
+const OF_HAS_CONTRACT_PRICE: u32 = 1 << 8;
+const OF_HAS_SUPPLIER_OFFER_ID: u32 = 1 << 9;
+const OF_HAS_DEMAND_STEP_POS: u32 = 1 << 10;
+
+// Offer flags
+const FF_SELL_OUTSIDE_FIRST: u32 = 1 << 0;
+const FF_HAS_INTERNAL_PRICE: u32 = 1 << 1;
+
+// Input header flags
+const HF_TRACK_COUNTRY_BOOKS: u32 = 1 << 0;
+const HF_DEFER_WHOLE_ON_OVERDRAFT: u32 = 1 << 1;
+const HF_OWN_SITES_FIRST: u32 = 1 << 2;
+const HF_TRACK_INTERNAL_DELIV: u32 = 1 << 3;
+const HF_OMIT_RECEIPT_FILLS: u32 = 1 << 4;
+const HF_HAS_DEMAND_CURVE: u32 = 1 << 5;
+const HF_HAS_PREF_FACTORS: u32 = 1 << 6;
+const HF_HAS_BLOCKED_PAIRS: u32 = 1 << 7;
+
+// Fill flags
+const FL_INTERNAL: u32 = 1 << 0;
+const FL_HOME_COUNTRY: u32 = 1 << 1;
+const FL_SKIP_OUTSIDE_FIRST: u32 = 1 << 2;
+const FL_HAS_OWN_TIER: u32 = 1 << 3;
+
+/// Exact port of `ProducerSupplyPool` in `supplyPoolRules.ts` using dense u32 offer indices.
+struct BinPool {
+    offer_idxs: Vec<u32>,
+    weights: Vec<f64>,
+    marks: Vec<f64>,
+    weight: f64,
+    correction: f64,
+    factor: f64,
+    sold_per_weight: f64,
+    total: f64,
+    active_count: usize,
+    has_pooled_sales: bool,
+}
+
+impl BinPool {
+    fn with_capacity(cap: usize) -> Self {
+        Self {
+            offer_idxs: Vec::with_capacity(cap),
+            weights: Vec::with_capacity(cap),
+            marks: Vec::new(),
+            weight: 0.0,
+            correction: 0.0,
+            factor: 1.0,
+            sold_per_weight: 0.0,
+            total: 0.0,
+            active_count: 0,
+            has_pooled_sales: false,
+        }
+    }
+
+    #[inline]
+    fn add_weight(&mut self, value: f64) {
+        let next = self.weight + value;
+        self.correction += if self.weight.abs() >= value.abs() {
+            self.weight - next + value
+        } else {
+            value - next + self.weight
+        };
+        self.weight = next;
+    }
+
+    #[inline]
+    fn recompute_total(&mut self) {
+        self.total = (self.weight + self.correction).max(0.0) * self.factor;
+    }
+
+    #[inline]
+    fn add(&mut self, offer_idx: u32, units: f64) {
+        self.offer_idxs.push(offer_idx);
+        self.weights.push(units);
+        self.add_weight(units);
+        if units > 0.0 {
+            self.active_count += 1;
+        }
+        self.recompute_total();
+    }
+
+    #[inline]
+    fn remaining_at(&self, pos: usize) -> f64 {
+        self.weights[pos] * self.factor
+    }
+
+    #[inline]
+    fn pooled_sold_at(&self, pos: usize) -> f64 {
+        let mark = if pos < self.marks.len() {
+            self.marks[pos]
+        } else {
+            0.0
+        };
+        self.weights[pos] * (self.sold_per_weight - mark)
+    }
+
+    #[inline]
+    fn take(&mut self, requested: f64) {
+        let total = self.total;
+        if !(requested > 0.0) || !(total > 0.0) {
+            return;
+        }
+        let units = requested.min(total);
+        if !(units > 0.0) {
+            return;
+        }
+        self.has_pooled_sales = true;
+        let denom = (self.weight + self.correction).max(0.0);
+        if !(denom > 0.0) {
+            self.factor = 0.0;
+            self.active_count = 0;
+            self.total = 0.0;
+            return;
+        }
+        let per_weight = units / denom;
+        self.sold_per_weight += per_weight;
+        self.factor = if units == total {
+            0.0
+        } else {
+            (1.0 - self.sold_per_weight).max(0.0)
+        };
+        if self.factor == 0.0 {
+            self.active_count = 0;
+        }
+        self.recompute_total();
+    }
+
+    /// Match TS `ProducerSupplyPool.setRemaining(id, units)` bit-for-bit.
+    fn set_remaining_pos(&mut self, pos: usize, units: f64, accrued: &mut Vec<f64>) {
+        if self.has_pooled_sales {
+            if accrued.is_empty() {
+                accrued.resize(self.offer_idxs.len(), 0.0);
+            }
+            if self.marks.is_empty() {
+                self.marks.resize(self.offer_idxs.len(), 0.0);
+            }
+            accrued[pos] += self.weights[pos] * (self.sold_per_weight - self.marks[pos]);
+            self.marks[pos] = self.sold_per_weight;
+        }
+        let before = self.weights[pos] * self.factor;
+        if before > 0.0 && units == 0.0 {
+            self.active_count = self.active_count.saturating_sub(1);
+        } else if before == 0.0 && units > 0.0 {
+            self.active_count += 1;
+        }
+        let prior = self.weights[pos];
+        let next = if self.factor > 0.0 {
+            units / self.factor
+        } else {
+            0.0
+        };
+        self.weights[pos] = next;
+        if self.active_count > 0 {
+            self.add_weight(-prior);
+            self.add_weight(next);
+        } else {
+            self.weight = 0.0;
+            self.correction = 0.0;
+        }
+        self.recompute_total();
+    }
+
+    fn supply_shares(&self) -> Vec<(u32, f64)> {
+        let mut out = Vec::new();
+        let total = self.weight + self.correction;
+        if !(total > 0.0) {
+            return out;
+        }
+        for (i, &w) in self.weights.iter().enumerate() {
+            if w > 0.0 {
+                out.push((self.offer_idxs[i], w / total));
+            }
+        }
+        out
+    }
+}
+
+struct PoolLevel {
+    price: f64,
+    pool: BinPool,
+    accrued_sold: Vec<f64>,
+    single_seller_country: u32, // NONE if mixed or missing
+    single_seller_country_computed: bool,
+}
+
+impl PoolLevel {
+    fn seller_country(&mut self, offer_country: &[u32]) -> u32 {
+        if !self.single_seller_country_computed {
+            let mut c: Option<u32> = None;
+            let mut valid = true;
+            for &fi in &self.pool.offer_idxs {
+                let oc = offer_country[fi as usize];
+                if oc == NONE {
+                    valid = false;
+                    break;
+                }
+                match c {
+                    None => c = Some(oc),
+                    Some(prev) if prev != oc => {
+                        valid = false;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            self.single_seller_country = if valid { c.unwrap_or(NONE) } else { NONE };
+            self.single_seller_country_computed = true;
+        }
+        self.single_seller_country
+    }
+}
+
+#[derive(Clone)]
+struct BinFill {
+    order_idx: u32,
+    flags: u32,
+    seller_country: u32,
+    buyer_country: u32,
+    seller_state: u32,
+    spill_book: u32,
+    sup_set_idx: u32, // NONE if not set
+    unit_price: f64,
+    units: f64,
+    reserved_units: f64, // NaN if unset
+}
+
+struct ReservedFill {
+    fill_idx: usize,
+    end: f64,
+    suppliers: Vec<(u32, f64)>,
+}
+
+struct HouseholdPurchase {
+    units: f64,
+    fill_count: usize,
+    tail: Vec<ReservedFill>,
+}
+
+struct PriceAcc {
+    comm_idx: u32,
+    book_idx: u32,
+    units: f64,
+    value: f64,
+    unit_price: f64,
+}
+
+struct CountryBookAcc {
+    country_idx: u32,
+    comm_idx: u32,
+    supply: f64,
+    demand: f64,
+    imports: f64,
+    exports: f64,
+    requested: f64,           // NaN if unset
+    funded: f64,              // NaN if unset
+    filled: f64,              // NaN if unset
+    spillover_requested: f64, // NaN if unset
+}
+
+struct RegionalBookAcc {
+    state_idx: u32,
+    comm_idx: u32,
+    funded: f64,
+    filled: f64,
+}
+
+struct BinMarket {
+    // Counts
+    num_accounts: usize,
+    num_offers: usize,
+    num_orders: usize,
+    num_lanes: usize,
+    freight_comm: u32,
+
+    // Flags
+    tracked: bool,
+    defer_whole_on_overdraft: bool,
+    own_sites_first: bool,
+    track_internal: bool,
+    omit_fills: bool,
+    has_demand_curve: bool,
+    has_pref_factors: bool,
+    has_blocked: bool,
+
+    // Lanes
+    lane_comm: Vec<u32>,
+    lane_book: Vec<u32>,
+    lane_by_comm_book: FxHashMap<(u32, u32), u32>,
+
+    // Accounts
+    cash: Vec<f64>,
+    budgets: Vec<f64>,
+    floors: Vec<f64>,
+    has_credit: Vec<bool>,
+    pref_factor: Vec<f64>, // 1.0 default
+    market_first: Vec<bool>,
+    blocked_adj: Vec<FxHashSet<u32>>,
+
+    // Offers (indexed by offer_idx)
+    offer_acct: Vec<u32>,
+    offer_lane: Vec<u32>,
+    offer_comm: Vec<u32>,
+    offer_book: Vec<u32>,
+    offer_country: Vec<u32>,
+    offer_state: Vec<u32>,
+    offer_flags: Vec<u32>,
+    offer_id_rank: Vec<u32>,
+    offer_avail_open: Vec<f64>,
+    offer_price: Vec<f64>,
+    offer_internal_price: Vec<f64>,
+
+    // Offer results
+    offer_sold: Vec<f64>,
+    offer_int_deliv: Vec<f64>,
+    offer_deliv: Vec<f64>,
+    offer_rev: Vec<f64>,
+    offer_int_val: Vec<f64>, // NaN if unset
+
+    // Offer -> (lane_idx, level_idx, pos_in_pool)
+    offer_loc: Vec<(u32, u32, u32)>,
+    // Lane -> sorted price levels (ascending price)
+    lane_levels: Vec<Vec<PoolLevel>>,
+    // Lane -> all offers sorted by (unit_price, id_rank)
+    lane_offers_sorted: Vec<Vec<u32>>,
+    // Lane -> acct_idx -> offers sorted by (unit_price, id_rank)
+    own_by_lane: Vec<FxHashMap<u32, Vec<u32>>>,
+    // Lane -> accounts offering in this lane (only populated if has_blocked)
+    accounts_by_lane: Vec<FxHashSet<u32>>,
+    // Cache for has_restrictions(acct, lane)
+    restriction_cache: FxHashMap<(u32, u32), bool>,
+
+    // Orders (indexed by order_idx)
+    order_acct: Vec<u32>,
+    order_lane: Vec<u32>,
+    order_comm: Vec<u32>,
+    order_book: Vec<u32>,
+    order_country: Vec<u32>,
+    order_state: Vec<u32>,
+    order_reg_state: Vec<u32>,
+    order_supplier: Vec<u32>,
+    order_elig_set: Vec<u32>,
+    order_qty_group: Vec<u32>,
+    order_spend_group: Vec<u32>,
+    order_spill_start: Vec<u32>,
+    order_spill_len: Vec<u32>,
+    order_fb_start: Vec<u32>,
+    order_fb_len: Vec<u32>,
+    order_flags: Vec<u32>,
+    order_units: Vec<f64>,
+    order_max_price: Vec<f64>,
+    order_max_spend: Vec<f64>,
+    order_contract_price: Vec<f64>,
+    order_priority: Vec<f64>,
+
+    sorted_orders: Vec<u32>,
+
+    // Order results
+    order_deliv: Vec<f64>,
+    order_cost: Vec<f64>,
+    order_int_cost: Vec<f64>,  // NaN if unset
+    order_int_deliv: Vec<f64>, // NaN if unset
+
+    // Carried state for Phase 0/1/1b/deferred state freight
+    carried_present: Vec<bool>,
+    carried_wanted: Vec<f64>,
+    carried_budget: Vec<f64>,
+
+    // Groups
+    qty_group_rem: Vec<f64>,
+    spend_group_rem: Vec<f64>,
+
+    // Eligibility bitsets (stride = (num_offers + 63) / 64)
+    elig_stride: usize,
+    elig_bits: Vec<u64>,
+
+    // Spill & fallback lists
+    spill_books: Vec<u32>,
+    fb_offers: Vec<u32>,
+
+    // Demand curve
+    curve_sensitivity: f64,
+
+    // Outputs & accumulators
+    trade_count: u64,
+    fills: Vec<BinFill>,
+    sup_sets: Vec<Vec<u32>>,
+    sup_set_map: FxHashMap<Vec<u32>, u32>,
+    prices: FxHashMap<(u32, u32), PriceAcc>,
+    internal_deliv: FxHashMap<(u32, u32), f64>,
+    delivered_across: FxHashMap<(u32, u32, u32), f64>,
+    country_books: IndexMap<(u32, u32), CountryBookAcc>,
+    regional_books: IndexMap<(u32, u32), RegionalBookAcc>,
+    whole_purchases: IndexMap<(u32, u32), HouseholdPurchase>,
+}
+
+#[inline]
+fn add_opt(slot: &mut f64, v: f64) {
+    if slot.is_nan() {
+        *slot = v;
+    } else {
+        *slot += v;
+    }
+}
+
+impl BinMarket {
+    #[inline]
+    fn elig_contains(&self, elig_idx: u32, fi: u32) -> bool {
+        let word = (elig_idx as usize) * self.elig_stride + ((fi as usize) >> 6);
+        (self.elig_bits[word] & (1u64 << ((fi as usize) & 63))) != 0
+    }
+
+    #[inline]
+    fn offer_remaining(&self, fi: u32) -> f64 {
+        let (lane, li, pos) = self.offer_loc[fi as usize];
+        self.lane_levels[lane as usize][li as usize]
+            .pool
+            .remaining_at(pos as usize)
+    }
+
+    #[inline]
+    fn set_offer_remaining(&mut self, fi: u32, units: f64) {
+        let (lane, li, pos) = self.offer_loc[fi as usize];
+        let lvl = &mut self.lane_levels[lane as usize][li as usize];
+        lvl.pool
+            .set_remaining_pos(pos as usize, units, &mut lvl.accrued_sold);
+    }
+
+    #[inline]
+    fn debit(&mut self, acct: u32, amount: f64) {
+        let a = acct as usize;
+        self.cash[a] = (self.cash[a] - amount).max(self.floors[a]);
+    }
+
+    #[inline]
+    fn credited(&self, acct: u32, amount: f64) -> Result<f64, String> {
+        let a = acct as usize;
+        let next = self.cash[a] + amount;
+        if !self.has_credit[a] {
+            if !next.is_finite() || next < 0.0 {
+                return Err("Invalid closing seller cash".to_string());
+            }
+            return Ok(next);
+        }
+        let floor = self.floors[a];
+        if !next.is_finite() || next < floor - (1e-9_f64).max(-floor * 1e-12) {
+            return Err("Invalid closing seller cash".to_string());
+        }
+        Ok(next)
+    }
+
+    #[inline]
+    fn may_trade(&self, order_idx: u32, offer_idx: u32) -> bool {
+        if !self.has_blocked {
+            return true;
+        }
+        let oa = self.order_acct[order_idx as usize];
+        let fa = self.offer_acct[offer_idx as usize];
+        if oa == fa {
+            return true;
+        }
+        let of = self.order_flags[order_idx as usize];
+        if (of & OF_HAS_CONTRACT_PRICE) != 0 && self.order_supplier[order_idx as usize] == offer_idx
+        {
+            return true;
+        }
+        !self.blocked_adj[oa as usize].contains(&fa)
+    }
+
+    fn has_restrictions(&mut self, order_idx: u32) -> bool {
+        if !self.has_blocked {
+            return false;
+        }
+        let oa = self.order_acct[order_idx as usize];
+        if self.blocked_adj[oa as usize].is_empty() {
+            return false;
+        }
+        let lane = self.order_lane[order_idx as usize];
+        if let Some(&cached) = self.restriction_cache.get(&(oa, lane)) {
+            return cached;
+        }
+        let accts = &self.accounts_by_lane[lane as usize];
+        let res = self.blocked_adj[oa as usize]
+            .iter()
+            .any(|&other| other != oa && accts.contains(&other));
+        self.restriction_cache.insert((oa, lane), res);
+        res
+    }
+
+    #[inline]
+    fn group_budget(&self, order_idx: u32) -> f64 {
+        let sg = self.order_spend_group[order_idx as usize];
+        if sg == NONE {
+            f64::MAX
+        } else {
+            self.spend_group_rem[sg as usize]
+        }
+    }
+
+    #[inline]
+    fn spend_from_group(&mut self, order_idx: u32, amount: f64) {
+        if !(amount > 0.0) {
+            return;
+        }
+        let sg = self.order_spend_group[order_idx as usize];
+        if sg != NONE {
+            let slot = &mut self.spend_group_rem[sg as usize];
+            *slot = (*slot - amount).max(0.0);
+        }
+    }
+
+    #[inline]
+    fn record_internal_value(&mut self, offer_idx: u32, order_idx: u32, units: f64) -> Result<(), String> {
+        let oi = order_idx as usize;
+        let fi = offer_idx as usize;
+        if (self.order_flags[oi] & OF_HAS_INTERNAL_SITE) != 0
+            && self.offer_acct[fi] == self.order_acct[oi]
+            && (self.offer_flags[fi] & FF_HAS_INTERNAL_PRICE) != 0
+            && self.offer_internal_price[fi] > 0.0
+            && units > 0.0
+        {
+            let amount = units * self.offer_internal_price[fi];
+            if !amount.is_finite() {
+                return Err("Invalid internal supply value".to_string());
+            }
+            add_opt(&mut self.offer_int_val[fi], amount);
+            add_opt(&mut self.order_int_cost[oi], amount);
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn record_cross_country(&mut self, seller_country: u32, order_idx: u32, units: f64) {
+        if !self.tracked || !(units > 0.0) || seller_country == NONE {
+            return;
+        }
+        let oi = order_idx as usize;
+        let buyer_country = self.order_country[oi];
+        if buyer_country == NONE || seller_country == buyer_country {
+            return;
+        }
+        *self
+            .delivered_across
+            .entry((seller_country, buyer_country, self.order_comm[oi]))
+            .or_insert(0.0) += units;
+    }
+
+    #[inline]
+    fn record_delivery(&mut self, offer_idx: u32, order_idx: u32, units: f64) -> Result<(), String> {
+        self.record_internal_value(offer_idx, order_idx, units)?;
+        self.record_cross_country(self.offer_country[offer_idx as usize], order_idx, units);
+        Ok(())
+    }
+
+    #[inline]
+    fn record_internal_deliv(&mut self, offer_idx: u32, order_idx: u32, units: f64) {
+        if !self.track_internal || !(units > 0.0) {
+            return;
+        }
+        *self
+            .internal_deliv
+            .entry((offer_idx, order_idx))
+            .or_insert(0.0) += units;
+    }
+
+    #[inline]
+    fn record_price(&mut self, comm: u32, book: u32, units: f64, amount: f64) {
+        let entry = self.prices.entry((comm, book)).or_insert(PriceAcc {
+            comm_idx: comm,
+            book_idx: book,
+            units: 0.0,
+            value: 0.0,
+            unit_price: 0.0,
+        });
+        entry.units += units;
+        entry.value += amount;
+        entry.unit_price = entry.value / entry.units;
+    }
+
+    fn intern_sup_set(&mut self, offers: &[u32]) -> u32 {
+        if let Some(&idx) = self.sup_set_map.get(offers) {
+            return idx;
+        }
+        let idx = self.sup_sets.len() as u32;
+        let v = offers.to_vec();
+        self.sup_set_map.insert(v.clone(), idx);
+        self.sup_sets.push(v);
+        idx
+    }
+
+    fn seller_country_of(&self, offers: &[u32]) -> u32 {
+        let mut c: Option<u32> = None;
+        for &fi in offers {
+            let oc = self.offer_country[fi as usize];
+            if oc == NONE {
+                return NONE;
+            }
+            match c {
+                None => c = Some(oc),
+                Some(prev) if prev != oc => return NONE,
+                _ => {}
+            }
+        }
+        c.unwrap_or(NONE)
+    }
+
+    fn record_whole_purchase(
+        &mut self,
+        order_idx: u32,
+        fill_idx: usize,
+        fill_units: f64,
+        suppliers: Vec<(u32, f64)>,
+    ) {
+        let oi = order_idx as usize;
+        let key = (self.order_acct[oi], self.order_comm[oi]);
+        let purchase = self.whole_purchases.entry(key).or_insert(HouseholdPurchase {
+            units: 0.0,
+            fill_count: 0,
+            tail: Vec::new(),
+        });
+        let prev_whole = purchase.units.floor();
+        let total = purchase.units + fill_units;
+        let whole = total.floor();
+        if whole > prev_whole {
+            purchase.tail.retain(|row| row.end > whole);
+        }
+        if total > whole {
+            purchase.tail.push(ReservedFill {
+                fill_idx,
+                end: total,
+                suppliers,
+            });
+        }
+        purchase.units = total;
+        purchase.fill_count += 1;
+    }
+
+    #[inline]
+    fn own_tier_of(&self, order_idx: u32, offer_idx: u32) -> u32 {
+        let oi = order_idx as usize;
+        let fi = offer_idx as usize;
+        let os = self.order_state[oi];
+        if os != NONE && os == self.offer_state[fi] {
+            return 0;
+        }
+        let oc = self.order_country[oi];
+        if oc != NONE && oc == self.offer_country[fi] {
+            return 1;
+        }
+        2
+    }
+
+    fn country_book_mut(&mut self, country_idx: u32, comm_idx: u32) -> &mut CountryBookAcc {
+        self.country_books
+            .entry((country_idx, comm_idx))
+            .or_insert(CountryBookAcc {
+                country_idx,
+                comm_idx,
+                supply: 0.0,
+                demand: 0.0,
+                imports: 0.0,
+                exports: 0.0,
+                requested: f64::NAN,
+                funded: f64::NAN,
+                filled: f64::NAN,
+                spillover_requested: f64::NAN,
+            })
+    }
+
+    fn regional_book_mut(&mut self, state_idx: u32, comm_idx: u32) -> &mut RegionalBookAcc {
+        self.regional_books
+            .entry((state_idx, comm_idx))
+            .or_insert(RegionalBookAcc {
+                state_idx,
+                comm_idx,
+                funded: 0.0,
+                filled: 0.0,
+            })
+    }
+
+    fn fill_own_stock(&mut self, order_idx: u32, wanted: f64) -> Result<f64, String> {
+        let oi = order_idx as usize;
+        let lane = self.order_lane[oi] as usize;
+        let acct = self.order_acct[oi];
+        let elig = self.order_elig_set[oi];
+        let own_raw = match self.own_by_lane[lane].get(&acct) {
+            Some(v) => v,
+            None => return Ok(0.0),
+        };
+        let mut own: Vec<u32> = Vec::new();
+        let mut own_total = 0.0;
+        for &fi in own_raw {
+            if elig != NONE && !self.elig_contains(elig, fi) {
+                continue;
+            }
+            let rem = self.offer_remaining(fi);
+            own.push(fi);
+            own_total += rem;
+        }
+        let own_take = wanted.min(own_total);
+        if !(own_take > 0.0) {
+            return Ok(0.0);
+        }
+        let sc = self.seller_country_of(&own);
+        self.fills.push(BinFill {
+            order_idx,
+            flags: FL_INTERNAL,
+            seller_country: sc,
+            buyer_country: self.order_country[oi],
+            seller_state: NONE,
+            spill_book: NONE,
+            sup_set_idx: NONE,
+            unit_price: 0.0,
+            units: own_take,
+            reserved_units: f64::NAN,
+        });
+        let fraction = own_take / own_total;
+        for fi in own {
+            let available = self.offer_remaining(fi);
+            let units = available.min(fraction * available);
+            if !(units > 0.0) {
+                continue;
+            }
+            self.record_delivery(fi, order_idx, units)?;
+            self.set_offer_remaining(fi, (available - units).max(0.0));
+            let f = fi as usize;
+            self.offer_int_deliv[f] += units;
+            self.record_internal_deliv(fi, order_idx, units);
+            add_opt(&mut self.order_int_deliv[oi], units);
+            self.offer_deliv[f] += units;
+            self.trade_count += 1;
+        }
+        self.order_deliv[oi] += own_take;
+        Ok(own_take)
+    }
+
+    fn settle_local_level(
+        &mut self,
+        order_idx: u32,
+        trade_book: u32,
+        price: f64,
+        rows: &[u32],
+        total: f64,
+        take: f64,
+        seller_state: u32,
+        home_country: bool,
+        spill_book: u32,
+        sup_offer_idxs: Option<&[u32]>,
+        wanted: &mut f64,
+        order_budget: &mut f64,
+    ) -> Result<(), String> {
+        let amount = take * price;
+        if !amount.is_finite() {
+            return Err("Non-finite trade value".to_string());
+        }
+        let oi = order_idx as usize;
+        let sc = self.seller_country_of(rows);
+        let sup_set_idx = match sup_offer_idxs {
+            Some(s) => self.intern_sup_set(s),
+            None => NONE,
+        };
+        let mut fl = 0u32;
+        if home_country {
+            fl |= FL_HOME_COUNTRY;
+        }
+        let fill_idx = self.fills.len();
+        self.fills.push(BinFill {
+            order_idx,
+            flags: fl,
+            seller_country: sc,
+            buyer_country: self.order_country[oi],
+            seller_state,
+            spill_book,
+            sup_set_idx,
+            unit_price: price,
+            units: take,
+            reserved_units: f64::NAN,
+        });
+        if (self.order_flags[oi] & OF_WHOLE_UNITS) != 0 {
+            let mut shares = Vec::with_capacity(rows.len());
+            for &fi in rows {
+                let avail = self.offer_remaining(fi);
+                if avail > 0.0 {
+                    shares.push((fi, avail / total));
+                }
+            }
+            self.record_whole_purchase(order_idx, fill_idx, take, shares);
+        }
+        let comm = self.order_comm[oi];
+        self.record_price(comm, trade_book, take, amount);
+        self.order_deliv[oi] += take;
+        self.order_cost[oi] += amount;
+        let qg = self.order_qty_group[oi];
+        let buyer_acct = self.order_acct[oi];
+        for &fi in rows {
+            let available = self.offer_remaining(fi);
+            let units = available.min((take / total) * available);
+            if !(units > 0.0) {
+                continue;
+            }
+            self.record_delivery(fi, order_idx, units)?;
+            self.trade_count += 1;
+            self.set_offer_remaining(fi, (available - units).max(0.0));
+            *wanted = (*wanted - units).max(0.0);
+            if qg != NONE {
+                self.qty_group_rem[qg as usize] = (self.qty_group_rem[qg as usize] - units).max(0.0);
+            }
+            let spent = units * price;
+            *order_budget = (*order_budget - spent).max(0.0);
+            self.budgets[buyer_acct as usize] = (self.budgets[buyer_acct as usize] - spent).max(0.0);
+            self.spend_from_group(order_idx, spent);
+            self.debit(buyer_acct, spent);
+            let seller_acct = self.offer_acct[fi as usize];
+            let next_cash = self.credited(seller_acct, spent)?;
+            self.cash[seller_acct as usize] = next_cash;
+            let f = fi as usize;
+            self.offer_sold[f] += units;
+            self.offer_deliv[f] += units;
+            self.offer_rev[f] += spent;
+        }
+        Ok(())
+    }
+
+    fn fill_local_offers(
+        &mut self,
+        order_idx: u32,
+        mut wanted: f64,
+        mut order_budget: f64,
+        levels: &[(f64, Vec<u32>)],
+        seller_state: u32,
+        home_country: bool,
+        spill_book: u32,
+        elig: u32,
+    ) -> Result<(f64, f64), String> {
+        let oi = order_idx as usize;
+        let trade_book = if spill_book != NONE {
+            spill_book
+        } else {
+            self.order_book[oi]
+        };
+        let buyer_acct = self.order_acct[oi];
+        let max_price = self.order_max_price[oi];
+
+        if self.has_demand_curve && wanted > 0.0 {
+            // Collect eligible offers per price level up to max_price
+            let mut eligible_by_price: Vec<(f64, Vec<u32>)> = Vec::new();
+            let mut flat_offers: Vec<(u32, f64, f64)> = Vec::new(); // (fi, price, rem)
+            for (price, offers) in levels {
+                if *price > max_price {
+                    break;
+                }
+                let mut elig_rows = Vec::new();
+                for &fi in offers {
+                    if self.offer_acct[fi as usize] == buyer_acct {
+                        continue;
+                    }
+                    if !self.may_trade(order_idx, fi) {
+                        continue;
+                    }
+                    if elig != NONE && !self.elig_contains(elig, fi) {
+                        continue;
+                    }
+                    elig_rows.push(fi);
+                    let rem = self.offer_remaining(fi);
+                    if rem > 0.0 {
+                        flat_offers.push((fi, *price, rem));
+                    }
+                }
+                eligible_by_price.push((*price, elig_rows));
+            }
+            if !flat_offers.is_empty() {
+                // Sort live offers by id_rank matching allocateDemandCurve
+                flat_offers.sort_by_key(|&(fi, _, _)| self.offer_id_rank[fi as usize]);
+                let mut by_key: IndexMap<(u64, u64), (PreferenceGroup, Vec<u32>)> = IndexMap::new();
+                for &(fi, price, rem) in &flat_offers {
+                    let factor = if self.has_pref_factors {
+                        self.pref_factor[self.offer_acct[fi as usize] as usize]
+                    } else {
+                        1.0
+                    };
+                    let entry = by_key.entry((price.to_bits(), factor.to_bits())).or_insert_with(|| {
+                        (
+                            PreferenceGroup {
+                                unit_price: price,
+                                factor,
+                                remaining: 0.0,
+                            },
+                            Vec::new(),
+                        )
+                    });
+                    entry.0.remaining += rem;
+                    entry.1.push(fi);
+                }
+                let mut entries: Vec<(PreferenceGroup, Vec<u32>)> = by_key.into_values().collect();
+                entries.sort_by(|a, b| {
+                    a.0.unit_price
+                        .partial_cmp(&b.0.unit_price)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then_with(|| {
+                            a.0.factor
+                                .partial_cmp(&b.0.factor)
+                                .unwrap_or(std::cmp::Ordering::Equal)
+                        })
+                });
+                let budget = self.budgets[buyer_acct as usize]
+                    .min(order_budget)
+                    .min(self.group_budget(order_idx));
+                let pref_groups: Vec<PreferenceGroup> = entries
+                    .iter()
+                    .map(|(g, _)| PreferenceGroup {
+                        unit_price: g.unit_price,
+                        factor: g.factor,
+                        remaining: g.remaining,
+                    })
+                    .collect();
+                if let Some(alloc_units) =
+                    allocate_preference_groups(&pref_groups, wanted, budget, self.curve_sensitivity)
+                {
+                    let non_zero_count = alloc_units.iter().filter(|&&u| u > 0.0).count();
+                    if non_zero_count > 1 {
+                        for ((g, members), u) in entries.into_iter().zip(alloc_units.into_iter()) {
+                            if !(u > 0.0) {
+                                continue;
+                            }
+                            let mut total = 0.0;
+                            for &fi in &members {
+                                total += self.offer_remaining(fi);
+                            }
+                            if !(total > 0.0) {
+                                continue;
+                            }
+                            let live_at_price = eligible_by_price
+                                .iter()
+                                .find(|(p, _)| *p == g.unit_price)
+                                .map(|(_, list)| {
+                                    list.iter()
+                                        .filter(|&&fi| self.offer_remaining(fi) > 0.0)
+                                        .count()
+                                })
+                                .unwrap_or(0);
+                            let take = u.min(total);
+                            let sup_opt = if members.len() == live_at_price {
+                                None
+                            } else {
+                                Some(members.as_slice())
+                            };
+                            self.settle_local_level(
+                                order_idx,
+                                trade_book,
+                                g.unit_price,
+                                &members,
+                                total,
+                                take,
+                                seller_state,
+                                home_country,
+                                spill_book,
+                                sup_opt,
+                                &mut wanted,
+                                &mut order_budget,
+                            )?;
+                        }
+                        return Ok((wanted, order_budget));
+                    }
+                }
+            }
+        }
+
+        for (price, offers) in levels {
+            if !(wanted > 0.0) || *price > max_price {
+                break;
+            }
+            let mut rows = Vec::new();
+            let mut total = 0.0;
+            for &fi in offers {
+                if self.offer_acct[fi as usize] == buyer_acct {
+                    continue;
+                }
+                if !self.may_trade(order_idx, fi) {
+                    continue;
+                }
+                if elig != NONE && !self.elig_contains(elig, fi) {
+                    continue;
+                }
+                let rem = self.offer_remaining(fi);
+                rows.push(fi);
+                total += rem;
+            }
+            let budget = self.budgets[buyer_acct as usize]
+                .min(order_budget)
+                .min(self.group_budget(order_idx));
+            let take = wanted
+                .min(total)
+                .min(if *price > 0.0 { budget / *price } else { wanted });
+            if !(take > 0.0) {
+                continue;
+            }
+            self.settle_local_level(
+                order_idx,
+                trade_book,
+                *price,
+                &rows,
+                total,
+                take,
+                seller_state,
+                home_country,
+                spill_book,
+                None,
+                &mut wanted,
+                &mut order_budget,
+            )?;
+        }
+        Ok((wanted, order_budget))
+    }
+
+    fn buy_from_pool_plain(
+        &mut self,
+        order_idx: u32,
+        lane: usize,
+        level_idx: usize,
+        price: f64,
+        take: f64,
+        suppliers: Option<&[u32]>,
+        supplier_total: Option<f64>,
+    ) -> Result<f64, String> {
+        let amount = take * price;
+        if !amount.is_finite() {
+            return Err("Non-finite trade value".to_string());
+        }
+        let oi = order_idx as usize;
+        let need_fill = !self.omit_fills || (self.order_flags[oi] & OF_WHOLE_UNITS) != 0;
+        if need_fill {
+            let (sc, sup_set_idx) = match suppliers {
+                Some(s) => (self.seller_country_of(s), self.intern_sup_set(s)),
+                None => (
+                    self.lane_levels[lane][level_idx].seller_country(&self.offer_country),
+                    NONE,
+                ),
+            };
+            let fill_idx = self.fills.len();
+            self.fills.push(BinFill {
+                order_idx,
+                flags: 0,
+                seller_country: sc,
+                buyer_country: self.order_country[oi],
+                seller_state: NONE,
+                spill_book: NONE,
+                sup_set_idx,
+                unit_price: price,
+                units: take,
+                reserved_units: f64::NAN,
+            });
+            if (self.order_flags[oi] & OF_WHOLE_UNITS) != 0 {
+                let shares = match suppliers {
+                    Some(s) => {
+                        let tot = supplier_total.unwrap_or_else(|| {
+                            s.iter().map(|&fi| self.offer_remaining(fi)).sum()
+                        });
+                        s.iter()
+                            .filter_map(|&fi| {
+                                let u = self.offer_remaining(fi);
+                                if u > 0.0 { Some((fi, u / tot)) } else { None }
+                            })
+                            .collect()
+                    }
+                    None => self.lane_levels[lane][level_idx].pool.supply_shares(),
+                };
+                self.record_whole_purchase(order_idx, fill_idx, take, shares);
+            }
+        }
+        if let Some(s) = suppliers {
+            let pool_total = supplier_total
+                .unwrap_or_else(|| s.iter().map(|&fi| self.offer_remaining(fi)).sum());
+            for &fi in s {
+                let available = self.offer_remaining(fi);
+                if available > 0.0 {
+                    self.trade_count += 1;
+                }
+                if self.tracked && available > 0.0 {
+                    self.record_delivery(fi, order_idx, take * (available / pool_total))?;
+                }
+                let units = available.min(take * (available / pool_total));
+                if !(units > 0.0) {
+                    continue;
+                }
+                self.set_offer_remaining(fi, (available - units).max(0.0));
+                let f = fi as usize;
+                self.offer_sold[f] += units;
+                self.offer_deliv[f] += units;
+                let rev = units * price;
+                self.offer_rev[f] += rev;
+                let seller_acct = self.offer_acct[f];
+                let next_cash = self.credited(seller_acct, rev)?;
+                self.cash[seller_acct as usize] = next_cash;
+            }
+        } else {
+            let active = self.lane_levels[lane][level_idx].pool.active_count;
+            self.trade_count += active as u64;
+            if self.tracked {
+                let pool_total = self.lane_levels[lane][level_idx].pool.total;
+                let offer_idxs: Vec<u32> = self.lane_levels[lane][level_idx].pool.offer_idxs.clone();
+                for fi in offer_idxs {
+                    let available = self.offer_remaining(fi);
+                    if available > 0.0 {
+                        self.record_delivery(fi, order_idx, take * (available / pool_total))?;
+                    }
+                }
+            }
+            self.lane_levels[lane][level_idx].pool.take(take);
+        }
+        let buyer_acct = self.order_acct[oi];
+        self.budgets[buyer_acct as usize] = (self.budgets[buyer_acct as usize] - amount).max(0.0);
+        self.spend_from_group(order_idx, amount);
+        self.debit(buyer_acct, amount);
+        self.order_deliv[oi] += take;
+        self.order_cost[oi] += amount;
+        self.record_price(self.order_comm[oi], self.order_book[oi], take, amount);
+        Ok(amount)
+    }
+
+    /// Exact port of `clearFairGroup` in `settleProducerOrders.ts`, including
+    /// `curveSegments`, reachability `cohorts`, lazy `RoutedPool`, water-filling
+    /// `proRataShares`, dense-index `capSharedShares`, and compaction!
+    fn clear_fair_group(&mut self, group: &[u32]) -> Result<(), String> {
+        let first_oi = group[0] as usize;
+        let lane = self.order_lane[first_oi] as usize;
+        let comm = self.order_comm[first_oi];
+        let book = self.order_book[first_oi];
+
+        struct Member {
+            order_idx: u32,
+            elig: u32,
+            qty_group: u32,
+            spend_group: u32,
+            acct: u32,
+            wanted: f64,
+            order_limit_idx: usize,
+            acct_limit_idx: usize,
+            spend_limit_idx: usize, // usize::MAX if none
+            qty_limit_idx: usize,   // usize::MAX if none
+            order_budget: f64,
+            max_unit_price: f64,
+            whole_units: bool,
+            cap_at_open: f64,
+            cap_stamp: u32,
+        }
+
+        let mut acct_limit_by_id: FxHashMap<u32, usize> = FxHashMap::default();
+        let mut spend_limit_by_id: FxHashMap<u32, usize> = FxHashMap::default();
+        let mut qty_limit_by_id: FxHashMap<u32, usize> = FxHashMap::default();
+        let mut next_limit_idx = group.len();
+
+        let has_own_owners = !self.own_by_lane[lane].is_empty();
+        let mut members: Vec<Member> = Vec::with_capacity(group.len());
+        let mut max_member_limit_price = f64::NEG_INFINITY;
+        let mut initial_wanted = 0.0;
+
+        for (i, &order_idx) in group.iter().enumerate() {
+            let oi = order_idx as usize;
+            let qg = self.order_qty_group[oi];
+            let sg = self.order_spend_group[oi];
+            let acct = self.order_acct[oi];
+            let mut wanted = if self.carried_present[oi] {
+                self.carried_wanted[oi]
+            } else if qg != NONE {
+                self.order_units[oi].min(self.qty_group_rem[qg as usize])
+            } else {
+                self.order_units[oi]
+            };
+            if has_own_owners && wanted > 0.0 && self.own_by_lane[lane].contains_key(&acct) {
+                let own_take = self.fill_own_stock(order_idx, wanted)?;
+                wanted = (wanted - own_take).max(0.0);
+                if qg != NONE && own_take > 0.0 {
+                    self.qty_group_rem[qg as usize] =
+                        (self.qty_group_rem[qg as usize] - own_take).max(0.0);
+                }
+            }
+            let acct_limit_idx = *acct_limit_by_id.entry(acct).or_insert_with(|| {
+                let idx = next_limit_idx;
+                next_limit_idx += 1;
+                idx
+            });
+            let spend_limit_idx = if sg != NONE {
+                *spend_limit_by_id.entry(sg).or_insert_with(|| {
+                    let idx = next_limit_idx;
+                    next_limit_idx += 1;
+                    idx
+                })
+            } else {
+                usize::MAX
+            };
+            let qty_limit_idx = if qg != NONE {
+                *qty_limit_by_id.entry(qg).or_insert_with(|| {
+                    let idx = next_limit_idx;
+                    next_limit_idx += 1;
+                    idx
+                })
+            } else {
+                usize::MAX
+            };
+            let order_budget = if self.carried_present[oi] {
+                self.carried_budget[oi]
+            } else if (self.order_flags[oi] & OF_HAS_MAX_SPEND) != 0 {
+                self.order_max_spend[oi]
+            } else {
+                f64::MAX
+            };
+            let max_unit_price = self.order_max_price[oi];
+            if wanted > 0.0 {
+                initial_wanted += wanted;
+                if max_unit_price > max_member_limit_price {
+                    max_member_limit_price = max_unit_price;
+                }
+            }
+            members.push(Member {
+                order_idx,
+                elig: self.order_elig_set[oi],
+                qty_group: qg,
+                spend_group: sg,
+                acct,
+                wanted,
+                order_limit_idx: i,
+                acct_limit_idx,
+                spend_limit_idx,
+                qty_limit_idx,
+                order_budget,
+                max_unit_price,
+                whole_units: (self.order_flags[oi] & OF_WHOLE_UNITS) != 0,
+                cap_at_open: 0.0,
+                cap_stamp: 0,
+            });
+        }
+
+        if !(initial_wanted > 0.0) {
+            return Ok(());
+        }
+
+        let mut pair_routed = false;
+        if self.has_blocked {
+            for m in &members {
+                if self.has_restrictions(m.order_idx) {
+                    pair_routed = true;
+                    break;
+                }
+            }
+        }
+        let routed = pair_routed || members.iter().any(|m| m.elig != NONE);
+
+        // Route classes (indexed by elig_set_idx)
+        let mut classes: Vec<u32> = Vec::new();
+        let mut class_of: FxHashMap<u32, usize> = FxHashMap::default();
+        let mut members_by_class: Vec<Vec<usize>> = Vec::new();
+        for (mi, m) in members.iter().enumerate() {
+            let ci = *class_of.entry(m.elig).or_insert_with(|| {
+                let idx = classes.len();
+                classes.push(m.elig);
+                members_by_class.push(Vec::new());
+                idx
+            });
+            members_by_class[ci].push(mi);
+        }
+
+        // Cohort cache: key -> cohort_id; cohort_members[cohort_id] = Vec<member_idx>
+        let mut cohort_key_to_id: FxHashMap<Vec<u32>, usize> = FxHashMap::default();
+        let mut cohort_members: Vec<Vec<usize>> = Vec::new();
+        // offer_idx -> Option<cohort_id> (None = unreachable by all members)
+        let mut reachability: FxHashMap<u32, Option<usize>> = FxHashMap::default();
+
+        // Compute reachability for a supplier offer
+        let get_cohort = |supplier_fi: u32,
+                          reachability: &mut FxHashMap<u32, Option<usize>>,
+                          cohort_key_to_id: &mut FxHashMap<Vec<u32>, usize>,
+                          cohort_members: &mut Vec<Vec<usize>>,
+                          this: &BinMarket|
+         -> Option<usize> {
+            if let Some(&cached) = reachability.get(&supplier_fi) {
+                return cached;
+            }
+            let mut matched_classes: Vec<u32> = Vec::new();
+            for (ci, &elig) in classes.iter().enumerate() {
+                if elig == NONE || this.elig_contains(elig, supplier_fi) {
+                    matched_classes.push(ci as u32);
+                }
+            }
+            let cid = if pair_routed {
+                let mut elig_members: Vec<usize> = Vec::new();
+                let mut key: Vec<u32> = Vec::new();
+                for &ci in &matched_classes {
+                    for &mi in &members_by_class[ci as usize] {
+                        if this.may_trade(group[mi], supplier_fi) {
+                            elig_members.push(mi);
+                            key.push(mi as u32);
+                        }
+                    }
+                }
+                if elig_members.is_empty() {
+                    None
+                } else {
+                    let id = *cohort_key_to_id.entry(key).or_insert_with(|| {
+                        let id = cohort_members.len();
+                        cohort_members.push(elig_members);
+                        id
+                    });
+                    Some(id)
+                }
+            } else if matched_classes.is_empty() {
+                None
+            } else {
+                let id = *cohort_key_to_id.entry(matched_classes.clone()).or_insert_with(|| {
+                    let mut list = Vec::new();
+                    for &ci in &matched_classes {
+                        list.extend_from_slice(&members_by_class[ci as usize]);
+                    }
+                    let id = cohort_members.len();
+                    cohort_members.push(list);
+                    id
+                });
+                Some(id)
+            };
+            reachability.insert(supplier_fi, cid);
+            cid
+        };
+
+        // Build segments: optional curveSegments first, then regular price levels
+        struct Segment {
+            price: f64,
+            level_idx: usize,
+            curve_offers: Option<Vec<u32>>, // None means whole level's pool offers
+            curve_whole_pool: bool,
+            curve_units: Option<f64>,
+        }
+
+        let level_count = self.lane_levels[lane].len();
+        let mut segments: Vec<Segment> = Vec::with_capacity(level_count * 2);
+
+        if self.has_demand_curve && initial_wanted > 0.0 {
+            let per_offer = routed || self.has_pref_factors;
+            struct CGroup {
+                price: f64,
+                level_idx: usize,
+                offers: Option<Vec<u32>>,
+                whole_pool: bool,
+                factor: f64,
+                remaining: f64,
+            }
+            let mut cgroups: Vec<CGroup> = Vec::new();
+            for li in 0..level_count {
+                let price = self.lane_levels[lane][li].price;
+                if price > max_member_limit_price {
+                    break;
+                }
+                let pool_total = self.lane_levels[lane][li].pool.total;
+                if !(pool_total > 0.0) {
+                    continue;
+                }
+                if !per_offer {
+                    cgroups.push(CGroup {
+                        price,
+                        level_idx: li,
+                        offers: None,
+                        whole_pool: true,
+                        factor: 1.0,
+                        remaining: pool_total,
+                    });
+                    continue;
+                }
+                let pool_offers: Vec<u32> = self.lane_levels[lane][li].pool.offer_idxs.clone();
+                let mut by_factor: IndexMap<u64, (f64, Vec<u32>, f64)> = IndexMap::new();
+                let mut live = 0usize;
+                for &fi in &pool_offers {
+                    let units = self.offer_remaining(fi);
+                    if !(units > 0.0) {
+                        continue;
+                    }
+                    live += 1;
+                    if routed
+                        && get_cohort(
+                            fi,
+                            &mut reachability,
+                            &mut cohort_key_to_id,
+                            &mut cohort_members,
+                            self,
+                        )
+                        .is_none()
+                    {
+                        continue;
+                    }
+                    let factor = if self.has_pref_factors {
+                        self.pref_factor[self.offer_acct[fi as usize] as usize]
+                    } else {
+                        1.0
+                    };
+                    let entry = by_factor
+                        .entry(factor.to_bits())
+                        .or_insert_with(|| (factor, Vec::new(), 0.0));
+                    entry.1.push(fi);
+                    entry.2 += units;
+                }
+                if by_factor.len() == 1 {
+                    let (factor, offers, rem) = by_factor.into_values().next().unwrap();
+                    let wp = offers.len() == live;
+                    cgroups.push(CGroup {
+                        price,
+                        level_idx: li,
+                        offers: Some(offers),
+                        whole_pool: wp,
+                        factor,
+                        remaining: rem,
+                    });
+                } else if by_factor.len() > 1 {
+                    let mut sorted: Vec<(f64, Vec<u32>, f64)> = by_factor.into_values().collect();
+                    sorted.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                    for (factor, offers, rem) in sorted {
+                        let wp = offers.len() == live;
+                        cgroups.push(CGroup {
+                            price,
+                            level_idx: li,
+                            offers: Some(offers),
+                            whole_pool: wp,
+                            factor,
+                            remaining: rem,
+                        });
+                    }
+                }
+            }
+            if cgroups.len() >= 2 {
+                let pgroups: Vec<PreferenceGroup> = cgroups
+                    .iter()
+                    .map(|g| PreferenceGroup {
+                        unit_price: g.price,
+                        factor: g.factor,
+                        remaining: g.remaining,
+                    })
+                    .collect();
+                if let Some(alloc) = allocate_preference_groups(
+                    &pgroups,
+                    initial_wanted,
+                    f64::MAX,
+                    self.curve_sensitivity,
+                ) {
+                    for (g, u) in cgroups.into_iter().zip(alloc.into_iter()) {
+                        if u > 0.0 {
+                            segments.push(Segment {
+                                price: g.price,
+                                level_idx: g.level_idx,
+                                curve_offers: g.offers,
+                                curve_whole_pool: g.whole_pool,
+                                curve_units: Some(u.min(g.remaining)),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        for li in 0..level_count {
+            segments.push(Segment {
+                price: self.lane_levels[lane][li].price,
+                level_idx: li,
+                curve_offers: None,
+                curve_whole_pool: true,
+                curve_units: None,
+            });
+        }
+
+        // Pre-allocated flat buffers for zero-allocation pro-rata & shared-cap rounds
+        let segment_limit_idx = next_limit_idx;
+        let total_limit_slots = next_limit_idx + 1;
+        let mut limit_totals = vec![0.0_f64; total_limit_slots];
+        let mut limit_caps = vec![0.0_f64; total_limit_slots];
+        let mut limit_stamp = vec![0u32; total_limit_slots];
+        let mut touched_limits = vec![0usize; total_limit_slots];
+        let mut open_idx = vec![0usize; members.len()];
+        let mut live_caps = vec![0.0_f64; members.len()];
+        let mut live_buf = vec![0usize; members.len()];
+
+        let mut prop_members: Vec<usize> = Vec::with_capacity(members.len());
+        let mut prop_level_idx: Vec<usize> = Vec::with_capacity(members.len());
+        let mut prop_units: Vec<f64> = Vec::with_capacity(members.len());
+        let mut prop_shares: Vec<f64> = Vec::with_capacity(members.len());
+
+        let mut round_stamp: u32 = 0;
+        let mut active_members: Vec<usize> = (0..members.len()).collect();
+
+        struct RoutedLevel {
+            suppliers: Option<Vec<u32>>,
+            cohort_id: Option<usize>, // None means use active_members
+            stock: Option<BinPool>,
+            stock_total_open: f64,
+            countries: Vec<(u32, f64)>, // (country_idx, units)
+            internal: FxHashMap<u32, Vec<(u32, f64)>>, // acct -> [(offer_idx, units)]
+            seller_country: u32,
+            sup_set_idx: u32, // lazily interned
+        }
+
+        for seg in segments {
+            let price = seg.price;
+            let li = seg.level_idx;
+            if !(self.lane_levels[lane][li].pool.total > 0.0) {
+                continue;
+            }
+            if seg.curve_units.is_none() && price > max_member_limit_price {
+                break;
+            }
+            let mut any_eligible = false;
+            let mut any_wanted = false;
+            for &mi in &active_members {
+                let m = &members[mi];
+                if m.wanted > 0.0 {
+                    any_wanted = true;
+                    if price <= m.max_unit_price {
+                        any_eligible = true;
+                    }
+                }
+            }
+            if !any_wanted {
+                break;
+            }
+            if !any_eligible {
+                continue;
+            }
+
+            let mut levels: Vec<RoutedLevel> = Vec::new();
+            let mut cohort_count = 0usize;
+            if routed {
+                let mut cohort_suppliers: IndexMap<usize, Vec<u32>> = IndexMap::new();
+                let seg_offers: Vec<u32> = match seg.curve_offers {
+                    Some(v) => v,
+                    None => self.lane_levels[lane][li].pool.offer_idxs.clone(),
+                };
+                for fi in seg_offers {
+                    if let Some(cid) = get_cohort(
+                        fi,
+                        &mut reachability,
+                        &mut cohort_key_to_id,
+                        &mut cohort_members,
+                        self,
+                    ) {
+                        if !cohort_members[cid].is_empty() {
+                            cohort_suppliers.entry(cid).or_default().push(fi);
+                        }
+                    }
+                }
+                cohort_count = cohort_suppliers.len();
+                for (cid, sups) in cohort_suppliers {
+                    levels.push(RoutedLevel {
+                        suppliers: Some(sups),
+                        cohort_id: Some(cid),
+                        stock: None,
+                        stock_total_open: 0.0,
+                        countries: Vec::new(),
+                        internal: FxHashMap::default(),
+                        seller_country: NONE,
+                        sup_set_idx: NONE,
+                    });
+                }
+            } else {
+                let sups = if seg.curve_units.is_some() && !seg.curve_whole_pool {
+                    seg.curve_offers
+                } else {
+                    None
+                };
+                levels.push(RoutedLevel {
+                    suppliers: sups,
+                    cohort_id: None,
+                    stock: None,
+                    stock_total_open: 0.0,
+                    countries: Vec::new(),
+                    internal: FxHashMap::default(),
+                    seller_country: NONE,
+                    sup_set_idx: NONE,
+                });
+            }
+
+            let mut has_routed_suppliers = false;
+            for lv in &mut levels {
+                if lv.suppliers.is_none() && !self.tracked {
+                    continue;
+                }
+                let is_sup = lv.suppliers.is_some();
+                if is_sup {
+                    has_routed_suppliers = true;
+                }
+                let sellers_slice: Vec<u32> = match &lv.suppliers {
+                    Some(s) => s.clone(),
+                    None => self.lane_levels[lane][li].pool.offer_idxs.clone(),
+                };
+                let mut stock = if is_sup {
+                    Some(BinPool::with_capacity(sellers_slice.len()))
+                } else {
+                    None
+                };
+                let mut c_map: IndexMap<u32, f64> = IndexMap::new();
+                for &fi in &sellers_slice {
+                    let units = self.offer_remaining(fi);
+                    if let Some(ref mut st) = stock {
+                        st.add(fi, units);
+                    }
+                    if self.tracked {
+                        let oc = self.offer_country[fi as usize];
+                        *c_map.entry(oc).or_insert(0.0) += units;
+                        if units > 0.0
+                            && (self.offer_flags[fi as usize] & FF_HAS_INTERNAL_PRICE) != 0
+                            && self.offer_internal_price[fi as usize] > 0.0
+                        {
+                            lv.internal
+                                .entry(self.offer_acct[fi as usize])
+                                .or_default()
+                                .push((fi, units));
+                        }
+                    }
+                }
+                if is_sup {
+                    lv.seller_country = self.seller_country_of(&sellers_slice);
+                }
+                lv.stock_total_open = match &stock {
+                    Some(st) => st.total,
+                    None => self.lane_levels[lane][li].pool.total,
+                };
+                lv.stock = stock;
+                if self.tracked {
+                    lv.countries = c_map.into_iter().collect();
+                }
+            }
+
+            let mut segment_left = seg.curve_units.unwrap_or(f64::INFINITY);
+            let has_segment_limit = seg.curve_units.is_some();
+            let max_rounds = members.len() + cohort_count;
+
+            for _round in 0..=max_rounds {
+                round_stamp += 1;
+                let stamp = round_stamp;
+                prop_members.clear();
+                prop_level_idx.clear();
+                prop_units.clear();
+
+                for (lvi, lv) in levels.iter().enumerate() {
+                    let pool_avail = match &lv.stock {
+                        Some(st) => st.total,
+                        None => self.lane_levels[lane][li].pool.total,
+                    };
+                    let supply = pool_avail.min(segment_left);
+                    if !(supply > 0.0) {
+                        continue;
+                    }
+                    let candidates: &[usize] = match lv.cohort_id {
+                        Some(cid) => &cohort_members[cid],
+                        None => &active_members,
+                    };
+                    let mut live_count = 0usize;
+                    for &mi in candidates {
+                        let m = &mut members[mi];
+                        if !(m.wanted > 0.0) {
+                            continue;
+                        }
+                        let cap = if m.cap_stamp == stamp {
+                            m.cap_at_open
+                        } else {
+                            let c = if price > m.max_unit_price {
+                                0.0
+                            } else {
+                                let units = if m.qty_group != NONE {
+                                    m.wanted.min(self.qty_group_rem[m.qty_group as usize])
+                                } else {
+                                    m.wanted
+                                };
+                                if !(units > 0.0) {
+                                    0.0
+                                } else if !(price > 0.0) {
+                                    units
+                                } else {
+                                    let sb = if m.spend_group != NONE {
+                                        self.spend_group_rem[m.spend_group as usize]
+                                    } else {
+                                        f64::MAX
+                                    };
+                                    let budget = self.budgets[m.acct as usize]
+                                        .min(m.order_budget)
+                                        .min(sb);
+                                    if !(budget > 0.0) {
+                                        0.0
+                                    } else {
+                                        (budget / price).min(units)
+                                    }
+                                }
+                            };
+                            m.cap_at_open = c;
+                            m.cap_stamp = stamp;
+                            c
+                        };
+                        if cap > 0.0 {
+                            live_buf[live_count] = mi;
+                            live_caps[live_count] = cap;
+                            open_idx[live_count] = live_count;
+                            live_count += 1;
+                        }
+                    }
+                    if live_count == 0 {
+                        continue;
+                    }
+                    let base = prop_members.len();
+                    for k in 0..live_count {
+                        prop_members.push(live_buf[k]);
+                        prop_level_idx.push(lvi);
+                        prop_units.push(0.0);
+                    }
+                    // Exact water-filling proRataShares matching TS
+                    let mut left = supply;
+                    let mut open_count = live_count;
+                    while open_count > 0 && left > 0.0 {
+                        let mut weight = 0.0;
+                        for k in 0..open_count {
+                            weight += members[live_buf[open_idx[k]]].wanted;
+                        }
+                        let mut next_open = 0usize;
+                        let mut any_capped = false;
+                        for k in 0..open_count {
+                            let idx = open_idx[k];
+                            let cap = live_caps[idx];
+                            if (left * members[live_buf[idx]].wanted) / weight >= cap {
+                                prop_units[base + idx] = cap;
+                                left = (left - cap).max(0.0);
+                                any_capped = true;
+                            } else {
+                                open_idx[next_open] = idx;
+                                next_open += 1;
+                            }
+                        }
+                        if !any_capped {
+                            for k in 0..open_count {
+                                let idx = open_idx[k];
+                                prop_units[base + idx] =
+                                    (left * members[live_buf[idx]].wanted) / weight;
+                            }
+                            break;
+                        }
+                        open_count = next_open;
+                    }
+                }
+
+                let prop_count = prop_members.len();
+                if prop_count == 0 {
+                    break;
+                }
+
+                // Exact capSharedShares using dense limit indices
+                let mut touched_count = 0usize;
+                macro_rules! add_limit {
+                    ($idx:expr, $share:expr, $cap:expr) => {{
+                        let idx = $idx;
+                        let cap = $cap;
+                        if limit_stamp[idx] != stamp {
+                            limit_stamp[idx] = stamp;
+                            limit_totals[idx] = $share;
+                            limit_caps[idx] = cap;
+                            touched_limits[touched_count] = idx;
+                            touched_count += 1;
+                        } else {
+                            limit_totals[idx] += $share;
+                            if cap < limit_caps[idx] {
+                                limit_caps[idx] = cap;
+                            }
+                        }
+                    }};
+                }
+                for i in 0..prop_count {
+                    let m = &members[prop_members[i]];
+                    let share = prop_units[i];
+                    add_limit!(m.order_limit_idx, share, m.cap_at_open);
+                    let acct_cap = if price > 0.0 {
+                        self.budgets[m.acct as usize] / price
+                    } else {
+                        f64::INFINITY
+                    };
+                    add_limit!(m.acct_limit_idx, share, acct_cap);
+                    if m.spend_limit_idx != usize::MAX {
+                        let sg_cap = if price > 0.0 {
+                            self.spend_group_rem[m.spend_group as usize] / price
+                        } else {
+                            f64::INFINITY
+                        };
+                        add_limit!(m.spend_limit_idx, share, sg_cap);
+                    }
+                    if m.qty_limit_idx != usize::MAX {
+                        add_limit!(m.qty_limit_idx, share, self.qty_group_rem[m.qty_group as usize]);
+                    }
+                    if has_segment_limit {
+                        add_limit!(segment_limit_idx, share, segment_left);
+                    }
+                }
+                let mut fits = true;
+                for t in 0..touched_count {
+                    let idx = touched_limits[t];
+                    if limit_totals[idx] > limit_caps[idx] {
+                        fits = false;
+                        break;
+                    }
+                }
+                prop_shares.resize(prop_count, 0.0);
+                if fits {
+                    prop_shares[..prop_count].copy_from_slice(&prop_units[..prop_count]);
+                } else {
+                    for i in 0..prop_count {
+                        let m = &members[prop_members[i]];
+                        let mut scale = 1.0_f64;
+                        let mut check = |idx: usize| {
+                            let tot = limit_totals[idx];
+                            if tot > 0.0 {
+                                let r = limit_caps[idx].max(0.0) / tot;
+                                if r < scale {
+                                    scale = r;
+                                }
+                            }
+                        };
+                        check(m.order_limit_idx);
+                        check(m.acct_limit_idx);
+                        if m.spend_limit_idx != usize::MAX {
+                            check(m.spend_limit_idx);
+                        }
+                        if m.qty_limit_idx != usize::MAX {
+                            check(m.qty_limit_idx);
+                        }
+                        if has_segment_limit {
+                            check(segment_limit_idx);
+                        }
+                        prop_shares[i] = prop_units[i] * scale;
+                    }
+                }
+
+                // Execute round trades
+                let mut short = false;
+                let mut moved = 0.0;
+                for i in 0..prop_count {
+                    let mi = prop_members[i];
+                    let lvi = prop_level_idx[i];
+                    let units_proposed = prop_units[i];
+                    let pool_avail = match &levels[lvi].stock {
+                        Some(st) => st.total,
+                        None => self.lane_levels[lane][li].pool.total,
+                    };
+                    let supply = pool_avail.min(segment_left);
+                    let m = &members[mi];
+                    let cap = if !(m.wanted > 0.0) || price > m.max_unit_price {
+                        0.0
+                    } else {
+                        let u = if m.qty_group != NONE {
+                            m.wanted.min(self.qty_group_rem[m.qty_group as usize])
+                        } else {
+                            m.wanted
+                        };
+                        if !(u > 0.0) {
+                            0.0
+                        } else if !(price > 0.0) {
+                            u
+                        } else {
+                            let sb = if m.spend_group != NONE {
+                                self.spend_group_rem[m.spend_group as usize]
+                            } else {
+                                f64::MAX
+                            };
+                            let budget = self.budgets[m.acct as usize]
+                                .min(m.order_budget)
+                                .min(sb);
+                            if !(budget > 0.0) {
+                                0.0
+                            } else {
+                                (budget / price).min(u)
+                            }
+                        }
+                    };
+                    let take = prop_shares[i].min(cap).min(supply);
+                    if take < units_proposed - 1e-9 * units_proposed.max(1.0) {
+                        short = true;
+                    }
+                    if !(take > 0.0) {
+                        continue;
+                    }
+                    let amount = take * price;
+                    if !amount.is_finite() {
+                        return Err("Non-finite trade value".to_string());
+                    }
+                    let order_idx = m.order_idx;
+                    let oi = order_idx as usize;
+                    let acct = m.acct;
+                    let sg = m.spend_group;
+                    let qg = m.qty_group;
+                    let whole_units = m.whole_units;
+
+                    let need_fill = !self.omit_fills || whole_units;
+                    if need_fill {
+                        let (sc, sup_set_idx) = if let Some(ref sups) = levels[lvi].suppliers {
+                            if levels[lvi].sup_set_idx == NONE {
+                                levels[lvi].sup_set_idx = self.intern_sup_set(sups);
+                            }
+                            (levels[lvi].seller_country, levels[lvi].sup_set_idx)
+                        } else {
+                            (
+                                self.lane_levels[lane][li].seller_country(&self.offer_country),
+                                NONE,
+                            )
+                        };
+                        let fill_idx = self.fills.len();
+                        self.fills.push(BinFill {
+                            order_idx,
+                            flags: 0,
+                            seller_country: sc,
+                            buyer_country: self.order_country[oi],
+                            seller_state: NONE,
+                            spill_book: NONE,
+                            sup_set_idx,
+                            unit_price: price,
+                            units: take,
+                            reserved_units: f64::NAN,
+                        });
+                        if whole_units {
+                            let shares = match &levels[lvi].stock {
+                                Some(st) => st.supply_shares(),
+                                None => self.lane_levels[lane][li].pool.supply_shares(),
+                            };
+                            self.record_whole_purchase(order_idx, fill_idx, take, shares);
+                        }
+                    }
+
+                    if levels[lvi].stock.is_some() {
+                        let active_cnt = levels[lvi].stock.as_ref().unwrap().active_count as u64;
+                        self.trade_count += active_cnt;
+                        if self.tracked {
+                            let inv_total = 1.0 / levels[lvi].stock_total_open;
+                            for &(sc, u) in &levels[lvi].countries {
+                                self.record_cross_country(sc, order_idx, take * (u * inv_total));
+                            }
+                            if let Some(owned) = levels[lvi].internal.get(&acct) {
+                                for &(fi, u) in owned {
+                                    self.record_internal_value(fi, order_idx, take * (u * inv_total))?;
+                                }
+                            }
+                        }
+                        levels[lvi].stock.as_mut().unwrap().take(take);
+                    } else {
+                        self.trade_count += self.lane_levels[lane][li].pool.active_count as u64;
+                        if self.tracked {
+                            let inv_total = 1.0 / levels[lvi].stock_total_open;
+                            for &(sc, u) in &levels[lvi].countries {
+                                self.record_cross_country(sc, order_idx, take * (u * inv_total));
+                            }
+                            if let Some(owned) = levels[lvi].internal.get(&acct) {
+                                for &(fi, u) in owned {
+                                    self.record_internal_value(fi, order_idx, take * (u * inv_total))?;
+                                }
+                            }
+                        }
+                        self.lane_levels[lane][li].pool.take(take);
+                    }
+
+                    self.budgets[acct as usize] = (self.budgets[acct as usize] - amount).max(0.0);
+                    if sg != NONE && amount > 0.0 {
+                        self.spend_group_rem[sg as usize] =
+                            (self.spend_group_rem[sg as usize] - amount).max(0.0);
+                    }
+                    self.debit(acct, amount);
+                    self.order_deliv[oi] += take;
+                    self.order_cost[oi] += amount;
+                    self.record_price(comm, book, take, amount);
+
+                    moved += take;
+                    if has_segment_limit {
+                        segment_left = (segment_left - take).max(0.0);
+                    }
+                    let m_mut = &mut members[mi];
+                    m_mut.wanted = (m_mut.wanted - take).max(0.0);
+                    if qg != NONE {
+                        self.qty_group_rem[qg as usize] =
+                            (self.qty_group_rem[qg as usize] - take).max(0.0);
+                    }
+                    m_mut.order_budget = (m_mut.order_budget - amount).max(0.0);
+                }
+
+                if !short || !(moved > 0.0) {
+                    break;
+                }
+            }
+
+            // Flush routed cohort sales back to main pools & offer results & seller cash
+            if has_routed_suppliers {
+                for lv in &levels {
+                    let (Some(ref sups), Some(ref st)) = (&lv.suppliers, &lv.stock) else {
+                        continue;
+                    };
+                    for (si, &fi) in sups.iter().enumerate() {
+                        let units = st.pooled_sold_at(si);
+                        if !(units > 0.0) {
+                            continue;
+                        }
+                        let cur_rem = self.offer_remaining(fi);
+                        let next_rem = cur_rem.min(st.remaining_at(si));
+                        self.set_offer_remaining(fi, next_rem);
+                        let f = fi as usize;
+                        let amount = units * price;
+                        self.offer_sold[f] += units;
+                        self.offer_deliv[f] += units;
+                        self.offer_rev[f] += amount;
+                        let seller_acct = self.offer_acct[f];
+                        let next_cash = self.credited(seller_acct, amount)?;
+                        self.cash[seller_acct as usize] = next_cash;
+                    }
+                }
+            }
+
+            // Compact active_members and routed cohort member lists
+            if !active_members.is_empty() {
+                let prev_len = active_members.len();
+                active_members.retain(|&mi| members[mi].wanted > 0.0 && members[mi].order_budget > 0.0);
+                if active_members.len() < prev_len && routed {
+                    for list in &mut cohort_members {
+                        list.retain(|&mi| members[mi].wanted > 0.0 && members[mi].order_budget > 0.0);
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn clear_single_order(&mut self, order_idx: u32) -> Result<(), String> {
+        let oi = order_idx as usize;
+        let qg = self.order_qty_group[oi];
+        let mut wanted = if self.carried_present[oi] {
+            self.carried_wanted[oi]
+        } else if qg != NONE {
+            self.order_units[oi].min(self.qty_group_rem[qg as usize])
+        } else {
+            self.order_units[oi]
+        };
+        let mut order_budget = if self.carried_present[oi] {
+            self.carried_budget[oi]
+        } else if (self.order_flags[oi] & OF_HAS_MAX_SPEND) != 0 {
+            self.order_max_spend[oi]
+        } else {
+            f64::MAX
+        };
+        let elig = self.order_elig_set[oi];
+        let lane = self.order_lane[oi] as usize;
+        let of = self.order_flags[oi];
+        let has_sup_id = (of & OF_HAS_SUPPLIER_OFFER_ID) != 0;
+        let has_contract = (of & OF_HAS_CONTRACT_PRICE) != 0;
+        let buyer_acct = self.order_acct[oi];
+        let max_price = self.order_max_price[oi];
+
+        // Case 1: Unrestricted open order
+        if elig == NONE && !has_sup_id && !has_contract && !self.has_restrictions(order_idx) {
+            let own_take = self.fill_own_stock(order_idx, wanted)?;
+            wanted = (wanted - own_take).max(0.0);
+            if qg != NONE && own_take > 0.0 {
+                self.qty_group_rem[qg as usize] = (self.qty_group_rem[qg as usize] - own_take).max(0.0);
+            }
+            if !(wanted > 0.0) {
+                return Ok(());
+            }
+            let level_count = self.lane_levels[lane].len();
+            if self.has_demand_curve {
+                let budget = self.budgets[buyer_acct as usize]
+                    .min(order_budget)
+                    .min(self.group_budget(order_idx));
+                if budget > 0.0 {
+                    struct CG {
+                        price: f64,
+                        li: usize,
+                        offers: Option<Vec<u32>>,
+                        whole_pool: bool,
+                        factor: f64,
+                        remaining: f64,
+                    }
+                    let mut cgroups: Vec<CG> = Vec::new();
+                    for li in 0..level_count {
+                        let price = self.lane_levels[lane][li].price;
+                        if price > max_price {
+                            break;
+                        }
+                        let ptot = self.lane_levels[lane][li].pool.total;
+                        if !(ptot > 0.0) {
+                            continue;
+                        }
+                        if !self.has_pref_factors {
+                            cgroups.push(CG {
+                                price,
+                                li,
+                                offers: None,
+                                whole_pool: true,
+                                factor: 1.0,
+                                remaining: ptot,
+                            });
+                        } else {
+                            let pool_offers = self.lane_levels[lane][li].pool.offer_idxs.clone();
+                            let mut by_f: IndexMap<u64, (f64, Vec<u32>, f64)> = IndexMap::new();
+                            let mut live = 0usize;
+                            for &fi in &pool_offers {
+                                let u = self.offer_remaining(fi);
+                                if !(u > 0.0) {
+                                    continue;
+                                }
+                                live += 1;
+                                let fac = self.pref_factor[self.offer_acct[fi as usize] as usize];
+                                let e = by_f
+                                    .entry(fac.to_bits())
+                                    .or_insert_with(|| (fac, Vec::new(), 0.0));
+                                e.1.push(fi);
+                                e.2 += u;
+                            }
+                            let mut vals: Vec<_> = by_f.into_values().collect();
+                            vals.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                            for (fac, offs, rem) in vals {
+                                let wp = offs.len() == live;
+                                cgroups.push(CG {
+                                    price,
+                                    li,
+                                    offers: Some(offs),
+                                    whole_pool: wp,
+                                    factor: fac,
+                                    remaining: rem,
+                                });
+                            }
+                        }
+                    }
+                    if cgroups.len() >= 2 {
+                        let pgroups: Vec<PreferenceGroup> = cgroups
+                            .iter()
+                            .map(|g| PreferenceGroup {
+                                unit_price: g.price,
+                                factor: g.factor,
+                                remaining: g.remaining,
+                            })
+                            .collect();
+                        if let Some(alloc) = allocate_preference_groups(
+                            &pgroups,
+                            wanted,
+                            budget,
+                            self.curve_sensitivity,
+                        ) {
+                            for (g, u) in cgroups.into_iter().zip(alloc.into_iter()) {
+                                let seg_units = u.min(g.remaining);
+                                let take = seg_units.min(wanted);
+                                if !(take > 0.0) {
+                                    continue;
+                                }
+                                let amount = if g.whole_pool {
+                                    self.buy_from_pool_plain(order_idx, lane, g.li, g.price, take, None, None)?
+                                } else {
+                                    self.buy_from_pool_plain(
+                                        order_idx,
+                                        lane,
+                                        g.li,
+                                        g.price,
+                                        take,
+                                        g.offers.as_deref(),
+                                        Some(g.remaining),
+                                    )?
+                                };
+                                wanted = (wanted - take).max(0.0);
+                                if qg != NONE {
+                                    self.qty_group_rem[qg as usize] =
+                                        (self.qty_group_rem[qg as usize] - take).max(0.0);
+                                }
+                                order_budget = (order_budget - amount).max(0.0);
+                            }
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+            for li in 0..level_count {
+                let price = self.lane_levels[lane][li].price;
+                if !(wanted > 0.0) || price > max_price {
+                    break;
+                }
+                let ptot = self.lane_levels[lane][li].pool.total;
+                let budget = self.budgets[buyer_acct as usize]
+                    .min(order_budget)
+                    .min(self.group_budget(order_idx));
+                let take = wanted
+                    .min(ptot)
+                    .min(if price > 0.0 { budget / price } else { wanted });
+                if !(take > 0.0) {
+                    continue;
+                }
+                let amount = self.buy_from_pool_plain(order_idx, lane, li, price, take, None, None)?;
+                wanted = (wanted - take).max(0.0);
+                if qg != NONE {
+                    self.qty_group_rem[qg as usize] =
+                        (self.qty_group_rem[qg as usize] - take).max(0.0);
+                }
+                order_budget = (order_budget - amount).max(0.0);
+            }
+            return Ok(());
+        }
+
+        // Case 2: Routed or restricted open order (no supplierOfferId, no contractUnitPrice)
+        if !has_sup_id && !has_contract {
+            let own_take = self.fill_own_stock(order_idx, wanted)?;
+            wanted = (wanted - own_take).max(0.0);
+            if qg != NONE && own_take > 0.0 {
+                self.qty_group_rem[qg as usize] = (self.qty_group_rem[qg as usize] - own_take).max(0.0);
+            }
+            if !(wanted > 0.0) {
+                return Ok(());
+            }
+            let level_count = self.lane_levels[lane].len();
+            for li in 0..level_count {
+                let price = self.lane_levels[lane][li].price;
+                if !(wanted > 0.0) || price > max_price {
+                    break;
+                }
+                if !(self.lane_levels[lane][li].pool.total > 0.0) {
+                    continue;
+                }
+                let pool_offers = self.lane_levels[lane][li].pool.offer_idxs.clone();
+                let mut grp: Vec<u32> = Vec::new();
+                let mut total = 0.0;
+                for fi in pool_offers {
+                    if self.offer_acct[fi as usize] == buyer_acct {
+                        continue;
+                    }
+                    if !self.may_trade(order_idx, fi) {
+                        continue;
+                    }
+                    if elig != NONE && !self.elig_contains(elig, fi) {
+                        continue;
+                    }
+                    let avail = self.offer_remaining(fi);
+                    if !(avail > 0.0) {
+                        continue;
+                    }
+                    grp.push(fi);
+                    total += avail;
+                }
+                if !(total > 0.0) {
+                    continue;
+                }
+                let budget = self.budgets[buyer_acct as usize]
+                    .min(order_budget)
+                    .min(self.group_budget(order_idx));
+                let take = wanted
+                    .min(total)
+                    .min(if price == 0.0 { wanted } else { budget / price });
+                if !(take > 0.0) {
+                    continue;
+                }
+                let sc = self.seller_country_of(&grp);
+                let fill_idx = self.fills.len();
+                self.fills.push(BinFill {
+                    order_idx,
+                    flags: 0,
+                    seller_country: sc,
+                    buyer_country: self.order_country[oi],
+                    seller_state: NONE,
+                    spill_book: NONE,
+                    sup_set_idx: NONE,
+                    unit_price: price,
+                    units: take,
+                    reserved_units: f64::NAN,
+                });
+                if (of & OF_WHOLE_UNITS) != 0 {
+                    let shares: Vec<(u32, f64)> = grp
+                        .iter()
+                        .filter_map(|&fi| {
+                            let u = self.offer_remaining(fi);
+                            if u > 0.0 { Some((fi, u / total)) } else { None }
+                        })
+                        .collect();
+                    self.record_whole_purchase(order_idx, fill_idx, take, shares);
+                }
+                for fi in grp {
+                    let available = self.offer_remaining(fi);
+                    let units = available.min((take / total) * available);
+                    if !(units > 0.0) {
+                        continue;
+                    }
+                    self.record_delivery(fi, order_idx, units)?;
+                    let amount = units * price;
+                    if !amount.is_finite() {
+                        return Err("Non-finite trade value".to_string());
+                    }
+                    self.trade_count += 1;
+                    self.record_price(self.order_comm[oi], self.order_book[oi], units, amount);
+                    wanted = (wanted - units).max(0.0);
+                    if qg != NONE {
+                        self.qty_group_rem[qg as usize] =
+                            (self.qty_group_rem[qg as usize] - units).max(0.0);
+                    }
+                    self.set_offer_remaining(fi, (available - units).max(0.0));
+                    order_budget = (order_budget - amount).max(0.0);
+                    self.budgets[buyer_acct as usize] =
+                        (self.budgets[buyer_acct as usize] - amount).max(0.0);
+                    self.spend_from_group(order_idx, amount);
+                    self.debit(buyer_acct, amount);
+                    let sa = self.offer_acct[fi as usize];
+                    let nc = self.credited(sa, amount)?;
+                    self.cash[sa as usize] = nc;
+                    self.order_deliv[oi] += units;
+                    self.order_cost[oi] += amount;
+                    let f = fi as usize;
+                    self.offer_sold[f] += units;
+                    self.offer_deliv[f] += units;
+                    self.offer_rev[f] += amount;
+                }
+            }
+            return Ok(());
+        }
+
+        // Case 3: Named supplier / contract order
+        let sup_fi = self.order_supplier[oi];
+        if sup_fi == UNKNOWN_SUPPLIER {
+            return Ok(());
+        }
+        let candidates: Vec<u32> = if has_sup_id && sup_fi != NONE {
+            if self.offer_lane[sup_fi as usize] == lane as u32 {
+                vec![sup_fi]
+            } else {
+                Vec::new()
+            }
+        } else {
+            self.lane_offers_sorted[lane].clone()
+        };
+        let mut tiers: IndexMap<u64, Vec<u32>> = IndexMap::new();
+        for fi in candidates {
+            let f = fi as usize;
+            let eff_price = if has_contract {
+                self.order_contract_price[oi]
+            } else {
+                self.offer_price[f]
+            };
+            if self.offer_acct[f] != buyer_acct && eff_price > max_price {
+                continue;
+            }
+            if !self.may_trade(order_idx, fi) {
+                continue;
+            }
+            if elig != NONE && !self.elig_contains(elig, fi) {
+                continue;
+            }
+            let tier_price = if self.offer_acct[f] == buyer_acct {
+                0.0
+            } else {
+                eff_price
+            };
+            tiers.entry(tier_price.to_bits()).or_default().push(fi);
+        }
+        let mut sorted_tiers: Vec<(f64, Vec<u32>)> = tiers
+            .into_iter()
+            .map(|(bits, v)| (f64::from_bits(bits), v))
+            .collect();
+        sorted_tiers.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        for (_, tier) in sorted_tiers {
+            for internal in [true, false] {
+                let grp: Vec<u32> = tier
+                    .iter()
+                    .copied()
+                    .filter(|&fi| (self.offer_acct[fi as usize] == buyer_acct) == internal)
+                    .collect();
+                if grp.is_empty() {
+                    continue;
+                }
+                let total: f64 = grp.iter().map(|&fi| self.offer_remaining(fi)).sum();
+                let price = if has_contract {
+                    self.order_contract_price[oi]
+                } else {
+                    self.offer_price[grp[0] as usize]
+                };
+                let budget = self.budgets[buyer_acct as usize]
+                    .min(order_budget)
+                    .min(self.group_budget(order_idx));
+                let take = wanted.min(total).min(if internal || price == 0.0 {
+                    wanted
+                } else {
+                    budget / price
+                });
+                if !(take > 0.0) || !(total > 0.0) {
+                    continue;
+                }
+                let sc = self.seller_country_of(&grp);
+                let fill_idx = self.fills.len();
+                self.fills.push(BinFill {
+                    order_idx,
+                    flags: if internal { FL_INTERNAL } else { 0 },
+                    seller_country: sc,
+                    buyer_country: self.order_country[oi],
+                    seller_state: NONE,
+                    spill_book: NONE,
+                    sup_set_idx: NONE,
+                    unit_price: if internal { 0.0 } else { price },
+                    units: take,
+                    reserved_units: f64::NAN,
+                });
+                if !internal && (of & OF_WHOLE_UNITS) != 0 {
+                    let shares: Vec<(u32, f64)> = grp
+                        .iter()
+                        .filter_map(|&fi| {
+                            let u = self.offer_remaining(fi);
+                            if u > 0.0 { Some((fi, u / total)) } else { None }
+                        })
+                        .collect();
+                    self.record_whole_purchase(order_idx, fill_idx, take, shares);
+                }
+                for fi in grp {
+                    let available = self.offer_remaining(fi);
+                    let units = available.min((take / total) * available);
+                    if !(units > 0.0) {
+                        continue;
+                    }
+                    self.record_delivery(fi, order_idx, units)?;
+                    let unit_price = if internal { 0.0 } else { price };
+                    let amount = units * unit_price;
+                    if !amount.is_finite() {
+                        return Err("Non-finite trade value".to_string());
+                    }
+                    self.trade_count += 1;
+                    if !internal {
+                        self.record_price(self.order_comm[oi], self.order_book[oi], units, amount);
+                    }
+                    wanted = (wanted - units).max(0.0);
+                    if qg != NONE {
+                        self.qty_group_rem[qg as usize] =
+                            (self.qty_group_rem[qg as usize] - units).max(0.0);
+                    }
+                    self.set_offer_remaining(fi, (available - units).max(0.0));
+                    if !internal {
+                        order_budget = (order_budget - amount).max(0.0);
+                        self.budgets[buyer_acct as usize] =
+                            (self.budgets[buyer_acct as usize] - amount).max(0.0);
+                        self.spend_from_group(order_idx, amount);
+                        self.debit(buyer_acct, amount);
+                        let sa = self.offer_acct[fi as usize];
+                        let nc = self.credited(sa, amount)?;
+                        self.cash[sa as usize] = nc;
+                    }
+                    self.order_deliv[oi] += units;
+                    self.order_cost[oi] += amount;
+                    let f = fi as usize;
+                    if internal {
+                        self.offer_int_deliv[f] += units;
+                        self.record_internal_deliv(fi, order_idx, units);
+                        add_opt(&mut self.order_int_deliv[oi], units);
+                    } else {
+                        self.offer_sold[f] += units;
+                    }
+                    self.offer_deliv[f] += units;
+                    self.offer_rev[f] += amount;
+                }
+            }
+            if !(wanted > 0.0) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn reconcile_whole_purchases(&mut self) -> Result<(), String> {
+        if self.whole_purchases.is_empty() {
+            return Ok(());
+        }
+        if self.defer_whole_on_overdraft && self.cash.iter().any(|&c| c < 0.0) {
+            return Ok(());
+        }
+        let mut changed_prices: FxHashSet<(u32, u32)> = FxHashSet::default();
+        let purchases = std::mem::take(&mut self.whole_purchases);
+        for (_, mut purchase) in purchases {
+            let nearest = purchase.units.round();
+            let tolerance = 8.0 * f64::EPSILON * purchase.units * (purchase.fill_count as f64);
+            if nearest > 0.0 && (nearest - purchase.units).abs() <= tolerance {
+                continue;
+            }
+            let mut excess = purchase.units - purchase.units.floor();
+            while excess > 0.0 {
+                let Some(rf) = purchase.tail.pop() else {
+                    break;
+                };
+                let fill_units = self.fills[rf.fill_idx].units;
+                let units = fill_units.min(excess);
+                if !(units > 0.0) {
+                    continue;
+                }
+                self.fills[rf.fill_idx].reserved_units = fill_units;
+                self.fills[rf.fill_idx].units = fill_units - units;
+                let fill_now_zero = self.fills[rf.fill_idx].units == 0.0;
+                let fill_price = self.fills[rf.fill_idx].unit_price;
+                let fill_spill = self.fills[rf.fill_idx].spill_book;
+                let oi = self.fills[rf.fill_idx].order_idx as usize;
+                excess -= units;
+
+                let amount = units * fill_price;
+                self.order_deliv[oi] = (self.order_deliv[oi] - units).max(0.0);
+                self.order_cost[oi] = (self.order_cost[oi] - amount).max(0.0);
+                let buyer_acct = self.order_acct[oi];
+                let nc = self.credited(buyer_acct, amount)?;
+                self.cash[buyer_acct as usize] = nc;
+
+                let pkey = (
+                    self.order_comm[oi],
+                    if fill_spill != NONE {
+                        fill_spill
+                    } else {
+                        self.order_book[oi]
+                    },
+                );
+                if let Some(obs) = self.prices.get_mut(&pkey) {
+                    obs.units -= units;
+                    obs.value = (obs.value - amount).max(0.0);
+                    changed_prices.insert(pkey);
+                }
+
+                let buyer_country = self.order_country[oi];
+                let comm = self.order_comm[oi];
+                for (fi, share) in rf.suppliers {
+                    let f = fi as usize;
+                    let supplier_units = units * share;
+                    let refund = amount * share;
+                    self.offer_sold[f] = (self.offer_sold[f] - supplier_units).max(0.0);
+                    self.offer_deliv[f] = (self.offer_deliv[f] - supplier_units).max(0.0);
+                    self.offer_rev[f] = (self.offer_rev[f] - refund).max(0.0);
+                    self.debit(self.offer_acct[f], refund);
+                    if fill_now_zero {
+                        self.trade_count = self.trade_count.saturating_sub(1);
+                    }
+                    let sc = self.offer_country[f];
+                    if self.tracked && sc != NONE && buyer_country != NONE && sc != buyer_country {
+                        let dkey = (sc, buyer_country, comm);
+                        if let Some(v) = self.delivered_across.get_mut(&dkey) {
+                            *v -= supplier_units;
+                            if !(*v > 0.0) {
+                                self.delivered_across.remove(&dkey);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for pkey in changed_prices {
+            if let Some(obs) = self.prices.get_mut(&pkey) {
+                if !(obs.units > 0.0) {
+                    self.prices.remove(&pkey);
+                } else {
+                    obs.unit_price = obs.value / obs.units;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn run(
+        &mut self,
+        spillover_order_idxs: &[u32],
+        spillover_units: &[f64],
+        qty_group_max: &[f64],
+    ) -> Result<(), String> {
+        // Tracked opening country books: supply, demand, fundedDemandByCountry
+        if self.tracked {
+            for fi in 0..self.num_offers {
+                let oc = self.offer_country[fi];
+                if oc != NONE {
+                    let comm = self.offer_comm[fi];
+                    let avail = self.offer_avail_open[fi];
+                    self.country_book_mut(oc, comm).supply += avail;
+                }
+            }
+            for oi in 0..self.num_orders {
+                let oc = self.order_country[oi];
+                if oc != NONE && (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) == 0 {
+                    let comm = self.order_comm[oi];
+                    let units = self.order_units[oi];
+                    self.country_book_mut(oc, comm).demand += units;
+                }
+            }
+            // fundedDemandByCountry
+            let mut sp_map: FxHashMap<u32, f64> = FxHashMap::default();
+            for (&oi, &u) in spillover_order_idxs.iter().zip(spillover_units.iter()) {
+                sp_map.insert(oi, u);
+            }
+            let mut opening_budget = self.budgets.clone();
+            let mut group_asked = vec![0.0_f64; qty_group_max.len()];
+            for oi in 0..self.num_orders {
+                if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 {
+                    continue;
+                }
+                let qg = self.order_qty_group[oi];
+                if qg != NONE {
+                    group_asked[qg as usize] += self.order_units[oi];
+                }
+            }
+            let mut group_counted = vec![false; qty_group_max.len()];
+            let mut group_left = qty_group_max.to_vec();
+            let sorted = self.sorted_orders.clone();
+            for order_idx in sorted {
+                let oi = order_idx as usize;
+                if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 {
+                    continue;
+                }
+                let cid = self.order_country[oi];
+                if cid == NONE {
+                    continue;
+                }
+                let comm = self.order_comm[oi];
+                let qg = self.order_qty_group[oi];
+                if qg == NONE {
+                    let u = self.order_units[oi];
+                    let sp = sp_map.get(&order_idx).copied().unwrap_or(0.0);
+                    let spilled = u.min(sp);
+                    let row = self.country_book_mut(cid, comm);
+                    add_opt(&mut row.requested, u);
+                    if spilled > 0.0 {
+                        add_opt(&mut row.spillover_requested, spilled);
+                    }
+                } else if !group_counted[qg as usize] {
+                    group_counted[qg as usize] = true;
+                    let req = qty_group_max[qg as usize].min(group_asked[qg as usize]);
+                    let row = self.country_book_mut(cid, comm);
+                    add_opt(&mut row.requested, req);
+                }
+                let price = if (self.order_flags[oi] & OF_HAS_CONTRACT_PRICE) != 0 {
+                    self.order_contract_price[oi]
+                } else {
+                    self.order_max_price[oi]
+                };
+                let mut units = self.order_units[oi];
+                if qg != NONE {
+                    units = units.min(group_left[qg as usize]);
+                }
+                if price > 0.0 {
+                    if (self.order_flags[oi] & OF_HAS_MAX_SPEND) != 0 {
+                        units = units.min(self.order_max_spend[oi] / price);
+                    }
+                    let ab = opening_budget[self.order_acct[oi] as usize].max(0.0);
+                    units = units.min(ab / price);
+                }
+                units = units.max(0.0);
+                let row = self.country_book_mut(cid, comm);
+                add_opt(&mut row.funded, units);
+                let rstate = self.order_reg_state[oi];
+                if rstate != NONE {
+                    self.regional_book_mut(rstate, comm).funded += units;
+                }
+                if price > 0.0 {
+                    opening_budget[self.order_acct[oi] as usize] -= units * price;
+                }
+                if qg != NONE {
+                    group_left[qg as usize] -= units;
+                }
+            }
+        }
+
+        // Index freight_by_state: (lane_idx, state_idx) -> sorted levels [(price, Vec<offer_idx>)]
+        let mut freight_by_state: FxHashMap<(u32, u32), Vec<(f64, Vec<u32>)>> = FxHashMap::default();
+        if self.freight_comm != NONE {
+            let mut raw: FxHashMap<(u32, u32), IndexMap<u64, Vec<u32>>> = FxHashMap::default();
+            for fi in 0..self.num_offers {
+                if self.offer_comm[fi] != self.freight_comm || self.offer_state[fi] == NONE {
+                    continue;
+                }
+                raw.entry((self.offer_lane[fi], self.offer_state[fi]))
+                    .or_default()
+                    .entry(self.offer_price[fi].to_bits())
+                    .or_default()
+                    .push(fi as u32);
+            }
+            for (k, by_p) in raw {
+                let mut lvls: Vec<(f64, Vec<u32>)> = by_p
+                    .into_iter()
+                    .map(|(bits, mut v)| {
+                        v.sort_by_key(|&fi| self.offer_id_rank[fi as usize]);
+                        (f64::from_bits(bits), v)
+                    })
+                    .collect();
+                lvls.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                freight_by_state.insert(k, lvls);
+            }
+        }
+
+        // Index home_by_country if any order has homeCountryFirst
+        let mut home_by_country: FxHashMap<(u32, u32), Vec<(f64, Vec<u32>)>> = FxHashMap::default();
+        let any_home_first = (0..self.num_orders).any(|oi| {
+            (self.order_flags[oi] & OF_HOME_COUNTRY_FIRST) != 0 && self.order_country[oi] != NONE
+        });
+        if any_home_first {
+            let mut raw: FxHashMap<(u32, u32), IndexMap<u64, Vec<u32>>> = FxHashMap::default();
+            for fi in 0..self.num_offers {
+                let oc = self.offer_country[fi];
+                if oc == NONE {
+                    continue;
+                }
+                raw.entry((self.offer_lane[fi], oc))
+                    .or_default()
+                    .entry(self.offer_price[fi].to_bits())
+                    .or_default()
+                    .push(fi as u32);
+            }
+            for (k, by_p) in raw {
+                let mut lvls: Vec<(f64, Vec<u32>)> = by_p
+                    .into_iter()
+                    .map(|(bits, mut v)| {
+                        v.sort_by_key(|&fi| self.offer_id_rank[fi as usize]);
+                        (f64::from_bits(bits), v)
+                    })
+                    .collect();
+                lvls.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                home_by_country.insert(k, lvls);
+            }
+        }
+
+        let sorted_orders = self.sorted_orders.clone();
+
+        // Phase 0: ownSitesFirst
+        if self.own_sites_first {
+            for &order_idx in &sorted_orders {
+                let oi = order_idx as usize;
+                let of = self.order_flags[oi];
+                if (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0
+                    || self.order_qty_group[oi] != NONE
+                {
+                    continue;
+                }
+                let acct = self.order_acct[oi];
+                if self.market_first[acct as usize] {
+                    continue;
+                }
+                let lane = self.order_lane[oi] as usize;
+                let Some(own_raw) = self.own_by_lane[lane].get(&acct) else {
+                    continue;
+                };
+                if own_raw.is_empty() {
+                    continue;
+                }
+                let elig = self.order_elig_set[oi];
+                let own_all: Vec<u32> = if elig != NONE {
+                    own_raw
+                        .iter()
+                        .copied()
+                        .filter(|&fi| self.elig_contains(elig, fi))
+                        .collect()
+                } else {
+                    own_raw.clone()
+                };
+                let skip_outside = own_all
+                    .iter()
+                    .any(|&fi| (self.offer_flags[fi as usize] & FF_SELL_OUTSIDE_FIRST) != 0);
+                let own: Vec<u32> = if skip_outside {
+                    own_all
+                        .into_iter()
+                        .filter(|&fi| (self.offer_flags[fi as usize] & FF_SELL_OUTSIDE_FIRST) == 0)
+                        .collect()
+                } else {
+                    own_all
+                };
+                if own.is_empty() {
+                    continue;
+                }
+                let mut wanted = self.order_units[oi];
+                for own_tier in 0u32..3 {
+                    if !(wanted > 0.0) {
+                        break;
+                    }
+                    let tier: Vec<u32> = own
+                        .iter()
+                        .copied()
+                        .filter(|&fi| self.own_tier_of(order_idx, fi) == own_tier)
+                        .collect();
+                    let total: f64 = tier.iter().map(|&fi| self.offer_remaining(fi)).sum();
+                    let take = wanted.min(total);
+                    if !(take > 0.0) {
+                        continue;
+                    }
+                    let sc = self.seller_country_of(&tier);
+                    let mut fl = FL_INTERNAL | FL_HAS_OWN_TIER | ((own_tier & 3) << 4);
+                    if skip_outside {
+                        fl |= FL_SKIP_OUTSIDE_FIRST;
+                    }
+                    self.fills.push(BinFill {
+                        order_idx,
+                        flags: fl,
+                        seller_country: sc,
+                        buyer_country: self.order_country[oi],
+                        seller_state: NONE,
+                        spill_book: NONE,
+                        sup_set_idx: NONE,
+                        unit_price: 0.0,
+                        units: take,
+                        reserved_units: f64::NAN,
+                    });
+                    for fi in tier {
+                        let available = self.offer_remaining(fi);
+                        let units = available.min((take / total) * available);
+                        if !(units > 0.0) {
+                            continue;
+                        }
+                        self.record_delivery(fi, order_idx, units)?;
+                        self.set_offer_remaining(fi, (available - units).max(0.0));
+                        let f = fi as usize;
+                        self.offer_int_deliv[f] += units;
+                        self.record_internal_deliv(fi, order_idx, units);
+                        add_opt(&mut self.order_int_deliv[oi], units);
+                        self.offer_deliv[f] += units;
+                        self.trade_count += 1;
+                    }
+                    self.order_deliv[oi] += take;
+                    wanted = (wanted - take).max(0.0);
+                }
+                if wanted < self.order_units[oi] {
+                    self.carried_present[oi] = true;
+                    self.carried_wanted[oi] = wanted;
+                    self.carried_budget[oi] = if (of & OF_HAS_MAX_SPEND) != 0 {
+                        self.order_max_spend[oi]
+                    } else {
+                        f64::MAX
+                    };
+                }
+            }
+        }
+
+        // Phase 1: state-first freight (non-deferred) + collect transitFreightBooks
+        let mut transit_freight_books: FxHashSet<u32> = FxHashSet::default();
+        for &order_idx in &sorted_orders {
+            let oi = order_idx as usize;
+            if self.order_comm[oi] != self.freight_comm || self.order_state[oi] == NONE {
+                continue;
+            }
+            let of = self.order_flags[oi];
+            if (of & OF_STATE_FIRST_AFTER_HIGHER) != 0 {
+                if (of & OF_AFTER_MARKET) == 0 {
+                    transit_freight_books.insert(self.order_book[oi]);
+                }
+                continue;
+            }
+            let qg = self.order_qty_group[oi];
+            let wanted = if self.carried_present[oi] {
+                self.carried_wanted[oi]
+            } else if qg != NONE {
+                self.order_units[oi].min(self.qty_group_rem[qg as usize])
+            } else {
+                self.order_units[oi]
+            };
+            let ob = if self.carried_present[oi] {
+                self.carried_budget[oi]
+            } else if (of & OF_HAS_MAX_SPEND) != 0 {
+                self.order_max_spend[oi]
+            } else {
+                f64::MAX
+            };
+            let (nw, nb) = if self.order_elig_set[oi] != NONE
+                || (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0
+            {
+                (wanted, ob)
+            } else if let Some(lvls) =
+                freight_by_state.get(&(self.order_lane[oi], self.order_state[oi]))
+            {
+                self.fill_local_offers(
+                    order_idx,
+                    wanted,
+                    ob,
+                    lvls,
+                    self.order_state[oi],
+                    false,
+                    NONE,
+                    NONE,
+                )?
+            } else {
+                (wanted, ob)
+            };
+            self.carried_present[oi] = true;
+            self.carried_wanted[oi] = nw;
+            self.carried_budget[oi] = nb;
+        }
+
+        // Phase 1b: homeCountryFirst
+        if !home_by_country.is_empty() {
+            for &order_idx in &sorted_orders {
+                let oi = order_idx as usize;
+                let of = self.order_flags[oi];
+                if (of & OF_HOME_COUNTRY_FIRST) == 0 || self.order_country[oi] == NONE {
+                    continue;
+                }
+                if (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0 {
+                    continue;
+                }
+                let Some(lvls) = home_by_country.get(&(self.order_lane[oi], self.order_country[oi]))
+                else {
+                    continue;
+                };
+                let qg = self.order_qty_group[oi];
+                let wanted = if self.carried_present[oi] {
+                    self.carried_wanted[oi]
+                } else if qg != NONE {
+                    self.order_units[oi].min(self.qty_group_rem[qg as usize])
+                } else {
+                    self.order_units[oi]
+                };
+                let ob = if self.carried_present[oi] {
+                    self.carried_budget[oi]
+                } else if (of & OF_HAS_MAX_SPEND) != 0 {
+                    self.order_max_spend[oi]
+                } else {
+                    f64::MAX
+                };
+                let elig = self.order_elig_set[oi];
+                let (nw, nb) =
+                    self.fill_local_offers(order_idx, wanted, ob, lvls, NONE, true, NONE, elig)?;
+                self.carried_present[oi] = true;
+                self.carried_wanted[oi] = nw;
+                self.carried_budget[oi] = nb;
+            }
+        }
+
+        // Build fair groups (exact key from rules.ts:1122-1152)
+        let mut outside_first_in_transit = vec![false; self.num_accounts];
+        let mut has_outside_transit = false;
+        if !transit_freight_books.is_empty() && self.own_sites_first {
+            for fi in 0..self.num_offers {
+                if (self.offer_flags[fi] & FF_SELL_OUTSIDE_FIRST) != 0 {
+                    outside_first_in_transit[self.offer_acct[fi] as usize] = true;
+                    has_outside_transit = true;
+                }
+            }
+        }
+        let mut fair_group_buckets: FxHashMap<(u32, u64, bool, bool), Vec<u32>> = FxHashMap::default();
+        for &order_idx in &sorted_orders {
+            let oi = order_idx as usize;
+            let of = self.order_flags[oi];
+            if (of & OF_FAIR_SHARE) == 0
+                || (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0
+            {
+                continue;
+            }
+            let acct = self.order_acct[oi] as usize;
+            let is_mf = self.market_first[acct]
+                || (has_outside_transit
+                    && self.order_comm[oi] == self.freight_comm
+                    && transit_freight_books.contains(&self.order_book[oi])
+                    && outside_first_in_transit[acct]);
+            let is_def_state = (of & OF_STATE_FIRST_AFTER_HIGHER) != 0
+                && self.order_comm[oi] == self.freight_comm
+                && self.order_state[oi] != NONE
+                && (of & OF_AFTER_MARKET) == 0;
+            fair_group_buckets
+                .entry((
+                    self.order_lane[oi],
+                    self.order_priority[oi].to_bits(),
+                    is_mf,
+                    is_def_state,
+                ))
+                .or_default()
+                .push(order_idx);
+        }
+        // Map order_idx -> Option<fair_group_idx> (only groups with len > 1)
+        let mut fair_groups: Vec<Vec<u32>> = Vec::new();
+        let mut order_fair_group: Vec<u32> = vec![NONE; self.num_orders];
+        for (_, grp) in fair_group_buckets {
+            if grp.len() > 1 {
+                let gidx = fair_groups.len() as u32;
+                for &oi in &grp {
+                    order_fair_group[oi as usize] = gidx;
+                }
+                fair_groups.push(grp);
+            }
+        }
+
+        // Phase 2: Ordinary pass with deferred state-first freight & marketFirst/outsideFirst
+        let mut outside_first_accts = vec![false; self.num_accounts];
+        if self.own_sites_first {
+            for fi in 0..self.num_offers {
+                if (self.offer_flags[fi] & FF_SELL_OUTSIDE_FIRST) != 0 {
+                    outside_first_accts[self.offer_acct[fi] as usize] = true;
+                }
+            }
+        }
+        let is_deferred_state_freight = |oi: usize, this: &BinMarket| -> bool {
+            let of = this.order_flags[oi];
+            (of & OF_STATE_FIRST_AFTER_HIGHER) != 0
+                && this.order_comm[oi] == this.freight_comm
+                && this.order_state[oi] != NONE
+                && (of & OF_AFTER_MARKET) == 0
+        };
+
+        let mut deferred_freight_by_prio: FxHashMap<u64, Vec<u32>> = FxHashMap::default();
+        for &order_idx in &sorted_orders {
+            let oi = order_idx as usize;
+            if is_deferred_state_freight(oi, self) {
+                deferred_freight_by_prio
+                    .entry(self.order_priority[oi].to_bits())
+                    .or_default()
+                    .push(order_idx);
+            }
+        }
+        let mut ran_deferred_prio: FxHashSet<u64> = FxHashSet::default();
+        let mut deferred: Vec<u32> = Vec::new();
+        let mut max_deferred_freight_prio = f64::NEG_INFINITY;
+        let mut waiting_state_freight: FxHashMap<u64, Vec<u32>> = FxHashMap::default();
+        let mut after_market: Vec<u32> = Vec::new();
+
+        macro_rules! run_state_freight_pass {
+            ($orders:expr) => {{
+                for &foi in $orders {
+                    let oi = foi as usize;
+                    let of = self.order_flags[oi];
+                    let qg = self.order_qty_group[oi];
+                    let wanted = if self.carried_present[oi] {
+                        self.carried_wanted[oi]
+                    } else if qg != NONE {
+                        self.order_units[oi].min(self.qty_group_rem[qg as usize])
+                    } else {
+                        self.order_units[oi]
+                    };
+                    let ob = if self.carried_present[oi] {
+                        self.carried_budget[oi]
+                    } else if (of & OF_HAS_MAX_SPEND) != 0 {
+                        self.order_max_spend[oi]
+                    } else {
+                        f64::MAX
+                    };
+                    let (nw, nb) = if self.order_elig_set[oi] != NONE
+                        || (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0
+                    {
+                        (wanted, ob)
+                    } else if let Some(lvls) =
+                        freight_by_state.get(&(self.order_lane[oi], self.order_state[oi]))
+                    {
+                        self.fill_local_offers(
+                            foi,
+                            wanted,
+                            ob,
+                            lvls,
+                            self.order_state[oi],
+                            false,
+                            NONE,
+                            NONE,
+                        )?
+                    } else {
+                        (wanted, ob)
+                    };
+                    self.carried_present[oi] = true;
+                    self.carried_wanted[oi] = nw;
+                    self.carried_budget[oi] = nb;
+                }
+            }};
+        }
+
+        macro_rules! clear_order_dispatch {
+            ($order_idx:expr) => {{
+                let oidx = $order_idx;
+                let gidx = order_fair_group[oidx as usize];
+                if gidx != NONE {
+                    if fair_groups[gidx as usize][0] == oidx {
+                        let grp = fair_groups[gidx as usize].clone();
+                        self.clear_fair_group(&grp)?;
+                    }
+                } else {
+                    self.clear_single_order(oidx)?;
+                }
+            }};
+        }
+
+        for &order_idx in &sorted_orders {
+            let oi = order_idx as usize;
+            if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 {
+                after_market.push(order_idx);
+                continue;
+            }
+            if !deferred_freight_by_prio.is_empty() {
+                let p = self.order_priority[oi];
+                let pb = p.to_bits();
+                let wait_for_def = max_deferred_freight_prio > p;
+                if !wait_for_def
+                    && deferred_freight_by_prio.contains_key(&pb)
+                    && ran_deferred_prio.insert(pb)
+                {
+                    let list = deferred_freight_by_prio[&pb].clone();
+                    run_state_freight_pass!(&list);
+                }
+                if wait_for_def && is_deferred_state_freight(oi, self) {
+                    waiting_state_freight.entry(pb).or_default().push(order_idx);
+                    continue;
+                }
+            }
+            let acct = self.order_acct[oi] as usize;
+            if self.market_first[acct] || outside_first_accts[acct] {
+                deferred.push(order_idx);
+                if self.order_comm[oi] == self.freight_comm {
+                    let p = self.order_priority[oi];
+                    if p > max_deferred_freight_prio {
+                        max_deferred_freight_prio = p;
+                    }
+                }
+            } else {
+                clear_order_dispatch!(order_idx);
+            }
+        }
+
+        if waiting_state_freight.is_empty() {
+            for &order_idx in &deferred {
+                clear_order_dispatch!(order_idx);
+            }
+        } else {
+            let mut waiting_prios: Vec<f64> = waiting_state_freight
+                .keys()
+                .map(|&b| f64::from_bits(b))
+                .collect();
+            waiting_prios.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+            let mut def_idx = 0usize;
+            for p in waiting_prios {
+                while def_idx < deferred.len() && self.order_priority[deferred[def_idx] as usize] > p
+                {
+                    let oidx = deferred[def_idx];
+                    def_idx += 1;
+                    clear_order_dispatch!(oidx);
+                }
+                let pb = p.to_bits();
+                let waiting = waiting_state_freight[&pb].clone();
+                if ran_deferred_prio.insert(pb) {
+                    run_state_freight_pass!(&waiting);
+                }
+                for order_idx in waiting {
+                    let acct = self.order_acct[order_idx as usize] as usize;
+                    if self.market_first[acct] || outside_first_accts[acct] {
+                        deferred.push(order_idx);
+                    } else {
+                        clear_order_dispatch!(order_idx);
+                    }
+                }
+            }
+            while def_idx < deferred.len() {
+                let oidx = deferred[def_idx];
+                def_idx += 1;
+                clear_order_dispatch!(oidx);
+            }
+        }
+
+        // Phase 3: Spill pass
+        for &order_idx in &sorted_orders {
+            let oi = order_idx as usize;
+            let of = self.order_flags[oi];
+            if (of & OF_AFTER_MARKET) != 0 || self.order_spill_len[oi] == 0 {
+                continue;
+            }
+            if (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0 {
+                continue;
+            }
+            if self.order_qty_group[oi] != NONE || self.order_elig_set[oi] != NONE {
+                continue;
+            }
+            let mut wanted = self.order_units[oi] - self.order_deliv[oi];
+            let mut order_budget = (if (of & OF_HAS_MAX_SPEND) != 0 {
+                self.order_max_spend[oi]
+            } else {
+                f64::MAX
+            } - self.order_cost[oi])
+                .max(0.0);
+            let s0 = self.order_spill_start[oi] as usize;
+            let s1 = s0 + self.order_spill_len[oi] as usize;
+            let comm = self.order_comm[oi];
+            let oc = self.order_country[oi];
+            for si in s0..s1 {
+                if !(wanted > 0.0) {
+                    break;
+                }
+                let spill_book = self.spill_books[si];
+                let Some(&spill_lane) = self.lane_by_comm_book.get(&(comm, spill_book)) else {
+                    continue;
+                };
+                let mut by_price: IndexMap<u64, Vec<u32>> = IndexMap::new();
+                for &fi in &self.lane_offers_sorted[spill_lane as usize] {
+                    if self.offer_country[fi as usize] != oc {
+                        continue;
+                    }
+                    by_price
+                        .entry(self.offer_price[fi as usize].to_bits())
+                        .or_default()
+                        .push(fi);
+                }
+                if by_price.is_empty() {
+                    continue;
+                }
+                let mut lvls: Vec<(f64, Vec<u32>)> = by_price
+                    .into_iter()
+                    .map(|(b, v)| (f64::from_bits(b), v))
+                    .collect();
+                lvls.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                let (nw, nb) = self.fill_local_offers(
+                    order_idx,
+                    wanted,
+                    order_budget,
+                    &lvls,
+                    NONE,
+                    false,
+                    spill_book,
+                    NONE,
+                )?;
+                wanted = nw;
+                order_budget = nb;
+            }
+        }
+
+        // Phase 4: Fallback pass (home first, then exports)
+        if !self.fb_offers.is_empty() {
+            for home in [true, false] {
+                for &order_idx in &sorted_orders {
+                    let oi = order_idx as usize;
+                    let of = self.order_flags[oi];
+                    if (of & OF_AFTER_MARKET) != 0 || self.order_fb_len[oi] == 0 {
+                        continue;
+                    }
+                    let qg = self.order_qty_group[oi];
+                    let wanted = (self.order_units[oi] - self.order_deliv[oi]).min(if qg != NONE {
+                        self.qty_group_rem[qg as usize]
+                    } else {
+                        f64::MAX
+                    });
+                    if !(wanted > 1e-9 * self.order_units[oi].max(1.0)) {
+                        continue;
+                    }
+                    let f0 = self.order_fb_start[oi] as usize;
+                    let f1 = f0 + self.order_fb_len[oi] as usize;
+                    let comm = self.order_comm[oi];
+                    let oc = self.order_country[oi];
+                    let mut by_price: IndexMap<u64, Vec<u32>> = IndexMap::new();
+                    let mut fb_book: u32 = NONE;
+                    for fi_pos in f0..f1 {
+                        let fi = self.fb_offers[fi_pos];
+                        if fi == NONE || self.offer_comm[fi as usize] != comm {
+                            continue;
+                        }
+                        if (self.offer_country[fi as usize] == oc) != home {
+                            continue;
+                        }
+                        if fb_book == NONE {
+                            fb_book = self.offer_book[fi as usize];
+                        }
+                        if self.offer_book[fi as usize] != fb_book {
+                            continue;
+                        }
+                        by_price
+                            .entry(self.offer_price[fi as usize].to_bits())
+                            .or_default()
+                            .push(fi);
+                    }
+                    if fb_book == NONE {
+                        continue;
+                    }
+                    let mut lvls: Vec<(f64, Vec<u32>)> = by_price
+                        .into_iter()
+                        .map(|(b, v)| (f64::from_bits(b), v))
+                        .collect();
+                    lvls.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                    let spend_left = (if (of & OF_HAS_MAX_SPEND) != 0 {
+                        self.order_max_spend[oi]
+                    } else {
+                        f64::MAX
+                    } - self.order_cost[oi])
+                        .max(0.0);
+                    let ob = if (of & OF_FALLBACK_CASH_ONLY) != 0 {
+                        spend_left.min(self.cash[self.order_acct[oi] as usize].max(0.0))
+                    } else {
+                        spend_left
+                    };
+                    self.fill_local_offers(order_idx, wanted, ob, &lvls, NONE, false, fb_book, NONE)?;
+                }
+            }
+        }
+
+        // Phase 5: After-market orders
+        for &order_idx in &after_market {
+            clear_order_dispatch!(order_idx);
+        }
+
+        // Phase 6: Flush pooled offers
+        for fi in 0..self.num_offers {
+            let (lane, li, pos) = self.offer_loc[fi];
+            let lvl = &self.lane_levels[lane as usize][li as usize];
+            if !lvl.pool.has_pooled_sales {
+                continue;
+            }
+            let pos_u = pos as usize;
+            let accrued = if pos_u < lvl.accrued_sold.len() {
+                lvl.accrued_sold[pos_u]
+            } else {
+                0.0
+            };
+            let units = accrued + lvl.pool.pooled_sold_at(pos_u);
+            let amount = units * self.offer_price[fi];
+            self.offer_sold[fi] += units;
+            self.offer_deliv[fi] += units;
+            self.offer_rev[fi] += amount;
+            let sa = self.offer_acct[fi];
+            let nc = self.credited(sa, amount)?;
+            self.cash[sa as usize] = nc;
+        }
+
+        // Phase 7: Reconcile whole household purchases
+        self.reconcile_whole_purchases()?;
+
+        // Phase 8: Finalize tracked country & regional books
+        if self.tracked {
+            for oi in 0..self.num_orders {
+                let rstate = self.order_reg_state[oi];
+                if rstate != NONE {
+                    let comm = self.order_comm[oi];
+                    let deliv = self.order_deliv[oi];
+                    let has_step = (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0;
+                    let row = self.regional_book_mut(rstate, comm);
+                    row.filled += deliv;
+                    if has_step {
+                        row.funded += deliv;
+                    }
+                }
+            }
+            let across: Vec<((u32, u32, u32), f64)> =
+                self.delivered_across.iter().map(|(&k, &v)| (k, v)).collect();
+            for ((seller, buyer, comm), units) in across {
+                self.country_book_mut(buyer, comm).imports += units;
+                self.country_book_mut(seller, comm).exports += units;
+            }
+            for oi in 0..self.num_orders {
+                let cid = self.order_country[oi];
+                if cid == NONE {
+                    continue;
+                }
+                let comm = self.order_comm[oi];
+                let bought = self.order_deliv[oi];
+                if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 && bought > 0.0 {
+                    let row = self.country_book_mut(cid, comm);
+                    row.demand += bought;
+                    add_opt(&mut row.requested, bought);
+                    add_opt(&mut row.funded, bought);
+                }
+                // filledByCountry
+                let row = self.country_book_mut(cid, comm);
+                add_opt(&mut row.filled, bought);
+            }
+        }
+
+        let _ = EPS_ROUND;
+        Ok(())
+    }
+
+    fn encode_output(&self) -> Vec<u8> {
+        let num_prices = self.prices.len();
+        let num_fills = self.fills.len();
+        let num_sup_sets = self.sup_sets.len();
+        let total_sup_elems: usize = self.sup_sets.iter().map(|v| v.len()).sum();
+        let num_int_deliv = if self.track_internal {
+            self.internal_deliv.len()
+        } else {
+            0
+        };
+        let num_cbooks = if self.tracked {
+            self.country_books.len()
+        } else {
+            0
+        };
+        let num_rbooks = if self.tracked {
+            self.regional_books.len()
+        } else {
+            0
+        };
+
+        let total_f64 = self.num_accounts
+            + self.num_offers * 5
+            + self.num_orders * 4
+            + num_prices * 3
+            + num_fills * 3
+            + num_int_deliv
+            + num_cbooks * 8
+            + num_rbooks * 2;
+        let total_u32 = num_prices * 2
+            + num_fills * 8
+            + (num_sup_sets + 1)
+            + total_sup_elems
+            + num_int_deliv * 2
+            + num_cbooks * 2
+            + num_rbooks * 2;
+
+        let byte_len = 64 + total_f64 * 8 + total_u32 * 4;
+        let mut out = Vec::with_capacity(byte_len);
+
+        let push_u32 = |buf: &mut Vec<u8>, v: u32| buf.extend_from_slice(&v.to_le_bytes());
+        let push_f64 = |buf: &mut Vec<u8>, v: f64| buf.extend_from_slice(&v.to_le_bytes());
+
+        // Header: 16 x u32 = 64 bytes
+        push_u32(&mut out, self.num_accounts as u32);
+        push_u32(&mut out, self.num_offers as u32);
+        push_u32(&mut out, self.num_orders as u32);
+        push_u32(&mut out, num_prices as u32);
+        push_u32(&mut out, num_fills as u32);
+        push_u32(&mut out, num_sup_sets as u32);
+        push_u32(&mut out, total_sup_elems as u32);
+        push_u32(&mut out, num_int_deliv as u32);
+        push_u32(&mut out, num_cbooks as u32);
+        push_u32(&mut out, num_rbooks as u32);
+        push_u32(&mut out, (self.trade_count & 0xFFFF_FFFF) as u32);
+        push_u32(&mut out, (self.trade_count >> 32) as u32);
+        push_u32(&mut out, 0);
+        push_u32(&mut out, 0);
+        push_u32(&mut out, 0);
+        push_u32(&mut out, 0);
+
+        // Section 1: f64s
+        for &c in &self.cash {
+            push_f64(&mut out, c);
+        }
+        for i in 0..self.num_offers {
+            push_f64(&mut out, self.offer_sold[i]);
+            push_f64(&mut out, self.offer_int_deliv[i]);
+            push_f64(&mut out, self.offer_deliv[i]);
+            push_f64(&mut out, self.offer_rev[i]);
+            push_f64(&mut out, self.offer_int_val[i]);
+        }
+        for i in 0..self.num_orders {
+            push_f64(&mut out, self.order_deliv[i]);
+            push_f64(&mut out, self.order_cost[i]);
+            push_f64(&mut out, self.order_int_cost[i]);
+            push_f64(&mut out, self.order_int_deliv[i]);
+        }
+        let price_rows: Vec<&PriceAcc> = self.prices.values().collect();
+        for p in &price_rows {
+            push_f64(&mut out, p.units);
+            push_f64(&mut out, p.value);
+            push_f64(&mut out, p.unit_price);
+        }
+        for f in &self.fills {
+            push_f64(&mut out, f.unit_price);
+            push_f64(&mut out, f.units);
+            push_f64(&mut out, f.reserved_units);
+        }
+        let int_rows: Vec<((u32, u32), f64)> = if self.track_internal {
+            self.internal_deliv.iter().map(|(&k, &v)| (k, v)).collect()
+        } else {
+            Vec::new()
+        };
+        for &(_, u) in &int_rows {
+            push_f64(&mut out, u);
+        }
+        if self.tracked {
+            for r in self.country_books.values() {
+                push_f64(&mut out, r.supply);
+                push_f64(&mut out, r.demand);
+                push_f64(&mut out, r.imports);
+                push_f64(&mut out, r.exports);
+                push_f64(&mut out, r.requested);
+                push_f64(&mut out, r.funded);
+                push_f64(&mut out, r.filled);
+                push_f64(&mut out, r.spillover_requested);
+            }
+            for r in self.regional_books.values() {
+                push_f64(&mut out, r.funded);
+                push_f64(&mut out, r.filled);
+            }
+        }
+
+        // Section 2: u32s
+        for p in &price_rows {
+            push_u32(&mut out, p.comm_idx);
+            push_u32(&mut out, p.book_idx);
+        }
+        for f in &self.fills {
+            push_u32(&mut out, f.order_idx);
+            push_u32(&mut out, f.flags);
+            push_u32(&mut out, f.seller_country);
+            push_u32(&mut out, f.buyer_country);
+            push_u32(&mut out, f.seller_state);
+            push_u32(&mut out, f.spill_book);
+            push_u32(&mut out, f.sup_set_idx);
+            push_u32(&mut out, 0);
+        }
+        let mut off = 0u32;
+        push_u32(&mut out, 0);
+        for s in &self.sup_sets {
+            off += s.len() as u32;
+            push_u32(&mut out, off);
+        }
+        for s in &self.sup_sets {
+            for &fi in s {
+                push_u32(&mut out, fi);
+            }
+        }
+        for &((fi, oi), _) in &int_rows {
+            push_u32(&mut out, fi);
+            push_u32(&mut out, oi);
+        }
+        if self.tracked {
+            for r in self.country_books.values() {
+                push_u32(&mut out, r.country_idx);
+                push_u32(&mut out, r.comm_idx);
+            }
+            for r in self.regional_books.values() {
+                push_u32(&mut out, r.state_idx);
+                push_u32(&mut out, r.comm_idx);
+            }
+        }
+
+        out
+    }
+}
+
+pub fn settle_producer_market_bin(u32s: &[u32], f64s: &[f64]) -> Result<Vec<u8>, String> {
+    if u32s.len() < 22 {
+        return Err("Binary header too short".to_string());
+    }
+    let hflags = u32s[0];
+    let num_accounts = u32s[1] as usize;
+    let num_offers = u32s[2] as usize;
+    let num_orders = u32s[3] as usize;
+    let num_lanes = u32s[4] as usize;
+    let num_qty_groups = u32s[9] as usize;
+    let num_spend_groups = u32s[10] as usize;
+    let num_elig_sets = u32s[11] as usize;
+    let freight_comm = u32s[12];
+    let num_blocked_edges = u32s[14] as usize;
+    let total_elig_entries = u32s[15] as usize;
+    let total_spill_entries = u32s[16] as usize;
+    let total_fallback_entries = u32s[17] as usize;
+    let num_market_first = u32s[18] as usize;
+    let num_spillover_entries = u32s[19] as usize;
+    let num_pref_factors = u32s[20] as usize;
+
+    let mut u = 22usize;
+    let lane_comm = u32s[u..u + num_lanes].to_vec();
+    u += num_lanes;
+    let lane_book = u32s[u..u + num_lanes].to_vec();
+    u += num_lanes;
+    let mut lane_by_comm_book = FxHashMap::with_capacity_and_hasher(num_lanes, Default::default());
+    for l in 0..num_lanes {
+        lane_by_comm_book.insert((lane_comm[l], lane_book[l]), l as u32);
+    }
+
+    let mut offer_acct = Vec::with_capacity(num_offers);
+    let mut offer_lane = Vec::with_capacity(num_offers);
+    let mut offer_comm = Vec::with_capacity(num_offers);
+    let mut offer_book = Vec::with_capacity(num_offers);
+    let mut offer_country = Vec::with_capacity(num_offers);
+    let mut offer_state = Vec::with_capacity(num_offers);
+    let mut offer_flags = Vec::with_capacity(num_offers);
+    let mut offer_id_rank = Vec::with_capacity(num_offers);
+    for _ in 0..num_offers {
+        offer_acct.push(u32s[u]);
+        offer_lane.push(u32s[u + 1]);
+        offer_comm.push(u32s[u + 2]);
+        offer_book.push(u32s[u + 3]);
+        offer_country.push(u32s[u + 4]);
+        offer_state.push(u32s[u + 5]);
+        offer_flags.push(u32s[u + 6]);
+        offer_id_rank.push(u32s[u + 7]);
+        u += 8;
+    }
+
+    let mut order_acct = Vec::with_capacity(num_orders);
+    let mut order_lane = Vec::with_capacity(num_orders);
+    let mut order_comm = Vec::with_capacity(num_orders);
+    let mut order_book = Vec::with_capacity(num_orders);
+    let mut order_country = Vec::with_capacity(num_orders);
+    let mut order_state = Vec::with_capacity(num_orders);
+    let mut order_reg_state = Vec::with_capacity(num_orders);
+    let mut order_supplier = Vec::with_capacity(num_orders);
+    let mut order_elig_set = Vec::with_capacity(num_orders);
+    let mut order_qty_group = Vec::with_capacity(num_orders);
+    let mut order_spend_group = Vec::with_capacity(num_orders);
+    let mut order_spill_start = Vec::with_capacity(num_orders);
+    let mut order_spill_len = Vec::with_capacity(num_orders);
+    let mut order_fb_start = Vec::with_capacity(num_orders);
+    let mut order_fb_len = Vec::with_capacity(num_orders);
+    let mut order_flags = Vec::with_capacity(num_orders);
+    for _ in 0..num_orders {
+        order_acct.push(u32s[u]);
+        order_lane.push(u32s[u + 1]);
+        order_comm.push(u32s[u + 2]);
+        order_book.push(u32s[u + 3]);
+        order_country.push(u32s[u + 4]);
+        order_state.push(u32s[u + 5]);
+        order_reg_state.push(u32s[u + 6]);
+        order_supplier.push(u32s[u + 7]);
+        order_elig_set.push(u32s[u + 8]);
+        order_qty_group.push(u32s[u + 9]);
+        order_spend_group.push(u32s[u + 10]);
+        order_spill_start.push(u32s[u + 11]);
+        order_spill_len.push(u32s[u + 12]);
+        order_fb_start.push(u32s[u + 13]);
+        order_fb_len.push(u32s[u + 14]);
+        order_flags.push(u32s[u + 15]);
+        u += 16;
+    }
+
+    let sorted_orders = u32s[u..u + num_orders].to_vec();
+    u += num_orders;
+
+    let elig_offsets = &u32s[u..u + num_elig_sets + 1];
+    u += num_elig_sets + 1;
+    let elig_entries = &u32s[u..u + total_elig_entries];
+    u += total_elig_entries;
+
+    let elig_stride = (num_offers + 63) / 64;
+    let mut elig_bits = vec![0u64; num_elig_sets * elig_stride];
+    for ei in 0..num_elig_sets {
+        let s = elig_offsets[ei] as usize;
+        let e = elig_offsets[ei + 1] as usize;
+        let base = ei * elig_stride;
+        for &fi in &elig_entries[s..e] {
+            let f = fi as usize;
+            if f < num_offers {
+                elig_bits[base + (f >> 6)] |= 1u64 << (f & 63);
+            }
+        }
+    }
+
+    let spill_books = u32s[u..u + total_spill_entries].to_vec();
+    u += total_spill_entries;
+    let fb_offers = u32s[u..u + total_fallback_entries].to_vec();
+    u += total_fallback_entries;
+
+    let mut market_first = vec![false; num_accounts];
+    for &a in &u32s[u..u + num_market_first] {
+        market_first[a as usize] = true;
+    }
+    u += num_market_first;
+
+    let has_blocked = (hflags & HF_HAS_BLOCKED_PAIRS) != 0 && num_blocked_edges > 0;
+    let mut blocked_adj: Vec<FxHashSet<u32>> = if has_blocked {
+        vec![FxHashSet::default(); num_accounts]
+    } else {
+        Vec::new()
+    };
+    for e in 0..num_blocked_edges {
+        let a = u32s[u + e * 2];
+        let b = u32s[u + e * 2 + 1];
+        blocked_adj[a as usize].insert(b);
+        blocked_adj[b as usize].insert(a);
+    }
+    u += num_blocked_edges * 2;
+
+    let spillover_order_idxs = &u32s[u..u + num_spillover_entries];
+    u += num_spillover_entries;
+    let pref_acct_idxs = &u32s[u..u + num_pref_factors];
+
+    // Read f64s
+    let mut f = 0usize;
+    let cash = f64s[f..f + num_accounts].to_vec();
+    f += num_accounts;
+    let credit = &f64s[f..f + num_accounts];
+    f += num_accounts;
+    let mut budgets = cash.clone();
+    let mut floors = vec![0.0_f64; num_accounts];
+    let mut has_credit = vec![false; num_accounts];
+    for i in 0..num_accounts {
+        if credit[i] > 0.0 {
+            budgets[i] += credit[i];
+            floors[i] = -credit[i];
+            has_credit[i] = true;
+        }
+    }
+
+    let mut offer_avail_open = Vec::with_capacity(num_offers);
+    let mut offer_price = Vec::with_capacity(num_offers);
+    let mut offer_internal_price = Vec::with_capacity(num_offers);
+    for _ in 0..num_offers {
+        offer_avail_open.push(f64s[f]);
+        offer_price.push(f64s[f + 1]);
+        offer_internal_price.push(f64s[f + 2]);
+        f += 4;
+    }
+
+    let mut order_units = Vec::with_capacity(num_orders);
+    let mut order_max_price = Vec::with_capacity(num_orders);
+    let mut order_max_spend = Vec::with_capacity(num_orders);
+    let mut order_contract_price = Vec::with_capacity(num_orders);
+    let mut order_priority = Vec::with_capacity(num_orders);
+    for _ in 0..num_orders {
+        order_units.push(f64s[f]);
+        order_max_price.push(f64s[f + 1]);
+        order_max_spend.push(f64s[f + 2]);
+        order_contract_price.push(f64s[f + 3]);
+        order_priority.push(f64s[f + 4]);
+        f += 5;
+    }
+
+    let qty_group_max = &f64s[f..f + num_qty_groups];
+    f += num_qty_groups;
+    let spend_group_rem = f64s[f..f + num_spend_groups].to_vec();
+    f += num_spend_groups;
+    let spillover_units = &f64s[f..f + num_spillover_entries];
+    f += num_spillover_entries;
+    let curve_sensitivity = f64s[f];
+    f += 1;
+    let pref_vals = &f64s[f..f + num_pref_factors];
+
+    let mut pref_factor = vec![1.0_f64; num_accounts];
+    for (&a, &val) in pref_acct_idxs.iter().zip(pref_vals.iter()) {
+        pref_factor[a as usize] = val;
+    }
+
+    // Build per-lane price levels, sorted offers, own_by_lane, accounts_by_lane
+    let mut raw_levels: Vec<IndexMap<u64, Vec<u32>>> =
+        (0..num_lanes).map(|_| IndexMap::new()).collect();
+    let mut lane_offers_sorted: Vec<Vec<u32>> = vec![Vec::new(); num_lanes];
+    let mut own_by_lane: Vec<FxHashMap<u32, Vec<u32>>> =
+        (0..num_lanes).map(|_| FxHashMap::default()).collect();
+    let mut accounts_by_lane: Vec<FxHashSet<u32>> = if has_blocked {
+        (0..num_lanes).map(|_| FxHashSet::default()).collect()
+    } else {
+        Vec::new()
+    };
+
+    for fi in 0..num_offers {
+        let l = offer_lane[fi] as usize;
+        raw_levels[l]
+            .entry(offer_price[fi].to_bits())
+            .or_default()
+            .push(fi as u32);
+        lane_offers_sorted[l].push(fi as u32);
+        own_by_lane[l]
+            .entry(offer_acct[fi])
+            .or_default()
+            .push(fi as u32);
+        if has_blocked {
+            accounts_by_lane[l].insert(offer_acct[fi]);
+        }
+    }
+
+    for l in 0..num_lanes {
+        lane_offers_sorted[l].sort_by(|&a, &b| {
+            offer_price[a as usize]
+                .partial_cmp(&offer_price[b as usize])
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| offer_id_rank[a as usize].cmp(&offer_id_rank[b as usize]))
+        });
+        for v in own_by_lane[l].values_mut() {
+            v.sort_by(|&a, &b| {
+                offer_price[a as usize]
+                    .partial_cmp(&offer_price[b as usize])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| offer_id_rank[a as usize].cmp(&offer_id_rank[b as usize]))
+            });
+        }
+    }
+
+    let mut offer_loc: Vec<(u32, u32, u32)> = vec![(0, 0, 0); num_offers];
+    let mut lane_levels: Vec<Vec<PoolLevel>> = Vec::with_capacity(num_lanes);
+    for (l, pmap) in raw_levels.into_iter().enumerate() {
+        let mut lvls: Vec<(f64, Vec<u32>)> = pmap
+            .into_iter()
+            .map(|(bits, v)| (f64::from_bits(bits), v))
+            .collect();
+        lvls.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let mut built = Vec::with_capacity(lvls.len());
+        for (li, (price, idxs)) in lvls.into_iter().enumerate() {
+            let mut pool = BinPool::with_capacity(idxs.len());
+            for (pos, fi) in idxs.into_iter().enumerate() {
+                pool.add(fi, offer_avail_open[fi as usize]);
+                offer_loc[fi as usize] = (l as u32, li as u32, pos as u32);
+            }
+            built.push(PoolLevel {
+                price,
+                pool,
+                accrued_sold: Vec::new(),
+                single_seller_country: NONE,
+                single_seller_country_computed: false,
+            });
+        }
+        lane_levels.push(built);
+    }
+
+    let mut market = BinMarket {
+        num_accounts,
+        num_offers,
+        num_orders,
+        num_lanes,
+        freight_comm,
+        tracked: (hflags & HF_TRACK_COUNTRY_BOOKS) != 0,
+        defer_whole_on_overdraft: (hflags & HF_DEFER_WHOLE_ON_OVERDRAFT) != 0,
+        own_sites_first: (hflags & HF_OWN_SITES_FIRST) != 0,
+        track_internal: (hflags & HF_TRACK_INTERNAL_DELIV) != 0,
+        omit_fills: (hflags & HF_OMIT_RECEIPT_FILLS) != 0,
+        has_demand_curve: (hflags & HF_HAS_DEMAND_CURVE) != 0,
+        has_pref_factors: (hflags & HF_HAS_PREF_FACTORS) != 0,
+        has_blocked,
+        lane_comm,
+        lane_book,
+        lane_by_comm_book,
+        cash,
+        budgets,
+        floors,
+        has_credit,
+        pref_factor,
+        market_first,
+        blocked_adj,
+        offer_acct,
+        offer_lane,
+        offer_comm,
+        offer_book,
+        offer_country,
+        offer_state,
+        offer_flags,
+        offer_id_rank,
+        offer_avail_open,
+        offer_price,
+        offer_internal_price,
+        offer_sold: vec![0.0; num_offers],
+        offer_int_deliv: vec![0.0; num_offers],
+        offer_deliv: vec![0.0; num_offers],
+        offer_rev: vec![0.0; num_offers],
+        offer_int_val: vec![f64::NAN; num_offers],
+        offer_loc,
+        lane_levels,
+        lane_offers_sorted,
+        own_by_lane,
+        accounts_by_lane,
+        restriction_cache: FxHashMap::default(),
+        order_acct,
+        order_lane,
+        order_comm,
+        order_book,
+        order_country,
+        order_state,
+        order_reg_state,
+        order_supplier,
+        order_elig_set,
+        order_qty_group,
+        order_spend_group,
+        order_spill_start,
+        order_spill_len,
+        order_fb_start,
+        order_fb_len,
+        order_flags,
+        order_units,
+        order_max_price,
+        order_max_spend,
+        order_contract_price,
+        order_priority,
+        sorted_orders,
+        order_deliv: vec![0.0; num_orders],
+        order_cost: vec![0.0; num_orders],
+        order_int_cost: vec![f64::NAN; num_orders],
+        order_int_deliv: vec![f64::NAN; num_orders],
+        carried_present: vec![false; num_orders],
+        carried_wanted: vec![0.0; num_orders],
+        carried_budget: vec![0.0; num_orders],
+        qty_group_rem: qty_group_max.to_vec(),
+        spend_group_rem,
+        elig_stride,
+        elig_bits,
+        spill_books,
+        fb_offers,
+        curve_sensitivity,
+        trade_count: 0,
+        fills: Vec::new(),
+        sup_sets: Vec::new(),
+        sup_set_map: FxHashMap::default(),
+        prices: FxHashMap::default(),
+        internal_deliv: FxHashMap::default(),
+        delivered_across: FxHashMap::default(),
+        country_books: IndexMap::new(),
+        regional_books: IndexMap::new(),
+        whole_purchases: IndexMap::new(),
+    };
+
+    market.run(spillover_order_idxs, spillover_units, qty_group_max)?;
+    Ok(market.encode_output())
+}

@@ -651,6 +651,8 @@ export async function settleProducerTurn(
   let record = await turns.findOne({ _id: key });
   clock.lap("fenceAndLookupMs");
   let claimedPayload: FrozenProducerTurn | undefined;
+  let claimedVerification: Awaited<ReturnType<typeof verifyPhysicalTargets>> | undefined;
+  let claimedCash: ReturnType<typeof cashWithLedger> | undefined;
   if (!record) {
     const started = performance.now();
     if (
@@ -774,8 +776,9 @@ export async function settleProducerTurn(
     };
     let frozenRun = await freeze();
     let isolationWarnings: string[] = [];
+    let precomputedCash: ReturnType<typeof cashWithLedger>;
     try {
-      cashWithLedger(
+      precomputedCash = cashWithLedger(
         redirectFrozenOwnerCash(frozenRun.payload, frozenRun.verification.cashRedirect),
         frozenRun.candidate.digest
       );
@@ -794,7 +797,7 @@ export async function settleProducerTurn(
       ];
       logger.warn("Producer Settlement", `turn ${turn}: ${isolationWarnings[0]}`);
       frozenRun = await freeze();
-      cashWithLedger(
+      precomputedCash = cashWithLedger(
         redirectFrozenOwnerCash(frozenRun.payload, frozenRun.verification.cashRedirect),
         frozenRun.candidate.digest
       );
@@ -812,6 +815,8 @@ export async function settleProducerTurn(
       await turns.insertOne(candidate);
       record = candidate;
       claimedPayload = payload;
+      claimedVerification = verification;
+      claimedCash = precomputedCash;
     } catch (error) {
       if (!(error && typeof error === "object" && "code" in error && error.code === 11000))
         throw error;
@@ -830,16 +835,16 @@ export async function settleProducerTurn(
     throw new Error("Invalid frozen producer turn");
   if (record.status === "settled")
     return { ...frozen.result, turnWarnings: record.settlementWarnings ?? [] };
-  validateTargets(frozen);
+  if (!claimedPayload) validateTargets(frozen);
   clock.lap("validateTargetsMs");
-  const verification = await verifyPhysicalTargets(db, frozen);
+  const verification = claimedVerification ?? (await verifyPhysicalTargets(db, frozen));
   clock.lap("verifyPhysicalAgainMs");
   const prepared = redirectFrozenOwnerCash(frozen, verification.cashRedirect);
   const sectors = corporateSectorsCollection(db);
   const capacities = new Map(frozen.capacities.map((row) => [row.producerId, row.closing]));
   const openingInventories = inventoryImages(frozen, false);
   const closingInventories = inventoryImages(frozen, true);
-  const cash = cashWithLedger(prepared, record.digest);
+  const cash = claimedCash ?? cashWithLedger(prepared, record.digest);
   await assertProducerTurnFence(db, frozen.worldEpoch, turn);
   clock.lap("settlePrepMs");
   const settled = await settleTransition(db, cash);

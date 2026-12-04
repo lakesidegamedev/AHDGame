@@ -137,31 +137,74 @@ export function landedPriceGate(
     return ids;
   };
   // Restricted list per prior list (or none) and excluded set, shared by reference.
-  const listCache = new Map<readonly string[] | typeof NO_LIST, Map<string, readonly string[]>>();
-  const restricted = (order: PurchaseOrder, excluded: readonly string[]): readonly string[] => {
+  // Common path keys directly by the cached `excluded` array reference (O(1),
+  // avoiding joining thousands of offer IDs); the rare `hasOwn` filtered path
+  // falls back to string-keyed lookup.
+  const priorSetCache = new WeakMap<readonly string[], ReadonlySet<string>>();
+  const priorSetOf = (ids: readonly string[]): ReadonlySet<string> => {
+    let set = priorSetCache.get(ids);
+    if (!set) {
+      set = new Set(ids);
+      priorSetCache.set(ids, set);
+    }
+    return set;
+  };
+  const listCacheByRef = new Map<
+    readonly string[] | typeof NO_LIST,
+    Map<readonly string[], readonly string[]>
+  >();
+  const listCacheByKey = new Map<
+    readonly string[] | typeof NO_LIST,
+    Map<string, readonly string[]>
+  >();
+  const buildRestricted = (
+    prior: readonly string[] | typeof NO_LIST,
+    bookK: string,
+    excluded: readonly string[]
+  ): readonly string[] => {
+    const drop = new Set(excluded);
+    let base: readonly string[];
+    if (prior === NO_LIST) {
+      let cachedIds = byBookIds.get(bookK);
+      if (!cachedIds) {
+        cachedIds = (byBook.get(bookK) ?? []).map((o) => o.id);
+        byBookIds.set(bookK, cachedIds);
+      }
+      base = cachedIds;
+    } else {
+      base = prior;
+    }
+    return base.filter((id) => !drop.has(id));
+  };
+  const restricted = (
+    order: PurchaseOrder,
+    excluded: readonly string[],
+    cachedExcludedRef: boolean
+  ): readonly string[] => {
     const prior = order.eligibleOfferIds ?? NO_LIST;
     const bookK = `${order.commodity}\0${order.book}`;
+    if (cachedExcludedRef) {
+      let byRef = listCacheByRef.get(prior);
+      if (!byRef) {
+        byRef = new Map();
+        listCacheByRef.set(prior, byRef);
+      }
+      let list = byRef.get(excluded);
+      if (!list) {
+        list = buildRestricted(prior, bookK, excluded);
+        byRef.set(excluded, list);
+      }
+      return list;
+    }
     const key = `${bookK}\0${excluded.join(",")}`;
-    let byExcluded = listCache.get(prior);
+    let byExcluded = listCacheByKey.get(prior);
     if (!byExcluded) {
       byExcluded = new Map();
-      listCache.set(prior, byExcluded);
+      listCacheByKey.set(prior, byExcluded);
     }
     let list = byExcluded.get(key);
     if (!list) {
-      const drop = new Set(excluded);
-      let base: readonly string[];
-      if (prior === NO_LIST) {
-        let cachedIds = byBookIds.get(bookK);
-        if (!cachedIds) {
-          cachedIds = (byBook.get(bookK) ?? []).map((o) => o.id);
-          byBookIds.set(bookK, cachedIds);
-        }
-        base = cachedIds;
-      } else {
-        base = prior;
-      }
-      list = base.filter((id) => !drop.has(id));
+      list = buildRestricted(prior, bookK, excluded);
       byExcluded.set(key, list);
     }
     return list;
@@ -183,7 +226,7 @@ export function landedPriceGate(
       if (hasOwn) excluded = excluded.filter((id) => ownerOf.get(id) !== order.accountId);
       if (excluded.length === 0) return order;
       if (order.eligibleOfferIds) {
-        const prior = new Set(order.eligibleOfferIds);
+        const prior = priorSetOf(order.eligibleOfferIds);
         let hitsPrior = false;
         for (let i = 0; i < excluded.length; i++) {
           if (prior.has(excluded[i])) {
@@ -193,7 +236,7 @@ export function landedPriceGate(
         }
         if (!hitsPrior) return order;
       }
-      return { ...order, eligibleOfferIds: restricted(order, excluded) };
+      return { ...order, eligibleOfferIds: restricted(order, excluded, !hasOwn) };
     });
 }
 

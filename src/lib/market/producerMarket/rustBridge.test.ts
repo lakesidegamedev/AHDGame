@@ -9,10 +9,12 @@ import {
 } from "./rustBridge";
 
 describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
-  it("defaults to off and parses shadow/on", () => {
+  it("defaults to on and parses off/shadow/on", () => {
     const prev = process.env.AHD_RUST_PRODUCER_MARKET;
     try {
       delete process.env.AHD_RUST_PRODUCER_MARKET;
+      expect(rustProducerMarketMode()).toBe("on");
+      process.env.AHD_RUST_PRODUCER_MARKET = "off";
       expect(rustProducerMarketMode()).toBe("off");
       process.env.AHD_RUST_PRODUCER_MARKET = "shadow";
       expect(rustProducerMarketMode()).toBe("shadow");
