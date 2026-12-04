@@ -11,6 +11,21 @@ import {
 import { producerMoveApplier } from "./producerMoveApplier";
 import { settleHouseholdBankMoves } from "./settleHouseholdBankMoves";
 
+const lostAcknowledgement = vi.hoisted(() => ({ armed: false }));
+vi.mock("@/lib/db/sessionDb", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/db/sessionDb")>();
+  return {
+    ...original,
+    withSessionDb: async (...args: Parameters<typeof original.withSessionDb>) => {
+      const result = await original.withSessionDb(...args);
+      if (lostAcknowledgement.armed) {
+        lostAcknowledgement.armed = false;
+        throw new Error("lost commit acknowledgement");
+      }
+      return result;
+    },
+  };
+});
 vi.mock("@/lib/db/transactionSupport", () => ({
   transactionSupportForClient: async () => true,
 }));
@@ -37,6 +52,7 @@ describe.skipIf(!REAL_MONGO_ENABLED)("household banking transactions", () => {
     db = mongo.db;
   }, 60000);
   beforeEach(async () => {
+    lostAcknowledgement.armed = false;
     await db.dropDatabase();
     await db.collection("centralBanks").insertMany([
       { _id: "A", externalBroadMoney: 1000 },
@@ -188,5 +204,120 @@ describe.skipIf(!REAL_MONGO_ENABLED)("household banking transactions", () => {
       (await db.collection("producerEconomyAccounts").findOne({ _id: "a" } as never))?.cash
     ).toBe(110);
     expect(await db.collection("ledgerEntries").countDocuments()).toBe(1);
+  });
+
+  it("replays safely after a committed batch loses its acknowledgement", async () => {
+    const planned = householdBankDepositMoves("world", 3, [
+      {
+        walletId: "a",
+        stateId: "a",
+        centralBankId: "A",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        centralBankCashLocal: 1000,
+        netDepositLocal: -10,
+      },
+      {
+        walletId: "b",
+        stateId: "b",
+        centralBankId: "B",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        centralBankCashLocal: 1000,
+        netDepositLocal: -20,
+      },
+    ]);
+    const input = {
+      worldEpoch: "world",
+      turn: 3,
+      planned,
+      opening: { a: 100, b: 100 },
+      stateForWallet: (id: string) => id,
+      apply: producerMoveApplier(db, 3),
+      applyInTransaction: (
+        tx: Db,
+        moves: typeof planned,
+        options: { tolerateRejected: boolean; onApplied: (move: (typeof planned)[number]) => void }
+      ) => producerMoveApplier(tx, 3)(moves, options),
+    };
+    lostAcknowledgement.armed = true;
+    await expect(settleHouseholdBankMoves(db, input)).rejects.toThrow(
+      "lost commit acknowledgement"
+    );
+    expect(await db.collection("bankMoneyMoves").countDocuments()).toBe(2);
+    expect(await settleHouseholdBankMoves(db, input)).toEqual({ a: 90, b: 80 });
+    expect(await db.collection("ledgerEntries").countDocuments()).toBe(2);
+    expect(
+      (await db.collection("centralBanks").findOne({ _id: "A" } as never))?.externalBroadMoney
+    ).toBe(990);
+    expect(
+      (await db.collection("producerEconomyAccounts").findOne({ _id: "b" } as never))?.cash
+    ).toBe(120);
+  });
+
+  it("rolls back a bank debit when its household credit cannot land", async () => {
+    await db.collection("producerEconomyAccounts").deleteOne({ _id: "a" } as never);
+    await db.collection("producerEconomyAccounts").insertOne({ _id: "c", cash: 100 } as never);
+    const planned = householdBankDepositMoves("world", 3, [
+      {
+        walletId: "c",
+        stateId: "c",
+        centralBankId: "A",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        centralBankCashLocal: 1000,
+        netDepositLocal: -5,
+      },
+      {
+        walletId: "a",
+        stateId: "a",
+        centralBankId: "A",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        centralBankCashLocal: 1000,
+        netDepositLocal: -10,
+      },
+      {
+        walletId: "b",
+        stateId: "b",
+        centralBankId: "B",
+        currencyCode: "USD",
+        localPerAnchor: 1,
+        centralBankCashLocal: 1000,
+        netDepositLocal: -20,
+      },
+    ]);
+    const input = {
+      worldEpoch: "world",
+      turn: 3,
+      planned,
+      opening: { a: 100, b: 100, c: 100 },
+      stateForWallet: (id: string) => id,
+      apply: producerMoveApplier(db, 3),
+      applyInTransaction: (
+        tx: Db,
+        moves: typeof planned,
+        options: { tolerateRejected: boolean; onApplied: (move: (typeof planned)[number]) => void }
+      ) => producerMoveApplier(tx, 3)(moves, options),
+    };
+    await expect(settleHouseholdBankMoves(db, input)).rejects.toThrow("partial");
+    expect(
+      (await db.collection("centralBanks").findOne({ _id: "A" } as never))?.externalBroadMoney
+    ).toBe(1000);
+    expect(
+      (await db.collection("producerEconomyAccounts").findOne({ _id: "c" } as never))?.cash
+    ).toBe(100);
+    expect(await db.collection("bankMoneyMoves").countDocuments()).toBe(1);
+    expect(await db.collection("ledgerEntries").countDocuments()).toBe(1);
+    expect(await db.collection("bankingTelemetry").countDocuments()).toBe(0);
+    await db.collection("producerEconomyAccounts").insertOne({ _id: "a", cash: 100 } as never);
+    expect(await settleHouseholdBankMoves(db, input)).toEqual({ a: 90, b: 80, c: 95 });
+    expect(
+      (await db.collection("centralBanks").findOne({ _id: "A" } as never))?.externalBroadMoney
+    ).toBe(985);
+    expect(
+      (await db.collection("producerEconomyAccounts").findOne({ _id: "a" } as never))?.cash
+    ).toBe(110);
+    expect(await db.collection("ledgerEntries").countDocuments()).toBe(3);
   });
 });
