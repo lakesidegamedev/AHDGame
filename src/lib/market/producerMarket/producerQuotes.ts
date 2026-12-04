@@ -721,11 +721,19 @@ export function forEachProducerTradeFlowIndexed(
           continue;
         if (sellerState && offer.stateId !== sellerState) continue;
         if (homeCountry && offer.countryId !== orderCountryId) continue;
-        if (spillBook && offer.countryId !== orderCountryId && !(fallback && fallback.has(offer.id)))
+        if (
+          spillBook &&
+          offer.countryId !== orderCountryId &&
+          !(fallback && fallback.has(offer.id))
+        )
           continue;
         if (ownTier != null && ownTierOf(order, offer) !== ownTier) continue;
         if (skipOutsideFirst && offer.sellOutsideFirst) continue;
-        if (checkOtherPrice && !internal && (contractUnitPrice ?? offer.unitPrice) !== fillUnitPrice)
+        if (
+          checkOtherPrice &&
+          !internal &&
+          (contractUnitPrice ?? offer.unitPrice) !== fillUnitPrice
+        )
           continue;
         groupIdxScratch[groupLen++] = idx;
       }

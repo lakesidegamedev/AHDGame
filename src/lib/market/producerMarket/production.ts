@@ -796,7 +796,8 @@ export function advanceProducerEconomy(
       if (hasExcludedBuyers && excludedBuyers.has(o.accountId)) continue;
       const meta = preparedInputMeta.get(o.id);
       if (meta) {
-        if (meta.eligibleOfferIds !== o.eligibleOfferIds) o.eligibleOfferIds = meta.eligibleOfferIds;
+        if (meta.eligibleOfferIds !== o.eligibleOfferIds)
+          o.eligibleOfferIds = meta.eligibleOfferIds;
         if (meta.fallbackOfferIds !== undefined) o.fallbackOfferIds = meta.fallbackOfferIds;
       }
       combinedOrders[cw++] = o;

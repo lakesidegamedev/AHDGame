@@ -254,7 +254,10 @@ export async function processQueuedRedemptions(
 
   const tryBatchFenceChunk = async (
     startIdx: number
-  ): Promise<{ consumed: number; claimed: Array<{ entry: IndexFundRedemptionQueueEntry; claimId: string }> } | null> => {
+  ): Promise<{
+    consumed: number;
+    claimed: Array<{ entry: IndexFundRedemptionQueueEntry; claimId: string }>;
+  } | null> => {
     const redemptionNav = fundState.quotedNav;
     if (!Number.isFinite(redemptionNav) || redemptionNav <= 0 || availableCash <= 0) return null;
     const maxChunk = Math.min(QUEUED_PAYOUT_BATCH_MAX - batch.length, budget.claimsLeft);
@@ -283,8 +286,11 @@ export async function processQueuedRedemptions(
       });
       if (quote.redeemableUnits <= 0) break;
       const redeemFxRate = cand.redeemFxRate ?? 1;
-      const paidNative = forexEnabled ? quote.paidAmountAnchor * redeemFxRate : quote.paidAmountAnchor;
-      const credit = cand.characterId || cand.imperialCharacterId ? paidNative : quote.paidAmountAnchor;
+      const paidNative = forexEnabled
+        ? quote.paidAmountAnchor * redeemFxRate
+        : quote.paidAmountAnchor;
+      const credit =
+        cand.characterId || cand.imperialCharacterId ? paidNative : quote.paidAmountAnchor;
       if (!holderCreditTarget(fundState, cand, credit, forexEnabled)) break;
       candidates.push(cand);
       simUnserved = Math.max(0, simUnserved - owedUnits);

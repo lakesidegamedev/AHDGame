@@ -106,7 +106,11 @@ async function buyBondInTransaction(
   // NPPs trade through the same live market quote as players. Using the mid
   // here would silently waive the dealer ask spread and make away-agent cash
   // diverge from an equivalent player purchase.
-  const quote = await loadBondQuote(db, bond, options?.pools ? { pools: options.pools } : undefined);
+  const quote = await loadBondQuote(
+    db,
+    bond,
+    options?.pools ? { pools: options.pools } : undefined
+  );
   const pricePerUnit = quote.askPerUnit;
   const cost = Math.round(units * pricePerUnit * 100) / 100;
   // Bond price is LOCAL; the economic account is ₳ — convert at the FX boundary.

@@ -49,10 +49,7 @@ const subsidyCostMapsCache = new WeakMap<Db, Promise<AnnualSubsidyCostMaps>>();
  * Share one `loadAnnualSubsidyCostMaps` read across sibling regional-budget
  * phases that run concurrently on the same turn snapshot.
  */
-export async function withAnnualSubsidyCostMapsCache<T>(
-  db: Db,
-  fn: () => Promise<T>
-): Promise<T> {
+export async function withAnnualSubsidyCostMapsCache<T>(db: Db, fn: () => Promise<T>): Promise<T> {
   const prev = subsidyCostMapsCache.get(db);
   let shared: Promise<AnnualSubsidyCostMaps> | undefined;
   // Lazy: compute on first caller and reuse for all concurrent siblings.
