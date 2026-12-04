@@ -23,22 +23,23 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return new NextResponse("Not Found", { status: 404 });
   }
 
-  let upstream: Response;
+  let contentType = "";
+  let body: ArrayBuffer;
   try {
-    upstream = await fetch(source, {
+    const upstream = await fetch(source, {
       headers: { "User-Agent": "AHouseDivided/1.0 (portrait proxy)" },
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
+    contentType = upstream.headers.get("content-type") ?? "";
+    if (!upstream.ok || !upstream.body || !contentType.startsWith("image/")) {
+      return new NextResponse("Bad Gateway", { status: 502 });
+    }
+    body = await upstream.arrayBuffer();
   } catch {
     return new NextResponse("Bad Gateway", { status: 502 });
   }
 
-  const contentType = upstream.headers.get("content-type") ?? "";
-  if (!upstream.ok || !upstream.body || !contentType.startsWith("image/")) {
-    return new NextResponse("Bad Gateway", { status: 502 });
-  }
-
-  return new NextResponse(upstream.body, {
+  return new NextResponse(body, {
     status: 200,
     headers: {
       "Content-Type": contentType,

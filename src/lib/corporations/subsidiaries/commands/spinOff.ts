@@ -145,6 +145,17 @@ async function spinOffInTransaction(
 
   if (!nameTrimmed) return fail("A corporation name is required.");
 
+  const requestedTicker = tickerSymbol?.trim().toUpperCase() || undefined;
+  if (requestedTicker) {
+    const existingTicker = await corporationsCollection(db).findOne(
+      { tickerSymbol: requestedTicker },
+      { projection: { _id: 1 } }
+    );
+    if (existingTicker) {
+      return fail(`Ticker symbol "${requestedTicker}" is already in use.`, 409);
+    }
+  }
+
   // The new company is headquartered in the parent's country.
   const capRejection = await assertSubsidiaryWithinCap(db, parent, parent.countryId);
   if (capRejection) return fail(capRejection.error, capRejection.status);
@@ -271,7 +282,7 @@ async function spinOffInTransaction(
   const corpDoc: Omit<Corporation, "_id"> & { _id: ObjectId } = {
     _id: newCorpId,
     name: nameTrimmed,
-    tickerSymbol: tickerSymbol?.trim() || (await generateTickerSymbol(db, nameTrimmed)),
+    tickerSymbol: requestedTicker ?? (await generateTickerSymbol(db, nameTrimmed)),
     type: sectorType,
     ceoId,
     ceoType: ceoTypeResolved,
