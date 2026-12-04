@@ -1,5 +1,6 @@
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { crossShareOrders } from "@/lib/corporations/rules/shareOrderbookCross";
+import { isShareOrderExpired } from "@/lib/corporations/rules/shareOrderExpiry";
 import type { AnyBulkWriteOperation } from "mongodb";
 import type { ShareDelta, PendingHistoryEmit } from "@/lib/turn/corporation/shareOrderTypes";
 import {
@@ -103,6 +104,7 @@ async function settlePendingShareOrders(
           holdingTerms: 1,
           sharesRemaining: 1,
           type: 1,
+          createdAt: 1,
         },
       }
     )
@@ -294,6 +296,69 @@ async function settlePendingShareOrders(
     let treasuryRemaining = corp.liquidCapital ?? 0;
     let treasuryDelta = 0;
     const corpCurrencyCode = resolveCorpLiquidCurrencyCode(corp) as CurrencyCode | undefined;
+
+    // Expire stale resting character limit orders (7-day TTL) and restore escrow or reserved shares.
+    for (const order of orders) {
+      if (
+        order.placerFundId ||
+        order.placerCorporationId ||
+        !order.characterId ||
+        order.sharesRemaining <= 0
+      )
+        continue;
+      if (!isShareOrderExpired(order.createdAt, now)) continue;
+      const cid = order.characterId.toString();
+      if (order.type === "buy" && order.escrowAmount > 0) {
+        const refundAnchor =
+          order.escrowAnchor != null && order.escrowAnchor > 0
+            ? order.escrowAnchor
+            : corpLiquidCapitalToAnchor(order.escrowAmount, corp, targetFxRate);
+        charCashAdjustments.set(cid, (charCashAdjustments.get(cid) ?? 0) + refundAnchor);
+      } else if (order.type === "sell" && order.sharesDebitedAtCreation === true) {
+        const delta = corpShareholderUpdates.get(corpIdStr) ?? new Map<string, ShareDelta>();
+        const existing = delta.get(cid) ?? { delta: 0 };
+        const holder = (corp.shareholders ?? []).find((sh) => sh.characterId?.toString() === cid);
+        const priorTerms =
+          existing.holdingTerms ??
+          positionHoldingTerms(
+            anchorHoldingPosition(holder ?? { shares: 0 }, targetFxRate),
+            turn,
+            0
+          );
+        const restoredPriceAnchor = corpLiquidCapitalToAnchor(
+          order.pricePerShare,
+          corp,
+          targetFxRate
+        );
+        const restoredTerms =
+          order.holdingTerms ??
+          purchasedHoldingTerms(order.sharesRemaining, restoredPriceAnchor, turn);
+        delta.set(cid, {
+          delta: existing.delta + order.sharesRemaining,
+          pricePerShare: existing.pricePerShare ?? restoredPriceAnchor,
+          holdingTerms: mergeHoldingTerms(priorTerms, restoredTerms, turn),
+        });
+        corpShareholderUpdates.set(corpIdStr, delta);
+      }
+      const hadEscrowAnchor = order.escrowAnchor != null;
+      order.sharesRemaining = 0;
+      order.escrowAmount = 0;
+      if (hadEscrowAnchor) order.escrowAnchor = 0;
+      orderFillOps.push({
+        updateOne: {
+          filter: { _id: order._id },
+          update: {
+            $set: {
+              sharesRemaining: 0,
+              escrowAmount: 0,
+              ...(hadEscrowAnchor ? { escrowAnchor: 0 } : {}),
+              status: "cancelled",
+              updatedAt: now,
+            },
+          },
+        },
+      });
+    }
 
     // Peer-to-peer crossing pass for resting character limit orders before pool fills.
     const orderById = new Map(orders.map((o) => [o._id.toString(), o]));
