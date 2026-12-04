@@ -86,10 +86,10 @@ describe("industrial pricing command", () => {
     }
   });
 
-  it("refuses nonindustrial cost-plus", async () => {
+  it("refuses banking cost-plus", async () => {
     db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
       ...sector,
-      sectorType: "financial",
+      sectorType: "banking",
     });
     expect(
       (

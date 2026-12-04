@@ -313,6 +313,17 @@ describe("cost-plus unit cost and ask", () => {
     ).toEqual({ ask: 3000, basis: "cost", capped: true });
   });
 
+  it("never caps a cost-plus ask below actual unit cost when the market ceiling is depressed", () => {
+    const ask = costPlusAsk({
+      unitCost: 6187,
+      markup: 0.05,
+      marketUnitPrice: 2918,
+      ceilingUnitPrice: 4444,
+    });
+    expect(ask.ask).toBeCloseTo(6187 * 1.05, 6);
+    expect(ask).toMatchObject({ basis: "cost", capped: false });
+  });
+
   it("asks the market price without a cost history", () => {
     expect(
       costPlusAsk({
