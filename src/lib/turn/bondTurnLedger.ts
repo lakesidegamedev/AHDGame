@@ -1,4 +1,4 @@
-import { ObjectId, type Db, type Document, type Filter } from "mongodb";
+import { ObjectId, type Db, type Document } from "mongodb";
 import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import type { Bond, Character } from "@/lib/db/types";
@@ -54,12 +54,17 @@ export async function loadPriorBondInterest(
   if (settledOnly && beforeTurn !== undefined && beforeTurn > 0) {
     const prevTurn = beforeTurn - 1;
     const prevKeys = bondIds.map((id) => `bond-history:${id.toString()}:${prevTurn}`);
-    const prevRows = await collection
+    const prevRows = await bondHistoryCollection<{
+      _id: string;
+      bondId?: ObjectId;
+      totalInterestPaid?: number;
+      interestPaidSource?: string;
+    }>(db)
       .find(
         {
           _id: { $in: prevKeys },
           interestPaidSource: "settlement",
-        } as unknown as Filter<Document>,
+        },
         { projection: { bondId: 1, totalInterestPaid: 1 } }
       )
       .toArray();
