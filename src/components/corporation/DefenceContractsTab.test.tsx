@@ -2,7 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import DefenceContractsTab from "./DefenceContractsTab";
-import type { CorporationContractView, CorporationDefenceView } from "./CorporationPageTypes";
+import type {
+  CorporationBoardOfferView,
+  CorporationContractView,
+  CorporationDefenceView,
+} from "./CorporationPageTypes";
 
 afterEach(cleanup);
 
@@ -196,5 +200,120 @@ describe("DefenceContractsTab — answering an offer", () => {
       }),
     });
     expect(screen.getByText(/would not start deliveries/)).toBeTruthy();
+  });
+});
+
+describe("DefenceContractsTab — requirements board", () => {
+  const offer = (over: Partial<CorporationBoardOfferView> = {}): CorporationBoardOfferView => ({
+    _id: "o1",
+    name: "Rifle lots",
+    component: "ground",
+    grade: 1,
+    lots: 4,
+    pricePerLot: 10_000,
+    value: 40_000,
+    windowTurns: 5,
+    minStanding: 60,
+    standing: 100,
+    basis: "deficit",
+    basisText: "Deficit buy",
+    note: "the army is short of rifles",
+    postedTurn: 10,
+    expiresTurn: 18,
+    eligible: true,
+    ...over,
+  });
+
+  const plant = { _id: "plant1", label: "SEE", components: ["ground"] };
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ success: true }) }))
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  // A hidden panel reads as a missing feature; the empty state has to say the ministry has
+  // nothing to ask for.
+  it("keeps the board in place and says why it is empty", () => {
+    setup();
+    expect(screen.getByText("DOD requirements board")).toBeTruthy();
+    expect(screen.getByText(/Nothing is posted for this country right now/)).toBeTruthy();
+  });
+
+  it("leads with what can be signed and names why the rest are out of reach", () => {
+    setup({
+      defence: defence({
+        board: [
+          offer({
+            _id: "locked",
+            name: "Artillery lots",
+            value: 90_000,
+            eligible: false,
+            ineligibleReason: "research reaches grade 1 of 2",
+          }),
+          offer({ _id: "open", name: "Rifle lots", value: 40_000 }),
+        ],
+        boardPlants: [plant],
+      }),
+    });
+
+    expect(screen.getByText("Can sign now")).toBeTruthy();
+    expect(screen.getByText("Out of reach for now")).toBeTruthy();
+    expect(screen.getByText(/research reaches grade 1 of 2/)).toBeTruthy();
+    expect(screen.getByText("Locked")).toBeTruthy();
+  });
+
+  it("ranks the postings it can sign by value", () => {
+    setup({
+      defence: defence({
+        board: [
+          offer({ _id: "small", name: "Rifle lots", value: 40_000, lots: 4 }),
+          offer({ _id: "large", name: "Tank lots", value: 400_000, lots: 2 }),
+        ],
+        boardPlants: [plant],
+      }),
+    });
+
+    const rows = screen.getAllByText(/(Rifle|Tank) lots/);
+    expect(rows[0].textContent).toContain("Tank lots");
+  });
+
+  it("filters down to the postings this corporation can sign", () => {
+    setup({
+      defence: defence({
+        board: [
+          offer({
+            _id: "locked",
+            name: "Artillery lots",
+            eligible: false,
+            ineligibleReason: "no plant on a line that builds this component",
+          }),
+          offer({ _id: "open", name: "Rifle lots" }),
+        ],
+        boardPlants: [plant],
+      }),
+    });
+
+    fireEvent.click(screen.getByText("Can sign 1"));
+
+    expect(screen.queryByText("Artillery lots")).toBeNull();
+    expect(screen.getByText("Rifle lots")).toBeTruthy();
+  });
+
+  it("signs a posting against the chosen plant", async () => {
+    const onUpdate = vi.fn();
+    setup({ defence: defence({ board: [offer()], boardPlants: [plant] }), onUpdate });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign" }));
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    const [url, init] = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe("/api/corporations/corp1/defence-contracts/board");
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+      offerId: "o1",
+      sectorId: "plant1",
+    });
   });
 });

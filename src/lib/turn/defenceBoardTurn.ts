@@ -148,12 +148,18 @@ export interface BoardReadiness {
   targetLots: number;
 }
 
-/** The staged rollout gate. A world with no stage keeps live procurement unchanged. */
+/**
+ * The rollout gate.
+ *
+ * Absent means on: the board is a standing procurement rule, and a world that never chose a
+ * value is one seeded before the key existed, so it would otherwise never get a board at
+ * all. An operator silences it with an explicit 0.
+ */
 export async function defenceBoardEnabled(db: Db): Promise<boolean> {
   const config = await (
     await getGameConfigCollection(db)
   ).findOne({ _id: "default" }, { projection: { defenceBoardStage: 1 } });
-  return (config?.defenceBoardStage ?? 0) >= 1;
+  return (config?.defenceBoardStage ?? 1) >= 1;
 }
 
 /**
