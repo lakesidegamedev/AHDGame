@@ -279,3 +279,64 @@ describe("MarketPositionPanel NPP grouping", () => {
     );
   });
 });
+
+describe("MarketPositionPanel zero total market explanation", () => {
+  it("explains 0 total market and 0% share in compact Overview mode when paid orders went unfilled", () => {
+    render(
+      <MarketPositionPanel
+        market={{ ...makeMarket([]), totalMarket: 0, marketShare: 0 }}
+        corporation={corporation}
+        sector={sector}
+        financials={null}
+        compact
+        room={{
+          demandGapUnits: 0,
+          buildDemand: [
+            {
+              commodity: "real_estate_services",
+              scope: "regional",
+              funded: 354,
+              delivered: 0,
+              unmet: 354,
+              capacityUnits: 0,
+            },
+          ],
+        }}
+      />
+    );
+    const note = screen.getByTestId("market-zero-note").textContent ?? "";
+    expect(note).toContain("Total market measures producer revenue");
+    expect(note).toContain("Paid orders went unfilled");
+    expect(note).toContain("Pricing posture");
+  });
+
+  it("explains a rounded zero total alongside a positive share and fully filled orders", () => {
+    render(
+      <MarketPositionPanel
+        market={{ ...makeMarket([]), totalMarket: 0, marketShare: 25 }}
+        corporation={corporation}
+        sector={sector}
+        financials={null}
+        room={{
+          demandGapUnits: 0,
+          buildDemand: [
+            {
+              commodity: "healthcare_services",
+              scope: "regional",
+              funded: 100,
+              delivered: 100,
+              unmet: 0,
+              capacityUnits: 0,
+            },
+          ],
+        }}
+      />
+    );
+    const note = screen.getByTestId("market-zero-note").textContent ?? "";
+    expect(screen.getAllByText(/25(?:\.0)?%/).length).toBeGreaterThan(0);
+    expect(note).toContain("rounds small amounts to zero");
+    expect(note).not.toContain("share");
+    expect(note).not.toContain("unfilled");
+    expect(note).not.toContain("Pricing posture");
+  });
+});
