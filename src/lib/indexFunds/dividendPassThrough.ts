@@ -46,6 +46,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import type { Document } from "mongodb";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 
 /**
@@ -509,37 +510,50 @@ async function processIndexFundDividendsBatchWork(
   if (valid.length === 0) return;
 
   const forexEnabled = await isForexEnabled();
-  // One rate lookup per distinct fund currency, reused across every accrual in
-  // the batch. Same ₳ → native conversion as the single-dividend path.
-  const fxRateByCurrency = new Map<string, number | null>();
-  const fundFxRateFor = async (currency: CurrencyCode): Promise<number | null> => {
-    const cached = fxRateByCurrency.get(currency);
-    if (cached !== undefined) return cached;
-    const rate = await loadFundPayoutFxRate(db, currency, forexEnabled);
-    fxRateByCurrency.set(currency, rate);
-    return rate;
-  };
   const turn = options?.turn ?? (await getCurrentTurn(db));
   const now = new Date();
 
-  // Prefetch each distinct fund + its positions once.
-  const fundIdStrs = [...new Set(valid.map((a) => a.fundId.toString()))];
-  const fundById = new Map<string, IndexFund>();
+  // Prefetch all distinct funds, all their positions, and all FX rates in one
+  // batched round trip instead of N per-fund queries and per-currency rate reads
+  // (which run strictly serially inside a session-bound settlement transaction).
+  const uniqueFundIds = [...new Map(valid.map((a) => [a.fundId.toString(), a.fundId])).values()];
+  const fundIdStrs = uniqueFundIds.map((id) => id.toString());
+  const [fundDocs, positionDocs, preloadedFxRates] = await Promise.all([
+    uniqueFundIds.length === 1
+      ? getFundById(db, uniqueFundIds[0]).then((f) => (f ? [f] : []))
+      : indexFundsCollection<IndexFund>(db)
+          .find({ _id: { $in: uniqueFundIds } })
+          .toArray(),
+    indexFundPositionsCollection<IndexFundPosition>(db)
+      .find({ fundId: { $in: uniqueFundIds } })
+      .toArray(),
+    forexEnabled
+      ? loadFxRatesRecord(db)
+      : Promise.resolve({} as Partial<Record<CurrencyCode, number>>),
+  ]);
+  const fundById = new Map<string, IndexFund>(fundDocs.map((f) => [f._id.toString(), f]));
   const positionsByFund = new Map<string, IndexFundPosition[]>();
-  await Promise.all(
-    valid
-      .filter(
-        (a, i, arr) => arr.findIndex((b) => b.fundId.toString() === a.fundId.toString()) === i
-      )
-      .map(async (a) => {
-        const key = a.fundId.toString();
-        const fund = await getFundById(db, a.fundId);
-        if (fund) {
-          fundById.set(key, fund);
-          positionsByFund.set(key, await listFundPositions(db, a.fundId));
-        }
-      })
-  );
+  for (const key of fundIdStrs) {
+    if (fundById.has(key)) positionsByFund.set(key, []);
+  }
+  for (const pos of positionDocs) {
+    const key = pos.fundId.toString();
+    const list = positionsByFund.get(key);
+    if (list) list.push(pos);
+  }
+  const fxRateFallbackCache = new Map<string, number | null>();
+  const fundFxRateFor = async (currency: CurrencyCode): Promise<number | null> => {
+    if (!forexEnabled) return 1;
+    const preloaded = preloadedFxRates[currency];
+    if (typeof preloaded === "number" && Number.isFinite(preloaded) && preloaded > 0) {
+      return preloaded;
+    }
+    const cached = fxRateFallbackCache.get(currency);
+    if (cached !== undefined) return cached;
+    const rate = await loadFundPayoutFxRate(db, currency, forexEnabled);
+    fxRateFallbackCache.set(currency, rate);
+    return rate;
+  };
 
   // Batch-read corp names (for tx entries) and holder names in one $in each.
   const corpIds = [
@@ -588,8 +602,7 @@ async function processIndexFundDividendsBatchWork(
   ]);
   const nppById = new Map(nppDocs.map((n) => [n._id.toString(), n]));
   const holderCorpByIdBatch = new Map(corpDocs.map((c) => [c._id.toString(), c]));
-  const corpRatesBatch =
-    corporateHolderIds.length && forexEnabled ? await loadFxRatesRecord(db) : {};
+  const corpRatesBatch = corporateHolderIds.length && forexEnabled ? preloadedFxRates : {};
   const corporateInc = new Map<string, { id: ObjectId; inc: Record<string, number> }>();
   const corpNameById = new Map(corpDocs.map((c) => [c._id.toString(), c.name]));
   const charNameById = new Map(charDocs.map((c) => [c._id.toString(), c.name]));

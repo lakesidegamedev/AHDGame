@@ -32,8 +32,8 @@ export async function settleCorporateTaxPriority(
   const unique = new Set(snapshots.map((row) => row.corpId.toHexString()));
   if (unique.size !== snapshots.length)
     throw new Error("Duplicate corporate tax settlement target");
-  for (let offset = 0; offset < snapshots.length; offset += 64) {
-    const rows = snapshots.slice(offset, offset + 64);
+  for (let offset = 0; offset < snapshots.length; offset += 256) {
+    const rows = snapshots.slice(offset, offset + 256);
     const closing = await settleCorporateTaxPriorityBatch(db, rows, turn, now, context, source);
     for (const row of rows) {
       const cash = closing.get(row.corpId.toHexString());
@@ -291,7 +291,10 @@ async function settleCorporateTaxPriorityBatch(
         });
       }
       if (corpOps.length) {
-        const updated = await corporationsCollection(db).bulkWrite(corpOps, { session });
+        const updated = await corporationsCollection(db).bulkWrite(corpOps, {
+          session,
+          ordered: false,
+        });
         if (updated.matchedCount !== corpOps.length)
           throw new Error("Corporate tax payer disappeared");
       }
@@ -305,7 +308,10 @@ async function settleCorporateTaxPriorityBatch(
         },
       }));
       if (treasuryOps.length) {
-        const updated = await federalBudgetCollection(db).bulkWrite(treasuryOps, { session });
+        const updated = await federalBudgetCollection(db).bulkWrite(treasuryOps, {
+          session,
+          ordered: false,
+        });
         if (updated.matchedCount !== treasuryOps.length)
           throw new Error("Corporate tax Treasury unavailable");
       }
@@ -322,7 +328,7 @@ async function settleCorporateTaxPriorityBatch(
         }));
         const updated = await producerEconomyAccountsCollection<Document>(db).bulkWrite(
           operations,
-          { session }
+          { session, ordered: false }
         );
         if (updated.matchedCount !== operations.length)
           throw new Error("Corporate distribution recipient unavailable");
@@ -330,12 +336,12 @@ async function settleCorporateTaxPriorityBatch(
       if (ledger.length)
         await ledgerEntriesCollection<Document>(db).bulkWrite(
           ledger.map((document) => ({ insertOne: { document } })),
-          { session }
+          { session, ordered: false }
         );
       if (receipts.length)
         await bankMoneyMovesCollection<Document>(db).bulkWrite(
           receipts.map((document) => ({ insertOne: { document } })),
-          { session }
+          { session, ordered: false }
         );
       return closing;
     },

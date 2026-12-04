@@ -328,9 +328,11 @@ async function processNppCorporationDecisions(
           .toArray()
       : Promise.resolve([]),
     commodityPricesCollection(db).find({}).toArray(),
-    statesCollection(db)
-      .find({}, { projection: { _id: 1, countryId: 1 } })
-      .toArray(),
+    preloaded?.states
+      ? Promise.resolve([...preloaded.states])
+      : statesCollection(db)
+          .find({}, { projection: { _id: 1, countryId: 1 } })
+          .toArray(),
   ]);
   const { archetypeByNppId, sectorsByCorp, priceByCommodity } = buildNppCorporationDecisionIndexes(
     ceoNpps,
@@ -346,32 +348,34 @@ async function processNppCorporationDecisions(
       loadNppPlacementSignals(db, turn, allSectors, statePriceRatioOf),
       partitionOpenMarkets(db, states),
       loadNationalCorpIds(db),
-      (await getCorporateSectorsCollection(db))
-        .find(
-          {},
-          {
-            projection: {
-              stateId: 1,
-              countryId: 1,
-              sectorType: 1,
-              revenue: 1,
-              realizedRevenue: 1,
-              corporationId: 1,
-              nationalizedAtTurn: 1,
-              mothballed: 1,
-              // Where each method already runs, for technology diffusion.
-              strategyId: 1,
-              capitalStock: 1,
-              // Physical saturation per cell: see rules/marketSaturation.
-              demandThrottleFactor: 1,
-              // Funded worlds read sell-through from the receipt instead.
-              "producerSettlement.worldEpoch": 1,
-              "producerSettlement.offeredUnits": 1,
-              "producerSettlement.soldUnits": 1,
-            },
-          }
-        )
-        .toArray(),
+      preloaded?.globalSectors
+        ? Promise.resolve([...preloaded.globalSectors])
+        : (await getCorporateSectorsCollection(db))
+            .find(
+              {},
+              {
+                projection: {
+                  stateId: 1,
+                  countryId: 1,
+                  sectorType: 1,
+                  revenue: 1,
+                  realizedRevenue: 1,
+                  corporationId: 1,
+                  nationalizedAtTurn: 1,
+                  mothballed: 1,
+                  // Where each method already runs, for technology diffusion.
+                  strategyId: 1,
+                  capitalStock: 1,
+                  // Physical saturation per cell: see rules/marketSaturation.
+                  demandThrottleFactor: 1,
+                  // Funded worlds read sell-through from the receipt instead.
+                  "producerSettlement.worldEpoch": 1,
+                  "producerSettlement.offeredUnits": 1,
+                  "producerSettlement.soldUnits": 1,
+                },
+              }
+            )
+            .toArray(),
       // Cohort-wide kill switch, read once. Absent means ON.
       (await getGameStateCollection(db)).findOne(
         { _id: "current" },
