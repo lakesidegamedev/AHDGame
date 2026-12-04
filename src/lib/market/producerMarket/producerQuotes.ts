@@ -1084,11 +1084,12 @@ export function quoteProducer(input: {
   });
   const costFloor =
     markup >= 0 &&
+    reference > 0 &&
     !input.soldNothingLastTurn &&
     breakEven != null &&
     Number.isFinite(breakEven) &&
     breakEven > 0
-      ? Math.min(breakEven * 1.05, reference > 0 ? reference * 3 : breakEven * 1.05)
+      ? Math.min(breakEven * 1.05, reference * 3)
       : 0;
   const ceiling = Math.max(undercut, postureFloor, costFloor);
   // Sell-through feedback (autoAskRules). With ask memory the controller decides

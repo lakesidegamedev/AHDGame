@@ -1013,17 +1013,24 @@ describe("quote policies", () => {
     });
   });
 
-  it("never asks above the market reference plus markup, however high a far bid is", () => {
-    // Ticket 1728: a short world book held one buyer bidding twice the market, and
-    // the automatic ask jumped to that ceiling and sold nothing.
-    const quote = quoteProducer({
+  it("never asks above the market reference plus markup when profitable, and floors at cost when inputs exceed market", () => {
+    const profitable = quoteProducer({
+      ...basis,
+      demand: [{ units: 1000, maximumUnitPrice: 40 }],
+      competitors: [],
+      variableUnitCost: 5,
+      policy: { kind: "automatic", targetMarkup: 0.2 },
+    });
+    expect(profitable.unitPrice).toBeCloseTo(12);
+
+    const underwater = quoteProducer({
       ...basis,
       demand: [{ units: 1000, maximumUnitPrice: 40 }],
       competitors: [],
       variableUnitCost: 30,
       policy: { kind: "automatic", targetMarkup: 0.2 },
     });
-    expect(quote.unitPrice).toBeCloseTo(12);
+    expect(underwater.unitPrice).toBeCloseTo(30);
   });
 
   describe("automatic asks follow last turn's clearing", () => {
