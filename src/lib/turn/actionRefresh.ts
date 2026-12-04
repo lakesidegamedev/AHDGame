@@ -163,9 +163,7 @@ export async function processActionRefresh(
     electedRows,
   };
 
-  let ranFresh = false;
   await withTurnValueSettlement(db, "actor-stat-refresh", turn, async (txDb) => {
-    ranFresh = true;
     const fresh = await charactersCollection(txDb)
       .find(
         { _id: { $in: characters.map((c) => c._id) } },
@@ -190,14 +188,6 @@ export async function processActionRefresh(
       .toArray();
     await refreshActorStats(txDb, fresh, config, now, turn, preloadedRoles);
   });
-
-  // Run non-monetary NPP stat decay outside the player-AP transaction so
-  // WiredTiger does not hold snapshot locks across 15k-25k NPP updates.
-  // The per-turn stamp `lastStatDecayTurn` makes this step crash-safe and
-  // idempotent on retry without double-decaying already-updated NPPs.
-  if (ranFresh) {
-    await decayNppStats(db, turn, executives, accountability);
-  }
 }
 
 interface PreloadedActionRefreshRoles {
@@ -519,11 +509,12 @@ async function refreshActorStats(
   // Seat and chair achievements are awarded here, not on profile visits, so a
   // holder who never opens their profile (or leaves before they do) still earns them.
   await afterCommit(db, () => awardOfficeHolderAchievements(unboundDb(db), characters));
+
+  await decayNppStats(db, executives, accountability);
 }
 
 async function decayNppStats(
   db: Db,
-  currentTurn: number,
   executives: Map<CountryId, NationalExecutiveParty>,
   accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>
 ): Promise<void> {
@@ -535,7 +526,7 @@ async function decayNppStats(
   };
   // NPP stat decay mirrors player decay and keeps both stats in the 0-100 range.
   const nppCursor = (await getNppsCollection(db)).find(
-    { retiredAt: null, lastStatDecayTurn: { $ne: currentTurn } },
+    { retiredAt: null },
     {
       projection: {
         _id: 1,
@@ -583,7 +574,6 @@ async function decayNppStats(
           $set: {
             politicalInfluence: newInfluence,
             favorability: newFavorability,
-            lastStatDecayTurn: currentTurn,
           },
         },
       },

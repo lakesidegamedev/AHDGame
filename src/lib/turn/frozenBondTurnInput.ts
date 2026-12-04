@@ -9,21 +9,12 @@ const CHUNK_SIZE = 500;
 interface FrozenBondInputChunk<T extends Document> {
   _id: string;
   values?: T[];
-  compressedValues?: string | InstanceType<typeof BSON.Binary> | Uint8Array;
+  compressedValues?: string;
 }
 
 function decodeChunkValues<T extends Document>(row: FrozenBondInputChunk<T>): T[] {
-  const cv = row.compressedValues;
-  if (cv !== undefined && cv !== null) {
-    let rawBytes: Buffer;
-    if (typeof cv === "string") {
-      rawBytes = Buffer.from(cv, "base64");
-    } else if (cv instanceof Uint8Array) {
-      rawBytes = Buffer.from(cv.buffer, cv.byteOffset, cv.byteLength);
-    } else {
-      rawBytes = Buffer.from(cv.buffer.buffer, cv.buffer.byteOffset, cv.length());
-    }
-    const raw = gunzipSync(rawBytes);
+  if (typeof row.compressedValues === "string") {
+    const raw = gunzipSync(Buffer.from(row.compressedValues, "base64"));
     const parsed = BSON.deserialize(raw) as { values?: T[] };
     return parsed.values ?? [];
   }
@@ -56,11 +47,9 @@ export async function frozenBondTurnInput<T extends Document>(
         const key = `bond-input:${world}:${name}:${turn}:${i}`;
         keys.push(key);
         const slice = values.slice(i, i + CHUNK_SIZE);
-        const compressedValues = new BSON.Binary(
-          gzipSync(BSON.serialize({ values: slice }), {
-            level: 1,
-          })
-        );
+        const compressedValues = gzipSync(BSON.serialize({ values: slice }), {
+          level: 1,
+        }).toString("base64");
         chunks.push({
           _id: key,
           kind: "frozen-bond-turn-input",

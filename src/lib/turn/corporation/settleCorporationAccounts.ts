@@ -40,7 +40,10 @@ import { normalizedEarningsFromHistory } from "@/lib/turn/corporation/earningsRo
 import { applyEquityMethodEarnings } from "@/lib/turn/corporation/equityMethodEarnings";
 import { fundedSectorOpsAll } from "@/lib/market/producerMarket/fundedSectorRules";
 
-import type { SettleCorpInfo } from "@/lib/turn/corporation/settleSupplyAgreements";
+import {
+  addCorpToCorpSettlement,
+  type SettleCorpInfo,
+} from "@/lib/turn/corporation/settleSupplyAgreements";
 
 import type { ProcessSectorsStageContext } from "@/lib/turn/corporation/sectorCalculations";
 
@@ -84,9 +87,9 @@ export function settleCorporationAccounts(
       };
     };
     if (context.totalAdvertisingDeliveredValueAnchor > 0) {
-      // Every buyer allocates its ordinary spend across sellers in proportion
-      // to delivered value. Since addCorpToCorpSettlement is linear in amountAnchor
-      // for both payer and recipient, aggregate in O(B + S) instead of O(B x S).
+      // Every buyer pays every seller, so the per-corp settlement info (a
+      // currency and FX resolution) is read once per corp rather than once per
+      // pair, in the same order the pair loop read it.
       const sellerInfos = context.advertisingSellerDeliveredValues.map(
         ([sellerId, deliveredValueAnchor]) => ({
           sellerId,
@@ -94,64 +97,33 @@ export function settleCorporationAccounts(
           seller: corpInfo(sellerId),
         })
       );
-      let validWeightSum = 0;
-      let lastSellerIdx = -1;
-      for (let i = 0; i < sellerInfos.length; i++) {
-        if (sellerInfos[i].seller) lastSellerIdx = i;
-      }
-      const sellerWeights = new Array<number>(sellerInfos.length).fill(0);
-      let allocatedWeight = 0;
-      for (let i = 0; i < sellerInfos.length; i++) {
-        if (!sellerInfos[i].seller) continue;
-        const w =
-          i === sellerInfos.length - 1
-            ? 1 - allocatedWeight
-            : sellerInfos[i].deliveredValueAnchor / context.totalAdvertisingDeliveredValueAnchor;
-        allocatedWeight += w;
-        if (w > 0) {
-          sellerWeights[i] = w;
-          validWeightSum += w;
-        }
-      }
-      let totalOrdinarySpendAnchor = 0;
-      if (lastSellerIdx >= 0 && validWeightSum > 0) {
-        for (const [buyerId, spendAnchor] of context.marketingSpendAnchorByBuyerId) {
-          const buyer = corpInfo(buyerId);
-          if (!buyer) continue;
-          const deferredTitleAnchor = Math.min(
-            spendAnchor,
-            context.productAdvertisingAnchorByBuyerId.get(buyerId) ?? 0
-          );
-          const ordinarySpendAnchor = Math.max(0, spendAnchor - deferredTitleAnchor);
-          if (!(Number.isFinite(ordinarySpendAnchor) && ordinarySpendAnchor > 0)) continue;
-          const buyerDebitLocal = anchorToCorpCapital(
-            ordinarySpendAnchor * validWeightSum,
-            buyer.ccy,
-            buyer.fxRate
-          );
-          if (!Number.isFinite(buyerDebitLocal)) continue;
-          marketingDeltasLocal.set(
+      for (const [buyerId, spendAnchor] of context.marketingSpendAnchorByBuyerId) {
+        const buyer = corpInfo(buyerId);
+        if (!buyer) continue;
+        const deferredTitleAnchor = Math.min(
+          spendAnchor,
+          context.productAdvertisingAnchorByBuyerId.get(buyerId) ?? 0
+        );
+        const ordinarySpendAnchor = Math.max(0, spendAnchor - deferredTitleAnchor);
+        let allocatedAnchor = 0;
+        for (let i = 0; i < sellerInfos.length; i++) {
+          const { sellerId, deliveredValueAnchor, seller } = sellerInfos[i];
+          if (!seller) continue;
+          const amountAnchor =
+            i === sellerInfos.length - 1
+              ? ordinarySpendAnchor - allocatedAnchor
+              : ordinarySpendAnchor *
+                (deliveredValueAnchor / context.totalAdvertisingDeliveredValueAnchor);
+          allocatedAnchor += amountAnchor;
+          if (amountAnchor <= 0) continue;
+          addCorpToCorpSettlement(
+            marketingDeltasLocal,
             buyerId,
-            (marketingDeltasLocal.get(buyerId) ?? 0) - buyerDebitLocal
+            buyer,
+            sellerId,
+            seller,
+            amountAnchor
           );
-          totalOrdinarySpendAnchor += ordinarySpendAnchor;
-        }
-        if (totalOrdinarySpendAnchor > 0) {
-          for (let i = 0; i < sellerInfos.length; i++) {
-            const w = sellerWeights[i];
-            const seller = sellerInfos[i].seller;
-            if (!(w > 0) || !seller) continue;
-            const sellerCreditLocal = anchorToCorpCapital(
-              totalOrdinarySpendAnchor * w,
-              seller.ccy,
-              seller.fxRate
-            );
-            if (!Number.isFinite(sellerCreditLocal)) continue;
-            marketingDeltasLocal.set(
-              sellerInfos[i].sellerId,
-              (marketingDeltasLocal.get(sellerInfos[i].sellerId) ?? 0) + sellerCreditLocal
-            );
-          }
         }
       }
     }

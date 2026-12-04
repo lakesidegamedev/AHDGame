@@ -7,7 +7,7 @@ import type { SupplyAgreementSettlements } from "./settleSupplyAgreementsAllocat
 const CASH_PHASE = "supply-agreement-cash";
 const CHUNK_PHASE = "supply-agreement-plan-chunk";
 const PROJECTION_PHASE = "supply-agreement-projection";
-const CHUNK_ROWS = 4096;
+const CHUNK_ROWS = 1024;
 export type SupplyPlanPart = Pick<
   SupplyAgreementSettlements,
   "deliveries" | "damages" | "settledPremiums" | "txEntries"
