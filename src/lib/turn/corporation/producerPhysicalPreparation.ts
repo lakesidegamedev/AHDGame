@@ -301,7 +301,8 @@ export type ProducerPhysicalEnv = Pick<
     | "automationPolicyByCountry"
     | "legacyTechStartingYear"
     | "legacyTechMode"
-  >;
+  > &
+    Partial<Pick<CorporationLookups, "exchangeRatesByCurrency">>;
 };
 
 /** Per-commodity rate scaling for one plant's recipe. */
