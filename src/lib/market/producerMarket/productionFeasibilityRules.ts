@@ -6,6 +6,145 @@
  */
 import { runRustFeasibleProduction, rustProducerMarketMode } from "./rustBridge";
 
+export interface SparseProductionConstraint {
+  available: number;
+  /** Column index -> non-zero coefficient. */
+  entries: ReadonlyMap<number, number>;
+}
+
+/**
+ * Sparse-constraint front end to `feasibleProduction`. Avoids allocating
+ * dense m x n coefficient arrays before identical-column reduction and runs
+ * final residual reconciliation directly over non-zero entries.
+ */
+export function feasibleProductionSparse(input: {
+  activities: readonly { id: string; value: number }[];
+  constraints: readonly SparseProductionConstraint[];
+  maximumPivots?: number;
+}): number[] {
+  const n = input.activities.length;
+  const m = input.constraints.length;
+  const ids = new Set<string>();
+  for (let j = 0; j < n; j++) {
+    const a = input.activities[j];
+    if (!a.id || ids.has(a.id) || !Number.isFinite(a.value) || a.value < 0)
+      throw new Error("Invalid production activity");
+    ids.add(a.id);
+  }
+  if (n === 0) return [];
+  if (m === 0) return Array<number>(n).fill(1);
+  // Group identical columns in O(nnz) using sparse entries.
+  const colNonZeros: string[][] = Array.from({ length: n }, (_, j) => [
+    String(input.activities[j].value),
+  ]);
+  for (let i = 0; i < m; i++) {
+    const c = input.constraints[i];
+    if (!Number.isFinite(c.available) || c.available < 0)
+      throw new Error("Invalid production resource constraint");
+    for (const [j, v] of c.entries) {
+      if (!Number.isFinite(v)) throw new Error("Invalid production resource constraint");
+      if (v !== 0) colNonZeros[j].push(`${i}:${v}`);
+    }
+  }
+  const groups = new Map<string, number[]>();
+  for (let j = 0; j < n; j++) {
+    const key = colNonZeros[j].join("|");
+    let members = groups.get(key);
+    if (!members) {
+      members = [];
+      groups.set(key, members);
+    }
+    members.push(j);
+  }
+  const memberLists = [...groups.values()];
+  const gCount = memberLists.length;
+  const groupOfCol = new Int32Array(n);
+  for (let gi = 0; gi < gCount; gi++) {
+    const list = memberLists[gi];
+    for (let k = 0; k < list.length; k++) groupOfCol[list[k]] = gi;
+  }
+  const groupedActivities = memberLists.map((indices) => ({
+    id: input.activities[indices[0]].id,
+    value: input.activities[indices[0]].value * indices.length,
+  }));
+  const groupedConstraints = input.constraints.map((c) => {
+    const coefficients = new Array<number>(gCount).fill(0);
+    for (const [j, v] of c.entries) {
+      if (v !== 0) coefficients[groupOfCol[j]] += v;
+    }
+    return { available: c.available, coefficients };
+  });
+  const fractions = feasibleProduction({
+    activities: groupedActivities,
+    constraints: groupedConstraints,
+    maximumPivots: input.maximumPivots,
+  });
+  const result = new Array<number>(n);
+  for (let gi = 0; gi < gCount; gi++) {
+    const frac = fractions[gi];
+    const list = memberLists[gi];
+    for (let k = 0; k < list.length; k++) result[list[k]] = frac;
+  }
+  return reconcileProductionSparse(result, input.constraints);
+}
+
+function reconcileProductionSparse(
+  result: number[],
+  constraints: readonly SparseProductionConstraint[]
+): number[] {
+  for (let j = 0; j < result.length; j++) {
+    if (!Number.isFinite(result[j]) || result[j] < -1e-7 || result[j] > 1 + 1e-7)
+      throw new Error("Invalid feasible production bound");
+    result[j] = Math.max(0, Math.min(1, result[j]));
+  }
+  const usedOf = (c: SparseProductionConstraint) => {
+    let sum = 0;
+    for (const [j, v] of c.entries) sum += v * result[j];
+    return sum;
+  };
+  const scaleOf = (c: SparseProductionConstraint) => {
+    let absSum = 0;
+    for (const v of c.entries.values()) absSum += Math.abs(v);
+    return Math.max(1, c.available, absSum);
+  };
+  const overBy = (c: SparseProductionConstraint) => (usedOf(c) - c.available) / scaleOf(c);
+  let worst = 0;
+  for (const c of constraints) worst = Math.max(worst, overBy(c));
+  if (worst <= NOISE_RESIDUAL) return result;
+  productionRepairStats.repairs++;
+  productionRepairStats.worstRelative = Math.max(productionRepairStats.worstRelative, worst);
+  for (let pass = 0; pass < 8; pass++) {
+    let repaired = false;
+    for (const c of constraints) {
+      if (overBy(c) <= NOISE_RESIDUAL) continue;
+      let consumed = 0;
+      let supplied = 0;
+      for (const [j, value] of c.entries) {
+        if (value > 0) consumed += value * result[j];
+        else supplied += value * result[j];
+      }
+      const factor = Math.max(0, Math.min(1, (c.available - supplied) / consumed));
+      for (const [j, value] of c.entries) {
+        if (value > 0) result[j] *= factor;
+      }
+      repaired = true;
+    }
+    if (!repaired) break;
+  }
+  let scale = 1;
+  for (const c of constraints) {
+    const used = usedOf(c);
+    if (used > c.available + scaleOf(c) * NOISE_RESIDUAL)
+      scale = Math.min(scale, c.available / used);
+  }
+  if (scale < 1) {
+    productionRepairStats.uniformScales++;
+    for (let j = 0; j < result.length; j++) result[j] *= scale * (1 - 1e-12);
+  }
+  if (worst > LOGGED_RESIDUAL) logFeasibilityRepair(worst, scale);
+  return result;
+}
+
 export function feasibleProduction(input: {
   activities: readonly { id: string; value: number }[];
   constraints: readonly { available: number; coefficients: readonly number[] }[];
@@ -20,7 +159,10 @@ export function feasibleProduction(input: {
       throw new Error("Invalid production activity");
     ids.add(a.id);
   }
-  if (rustProducerMarketMode() === "on" && n > 0 && m > 0) {
+  // Avoid JSON-serializing huge dense matrices through the JSON WASM bridge;
+  // column-reduced small/medium problems benefit from Rust simplex, while
+  // large dense matrices stay in V8 typed arrays without JSON overhead.
+  if (rustProducerMarketMode() === "on" && n > 0 && m > 0 && m * n <= 200_000) {
     const rustResult = runRustFeasibleProduction(input);
     if (rustResult) {
       if (rustResult.nonConverged) productionRepairStats.nonConverged++;
@@ -238,6 +380,12 @@ export const productionRepairStats = {
 const NOISE_RESIDUAL = 1e-9;
 const LOGGED_RESIDUAL = 1e-6;
 
+function logFeasibilityRepair(worst: number, scale: number): void {
+  console.warn(
+    `[production] feasibility residual repaired: worst=${worst.toExponential(2)} uniformScale=${scale.toFixed(6)}`
+  );
+}
+
 export function reconcileProduction(
   result: number[],
   constraints: readonly { available: number; coefficients: readonly number[] }[]
@@ -292,9 +440,6 @@ export function reconcileProduction(
     productionRepairStats.uniformScales++;
     for (let j = 0; j < result.length; j++) result[j] *= scale * (1 - 1e-12);
   }
-  if (worst > LOGGED_RESIDUAL)
-    console.warn(
-      `[production] feasibility residual repaired: worst=${worst.toExponential(2)} uniformScale=${scale.toFixed(6)}`
-    );
+  if (worst > LOGGED_RESIDUAL) logFeasibilityRepair(worst, scale);
   return result;
 }

@@ -4,6 +4,9 @@ import {
   rustProducerMarketMode,
   type RustProducerMarketMode,
 } from "@/lib/config/rustProducerMarket";
+import { bookKey } from "./bookKey";
+import { sortFundedCountryBookRows, type FundedCountryBookRow } from "./fundedBookRules";
+import { compareId, nonNegative, type ProducerTradeReceipt } from "./producerQuotes";
 import type { ProducerMarketResult, SettleProducerMarketStageContext } from "./rules";
 
 export { rustProducerMarketMode, type RustProducerMarketMode };
@@ -11,6 +14,7 @@ export { rustProducerMarketMode, type RustProducerMarketMode };
 interface ProducerMarketWasmModule {
   feasible_production_json(inputJson: string): string;
   settle_producer_market_json(inputJson: string): string;
+  settle_producer_market_bin(u32s: Uint32Array, f64s: Float64Array): Uint8Array;
 }
 
 let cachedModule: ProducerMarketWasmModule | null | undefined;
@@ -18,10 +22,12 @@ let cachedModule: ProducerMarketWasmModule | null | undefined;
 function loadWasmModule(): ProducerMarketWasmModule | null {
   if (cachedModule !== undefined) return cachedModule;
   try {
-    const req = createRequire(import.meta.url);
     const pkgPath = path.resolve(
       process.cwd(),
       "rust/producer-market-wasm/pkg/producer_market_wasm.js"
+    );
+    const req = createRequire(
+      typeof __filename === "string" ? __filename : import.meta.url || pkgPath
     );
     cachedModule = req(pkgPath) as ProducerMarketWasmModule;
   } catch {
@@ -41,83 +47,790 @@ export function runRustFeasibleProduction(input: {
   return JSON.parse(json) as { values: number[]; nonConverged: boolean };
 }
 
+const NONE = 0xffff_ffff;
+const UNKNOWN_SUPPLIER = 0xffff_fffe;
+
+const OF_WHOLE_UNITS = 1 << 0;
+const OF_AFTER_MARKET = 1 << 1;
+const OF_FALLBACK_CASH_ONLY = 1 << 2;
+const OF_HOME_COUNTRY_FIRST = 1 << 3;
+const OF_FAIR_SHARE = 1 << 4;
+const OF_STATE_FIRST_AFTER_HIGHER = 1 << 5;
+const OF_HAS_INTERNAL_SITE = 1 << 6;
+const OF_HAS_MAX_SPEND = 1 << 7;
+const OF_HAS_CONTRACT_PRICE = 1 << 8;
+const OF_HAS_SUPPLIER_OFFER_ID = 1 << 9;
+const OF_HAS_DEMAND_STEP_POS = 1 << 10;
+
+const FF_SELL_OUTSIDE_FIRST = 1 << 0;
+const FF_HAS_INTERNAL_PRICE = 1 << 1;
+
+const HF_TRACK_COUNTRY_BOOKS = 1 << 0;
+const HF_DEFER_WHOLE_ON_OVERDRAFT = 1 << 1;
+const HF_OWN_SITES_FIRST = 1 << 2;
+const HF_TRACK_INTERNAL_DELIV = 1 << 3;
+const HF_OMIT_RECEIPT_FILLS = 1 << 4;
+const HF_HAS_DEMAND_CURVE = 1 << 5;
+const HF_HAS_PREF_FACTORS = 1 << 6;
+const HF_HAS_BLOCKED_PAIRS = 1 << 7;
+
+const FL_INTERNAL = 1 << 0;
+const FL_HOME_COUNTRY = 1 << 1;
+const FL_SKIP_OUTSIDE_FIRST = 1 << 2;
+const FL_HAS_OWN_TIER = 1 << 3;
+
+const sortByIdIfNeeded = <T extends { id: string }>(arr: T[]): T[] => {
+  for (let i = 1; i < arr.length; i++) {
+    if (compareId(arr[i - 1].id, arr[i].id) > 0) {
+      return arr.sort((a, b) => compareId(a.id, b.id));
+    }
+  }
+  return arr;
+};
+
 export function runRustSettleProducerMarket(
   input: SettleProducerMarketStageContext["input"]
 ): ProducerMarketResult | null {
   input.checkBudget?.();
+  // Enforced electricity grid uses the TS grid ledger path.
+  if (input.electricityNetwork?.mode === "enforced") return null;
   const mod = loadWasmModule();
-  if (!mod) return null;
+  if (!mod || typeof mod.settle_producer_market_bin !== "function") return null;
 
-  // Deduplicate shared eligibleOfferIds arrays by reference so JSON stays compact
-  // and Rust builds each HashSet once instead of once per order.
-  const eligibleSetTable: (readonly string[])[] = [];
-  const eligibleSetIndex = new Map<readonly string[], number>();
-  const orders = input.orders.map((o) => {
-    if (!o.eligibleOfferIds) return o;
-    let idx = eligibleSetIndex.get(o.eligibleOfferIds);
-    if (idx === undefined) {
-      idx = eligibleSetTable.length;
-      eligibleSetTable.push(o.eligibleOfferIds);
-      eligibleSetIndex.set(o.eligibleOfferIds, idx);
+  if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
+
+  // 1. Index accounts & validate
+  const numAccounts = input.accounts.length;
+  const acctIdxById = new Map<string, number>();
+  const acctCash = new Float64Array(numAccounts);
+  const acctCredit = new Float64Array(numAccounts);
+  for (let i = 0; i < numAccounts; i++) {
+    const a = input.accounts[i];
+    if (!a.id || acctIdxById.has(a.id)) throw new Error("Duplicate or empty account id");
+    acctIdxById.set(a.id, i);
+    acctCash[i] = nonNegative(a.cash, "operating cash");
+  }
+  if (input.credit) {
+    for (const [id, line] of Object.entries(input.credit)) {
+      const idx = acctIdxById.get(id);
+      if (idx === undefined) throw new Error("Unknown credit account");
+      const amount = nonNegative(line, "intra-turn credit");
+      if (amount > 0) acctCredit[idx] = amount;
     }
-    return { ...o, eligibleOfferIds: undefined, eligibleSetIndex: idx };
-  });
+  }
 
-  // Serialize Maps/Sets to JSON-friendly shapes expected by Rust serde
-  const payload = {
-    ...input,
-    orders,
-    eligibleOfferSets: eligibleSetTable.length > 0 ? eligibleSetTable : undefined,
-    checkBudget: undefined,
-    blockedAccountPairs: input.blockedAccountPairs
-      ? [...input.blockedAccountPairs.entries()].map(([k, v]) => [k, [...v]])
-      : undefined,
-    spilloverUnitsByOrder: input.spilloverUnitsByOrder
-      ? Object.fromEntries(input.spilloverUnitsByOrder.entries())
-      : undefined,
-    accountKinds:
-      "accountKinds" in input && input.accountKinds instanceof Map
-        ? Object.fromEntries(input.accountKinds.entries())
-        : undefined,
-    carriedStockByBook:
-      "carriedStockByBook" in input && input.carriedStockByBook instanceof Map
-        ? Object.fromEntries(input.carriedStockByBook.entries())
-        : undefined,
+  // String interners for commodities, books, lanes, countries, states
+  const commList: string[] = [];
+  const commMap = new Map<string, number>();
+  const internComm = (s: string): number => {
+    let idx = commMap.get(s);
+    if (idx === undefined) {
+      idx = commList.length;
+      commList.push(s);
+      commMap.set(s, idx);
+    }
+    return idx;
+  };
+  const bookList: string[] = [];
+  const bookMap = new Map<string, number>();
+  const internBook = (s: string): number => {
+    let idx = bookMap.get(s);
+    if (idx === undefined) {
+      idx = bookList.length;
+      bookList.push(s);
+      bookMap.set(s, idx);
+    }
+    return idx;
+  };
+  const laneComm: number[] = [];
+  const laneBook: number[] = [];
+  const laneMap = new Map<string, number>();
+  const internLane = (c: string, b: string): { lane: number; ci: number; bi: number } => {
+    const ci = internComm(c);
+    const bi = internBook(b);
+    const k = `${ci}\0${bi}`;
+    let lane = laneMap.get(k);
+    if (lane === undefined) {
+      lane = laneComm.length;
+      laneComm.push(ci);
+      laneBook.push(bi);
+      laneMap.set(k, lane);
+    }
+    return { lane, ci, bi };
+  };
+  const countryList: string[] = [];
+  const countryMap = new Map<string, number>();
+  const internCountry = (s: string | undefined): number => {
+    if (!s) return NONE;
+    let idx = countryMap.get(s);
+    if (idx === undefined) {
+      idx = countryList.length;
+      countryList.push(s);
+      countryMap.set(s, idx);
+    }
+    return idx;
+  };
+  const stateList: string[] = [];
+  const stateMap = new Map<string, number>();
+  const internState = (s: string | undefined): number => {
+    if (!s) return NONE;
+    let idx = stateMap.get(s);
+    if (idx === undefined) {
+      idx = stateList.length;
+      stateList.push(s);
+      stateMap.set(s, idx);
+    }
+    return idx;
   };
 
-  const json = mod.settle_producer_market_json(JSON.stringify(payload));
-  const raw = JSON.parse(json) as ProducerMarketResult & {
-    tradeReceipt: Omit<ProducerMarketResult["tradeReceipt"], "offers" | "orders"> & {
-      supplierOfferSets?: string[][];
-      fills: Array<
-        ProducerMarketResult["tradeReceipt"]["fills"][number] & { supplierSetIndex?: number }
-      >;
-    };
-  };
-  const supSets = raw.tradeReceipt.supplierOfferSets;
-  if (supSets) {
-    for (const fill of raw.tradeReceipt.fills) {
-      if (fill.supplierSetIndex !== undefined) {
-        fill.supplierOfferIds = supSets[fill.supplierSetIndex];
-        delete fill.supplierSetIndex;
+  // 2. Index offers & validate
+  const numOffers = input.offers.length;
+  const offerIdxById = new Map<string, number>();
+  const offerU32 = new Uint32Array(numOffers * 8);
+  const offerF64 = new Float64Array(numOffers * 4);
+  for (let i = 0; i < numOffers; i++) {
+    const offer = input.offers[i];
+    if (!offer.id || offerIdxById.has(offer.id)) throw new Error("Duplicate or empty offer id");
+    const aIdx = acctIdxById.get(offer.accountId);
+    if (aIdx === undefined) throw new Error("Unknown seller account");
+    const unitPrice = nonNegative(offer.unitPrice, "offer price");
+    const hasInternal = offer.internalUnitPrice != null;
+    const internalPrice = hasInternal
+      ? nonNegative(offer.internalUnitPrice!, "internal offer price")
+      : 0;
+    const units = nonNegative(offer.units, "offer units");
+    const avail = Math.min(
+      units,
+      offer.deliverableUnits == null
+        ? units
+        : nonNegative(offer.deliverableUnits, "delivery ceiling")
+    );
+    offerIdxById.set(offer.id, i);
+    const { lane, ci, bi } = internLane(offer.commodity, offer.book);
+    const uBase = i * 8;
+    offerU32[uBase] = aIdx;
+    offerU32[uBase + 1] = lane;
+    offerU32[uBase + 2] = ci;
+    offerU32[uBase + 3] = bi;
+    offerU32[uBase + 4] = internCountry(offer.countryId);
+    offerU32[uBase + 5] = internState(offer.stateId);
+    offerU32[uBase + 6] =
+      (offer.sellOutsideFirst ? FF_SELL_OUTSIDE_FIRST : 0) |
+      (hasInternal ? FF_HAS_INTERNAL_PRICE : 0);
+    offerU32[uBase + 7] = i; // filled with id rank below if not sorted
+    const fBase = i * 4;
+    offerF64[fBase] = avail;
+    offerF64[fBase + 1] = unitPrice;
+    offerF64[fBase + 2] = internalPrice;
+    offerF64[fBase + 3] = 0;
+  }
+  // Compute dense id rank for offers (O(N) fast path when already sorted by id)
+  let offersSortedById = true;
+  for (let i = 1; i < numOffers; i++) {
+    if (compareId(input.offers[i - 1].id, input.offers[i].id) > 0) {
+      offersSortedById = false;
+      break;
+    }
+  }
+  if (!offersSortedById) {
+    const order = Array.from({ length: numOffers }, (_, i) => i);
+    order.sort((a, b) => compareId(input.offers[a].id, input.offers[b].id));
+    for (let rank = 0; rank < numOffers; rank++) {
+      offerU32[order[rank] * 8 + 7] = rank;
+    }
+  }
+
+  // 3. Index orders & validate
+  const numOrders = input.orders.length;
+  const orderIdxById = new Map<string, number>();
+  const orderU32 = new Uint32Array(numOrders * 16);
+  const orderF64 = new Float64Array(numOrders * 5);
+
+  const qtyGroupMap = new Map<
+    string,
+    {
+      idx: number;
+      accountId: string;
+      commodity: string;
+      book: string;
+      maximumUnits: number;
+      countryId?: string;
+    }
+  >();
+  const qtyGroupMax: number[] = [];
+  const spendGroupMap = new Map<string, number>();
+  const spendGroupMax: number[] = [];
+
+  const eligSetByRef = new Map<readonly string[], number>();
+  const eligSetLists: number[][] = [];
+  let totalEligEntries = 0;
+
+  const spillBookIdxs: number[] = [];
+  const fbOfferIdxs: number[] = [];
+
+  for (let i = 0; i < numOrders; i++) {
+    const order = input.orders[i];
+    if (!order.id || orderIdxById.has(order.id)) throw new Error("Duplicate or empty order id");
+    const aIdx = acctIdxById.get(order.accountId);
+    if (aIdx === undefined) throw new Error("Unknown buyer account");
+    const units = nonNegative(order.units, "order units");
+    const maxPrice = nonNegative(order.maximumUnitPrice, "limit price");
+    let contractPrice = 0;
+    const hasContract = order.contractUnitPrice != null;
+    if (hasContract) {
+      contractPrice = nonNegative(order.contractUnitPrice!, "contract price");
+      if (!order.supplierOfferId || contractPrice > maxPrice)
+        throw new Error("Contract price requires a named supplier within the buyer limit");
+    }
+    let qgIdx = NONE;
+    if (order.quantityGroup) {
+      const { id, maximumUnits } = order.quantityGroup;
+      nonNegative(maximumUnits, "group quantity");
+      if (!id) throw new Error("Missing purchase group identity");
+      const prior = qtyGroupMap.get(id);
+      if (
+        prior &&
+        (prior.accountId !== order.accountId ||
+          prior.commodity !== order.commodity ||
+          prior.book !== order.book ||
+          prior.maximumUnits !== maximumUnits ||
+          prior.countryId !== order.countryId)
+      )
+        throw new Error("Inconsistent purchase group");
+      if (!prior) {
+        qgIdx = qtyGroupMax.length;
+        qtyGroupMax.push(maximumUnits);
+        qtyGroupMap.set(id, {
+          idx: qgIdx,
+          accountId: order.accountId,
+          commodity: order.commodity,
+          book: order.book,
+          maximumUnits,
+          countryId: order.countryId,
+        });
+      } else {
+        qgIdx = prior.idx;
       }
     }
-    delete raw.tradeReceipt.supplierOfferSets;
+    const hasMaxSpend = order.maximumSpend != null;
+    const maxSpend = hasMaxSpend ? nonNegative(order.maximumSpend!, "order spending limit") : 0;
+    const prio = order.priority ?? 0;
+    if (order.priority != null && !Number.isFinite(order.priority))
+      throw new Error("Invalid priority");
+    let sgIdx = NONE;
+    if (order.spendGroup) {
+      nonNegative(order.spendGroup.maximumSpend, "spend group limit");
+      const existing = spendGroupMap.get(order.spendGroup.id);
+      if (existing === undefined) {
+        sgIdx = spendGroupMax.length;
+        spendGroupMax.push(order.spendGroup.maximumSpend);
+        spendGroupMap.set(order.spendGroup.id, sgIdx);
+      } else {
+        sgIdx = existing;
+      }
+    }
+    orderIdxById.set(order.id, i);
+
+    let eligIdx = NONE;
+    if (order.eligibleOfferIds) {
+      let existing = eligSetByRef.get(order.eligibleOfferIds);
+      if (existing === undefined) {
+        existing = eligSetLists.length;
+        const resolved: number[] = [];
+        for (let k = 0; k < order.eligibleOfferIds.length; k++) {
+          const fi = offerIdxById.get(order.eligibleOfferIds[k]);
+          if (fi !== undefined) resolved.push(fi);
+        }
+        eligSetLists.push(resolved);
+        totalEligEntries += resolved.length;
+        eligSetByRef.set(order.eligibleOfferIds, existing);
+      }
+      eligIdx = existing;
+    }
+
+    const spillStart = spillBookIdxs.length;
+    let spillLen = 0;
+    if (order.spillBooks && order.spillBooks.length > 0) {
+      for (let k = 0; k < order.spillBooks.length; k++) {
+        spillBookIdxs.push(internBook(order.spillBooks[k]));
+      }
+      spillLen = order.spillBooks.length;
+    }
+
+    const fbStart = fbOfferIdxs.length;
+    let fbLen = 0;
+    if (order.fallbackOfferIds && order.fallbackOfferIds.length > 0) {
+      for (let k = 0; k < order.fallbackOfferIds.length; k++) {
+        const fi = offerIdxById.get(order.fallbackOfferIds[k]);
+        fbOfferIdxs.push(fi !== undefined ? fi : NONE);
+      }
+      fbLen = order.fallbackOfferIds.length;
+    }
+
+    const { lane, ci, bi } = internLane(order.commodity, order.book);
+    const regStateStr = order.book.startsWith("state:") ? order.book.slice(6) : order.stateId;
+    const supIdx = order.supplierOfferId
+      ? (offerIdxById.get(order.supplierOfferId) ?? UNKNOWN_SUPPLIER)
+      : NONE;
+
+    let oflags = 0;
+    if (order.wholeUnits) oflags |= OF_WHOLE_UNITS;
+    if (order.afterMarket) oflags |= OF_AFTER_MARKET;
+    if (order.fallbackCashOnly) oflags |= OF_FALLBACK_CASH_ONLY;
+    if (order.homeCountryFirst) oflags |= OF_HOME_COUNTRY_FIRST;
+    if (order.fairShare) oflags |= OF_FAIR_SHARE;
+    if (order.stateFirstAfterHigherPriority) oflags |= OF_STATE_FIRST_AFTER_HIGHER;
+    if (order.internalAccountingSiteId) oflags |= OF_HAS_INTERNAL_SITE;
+    if (hasMaxSpend) oflags |= OF_HAS_MAX_SPEND;
+    if (hasContract) oflags |= OF_HAS_CONTRACT_PRICE;
+    if (order.supplierOfferId) oflags |= OF_HAS_SUPPLIER_OFFER_ID;
+    if (order.demandStep && order.demandStep > 0) oflags |= OF_HAS_DEMAND_STEP_POS;
+
+    const uBase = i * 16;
+    orderU32[uBase] = aIdx;
+    orderU32[uBase + 1] = lane;
+    orderU32[uBase + 2] = ci;
+    orderU32[uBase + 3] = bi;
+    orderU32[uBase + 4] = internCountry(order.countryId);
+    orderU32[uBase + 5] = internState(order.stateId);
+    orderU32[uBase + 6] = internState(regStateStr);
+    orderU32[uBase + 7] = supIdx;
+    orderU32[uBase + 8] = eligIdx;
+    orderU32[uBase + 9] = qgIdx;
+    orderU32[uBase + 10] = sgIdx;
+    orderU32[uBase + 11] = spillStart;
+    orderU32[uBase + 12] = spillLen;
+    orderU32[uBase + 13] = fbStart;
+    orderU32[uBase + 14] = fbLen;
+    orderU32[uBase + 15] = oflags;
+
+    const fBase = i * 5;
+    orderF64[fBase] = units;
+    orderF64[fBase + 1] = maxPrice;
+    orderF64[fBase + 2] = maxSpend;
+    orderF64[fBase + 3] = contractPrice;
+    orderF64[fBase + 4] = prio;
   }
-  const { turn, fills, tradeCount, ...restReceipt } = raw.tradeReceipt as Omit<
-    ProducerMarketResult["tradeReceipt"],
-    "offers" | "orders"
-  >;
+
+  // Settlement order indices (O(N) check if already sorted)
+  const compareOrders = (ia: number, ib: number) => {
+    const a = input.orders[ia];
+    const b = input.orders[ib];
+    return (
+      (b.priority ?? 0) - (a.priority ?? 0) ||
+      Number(!!b.supplierOfferId) - Number(!!a.supplierOfferId) ||
+      compareId(a.id, b.id)
+    );
+  };
+  let ordersSorted = true;
+  for (let i = 1; i < numOrders; i++) {
+    if (compareOrders(i - 1, i) > 0) {
+      ordersSorted = false;
+      break;
+    }
+  }
+  const sortedOrders = new Uint32Array(numOrders);
+  if (ordersSorted) {
+    for (let i = 0; i < numOrders; i++) sortedOrders[i] = i;
+  } else {
+    const tmp = Array.from({ length: numOrders }, (_, i) => i);
+    tmp.sort(compareOrders);
+    for (let i = 0; i < numOrders; i++) sortedOrders[i] = tmp[i];
+  }
+
+  // Market-first accounts
+  const marketFirstAccts: number[] = [];
+  if (input.marketFirstAccounts) {
+    for (const id of input.marketFirstAccounts) {
+      const idx = acctIdxById.get(id);
+      if (idx !== undefined) marketFirstAccts.push(idx);
+    }
+  }
+
+  // Blocked pairs
+  const blockedEdges: number[] = [];
+  if (input.blockedAccountPairs) {
+    for (const [acct, blocked] of input.blockedAccountPairs) {
+      const a = acctIdxById.get(acct);
+      if (a === undefined) continue;
+      for (const other of blocked) {
+        const b = acctIdxById.get(other);
+        if (b !== undefined) {
+          blockedEdges.push(a, b);
+        }
+      }
+    }
+  }
+
+  // Spillover units by order
+  const spOrderIdxs: number[] = [];
+  const spUnits: number[] = [];
+  if (input.spilloverUnitsByOrder && input.trackCountryBooks) {
+    for (const [id, u] of input.spilloverUnitsByOrder) {
+      const oi = orderIdxById.get(id);
+      if (oi !== undefined) {
+        spOrderIdxs.push(oi);
+        spUnits.push(u);
+      }
+    }
+  }
+
+  // Demand curve preference factors
+  const prefAcctIdxs: number[] = [];
+  const prefVals: number[] = [];
+  if (input.demandCurve?.preferenceByAccount) {
+    for (const [id, val] of Object.entries(input.demandCurve.preferenceByAccount)) {
+      const ai = acctIdxById.get(id);
+      if (ai !== undefined) {
+        prefAcctIdxs.push(ai);
+        prefVals.push(val);
+      }
+    }
+  }
+
+  let hflags = 0;
+  if (input.trackCountryBooks === true) hflags |= HF_TRACK_COUNTRY_BOOKS;
+  if (input.deferWholePurchasesOnOverdraft) hflags |= HF_DEFER_WHOLE_ON_OVERDRAFT;
+  if (input.ownSitesFirst) hflags |= HF_OWN_SITES_FIRST;
+  if (input.trackInternalDeliveries) hflags |= HF_TRACK_INTERNAL_DELIV;
+  if (input.omitReceiptFills) hflags |= HF_OMIT_RECEIPT_FILLS;
+  if (input.demandCurve) hflags |= HF_HAS_DEMAND_CURVE;
+  if (prefAcctIdxs.length > 0) hflags |= HF_HAS_PREF_FACTORS;
+  if (blockedEdges.length > 0) hflags |= HF_HAS_BLOCKED_PAIRS;
+
+  const numLanes = laneComm.length;
+  const numEligSets = eligSetLists.length;
+  const numBlockedEdges = blockedEdges.length / 2;
+
+  const totalU32 =
+    22 +
+    numLanes * 2 +
+    numOffers * 8 +
+    numOrders * 16 +
+    numOrders +
+    (numEligSets + 1) +
+    totalEligEntries +
+    spillBookIdxs.length +
+    fbOfferIdxs.length +
+    marketFirstAccts.length +
+    blockedEdges.length +
+    spOrderIdxs.length +
+    prefAcctIdxs.length;
+
+  const u32s = new Uint32Array(totalU32);
+  u32s[0] = hflags;
+  u32s[1] = numAccounts;
+  u32s[2] = numOffers;
+  u32s[3] = numOrders;
+  u32s[4] = numLanes;
+  u32s[5] = commList.length;
+  u32s[6] = bookList.length;
+  u32s[7] = countryList.length;
+  u32s[8] = stateList.length;
+  u32s[9] = qtyGroupMax.length;
+  u32s[10] = spendGroupMax.length;
+  u32s[11] = numEligSets;
+  u32s[12] = commMap.get("freight") ?? NONE;
+  u32s[13] = commMap.get("energy") ?? NONE;
+  u32s[14] = numBlockedEdges;
+  u32s[15] = totalEligEntries;
+  u32s[16] = spillBookIdxs.length;
+  u32s[17] = fbOfferIdxs.length;
+  u32s[18] = marketFirstAccts.length;
+  u32s[19] = spOrderIdxs.length;
+  u32s[20] = prefAcctIdxs.length;
+  u32s[21] = 0;
+
+  let u = 22;
+  u32s.set(laneComm, u);
+  u += numLanes;
+  u32s.set(laneBook, u);
+  u += numLanes;
+  u32s.set(offerU32, u);
+  u += numOffers * 8;
+  u32s.set(orderU32, u);
+  u += numOrders * 16;
+  u32s.set(sortedOrders, u);
+  u += numOrders;
+
+  let eOff = 0;
+  u32s[u++] = 0;
+  for (let i = 0; i < numEligSets; i++) {
+    eOff += eligSetLists[i].length;
+    u32s[u++] = eOff;
+  }
+  for (let i = 0; i < numEligSets; i++) {
+    u32s.set(eligSetLists[i], u);
+    u += eligSetLists[i].length;
+  }
+  u32s.set(spillBookIdxs, u);
+  u += spillBookIdxs.length;
+  u32s.set(fbOfferIdxs, u);
+  u += fbOfferIdxs.length;
+  u32s.set(marketFirstAccts, u);
+  u += marketFirstAccts.length;
+  u32s.set(blockedEdges, u);
+  u += blockedEdges.length;
+  u32s.set(spOrderIdxs, u);
+  u += spOrderIdxs.length;
+  u32s.set(prefAcctIdxs, u);
+
+  const totalF64 =
+    numAccounts * 2 +
+    numOffers * 4 +
+    numOrders * 5 +
+    qtyGroupMax.length +
+    spendGroupMax.length +
+    spUnits.length +
+    1 +
+    prefVals.length;
+  const f64s = new Float64Array(totalF64);
+  let f = 0;
+  f64s.set(acctCash, f);
+  f += numAccounts;
+  f64s.set(acctCredit, f);
+  f += numAccounts;
+  f64s.set(offerF64, f);
+  f += numOffers * 4;
+  f64s.set(orderF64, f);
+  f += numOrders * 5;
+  f64s.set(qtyGroupMax, f);
+  f += qtyGroupMax.length;
+  f64s.set(spendGroupMax, f);
+  f += spendGroupMax.length;
+  f64s.set(spUnits, f);
+  f += spUnits.length;
+  f64s[f++] = input.demandCurve?.priceSensitivity ?? 0;
+  f64s.set(prefVals, f);
+
+  // Execute Rust WASM binary kernel
+  const outBytes = mod.settle_producer_market_bin(u32s, f64s);
+
+  // Decode output directly via aligned typed array views
+  const hdr = new Uint32Array(outBytes.buffer, outBytes.byteOffset, 16);
+  const outNumAccounts = hdr[0];
+  const outNumOffers = hdr[1];
+  const outNumOrders = hdr[2];
+  const outNumPrices = hdr[3];
+  const outNumFills = hdr[4];
+  const outNumSupSets = hdr[5];
+  const outTotalSupElems = hdr[6];
+  const outNumIntDeliv = hdr[7];
+  const outNumCBooks = hdr[8];
+  const outNumRBooks = hdr[9];
+  const tradeCount = hdr[10] + hdr[11] * 4294967296;
+
+  const outTotalF64 =
+    outNumAccounts +
+    outNumOffers * 5 +
+    outNumOrders * 4 +
+    outNumPrices * 3 +
+    outNumFills * 3 +
+    outNumIntDeliv +
+    outNumCBooks * 8 +
+    outNumRBooks * 2;
+  const outF64 = new Float64Array(outBytes.buffer, outBytes.byteOffset + 64, outTotalF64);
+  const u32ByteOff = outBytes.byteOffset + 64 + outTotalF64 * 8;
+  const outTotalU32 =
+    outNumPrices * 2 +
+    outNumFills * 8 +
+    (outNumSupSets + 1) +
+    outTotalSupElems +
+    outNumIntDeliv * 2 +
+    outNumCBooks * 2 +
+    outNumRBooks * 2;
+  const outU32 = new Uint32Array(outBytes.buffer, u32ByteOff, outTotalU32);
+
+  let rf = 0;
+  const accountsOut: ProducerMarketResult["accounts"] = new Array(outNumAccounts);
+  for (let i = 0; i < outNumAccounts; i++) {
+    accountsOut[i] = { id: input.accounts[i].id, cash: outF64[rf++] };
+  }
+
+  const offersOut: ProducerMarketResult["offers"] = new Array(outNumOffers);
+  for (let i = 0; i < outNumOffers; i++) {
+    const soldUnits = outF64[rf++];
+    const internalDeliveredUnits = outF64[rf++];
+    const deliveredUnits = outF64[rf++];
+    const revenue = outF64[rf++];
+    const internalValue = outF64[rf++];
+    const row: ProducerMarketResult["offers"][number] = {
+      id: input.offers[i].id,
+      offeredUnits: offerF64[i * 4],
+      soldUnits,
+      internalDeliveredUnits,
+      deliveredUnits,
+      revenue,
+    };
+    if (!Number.isNaN(internalValue)) row.internalValue = internalValue;
+    offersOut[i] = row;
+  }
+
+  const ordersOut: ProducerMarketResult["orders"] = new Array(outNumOrders);
+  for (let i = 0; i < outNumOrders; i++) {
+    const deliveredUnits = outF64[rf++];
+    const cost = outF64[rf++];
+    const internalCost = outF64[rf++];
+    const internalDeliveredUnits = outF64[rf++];
+    const row: ProducerMarketResult["orders"][number] = {
+      id: input.orders[i].id,
+      requestedUnits: input.orders[i].units,
+      deliveredUnits,
+      cost,
+    };
+    if (!Number.isNaN(internalCost)) row.internalCost = internalCost;
+    if (!Number.isNaN(internalDeliveredUnits)) row.internalDeliveredUnits = internalDeliveredUnits;
+    ordersOut[i] = row;
+  }
+
+  let ru = 0;
+  const pricesOut: ProducerMarketResult["prices"] = new Array(outNumPrices);
+  for (let i = 0; i < outNumPrices; i++) {
+    const units = outF64[rf++];
+    const value = outF64[rf++];
+    const unitPrice = outF64[rf++];
+    const ci = outU32[ru++];
+    const bi = outU32[ru++];
+    pricesOut[i] = {
+      commodity: commList[ci],
+      book: bookList[bi],
+      units,
+      value,
+      unitPrice,
+    };
+  }
+  pricesOut.sort((a, b) => compareId(bookKey(a.commodity, a.book), bookKey(b.commodity, b.book)));
+
+  // Decode supplier offer sets table first so fills share exact array references
+  const fillsU32Base = ru;
+  ru += outNumFills * 8;
+  const supSetTable: string[][] = new Array(outNumSupSets);
+  const supOffsetsBase = ru;
+  ru += outNumSupSets + 1;
+  const supElemsBase = ru;
+  for (let s = 0; s < outNumSupSets; s++) {
+    const s0 = outU32[supOffsetsBase + s];
+    const s1 = outU32[supOffsetsBase + s + 1];
+    const ids: string[] = new Array(s1 - s0);
+    for (let k = s0; k < s1; k++) {
+      ids[k - s0] = input.offers[outU32[supElemsBase + k]].id;
+    }
+    supSetTable[s] = ids;
+  }
+  ru += outTotalSupElems;
+
+  const fills: ProducerTradeReceipt["fills"] = new Array(outNumFills);
+  for (let i = 0; i < outNumFills; i++) {
+    const unitPrice = outF64[rf++];
+    const units = outF64[rf++];
+    const reservedUnits = outF64[rf++];
+    const ub = fillsU32Base + i * 8;
+    const oi = outU32[ub];
+    const fl = outU32[ub + 1];
+    const sc = outU32[ub + 2];
+    const bc = outU32[ub + 3];
+    const ss = outU32[ub + 4];
+    const sb = outU32[ub + 5];
+    const supSetIdx = outU32[ub + 6];
+    const fill: ProducerTradeReceipt["fills"][number] = {
+      orderId: input.orders[oi].id,
+      kind: (fl & FL_INTERNAL) !== 0 ? "internalTransfer" : "sale",
+      unitPrice,
+      units,
+    };
+    if (!Number.isNaN(reservedUnits)) fill.reservedUnits = reservedUnits;
+    if (sc !== NONE) fill.sellerCountry = countryList[sc];
+    if (bc !== NONE) fill.buyerCountry = countryList[bc];
+    if (ss !== NONE) fill.sellerState = stateList[ss];
+    if ((fl & FL_HOME_COUNTRY) !== 0) fill.homeCountry = true;
+    if (sb !== NONE) fill.spillBook = bookList[sb];
+    if ((fl & FL_HAS_OWN_TIER) !== 0) fill.ownTier = ((fl >> 4) & 3) as 0 | 1 | 2;
+    if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
+    if (supSetIdx !== NONE) fill.supplierOfferIds = supSetTable[supSetIdx];
+    fills[i] = fill;
+  }
+
+  let internalDeliveries: ProducerMarketResult["internalDeliveries"];
+  if (input.trackInternalDeliveries) {
+    const arr: NonNullable<ProducerMarketResult["internalDeliveries"]> = new Array(outNumIntDeliv);
+    for (let i = 0; i < outNumIntDeliv; i++) {
+      const units = outF64[rf++];
+      const fi = outU32[ru++];
+      const oi = outU32[ru++];
+      arr[i] = { offerId: input.offers[fi].id, orderId: input.orders[oi].id, units };
+    }
+    arr.sort((a, b) => compareId(a.offerId, b.offerId) || compareId(a.orderId, b.orderId));
+    internalDeliveries = arr;
+  }
+
+  let countryBooks: FundedCountryBookRow[] | undefined;
+  let regionalBooks: ProducerMarketResult["regionalBooks"];
+  if (input.trackCountryBooks === true) {
+    const cRows: FundedCountryBookRow[] = new Array(outNumCBooks);
+    for (let i = 0; i < outNumCBooks; i++) {
+      const supply = outF64[rf++];
+      const demand = outF64[rf++];
+      const imports = outF64[rf++];
+      const exports = outF64[rf++];
+      const requested = outF64[rf++];
+      const funded = outF64[rf++];
+      const filled = outF64[rf++];
+      const spilloverRequested = outF64[rf++];
+      const cIdx = outU32[ru++];
+      const commIdx = outU32[ru++];
+      const row: FundedCountryBookRow = {
+        countryId: countryList[cIdx],
+        commodity: commList[commIdx],
+        supply,
+        demand,
+        imports,
+        exports,
+      };
+      if (!Number.isNaN(requested)) row.requested = requested;
+      if (!Number.isNaN(funded)) row.funded = funded;
+      if (!Number.isNaN(filled)) row.filled = filled;
+      if (!Number.isNaN(spilloverRequested)) row.spilloverRequested = spilloverRequested;
+      cRows[i] = row;
+    }
+    countryBooks = sortFundedCountryBookRows(cRows);
+    if (outNumRBooks > 0) {
+      const rRows: NonNullable<ProducerMarketResult["regionalBooks"]> = new Array(outNumRBooks);
+      for (let i = 0; i < outNumRBooks; i++) {
+        const funded = outF64[rf++];
+        const filled = outF64[rf++];
+        const sIdx = outU32[ru++];
+        const commIdx = outU32[ru++];
+        rRows[i] = { stateId: stateList[sIdx], commodity: commList[commIdx], funded, filled };
+      }
+      rRows.sort((a, b) => compareId(a.stateId, b.stateId) || compareId(a.commodity, b.commodity));
+      regionalBooks = rRows;
+    }
+  }
+
+  const tradeReceipt: ProducerTradeReceipt = {
+    turn: input.turn,
+    offers: input.offers,
+    orders: input.orders,
+    ...(input.blockedAccountPairs?.size
+      ? {
+          blockedAccountPairs: [...input.blockedAccountPairs].map(
+            ([account, blocked]) => [account, [...blocked]] as const
+          ),
+        }
+      : {}),
+    fills,
+    tradeCount,
+  };
+
   return {
-    ...raw,
-    tradeReceipt: {
-      turn,
-      offers: input.offers,
-      orders: input.orders,
-      fills,
-      tradeCount,
-      ...restReceipt,
-    },
+    accounts: sortByIdIfNeeded(accountsOut),
+    tradeReceipt,
+    offers: sortByIdIfNeeded(offersOut),
+    orders: sortByIdIfNeeded(ordersOut),
+    ...(internalDeliveries ? { internalDeliveries } : {}),
+    prices: pricesOut,
+    ...(countryBooks ? { countryBooks } : {}),
+    ...(regionalBooks ? { regionalBooks } : {}),
   };
 }
 

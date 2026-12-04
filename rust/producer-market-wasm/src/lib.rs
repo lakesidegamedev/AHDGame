@@ -4,6 +4,7 @@ mod fair_share;
 mod feasibility;
 mod pool;
 mod settle;
+mod settle_bin;
 mod types;
 mod whole_purchases;
 
@@ -27,4 +28,9 @@ pub fn settle_producer_market_json(input_json: &str) -> Result<String, JsValue> 
         .map_err(|e| JsValue::from_str(&e))?;
     serde_json::to_string(&out)
         .map_err(|e| JsValue::from_str(&format!("settle_producer_market serialize error: {}", e)))
+}
+
+#[wasm_bindgen]
+pub fn settle_producer_market_bin(u32s: &[u32], f64s: &[f64]) -> Result<Vec<u8>, JsValue> {
+    settle_bin::settle_producer_market_bin(u32s, f64s).map_err(|e| JsValue::from_str(&e))
 }
