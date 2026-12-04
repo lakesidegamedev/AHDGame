@@ -51,11 +51,21 @@ export async function freezeCountyPopulationPlans(
       { projection: { _id: 1, countryId: 1, stateId: 1, population: 1, baselinePopulation: 1 } }
     )
     .toArray();
+  const countiesByState = new Map<string, typeof counties>();
+  for (const c of counties) {
+    const list = countiesByState.get(c.stateId);
+    if (list) list.push(c);
+    else countiesByState.set(c.stateId, [c]);
+  }
+  const references = await Promise.all(
+    states.map((state) => loadPopulationSubdivisionReference(state._id, state.countryId))
+  );
   const plans = new Map<string, ReturnType<typeof advanceCountyPopulations>>();
   const inputs = new Map(regions.map((r) => [r.regionId, r]));
-  for (const state of states) {
-    const rows = counties.filter((c) => c.stateId === state._id);
-    const reference = await loadPopulationSubdivisionReference(state._id, state.countryId);
+  for (let si = 0; si < states.length; si++) {
+    const state = states[si];
+    const rows = countiesByState.get(state._id) ?? [];
+    const reference = references[si];
     const ids = new Set(rows.map((c) => c._id));
     if (
       rows.length !== reference.length ||
@@ -66,6 +76,7 @@ export async function freezeCountyPopulationPlans(
       rows.reduce((n, c) => n + c.population, 0) !== state.population
     )
       throw new Error(`County populations not initialized or inconsistent for ${state._id}`);
+    const refPopById = new Map(reference.map((r) => [r.id, r.population]));
     plans.set(
       state._id,
       advanceCountyPopulations(
@@ -73,7 +84,7 @@ export async function freezeCountyPopulationPlans(
         inputs.get(state._id)!.stateAfter.population,
         rows.map((c) => ({
           id: c._id,
-          population: c.baselinePopulation ?? reference.find((r) => r.id === c._id)!.population,
+          population: c.baselinePopulation ?? refPopById.get(c._id)!,
         }))
       )
     );

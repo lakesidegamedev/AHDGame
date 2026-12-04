@@ -119,13 +119,18 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         ]);
         (phaseResults as Record<string, unknown>).extractionAutoStrategy =
           extractionAutoStrategyResult;
+        // actionRefresh and fundGeneration both open snapshot transactions that
+        // bulkWrite characters, so chain them to avoid WiredTiger WriteConflict
+        // aborts while keeping both concurrent with corporationTurn.
         const financeWork = [
-          runtime.runPhase("actionRefresh", () =>
-            processActionRefresh(characters, config, gameNow, newTurn)
-          ),
-          runtime.runPhase("fundGeneration", () =>
-            processFundGeneration(characters, gameNow, stateMap, gameState.forexEnabled, newTurn)
-          ),
+          (async () => {
+            await runtime.runPhase("actionRefresh", () =>
+              processActionRefresh(characters, config, gameNow, newTurn)
+            );
+            return runtime.runPhase("fundGeneration", () =>
+              processFundGeneration(characters, gameNow, stateMap, gameState.forexEnabled, newTurn)
+            );
+          })(),
           corpActionsPaused
             ? Promise.resolve(null)
             : runtime.runPhase(
@@ -145,7 +150,7 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           await Promise.allSettled(financeWork);
           throw error;
         }
-        const [, fundGenResults, corpTurnResults] = financeResults;
+        const [fundGenResults, corpTurnResults] = financeResults;
 
         if (corpActionsPaused) {
           await runtime.markPhaseSkipped(
