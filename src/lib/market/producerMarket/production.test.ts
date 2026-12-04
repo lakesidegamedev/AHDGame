@@ -1451,10 +1451,14 @@ describe("receipt-backed production", () => {
     // The ask follows the cost.
     expect(run(9).askingUnitPrice).toBeCloseTo(9.9);
     expect(run(9, -0.1).askingUnitPrice).toBeCloseTo(8.1);
-    // Capped at 3x the reference price.
-    const capped = run(40);
+    // Markup capped at 3x the reference price when unit cost is under the ceiling.
+    const capped = run(29);
     expect(capped.askingUnitPrice).toBeCloseTo(30);
-    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 40, capped: true });
+    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 29, capped: true });
+    // Never forces a cost-plus quote below actual unit cost when the ceiling is lower.
+    const aboveCeilingCost = run(40);
+    expect(aboveCeilingCost.askingUnitPrice).toBeCloseTo(44);
+    expect(aboveCeilingCost.costPlus).toEqual({ markup: 0.1, unitCost: 40 });
     // No cost history: the market price, and the receipt says so.
     const fallback = run(undefined);
     expect(fallback.askingUnitPrice).toBeCloseTo(10);

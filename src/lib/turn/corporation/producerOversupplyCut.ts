@@ -1,6 +1,5 @@
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import {
-  OVERSUPPLY_CUT_COMMODITIES,
   buyerPressureOf,
   cashCoverShare,
   oversupplyScale,
@@ -34,9 +33,7 @@ export function applyOversupplyCut(
     }
     return c;
   };
-  for (const commodity of OVERSUPPLY_CUT_COMMODITIES) {
-    const seen = last.get(commodity);
-    if (!seen) continue;
+  for (const [commodity, seen] of last) {
     let planned = 0;
     for (const p of plans)
       for (const o of p.outputs)

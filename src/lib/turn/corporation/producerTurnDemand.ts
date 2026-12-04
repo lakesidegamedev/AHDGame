@@ -73,7 +73,6 @@ import { type ProfitOwnerKind } from "@/lib/market/producerMarket/profitDistribu
 import { type MarketAccount } from "@/lib/market/producerMarket/rules";
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import { fundedFreightDispatchMultiplier } from "@/lib/market/producerMarket/fundedFreightDispatchRules";
-import { OVERSUPPLY_CUT_COMMODITIES } from "@/lib/market/producerMarket/oversupplyCutRules";
 import { applyOversupplyCut } from "./producerOversupplyCut";
 export { applyOversupplyCut } from "./producerOversupplyCut";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
@@ -350,21 +349,15 @@ export async function buildProducerTurnDemand(
           env.producerOpeningTurn ??
           input.turn - 1;
         if (settled && settled.worldEpoch === worldEpoch && settled.turn === openingTurn)
-          for (const line of settled.products ?? [])
-            if (OVERSUPPLY_CUT_COMMODITIES.has(line.commodity)) {
-              const t = oversupplyLast.get(line.commodity) ?? { offered: 0, taken: 0 };
-              t.offered += Math.max(0, line.offeredUnits ?? 0);
-              // Own-site deliveries are offered but never sold: they were taken, not left over.
-              t.taken +=
-                Math.max(0, line.soldUnits ?? 0) + Math.max(0, line.internalDeliveredUnits ?? 0);
-              oversupplyLast.set(line.commodity, t);
-            }
-        if (
-          plan.outputs.some(
-            (o) => OVERSUPPLY_CUT_COMMODITIES.has(o.commodity) && o.unitsPerOutput > 0
-          )
-        )
-          oversupplyPlans.push(plan);
+          for (const line of settled.products ?? []) {
+            const t = oversupplyLast.get(line.commodity) ?? { offered: 0, taken: 0 };
+            t.offered += Math.max(0, line.offeredUnits ?? 0);
+            // Own-site deliveries are offered but never sold: they were taken, not left over.
+            t.taken +=
+              Math.max(0, line.soldUnits ?? 0) + Math.max(0, line.internalDeliveredUnits ?? 0);
+            oversupplyLast.set(line.commodity, t);
+          }
+        if (plan.outputs.some((o) => o.unitsPerOutput > 0)) oversupplyPlans.push(plan);
         headcountBySectorId.set(sectorId, {
           desiredWorkers: headcount.desiredWorkers,
           workers: headcount.workers,

@@ -44,6 +44,29 @@ describe("idle capacity retirement on the funded market", () => {
     expect(idleRetireFraction({ ...base, soldUnits: 50 })).toBeCloseTo(IDLE_RETIRE_RATE * 0.4, 12);
   });
 
+  it("retires chronically underused NPC capacity while protecting player plants", () => {
+    expect(
+      idleRetireFraction({
+        mothballed: false,
+        zeroSalesTurns: 0,
+        lowSaleTurns: 12,
+        isNpc: true,
+        soldUnits: 10,
+        activeUnits: 100,
+      })
+    ).toBeCloseTo(IDLE_RETIRE_RATE * (1 - 0.12), 12);
+    expect(
+      idleRetireFraction({
+        mothballed: false,
+        zeroSalesTurns: 0,
+        lowSaleTurns: 12,
+        isNpc: false,
+        soldUnits: 10,
+        activeUnits: 100,
+      })
+    ).toBe(0);
+  });
+
   it("is zero without active capacity", () => {
     expect(idleRetireFraction({ ...base, activeUnits: 0 })).toBe(0);
   });
