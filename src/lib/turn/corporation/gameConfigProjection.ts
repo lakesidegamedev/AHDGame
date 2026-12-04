@@ -42,6 +42,8 @@ export const CORPORATION_TURN_GAME_CONFIG_PROJECTION = {
   producerHouseholdIncomeFloor: 1,
   producerConsumerEconomyStage: 1,
   producerConsumerEconomyStartTurn: 1,
+  producerExtractionRebalanceStage: 1,
+  producerExtractionRebalanceStartTurn: 1,
   producerJointValueCostStage: 1,
   producerStateBudgetsStage: 1,
   producerHouseholdBankDepositsStage: 1,

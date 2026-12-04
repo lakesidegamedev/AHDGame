@@ -13,7 +13,11 @@ import { regionUrl } from "@/lib/urls";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { useProspectingSurveys } from "@/hooks/useProspectingSurveys";
 import { ProspectingSurveyList } from "@/components/extraction/ProspectingSurveyList";
-import type { ExtractionCapacityRow, ResourceOpportunity } from "../types";
+import type {
+  ExtractionCapacityRow,
+  ExtractionProspectingContext,
+  ResourceOpportunity,
+} from "../types";
 import ProspectModal from "./ProspectModal";
 
 interface ResourceCapacityPanelProps {
@@ -22,6 +26,8 @@ interface ResourceCapacityPanelProps {
   capacityRows?: ExtractionCapacityRow[] | null;
   /** Signpost: other states with free capacity for this sector's binding resource(s). */
   opportunities?: ResourceOpportunity[] | null;
+  /** Optional prospecting preview context for geology-scaled expected yields. */
+  prospectingContext?: ExtractionProspectingContext | null;
   stateId: string;
   countryId: string;
   /** CEO-only Prospect action, gated on gameConfig.prospectingEnabled. */
@@ -39,6 +45,7 @@ export default function ResourceCapacityPanel({
   stateResources,
   capacityRows,
   opportunities,
+  prospectingContext,
   stateId,
   countryId,
   isCeo = false,
@@ -76,8 +83,9 @@ export default function ResourceCapacityPanel({
             of sector revenue.
           </p>
           <p className="text-body-sm text-muted mt-1">
-            Capacity is set per state per resource. Output above reachable capacity is clamped.
-            Scarce-resource shortages raise prices until new capacity is worth working.
+            Capacity is set per state per resource (units per financial day, 24 turns). Output above
+            reachable capacity is clamped. Scarce-resource shortages raise prices until new capacity
+            is worth working.
           </p>
         </div>
         <Link
@@ -135,8 +143,8 @@ export default function ResourceCapacityPanel({
           <thead>
             <tr className="text-muted text-body-sm font-medium">
               <th className="text-left font-medium pb-2">Resource</th>
-              <th className="text-right font-medium pb-2">Capacity / turn</th>
-              {showHeadroom && <th className="text-right font-medium pb-2">Wanted / turn</th>}
+              <th className="text-right font-medium pb-2">Capacity / day</th>
+              {showHeadroom && <th className="text-right font-medium pb-2">Wanted / day</th>}
               {showHeadroom && <th className="text-right font-medium pb-2">Headroom</th>}
               <th className="text-right font-medium pb-2">Status</th>
               {canProspect && <th className="text-right font-medium pb-2" />}
@@ -216,6 +224,7 @@ export default function ResourceCapacityPanel({
           stateId={stateId}
           resource={prospectResource}
           capacity={stateResources[prospectResource] ?? 0}
+          prospectingContext={prospectingContext}
           rdScore={rdScore}
           liquidCurrencyCode={liquidCurrencyCode}
           onClose={() => setProspectResource(null)}

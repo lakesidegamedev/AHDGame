@@ -21,6 +21,11 @@ import {
   inputDemandDeflator,
 } from "@/lib/market/inputDemandRealPhase";
 import {
+  applyExtractionIntensityRebalance,
+  effectiveExtractionOutputScale,
+  extractionResourceSupplyScale,
+} from "@/lib/extraction/rules/extractionRebalance";
+import {
   COUNTRY_COMMODITY_DEMAND_MULTIPLIER,
   EXTRACTION_OUTPUT_SCALE,
   COMMODITY_BASE_PRICES,
@@ -990,7 +995,8 @@ export function computeRawSupplyDemand(
   retailGdpParams?: { scale: number; max: number },
   /** Progress (0..1) of the input-demand-follows-real-output phase-in. */
   inputDemandRealPhase = 0,
-  hardwareInputReliefStartTurn?: number
+  hardwareInputReliefStartTurn?: number,
+  extractionRebalanceShare = 0
 ): {
   global: Map<CommodityType, { supply: number; demand: number }>;
   byState: Map<string, Map<CommodityType, { supply: number; demand: number }>>;
@@ -1257,7 +1263,18 @@ export function computeRawSupplyDemand(
       // gameConfig.extractionOutputScaleEnabled — see EXTRACTION_OUTPUT_SCALE.
       // Not applied to realized plant tonnage, which is already real.
       if (st === "extraction" && realized == null) {
-        units *= extractionOutputScaleFor(commodity, extractionOutputScaleEnabled);
+        units *=
+          effectiveExtractionOutputScale(
+            commodity,
+            extractionOutputScaleEnabled,
+            extractionRebalanceShare
+          ) *
+          ((EXTRACTABLE_RESOURCES as readonly string[]).includes(commodity)
+            ? extractionResourceSupplyScale(
+                commodity as ExtractableResource,
+                extractionRebalanceShare
+              )
+            : 1);
       }
 
       if (st === "extraction" && sector.sectorId && extractionMultipliers) {
@@ -1290,9 +1307,19 @@ export function computeRawSupplyDemand(
             hardwareInputReliefStartTurn
           )
         : null);
-    const demandEntries = demandRates
-      ? (Object.entries(demandRates.demand) as [CommodityType, number][])
-      : (SECTOR_DEMAND[st] ?? []).map((f) => [f.commodity, f.rate] as [CommodityType, number]);
+    const rawDemandRecord: Partial<Record<CommodityType, number>> = demandRates
+      ? demandRates.demand
+      : Object.fromEntries((SECTOR_DEMAND[st] ?? []).map((f) => [f.commodity, f.rate]));
+    const effectiveDemandRecord =
+      extractionRebalanceShare > 0
+        ? applyExtractionIntensityRebalance(
+            st,
+            rawDemandRecord,
+            extractionRebalanceShare,
+            strategyRates?.supply
+          )
+        : rawDemandRecord;
+    const demandEntries = Object.entries(effectiveDemandRecord) as [CommodityType, number][];
 
     // For retail sectors, scale demand by GDP growth multiplier
     let demandMultiplier = 1;

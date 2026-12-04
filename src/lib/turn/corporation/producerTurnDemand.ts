@@ -33,20 +33,12 @@ import {
 } from "@/lib/market/producerMarket/publicCarryRules";
 import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
+import { investmentBuyerFunding } from "@/lib/market/producerMarket/capitalSpendRules";
 import {
-  CAPITAL_GOODS_BASKET,
-  investmentBuyerFunding,
-} from "@/lib/market/producerMarket/capitalSpendRules";
-import { HOUSEHOLD_CONSUMER_BASKET } from "@/lib/market/producerMarket/householdRules";
-import { GOVERNMENT_COMMODITY_DEMAND } from "@/lib/market/governmentCommodityDemand";
-import {
-  CAPITAL_GOODS_EXPANSION_BASKET,
   CONSUMER_ECONOMY_BASKET,
-  GOVERNMENT_CONSUMER_ECONOMY_DEMAND,
-  blendGovernmentRows,
-  blendWeights,
   consumerEconomyShare,
 } from "@/lib/market/producerMarket/consumerEconomyRules";
+import { resolveProducerTurnDemandBaskets } from "./producerDemandBaskets";
 import {
   buildConsumerEconomyOverlay,
   mergePublicFundingLines,
@@ -219,6 +211,14 @@ export async function buildProducerTurnDemand(
     (env.consumerEconomyStage ?? 0) >= 1
       ? consumerEconomyShare(env.consumerEconomyStage, env.consumerEconomyStartTurn, input.turn)
       : 0;
+  const extractionRebalance = resolveProducerTurnDemandBaskets({
+    consumerShare,
+    extractionRebalanceStage: env.extractionRebalanceStage,
+    extractionRebalanceStartTurn: env.extractionRebalanceStartTurn,
+    turn: input.turn,
+  });
+  if (extractionRebalance.startTurn != null)
+    env.extractionRebalanceStartTurn = extractionRebalance.startTurn;
   const demandScaleRampOn = demandScaleRampActive(env);
   const stateBudgetsOn = consumerShare > 0 || (env.stateBudgetsStage ?? 0) >= 1;
   const bankDepositsOn =
@@ -582,10 +582,7 @@ export async function buildProducerTurnDemand(
           referencePrice: refPrice,
         })
       : null;
-  const activeBasket =
-    consumerShare > 0
-      ? blendWeights(HOUSEHOLD_CONSUMER_BASKET, CONSUMER_ECONOMY_BASKET, consumerShare)
-      : HOUSEHOLD_CONSUMER_BASKET;
+  const activeBasket = extractionRebalance.householdBasket;
   const demandScaleRampPlan = evaluateDemandScaleRampForTurn({
     turn: input.turn,
     env,
@@ -623,13 +620,7 @@ export async function buildProducerTurnDemand(
       };
     }),
     TURNS_PER_YEAR,
-    consumerShare > 0
-      ? blendGovernmentRows(
-          GOVERNMENT_COMMODITY_DEMAND,
-          GOVERNMENT_CONSUMER_ECONOMY_DEMAND,
-          consumerShare
-        )
-      : GOVERNMENT_COMMODITY_DEMAND
+    extractionRebalance.governmentRows
   ).map((f) => ({
     ...f,
     lines: f.lines.map((l) => ({ ...l, book: shadowBook(l.book, l.commodity, f.countryId) })),
@@ -834,9 +825,7 @@ export async function buildProducerTurnDemand(
       }))
     ),
     input.turn,
-    consumerShare > 0
-      ? blendWeights(CAPITAL_GOODS_BASKET, CAPITAL_GOODS_EXPANSION_BASKET, consumerShare)
-      : CAPITAL_GOODS_BASKET
+    extractionRebalance.capitalGoodsBasket
   )
     // A construction buyer settles in its country's budget currency.
     .filter((f) => budgetCountries.has(f.countryId))
@@ -1274,6 +1263,7 @@ export async function buildProducerTurnDemand(
       ((confirmed: ConservedSpendingPowerReconciliation) => boolean) | undefined,
     householdSpendingPowerStartTurnToStamp:
       input.env.householdSpendingPowerStartTurn == null ? input.turn : undefined,
+    extractionRebalanceStartTurnToStamp: extractionRebalance.startTurnToStamp,
     householdSource,
     householdWallets,
     households,

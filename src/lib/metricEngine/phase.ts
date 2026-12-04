@@ -23,6 +23,9 @@ import { loadActiveAgencyNudgesByCountry } from "@/lib/internationalOrganization
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getCountryConfig } from "@/lib/constants/countries";
 import { getBankId } from "@/lib/centralBank/helpers";
+import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
+import { computeEconScaleByCountry } from "@/lib/extraction/rules/econScale";
+import { sumRealizedRevenue } from "@/lib/turn/gdpGrowth";
 import { type RevenueSnapshot } from "@/lib/turn/gdpGrowth";
 
 import {
@@ -337,12 +340,19 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     // v2-2: read the labour mode via the SAME db (mock-db safe — see the
     // demographics-phase gotcha) so labourWageIndexDelta only feeds
     // medianIncome.
-    gameConfigCollection(db)
+    gameConfigCollection<{
+      _id: string;
+      privateBankingEnabled?: boolean;
+      producerExtractionRebalanceStage?: number;
+      producerExtractionRebalanceStartTurn?: number;
+    }>(db)
       .findOne(
         { _id: "default" },
         {
           projection: {
             privateBankingEnabled: 1,
+            producerExtractionRebalanceStage: 1,
+            producerExtractionRebalanceStartTurn: 1,
           },
         }
       )
@@ -689,6 +699,25 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
   }
   const macroInputs = buildMacroGrowthInputs(rows, eraGameState?.preset, activeCountryIds);
 
+  const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(labourConfig, turn);
+  const econScaleByCountry =
+    extractionRebalanceShare > 0
+      ? (() => {
+          const corporateDailyAnchorByState = new Map<string, number>();
+          for (const state of realStates) {
+            const owned = sectorTax.ownedByState.get(state._id);
+            if (!owned?.length) continue;
+            const dailyAnchor = sumRealizedRevenue(owned, sectorTax.plantsEnabled);
+            if (dailyAnchor > 0) corporateDailyAnchorByState.set(state._id, dailyAnchor);
+          }
+          return computeEconScaleByCountry({
+            states: realStates,
+            corporateDailyAnchorByState,
+            preset: eraGameState?.preset,
+          });
+        })()
+      : new Map<string, number>();
+
   // Per-country memos: synergy nudges and era envelopes depend only on the
   // country (model, directives, era year), not the state, so compute each
   // country's set once instead of once per state.
@@ -710,9 +739,11 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
       democraticHealthDragByCountry,
       directiveNudgesByCountry,
       employmentPolicies,
+      econScaleByCountry,
       envelopesByCountry,
       eraGameState,
       eraYear,
+      extractionRebalanceShare,
       finite,
       regionalFiscalRatiosByState,
       fiscalTradeInputsByCountry,

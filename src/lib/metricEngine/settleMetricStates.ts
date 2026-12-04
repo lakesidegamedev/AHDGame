@@ -556,6 +556,19 @@ export async function settleMetricStates(context: RunMetricEngineStageContext): 
             medianIncome: (0, context.readMetricPath)(prevDoc, "economic.medianIncome", "value"),
             policy: context.employmentPolicies.get(state._id),
             absorbedJobs: society?.absorbedJobs,
+            ...(context.extractionRebalanceShare > 0
+              ? {
+                  slidingLaborScale: {
+                    econScale: context.econScaleByCountry.get(countryId) ?? 0,
+                    rebalanceShare: context.extractionRebalanceShare,
+                    priorTightness: (0, context.readMetricPath)(
+                      priorMetricDoc,
+                      "economic.labourTightness",
+                      "value"
+                    ),
+                  },
+                }
+              : {}),
             previous: prevDoc?.labourEmployment,
           })
         : undefined;

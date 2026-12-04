@@ -61,6 +61,8 @@ export const STALE_PER_WORLD_GAME_CONFIG_UNSET: Readonly<Record<string, "">> = O
   householdSpendingPowerStartTurn: "",
   // Consumer economy phase-in start (operator-set turn on the old world).
   producerConsumerEconomyStartTurn: "",
+  // Extraction rebalance phase-in start (operator-set turn on the old world).
+  producerExtractionRebalanceStartTurn: "",
   // Retired store changeover schedule; clear any value left from it.
   storeTransition: "",
   marketGuardReferenceFundamentalMcap: "",

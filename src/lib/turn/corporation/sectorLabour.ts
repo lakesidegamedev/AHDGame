@@ -171,13 +171,26 @@ export function resolveSectorHeadcount(args: {
   labourPerUnitFactor?: number;
   /** 2027 world: per-state workers automation no longer employs. */
   automationDisplacedByState?: Map<string, number>;
+  /** Opt-in sliding labor scale multiplier (`<= 1`) bridging econ scale to real labor force. */
+  econWorkerScale?: number;
 }): { desiredWorkers: number; workers: number; referenceDesiredWorkers: number } {
   const rawSkill =
     args.rawWorkforceSkillByState.get(args.stateId) ??
     args.politicalBoard?.["education.adultSkills"] ??
     null;
   const factor = args.labourPerUnitFactor ?? 1;
-  const conventionalWorkers = calculateWorkers(args.revenue, rawSkill);
+  const econScaleFactor =
+    typeof args.econWorkerScale === "number" &&
+    Number.isFinite(args.econWorkerScale) &&
+    args.econWorkerScale > 0 &&
+    args.econWorkerScale < 1
+      ? args.econWorkerScale
+      : 1;
+  const rawConventional = calculateWorkers(args.revenue, rawSkill);
+  const conventionalWorkers =
+    econScaleFactor < 1
+      ? Math.max(1, Math.round(rawConventional * econScaleFactor))
+      : rawConventional;
   // The method-adjusted crew, so a funded automated plant is compared like for like.
   const referenceDesiredWorkers =
     factor < 1 ? Math.max(1, Math.round(conventionalWorkers * factor)) : conventionalWorkers;

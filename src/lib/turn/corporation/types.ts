@@ -169,6 +169,10 @@ export interface CorporationLookups {
   labourTightnessByState: Map<string, number>;
   /** Prior-turn desired-worker-weighted wage bid for each state. */
   labourDemandWageIndexByState?: Map<string, number>;
+  /** Modeled corporate economy share of macro GDP per country when sliding rebalance is active. */
+  econScaleByCountry?: Map<string, number>;
+  /** Sliding worker demand scale per country (`<= 1`) when sliding rebalance is active. */
+  econWorkerScaleByCountry?: Map<string, number>;
   crimeRateByState: Map<string, number>;
   broadbandByState: Map<string, number>;
   roadConditionByState: Map<string, number>;

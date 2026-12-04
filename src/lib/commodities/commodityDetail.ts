@@ -93,6 +93,15 @@ import { commodityFlowsCollection } from "@/lib/db/repositories/commodityFlows";
 import { commodityPriceHistoryCollection } from "@/lib/db/repositories/commodityPriceHistory";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
 import { loadFundedBuyerSources } from "@/lib/commodities/fundedBuyerSources";
+import {
+  depositMarketHeatMultiplier,
+  extractionRebalanceShare,
+  slidingDepositCapacity,
+} from "@/lib/extraction/rules/extractionRebalance";
+import {
+  getSeededStateResources,
+  loadSlidingDepositRuntimeInputs,
+} from "@/lib/extraction/slidingDepositContext";
 
 /** Sector-type flow rows for the Production Flow panel: base tables plus strategies that add commodities not present in the base map. */
 function buildSectorFlowRows(
@@ -432,9 +441,18 @@ export async function getCommodityDetailData(
             _id: string;
             commandEconomyEnabled?: boolean;
             inputDemandRealPhaseStartTurn?: number;
+            producerExtractionRebalanceStage?: number;
+            producerExtractionRebalanceStartTurn?: number;
           }>(db).findOne(
             { _id: "default" },
-            { projection: { commandEconomyEnabled: 1, inputDemandRealPhaseStartTurn: 1 } }
+            {
+              projection: {
+                commandEconomyEnabled: 1,
+                inputDemandRealPhaseStartTurn: 1,
+                producerExtractionRebalanceStage: 1,
+                producerExtractionRebalanceStartTurn: 1,
+              },
+            }
           ),
           gameStateCollection<{
             _id: string;
@@ -912,14 +930,42 @@ export async function getCommodityDetailData(
     let totalCapacity: number | undefined;
     if (includeHeavy && (EXTRACTABLE_RESOURCES as readonly string[]).includes(commodity)) {
       const resource = commodity as ExtractableResource;
+      const rebalanceShare = extractionRebalanceShare(
+        gameConfigDoc?.producerExtractionRebalanceStage,
+        gameConfigDoc?.producerExtractionRebalanceStartTurn,
+        currentTurn
+      );
+      const slidingRuntime =
+        rebalanceShare > 0
+          ? await loadSlidingDepositRuntimeInputs(db, worldPreset).catch(() => null)
+          : null;
+      const resourceHeat =
+        slidingRuntime?.marketHeatByResource[resource] ??
+        depositMarketHeatMultiplier(currentPrice?.globalDemand, currentPrice?.globalSupply);
       const capDocs = await stateResourceCapacityCollection(db)
-        .find({}, { projection: { stateId: 1, resources: 1 } })
+        .find({}, { projection: { stateId: 1, countryId: 1, resources: 1 } })
         .toArray();
       capacityByState = {};
       totalCapacity = 0;
       for (const doc of capDocs) {
         if (allowedStateIds && !allowedStateIds.has(doc.stateId)) continue;
-        const cap = doc.resources?.[resource] ?? 0;
+        const rawCap = doc.resources?.[resource] ?? 0;
+        const countryId = doc.countryId ?? stateCountryMap[doc.stateId];
+        const seededCap =
+          rebalanceShare > 0
+            ? getSeededStateResources(countryId, doc.stateId, worldPreset)?.[resource]
+            : undefined;
+        const cap =
+          rawCap > 0
+            ? slidingDepositCapacity({
+                storedCapacity: rawCap,
+                seededCapacity: seededCap,
+                resource,
+                rebalanceShare,
+                econScale: countryId ? (slidingRuntime?.econScaleByCountry.get(countryId) ?? 0) : 0,
+                marketHeatMultiplier: resourceHeat,
+              })
+            : 0;
         if (cap > 0) {
           capacityByState[doc.stateId] = cap;
           totalCapacity += cap;

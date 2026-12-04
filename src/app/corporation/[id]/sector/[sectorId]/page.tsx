@@ -15,7 +15,12 @@ import { getExchangeForCountry } from "@/lib/constants/exchangeRegistry";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { regionApiSubUrl, regionUrl } from "@/lib/urls";
-import type { StateResources, ExtractionCapacityRow, ResourceOpportunity } from "./types";
+import type {
+  StateResources,
+  ExtractionCapacityRow,
+  ExtractionProspectingContext,
+  ResourceOpportunity,
+} from "./types";
 import { MAX_GROWTH_RATE, MIN_GROWTH_RATE } from "@/lib/constants/corporationsClient";
 import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -177,6 +182,7 @@ export default function SectorDetailPage() {
     nameSaving,
     nameMessage,
     stateResources,
+    extractionProspectingContext,
     extractionCapacity,
     extractionOpportunities,
     forexEnabled,
@@ -222,6 +228,10 @@ export default function SectorDetailPage() {
         dispatch({
           type: "SET_STATE_RESOURCES",
           value: (data.stateResources as StateResources) ?? null,
+        });
+        dispatch({
+          type: "SET_EXTRACTION_PROSPECTING_CONTEXT",
+          value: (data.extractionProspectingContext as ExtractionProspectingContext) ?? null,
         });
         dispatch({
           type: "SET_EXTRACTION_CAPACITY",
@@ -1010,6 +1020,7 @@ export default function SectorDetailPage() {
                 stateResources={stateResources}
                 capacityRows={extractionCapacity}
                 opportunities={extractionOpportunities}
+                prospectingContext={extractionProspectingContext}
                 stateId={sector.stateId}
                 countryId={sectorCountryId}
                 isCeo={isCeo}

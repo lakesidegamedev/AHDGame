@@ -14,8 +14,15 @@ import {
   eraScaledBasePrices,
   EXTRACTABLE_RESOURCES,
   SECTOR_SUPPLY,
-  extractionOutputScaleFor,
 } from "@/lib/constants/commodities";
+import {
+  buildDepositMarketHeatByResource,
+  effectiveExtractionOutputScale,
+  extractionResourceSupplyScale,
+  resolveLiveExtractionRebalanceShare,
+  scaleCapacityDocForRebalance,
+} from "@/lib/extraction/rules/extractionRebalance";
+import { buildSlidingDepositContextForState } from "@/lib/extraction/slidingDepositContext";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { getExtractionOutputScaleEnabled } from "@/lib/market/featureFlag";
 import { extractionRevenueAnchorOf } from "@/lib/extraction/revenueAnchor";
@@ -106,6 +113,9 @@ export async function buildExtractionAndPortfolioLookups({
   activeFtaPairs,
   states,
   allStateMetrics,
+  extractionRebalanceConfig,
+  econScaleByCountry,
+  worldPreset,
 }: {
   allSectors: WithId<CorporateSector>[];
   options:
@@ -163,6 +173,12 @@ export async function buildExtractionAndPortfolioLookups({
   activeFtaPairs: Set<string>;
   states: WithId<State>[];
   allStateMetrics: StateMetrics[];
+  extractionRebalanceConfig?: {
+    producerExtractionRebalanceStage?: number | null;
+    producerExtractionRebalanceStartTurn?: number | null;
+  } | null;
+  econScaleByCountry?: ReadonlyMap<string, number> | null;
+  worldPreset?: string;
 }) {
   const extractionSectors = allSectors.filter((s) => s.sectorType === "extraction");
   const extractionCapacityUtilBySector = new Map<
@@ -178,6 +194,10 @@ export async function buildExtractionAndPortfolioLookups({
     // ledger books on a 1953 world, so this clamp rationed against a
     // fraction of the sector's real desired output and never bound.
     const extractionOutputScaleEnabled = await getExtractionOutputScaleEnabled();
+    const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(
+      extractionRebalanceConfig,
+      capacityTurn
+    );
     const extractionBasePrices = eraScaledBasePrices(eraUnitScale);
     // The ledger anchor-normalizes revenue before dividing by ₳ base prices
     // (buildSectorRows); this clamp must too, or a non-USD miner's desired
@@ -222,7 +242,12 @@ export async function buildExtractionAndPortfolioLookups({
           revenueBasedOutput[resource] =
             (extractionRevenueAnchor(sector) *
               rate *
-              extractionOutputScaleFor(resource, extractionOutputScaleEnabled)) /
+              effectiveExtractionOutputScale(
+                resource,
+                extractionOutputScaleEnabled,
+                extractionRebalanceShare
+              ) *
+              extractionResourceSupplyScale(resource, extractionRebalanceShare)) /
             extractionBasePrices[resource];
         }
       }
@@ -258,16 +283,37 @@ export async function buildExtractionAndPortfolioLookups({
     // docs are used, byte-identically.
     // Utilization below stays a share of FULL output (the plants hard-min
     // divides it by the active fraction), so capped grants are re-expressed.
+    const stateCountryById = new Map(states.map((s) => [String(s._id), s.countryId]));
+    const marketHeatByResource =
+      extractionRebalanceShare > 0
+        ? buildDepositMarketHeatByResource(globalCommodityBalances)
+        : undefined;
+    const scaledCapacityDocs =
+      extractionRebalanceShare > 0
+        ? stateResourceCapacityDocs.map((doc) =>
+            scaleCapacityDocForRebalance(
+              doc,
+              extractionRebalanceShare,
+              buildSlidingDepositContextForState({
+                countryId: doc.countryId ?? stateCountryById.get(doc.stateId),
+                stateId: doc.stateId,
+                preset: worldPreset,
+                econScaleByCountry,
+                marketHeatByResource,
+              })
+            )
+          )
+        : stateResourceCapacityDocs;
     const multipliers = fullOutputMultipliers(
       extractionInputs,
       computeExtractionCapacityMultipliers(
         extractionInputs,
         activeContracts,
         options?.plantsEnabled === true
-          ? stateResourceCapacityDocs.map((doc) =>
+          ? scaledCapacityDocs.map((doc) =>
               depletedCapacityDoc(extractionOpeningDoc(doc, capacityTurn))
             )
-          : stateResourceCapacityDocs
+          : scaledCapacityDocs
       )
     );
     // Scarcity relief: lift the haircut off resources in global shortage

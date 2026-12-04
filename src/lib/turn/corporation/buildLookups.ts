@@ -1,4 +1,8 @@
 import type { Db } from "mongodb";
+import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
+import { computeCountryEconScaleMetrics } from "@/lib/extraction/rules/econScale";
+import { sumActiveCorporateDailyAnchorByCountry } from "@/lib/extraction/slidingDepositContext";
+import { econWorkerDemandScale, laborMarketHeatScore } from "@/lib/labour/rules/slidingLaborScale";
 import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
 import type { CorporateSector, FederalBudget, CentralBank, Bond } from "@/lib/db/types";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
@@ -584,6 +588,8 @@ export async function buildCorporationLookups(
     producerIncomeTiersStage?: number;
     producerFloatIncomeStage?: number;
     producerPublicTransitStage?: number;
+    producerExtractionRebalanceStage?: number;
+    producerExtractionRebalanceStartTurn?: number;
   }>(db).findOne(
     { _id: "default" },
     {
@@ -608,6 +614,8 @@ export async function buildCorporationLookups(
         producerIncomeTiersStage: 1,
         producerFloatIncomeStage: 1,
         producerPublicTransitStage: 1,
+        producerExtractionRebalanceStage: 1,
+        producerExtractionRebalanceStartTurn: 1,
       },
     }
   );
@@ -918,6 +926,60 @@ export async function buildCorporationLookups(
         })()
       : null;
 
+  const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(
+    overheadCfg,
+    options?.productionTurn ?? embargoTurn
+  );
+  const econScaleByCountry = new Map<string, number>();
+  const econWorkerScaleByCountry = new Map<string, number>();
+  if (extractionRebalanceShare > 0) {
+    const corporateDailyAnchorByCountry = sumActiveCorporateDailyAnchorByCountry({
+      sectors: allSectors,
+      stateCountryById: stateCountryMap,
+      fxByCurrency: exchangeRatesByCurrency,
+    });
+    const econMetrics = computeCountryEconScaleMetrics({
+      states,
+      corporateDailyAnchorByCountry,
+      preset: marketSharePreset,
+    });
+    const laborForceByCountry = new Map<string, number>();
+    const weightedHeatByCountry = new Map<string, { sum: number; weight: number }>();
+    for (const sm of allStateMetrics) {
+      const stateId = String(sm._id);
+      const cid = stateCountryMap.get(stateId);
+      if (!cid) continue;
+      const lf = sm.economic?.laborForce?.value;
+      if (typeof lf === "number" && Number.isFinite(lf) && lf > 0) {
+        laborForceByCountry.set(cid, (laborForceByCountry.get(cid) ?? 0) + lf);
+        const heat = laborMarketHeatScore({
+          unemploymentRate: sm.economic?.unemploymentRate?.value,
+          structuralRate: sm.labourEmployment?.structuralRate,
+          priorTightness: labourTightnessByState.get(stateId),
+        });
+        const acc = weightedHeatByCountry.get(cid) ?? { sum: 0, weight: 0 };
+        acc.sum += heat * lf;
+        acc.weight += lf;
+        weightedHeatByCountry.set(cid, acc);
+      }
+    }
+    for (const [cid, metrics] of econMetrics) {
+      econScaleByCountry.set(cid, metrics.econScale);
+      const heatAcc = weightedHeatByCountry.get(cid);
+      const nationalHeat = heatAcc && heatAcc.weight > 0 ? heatAcc.sum / heatAcc.weight : 0;
+      econWorkerScaleByCountry.set(
+        cid,
+        econWorkerDemandScale({
+          econScale: metrics.econScale,
+          halfYearGdpAnchor: metrics.halfYearGdpAnchor,
+          countryLaborForce: laborForceByCountry.get(cid) ?? 0,
+          rebalanceShare: extractionRebalanceShare,
+          laborHeat: nationalHeat,
+        })
+      );
+    }
+  }
+
   // Extraction capacity utilization (sectorId → { utilization, bindingResource }).
   // Computed here, in the corp phase, because commodityPriceTurn (which computes
   // the identical clamp for market supply) runs AFTER sector income is
@@ -952,6 +1014,9 @@ export async function buildCorporationLookups(
     activeFtaPairs,
     states,
     allStateMetrics,
+    extractionRebalanceConfig: overheadCfg,
+    econScaleByCountry,
+    worldPreset: marketSharePreset,
   });
 
   // Money wiring (interstate-logistics plan step 5, phase A): LAST turn's
@@ -1103,6 +1168,8 @@ export async function buildCorporationLookups(
     rawWorkforceSkillByState,
     labourTightnessByState,
     labourDemandWageIndexByState,
+    ...(econScaleByCountry.size > 0 ? { econScaleByCountry } : {}),
+    ...(econWorkerScaleByCountry.size > 0 ? { econWorkerScaleByCountry } : {}),
     crimeRateByState,
     broadbandByState,
     roadConditionByState,

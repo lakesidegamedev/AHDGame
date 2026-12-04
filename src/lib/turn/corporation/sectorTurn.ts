@@ -802,6 +802,7 @@ function prepareProcessSector(
       sector.countryId ?? corp.countryId
     ),
     automationDisplacedByState: env.automationDisplacedByState,
+    econWorkerScale: lookups.econWorkerScaleByCountry?.get(sector.countryId ?? corp.countryId),
     fundedHeadcount: env.fundedHeadcountBySectorId
       ? (env.fundedHeadcountBySectorId.get(sectorId) ?? {
           desiredWorkers: 0,

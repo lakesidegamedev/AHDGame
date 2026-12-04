@@ -26,6 +26,7 @@ import { processSphereSponsorTurn } from "@/lib/world/spheres";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import type { SphereSponsorController } from "@/lib/world/spheres";
 import { resolveProspects } from "@/lib/turn/prospecting/resolveProspects";
+import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
 import { settleExtractionContracts } from "@/lib/turn/extraction/contractSettlement";
 import { isProspectingEnabled, isContractIssuanceEnabled } from "@/lib/extraction/featureFlag";
 import { processBondTurn } from "@/lib/turn/bondTurn";
@@ -325,7 +326,19 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
               if (await isProspectingEnabled(config)) {
                 const prospectEraYear = (await getEraContext(context.db)).year;
                 return runtime.runPhase("prospectingResolution", () =>
-                  resolveProspects(context.db, newTurn, context.realNow, undefined, prospectEraYear)
+                  resolveProspects(
+                    context.db,
+                    newTurn,
+                    context.realNow,
+                    undefined,
+                    prospectEraYear,
+                    {
+                      extractionRebalanceShare: resolveLiveExtractionRebalanceShare(
+                        config,
+                        newTurn
+                      ),
+                    }
+                  )
                 );
               }
               await runtime.markPhaseSkipped(

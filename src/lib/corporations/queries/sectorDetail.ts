@@ -327,10 +327,15 @@ export async function sectorDetailForViewer(
     // see computeSectorExtractionCapacityContext (no-op for other sectors).
     const {
       stateResources,
+      storedStateResources,
+      seededStateResources,
+      extractionRebalanceShare,
+      countryEconScale,
+      marketHeatByResource,
       thisSectorMultipliers,
       strategyCapacityMultipliers,
       extractionDesiredByResource,
-    } = await computeSectorExtractionCapacityContext(db, sector, sectorType);
+    } = await computeSectorExtractionCapacityContext(db, sector, sectorType, currentTurn);
 
     // Signpost (Track 2): when this extraction sector is capacity-bound on one
     // or more resources, point the player at other states where those resources
@@ -352,7 +357,9 @@ export async function sectorDetailForViewer(
         const opportunities = await computeResourceOpportunities(
           db,
           [...bindingResources],
-          sector.stateId
+          sector.stateId,
+          3,
+          currentTurn
         );
         extractionOpportunities = opportunities.length > 0 ? opportunities : null;
       }
@@ -827,6 +834,16 @@ export async function sectorDetailForViewer(
       // convention: the page reads its own GET, no separate flags endpoint).
       prospectingEnabled: await isProspectingEnabled(),
       stateResources: stateResources ?? null,
+      extractionProspectingContext:
+        sectorType === "extraction" && stateResources
+          ? {
+              storedStateResources: storedStateResources ?? {},
+              seededStateResources,
+              rebalanceShare: extractionRebalanceShare,
+              econScale: countryEconScale,
+              marketHeatByResource,
+            }
+          : null,
       // Extraction only, per-resource deposit view for the sector's state:
       // capacity, total desired output across the state's extraction sectors,
       // and headroom (capacity − desired; negative = oversubscribed). null for

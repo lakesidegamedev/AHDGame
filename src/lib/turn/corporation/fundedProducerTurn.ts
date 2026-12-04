@@ -950,6 +950,11 @@ async function prepareRunFundedProducerTurn(
       { _id: "default", householdSpendingPowerStartTurn: { $exists: false } },
       { $set: { householdSpendingPowerStartTurn: demand.householdSpendingPowerStartTurnToStamp } }
     );
+  if (demand.extractionRebalanceStartTurnToStamp != null)
+    await gameConfigCollection(db).updateOne(
+      { _id: "default", producerExtractionRebalanceStartTurn: { $exists: false } },
+      { $set: { producerExtractionRebalanceStartTurn: demand.extractionRebalanceStartTurnToStamp } }
+    );
 
   if (input.seedHouseholds) {
     const wageBill = new Map<string, number>();
