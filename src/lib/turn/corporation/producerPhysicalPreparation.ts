@@ -609,11 +609,33 @@ export function prepareProducerPhysicalSector(input: {
           ])
       );
   }
-  // Cost-plus asks price off last run's operating cost per unit made.
+  // Cost-plus asks price off last run's full operating cost per unit made.
   if (plan.outputs.some((output) => output.policy.kind === "costPlus")) {
     const last = sector.producerSettlement;
     if (last && last.turn === openingTurn) {
-      const costs = costPlusUnitCosts({ receipt: last, outputs: plan.outputs });
+      const pnl = sector.plantsPnl;
+      const rawHostRate = lookups.exchangeRatesByCurrency?.get(currency) ?? 1;
+      const hostRate = Number.isFinite(rawHostRate) && rawHostRate > 0 ? rawHostRate : 1;
+      const dailyToAnchorTurn = 1 / (TURNS_PER_DAY * hostRate);
+      const extraFixedCost =
+        pnl && pnl.source === "funded" && pnl.turn === openingTurn
+          ? (Math.max(0, pnl.managementOverhead ?? 0) +
+              Math.max(0, pnl.dominanceCost ?? 0) +
+              Math.max(0, pnl.compliance ?? 0) +
+              Math.max(
+                0,
+                -(pnl.revenueEffects ?? []).reduce(
+                  (sum, line) => sum + (Number.isFinite(line.amount) ? line.amount : 0),
+                  0
+                )
+              )) *
+            dailyToAnchorTurn
+          : 0;
+      const costs = costPlusUnitCosts({
+        receipt: last,
+        extraFixedCost,
+        outputs: plan.outputs,
+      });
       if (Object.keys(costs).length) plan.costPlusUnitCostByOutput = costs;
     }
   }

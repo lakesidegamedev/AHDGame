@@ -138,12 +138,15 @@ export function costPlusUnitCosts(input: {
   receipt: {
     capacityUnits?: number;
     inputsConsumed?: number;
+    minorInputPremium?: number;
     labourPaid?: number;
     labourArrears?: number;
     otherOperatingPaid?: number;
     otherOperatingArrears?: number;
     products?: readonly { commodity: string; book: string; producedUnits?: number }[];
   };
+  /** Extra per-turn operating charges (overhead, dominance, compliance, revenue drag) in anchor units. */
+  extraFixedCost?: number;
   outputs: readonly {
     commodity: string;
     book: string;
@@ -153,13 +156,14 @@ export function costPlusUnitCosts(input: {
 }): Record<string, number> {
   const num = (x: number | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
   const r = input.receipt;
-  const inputs = Math.max(0, num(r.inputsConsumed));
+  const inputs = Math.max(0, num(r.inputsConsumed) + num(r.minorInputPremium));
   const fixed = Math.max(
     0,
     num(r.labourPaid) +
       num(r.labourArrears) +
       num(r.otherOperatingPaid) +
-      num(r.otherOperatingArrears)
+      num(r.otherOperatingArrears) +
+      Math.max(0, num(input.extraFixedCost))
   );
   const made = (o: { commodity: string; book: string }) =>
     Math.max(
