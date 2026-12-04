@@ -61,9 +61,9 @@ describe("below-market automatic ask", () => {
     expect(ask(0, 1365, crowded)).toBeCloseTo(900, 6);
   });
 
-  it("leaves normal and above-market postures unchanged", () => {
-    expect(ask(0, 1151)).toBeCloseTo(1151, 6);
-    expect(ask(0.1, 1151)).toBeCloseTo(1266.1, 6);
+  it("floors normal and above-market postures at unit cost + 5% when market is below cost, while keeping market upside", () => {
+    expect(ask(0, 1151)).toBeCloseTo(1365, 6);
+    expect(ask(0.1, 1151)).toBeCloseTo(1365, 6);
     expect(ask(0, 2070)).toBeCloseTo(2070, 6);
   });
 
