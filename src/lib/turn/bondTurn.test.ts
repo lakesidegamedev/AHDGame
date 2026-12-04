@@ -2371,7 +2371,8 @@ describe("processBondTurn", () => {
             upsert: true,
           }),
         }),
-      ])
+      ]),
+      { ordered: false }
     );
   });
 

@@ -10,7 +10,12 @@
  * this is the pair's real trade, whatever made the market match it.
  */
 
-import { producerTradeFlows, type ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
+import {
+  forEachProducerTradeFlow,
+  producerTradeFlows,
+  type ProducerTradeReceipt,
+} from "@/lib/market/producerMarket/rules";
+import { summarizeProducerTradeFlows } from "@/lib/market/producerMarket/tradeFlowSummary";
 
 /** One settled supplier-level trade, as replayed from the funded receipt. */
 export interface FundedContractTrade {
@@ -203,4 +208,51 @@ export function realisedSupplierPrices(
     out.set(supplier, prices);
   }
   return out;
+}
+
+/**
+ * Computes `fundedPairFlows` (filtered strictly to active agreement pairs) and
+ * reuses cached `realisedSupplierPrices` from the single-pass receipt summary.
+ */
+export function fundedSupplySettlementSummary(
+  receipt: ProducerTradeReceipt,
+  agreements: readonly FundedDeliveryAgreement[]
+): {
+  pairFlows: Map<string, number>;
+  realisedPrices: Map<string, Map<string, number>>;
+} {
+  const realisedPrices = summarizeProducerTradeFlows(receipt).realisedSupplierPrices;
+  const pairFlows = new Map<string, number>();
+  if (agreements.length === 0) return { pairFlows, realisedPrices };
+
+  // Pre-index agreement pairs as supplier -> buyer -> commodity -> canonical key
+  // so non-contract trades skip string allocation completely.
+  const pairIndex = new Map<string, Map<string, Map<string, string>>>();
+  for (const a of agreements) {
+    let byBuyer = pairIndex.get(a.supplierCorpId);
+    if (!byBuyer) pairIndex.set(a.supplierCorpId, (byBuyer = new Map()));
+    let byCommodity = byBuyer.get(a.buyerCorpId);
+    if (!byCommodity) byBuyer.set(a.buyerCorpId, (byCommodity = new Map()));
+    if (!byCommodity.has(a.commodity)) {
+      byCommodity.set(a.commodity, fundedPairFlowKey(a.supplierCorpId, a.buyerCorpId, a.commodity));
+    }
+  }
+
+  forEachProducerTradeFlow(receipt, (kind, offer, order, units) => {
+    if (kind !== "sale" || offer.accountId === order.accountId) return;
+    if (!(Number.isFinite(units) && units > 0)) return;
+    const totalKey = pairIndex.get(offer.accountId)?.get(order.accountId)?.get(order.commodity);
+    if (totalKey === undefined) return;
+    pairFlows.set(totalKey, (pairFlows.get(totalKey) ?? 0) + units);
+    if (offer.stateId) {
+      const localKey = fundedPairFlowKey(
+        offer.accountId,
+        order.accountId,
+        `${order.commodity}@${offer.stateId}`
+      );
+      pairFlows.set(localKey, (pairFlows.get(localKey) ?? 0) + units);
+    }
+  });
+
+  return { pairFlows, realisedPrices };
 }

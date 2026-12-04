@@ -26,7 +26,7 @@ const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
 const CHUNK_DECODE_LIMIT = 2 * ARRAY_CHUNK_BYTES;
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
-const encode = (json: string) => gzipSync(json, { level: 3 }).toString("base64");
+const encode = (json: string) => gzipSync(json, { level: 1 }).toString("base64");
 const decode = (payload: string, limit: number) =>
   gunzipSync(Buffer.from(payload, "base64"), { maxOutputLength: limit });
 
