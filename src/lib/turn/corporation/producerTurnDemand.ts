@@ -64,6 +64,7 @@ import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { publicOrders, type ShadowProducer } from "@/lib/market/producerMarket/shadowRules";
 import {
   plantEconomyShare,
+  remapShadowLaneRecord,
   shadowBook,
   type ShadowAccountRole,
   type ShadowCarryState,
@@ -1323,33 +1324,18 @@ export async function buildProducerTurnDemand(
 export function shadowCountryBooks(plan: ProductionPlan, countryId: string): ProductionPlan {
   const remap = <T extends { book: string; commodity: string }>(rows: readonly T[]): T[] =>
     rows.map((r) => ({ ...r, book: shadowBook(r.book, r.commodity, countryId) }));
-  const remapLaneRecord = <V>(
-    rec: Readonly<Record<string, V>> | undefined
-  ): Record<string, V> | undefined => {
-    if (!rec) return undefined;
-    const out: Record<string, V> = {};
-    for (const [lane, value] of Object.entries(rec)) {
-      const sep = lane.indexOf("|");
-      if (sep <= 0) {
-        out[lane] = value;
-        continue;
-      }
-      const commodity = lane.slice(0, sep);
-      const book = lane.slice(sep + 1);
-      out[`${commodity}|${shadowBook(book, commodity, countryId)}`] = value;
-    }
-    return out;
-  };
   return {
     ...plan,
     inputs: remap(plan.inputs),
     outputs: remap(plan.outputs),
     outputStock: remap(plan.outputStock),
     ...(plan.costPlusUnitCostByOutput
-      ? { costPlusUnitCostByOutput: remapLaneRecord(plan.costPlusUnitCostByOutput) }
+      ? {
+          costPlusUnitCostByOutput: remapShadowLaneRecord(plan.costPlusUnitCostByOutput, countryId),
+        }
       : {}),
     ...(plan.askBracketByOutput
-      ? { askBracketByOutput: remapLaneRecord(plan.askBracketByOutput) }
+      ? { askBracketByOutput: remapShadowLaneRecord(plan.askBracketByOutput, countryId) }
       : {}),
   };
 }
