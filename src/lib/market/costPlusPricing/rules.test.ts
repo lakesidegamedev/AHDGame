@@ -348,6 +348,26 @@ describe("cost-plus unit cost and ask", () => {
     expect(costs["freight|state:CA_ON"]).toBeCloseTo(50, 6);
   });
 
+  it("matches country-booked freight and construction receipts against state-scoped plan outputs", () => {
+    const costs = costPlusUnitCosts({
+      receipt: {
+        capacityUnits: 100,
+        inputsConsumed: 400,
+        labourPaid: 100,
+        products: [{ commodity: "freight", book: "country:CA", producedUnits: 10 }],
+      },
+      outputs: [
+        {
+          commodity: "freight",
+          book: "state:CA_ON",
+          unitsPerOutput: 1,
+          referenceUnitPrice: 30,
+        },
+      ],
+    });
+    expect(costs["freight|state:CA_ON"]).toBeCloseTo(50, 6);
+  });
+
   it("asks the market price without a cost history", () => {
     expect(
       costPlusAsk({
