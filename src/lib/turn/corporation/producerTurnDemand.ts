@@ -64,6 +64,7 @@ import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { publicOrders, type ShadowProducer } from "@/lib/market/producerMarket/shadowRules";
 import {
   plantEconomyShare,
+  remapShadowLaneRecord,
   shadowBook,
   type ShadowAccountRole,
   type ShadowCarryState,
@@ -1328,6 +1329,14 @@ export function shadowCountryBooks(plan: ProductionPlan, countryId: string): Pro
     inputs: remap(plan.inputs),
     outputs: remap(plan.outputs),
     outputStock: remap(plan.outputStock),
+    ...(plan.costPlusUnitCostByOutput
+      ? {
+          costPlusUnitCostByOutput: remapShadowLaneRecord(plan.costPlusUnitCostByOutput, countryId),
+        }
+      : {}),
+    ...(plan.askBracketByOutput
+      ? { askBracketByOutput: remapShadowLaneRecord(plan.askBracketByOutput, countryId) }
+      : {}),
   };
 }
 

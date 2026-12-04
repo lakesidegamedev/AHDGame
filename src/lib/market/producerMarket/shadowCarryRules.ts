@@ -113,6 +113,24 @@ export function shadowBook(book: string, commodity: string, countryId: string): 
   return `country:${countryId}`;
 }
 
+export function remapShadowLaneRecord<V>(
+  rec: Readonly<Record<string, V>> | undefined,
+  countryId: string
+): Record<string, V> | undefined {
+  if (!rec) return undefined;
+  const out: Record<string, V> = {};
+  for (const [lane, value] of Object.entries(rec)) {
+    const sep = lane.indexOf("|");
+    if (sep <= 0) {
+      out[lane] = value;
+      continue;
+    }
+    const commodity = lane.slice(0, sep);
+    out[`${commodity}|${shadowBook(lane.slice(sep + 1), commodity, countryId)}`] = value;
+  }
+  return out;
+}
+
 export interface ShadowAccountRole {
   id: string;
   kind: "household" | "public" | "company" | "operatingPayee";
