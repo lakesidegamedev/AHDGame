@@ -4,8 +4,33 @@ import { writeBalanceSnapshot } from "@/lib/ledger/balanceSnapshot";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
 import { snapshotEconomicVitalSigns } from "@/lib/economy/economicVitalSigns";
 
-import type { TurnPhaseAdapter } from "@/simulation/engine/types";
+import type { TurnPhaseAdapter, TurnPhaseContext } from "@/simulation/engine/types";
+
+const pendingVitalSignsByContext = new WeakMap<TurnPhaseContext, Promise<void>>();
+
 export function getLedgerBalanceSnapshotPhases(): TurnPhaseAdapter[] {
+  const runVitalSigns = async (
+    context: TurnPhaseContext,
+    runtime: Parameters<TurnPhaseAdapter["execute"]>[1]
+  ) => {
+    const snapshot = await runtime.runPhase("economicVitalSigns", () =>
+      snapshotEconomicVitalSigns(context.db, context.newTurn)
+    );
+    if (snapshot) {
+      context.phaseResults.economicVitalSigns = {
+        snapshotTurn: snapshot.turn,
+        domainsAvailable: [
+          snapshot.goods.pooledFillRate,
+          snapshot.trade.intentFulfillmentRate,
+          snapshot.production.physicalSellThrough,
+          snapshot.firms.marketCapHhi,
+          snapshot.securities.activeTradedListingShare,
+          snapshot.households.wealthGini,
+          snapshot.money.medianAnnualizedM2GrowthPct,
+        ].filter((item) => item.value !== null).length,
+      };
+    }
+  };
   return [
     // Shadow ledger (registered LAST): snapshot money balances after all
     // value-affecting phases, then reconcile shadow entries against the diff.
@@ -37,6 +62,10 @@ export function getLedgerBalanceSnapshotPhases(): TurnPhaseAdapter[] {
       key: "ledgerReconcile",
       async execute(context, runtime) {
         const { db, newTurn, config, phaseResults, warnings } = context;
+        // Start economicVitalSigns alongside ledgerReconcile: both are read-only
+        // over game collections and write to disjoint telemetry collections.
+        const vitalSignsPromise = runVitalSigns(context, runtime);
+        pendingVitalSignsByContext.set(context, vitalSignsPromise);
         if (!isLedgerShadowEnabledFromConfig(config)) {
           await runtime.markPhaseSkipped(
             "ledgerReconcile",
@@ -70,23 +99,13 @@ export function getLedgerBalanceSnapshotPhases(): TurnPhaseAdapter[] {
     {
       key: "economicVitalSigns",
       async execute(context, runtime) {
-        const snapshot = await runtime.runPhase("economicVitalSigns", () =>
-          snapshotEconomicVitalSigns(context.db, context.newTurn)
-        );
-        if (snapshot) {
-          context.phaseResults.economicVitalSigns = {
-            snapshotTurn: snapshot.turn,
-            domainsAvailable: [
-              snapshot.goods.pooledFillRate,
-              snapshot.trade.intentFulfillmentRate,
-              snapshot.production.physicalSellThrough,
-              snapshot.firms.marketCapHhi,
-              snapshot.securities.activeTradedListingShare,
-              snapshot.households.wealthGini,
-              snapshot.money.medianAnnualizedM2GrowthPct,
-            ].filter((item) => item.value !== null).length,
-          };
+        const pending = pendingVitalSignsByContext.get(context);
+        if (pending) {
+          pendingVitalSignsByContext.delete(context);
+          await pending;
+          return;
         }
+        await runVitalSigns(context, runtime);
       },
     },
   ];

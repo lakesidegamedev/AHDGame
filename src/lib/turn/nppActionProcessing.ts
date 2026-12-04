@@ -41,7 +41,6 @@ import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
 import {
-  getNppAutonomyLevel,
   getNppAutonomyWorldContext,
   nppAutonomyLevelAtLeast,
 } from "@/lib/nppAutonomy/featureFlag";
@@ -174,14 +173,17 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   // engine 6.0) each NPP acts on its own lane's turn instead, so the cost is
   // spread across all four; see v6/rules/actionCadence.ts.
   const cycleTurn = currentTurn % ACTION_PROCESSING_INTERVAL === 0;
-  const staggered = nppAutonomyLevelAtLeast(await getNppAutonomyLevel(db), NPP_ENGINE_LEVEL);
+  const [{ level, preset }, config] = await Promise.all([
+    getNppAutonomyWorldContext(db),
+    gameConfigCollection(db).findOne({ _id: "default" }),
+  ]);
+  const staggered = nppAutonomyLevelAtLeast(level, NPP_ENGINE_LEVEL);
   if (!cycleTurn && !staggered) {
     return zeroResult();
   }
   const actsThisTurn = staggered ? (id: ObjectId) => nppActsThisTurn(id, currentTurn) : undefined;
 
   // NPP economy is on by default; only an explicit `false` disables it.
-  const config = await gameConfigCollection(db).findOne({ _id: "default" });
   if (config?.nppEconomyEnabled === false) {
     return zeroResult();
   }
@@ -191,14 +193,24 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   //        NPP-driven markets, so autonomy runs wild where no players compete).
   //   v4 — the same, applied GLOBALLY (player-enabled countries included).
   // Below v3 the decision path is byte-identical to the pre-v3 logic.
-  const { level, preset } = await getNppAutonomyWorldContext(db);
   const econActive = nppAutonomyLevelAtLeast(level, "v3"); // v3 or v4
   const econGlobal = nppAutonomyLevelAtLeast(level, "v4"); // v4 only
 
+  const [countryAccess, behaviorPolicy, campaignRates, priceLevel, parties] = await Promise.all([
+    econActive && !econGlobal ? getAllCountryAccess(db) : Promise.resolve(null),
+    loadNppBehaviorPolicy(db),
+    loadCampaignCurrencyRates(db),
+    loadCampaignPriceLevel(db),
+    getPoliticalPartiesCollection(db).then((col) =>
+      col
+        .find({}, { projection: { _id: 1, sequentialId: 1, countryId: 1, treasury: 1, name: 1 } })
+        .toArray()
+    ),
+  ]);
+
   // Country scope for autonomy: null ⇒ no restriction (v4 / global). At v3 it is
   // the set of non-player-enabled countries, so player markets stay untouched.
-  const econScopeCountries =
-    econActive && !econGlobal ? nonPlayerCountryIds(await getAllCountryAccess(db)) : null;
+  const econScopeCountries = countryAccess ? nonPlayerCountryIds(countryAccess) : null;
   const econScopeSet = econScopeCountries ? new Set<CountryId>(econScopeCountries) : null;
 
   // Difficulty spending discipline: funds an NPP keeps in hand rather than
@@ -209,7 +221,6 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   // `reserveActionMult` is 0 at normal and easy and in every hosted/multiplayer
   // world, where this is 0 and `decideNppAction`'s affordability test is
   // byte-identical to the shipped one. It can only ever make an NPP spend less.
-  const behaviorPolicy = await loadNppBehaviorPolicy(db);
   const fundsReserveAnchor = behaviorPolicy.reserveActionMult * NPP_FUND_COSTS.advertise;
 
   const result = zeroResult();
@@ -224,8 +235,6 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   //
   // Income, action costs and soft caps share the same frozen world basis.
   // Investment sweeps below continue using live FX for market-priced assets.
-  const campaignRates = await loadCampaignCurrencyRates(db);
-  const priceLevel = await loadCampaignPriceLevel(db);
   const rateForCountry = (countryId: string): number =>
     campaignLocalRate(countryId, campaignRates, preset) * priceLevel;
 
@@ -249,21 +258,14 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
       sequentialId: string;
     }
   >();
-  {
-    const parties = await (
-      await getPoliticalPartiesCollection(db)
-    )
-      .find({}, { projection: { _id: 1, sequentialId: 1, countryId: 1, treasury: 1, name: 1 } })
-      .toArray();
-    for (const party of parties) {
-      partiesByKey.set(`${party.countryId ?? "US"}:${party.sequentialId}`, {
-        _id: party._id,
-        treasury: Number.isFinite(party.treasury) ? (party.treasury as number) : 0,
-        name: party.name,
-        countryId: (party.countryId ?? "US") as CountryId,
-        sequentialId: String(party.sequentialId),
-      });
-    }
+  for (const party of parties) {
+    partiesByKey.set(`${party.countryId ?? "US"}:${party.sequentialId}`, {
+      _id: party._id,
+      treasury: Number.isFinite(party.treasury) ? (party.treasury as number) : 0,
+      name: party.name,
+      countryId: (party.countryId ?? "US") as CountryId,
+      sequentialId: String(party.sequentialId),
+    });
   }
 
   // World-state signals for the v3+ brain. Three fixed queries, resolved from
@@ -513,14 +515,19 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
     }
   }
 
-  // Flush NPP updates
+  // Flush NPP updates, rallies, and party treasuries in parallel (disjoint collections).
+  const flushTasks: Promise<unknown>[] = [];
   if (nppOps.length > 0) {
-    await (await getNppsCollection(db)).bulkWrite(nppOps);
+    flushTasks.push(
+      getNppsCollection(db).then((col) => col.bulkWrite(nppOps, { ordered: false }))
+    );
   }
   if (rallyOps.length > 0) {
-    await electionCandidatesCollection(db).bulkWrite(rallyOps, {
-      ordered: false,
-    });
+    flushTasks.push(
+      electionCandidatesCollection(db).bulkWrite(rallyOps, {
+        ordered: false,
+      })
+    );
   }
 
   // Update party treasuries. Keys are composite "countryId:sequentialId"
@@ -542,36 +549,42 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
       .filter((op): op is NonNullable<typeof op> => op !== null);
 
     if (partyOps.length > 0) {
-      await (await getPoliticalPartiesCollection(db)).bulkWrite(partyOps);
+      flushTasks.push(
+        (async () => {
+          const col = await getPoliticalPartiesCollection(db);
+          await col.bulkWrite(partyOps, { ordered: false });
 
-      const txEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
-      for (const [compositeKey, entry] of partyTreasuryUpdates) {
-        const party = partiesByKey.get(compositeKey);
-        if (!party || entry.amount <= 0) continue;
-        txEntries.push({
-          type: "party_dues_received",
-          turn: currentTurn,
-          createdAt: new Date(),
-          subjectType: "party",
-          subjectId: party._id,
-          subjectName: party.name,
-          amount: entry.amount,
-          currencyCode: (COUNTRY_CURRENCY_MAP[party.countryId] ?? "USD") as CurrencyCode,
-          counterpartyType: "system",
-          counterpartyName: "NPP party donation",
-          meta: {
-            scope: "national",
-            partyId: party.sequentialId,
-            source: "npp_party_donation",
-          },
-        });
-      }
-      if (txEntries.length > 0) {
-        const thresholds = await loadTxThresholds(db);
-        await emitTxBulk(db, txEntries, thresholds);
-      }
+          const txEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
+          for (const [compositeKey, entry] of partyTreasuryUpdates) {
+            const party = partiesByKey.get(compositeKey);
+            if (!party || entry.amount <= 0) continue;
+            txEntries.push({
+              type: "party_dues_received",
+              turn: currentTurn,
+              createdAt: new Date(),
+              subjectType: "party",
+              subjectId: party._id,
+              subjectName: party.name,
+              amount: entry.amount,
+              currencyCode: (COUNTRY_CURRENCY_MAP[party.countryId] ?? "USD") as CurrencyCode,
+              counterpartyType: "system",
+              counterpartyName: "NPP party donation",
+              meta: {
+                scope: "national",
+                partyId: party.sequentialId,
+                source: "npp_party_donation",
+              },
+            });
+          }
+          if (txEntries.length > 0) {
+            const thresholds = await loadTxThresholds(db);
+            await emitTxBulk(db, txEntries, thresholds);
+          }
+        })()
+      );
     }
   }
+  if (flushTasks.length > 0) await Promise.all(flushTasks);
 
   step.mark("actions");
   if (econActive) {

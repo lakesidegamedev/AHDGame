@@ -22,10 +22,20 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import type { Db, Filter, ObjectId } from "mongodb";
 import type { Bond, NPP } from "@/lib/db/types";
 import { reserveBondUnitsForHolder } from "@/lib/bonds/bondHolderOps";
-import { bondPoolCurrency, creditBondPool, loadBondQuote } from "@/lib/bonds/marketPool";
-import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode } from "@/lib/constants/currencies";
+import {
+  advanceBondPoolSnapshot,
+  bondPoolCurrency,
+  creditBondPool,
+  loadBondQuote,
+  type BondPoolQuoteSnapshot,
+} from "@/lib/bonds/marketPool";
+import {
+  COUNTRY_CURRENCY_MAP,
+  getSeedCurrencyCode,
+  type CurrencyCode,
+} from "@/lib/constants/currencies";
 import { nppHomeFxRate, localToAnchor } from "./nppEconomicAccount";
-import { emitTx } from "@/lib/financialTxLog/emit";
+import { emitTx, type TxInput } from "@/lib/financialTxLog/emit";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 
@@ -53,6 +63,11 @@ export type NppBondBuySnapshot = Pick<
   | "issuerName"
 >;
 
+export interface NppBondBuyOptions {
+  pools?: Map<CurrencyCode, BondPoolQuoteSnapshot>;
+  ledgerSink?: TxInput[];
+}
+
 async function buyBondInTransaction(
   db: Db,
   npp: Pick<NPP, "_id" | "countryId">,
@@ -63,7 +78,8 @@ async function buyBondInTransaction(
   homeRate?: number,
   /** Candidate from the turn sweep. The reservation still checks live float atomically. */
   bondSnapshot?: NppBondBuySnapshot,
-  preset?: string
+  preset?: string,
+  options?: NppBondBuyOptions
 ): Promise<NppBondBuyResult> {
   if (!Number.isSafeInteger(units) || units <= 0) {
     return { ok: false, reason: "Units must be a positive integer." };
@@ -90,7 +106,7 @@ async function buyBondInTransaction(
   // NPPs trade through the same live market quote as players. Using the mid
   // here would silently waive the dealer ask spread and make away-agent cash
   // diverge from an equivalent player purchase.
-  const quote = await loadBondQuote(db, bond);
+  const quote = await loadBondQuote(db, bond, options?.pools ? { pools: options.pools } : undefined);
   const pricePerUnit = quote.askPerUnit;
   const cost = Math.round(units * pricePerUnit * 100) / 100;
   // Bond price is LOCAL; the economic account is ₳ — convert at the FX boundary.
@@ -148,7 +164,7 @@ async function buyBondInTransaction(
   // NPP investment cash is a first-class financial subject. Keep this row
   // separate from character/corporation activity so the shadow ledger can
   // audit the same settlement that the player route records.
-  await emitTx(db, {
+  const txEntry: TxInput = {
     type: "bond_purchase",
     turn: currentTurn,
     createdAt: now,
@@ -171,7 +187,20 @@ async function buyBondInTransaction(
       bondAmount: -cost,
       accountBalanceUnit: "anchor",
     },
-  });
+  };
+  if (options?.ledgerSink) {
+    await afterCommit(db, () => {
+      options.ledgerSink!.push(txEntry);
+    });
+  } else {
+    await emitTx(db, txEntry);
+  }
+  if (options?.pools) {
+    const poolCurrency = bondPoolCurrency(bond);
+    await afterCommit(db, () => {
+      advanceBondPoolSnapshot(options.pools, poolCurrency, cost);
+    });
+  }
 
   return {
     ok: true,
@@ -191,7 +220,8 @@ export async function nppBuyBond(
   currentTurn: number,
   homeRate?: number,
   bondSnapshot?: NppBondBuySnapshot,
-  preset?: string
+  preset?: string,
+  options?: NppBondBuyOptions
 ): Promise<NppBondBuyResult> {
   return withAtomicResult(db, (tx) =>
     withTurnValueSettlement(
@@ -207,7 +237,8 @@ export async function nppBuyBond(
           currentTurn,
           homeRate,
           bondSnapshot,
-          preset
+          preset,
+          options
         );
         if (result.ok && bondSnapshot)
           await afterCommit(inner, () => {

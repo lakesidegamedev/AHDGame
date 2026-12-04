@@ -1,4 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
+import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { Bond } from "@/lib/db/types/bond";
 import type { BankCharter, BankTreasuryTradeReceipt } from "@/lib/db/types/bank";
@@ -807,16 +808,27 @@ export async function processBankTreasuryTurn(
   let tradesCompleted = 0;
   let tradesPending = 0;
   let sweepsCompleted = 0;
+  // Partition banks by charter currency so disjoint currency bond pools and
+  // bank documents mark and sweep concurrently without cross-bank races.
+  const byCurrency = new Map<string, BankState[]>();
   for (const bank of banks) {
     if (!bank.bankCharter) continue;
-    await refreshBankTreasuryMark(db, bank._id, policy, turn);
-    if (bank.bankCharter.sovereignTreasuryAutoSweep) {
-      const sweep = await sweepBankTreasury(db, bank._id, policy, turn);
-      tradesCompleted += sweep.completed;
-      tradesPending += sweep.pending;
-      sweepsCompleted += sweep.completed;
-    }
+    const key = String(bank.bankCharter.currency ?? "USD");
+    const list = byCurrency.get(key);
+    if (list) list.push(bank);
+    else byCurrency.set(key, [bank]);
   }
+  await boundedParallelMap([...byCurrency.values()], 8, async (currencyBanks) => {
+    for (const bank of currencyBanks) {
+      await refreshBankTreasuryMark(db, bank._id, policy, turn);
+      if (bank.bankCharter?.sovereignTreasuryAutoSweep) {
+        const sweep = await sweepBankTreasury(db, bank._id, policy, turn);
+        tradesCompleted += sweep.completed;
+        tradesPending += sweep.pending;
+        sweepsCompleted += sweep.completed;
+      }
+    }
+  });
   if (tradesPending > 0)
     throw new Error("Bank treasury automatic sweep remains partial after recovery");
   return { banksMarked: banks.length, tradesCompleted, tradesPending, sweepsCompleted };

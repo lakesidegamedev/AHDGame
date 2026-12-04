@@ -435,13 +435,10 @@ export function buildProducerInputOrders({
         ...(input.askBuyerTieBreak ? { buyerTieBreak: true } : {}),
         ...(input.askCompetitorsMatch ? { competitorsMatch: true } : {}),
       };
-      const quote = quoteProducer({
-        ...quoteInput,
-        policy:
-          output.policy.kind === "automatic"
-            ? { kind: "manual", unitPrice: askBase ?? output.referenceUnitPrice }
-            : quoteInput.policy,
-      });
+      const openingUnitPrice =
+        output.policy.kind === "automatic"
+          ? finite(askBase ?? output.referenceUnitPrice, "manual price")
+          : quoteProducer(quoteInput).unitPrice;
       const cover = recentSold != null ? stockCover(stock, recentSold) : 0;
       pendingQuotes.push({
         ...(p.internalTransferPricing ? { internalPricing: p.internalTransferPricing } : {}),
@@ -460,7 +457,7 @@ export function buildProducerInputOrders({
           commodity: output.commodity,
           book: output.book,
           units,
-          unitPrice: quote.unitPrice,
+          unitPrice: openingUnitPrice,
           ...(countryOfProducer?.(p.id) ? { countryId: countryOfProducer(p.id) } : {}),
           ...(p.stateId ? { stateId: p.stateId } : {}),
           ...(p.sellOutsideFirst ? { sellOutsideFirst: true as const } : {}),

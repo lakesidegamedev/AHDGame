@@ -28,16 +28,21 @@ export function feasibleProduction(input: {
     }
   }
   const rows = input.constraints.map((constraint, i) => {
-    if (
-      !Number.isFinite(constraint.available) ||
-      constraint.available < 0 ||
-      constraint.coefficients.length !== n ||
-      constraint.coefficients.some((v) => !Number.isFinite(v))
-    )
+    const coeffs = constraint.coefficients;
+    if (!Number.isFinite(constraint.available) || constraint.available < 0 || coeffs.length !== n)
       throw new Error("Invalid production resource constraint");
-    const scale = Math.max(1e-12, ...constraint.coefficients.map(Math.abs));
+    let scale = 1e-12;
+    for (let j = 0; j < n; j++) {
+      const v = coeffs[j];
+      if (!Number.isFinite(v)) throw new Error("Invalid production resource constraint");
+      const av = v < 0 ? -v : v;
+      if (av > scale) scale = av;
+    }
     const row = new Float64Array(width);
-    for (let j = 0; j < n; j++) row[j] = constraint.coefficients[j] / scale;
+    for (let j = 0; j < n; j++) {
+      const v = coeffs[j];
+      if (v !== 0) row[j] = v / scale;
+    }
     row[n + i] = 1;
     return { row, value: constraint.available / scale };
   });
@@ -93,12 +98,17 @@ export function feasibleProduction(input: {
   for (const j of basic) isBasic[j] = 1;
   const nonbasic = new Float64Array(width);
   const reduced = new Float64Array(width);
-  const objectiveScale = Math.max(1, ...input.activities.map((a) => a.value));
+  let objectiveScale = 1;
+  for (let j = 0; j < n; j++) {
+    const v = input.activities[j].value;
+    if (v > objectiveScale) objectiveScale = v;
+  }
   for (let j = 0; j < n; j++) reduced[j] = input.activities[j].value / objectiveScale;
   const tolerance = 1e-10;
   const limit = input.maximumPivots ?? Math.max(1024, 10 * (n + m));
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Invalid production pivot limit");
   const upper = (j: number) => (j < n ? 1 : Infinity);
+  const nzCols = new Int32Array(width);
   // Anti-cycling: a long run of degenerate pivots (steps of zero length) can
   // cycle forever under the largest-improvement rule. After a streak of them,
   // switch to Bland's rule (lowest-index improving column, lowest-index
@@ -113,10 +123,11 @@ export function feasibleProduction(input: {
     for (let j = 0; j < width; j++) {
       if (isBasic[j]) continue;
       const d = nonbasic[j] === 0 ? 1 : -1;
-      if (reduced[j] * d > improvement) {
+      const imp = reduced[j] * d;
+      if (imp > improvement) {
         entering = j;
         direction = d;
-        improvement = reduced[j] * d;
+        improvement = imp;
         if (bland) break;
       }
     }
@@ -145,7 +156,11 @@ export function feasibleProduction(input: {
     if (!Number.isFinite(step)) throw new Error("Unbounded production activity");
     degenerateStreak = step > 1e-12 ? 0 : degenerateStreak + 1;
     const enteringValue = nonbasic[entering] + direction * step;
-    for (let i = 0; i < m; i++) values[i] -= coefficients[i][entering] * direction * step;
+    const delta = direction * step;
+    for (let i = 0; i < m; i++) {
+      const c = coefficients[i][entering];
+      if (c !== 0) values[i] -= c * delta;
+    }
     if (leaving < 0) {
       nonbasic[entering] = enteringValue;
       continue;
@@ -156,20 +171,19 @@ export function feasibleProduction(input: {
     if (oldBasic >= n) nonbasic[oldBasic] = 0;
     const pivotRow = coefficients[leaving];
     const pivotValue = pivotRow[entering];
-    const nzCols: number[] = [];
+    let nzLen = 0;
     for (let j = 0; j < width; j++) {
       const v = pivotRow[j];
       if (v !== 0) {
         pivotRow[j] = v / pivotValue;
-        nzCols.push(j);
+        nzCols[nzLen++] = j;
       }
     }
-    const nzLen = nzCols.length;
     for (let i = 0; i < m; i++) {
       if (i === leaving) continue;
       const rowI = coefficients[i];
       const factor = rowI[entering];
-      if (Math.abs(factor) < 1e-15) continue;
+      if (factor > -1e-15 && factor < 1e-15) continue;
       for (let k = 0; k < nzLen; k++) {
         const j = nzCols[k];
         rowI[j] -= factor * pivotRow[j];
