@@ -803,14 +803,14 @@ export async function processBankTreasuryTurn(
     throw new Error("Bank treasury has a trade receipt that remains partial after recovery");
   const banks = await corporationsCollection<BankState>(db)
     .find({ "bankCharter.status": "active" })
-    .project({ _id: 1, bankCharter: 1 })
+    .project<Pick<BankState, "_id" | "bankCharter">>({ _id: 1, bankCharter: 1 })
     .toArray();
   let tradesCompleted = 0;
   let tradesPending = 0;
   let sweepsCompleted = 0;
   // Partition banks by charter currency so disjoint currency bond pools and
   // bank documents mark and sweep concurrently without cross-bank races.
-  const byCurrency = new Map<string, BankState[]>();
+  const byCurrency = new Map<string, Pick<BankState, "_id" | "bankCharter">[]>();
   for (const bank of banks) {
     if (!bank.bankCharter) continue;
     const key = String(bank.bankCharter.currency ?? "USD");

@@ -231,6 +231,7 @@ export async function processQueuedRedemptions(
   // Units still unserved in this pass. Decremented as each entry is handled so
   // the share is measured against who is still waiting, not the original queue.
   const cancellations: AnyBulkWriteOperation<IndexFundRedemptionQueueEntry>[] = [];
+  const releases: AnyBulkWriteOperation<IndexFundRedemptionQueueEntry>[] = [];
   let unservedUnits = pending.reduce((sum, e) => sum + Math.max(0, e.units ?? 0), 0);
 
   // NPP payouts wait here and settle together (queuedPayoutBatch.ts). The
@@ -331,7 +332,7 @@ export async function processQueuedRedemptions(
     }
     // Contention fallback: confirm which rows this pass actually fenced.
     const won = await col
-      .find(
+      .find<Pick<IndexFundRedemptionQueueEntry, "_id"> & { settlementClaimId?: string }>(
         {
           _id: { $in: paired.map((p) => p.entry._id) },
           settlementClaimId: { $in: paired.map((p) => p.claimId) },
@@ -367,13 +368,15 @@ export async function processQueuedRedemptions(
           cashAnchor: cashForThisEntry,
         });
         if (quote.redeemableUnits <= 0) {
-          await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db).updateOne(
-            { _id: entry._id, status: "processing", settlementClaimId: claimId },
-            {
-              $set: { status: entry.status, updatedAt: new Date() },
-              $unset: { processingStartedAt: "", settlementClaimId: "", processingTurn: "" },
-            }
-          );
+          releases.push({
+            updateOne: {
+              filter: { _id: entry._id, status: "processing", settlementClaimId: claimId },
+              update: {
+                $set: { status: entry.status, updatedAt: new Date() },
+                $unset: { processingStartedAt: "", settlementClaimId: "", processingTurn: "" },
+              },
+            },
+          });
           continue;
         }
         const paidAmount = quote.paidAmountAnchor;
@@ -622,6 +625,14 @@ export async function processQueuedRedemptions(
     paid++;
   }
   await flushBatch();
+  if (releases.length > 0) {
+    await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db).bulkWrite(
+      releases,
+      {
+        ordered: false,
+      }
+    );
+  }
 
   if (cancellations.length > 0) {
     const cancelled =

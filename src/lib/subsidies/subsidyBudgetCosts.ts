@@ -43,7 +43,7 @@ export interface AnnualSubsidyCostMaps {
   stateCostByStateId: Map<string, number>;
 }
 
-const subsidyCostMapsCache = new WeakMap<Db, Promise<AnnualSubsidyCostMaps>>();
+const subsidyCostMapsCache = new WeakMap<Db, () => Promise<AnnualSubsidyCostMaps>>();
 
 /**
  * Share one `loadAnnualSubsidyCostMaps` read across sibling regional-budget
@@ -53,15 +53,7 @@ export async function withAnnualSubsidyCostMapsCache<T>(db: Db, fn: () => Promis
   const prev = subsidyCostMapsCache.get(db);
   let shared: Promise<AnnualSubsidyCostMaps> | undefined;
   // Lazy: compute on first caller and reuse for all concurrent siblings.
-  const ensure = () => (shared ??= computeAnnualSubsidyCostMaps(db));
-  subsidyCostMapsCache.set(db, {
-    then: (...args: Parameters<Promise<AnnualSubsidyCostMaps>["then"]>) => ensure().then(...args),
-    catch: (...args: Parameters<Promise<AnnualSubsidyCostMaps>["catch"]>) =>
-      ensure().catch(...args),
-    finally: (...args: Parameters<Promise<AnnualSubsidyCostMaps>["finally"]>) =>
-      ensure().finally(...args),
-    [Symbol.toStringTag]: "Promise",
-  });
+  subsidyCostMapsCache.set(db, () => (shared ??= computeAnnualSubsidyCostMaps(db)));
   try {
     return await fn();
   } finally {
@@ -82,7 +74,7 @@ export async function withAnnualSubsidyCostMapsCache<T>(db: Db, fn: () => Promis
  */
 export async function loadAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
   const cached = subsidyCostMapsCache.get(db);
-  if (cached) return cached;
+  if (cached) return cached();
   return computeAnnualSubsidyCostMaps(db);
 }
 

@@ -4,13 +4,15 @@ import { writeBalanceSnapshot } from "@/lib/ledger/balanceSnapshot";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
 import { snapshotEconomicVitalSigns } from "@/lib/economy/economicVitalSigns";
 
-import type { TurnPhaseAdapter, TurnPhaseContext } from "@/simulation/engine/types";
+import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 
-const pendingVitalSignsByContext = new WeakMap<TurnPhaseContext, Promise<void>>();
+type TurnContext = Parameters<TurnPhaseAdapter["execute"]>[0];
+
+const pendingVitalSignsByContext = new WeakMap<TurnContext, Promise<void>>();
 
 export function getLedgerBalanceSnapshotPhases(): TurnPhaseAdapter[] {
   const runVitalSigns = async (
-    context: TurnPhaseContext,
+    context: TurnContext,
     runtime: Parameters<TurnPhaseAdapter["execute"]>[1]
   ) => {
     const snapshot = await runtime.runPhase("economicVitalSigns", () =>
