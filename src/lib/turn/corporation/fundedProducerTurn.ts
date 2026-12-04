@@ -1,4 +1,5 @@
 import { logger } from "@/lib/observability/logger";
+import { substepMarker } from "@/lib/observability/phaseSubsteps";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import { recoverFloatPayoutMoves } from "./fundingRetryReconcile";
 import { producerMoveApplier } from "./producerMoveApplier";
@@ -313,6 +314,7 @@ async function prepareRunFundedProducerTurn(
     withholdCorporateTax?: boolean;
   }
 ) {
+  const steps = substepMarker();
   const { lookups, worldEpoch, turn } = input;
   const openingTurn = await readProducerOpeningTurn(db, worldEpoch, turn);
   const entrantOpeningTurns = await reconcileExcludedEntrants(
@@ -323,6 +325,7 @@ async function prepareRunFundedProducerTurn(
     openingTurn
   );
   await admitNewProducerEntrants(db, lookups, worldEpoch, turn);
+  steps.mark("funded.prepare.opening");
   const rates = lookups.exchangeRatesByCurrency;
   const rateOf = (code: string | null | undefined) => {
     const r = code ? rates.get(code as CurrencyCode) : undefined;
@@ -596,9 +599,11 @@ async function prepareRunFundedProducerTurn(
     wideEconomyShortageHistory = run((d) => d.wideShortage).slice(0, WIDE_ECONOMY_SHORT_TURNS);
     wideEconomySurplusHistory = run((d) => d.wideSurplus).slice(0, WIDE_ECONOMY_SURPLUS_TURNS);
   }
+  steps.mark("funded.prepare.reads");
   const demand = await buildProducerTurnDemand(db, {
     turn,
     worldEpoch,
+    stage: (name) => steps.mark(`funded.${name}`),
     lookups,
     ...(wideEconomyShortageHistory ? { wideEconomyShortageHistory } : {}),
     ...(wideEconomySurplusHistory ? { wideEconomySurplusHistory } : {}),
@@ -652,6 +657,7 @@ async function prepareRunFundedProducerTurn(
         }
       : {}),
   });
+  steps.mark("funded.demand.remaining");
   for (const [commodity, scale] of demand.oversupplyScales ?? [])
     if (scale < 1)
       logger.info("producerMarket", "oversupply cut", {
@@ -726,6 +732,7 @@ async function prepareRunFundedProducerTurn(
   ];
   const scopeById = new Map(walletScopes.map((s) => [producerWalletId(worldEpoch, s), s]));
   await createProducerWallets(db, worldEpoch, walletScopes);
+  steps.mark("funded.prepare.wallets");
 
   const apply = producerMoveApplier(db, turn);
 
@@ -1010,6 +1017,7 @@ async function prepareRunFundedProducerTurn(
     });
   }
 
+  steps.mark("funded.prepare.funding");
   const corpById = new Map(lookups.corporations.map((c) => [c._id.toHexString(), c]));
   const corpParty = (id: string): CloseParty => {
     const corp = corpById.get(id)!;
@@ -1291,10 +1299,12 @@ async function prepareRunFundedProducerTurn(
     rates,
     treasuryCurrency: (countryId: string) => countryCurrency.get(countryId),
   };
+  steps.mark("funded.prepare.closeSetup");
   const stateAdvances = await advanceStateRuns(db, advanceCtx, {
     plans: demand.preparedSectors.map((p) => p.plan),
     stateCorpIds,
   });
+  steps.mark("funded.prepare.stateAdvances");
   const hostContext = {
     advanceCtx,
     apply,
@@ -1333,6 +1343,7 @@ async function prepareRunFundedProducerTurn(
     walletScopes,
     rates,
   };
+  steps.mark("funded.prepare.context");
   return { kind: "context" as const, context: hostContext };
 }
 export type RunFundedProducerTurnStageContext = Extract<
@@ -1343,7 +1354,9 @@ export type RunFundedProducerTurnStageContext = Extract<
 export async function runFundedProducerTurn(
   ...args: Parameters<typeof prepareRunFundedProducerTurn>
 ): Promise<FundedProducerTurnResult> {
+  const steps = substepMarker();
   const resumed = await resumeFundedProducerTurn(...args);
+  steps.mark("funded.resume");
   if (resumed) return resumed;
   const prepared = await prepareRunFundedProducerTurn(...args);
   return settleFundedProducerTurn(prepared.context);

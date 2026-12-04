@@ -1,5 +1,6 @@
 import { regionalGovernmentPurchases } from "@/lib/market/producerMarket/regionalGovernmentPurchases";
 import { logger } from "@/lib/observability/logger";
+import { substepMarker } from "@/lib/observability/phaseSubsteps";
 import {
   householdSpendingPowerMinted,
   newHouseholdIncomeMinted,
@@ -335,6 +336,7 @@ export async function publishFundedProducerTurn(
   context: FundedPublicationContext,
   settled: PublishedProducerMarket
 ): Promise<FundedProducerTurnResult> {
+  const steps = substepMarker();
   const treasuryFunded = context.treasuryFunded;
   // Unspent advance returns now, before the remittance sweep later in the turn
   // reads this cash as profit. Keep the in-memory cash the legacy pass reads in step.
@@ -343,6 +345,7 @@ export async function publishFundedProducerTurn(
     context.advanceCtx,
     context.stateAdvances
   );
+  steps.mark("funded.publish.stateReturns");
   if (returned.size > 0) {
     const rows = await corporationsCollection(context.db)
       .find(
@@ -505,6 +508,7 @@ export async function publishFundedProducerTurn(
       })),
       { ordered: false }
     );
+  steps.mark("funded.publish.sectors");
   const settledProfitByCorp = new Map(
     [...settled.operatingByCorporation].map(([id, o]) => [id, o.profit])
   );
@@ -939,6 +943,7 @@ export async function publishFundedProducerTurn(
       },
     }
   );
+  steps.mark("funded.publish.booksAndOutcome");
 
   // Return what each public and construction buyer actually holds. Deriving
   // it from settled anchor cash times the rate drifted by float error past
@@ -1184,6 +1189,7 @@ export async function publishFundedProducerTurn(
     )
   );
 
+  steps.mark("funded.publish.returnFunding");
   // Transition relief for sectors that struggle after the switch (owner
   // decision 2026-10-21): mark them and tell their owners once.
   await markStrugglingTransitionSectors(
@@ -1194,6 +1200,7 @@ export async function publishFundedProducerTurn(
     context.input.firstFundedTurn,
     (context.input.env.captiveDeliveryStage ?? 0) >= 3
   );
+  steps.mark("funded.publish.transitionRelief");
 
   const deferredDistributions = new Map<
     string,
@@ -1214,6 +1221,7 @@ export async function publishFundedProducerTurn(
       },
     ]);
   }
+  steps.mark("funded.publish.remaining");
   return {
     advertisingProducts,
     receiptsBySectorId,
