@@ -28,7 +28,7 @@ import type { Bill, Character } from "@/lib/db/types";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import type { BillDisplay, BillsResponse } from "@/lib/legislature/dto/billDisplay";
 import { mayRuleByDecree } from "@/lib/singleplayerHeadOfState";
-import { getBillProposalAutoFailWarning } from "@/lib/legislature/billAutoFailWarning";
+import { getBillProposalAutoFailWarnings } from "@/lib/legislature/billAutoFailWarning";
 import { loadBillLegislationTypes } from "@/lib/legislature/queries/loadBillLegislationTypes";
 import { proposeNationalBill } from "@/lib/legislature/commands/proposeNationalBill";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -217,13 +217,11 @@ export async function GET(request: Request) {
       }
     }
 
-    const proposalWarningsEntries = await Promise.all(
-      (["house", "senate", "joint"] as const).map(async (originChamber) => [
-        originChamber,
-        await getBillProposalAutoFailWarning(db, "US", originChamber),
-      ])
-    );
-    const proposalWarnings = Object.fromEntries(proposalWarningsEntries);
+    const proposalWarnings = await getBillProposalAutoFailWarnings(db, "US", [
+      "house",
+      "senate",
+      "joint",
+    ]);
 
     const billDisplays: BillDisplay[] = buildBillDisplays(bills, {
       partyMap,
