@@ -227,7 +227,7 @@ it("keeps closing state key order when bank groups finish in reverse order", asy
       netDepositLocal: 30,
     },
   ]);
-  for (const opening of [{}, { b: 5 }]) {
+  for (const opening of [{}, { b: 5 }] as Record<string, number>[]) {
     const closing = await settleHouseholdBankMoves(db, {
       worldEpoch: "world",
       turn: 3,
