@@ -66,6 +66,64 @@ const plan = {
 };
 
 describe("political media order journal", () => {
+  it.each([
+    { sellerExists: true, tracksDelivery: true, expected: 23, expectedEscrow: 20 },
+    { sellerExists: false, tracksDelivery: true, expected: 20, expectedEscrow: 50 },
+    { sellerExists: true, tracksDelivery: false, expected: 20, expectedEscrow: 20 },
+  ])(
+    "credits paid campaign airtime once when the refund account is gone ($sellerExists, $tracksDelivery)",
+    async ({ sellerExists, tracksDelivery, expected, expectedEscrow }) => {
+      const { memory, db } = setup();
+      memory.seed("campaigns", [{ _id: "campaign", cash: 100 }]);
+      memory.collection("characters").docs[0].favorability = 20;
+      const request = funding();
+      expect(
+        await fundPoliticalMediaOrder(db, {
+          ...request,
+          source: "campaign_maintenance",
+          payer: {
+            ...request.payer,
+            collection: "campaigns",
+            documentId: "campaign",
+            actionCost: 0,
+          },
+          details: {
+            effect: {
+              kind: "favorability",
+              targetCollection: "characters",
+              targetDocumentId: "payer",
+              targetDocumentIdIsObjectId: false,
+              amount: 5,
+            },
+          },
+        })
+      ).toMatchObject({ status: "applied" });
+      await savePoliticalMediaSettlementPlan(db, request.orderId, plan);
+      const order = memory
+        .collection("bankMoneyMoves")
+        .docs.find((row) => row._id === politicalMediaOrderKey(request.orderId))!;
+      if (!tracksDelivery) delete order.politicalMediaOrder.deliveryStatus;
+      memory.collection("campaigns").docs.splice(0);
+      if (!sellerExists) memory.collection("corporations").docs.splice(0);
+
+      for (const turn of [12, 13]) {
+        await settlePoliticalMediaOrder(db, request.orderId, turn);
+        await applyPoliticalMediaOrderEffects(db, [request.orderId]);
+        expect(await applyPoliticalMediaOrderEffect(db, request.orderId)).toBe(expected > 20);
+      }
+
+      expect(memory.collection("characters").docs[0]).toMatchObject({
+        cash: 250,
+        favorability: expected,
+      });
+      expect(order.politicalMediaOrder).toMatchObject({
+        status: "settling",
+        escrowBalanceAnchor: expectedEscrow,
+      });
+      if (sellerExists) expect(memory.collection("corporations").docs[0].liquidCapital).toBe(50);
+    }
+  );
+
   it("preserves fractional action balances while funding an integer-cost ad", async () => {
     const { memory, db } = setup();
     memory.collection("characters").docs[0].actions = 4.5;
