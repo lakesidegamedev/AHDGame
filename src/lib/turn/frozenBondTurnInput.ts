@@ -1,7 +1,25 @@
-import type { Db, Document } from "mongodb";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { BSON, type Db, type Document } from "mongodb";
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+
+const CHUNK_SIZE = 500;
+
+interface FrozenBondInputChunk<T extends Document> {
+  _id: string;
+  values?: T[];
+  compressedValues?: string;
+}
+
+function decodeChunkValues<T extends Document>(row: FrozenBondInputChunk<T>): T[] {
+  if (typeof row.compressedValues === "string") {
+    const raw = gunzipSync(Buffer.from(row.compressedValues, "base64"));
+    const parsed = BSON.deserialize(raw) as { values?: T[] };
+    return parsed.values ?? [];
+  }
+  return row.values ?? [];
+}
 
 /** Retain original servicing claims without putting the entire book in one BSON document. */
 export async function frozenBondTurnInput<T extends Document>(
@@ -15,43 +33,52 @@ export async function frozenBondTurnInput<T extends Document>(
     { projection: { resetWorldId: 1, worldEpochId: 1 } }
   );
   const world = String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
+  let loadedNow: T[] | undefined;
   const keys = await withTurnValueSettlement(
     db,
     `bond-input-${name}`,
     turn,
     async (tx) => {
-      const values = await load(tx),
-        keys: string[] = [];
+      const values = await load(tx);
+      loadedNow = values;
+      const keys: string[] = [];
       const chunks: Array<Document & { _id: string }> = [];
-      for (let i = 0; i < values.length; i += 50) {
+      for (let i = 0; i < values.length; i += CHUNK_SIZE) {
         const key = `bond-input:${world}:${name}:${turn}:${i}`;
         keys.push(key);
+        const slice = values.slice(i, i + CHUNK_SIZE);
+        const compressedValues = gzipSync(BSON.serialize({ values: slice }), {
+          level: 1,
+        }).toString("base64");
         chunks.push({
           _id: key,
           kind: "frozen-bond-turn-input",
           currency: "MULTI",
           legs: [],
           projections: [],
-          values: values.slice(i, i + 50),
+          compressedValues,
           turn,
           worldId: world,
         });
       }
       if (chunks.length)
-        await bankMoneyMovesCollection<Document & { _id: string }>(tx).insertMany(chunks);
+        await bankMoneyMovesCollection<Document & { _id: string }>(tx).insertMany(chunks, {
+          ordered: false,
+        });
       return keys;
     },
     { sourceKey: String(turn), expectedWorldId: world }
   );
   if (!keys.length) return [];
-  const chunks = await bankMoneyMovesCollection<{ _id: string; values: T[] }>(db)
+  if (loadedNow !== undefined) return loadedNow;
+  const chunks = await bankMoneyMovesCollection<FrozenBondInputChunk<T>>(db)
     .find({ _id: { $in: keys } })
     .toArray();
-  const byKey = new Map(chunks.map((row) => [row._id, row.values]));
+  const byKey = new Map(chunks.map((row) => [row._id, row]));
   return keys.flatMap((key) => {
-    const values = byKey.get(key);
-    if (!values) throw new Error("Frozen bond servicing input requires reconciliation");
-    return values;
+    const row = byKey.get(key);
+    if (!row) throw new Error("Frozen bond servicing input requires reconciliation");
+    return decodeChunkValues(row);
   });
 }
 

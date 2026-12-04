@@ -43,16 +43,50 @@ export async function loadPriorBondInterest(
   beforeTurn?: number,
   settledOnly = false
 ): Promise<Array<{ _id: ObjectId; maxInterest: number }>> {
+  if (bondIds.length === 0) return [];
   const collection = bondHistoryCollection<Document>(db);
+  const results: Array<{ _id: ObjectId; maxInterest: number }> = [];
+  let remainingIds = bondIds;
+  // Fast path: every settled bond history row uses deterministic _id
+  // `bond-history:${bondId}:${turn}` and stores cumulative settled interest,
+  // so looking up the previous turn by primary key avoids scanning the full
+  // bondHistory table for active bonds. Only bonds missing a prior-turn row
+  // (newly issued or resumed across a gap) fall back to the aggregate below.
+  if (settledOnly && beforeTurn !== undefined && beforeTurn > 0) {
+    const prevTurn = beforeTurn - 1;
+    const prevKeys = bondIds.map((id) => `bond-history:${id.toString()}:${prevTurn}`);
+    const prevRows = await collection
+      .find(
+        {
+          _id: { $in: prevKeys },
+          interestPaidSource: "settlement",
+        },
+        { projection: { bondId: 1, totalInterestPaid: 1 } }
+      )
+      .toArray();
+    if (prevRows.length > 0) {
+      const foundIds = new Set<string>();
+      for (const row of prevRows) {
+        const bid = row.bondId as ObjectId | undefined;
+        if (!bid) continue;
+        const val = typeof row.totalInterestPaid === "number" ? row.totalInterestPaid : 0;
+        results.push({ _id: bid, maxInterest: val });
+        foundIds.add(bid.toString());
+      }
+      remainingIds = bondIds.filter((id) => !foundIds.has(id.toString()));
+      if (remainingIds.length === 0) return results;
+    }
+  }
   const match = {
     $match: {
-      bondId: { $in: bondIds },
+      bondId: { $in: remainingIds },
       ...(beforeTurn === undefined ? {} : { turn: { $lt: beforeTurn } }),
       ...(settledOnly ? { interestPaidSource: "settlement" } : {}),
     },
   };
+  let fallbackRows: Array<{ _id: ObjectId; maxInterest: number }>;
   try {
-    return await collection
+    fallbackRows = await collection
       .aggregate<{ _id: ObjectId; maxInterest: number }>(
         [
           match,
@@ -64,13 +98,14 @@ export async function loadPriorBondInterest(
       .toArray();
   } catch (error) {
     if ((error as { codeName?: string } | null)?.codeName !== "BadValue") throw error;
-    return collection
+    fallbackRows = await collection
       .aggregate<{ _id: ObjectId; maxInterest: number }>([
         match,
         { $group: { _id: "$bondId", maxInterest: { $max: "$totalInterestPaid" } } },
       ])
       .toArray();
   }
+  return results.length > 0 ? [...results, ...fallbackRows] : fallbackRows;
 }
 
 /**
@@ -122,7 +157,8 @@ export async function snapshotBondHistory(args: {
           update: { $setOnInsert: { _id: `bond-history:${doc.bondId}:${doc.turn}`, ...doc } },
           upsert: true,
         },
-      }))
+      })),
+      { ordered: false }
     );
   }
 
