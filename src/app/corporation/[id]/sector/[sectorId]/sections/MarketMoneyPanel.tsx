@@ -86,7 +86,7 @@ export default function MarketMoneyPanel({
   const unsold = settlement?.unsold ?? plants.unsoldUnits ?? 0;
   const sellingShare = settlement ? unitsSoldShare(offered, sold) : (truth?.soldFraction ?? null);
   const split = outputSalesSplit(outputs);
-  const hasUnfilledOrders = plants.buildDemand?.some((row) => row.unmet > 0) ?? false;
+  const hasUnfilledOrders = plants.buildDemand?.some((row) => (row.unmet ?? 0) > 0) ?? false;
   const ownSite = settlement?.ownSites ?? plants.ownSiteUnits ?? 0;
   const reconciledSplit = settlement && Math.abs(offered - sold - ownSite - unsold) < 1e-6;
   const [shownSold, shownOwnSite, shownUnsold] = reconciledSplit
