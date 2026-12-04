@@ -1069,6 +1069,8 @@ export default function SectorDetailPage() {
                 sectorId={sectorId}
                 isCeo={isCeo}
                 pricing={pricing}
+                operatingProfit={financials?.profit ?? null}
+                isMothballed={plants?.mothballed === true}
               />
             )}
 

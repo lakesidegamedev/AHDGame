@@ -23,6 +23,10 @@ interface PricingPanelProps {
   sectorId: string;
   isCeo: boolean;
   pricing: PricingData;
+  /** Sector operating profit (negative = losing money on current run). */
+  operatingProfit?: number | null;
+  /** True when the plant is already mothballed. */
+  isMothballed?: boolean;
 }
 
 /**
@@ -35,6 +39,8 @@ export default function PricingPanel({
   sectorId,
   isCeo,
   pricing,
+  operatingProfit,
+  isMothballed,
 }: PricingPanelProps) {
   const supplyText = useTranslations("corporations.internalSupply");
   const costPlusText = useTranslations("corporations.costPlusPricing");
@@ -213,6 +219,28 @@ export default function PricingPanel({
           {supplyText("pricingLink")}
         </Link>
       </p>
+      {operatingProfit != null && operatingProfit < 0 && !isMothballed && (
+        <div
+          role="status"
+          className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-body-sm text-foreground"
+        >
+          <span className="font-semibold">Operating at a loss.</span>{" "}
+          {pricing.costPlusEnabled && pricing.costPlusReady && pricingMode !== "costPlus" ? (
+            <>
+              Switch to <span className="font-semibold">Cost-plus</span> below to quote above your
+              unit operating cost, or <span className="font-semibold">Mothball</span> this site from
+              the Overview tab to stop cash burn while keeping capacity intact.
+            </>
+          ) : (
+            <>
+              Raising your ask above clearing price may leave output unsold if rivals are
+              oversupplying this market. <span className="font-semibold">Mothball</span> this site
+              from the Overview tab to stop operating cash burn while keeping capacity intact.
+            </>
+          )}
+        </div>
+      )}
+
       {(pricing.costPlusEnabled || pricingMode === "costPlus") &&
         (pricing.costPlusReady || pricingMode === "costPlus") && (
           <div className="flex gap-2 mb-3" aria-label="Pricing basis">

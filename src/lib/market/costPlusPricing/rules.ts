@@ -5,8 +5,17 @@ import {
   priceRealizationFactor,
 } from "../priceRealization";
 
+const COST_PLUS_SECTORS = new Set([
+  "manufacturing",
+  "chemical_industries",
+  "defense",
+  "logistics",
+  "construction",
+  "energy",
+]);
+
 export function supportsCostPlusPricing(sectorType: string): boolean {
-  return ["manufacturing", "chemical_industries", "defense"].includes(sectorType);
+  return COST_PLUS_SECTORS.has(sectorType);
 }
 
 /** Same damped input prices used in physical P&L, weighted by recipe spend. */
