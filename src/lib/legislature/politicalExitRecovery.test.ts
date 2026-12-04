@@ -150,6 +150,7 @@ vi.mock("@/lib/time/gameTime", () => ({
 }));
 vi.mock("@/lib/api/requireAuth", () => ({
   requireAuth: async () => ({ ok: true, user: { userId: "000000000000000000000001" } }),
+  requireBasicAuth: async () => ({ ok: true, user: { userId: "000000000000000000000001" } }),
 }));
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: () => ({ ok: true }),
@@ -157,6 +158,9 @@ vi.mock("@/lib/api/rateLimit", () => ({
 }));
 
 import { appointSenator } from "@/lib/government/commands/appointments";
+import { getVacantUSSenateClasses } from "@/lib/governors/senateVacancy";
+import { GET as eligibleAppointees } from "@/app/api/governors/eligible-appointees/route";
+import { POST as confirmAppointment } from "@/app/api/governors/appoint-senator/route";
 import { buildVoterPartyAndWeightMaps } from "@/lib/congress/governmentVoteBreakdown";
 import { resignPosition } from "@/lib/settings/resignations";
 import { resignCabinetMemberHandler } from "@/lib/countries/uk/cabinetApi";
@@ -328,6 +332,39 @@ describe("political exit interruption and race recovery", () => {
     expect(maps.weightMap.get(winner.toString())).toBe(1);
     expect(maps.weightMap.has(holder.toString())).toBe(false);
   });
+  it.each([false, true])(
+    "shows the vacant class, lists eligible candidates and seats the selection (vacancy row %s)",
+    async (vacancy) => {
+      seedSenate(vacancy);
+      memory.collection("electedOfficials").docs.push({
+        _id: new ObjectId(),
+        officeType: "senate",
+        state: "IL",
+        senateClass: 3,
+        nppId: new ObjectId(),
+      });
+
+      await expect(getVacantUSSenateClasses(db, "IL")).resolves.toEqual([2]);
+      const candidates = await eligibleAppointees(
+        new Request("http://localhost/api/governors/eligible-appointees?senateClass=2")
+      );
+      expect(candidates.status).toBe(200);
+      expect((await candidates.json()).candidates).toMatchObject([
+        { appointeeId: winner.toString(), appointeeType: "character" },
+      ]);
+
+      const response = await confirmAppointment(
+        request({ appointeeId: winner.toString(), appointeeType: "character", senateClass: 2 })
+      );
+      expect(response.status).toBe(200);
+      expect(memory.collection("characters").docs[1].currentOffice).toEqual({
+        type: "senate",
+        state: "IL",
+        senateClass: 2,
+      });
+      await expect(getVacantUSSenateClasses(db, "IL")).resolves.toEqual([]);
+    }
+  );
   it("keeps NPP Senate appointment and voting identity atomic", async () => {
     seedSenate();
     memory.seed("npps", [
