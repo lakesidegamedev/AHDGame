@@ -162,7 +162,7 @@ export async function snapshotBondHistory(args: {
     });
     // Filter by deterministic primary key `_id` instead of `{ bondId, turn }`,
     // which has no compound index and would scan every historical turn per bond.
-    await bondHistoryCollection<Document>(db).bulkWrite(
+    await bondHistoryCollection<Document & { _id: string }>(db).bulkWrite(
       historyDocs.map((doc) => {
         const id = `bond-history:${doc.bondId}:${doc.turn}`;
         return {

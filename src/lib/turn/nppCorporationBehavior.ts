@@ -329,7 +329,7 @@ async function processNppCorporationDecisions(
       : Promise.resolve([]),
     commodityPricesCollection(db).find({}).toArray(),
     preloaded?.states
-      ? Promise.resolve(preloaded.states as Array<{ _id: string; countryId: CountryId }>)
+      ? Promise.resolve([...preloaded.states])
       : statesCollection(db)
           .find({}, { projection: { _id: 1, countryId: 1 } })
           .toArray(),
