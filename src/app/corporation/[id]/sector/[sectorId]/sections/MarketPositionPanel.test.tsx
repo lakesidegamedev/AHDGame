@@ -290,7 +290,7 @@ describe("MarketPositionPanel zero total market explanation", () => {
         financials={null}
         compact
         room={{
-          room: 0,
+          demandGapUnits: 0,
           buildDemand: [
             {
               commodity: "real_estate_services",
@@ -318,7 +318,7 @@ describe("MarketPositionPanel zero total market explanation", () => {
         sector={sector}
         financials={null}
         room={{
-          room: 0,
+          demandGapUnits: 0,
           buildDemand: [
             {
               commodity: "healthcare_services",
