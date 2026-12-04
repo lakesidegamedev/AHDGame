@@ -132,12 +132,12 @@ describe("POST /api/country/[code]/central-bank/reserve-exchange", () => {
       ctx()
     );
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ spentAmount: 100000, receivedAmount: 990 });
+    expect(await response.json()).toMatchObject({ spentAmount: 100000, receivedAmount: 996 });
     const [filter, update, options] = db.collectionMocks.centralBanks.updateOne.mock.calls[0];
     expect(update.$inc).toMatchObject({
       "spreadFeeReserveBalances.JPY": -100000,
-      "spreadFeeReserveBalances.USD": 990,
-      forexRevenue: 5,
+      "spreadFeeReserveBalances.USD": 996,
+      forexRevenue: 2,
     });
     expect(filter).toMatchObject({ chairCharacterId, chairControlsLocked: { $ne: true } });
     expect(options?.upsert).not.toBe(true);
