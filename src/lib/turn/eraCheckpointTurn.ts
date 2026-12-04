@@ -19,9 +19,12 @@ import { withTurnValueSettlement } from "./withTurnValueSettlement";
  */
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
+import { getFederalMultiplier } from "@shared/constants/formulas";
+import { getNationalDocId } from "@/lib/constants/nationalScope";
 import type { StateDemographics } from "@/lib/db/types/demographics";
+import type { LegislationType } from "@/lib/db/types";
 
-import { getActivePoliciesForState, type LegislationTypeMap } from "@/lib/policyEffects";
+import { type ActivePolicy, type LegislationTypeMap } from "@/lib/policyEffects";
 import { calculateDemographicShiftsByTarget } from "@/lib/demographicEffects";
 import { calendarTurn, type CalendarClock } from "@/lib/utils/gameDate";
 import {
@@ -46,6 +49,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
+import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { demographicDefaultsCollection } from "@/lib/db/repositories/demographicDefaults";
 import { docketCasesCollection } from "@/lib/db/repositories/docketCases";
 
@@ -113,13 +117,14 @@ async function resolveActiveCheckpoints(
 export async function processEraCheckpointsTurn(
   db: Db,
   currentTurn: number,
-  countryId: CountryId = "US"
+  countryId: CountryId = "US",
+  knownLegislationTypes?: LegislationType[]
 ): Promise<EraCheckpointTurnResult> {
   return withTurnValueSettlement(
     db,
     "era-checkpoint-demographics",
     currentTurn,
-    (db) => applyEraCheckpointTurn(db, currentTurn, countryId),
+    (db) => applyEraCheckpointTurn(db, currentTurn, countryId, knownLegislationTypes),
     { sourceKey: `${countryId}:${currentTurn}` }
   );
 }
@@ -127,7 +132,8 @@ export async function processEraCheckpointsTurn(
 async function applyEraCheckpointTurn(
   db: Db,
   currentTurn: number,
-  countryId: CountryId
+  countryId: CountryId,
+  knownLegislationTypes?: LegislationType[]
 ): Promise<EraCheckpointTurnResult> {
   // Each checkpoint names the world start it was authored against (the
   // 1950s-60s history for 1953, the modern realignments for 2027); its start
@@ -167,24 +173,48 @@ async function applyEraCheckpointTurn(
   const gateMetrics = [
     ...new Set(active.map((a) => a.checkpoint.gate?.metric).filter(Boolean)),
   ] as string[];
-  const [legTypes, demographicsDocs, defaultsDocs, metricsDocs] = await Promise.all([
-    // full-read(legislationTypes): the era checkpoint re-applies every law through the policy-effects map
-    legislationTypesCollection(db).find({}).toArray(),
+  const stateIdList = [...stateIds];
+  const nationalScopeId = getNationalDocId(countryId);
+  const policyScopeIds =
+    nationalScopeId && !stateIds.has(nationalScopeId)
+      ? [...stateIdList, nationalScopeId]
+      : stateIdList;
+  const [legTypes, demographicsDocs, defaultsDocs, metricsDocs, allPolicies] = await Promise.all([
+    knownLegislationTypes
+      ? Promise.resolve(knownLegislationTypes)
+      : // full-read(legislationTypes): the era checkpoint re-applies every law through the policy-effects map
+        legislationTypesCollection(db).find({}).toArray(),
     stateDemographicsCollection(db)
-      .find({ _id: { $in: [...stateIds] } })
+      .find({ _id: { $in: stateIdList } })
       .toArray(),
     demographicDefaultsCollection(db)
-      .find({ _id: { $in: [...stateIds] } })
+      .find({ _id: { $in: stateIdList } })
       .toArray(),
     gateMetrics.length === 0
       ? Promise.resolve([] as Array<{ _id: string }>)
       : macroMetricsCollection<{ _id: string }>(db)
           .find(
-            { _id: { $in: [...stateIds] } },
+            { _id: { $in: stateIdList } },
             { projection: Object.fromEntries(gateMetrics.map((m) => [m, 1])) }
           )
           .toArray(),
+    statePoliciesCollection(db)
+      .find({ stateId: { $in: policyScopeIds } })
+      .toArray(),
   ]);
+  const federalMult = getFederalMultiplier(countryId);
+  const nationalPolicies: ActivePolicy[] = [];
+  const statePoliciesByState = new Map<string, ActivePolicy[]>();
+  for (const policy of allPolicies) {
+    if (policy.stateId === nationalScopeId) {
+      nationalPolicies.push({ ...policy, scopeMultiplier: federalMult });
+    } else {
+      const list = statePoliciesByState.get(policy.stateId);
+      const activePolicy: ActivePolicy = { ...policy, scopeMultiplier: 1.0 };
+      if (list) list.push(activePolicy);
+      else statePoliciesByState.set(policy.stateId, [activePolicy]);
+    }
+  }
   const metricsByState = new Map(metricsDocs.map((d) => [String(d._id), d]));
   const legTypeMap: LegislationTypeMap = new Map(legTypes.map((lt) => [lt._id, lt]));
   const demographicsByState = new Map(demographicsDocs.map((d) => [String(d._id), d]));
@@ -199,7 +229,8 @@ async function applyEraCheckpointTurn(
     const demographics = demographicsByState.get(stateId);
     if (!demographics) continue;
 
-    const policies = await getActivePoliciesForState(db, stateId, countryId);
+    const localPolicies = statePoliciesByState.get(stateId);
+    const policies = localPolicies ? [...localPolicies, ...nationalPolicies] : nationalPolicies;
     const counterShifts = calculateDemographicShiftsByTarget(policies, legTypeMap);
 
     const acc: DurableShiftAccumulators = { liveUpdates: {}, defaultUpdates: {} };
@@ -276,12 +307,14 @@ async function applyEraCheckpointTurn(
     }
   }
 
-  if (liveOps.length > 0) {
-    await stateDemographicsCollection(db).bulkWrite(liveOps);
-  }
-  if (defaultOps.length > 0) {
-    await demographicDefaultsCollection(db).bulkWrite(defaultOps);
-  }
+  await Promise.all([
+    liveOps.length > 0
+      ? stateDemographicsCollection(db).bulkWrite(liveOps, { ordered: false })
+      : Promise.resolve(),
+    defaultOps.length > 0
+      ? demographicDefaultsCollection(db).bulkWrite(defaultOps, { ordered: false })
+      : Promise.resolve(),
+  ]);
 
   return { checkpointsActive: active.length, statesUpdated };
 }

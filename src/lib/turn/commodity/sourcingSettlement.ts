@@ -126,6 +126,8 @@ export async function runFreightSettlementPhase(
     const sourcingStates = allStates
       .filter((s) => !NATIONAL_SCOPE_IDS.has(s._id) && stateToCountry.has(s._id))
       .map((s) => ({ stateId: s._id, countryId: s.countryId as CountryId }));
+    const tariffCache = new Map<string, number>();
+    const blockedCache = new Map<string, boolean>();
     freightSettlement = settleFreightNetwork({
       electricityNetwork: frozen?.electricityNetwork,
       states: sourcingStates,
@@ -144,14 +146,25 @@ export async function runFreightSettlementPhase(
         return Math.max(0.97, Math.min(1.03, 1 - ((average - 60) / 40) * 0.03));
       },
       tariffRatePct: (commodity, exporter, importer) => {
+        const key = `${commodity}\0${exporter}\0${importer}`;
+        const cached = tariffCache.get(key);
+        if (cached !== undefined) return cached;
         const sectorType = PRIMARY_SECTOR_BY_COMMODITY[commodity];
-        return sectorType
+        const rate = sectorType
           ? importerTariffOnFlow(tariffDocs, ftaPairs, importer, exporter, sectorType)
           : 0;
+        tariffCache.set(key, rate);
+        return rate;
       },
-      // affinity 0 ⇔ a blocking embargo matches the directed flow.
-      isBlocked: (commodity, exporter, importer) =>
-        affinityFor(commodity, exporter, importer) === 0,
+      // affinity 0 <=> a blocking embargo matches the directed flow.
+      isBlocked: (commodity, exporter, importer) => {
+        const key = `${commodity}\0${exporter}\0${importer}`;
+        const cached = blockedCache.get(key);
+        if (cached !== undefined) return cached;
+        const blocked = affinityFor(commodity, exporter, importer) === 0;
+        blockedCache.set(key, blocked);
+        return blocked;
+      },
       shortageResponsiveSourcingEnabled:
         freightSettlementConfig?.shortageResponsiveSourcingEnabled === true,
       ownRoutes,

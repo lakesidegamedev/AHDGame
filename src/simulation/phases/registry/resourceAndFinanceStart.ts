@@ -88,36 +88,35 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // below, so spawning now would stamp lastDisasterTurn and waste the
         // full-strength onset turn on an inert economy. Deferring keeps the
         // cadence honest, it fires on the next unpaused turn instead.
-        if (!corpActionsPaused) {
-          const pauseOpenings = shouldPauseFoundingCrisisOpenings(gameState.preIteration, newTurn);
-          const disasterConfig = {
-            autoCrisisPaused: pauseOpenings || gameState.autoCrisisPaused === true,
-            autoDisastersEnabled: gameState.autoDisastersEnabled,
-            startingYear: gameState.startingYear,
-          };
-          await runtime.runPhase("autoDisasterTurn", () =>
-            processAutoDisasterTurn(context.db, newTurn, disasterConfig)
-          );
-          if (!pauseOpenings) {
-            await runtime.runPhase("autoCrisisTurn", () =>
-              processAutoCrisisTurn(context.db, newTurn, gameState)
-            );
-          }
-        }
-        // Global cold-war tension relaxes toward its standing-pressure floor.
-        // Deliberately OUTSIDE the corpActionsPaused gate: tension is world
-        // politics, not a corporation action, and pausing the economy should
-        // not freeze the temperature of the Cold War.
-        await runtime.runPhase("coldWarTension", () =>
-          processColdWarTensionTurn(context.db, newTurn, gameState)
-        );
-        // Extraction auto strategy adoption (remediation Phase 1a). Runs right
-        // BEFORE the corporation turn so a newly-adopted
-        // focused mining strategy is in effect when this turn's supply/revenue
-        // is computed. Reads the prior turn's commodity S/D (one-turn lag); writes only sector strategy fields.
-        const extractionAutoStrategyResult = await runtime.runPhase("extractionAutoStrategy", () =>
-          processExtractionAutoStrategy(context.db, newTurn, gameState)
-        );
+        const [, , extractionAutoStrategyResult] = await Promise.all([
+          corpActionsPaused
+            ? Promise.resolve()
+            : (async () => {
+                const pauseOpenings = shouldPauseFoundingCrisisOpenings(
+                  gameState.preIteration,
+                  newTurn
+                );
+                const disasterConfig = {
+                  autoCrisisPaused: pauseOpenings || gameState.autoCrisisPaused === true,
+                  autoDisastersEnabled: gameState.autoDisastersEnabled,
+                  startingYear: gameState.startingYear,
+                };
+                await runtime.runPhase("autoDisasterTurn", () =>
+                  processAutoDisasterTurn(context.db, newTurn, disasterConfig)
+                );
+                if (!pauseOpenings) {
+                  await runtime.runPhase("autoCrisisTurn", () =>
+                    processAutoCrisisTurn(context.db, newTurn, gameState)
+                  );
+                }
+              })(),
+          runtime.runPhase("coldWarTension", () =>
+            processColdWarTensionTurn(context.db, newTurn, gameState)
+          ),
+          runtime.runPhase("extractionAutoStrategy", () =>
+            processExtractionAutoStrategy(context.db, newTurn, gameState)
+          ),
+        ]);
         (phaseResults as Record<string, unknown>).extractionAutoStrategy =
           extractionAutoStrategyResult;
         const financeWork = [
@@ -176,27 +175,21 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // same turn (via unionizationDriftTarget), sequencing after keeps the
         // read using last turn's persisted value, consistent with the rest of
         // the labour system's one-turn lag.
-        await runtime.runPhase("unionsTurn", () => processUnionsTurn(context.db, newTurn));
-
-        // NPP industrial-relations parity. This elects NPP union leaders and
-        // opens employer-scoped campaigns for them, and lets autonomous unions
-        // and CEOs use the shared offer, mediation, escalation, and agreement
-        // lifecycle. Runs after unionsTurn so deadline transitions and dues
-        // are already visible.
-        await runtime.runPhase("nppUnionBehavior", () =>
-          processNppUnionBehavior(context.db, newTurn)
-        );
+        await Promise.all([
+          (async () => {
+            await runtime.runPhase("unionsTurn", () => processUnionsTurn(context.db, newTurn));
+            await runtime.runPhase("nppUnionBehavior", () =>
+              processNppUnionBehavior(context.db, newTurn)
+            );
+          })(),
+          runtime.runPhase("partyInfluenceTurn", () =>
+            processPartyInfluenceTurn(characters, config, gameNow, newTurn)
+          ),
+        ]);
 
         // Decolonization. Runs on the in-game year boundary only.
-        // Source year is the authoritative turn-context year, not the persisted
-        // gameState year which is stamped at turn end and would fire boundary
-        // transitions one turn late.
         await runtime.runPhase("decolonization", () =>
           processDecolonizationTurn(context.db, newTurn, currentYear)
-        );
-
-        await runtime.runPhase("partyInfluenceTurn", () =>
-          processPartyInfluenceTurn(characters, config, gameNow, newTurn)
         );
 
         // caucusTax and treasuryTurn touch disjoint state and run together.
@@ -258,35 +251,35 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           };
         }
 
-        const departmentProgramResult = await runtime.runPhase("departmentProgramSettlement", () =>
-          processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
-        );
+        const [departmentProgramResult, nppFundResult, savingsInterestResult, npcBankPolicyResult] =
+          await Promise.all([
+            runtime.runPhase("departmentProgramSettlement", () =>
+              processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
+            ),
+            runtime.runPhase("nppFundGeneration", () =>
+              processNppFundGeneration(context.db, newTurn, stateMap)
+            ),
+            runtime.runPhase("savingsInterestTurn", () =>
+              processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
+            ),
+            // NPC bank rate policy - BEFORE bankingTurn so mid-corridor offsets
+            // apply to this turn's deposit/loan pricing. Seeds run at bootstrap only.
+            runtime.runPhase("npcBankPolicyTurn", () =>
+              processNpcBankPolicyTurn(context.db, newTurn)
+            ),
+          ]);
         if (departmentProgramResult) {
           phaseResults.departmentProgramSettlement = departmentProgramResult;
         }
-
-        const nppFundResult = await runtime.runPhase("nppFundGeneration", () =>
-          processNppFundGeneration(context.db, newTurn, stateMap)
-        );
         if (nppFundResult) {
           phaseResults.nppFundGeneration = nppFundResult;
         }
-
-        const savingsInterestResult = await runtime.runPhase("savingsInterestTurn", () =>
-          processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
-        );
         if (savingsInterestResult) {
           phaseResults.savingsInterestTurn = {
             charactersProcessed: savingsInterestResult.charactersProcessed,
             totalInterest: Math.round(savingsInterestResult.totalInterest * 100) / 100,
           };
         }
-
-        // NPC bank rate policy - BEFORE bankingTurn so mid-corridor offsets
-        // apply to this turn's deposit/loan pricing. Seeds run at bootstrap only.
-        const npcBankPolicyResult = await runtime.runPhase("npcBankPolicyTurn", () =>
-          processNpcBankPolicyTurn(context.db, newTurn)
-        );
         if (npcBankPolicyResult) {
           phaseResults.npcBankPolicyTurn = {
             banksChecked: npcBankPolicyResult.banksChecked,
@@ -315,13 +308,43 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           };
         }
 
-        // Shadow savings accounts: materialize the account representation from
-        // the legacy character fields and compare every projection, AFTER the
-        // banking turn so the comparison sees this turn's interest and flows.
-        // No live behaviour changes while the mode is shadow.
-        const savingsShadowResult = await runtime.runPhase("savingsShadowTurn", () =>
-          processSavingsShadowTurn(context.db, newTurn)
-        );
+        const [savingsShadowResult, pensionResult, prospectResult, macroSphereResult] =
+          await Promise.all([
+            runtime.runPhase("savingsShadowTurn", () =>
+              processSavingsShadowTurn(context.db, newTurn)
+            ),
+            runtime.runPhase("pensionTurn", () =>
+              runPensionTurn(context.db, newTurn, context.rerunSafe)
+            ),
+            (async () => {
+              if (await isProspectingEnabled(config)) {
+                const prospectEraYear = (await getEraContext(context.db)).year;
+                return runtime.runPhase("prospectingResolution", () =>
+                  resolveProspects(context.db, newTurn, context.realNow, undefined, prospectEraYear)
+                );
+              }
+              await runtime.markPhaseSkipped(
+                "prospectingResolution",
+                "featureDisabled",
+                "Skipped because resource prospecting is disabled."
+              );
+              return null;
+            })(),
+            (async () => {
+              const macroCountryResult = await runtime.runPhase("macroCountryTurn", () =>
+                processMacroCountryTurn(context.db, newTurn)
+              );
+              const sphereSponsorResult = await runtime.runPhase("sphereSponsorTurn", async () => {
+                const access = await getAllCountryAccess(context.db);
+                const controllerBySponsor = new Map<string, SphereSponsorController>();
+                for (const [countryId, row] of Object.entries(access)) {
+                  controllerBySponsor.set(countryId, row.enabledForPlayers ? "player" : "npp");
+                }
+                return processSphereSponsorTurn(context.db, newTurn, controllerBySponsor);
+              });
+              return { macroCountryResult, sphereSponsorResult };
+            })(),
+          ]);
         if (savingsShadowResult) {
           phaseResults.savingsShadowTurn = {
             mode: savingsShadowResult.mode,
@@ -330,13 +353,6 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
             discrepancies: savingsShadowResult.comparison.totalDiscrepancies,
           };
         }
-
-        // A8 pension contributions - AFTER corporationTurn, which is what
-        // writes the `laborCost` this reads, so the charge is always against
-        // THIS turn's wage bill rather than last turn's.
-        const pensionResult = await runtime.runPhase("pensionTurn", () =>
-          runPensionTurn(context.db, newTurn, context.rerunSafe)
-        );
         if (pensionResult) {
           phaseResults.pensionTurn = {
             schemesCharged: pensionResult.schemesCharged,
@@ -352,58 +368,20 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
             schemesInvesting: pensionResult.investing.schemesInvesting,
           };
         }
-
-        // Resource prospecting resolution, runs AFTER corporationTurn (so this
-        // turn's corp state/rdScore is settled) and BEFORE commodityPrices (so a
-        // survey's new capacity is visible to this turn's extraction S/D). No-op
-        // unless prospectingEnabled. Emits notifications only; the survey cost
-        // was charged at launch.
-        if (await isProspectingEnabled(config)) {
-          // getEraContext, NOT gameState.currentYear: duration goes through
-          // getEraContext at launch, so success and yield use the same year.
-          const prospectEraYear = (await getEraContext(context.db)).year;
-          const prospectResult = await runtime.runPhase("prospectingResolution", () =>
-            resolveProspects(context.db, newTurn, context.realNow, undefined, prospectEraYear)
-          );
-          if (prospectResult) {
-            (phaseResults as Record<string, unknown>).prospectingResolution = prospectResult;
-          }
-        } else {
-          await runtime.markPhaseSkipped(
-            "prospectingResolution",
-            "featureDisabled",
-            "Skipped because resource prospecting is disabled."
-          );
+        if (prospectResult) {
+          (phaseResults as Record<string, unknown>).prospectingResolution = prospectResult;
         }
-
-        // Tier-2 sphere-macro kernel, MUST run before commodityPrices so a
-        // same-turn refresh is visible in this turn's global market calculation.
-        // Non-tick turns are a cheap no-op; held contributions persist.
-        const macroCountryResult = await runtime.runPhase("macroCountryTurn", () =>
-          processMacroCountryTurn(context.db, newTurn)
-        );
-        if (macroCountryResult) {
+        if (macroSphereResult.macroCountryResult) {
           (phaseResults as Record<string, unknown>).macroCountryTurn = {
-            countriesUpdated: macroCountryResult.countriesUpdated,
-            updatedEntityIds: macroCountryResult.updatedEntityIds,
+            countriesUpdated: macroSphereResult.macroCountryResult.countriesUpdated,
+            updatedEntityIds: macroSphereResult.macroCountryResult.updatedEntityIds,
           };
         }
-
-        // NPP sphere sponsorship (#3718), cadence-gated relationship drift
-        // before commodity/sphere routing so same-turn membership changes apply.
-        const sphereSponsorResult = await runtime.runPhase("sphereSponsorTurn", async () => {
-          const access = await getAllCountryAccess(context.db);
-          const controllerBySponsor = new Map<string, SphereSponsorController>();
-          for (const [countryId, row] of Object.entries(access)) {
-            controllerBySponsor.set(countryId, row.enabledForPlayers ? "player" : "npp");
-          }
-          return processSphereSponsorTurn(context.db, newTurn, controllerBySponsor);
-        });
-        if (sphereSponsorResult) {
+        if (macroSphereResult.sphereSponsorResult) {
           (phaseResults as Record<string, unknown>).sphereSponsorTurn = {
-            entitiesConsidered: sphereSponsorResult.entitiesConsidered,
-            decisions: sphereSponsorResult.decisions.length,
-            skippedSponsors: sphereSponsorResult.skippedSponsors,
+            entitiesConsidered: macroSphereResult.sphereSponsorResult.entitiesConsidered,
+            decisions: macroSphereResult.sphereSponsorResult.decisions.length,
+            skippedSponsors: macroSphereResult.sphereSponsorResult.skippedSponsors,
           };
         }
 

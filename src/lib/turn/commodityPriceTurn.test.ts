@@ -540,7 +540,8 @@ describe("commodityPriceTurn", () => {
               upsert: true,
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
