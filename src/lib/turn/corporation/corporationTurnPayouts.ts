@@ -4,12 +4,7 @@ import type { GameState } from "@/lib/db/types";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { type SettleableSupplyAgreement, settleSupplyAgreements } from "./settleSupplyAgreements";
-import {
-  fundedContractTradesOf,
-  fundedPairFlows,
-  realisedSupplierPrices,
-  fundedPairKeysOf,
-} from "./rules/contractFundedDeliveries";
+import { fundedSupplySettlementSummary } from "./rules/contractFundedDeliveries";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
 import { COMMODITY_LABELS } from "@/lib/constants/commodities";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
@@ -336,6 +331,9 @@ export async function settleCorporationTurnPayouts({
         legacyStep ? "supplyAgreementSettlement" : "supplyAgreementSettlementV2",
         legacyStep ? "refuse" : "rerun",
         async () => {
+          const fundedSupplySummary = fundedTradeReceipt
+            ? fundedSupplySettlementSummary(fundedTradeReceipt, settleableAgreements)
+            : undefined;
           const settled = await settleSupplyAgreements({
             db,
             lookups,
@@ -346,15 +344,8 @@ export async function settleCorporationTurnPayouts({
             achievableByCorpCommodity: market.plantsEnabled ? achievableByCorpCommodity : undefined,
             plantsEnabled: market.plantsEnabled,
             // A funded turn prices premiums on what each pair really traded.
-            fundedPairFlows: fundedTradeReceipt
-              ? fundedPairFlows(
-                  fundedContractTradesOf(fundedTradeReceipt),
-                  fundedPairKeysOf(settleableAgreements)
-                )
-              : undefined,
-            realisedSupplierPrices: fundedTradeReceipt
-              ? realisedSupplierPrices(fundedContractTradesOf(fundedTradeReceipt))
-              : undefined,
+            fundedPairFlows: fundedSupplySummary?.pairFlows,
+            realisedSupplierPrices: fundedSupplySummary?.realisedPrices,
             priceRatioByCommodity: lookups.priceRatioByCommodity,
             turn: turn ?? 0,
             now,

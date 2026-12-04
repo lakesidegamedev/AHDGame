@@ -11,7 +11,7 @@
  * still take a dearer-landed import first and pay the tariff.
  */
 import type { ProducerOffer, ProducerTrade, PurchaseOrder } from "./rules";
-import { tariffTransfers, type TariffTransfer } from "./routeRules";
+import type { TariffTransfer } from "./routeRules";
 
 /** Tariff fraction per route; only routes with a positive tariff are present. */
 export type ImportTariffTable = Readonly<Record<string, number>>;
@@ -207,6 +207,132 @@ export interface FundedTariffs {
   shortfall: number;
 }
 
+/** Pre-indexed tariff lookup avoiding JSON.stringify per trade. */
+export type TariffLookup = ReadonlyMap<string, ReadonlyMap<string, ReadonlyMap<string, number>>>;
+
+export function buildTariffLookup(table: ImportTariffTable): TariffLookup {
+  const index = new Map<string, Map<string, Map<string, number>>>();
+  for (const [rawKey, rate] of Object.entries(table)) {
+    if (!(Number.isFinite(rate) && rate > 0)) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawKey);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(parsed) || parsed.length !== 3) continue;
+    const [commodity, exporter, importer] = parsed as [string, string, string];
+    if (!commodity || !exporter || !importer || exporter === importer) continue;
+    let byImporter = index.get(commodity);
+    if (!byImporter) index.set(commodity, (byImporter = new Map()));
+    let byExporter = byImporter.get(importer);
+    if (!byExporter) byImporter.set(importer, (byExporter = new Map()));
+    byExporter.set(exporter, rate);
+  }
+  return index;
+}
+
+export function lookupTariffRate(
+  index: TariffLookup,
+  commodity: string,
+  exporter: string | undefined,
+  importer: string | undefined
+): number {
+  if (!exporter || !importer || exporter === importer) return 0;
+  return index.get(commodity)?.get(importer)?.get(exporter) ?? 0;
+}
+
+/**
+ * Streaming accumulator for `fundedTariffs` that avoids materializing trade
+ * arrays or re-running `JSON.stringify` on every trade.
+ */
+export function createFundedTariffsAccumulator(input: {
+  table: ImportTariffTable;
+  collectorOf: (country: string) => string | null;
+  cashOf: (accountId: string) => number;
+}) {
+  const index = buildTariffLookup(input.table);
+  const collectorCache = new Map<string, string | null>();
+  const getCollector = (country: string): string | null => {
+    let c = collectorCache.get(country);
+    if (c === undefined) {
+      c = input.collectorOf(country);
+      collectorCache.set(country, c);
+    }
+    return c;
+  };
+  const owedByKey = new Map<string, TariffTransfer>();
+  let totalOwed = 0;
+
+  return {
+    add(
+      kind: string,
+      buyerAccountId: string,
+      commodity: string,
+      amount: number,
+      sellerCountry: string | undefined,
+      buyerCountry: string | undefined
+    ): void {
+      if (kind !== "sale" || !(amount > 0)) return;
+      if (!sellerCountry || !buyerCountry || sellerCountry === buyerCountry) return;
+      const rate = lookupTariffRate(index, commodity, sellerCountry, buyerCountry);
+      if (!(rate > 0)) return;
+      const to = getCollector(buyerCountry);
+      if (to) totalOwed += amount * rate;
+      if (!to || to === buyerAccountId) return;
+      const key = `${buyerAccountId}|${commodity}|${buyerCountry}`;
+      let row = owedByKey.get(key);
+      if (!row) {
+        row = {
+          fromAccountId: buyerAccountId,
+          toAccountId: to,
+          amount: 0,
+          importer: buyerCountry,
+          commodity,
+        };
+        owedByKey.set(key, row);
+      }
+      row.amount += amount * rate;
+    },
+    finish(): FundedTariffs {
+      const remaining = new Map<string, number>();
+      const transfers: TariffTransfer[] = [];
+      const paidByAccount = new Map<string, number>();
+      const collectedByImporter = new Map<string, number>();
+      let paid = 0;
+      const sorted = [...owedByKey.values()].sort((a, b) =>
+        a.fromAccountId === b.fromAccountId
+          ? a.commodity < b.commodity
+            ? -1
+            : 1
+          : a.fromAccountId < b.fromAccountId
+            ? -1
+            : 1
+      );
+      for (const row of sorted) {
+        const left =
+          remaining.get(row.fromAccountId) ?? Math.max(0, input.cashOf(row.fromAccountId));
+        const amount = Math.min(left, row.amount);
+        remaining.set(row.fromAccountId, left - amount);
+        if (!(amount > 0)) continue;
+        paid += amount;
+        transfers.push({ ...row, amount });
+        paidByAccount.set(row.fromAccountId, (paidByAccount.get(row.fromAccountId) ?? 0) + amount);
+        collectedByImporter.set(
+          row.importer,
+          (collectedByImporter.get(row.importer) ?? 0) + amount
+        );
+      }
+      return {
+        transfers,
+        paidByAccount,
+        collectedByImporter,
+        shortfall: Math.max(0, totalOwed - paid),
+      };
+    },
+  };
+}
+
 /**
  * Tariff owed on each settled cross-border sale, paid by the buyer to its
  * country's tariff account. Internal deliveries carry no sale and pay nothing.
@@ -224,35 +350,9 @@ export function fundedTariffs(input: {
   /** Buyer cash after settlement, anchor units. */
   cashOf: (accountId: string) => number;
 }): FundedTariffs {
-  const cross: Parameters<typeof tariffTransfers>[0][number][] = [];
-  let owed = 0;
+  const acc = createFundedTariffsAccumulator(input);
   for (const t of input.trades) {
-    if (t.kind !== "sale" || !(t.amount > 0)) continue;
-    const rate = importTariffRate(input.table, t.commodity, t.sellerCountry, t.buyerCountry);
-    if (!(rate > 0)) continue;
-    cross.push({
-      buyerAccountId: t.buyerAccountId,
-      buyerCountry: t.buyerCountry!,
-      sellerCountry: t.sellerCountry!,
-      commodity: t.commodity,
-      value: t.amount,
-    });
-    if (input.collectorOf(t.buyerCountry!)) owed += t.amount * rate;
+    acc.add(t.kind, t.buyerAccountId, t.commodity, t.amount, t.sellerCountry, t.buyerCountry);
   }
-  const transfers = tariffTransfers(
-    cross,
-    (commodity, exporter, importer) =>
-      1 + importTariffRate(input.table, commodity, exporter, importer),
-    input.collectorOf,
-    input.cashOf
-  );
-  const paidByAccount = new Map<string, number>();
-  const collectedByImporter = new Map<string, number>();
-  let paid = 0;
-  for (const t of transfers) {
-    paid += t.amount;
-    paidByAccount.set(t.fromAccountId, (paidByAccount.get(t.fromAccountId) ?? 0) + t.amount);
-    collectedByImporter.set(t.importer, (collectedByImporter.get(t.importer) ?? 0) + t.amount);
-  }
-  return { transfers, paidByAccount, collectedByImporter, shortfall: Math.max(0, owed - paid) };
+  return acc.finish();
 }

@@ -23,6 +23,7 @@ export {
   ownTierOf,
   producerTrades,
   producerTradeFlows,
+  forEachProducerTradeFlow,
   ASK_BUYER_TIE_PROFIT_SHARE,
   quoteProducer,
 } from "@/lib/market/producerMarket/producerQuotes";

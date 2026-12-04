@@ -10,8 +10,8 @@ import {
   type OfferMissReason,
   type UnfilledDemand,
 } from "./rules/unfilledReasons";
-import { eligibleSetOf, producerTradeFlows } from "./producerQuotes";
-import { fundedBuyerKind } from "./fundedBuyerDemandRules";
+import { eligibleSetOf } from "./producerQuotes";
+import { summarizeProducerTradeFlows } from "./tradeFlowSummary";
 import { type ProducerPayable, accrueProducerPayable } from "./payablesRules";
 import { captiveMarketValue, laneClearingPrices, ownSiteCredit } from "./captiveMarketValueRules";
 import { minorInputs, minorInputShortfallCost } from "./makeDoRules";
@@ -202,23 +202,11 @@ export function buildProducerOperatingResults({
     });
     return Object.keys(unservedBy).length > 0 ? { unservedBy } : {};
   };
-  // Outside sales of each offer by buyer kind, replayed once from the receipt.
+  // Outside sales of each offer by buyer kind, computed once and shared via WeakMap.
   let soldToByOffer: Map<string, Record<string, number>> | null = null;
   const soldToOf = (offerId: string): { soldTo?: Record<string, number> } => {
     if (!soldToByOffer) {
-      soldToByOffer = new Map();
-      const kindOf = new Map<string, string>();
-      for (const trade of producerTradeFlows(market.tradeReceipt)) {
-        if (trade.kind !== "sale" || !(trade.units > 0)) continue;
-        let kind = kindOf.get(trade.buyerAccountId);
-        if (kind === undefined) {
-          kind = fundedBuyerKind(trade.buyerAccountId) ?? "companies";
-          kindOf.set(trade.buyerAccountId, kind);
-        }
-        const row = soldToByOffer.get(trade.offerId) ?? {};
-        row[kind] = (row[kind] ?? 0) + trade.units;
-        soldToByOffer.set(trade.offerId, row);
-      }
+      soldToByOffer = summarizeProducerTradeFlows(market.tradeReceipt).soldToByOffer;
     }
     const soldTo = soldToByOffer.get(offerId);
     return soldTo ? { soldTo } : {};
