@@ -128,7 +128,9 @@ describe("MarketPositionPanel NPP grouping", () => {
         }}
       />
     );
-    expect(screen.getByText("Buyers waiting for Electronics & Semiconductors")).toBeTruthy();
+    expect(
+      screen.getByText("Buyers waiting for Electronics & Semiconductors").getAttribute("title")
+    ).toBe("Room for 0 units/day of new capacity");
     expect(screen.queryByText(/^about 0 /)).toBeNull();
   });
 
@@ -154,7 +156,7 @@ describe("MarketPositionPanel NPP grouping", () => {
         corporation={corporation}
         financials={null}
         room={{
-          measuredDemandGapUnits: 0,
+          measuredDemandGapUnits: 4,
           unitsPerFacility: 25,
           buildDemand: [
             {
@@ -169,9 +171,7 @@ describe("MarketPositionPanel NPP grouping", () => {
         }}
       />
     );
-    expect(screen.getByText("Unfilled paid orders").getAttribute("title")).toBe(
-      "Room for 0 units/day of new capacity"
-    );
+    expect(screen.getByText("Unfilled paid orders")).toBeTruthy();
     expect(screen.queryByText("No buyers waiting")).toBeNull();
   });
 
