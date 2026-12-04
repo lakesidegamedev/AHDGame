@@ -141,10 +141,7 @@ function reconcileProductionSparse(
     productionRepairStats.uniformScales++;
     for (let j = 0; j < result.length; j++) result[j] *= scale * (1 - 1e-12);
   }
-  if (worst > LOGGED_RESIDUAL)
-    console.warn(
-      `[production] feasibility residual repaired: worst=${worst.toExponential(2)} uniformScale=${scale.toFixed(6)}`
-    );
+  if (worst > LOGGED_RESIDUAL) logFeasibilityRepair(worst, scale);
   return result;
 }
 
@@ -383,6 +380,12 @@ export const productionRepairStats = {
 const NOISE_RESIDUAL = 1e-9;
 const LOGGED_RESIDUAL = 1e-6;
 
+function logFeasibilityRepair(worst: number, scale: number): void {
+  console.warn(
+    `[production] feasibility residual repaired: worst=${worst.toExponential(2)} uniformScale=${scale.toFixed(6)}`
+  );
+}
+
 export function reconcileProduction(
   result: number[],
   constraints: readonly { available: number; coefficients: readonly number[] }[]
@@ -437,9 +440,6 @@ export function reconcileProduction(
     productionRepairStats.uniformScales++;
     for (let j = 0; j < result.length; j++) result[j] *= scale * (1 - 1e-12);
   }
-  if (worst > LOGGED_RESIDUAL)
-    console.warn(
-      `[production] feasibility residual repaired: worst=${worst.toExponential(2)} uniformScale=${scale.toFixed(6)}`
-    );
+  if (worst > LOGGED_RESIDUAL) logFeasibilityRepair(worst, scale);
   return result;
 }
