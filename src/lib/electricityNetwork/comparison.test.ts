@@ -74,4 +74,19 @@ describe("read-only electricity comparison", () => {
     expect(compareElectricity(input, actual, [])).toBeUndefined();
     expect(advanceProducerEconomy).not.toHaveBeenCalled();
   });
+  it.each(["shadow", "enforced"] as const)(
+    "skips counterfactual on mature worlds in %s mode without re-running the economy",
+    (mode) => {
+      const input = fixture();
+      input.electricityNetwork!.mode = mode;
+      const actual = advanceProducerEconomy(input);
+      input.producers = Array.from({ length: 201 }, () => ({}) as never);
+      vi.mocked(advanceProducerEconomy).mockClear();
+      const report = compareElectricity(input, actual, []);
+      expect(advanceProducerEconomy).not.toHaveBeenCalled();
+      expect(report?.status).toBe("unavailable");
+      expect(mode === "enforced" ? report?.off : report?.grid).toBeNull();
+      expect(mode === "enforced" ? report?.grid : report?.off).not.toBeNull();
+    }
+  );
 });

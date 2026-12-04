@@ -1170,26 +1170,30 @@ export function advanceProducerEconomy(
   // A store's turn: the markup is its revenue, the goods it resold are its
   // throughput. Wholesale value is bought by the household at the producer's
   // price, so it adds nothing to the store's own cash or profit.
-  for (const row of storeSales?.stores ?? []) {
-    const result = results.find((r) => r.id === row.storeId);
-    const plan = plans.find((p) => p.id === row.storeId);
-    if (!result || !plan?.store) continue;
-    const runUnits = plan.capacityUnits * plan.activeFraction * plan.outputMultiplier;
-    const soldRunUnits =
-      plan.store.resaleValuePerRunUnit > 0
-        ? Math.min(runUnits, row.goodsBoughtWholesale / plan.store.resaleValuePerRunUnit)
-        : 0;
-    result.store = {
-      goodsBoughtWholesale: row.goodsBoughtWholesale,
-      markupEarned: row.markupEarned,
-      wholesaleByCommodity: row.wholesaleByCommodity,
-    };
-    result.offeredUnits = runUnits;
-    result.soldUnits = soldRunUnits;
-    result.deliveredUnits = soldRunUnits;
-    result.revenue += row.markupEarned;
-    result.profit += row.markupEarned;
-    result.cashFlow += row.markupEarned;
+  if (storeSales?.stores?.length) {
+    const resultById = new Map(results.map((r) => [r.id, r]));
+    const planById = new Map(plans.map((p) => [p.id, p]));
+    for (const row of storeSales.stores) {
+      const result = resultById.get(row.storeId);
+      const plan = planById.get(row.storeId);
+      if (!result || !plan?.store) continue;
+      const runUnits = plan.capacityUnits * plan.activeFraction * plan.outputMultiplier;
+      const soldRunUnits =
+        plan.store.resaleValuePerRunUnit > 0
+          ? Math.min(runUnits, row.goodsBoughtWholesale / plan.store.resaleValuePerRunUnit)
+          : 0;
+      result.store = {
+        goodsBoughtWholesale: row.goodsBoughtWholesale,
+        markupEarned: row.markupEarned,
+        wholesaleByCommodity: row.wholesaleByCommodity,
+      };
+      result.offeredUnits = runUnits;
+      result.soldUnits = soldRunUnits;
+      result.deliveredUnits = soldRunUnits;
+      result.revenue += row.markupEarned;
+      result.profit += row.markupEarned;
+      result.cashFlow += row.markupEarned;
+    }
   }
   const movements = cashChanges.rows();
   clock.lap("resultsMs");
