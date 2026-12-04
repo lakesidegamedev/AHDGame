@@ -324,6 +324,30 @@ describe("cost-plus unit cost and ask", () => {
     expect(ask).toMatchObject({ basis: "cost", capped: false });
   });
 
+  it("includes minorInputPremium and extraFixedCost in costPlusUnitCosts", () => {
+    const costs = costPlusUnitCosts({
+      receipt: {
+        capacityUnits: 100,
+        inputsConsumed: 200,
+        minorInputPremium: 50,
+        labourPaid: 100,
+        otherOperatingPaid: 50,
+        products: [{ commodity: "freight", book: "state:CA_ON", producedUnits: 10 }],
+      },
+      extraFixedCost: 100,
+      outputs: [
+        {
+          commodity: "freight",
+          book: "state:CA_ON",
+          unitsPerOutput: 1,
+          referenceUnitPrice: 30,
+        },
+      ],
+    });
+    // (200 + 50 + 100 + 50 + 100) / 10 = 50
+    expect(costs["freight|state:CA_ON"]).toBeCloseTo(50, 6);
+  });
+
   it("asks the market price without a cost history", () => {
     expect(
       costPlusAsk({
