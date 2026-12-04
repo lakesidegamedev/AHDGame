@@ -1082,7 +1082,15 @@ export function quoteProducer(input: {
     marketUnitPrice: anchor,
     unitCost: breakEven,
   });
-  const ceiling = Math.max(undercut, postureFloor);
+  const costFloor =
+    markup >= 0 &&
+    !input.soldNothingLastTurn &&
+    breakEven != null &&
+    Number.isFinite(breakEven) &&
+    breakEven > 0
+      ? Math.min(breakEven * 1.05, reference > 0 ? reference * 3 : breakEven * 1.05)
+      : 0;
+  const ceiling = Math.max(undercut, postureFloor, costFloor);
   // Sell-through feedback (autoAskRules). With ask memory the controller decides
   // the price: sold out climbs one step, the deadband holds, a shortfall reverts
   // to the previous ask or steps down. Without memory the estimator below still

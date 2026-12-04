@@ -295,8 +295,12 @@ export function stepDemandScaleRamp(
     clamp01((p90PriceDrift - 0.05) / 0.1),
     maxPrice > 2.2 ? clamp01((maxPriceDrift - 0.2) / 0.25) : 0
   );
-  const shortageBaseline = Math.max(0.45, prevShortageEma + 0.1);
-  const shortageHeat = clamp01((shortageShare - shortageBaseline) / 0.2);
+  const shortageBaseline = Math.max(0.25, prevShortageEma + 0.08);
+  const fillShortageHeat = clamp01((0.92 - fillRate) / 0.12);
+  const shortageHeat = Math.max(
+    clamp01((shortageShare - shortageBaseline) / 0.2),
+    fillShortageHeat
+  );
   const laborWallHeat = clamp01((laborTightness - 0.88) / 0.12);
   const extWallHeat = clamp01((0.9 - extractionFactor) / 0.12);
   const supplyWallHeat = Math.max(laborWallHeat, extWallHeat);
