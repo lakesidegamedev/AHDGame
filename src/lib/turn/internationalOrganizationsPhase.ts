@@ -177,8 +177,11 @@ async function processOrganizations(db: Db, currentTurn: number) {
   await reconcileEuropeanTreatyLive(db, currentTurn);
   // Auto-found orgs whose founding year has arrived BEFORE any vote/proposal
   // handling, so a newly founded org exists for this turn's steps.
-  const organizationsFounded = await foundDueOrganizations(db, currentTurn);
-  const cashContext = await loadOrganizationCashContext(db, currentTurn);
+  const [organizationsFounded, cashContext, tiers] = await Promise.all([
+    foundDueOrganizations(db, currentTurn),
+    loadOrganizationCashContext(db, currentTurn),
+    loadCountryTiers(db),
+  ]);
   // SP4: cast cooperative votes for autonomy-active member countries BEFORE
   // resolution, so disabled/econ-only members participate in unanimity/majority
   // instead of silently vetoing every membership proposal and FTA. No-op when
@@ -186,7 +189,6 @@ async function processOrganizations(db: Db, currentTurn: number) {
   const autonomousVotesCast = await castAutonomousOrgVotes(db, currentTurn);
   // Background countries (#5702) vote by script, once per ballot, before any
   // ballot is tallied. One tier read; nothing more in a world without them.
-  const tiers = await loadCountryTiers(db);
   const backgroundVotesCast = await castBackgroundOrgVotes(db, currentTurn, tiers);
   const proposalsResolved = await resolveExpiredMembershipProposals(db, currentTurn);
   const legislationResolved = await resolveExpiredOrganizationLegislation(
@@ -197,10 +199,13 @@ async function processOrganizations(db: Db, currentTurn: number) {
   );
   await reconcileAutonomousWarEntryBills(db);
   const electionsResolved = await resolveExpiredLeadershipElections(db, currentTurn, tiers);
-  const sanctionsExpired = await expireActiveSanctions(db, currentTurn);
-  const directivesExpired = await expireActiveDirectives(db, currentTurn);
-  const jointStatementsExpired = await expireActiveJointStatements(db, currentTurn);
-  const agencyFundingExpired = await expireActiveAgencyFunding(db, currentTurn);
+  const [sanctionsExpired, directivesExpired, jointStatementsExpired, agencyFundingExpired] =
+    await Promise.all([
+      expireActiveSanctions(db, currentTurn),
+      expireActiveDirectives(db, currentTurn),
+      expireActiveJointStatements(db, currentTurn),
+      expireActiveAgencyFunding(db, currentTurn),
+    ]);
   const { duesCharged, tributeCharged } = await chargeAllOrganizationContributions(db, cashContext);
   return {
     organizationsFounded,

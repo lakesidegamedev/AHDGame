@@ -56,28 +56,24 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
         // AFTER partyOrgTurn settles so drift reads up-to-date Org values, and before
         // the parallel block of party elections / partyActionGeneration so the
         // Reg / pressure layer is consistent for every downstream reader this turn.
-        const regDriftDecayResult = await runtime.runPhase("regDriftDecay", () =>
-          processRegDriftDecay(newTurn, realNow)
-        );
+        const [regDriftDecayResult, pressureDecayResult, priorityRegionDecayResult] =
+          await Promise.all([
+            runtime.runPhase("regDriftDecay", () => processRegDriftDecay(newTurn, realNow)),
+            runtime.runPhase("pressureDecay", () => processPressureDecay(newTurn, realNow)),
+            runtime.runPhase("priorityRegionDecay", () => processPriorityRegionDecay()),
+            runtime.runPhase("campaignBoostDecay", () =>
+              processCampaignBoostDecay(newTurn, realNow)
+            ),
+          ]);
         if (regDriftDecayResult) {
           phaseResults.regDriftDecay = regDriftDecayResult;
         }
-        const pressureDecayResult = await runtime.runPhase("pressureDecay", () =>
-          processPressureDecay(newTurn, realNow)
-        );
         if (pressureDecayResult) {
           phaseResults.pressureDecay = pressureDecayResult;
         }
-        const priorityRegionDecayResult = await runtime.runPhase("priorityRegionDecay", () =>
-          processPriorityRegionDecay()
-        );
         if (priorityRegionDecayResult) {
           phaseResults.priorityRegionDecay = priorityRegionDecayResult;
         }
-        // District and riding Campaign Here boosts decay each turn; no active boosts means no writes.
-        await runtime.runPhase("campaignBoostDecay", () =>
-          processCampaignBoostDecay(newTurn, realNow)
-        );
 
         // Phase F: candidate Support regression-to-mean. Runs after the
         // Reg/PS decay pass so vote-distribution reads consistent values.

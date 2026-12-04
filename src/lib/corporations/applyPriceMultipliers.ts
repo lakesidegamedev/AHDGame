@@ -39,29 +39,26 @@ async function ensureSentimentPulseTtlIndex(database: Db): Promise<void> {
   sentimentTtlEnsured = true;
 }
 
-export async function applyPriceMultipliers(db?: Db): Promise<ApplyPriceMultipliersResult> {
+export async function applyPriceMultipliers(
+  db?: Db,
+  options?: {
+    preloadedSectors?: ReadonlyArray<{
+      corporationId: { toString(): string };
+      countryId: string;
+      sectorType: string;
+    }>;
+  }
+): Promise<ApplyPriceMultipliersResult> {
   const database = db ?? (await getDb());
   const now = new Date();
 
   await ensureSentimentPulseTtlIndex(database);
 
-  const pulses = await sentimentPulsesCollection(database).find({}).toArray();
-
-  // Per-state investor confidence (0–100) → HQ-state share-price sentiment. One
-  // batched projection; corps join on `headquartersState`.
-  const confidenceDocs = await macroMetricsCollection<Document>(database)
-    .find({}, { projection: { "economic.investorConfidence.value": 1 } })
-    .toArray();
-  const investorConfidenceByState = new Map<string, number>();
-  for (const doc of confidenceDocs) {
-    const value = (doc as { economic?: { investorConfidence?: { value?: number } } }).economic
-      ?.investorConfidence?.value;
-    if (typeof value === "number" && Number.isFinite(value)) {
-      investorConfidenceByState.set(String(doc._id), value);
-    }
-  }
-
-  const [corps, sectors, activeFtaPairs] = await Promise.all([
+  const [pulses, confidenceDocs, corps, sectors, activeFtaPairs] = await Promise.all([
+    sentimentPulsesCollection(database).find({}).toArray(),
+    macroMetricsCollection<Document>(database)
+      .find({}, { projection: { "economic.investorConfidence.value": 1 } })
+      .toArray(),
     corporationsCollection(database)
       .find(
         { fundamentalSharePrice: { $exists: true } },
@@ -84,20 +81,31 @@ export async function applyPriceMultipliers(db?: Db): Promise<ApplyPriceMultipli
         }
       )
       .toArray(),
-    corporateSectorsCollection(database)
-      .find(
-        {},
-        {
-          projection: {
-            corporationId: 1,
-            countryId: 1,
-            sectorType: 1,
-          },
-        }
-      )
-      .toArray(),
+    options?.preloadedSectors
+      ? Promise.resolve(options.preloadedSectors)
+      : corporateSectorsCollection(database)
+          .find(
+            {},
+            {
+              projection: {
+                corporationId: 1,
+                countryId: 1,
+                sectorType: 1,
+              },
+            }
+          )
+          .toArray(),
     loadActiveFtaPairs(database),
   ]);
+
+  const investorConfidenceByState = new Map<string, number>();
+  for (const doc of confidenceDocs) {
+    const value = (doc as { economic?: { investorConfidence?: { value?: number } } }).economic
+      ?.investorConfidence?.value;
+    if (typeof value === "number" && Number.isFinite(value)) {
+      investorConfidenceByState.set(String(doc._id), value);
+    }
+  }
 
   if (corps.length === 0) return { updated: 0, pulseCount: pulses.length };
 
@@ -194,6 +202,9 @@ export async function applyPriceMultipliers(db?: Db): Promise<ApplyPriceMultipli
     });
   }
 
-  const result = ops.length > 0 ? await corporationsCollection(database).bulkWrite(ops) : null;
+  const result =
+    ops.length > 0
+      ? await corporationsCollection(database).bulkWrite(ops, { ordered: false })
+      : null;
   return { updated: result?.matchedCount ?? 0, pulseCount: pulses.length };
 }

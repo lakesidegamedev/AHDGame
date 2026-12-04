@@ -76,19 +76,18 @@ async function snapshotMetricHistoryWork(db: Db, turn: number): Promise<void> {
     };
 
     const stateBulkOps: AnyBulkWriteOperation<MetricHistoryDoc>[] = [];
-    for (const metrics of docs.filter((m) => !NATIONAL_SCOPE_IDS.has(String(m._id)))) {
+    for (const metrics of docs) {
+      const id = String(metrics._id);
+      if (NATIONAL_SCOPE_IDS.has(id)) continue;
       const historySet = buildHistorySet(metrics);
       if (Object.keys(historySet).length === 0) continue;
       stateBulkOps.push({
         updateOne: {
-          filter: { _id: String(metrics._id) },
+          filter: { _id: id },
           update: [{ $set: historySet }],
           upsert: true,
         },
       });
-    }
-    if (stateBulkOps.length > 0) {
-      await db.collection<MetricHistoryDoc>(historyCollection).bulkWrite(stateBulkOps);
     }
     // National-scope snapshots use the precomputed national docs written this turn.
     const nationalBulkOps: AnyBulkWriteOperation<MetricHistoryDoc>[] = [];
@@ -105,9 +104,18 @@ async function snapshotMetricHistoryWork(db: Db, turn: number): Promise<void> {
         },
       });
     }
-    if (nationalBulkOps.length > 0) {
-      await db.collection<MetricHistoryDoc>(historyCollection).bulkWrite(nationalBulkOps);
-    }
+    await Promise.all([
+      stateBulkOps.length > 0
+        ? db.collection<MetricHistoryDoc>(historyCollection).bulkWrite(stateBulkOps, {
+            ordered: false,
+          })
+        : Promise.resolve(),
+      nationalBulkOps.length > 0
+        ? db.collection<MetricHistoryDoc>(historyCollection).bulkWrite(nationalBulkOps, {
+            ordered: false,
+          })
+        : Promise.resolve(),
+    ]);
   };
 
   await snapshotStore(macroDocs, "macroMetricsHistory");
