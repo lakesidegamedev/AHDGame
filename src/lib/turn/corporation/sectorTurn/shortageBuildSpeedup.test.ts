@@ -82,8 +82,12 @@ describe("shortageBuildSpeedupOps", () => {
       now: new Date(0),
     });
 
-  it("is inert when the sector is not deeply short", () => {
-    expect(run(0.2)).toEqual([]);
+  it("is inert when the sector is not short above the 10% threshold", () => {
+    expect(run(0.08)).toEqual([]);
+  });
+
+  it("accelerates when real unmet demand exceeds 10%", () => {
+    expect(run(0.15)).toHaveLength(1);
   });
 
   it("emits one positional update per un-accelerated order, matched by identity", () => {
