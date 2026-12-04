@@ -4,6 +4,7 @@ import {
   COST_PLUS_MIN_UTILISATION,
   costPlusAsk,
   costPlusUnitCosts,
+  supportsCostPlusPricing,
   inputBasketCostIndex,
   recordCostPlusBasis,
 } from "./rules";
@@ -322,5 +323,15 @@ describe("cost-plus unit cost and ask", () => {
         ceilingUnitPrice: 3000,
       })
     ).toEqual({ ask: 2000, basis: "market", capped: false });
+  });
+});
+
+describe("supportsCostPlusPricing", () => {
+  it("enables cost-plus pricing for manufacturing, chemical_industries, defense, and logistics", () => {
+    expect(supportsCostPlusPricing("manufacturing")).toBe(true);
+    expect(supportsCostPlusPricing("chemical_industries")).toBe(true);
+    expect(supportsCostPlusPricing("defense")).toBe(true);
+    expect(supportsCostPlusPricing("logistics")).toBe(true);
+    expect(supportsCostPlusPricing("agriculture")).toBe(false);
   });
 });

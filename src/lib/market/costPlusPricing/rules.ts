@@ -6,7 +6,7 @@ import {
 } from "../priceRealization";
 
 export function supportsCostPlusPricing(sectorType: string): boolean {
-  return ["manufacturing", "chemical_industries", "defense"].includes(sectorType);
+  return ["manufacturing", "chemical_industries", "defense", "logistics"].includes(sectorType);
 }
 
 /** Same damped input prices used in physical P&L, weighted by recipe spend. */
