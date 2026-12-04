@@ -23,8 +23,8 @@ import { getLendableHeadroom } from "@/lib/banking/reserves";
 import { defaultReserveRequirement } from "@/lib/banking/rules/reserves";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import {
-  averageCorpIncomePerTurn,
-  characterIncomeInLoanCurrency,
+  averageCorpIncomePerTurnByIds,
+  characterIncomeByLoanCurrencies,
   listBorrowerFacingLoans,
 } from "@/lib/banking/lending";
 import {
@@ -430,15 +430,18 @@ async function handleGET() {
           countryId: 1,
         })
         .toArray();
-      ceoCorporations = await Promise.all(
-        owned.map(async (c) => ({
-          id: c._id.toString(),
-          name: c.name,
-          liquidCapital: c.liquidCapital ?? 0,
-          incomePerTurn: await averageCorpIncomePerTurn(db, c._id, currentTurn),
-          currency: (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode,
-        }))
+      const incomeByCorpId = await averageCorpIncomePerTurnByIds(
+        db,
+        owned.map((c) => c._id),
+        currentTurn
       );
+      ceoCorporations = owned.map((c) => ({
+        id: c._id.toString(),
+        name: c.name,
+        liquidCapital: c.liquidCapital ?? 0,
+        incomePerTurn: incomeByCorpId.get(c._id.toString()) ?? 0,
+        currency: (resolveCorpLiquidCurrencyCode(c) ?? "USD") as CurrencyCode,
+      }));
       loans = await listBorrowerFacingLoans(db, {
         characterId: character._id,
         characterName: character.name ?? "You",
@@ -451,14 +454,11 @@ async function handleGET() {
             .map((b) => b.currency)
         ),
       ];
-      personalIncomeByCurrency = Object.fromEntries(
-        await Promise.all(
-          lendingCurrencies.map(async (code) => [
-            code,
-            await characterIncomeInLoanCurrency(db, character, code),
-          ])
-        )
-      ) as Partial<Record<CurrencyCode, number>>;
+      personalIncomeByCurrency = await characterIncomeByLoanCurrencies(
+        db,
+        character,
+        lendingCurrencies
+      );
     }
 
     return NextResponse.json({
