@@ -18,8 +18,8 @@ import { LOAN_ORIGINATION_FEE_FRACTION } from "@/lib/banking/rules/loanFees";
 import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomy";
 import { plantPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
 
-/** Buyers got at most 75% of what they ordered: asked / delivered >= 1 / 0.75. */
-export const SHORTAGE_GROWTH_FINANCE_MIN_PRESSURE = 1.33;
+/** Buyers got at most ~87% of what they ordered: asked / delivered >= 1.15. */
+export const SHORTAGE_GROWTH_FINANCE_MIN_PRESSURE = 1.15;
 /** Largest share of current cash a company may put into short-lane builds in one turn. */
 export const SHORTAGE_GROWTH_FINANCE_CASH_SHARE = 0.25;
 /**

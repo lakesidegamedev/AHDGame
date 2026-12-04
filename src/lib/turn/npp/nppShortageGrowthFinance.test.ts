@@ -138,7 +138,7 @@ describe("short-lane growth finance in the NPP decision", () => {
 
   it("stage on but the lane is not short: identical to stage off", () => {
     const off = decide(undefined).decision;
-    const notShort = decide({ config: stageOn, pressure: 1.2 }).decision;
+    const notShort = decide({ config: stageOn, pressure: 1.05 }).decision;
     const strip = (d: typeof off) =>
       (d.constructionFinanceIntents ?? []).map((i) => ({
         growthUnits: i.growthUnits,
