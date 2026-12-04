@@ -948,24 +948,6 @@ export async function accumulateGeneralElectionVotes(
       .toArray(),
   ]);
   const tallyByElection = new Map(existingTallies.map((t) => [t.electionId.toString(), t]));
-  if (preload?.turnMemo) {
-    await hydrateVoteTurnMemo(db, preload.turnMemo, allActiveCandidates, electionIds);
-  }
-  // Money driver inputs for every general election in one read; the per
-  // election path stays for callers without a preload.
-  if (preload) {
-    preload.fundsByPartyByElection = await loadFundsByPartyForElections(
-      generalElections.filter((e) => !usesLegacyPresidentialCampaign(e)).map((e) => e._id),
-      db
-    );
-    // One handle for the phase so per-Db caches (country state) hit, and
-    // incumbent seat shares for every race in two reads (#2695).
-    preload.db = db;
-    preload.incumbentSeatShareByElection = await preloadIncumbentSeatShares(
-      generalElections.filter((e) => e.electionType !== "president"),
-      db
-    );
-  }
   const candidatesByElection = new Map<string, ElectionCandidate[]>();
   for (const c of allActiveCandidates) {
     const eid = c.electionId.toString();
@@ -974,10 +956,30 @@ export async function accumulateGeneralElectionVotes(
     candidatesByElection.set(eid, list);
   }
   if (preload) {
-    const [legislativeIncumbency, enrichmentCountryConfigByElection] = await Promise.all([
+    preload.db = db;
+    const [
+      ,
+      fundsByPartyByElection,
+      incumbentSeatShareByElection,
+      legislativeIncumbency,
+      enrichmentCountryConfigByElection,
+    ] = await Promise.all([
+      preload.turnMemo
+        ? hydrateVoteTurnMemo(db, preload.turnMemo, allActiveCandidates, electionIds)
+        : Promise.resolve(),
+      loadFundsByPartyForElections(
+        generalElections.filter((e) => !usesLegacyPresidentialCampaign(e)).map((e) => e._id),
+        db
+      ),
+      preloadIncumbentSeatShares(
+        generalElections.filter((e) => e.electionType !== "president"),
+        db
+      ),
       preloadLegislativeIncumbencies(stateElections, candidatesByElection, db),
       loadEnrichmentCountryConfigsByElection(db, stateElections),
     ]);
+    preload.fundsByPartyByElection = fundsByPartyByElection;
+    preload.incumbentSeatShareByElection = incumbentSeatShareByElection;
     preload.legislativeIncumbentByElection = legislativeIncumbency.singleSeatByElection;
     preload.houseIncumbentTenuresByElection = legislativeIncumbency.houseTenuresByElection;
     preload.enrichmentCountryConfigByElection = enrichmentCountryConfigByElection;

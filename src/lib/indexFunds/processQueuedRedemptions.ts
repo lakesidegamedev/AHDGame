@@ -219,6 +219,11 @@ export async function processQueuedRedemptions(
   let paid = recovery.recovered;
   let fundState = fund;
   let availableCash = fund.cashAnchor;
+  // Once an equity or bond liquidation attempt returns zero cash for this fund,
+  // repeating it for every remaining entry in a pro-rata shortfall queue only
+  // burns round trips and forces batch size 1.
+  let holdingsLiquidityExhausted = fundState.holdings.length === 0;
+  let bondLiquidityExhausted = false;
   // Thresholds for the bond-sale ledger rows below, loaded
   // at most once per redemption pass and only when a bond sale actually runs.
   let bondSaleThresholds: Awaited<ReturnType<typeof loadTxThresholds>> | undefined;
@@ -226,6 +231,7 @@ export async function processQueuedRedemptions(
   // Units still unserved in this pass. Decremented as each entry is handled so
   // the share is measured against who is still waiting, not the original queue.
   const cancellations: AnyBulkWriteOperation<IndexFundRedemptionQueueEntry>[] = [];
+  const releases: AnyBulkWriteOperation<IndexFundRedemptionQueueEntry>[] = [];
   let unservedUnits = pending.reduce((sum, e) => sum + Math.max(0, e.units ?? 0), 0);
 
   // NPP payouts wait here and settle together (queuedPayoutBatch.ts). The
@@ -247,8 +253,157 @@ export async function processQueuedRedemptions(
     availableCash = fundState.cashAnchor;
   };
 
-  for (const pendingEntry of ordered) {
+  const tryBatchFenceChunk = async (
+    startIdx: number
+  ): Promise<{
+    consumed: number;
+    claimed: Array<{ entry: IndexFundRedemptionQueueEntry; claimId: string }>;
+  } | null> => {
+    const redemptionNav = fundState.quotedNav;
+    if (!Number.isFinite(redemptionNav) || redemptionNav <= 0 || availableCash <= 0) return null;
+    const maxChunk = Math.min(QUEUED_PAYOUT_BATCH_MAX - batch.length, budget.claimsLeft);
+    if (maxChunk < 2) return null;
+    const candidates: IndexFundRedemptionQueueEntry[] = [];
+    let simCash = availableCash;
+    let simUnserved = unservedUnits;
+    const noMoreLiquidation = holdingsLiquidityExhausted && bondLiquidityExhausted;
+    for (let j = startIdx; j < ordered.length && candidates.length < maxChunk; j++) {
+      const cand = ordered[j];
+      const owedUnits = remainingRedemptionUnits(cand);
+      if (owedUnits <= 0 || !holderOf(cand)) break;
+      if (!isBatchablePayout(cand)) break;
+      const entryObligation = owedUnits * redemptionNav;
+      if (!noMoreLiquidation && simCash < entryObligation) break;
+      const cashSlice = proRataRedemptionCashShare({
+        entryUnits: owedUnits,
+        unservedUnits: simUnserved,
+        availableCashAnchor: simCash,
+      });
+      const quote = quoteCashOnlyRedemption({
+        quotedNav: redemptionNav,
+        requestedUnits: owedUnits,
+        allowFractionalUnits: fundState.mandate?.mode === "picked_stocks",
+        cashAnchor: cashSlice,
+      });
+      if (quote.redeemableUnits <= 0) break;
+      const redeemFxRate = cand.redeemFxRate ?? 1;
+      const paidNative = forexEnabled
+        ? quote.paidAmountAnchor * redeemFxRate
+        : quote.paidAmountAnchor;
+      const credit =
+        cand.characterId || cand.imperialCharacterId ? paidNative : quote.paidAmountAnchor;
+      if (!holderCreditTarget(fundState, cand, credit, forexEnabled)) break;
+      candidates.push(cand);
+      simUnserved = Math.max(0, simUnserved - owedUnits);
+      simCash -= quote.paidAmountAnchor;
+      if (simCash <= 0) break;
+    }
+    if (candidates.length < 2) return null;
+    const now = new Date();
+    const paired = candidates.map((entry) => ({ entry, claimId: randomUUID() }));
+    const col = indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db);
+    const bulkRes = await col.bulkWrite(
+      paired.map(({ entry, claimId }) => ({
+        updateOne: {
+          filter: {
+            _id: entry._id,
+            status: entry.status,
+            units: entry.units,
+            paidAmountAnchor: entry.paidAmountAnchor,
+            pendingSettlementProjection: { $exists: false },
+          },
+          update: {
+            $set: {
+              status: "processing",
+              settlementClaimId: claimId,
+              processingTurn: currentTurn,
+              processingStartedAt: now,
+              updatedAt: now,
+            },
+            $unset: { payoutPlan: "" },
+          },
+        },
+      })),
+      { ordered: false }
+    );
+    budget.claimsLeft -= paired.length;
+    if (bulkRes.modifiedCount === paired.length) {
+      return { consumed: paired.length, claimed: paired };
+    }
+    // Contention fallback: confirm which rows this pass actually fenced.
+    const won = await col
+      .find<Pick<IndexFundRedemptionQueueEntry, "_id"> & { settlementClaimId?: string }>(
+        {
+          _id: { $in: paired.map((p) => p.entry._id) },
+          settlementClaimId: { $in: paired.map((p) => p.claimId) },
+        },
+        { projection: { _id: 1, settlementClaimId: 1 } }
+      )
+      .toArray();
+    const wonClaimById = new Map(won.map((doc) => [String(doc._id), doc.settlementClaimId]));
+    return {
+      consumed: paired.length,
+      claimed: paired.filter((p) => wonClaimById.get(String(p.entry._id)) === p.claimId),
+    };
+  };
+
+  for (let idx = 0; idx < ordered.length; idx++) {
     if (budget.claimsLeft <= 0) break;
+    // Fast path: fence a batchable chunk in one bulkWrite instead of N sequential findOneAndUpdates.
+    const chunk = await tryBatchFenceChunk(idx);
+    if (chunk) {
+      const redemptionNav = fundState.quotedNav;
+      for (const { entry, claimId } of chunk.claimed) {
+        const unitsRemaining = remainingRedemptionUnits(entry);
+        const cashForThisEntry = proRataRedemptionCashShare({
+          entryUnits: unitsRemaining,
+          unservedUnits,
+          availableCashAnchor: availableCash,
+        });
+        unservedUnits = Math.max(0, unservedUnits - unitsRemaining);
+        const quote = quoteCashOnlyRedemption({
+          quotedNav: redemptionNav,
+          requestedUnits: unitsRemaining,
+          allowFractionalUnits: fundState.mandate?.mode === "picked_stocks",
+          cashAnchor: cashForThisEntry,
+        });
+        if (quote.redeemableUnits <= 0) {
+          releases.push({
+            updateOne: {
+              filter: { _id: entry._id, status: "processing", settlementClaimId: claimId },
+              update: {
+                $set: { status: entry.status, updatedAt: new Date() },
+                $unset: { processingStartedAt: "", settlementClaimId: "", processingTurn: "" },
+              },
+            },
+          });
+          continue;
+        }
+        const paidAmount = quote.paidAmountAnchor;
+        const redeemFxRate = entry.redeemFxRate ?? 1;
+        const paidNative = forexEnabled ? paidAmount * redeemFxRate : paidAmount;
+        const credit = entry.characterId || entry.imperialCharacterId ? paidNative : paidAmount;
+        const creditTarget = holderCreditTarget(fundState, entry, credit, forexEnabled)!;
+        batch.push({
+          entry,
+          claimId,
+          paidAmount,
+          credit,
+          creditTarget,
+          units: quote.redeemableUnits,
+          remainingUnits: quote.queuedUnits,
+          nav: redemptionNav,
+          holder: holderOf(entry)!,
+          nppCurrency: nppCurrencyById.get(entry.nppId?.toString() ?? "") ?? "USD",
+        });
+        availableCash -= paidAmount;
+        if (batch.length >= QUEUED_PAYOUT_BATCH_MAX) await flushBatch();
+      }
+      idx += chunk.consumed - 1;
+      continue;
+    }
+
+    const pendingEntry = ordered[idx];
     // A deleted holder cannot receive a payout. Burned-unit entries are cash
     // obligations with no recipient; cancel them once without moving money or
     // spending a payout claim. Legacy entries still own units and need manual
@@ -343,32 +498,43 @@ export async function processQueuedRedemptions(
     }
 
     const entryObligation = unitsRemaining * redemptionNav;
-    if (availableCash < entryObligation) await flushBatch();
-    if (availableCash < entryObligation && fundState.holdings.length > 0) {
-      await sellFundHoldingsForRedemptionCash(db, fundState, entryObligation - availableCash, {
-        note: "Queued redemption liquidity",
-      });
-      fundState = (await getFundById(db, fund._id)) ?? fundState;
-      availableCash = fundState.cashAnchor;
-    }
-    // Bonds are the next line of liquidity: sold to the market pool at its
-    // bid, as far as the pool can pay. The only line for a bond fund.
-    if (availableCash < entryObligation) {
-      bondSaleThresholds ??= await loadTxThresholds(db);
-      const bondSale = await sellFundBondHoldingsForCash(
-        db,
-        fundState,
-        entryObligation - availableCash,
-        new Date(),
-        {
-          turn: currentTurn,
-          thresholds: bondSaleThresholds,
-          operationKey: `redemption:${entry._id}:${currentTurn}`,
+    const canLiquidate = !holdingsLiquidityExhausted || !bondLiquidityExhausted;
+    if (availableCash < entryObligation && canLiquidate) {
+      await flushBatch();
+      if (availableCash < entryObligation && !holdingsLiquidityExhausted) {
+        const cashBeforeHoldings = availableCash;
+        if (fundState.holdings.length > 0) {
+          await sellFundHoldingsForRedemptionCash(db, fundState, entryObligation - availableCash, {
+            note: "Queued redemption liquidity",
+          });
+          fundState = (await getFundById(db, fund._id)) ?? fundState;
+          availableCash = fundState.cashAnchor;
         }
-      );
-      if (bondSale.proceedsAnchor > 0) {
-        fundState = (await getFundById(db, fund._id)) ?? fundState;
-        availableCash = fundState.cashAnchor;
+        if (availableCash <= cashBeforeHoldings || fundState.holdings.length === 0) {
+          holdingsLiquidityExhausted = true;
+        }
+      }
+      // Bonds are the next line of liquidity: sold to the market pool at its
+      // bid, as far as the pool can pay. The only line for a bond fund.
+      if (availableCash < entryObligation && !bondLiquidityExhausted) {
+        bondSaleThresholds ??= await loadTxThresholds(db);
+        const bondSale = await sellFundBondHoldingsForCash(
+          db,
+          fundState,
+          entryObligation - availableCash,
+          new Date(),
+          {
+            turn: currentTurn,
+            thresholds: bondSaleThresholds,
+            operationKey: `redemption:${entry._id}:${currentTurn}`,
+          }
+        );
+        if (bondSale.proceedsAnchor > 0) {
+          fundState = (await getFundById(db, fund._id)) ?? fundState;
+          availableCash = fundState.cashAnchor;
+        } else {
+          bondLiquidityExhausted = true;
+        }
       }
     }
 
@@ -459,6 +625,14 @@ export async function processQueuedRedemptions(
     paid++;
   }
   await flushBatch();
+  if (releases.length > 0) {
+    await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db).bulkWrite(
+      releases,
+      {
+        ordered: false,
+      }
+    );
+  }
 
   if (cancellations.length > 0) {
     const cancelled =

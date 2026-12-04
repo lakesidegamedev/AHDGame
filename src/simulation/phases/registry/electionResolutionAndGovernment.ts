@@ -291,15 +291,17 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         // of the regular schedule). Suppressed during founding, every seat is
         // being elected, so there are no "mid-term" vacancies to backfill.
         if (!foundingActive) {
-          await runtime.runPhase("byElectionWatcher", () =>
-            processByElectionsWithFill(db, newTurn, gameNow)
-          );
-          // Immediately after the governor watcher: same settled seat state,
-          // separate country scope (UK Commons), separate election type.
-          phaseResults.commonsByElectionWatcher = await runtime.runPhase(
-            "commonsByElectionWatcher",
-            () => processCommonsByElectionWatcher(db, newTurn, gameNow)
-          );
+          // Governor by-elections and UK Commons by-elections share the settled
+          // seat state but operate on disjoint country/election scopes.
+          const [, commonsResult] = await Promise.all([
+            runtime.runPhase("byElectionWatcher", () =>
+              processByElectionsWithFill(db, newTurn, gameNow)
+            ),
+            runtime.runPhase("commonsByElectionWatcher", () =>
+              processCommonsByElectionWatcher(db, newTurn, gameNow)
+            ),
+          ]);
+          phaseResults.commonsByElectionWatcher = commonsResult;
         }
         phaseResults.perpetualElections = { electionsCreated: 0 };
         phaseResults.leadershipElections = { electionsResolved: 0 };

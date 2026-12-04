@@ -535,6 +535,6 @@ async function refreshActorStats(
   }
 
   if (nppOps.length > 0) {
-    await nppsCollection<Document>(db).bulkWrite(nppOps);
+    await nppsCollection<Document>(db).bulkWrite(nppOps, { ordered: false });
   }
 }

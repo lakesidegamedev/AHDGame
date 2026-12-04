@@ -15,6 +15,7 @@ import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";
 import { WAR_DEFEAT_WINDOW_TURNS } from "@/lib/military/rules/warDefeat";
 import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
+import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 import { snapshotApprovalHistory } from "@/lib/utils/governmentApproval";
 import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import {
@@ -99,22 +100,22 @@ export async function snapshotApprovalsForTurn(
   const seeded = seededStateCountries.filter(known);
 
   const plan = planApprovalSnapshot(activeIds, belligerents, documented, seeded);
-  const bankFailures = await loadBankFailureEffects(db, turn, bankFailurePolitics);
-  const marketAdjustment = await loadMarketAdjustmentEffects(db, turn, marketAdjustmentStage);
-  const fiscalConsolidation = await loadFiscalConsolidationApprovalEffects(db, turn);
-  const ratingBefore = await readApprovalRatings(db, plan.ids);
-  await Promise.all(
-    plan.ids.map((id) => {
-      const modifiers = [
-        ...bankFailureApprovalModifiers(bankFailures.get(id)),
-        ...marketAdjustmentApprovalModifiers(marketAdjustment.get(id)),
-        ...fiscalConsolidationApprovalModifiers(fiscalConsolidation.get(id)),
-      ];
-      return modifiers.length > 0
-        ? snapshotApprovalHistory(db, id, turn, telemetryCtx, modifiers)
-        : snapshotApprovalHistory(db, id, turn, telemetryCtx);
-    })
-  );
+  const [bankFailures, marketAdjustment, fiscalConsolidation, ratingBefore] = await Promise.all([
+    loadBankFailureEffects(db, turn, bankFailurePolitics),
+    loadMarketAdjustmentEffects(db, turn, marketAdjustmentStage),
+    loadFiscalConsolidationApprovalEffects(db, turn),
+    readApprovalRatings(db, plan.ids),
+  ]);
+  await boundedParallelMap(plan.ids, 8, (id) => {
+    const modifiers = [
+      ...bankFailureApprovalModifiers(bankFailures.get(id)),
+      ...marketAdjustmentApprovalModifiers(marketAdjustment.get(id)),
+      ...fiscalConsolidationApprovalModifiers(fiscalConsolidation.get(id)),
+    ];
+    return modifiers.length > 0
+      ? snapshotApprovalHistory(db, id, turn, telemetryCtx, modifiers)
+      : snapshotApprovalHistory(db, id, turn, telemetryCtx);
+  });
 
   await announceApprovalSwings(db, turn, plan.ids, ratingBefore);
 

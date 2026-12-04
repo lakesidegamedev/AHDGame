@@ -16,6 +16,7 @@ import { processEraCheckpointsTurn } from "@/lib/turn/eraCheckpointTurn";
 import { processBucketApprovalDecay } from "@/lib/turn/bucketApprovalDecay";
 import { processMetricDecay } from "@/lib/turn/metricDecay";
 import { processSubsidyBudget } from "@/lib/turn/subsidyBudgetTurn";
+import { withAnnualSubsidyCostMapsCache } from "@/lib/subsidies/subsidyBudgetCosts";
 import { processRegionalBudgets } from "@/lib/turn/regionalBudget";
 import { getRegisteredCountryIds } from "@/lib/country/registeredCountries";
 import { processJPRegionalBudgets } from "@/lib/turn/jpRegionalBudget";
@@ -193,56 +194,9 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
               : runtime.runPhase(name, fn)
           )
         : runRegionalBudgetPhase(name, fn);
-    const ukRegionalBudgetPromise = runRegionalBudgetPhase("regionalBudgetProcessing", async () => {
-      const tiers = await countryTiers();
-      const countries = (await getRegisteredCountryIds(db)).filter(
-        (id): id is "UK" | "SCO" | "WAL" =>
-          (countryHasFeature("ukTurn", id) ||
-            countryHasFeature("scoTurn", id) ||
-            countryHasFeature("walTurn", id)) &&
-          tiers.tierOf(id) !== "background"
-      );
-      let regionsProcessed = 0;
-      for (const country of countries) {
-        const result = await processRegionalBudgets(
-          db,
-          newTurn,
-          regionalBudgetCadence,
-          true,
-          resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation === "v2",
-          typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined,
-          country
-        );
-        regionsProcessed += result.regionsProcessed;
-      }
-      return { regionsProcessed };
-    });
-    const jpRegionalBudgetPromise = runRegionalBudgetPhase("jpRegionalBudgetProcessing", () =>
-      processJPRegionalBudgets(
-        db,
-        newTurn,
-        true,
-        regionalBudgetCadence,
-        resetSystemVersionsForCountry(gameState, RESET_V2_READY, "JP").legislation === "v2",
-        typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined
-      )
-    );
-    const policyEffectsPromise = (async () => {
-      const prerequisiteResults = await serializedStateMetricsPrerequisites;
-      // Policy effects consume regional delivery multipliers. On a settlement
-      // turn, wait for both migrated regional processors so their new validity
-      // windows are visible instead of treating the prior settlement as stale.
-      await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
-      const policyResult = await runtime.runPhase("policyEffects", () =>
-        getLegislationTypes().then((legislationTypes) =>
-          processStatePolicyEffects(db, legislationTypes, newTurn)
-        )
-      );
-      return { ...prerequisiteResults, policyResult };
-    })();
     const [
       { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult },
-      demoEffectResult,
+      [demoEffectResult, topSectorsResult],
       bucketDecayResult,
       ,
       ,
@@ -253,100 +207,157 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
       ruRegionalBudgetResult,
       politicalMetricsDynamicsResult,
       cnPresidentSyncResult,
-      topSectorsResult,
-    ] = await Promise.all([
-      policyEffectsPromise,
-      // Era checkpoints (src/lib/demographics/eraCheckpoints.ts) write the SAME
-      // demographicDefaults layer-1 overlays processAllStateDemographics
-      // reads, so it runs strictly AFTER that call completes (never concurrently
-      // in this Promise.all) to avoid the same lost-update race the S4 comment
-      // above documents for the state-metrics writers. Its own result isn't
-      // destructured (mirrors the append-only results below); only
-      // demoEffectResult is.
-      runtime.runPhase("demographicEffects", async () => {
-        const legTypes = await getLegislationTypes();
-        const result = await processAllStateDemographics(db, legTypes, newTurn);
-        // Isolated so a checkpoint bug can't mark the whole demographics phase
-        // failed (and discard its result) after the demographics writes above
-        // have already persisted.
-        try {
-          await processEraCheckpointsTurn(db, newTurn, "US", legTypes);
-        } catch (err) {
-          console.error("[eraCheckpoints] turn processing failed:", err);
+    ] = await withAnnualSubsidyCostMapsCache(db, () => {
+      const ukRegionalBudgetPromise = runRegionalBudgetPhase(
+        "regionalBudgetProcessing",
+        async () => {
+          const tiers = await countryTiers();
+          const countries = (await getRegisteredCountryIds(db)).filter(
+            (id): id is "UK" | "SCO" | "WAL" =>
+              (countryHasFeature("ukTurn", id) ||
+                countryHasFeature("scoTurn", id) ||
+                countryHasFeature("walTurn", id)) &&
+              tiers.tierOf(id) !== "background"
+          );
+          let regionsProcessed = 0;
+          for (const country of countries) {
+            const result = await processRegionalBudgets(
+              db,
+              newTurn,
+              regionalBudgetCadence,
+              true,
+              resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation ===
+                "v2",
+              typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined,
+              country
+            );
+            regionsProcessed += result.regionsProcessed;
+          }
+          return { regionsProcessed };
         }
-        return result;
-      }),
-      runtime.runPhase("bucketApprovalDecay", () => processBucketApprovalDecay(newTurn)),
-      runtime.runPhase("metricDecay", () => processMetricDecay()),
-      runtime.runPhase("subsidyBudget", () => processSubsidyBudget(db)),
-      ukRegionalBudgetPromise,
-      jpRegionalBudgetPromise,
-      // Covers every country on the Laender revenue-sharing model, not just DE.
-      // DD joined after the unified Germany had no processor at all. The phase
-      // key keeps its original name for backward compatibility.
-      runRegionalBudgetPhase("deRegionalBudgetProcessing", async () => {
-        const tiers = await countryTiers();
-        const results = await Promise.all(
-          LAENDER_MODEL_COUNTRIES.filter((id) => tiers.tierOf(id) !== "background").map((id) =>
-            processLaenderRegionalBudgets(db, id, newTurn, gameState.preset)
+      );
+      const jpRegionalBudgetPromise = runRegionalBudgetPhase("jpRegionalBudgetProcessing", () =>
+        processJPRegionalBudgets(
+          db,
+          newTurn,
+          true,
+          regionalBudgetCadence,
+          resetSystemVersionsForCountry(gameState, RESET_V2_READY, "JP").legislation === "v2",
+          typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined
+        )
+      );
+      const policyEffectsPromise = (async () => {
+        const prerequisiteResults = await serializedStateMetricsPrerequisites;
+        // Policy effects consume regional delivery multipliers. On a settlement
+        // turn, wait for both migrated regional processors so their new validity
+        // windows are visible instead of treating the prior settlement as stale.
+        await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
+        const policyResult = await runtime.runPhase("policyEffects", () =>
+          getLegislationTypes().then((legislationTypes) =>
+            processStatePolicyEffects(db, legislationTypes, newTurn)
           )
         );
-        return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
-      }),
-      // Covers every country carrying `onePartyRegionalBudget`, not just CN —
-      // DD joined when the unified Germany was left with no regional processor
-      // at all (#1323). The phase key deliberately keeps its original CN-only
-      // name, for the same reason `cnPresidentSync` below does: it is the
-      // identifier turn logs and phase-history diagnostics are keyed by, and
-      // renaming it would read as the phase disappearing and a new one
-      // appearing.
-      runRegionalBudgetPhase("cnRegionalBudgetProcessing", () =>
-        processAllOnePartyRegionalBudgets(db, newTurn, gameState.preset)
-      ),
-      runCountryRegionalBudgetPhase("ruRegionalBudgetProcessing", "RU", () =>
-        processRURegionalBudgets(db, newTurn)
-      ),
-      runtime.runPhase("politicalMetricsDynamics", async () => {
-        // Regional delivery factors are outcomes inputs. Wait only for the two
-        // migrated budget processors; all unrelated state-effects work remains
-        // parallel with this dependency chain.
-        await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
-        return processPoliticalMetricsDynamics(db, newTurn);
-      }),
-      // Phase key deliberately keeps its original CN-only name even though the step
-      // now reconciles every chair-synced country: it is the identifier turn logs and
-      // the phase-history diagnostics are keyed by, and renaming it would read as the
-      // phase disappearing and a new one appearing. See the TurnLog field doc.
-      runtime.runPhase("cnPresidentSync", () =>
-        syncAllPartyChairHeadsOfState(db, gameNow, gameState.preset)
-      ),
-      runtime.runPhase("topSectorsRecompute", () =>
-        processTopSectorsRecompute(db, newTurn, gameNow)
-      ),
-      // Appended last so the positional destructuring above is unaffected;
-      // its result (countriesHealed) is intentionally not destructured.
-      runtime.runPhase("investorConfidenceDecay", () => processInvestorConfidenceDecay(newTurn)),
-      // Appended after confidence decay; result (countriesUpdated) intentionally
-      // not destructured. Recomputes SOCI from live corp revenue each turn.
-      runtime.runPhase("stateOwnershipConcentration", () =>
-        processStateOwnershipConcentration(newTurn)
-      ),
-      // Appended last (result intentionally not destructured): slowly drift NPP
-      // stances toward their state's political lean (#101).
-      runtime.runPhase("nppStanceDrift", () => processNppStanceDrift(db, newTurn)),
-      // Appended (result intentionally not destructured): accrue the seated
-      // vice-president's self-serve action pool, +1 every VP_ACTION_ACCRUAL_TURNS (#67).
-      runtime.runPhase("vicePresidentActionReset", () => resetVicePresidentActions(db, newTurn)),
-      // Appended (result intentionally not destructured): refill each active
-      // presidential ticket's shared running-mate surrogate action pool once per
-      // Eastern-time day. The VP pool accrues per turn instead.
-      runtime.runPhase("runningMateSurrogateActionReset", () =>
-        resetRunningMateSurrogateActions(db)
-      ),
-      // Appended (result intentionally not destructured): accrue seated Justices'
-      // self-serve action pool, +1 every JUSTICE_ACTION_ACCRUAL_TURNS.
-      runtime.runPhase("justiceActionReset", () => resetJusticeActions(db, newTurn)),
-    ]);
+        return { ...prerequisiteResults, policyResult };
+      })();
+      return Promise.all([
+        policyEffectsPromise,
+        // demographicEffects (snapshot tx on states) and topSectorsRecompute
+        // (bulkWrite on states) are chained to prevent WiredTiger WriteConflict
+        // aborts while keeping both concurrent with the remaining sibling phases.
+        (async () => {
+          const demo = await runtime.runPhase("demographicEffects", async () => {
+            const legTypes = await getLegislationTypes();
+            const result = await processAllStateDemographics(db, legTypes, newTurn);
+            // Isolated so a checkpoint bug can't mark the whole demographics phase
+            // failed (and discard its result) after the demographics writes above
+            // have already persisted.
+            try {
+              await processEraCheckpointsTurn(db, newTurn, "US", legTypes);
+            } catch (err) {
+              console.error("[eraCheckpoints] turn processing failed:", err);
+            }
+            return result;
+          });
+          const top = await runtime.runPhase("topSectorsRecompute", () =>
+            processTopSectorsRecompute(db, newTurn, gameNow)
+          );
+          return [demo, top] as const;
+        })(),
+        // bucketApprovalDecay (snapshot tx on npps) and nppStanceDrift (bulkWrite
+        // on npps) are chained to prevent WiredTiger WriteConflict aborts.
+        (async () => {
+          const decay = await runtime.runPhase("bucketApprovalDecay", () =>
+            processBucketApprovalDecay(newTurn)
+          );
+          await runtime.runPhase("nppStanceDrift", () => processNppStanceDrift(db, newTurn));
+          return decay;
+        })(),
+        runtime.runPhase("metricDecay", () => processMetricDecay()),
+        runtime.runPhase("subsidyBudget", () => processSubsidyBudget(db)),
+        ukRegionalBudgetPromise,
+        jpRegionalBudgetPromise,
+        // Covers every country on the Laender revenue-sharing model, not just DE.
+        // DD joined after the unified Germany had no processor at all. The phase
+        // key keeps its original name for backward compatibility.
+        runRegionalBudgetPhase("deRegionalBudgetProcessing", async () => {
+          const tiers = await countryTiers();
+          const results = await Promise.all(
+            LAENDER_MODEL_COUNTRIES.filter((id) => tiers.tierOf(id) !== "background").map((id) =>
+              processLaenderRegionalBudgets(db, id, newTurn, gameState.preset)
+            )
+          );
+          return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
+        }),
+        // Covers every country carrying `onePartyRegionalBudget`, not just CN —
+        // DD joined when the unified Germany was left with no regional processor
+        // at all (#1323). The phase key deliberately keeps its original CN-only
+        // name, for the same reason `cnPresidentSync` below does: it is the
+        // identifier turn logs and phase-history diagnostics are keyed by, and
+        // renaming it would read as the phase disappearing and a new one
+        // appearing.
+        runRegionalBudgetPhase("cnRegionalBudgetProcessing", () =>
+          processAllOnePartyRegionalBudgets(db, newTurn, gameState.preset)
+        ),
+        runCountryRegionalBudgetPhase("ruRegionalBudgetProcessing", "RU", () =>
+          processRURegionalBudgets(db, newTurn)
+        ),
+        (async () => {
+          // Regional delivery factors are outcomes inputs. Wait outside runPhase
+          // so politicalMetricsDynamics timing reflects its own work.
+          await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
+          return runtime.runPhase("politicalMetricsDynamics", () =>
+            processPoliticalMetricsDynamics(db, newTurn)
+          );
+        })(),
+        // Phase key deliberately keeps its original CN-only name even though the step
+        // now reconciles every chair-synced country: it is the identifier turn logs and
+        // the phase-history diagnostics are keyed by, and renaming it would read as the
+        // phase disappearing and a new one appearing. See the TurnLog field doc.
+        runtime.runPhase("cnPresidentSync", () =>
+          syncAllPartyChairHeadsOfState(db, gameNow, gameState.preset)
+        ),
+        // Appended last so the positional destructuring above is unaffected;
+        // its result (countriesHealed) is intentionally not destructured.
+        runtime.runPhase("investorConfidenceDecay", () => processInvestorConfidenceDecay(newTurn)),
+        // Appended after confidence decay; result (countriesUpdated) intentionally
+        // not destructured. Recomputes SOCI from live corp revenue each turn.
+        runtime.runPhase("stateOwnershipConcentration", () =>
+          processStateOwnershipConcentration(newTurn)
+        ),
+        // Appended (result intentionally not destructured): accrue the seated
+        // vice-president's self-serve action pool, +1 every VP_ACTION_ACCRUAL_TURNS (#67).
+        runtime.runPhase("vicePresidentActionReset", () => resetVicePresidentActions(db, newTurn)),
+        // Appended (result intentionally not destructured): refill each active
+        // presidential ticket's shared running-mate surrogate action pool once per
+        // Eastern-time day. The VP pool accrues per turn instead.
+        runtime.runPhase("runningMateSurrogateActionReset", () =>
+          resetRunningMateSurrogateActions(db)
+        ),
+        // Appended (result intentionally not destructured): accrue seated Justices'
+        // self-serve action pool, +1 every JUSTICE_ACTION_ACCRUAL_TURNS.
+        runtime.runPhase("justiceActionReset", () => resetJusticeActions(db, newTurn)),
+      ]);
+    });
     const regionalDebtResult = await runtime.runPhase("regionalDebtService", async () => {
       try {
         return await processRegionalDebt(

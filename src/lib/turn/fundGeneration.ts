@@ -65,7 +65,22 @@ export async function processFundGeneration(
           const freshCharacters = await (
             await getCharactersCollection(db)
           )
-            .find({ _id: { $in: characters.map((character) => character._id) } })
+            .find(
+              { _id: { $in: characters.map((character) => character._id) } },
+              {
+                projection: {
+                  _id: 1,
+                  name: 1,
+                  homeState: 1,
+                  countryId: 1,
+                  homeCurrency: 1,
+                  party: 1,
+                  donorBaseLevel: 1,
+                  currentOffice: 1,
+                  politicalInfluence: 1,
+                },
+              }
+            )
             .toArray();
           const campaignRates = await loadCampaignCurrencyRates(db);
           // GDP-baseline era for income math: the world's reset preset, so
@@ -83,7 +98,13 @@ export async function processFundGeneration(
           const stateMap =
             preloadedStateMap ??
             new Map(
-              (await (await getStatesCollection(db)).find({}).toArray()).map((s) => [s._id, s])
+              (
+                await (
+                  await getStatesCollection(db)
+                )
+                  .find({}, { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } })
+                  .toArray()
+              ).map((s) => [s._id, s])
             );
 
           const nationalGdpIndex = campaignGdpPerCapitaIndex(stateMap.values(), {
@@ -93,13 +114,37 @@ export async function processFundGeneration(
 
           // Use composite keys to avoid cross-country sequential ID collisions
           const parties = await politicalPartiesCollection<PoliticalPartyType>(db)
-            .find({})
+            .find(
+              {},
+              {
+                projection: {
+                  _id: 1,
+                  sequentialId: 1,
+                  countryId: 1,
+                  name: 1,
+                  nationalTaxRate: 1,
+                },
+              }
+            )
             .toArray();
           const partyMap = new Map(
             parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p])
           );
 
-          const statePartyOrgs = await statePartyOrgCollection(db).find({}).toArray();
+          const statePartyOrgs = await statePartyOrgCollection(db)
+            .find(
+              {},
+              {
+                projection: {
+                  _id: 1,
+                  stateId: 1,
+                  partyId: 1,
+                  countryId: 1,
+                  stateTaxRate: 1,
+                },
+              }
+            )
+            .toArray();
           const statePartyMap = new Map(
             statePartyOrgs.map((sp) => [`${sp.stateId}_${sp.partyId}`, sp])
           );
@@ -231,9 +276,11 @@ export async function processFundGeneration(
             await (await getCharactersCollection(db)).bulkWrite(characterOps);
           }
 
+          let txThresholds: Awaited<ReturnType<typeof loadTxThresholds>> | undefined;
           // Character income and party tax receipts share the phase's commit.
           if (txCharEntries.length > 0) {
-            await emitTxBulk(db, txCharEntries, await loadTxThresholds(db));
+            txThresholds = await loadTxThresholds(db);
+            await emitTxBulk(db, txCharEntries, txThresholds);
           }
 
           if (nationalTreasuryUpdates.size > 0) {
@@ -333,8 +380,8 @@ export async function processFundGeneration(
           // Party taxes fund party treasuries, not the federal budget. Emit the
           // same party accounts changed above so stock-flow follows real balances.
           if (partyDuesTxEntries.length > 0) {
-            const thresholds = await loadTxThresholds(db);
-            await emitTxBulk(db, partyDuesTxEntries, thresholds);
+            txThresholds ??= await loadTxThresholds(db);
+            await emitTxBulk(db, partyDuesTxEntries, txThresholds);
           }
 
           return { totalGenerated, totalStateTaxes, totalNationalTaxes };

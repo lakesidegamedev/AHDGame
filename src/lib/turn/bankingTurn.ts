@@ -132,10 +132,12 @@ async function runBankingTurn(
 ): Promise<BankingTurnSummary> {
   // Persisted per-stage timings and round trips for this phase (#2689).
   const steps = substepMarker();
-  await resumeReservePoolTransfers(db);
-  await resumeMonetaryOperations(db, MONETARY_OPERATION_COOLDOWN_TURNS);
-  await resumeLiquidityAdvances(db, MONETARY_OPERATION_COOLDOWN_TURNS);
-  await resumeTreasuryReserveTransfers(db);
+  await Promise.all([
+    resumeReservePoolTransfers(db),
+    resumeMonetaryOperations(db, MONETARY_OPERATION_COOLDOWN_TURNS),
+    resumeLiquidityAdvances(db, MONETARY_OPERATION_COOLDOWN_TURNS),
+    resumeTreasuryReserveTransfers(db),
+  ]);
   steps.mark("resume");
   // One config read per turn. Every stage below decides from this snapshot,
   // so a flag flipped mid-turn cannot split the pass between two policies.
@@ -326,14 +328,14 @@ async function runBankingTurn(
 
   // Charters with a loan book but no deposit base: the named loans still have
   // to advance every turn, exactly as they do for a deposit taker.
-  for (const row of loanBookOnly) {
+  await runInLanes(loanBookOnly, BANKING_LANES, async (row) => {
     const loanResult = await processLoanBookOnlyBank(db, turn, row);
-    if (!loanResult) continue;
+    if (!loanResult) return;
     summary.banksProcessed += 1;
     summary.loanInterestCollected += loanResult.interestCollected;
     summary.loanPrincipalRepaid += loanResult.principalRepaid;
     summary.defaultsWrittenOff += loanResult.writtenOff;
-  }
+  });
 
   steps.mark("loanBookOnly");
 

@@ -68,6 +68,11 @@ export function settleProducerOrders(
       capStamp: number;
     }>(group.length);
 
+    const commodity = group[0].commodity;
+    const book = group[0].book;
+    const key = bookKey(commodity, book);
+    const ownOwners = context.ownByBook.get(key);
+    const hasOwnOwners = ownOwners !== undefined && ownOwners.size > 0;
     let maxMemberLimitPrice = -Infinity;
     let initialWanted = 0;
     for (let i = 0; i < group.length; i++) {
@@ -79,10 +84,12 @@ export function settleProducerOrders(
       let wanted = carriedOrder
         ? carriedOrder.wanted
         : Math.min(order.units, quantityGroup?.remaining ?? order.units);
-      const ownTake = (0, context.fillOwnStock)(order, wanted);
-      wanted = Math.max(0, wanted - ownTake);
-      if (quantityGroup && ownTake > 0)
-        quantityGroup.remaining = Math.max(0, quantityGroup.remaining - ownTake);
+      if (hasOwnOwners && wanted > 0 && ownOwners.has(order.accountId)) {
+        const ownTake = (0, context.fillOwnStock)(order, wanted);
+        wanted = Math.max(0, wanted - ownTake);
+        if (quantityGroup && ownTake > 0)
+          quantityGroup.remaining = Math.max(0, quantityGroup.remaining - ownTake);
+      }
 
       let acct = acctById.get(order.accountId);
       if (!acct) {
@@ -148,15 +155,13 @@ export function settleProducerOrders(
     }
     type Member = (typeof members)[number];
     if (!(initialWanted > 0)) return;
-    const commodity = group[0].commodity;
-    const book = group[0].book;
-    const key = bookKey(commodity, book);
     let priceRow = context.prices.get(key);
     let priceRowInserted = priceRow !== undefined;
     if (!priceRow) {
       priceRow = { commodity, book, units: 0, value: 0, unitPrice: 0 };
     }
-    const pairRouted = members.some((m) => context.hasRestrictions(m.order));
+    const pairRouted =
+      context.hasAnyRestrictions && members.some((m) => context.hasRestrictions(m.order));
     const routed = pairRouted || members.some((m) => m.eligible);
     // Reachability depends on route classes, not the number of plants sharing
     // each class. Reuse member cohorts across every supplier and price level.
@@ -565,42 +570,119 @@ export function settleProducerOrders(
 
         let short = false;
         let moved = 0;
-        for (let i = 0; i < propCount; i++) {
-          const m = propMembers[i];
-          const suppliers = propSuppliers[i];
-          const rp = propRouted[i];
-          const units = propUnits[i];
-          const poolAvail = suppliers ? rp!.stock.total : pool.total;
-          const supply = poolAvail < segmentLeft ? poolAvail : segmentLeft;
-          const cap = capOf(m);
-          let take = propShares[i];
-          if (cap < take) take = cap;
-          if (supply < take) take = supply;
-          if (take < units - 1e-9 * Math.max(1, units)) short = true;
-          if (!(take > 0)) continue;
-          const amount = (0, context.buyFromPoolFair)(
-            m.order,
-            m.orderResult,
-            m.acct,
-            m.spendBox,
-            price,
-            pool,
-            priceRow,
-            take,
-            suppliers,
-            supply,
-            rp
-          );
-          if (!priceRowInserted) {
-            context.prices.set(key, priceRow);
-            priceRowInserted = true;
+        const canInlineUnrouted =
+          levels.length === 1 &&
+          !levels[0].suppliers &&
+          !levels[0].routedPool &&
+          !context.tracked &&
+          context.input.omitReceiptFills === true;
+        if (canInlineUnrouted) {
+          for (let i = 0; i < propCount; i++) {
+            const m = propMembers[i];
+            if (m.order.wholeUnits) {
+              const poolAvail = pool.total;
+              const supply = poolAvail < segmentLeft ? poolAvail : segmentLeft;
+              const cap = capOf(m);
+              let take = propShares[i];
+              if (cap < take) take = cap;
+              if (supply < take) take = supply;
+              if (take < propUnits[i] - 1e-9 * Math.max(1, propUnits[i])) short = true;
+              if (!(take > 0)) continue;
+              const amount = (0, context.buyFromPoolFair)(
+                m.order,
+                m.orderResult,
+                m.acct,
+                m.spendBox,
+                price,
+                pool,
+                priceRow,
+                take,
+                undefined,
+                supply,
+                undefined
+              );
+              if (!priceRowInserted) {
+                context.prices.set(key, priceRow);
+                priceRowInserted = true;
+              }
+              moved += take;
+              if (hasSegmentLimit) segmentLeft = Math.max(0, segmentLeft - take);
+              m.wanted = Math.max(0, m.wanted - take);
+              if (m.quantityGroup)
+                m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
+              m.orderBudget = Math.max(0, m.orderBudget - amount);
+              continue;
+            }
+            const units = propUnits[i];
+            const poolAvail = pool.total;
+            const supply = poolAvail < segmentLeft ? poolAvail : segmentLeft;
+            const cap = capOf(m);
+            let take = propShares[i];
+            if (cap < take) take = cap;
+            if (supply < take) take = supply;
+            if (take < units - 1e-9 * Math.max(1, units)) short = true;
+            if (!(take > 0)) continue;
+            const amount = take * price;
+            if (!Number.isFinite(amount)) throw new Error("Non-finite trade value");
+            context.tradeCount += pool.activeCount;
+            pool.take(take);
+            m.acct.budget = Math.max(0, m.acct.budget - amount);
+            if (m.spendBox && amount > 0) m.spendBox.left = Math.max(0, m.spendBox.left - amount);
+            m.acct.cash = Math.max(m.acct.floor, m.acct.cash - amount);
+            m.orderResult.deliveredUnits += take;
+            m.orderResult.cost += amount;
+            priceRow.units += take;
+            priceRow.value += amount;
+            priceRow.unitPrice = priceRow.value / priceRow.units;
+            if (!priceRowInserted) {
+              context.prices.set(key, priceRow);
+              priceRowInserted = true;
+            }
+            moved += take;
+            if (hasSegmentLimit) segmentLeft = Math.max(0, segmentLeft - take);
+            m.wanted = Math.max(0, m.wanted - take);
+            if (m.quantityGroup)
+              m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
+            m.orderBudget = Math.max(0, m.orderBudget - amount);
           }
-          moved += take;
-          if (hasSegmentLimit) segmentLeft = Math.max(0, segmentLeft - take);
-          m.wanted = Math.max(0, m.wanted - take);
-          if (m.quantityGroup)
-            m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
-          m.orderBudget = Math.max(0, m.orderBudget - amount);
+        } else {
+          for (let i = 0; i < propCount; i++) {
+            const m = propMembers[i];
+            const suppliers = propSuppliers[i];
+            const rp = propRouted[i];
+            const units = propUnits[i];
+            const poolAvail = suppliers ? rp!.stock.total : pool.total;
+            const supply = poolAvail < segmentLeft ? poolAvail : segmentLeft;
+            const cap = capOf(m);
+            let take = propShares[i];
+            if (cap < take) take = cap;
+            if (supply < take) take = supply;
+            if (take < units - 1e-9 * Math.max(1, units)) short = true;
+            if (!(take > 0)) continue;
+            const amount = (0, context.buyFromPoolFair)(
+              m.order,
+              m.orderResult,
+              m.acct,
+              m.spendBox,
+              price,
+              pool,
+              priceRow,
+              take,
+              suppliers,
+              supply,
+              rp
+            );
+            if (!priceRowInserted) {
+              context.prices.set(key, priceRow);
+              priceRowInserted = true;
+            }
+            moved += take;
+            if (hasSegmentLimit) segmentLeft = Math.max(0, segmentLeft - take);
+            m.wanted = Math.max(0, m.wanted - take);
+            if (m.quantityGroup)
+              m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
+            m.orderBudget = Math.max(0, m.orderBudget - amount);
+          }
         }
         if (!short || !(moved > 0)) break;
       }
@@ -674,7 +756,7 @@ export function settleProducerOrders(
   // Phase 2: the ordinary book pass over every order at its residual target.
   const clearOrder = (order: PurchaseOrder): void => {
     context.input.checkBudget?.();
-    const fairGroup = context.fairGroupOf.get(order.id);
+    const fairGroup = context.fairGroupOf.get(order);
     if (electricity && order.commodity === "energy") {
       if (!fairGroup || fairGroup[0] === order) electricity.clear(fairGroup ?? [order]);
       return;
@@ -1192,14 +1274,22 @@ export function settleProducerOrders(
       row.funded = (row.funded ?? 0) + bought;
     }
   }
+  const sortByIdIfNeeded = <T extends { id: string }>(arr: T[]): T[] => {
+    for (let i = 1; i < arr.length; i++) {
+      if (compareId(arr[i - 1].id, arr[i].id) > 0) {
+        return arr.sort((a, b) => compareId(a.id, b.id));
+      }
+    }
+    return arr;
+  };
+  const outAccounts: ProducerMarketResult["accounts"] = [];
+  for (const [id, value] of context.cash) outAccounts.push({ id, cash: value });
   return {
     ...(electricitySummary ? { electricity: electricitySummary } : {}),
-    accounts: [...context.cash]
-      .sort(([a], [b]) => compareId(a, b))
-      .map(([id, value]) => ({ id, cash: value })),
+    accounts: sortByIdIfNeeded(outAccounts),
     tradeReceipt,
-    offers: [...context.offerResults.values()].sort((a, b) => compareId(a.id, b.id)),
-    orders: [...context.orderResults.values()].sort((a, b) => compareId(a.id, b.id)),
+    offers: sortByIdIfNeeded([...context.offerResults.values()]),
+    orders: sortByIdIfNeeded([...context.orderResults.values()]),
     ...(context.internalDeliveries
       ? {
           internalDeliveries: [...context.internalDeliveries.values()].sort(

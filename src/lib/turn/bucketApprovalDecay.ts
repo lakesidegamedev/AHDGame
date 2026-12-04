@@ -67,7 +67,8 @@ async function decayBuckets(
   }
   const charactersProcessed =
     charOps.length > 0
-      ? (await (await getCharactersCollection(db)).bulkWrite(charOps)).modifiedCount
+      ? (await (await getCharactersCollection(db)).bulkWrite(charOps, { ordered: false }))
+          .modifiedCount
       : 0;
 
   // Process NPPs with bucket approvals
@@ -99,7 +100,9 @@ async function decayBuckets(
     }
   }
   const nppsProcessed =
-    nppOps.length > 0 ? (await (await getNppsCollection(db)).bulkWrite(nppOps)).modifiedCount : 0;
+    nppOps.length > 0
+      ? (await (await getNppsCollection(db)).bulkWrite(nppOps, { ordered: false })).modifiedCount
+      : 0;
 
   return { charactersProcessed, nppsProcessed };
 }

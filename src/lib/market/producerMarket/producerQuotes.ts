@@ -274,13 +274,27 @@ export function forEachProducerTradeFlowIndexed(
   accountId?: string
 ): void {
   const ordersArr = receipt.orders;
+  const orderCount = ordersArr.length;
   const orderIdxById = new Map<string, number>();
-  for (let i = 0; i < ordersArr.length; i++) {
-    orderIdxById.set(ordersArr[i]!.id, i);
+  const accountIdxById = new Map<string, number>();
+  const internAccount = (id: string): number => {
+    let idx = accountIdxById.get(id);
+    if (idx === undefined) {
+      idx = accountIdxById.size;
+      accountIdxById.set(id, idx);
+    }
+    return idx;
+  };
+  const orderAccountIdx = new Int32Array(orderCount);
+  for (let i = 0; i < orderCount; i++) {
+    const o = ordersArr[i]!;
+    orderIdxById.set(o.id, i);
+    orderAccountIdx[i] = internAccount(o.accountId);
   }
   const offers = receipt.offers;
   const offerCount = offers.length;
   const offerIdxById = new Map<string, number>();
+  const offerAccountIdx = new Int32Array(offerCount);
   const offerPoolId = new Int32Array(offerCount);
   const offerWeight = new Float64Array(offerCount);
   const offerBookId = new Int32Array(offerCount);
@@ -312,6 +326,7 @@ export function forEachProducerTradeFlowIndexed(
   for (let i = 0; i < offerCount; i++) {
     const offer = offers[i]!;
     offerIdxById.set(offer.id, i);
+    offerAccountIdx[i] = internAccount(offer.accountId);
     const openUnits = Math.min(offer.units, offer.deliverableUnits ?? offer.units);
     if (!Number.isFinite(openUnits) || openUnits < 0)
       throw new Error("Invalid producer supply opening");
@@ -427,12 +442,34 @@ export function forEachProducerTradeFlowIndexed(
     bookSortedIdxs[bId] = Int32Array.from(idxs);
   }
 
-  const fallbackSets = new Map<PurchaseOrder, Set<string>>();
-  for (let i = 0; i < receipt.orders.length; i++) {
-    const o = receipt.orders[i]!;
-    if (o.fallbackOfferIds && o.fallbackOfferIds.length > 0) {
-      fallbackSets.set(o, new Set(o.fallbackOfferIds));
+  const filterAccountIdx = accountId != null ? (accountIdxById.get(accountId) ?? -2) : -1;
+  const orderBookIdArr = new Int32Array(orderCount);
+  const orderRestrictedArr = new Uint8Array(orderCount);
+  const orderEligibleMasks: Array<Uint8Array | null> = new Array(orderCount);
+  const orderFallbackSets: Array<Set<string> | null> = new Array(orderCount);
+  const eligibleMaskCache = new Map<ReadonlySet<string>, Uint8Array>();
+  for (let i = 0; i < orderCount; i++) {
+    const o = ordersArr[i]!;
+    orderBookIdArr[i] = bookIdByKey.get(`${o.commodity}\0${o.book}`) ?? -1;
+    const pairExempt = exemptCommodities ? exemptCommodities.has(o.commodity) : false;
+    orderRestrictedArr[i] = !pairExempt && restrictedAccounts.has(o.accountId) ? 1 : 0;
+    const elig = eligibleSetOf(o);
+    if (elig) {
+      let mask = eligibleMaskCache.get(elig);
+      if (!mask) {
+        mask = new Uint8Array(offerCount);
+        for (const id of elig) {
+          const idx = offerIdxById.get(id);
+          if (idx !== undefined) mask[idx] = 1;
+        }
+        eligibleMaskCache.set(elig, mask);
+      }
+      orderEligibleMasks[i] = mask;
+    } else {
+      orderEligibleMasks[i] = null;
     }
+    orderFallbackSets[i] =
+      o.fallbackOfferIds && o.fallbackOfferIds.length > 0 ? new Set(o.fallbackOfferIds) : null;
   }
 
   const seenEpoch = new Int32Array(offerCount);
@@ -440,6 +477,10 @@ export function forEachProducerTradeFlowIndexed(
   const namedIdxScratch = new Int32Array(offerCount);
   const groupIdxScratch = new Int32Array(offerCount);
   const EMPTY_INT32 = new Int32Array(0);
+  const namedOfferCache = new Map<
+    readonly string[],
+    { idxs: Int32Array; singleBookId: number; singlePrice: number }
+  >();
 
   const fills = receipt.fills;
   for (let fillIdx = 0; fillIdx < fills.length; fillIdx++) {
@@ -454,7 +495,7 @@ export function forEachProducerTradeFlowIndexed(
       const offer = oIdx !== undefined ? offers[oIdx]! : undefined;
       const ordIdx = orderIdxById.get(fill.orderId);
       const order = ordIdx !== undefined ? ordersArr[ordIdx]! : undefined;
-      const orderBookId = order ? bookIdByKey.get(`${order.commodity}\0${order.book}`) : undefined;
+      const orderBookId = ordIdx !== undefined ? orderBookIdArr[ordIdx]! : -1;
       if (
         !offer ||
         !order ||
@@ -471,7 +512,7 @@ export function forEachProducerTradeFlowIndexed(
         (fill.kind === "internalTransfer") !== (order.accountId === offer.accountId) ||
         (fill.kind === "internalTransfer" && fill.unitPrice !== 0) ||
         (order.supplierOfferId != null && order.supplierOfferId !== offer.id) ||
-        (eligibleSetOf(order) != null && !eligibleSetOf(order)!.has(offer.id))
+        (orderEligibleMasks[ordIdx!] != null && orderEligibleMasks[ordIdx!]![oIdx!] === 0)
       )
         throw Error("Invalid electricity receipt");
       const available = offerWeight[oIdx!]! * poolFactor[offerPoolId[oIdx!]!]!;
@@ -485,7 +526,9 @@ export function forEachProducerTradeFlowIndexed(
       setOfferRemaining(oIdx!, Math.max(0, available - reservedDispatch));
       if (
         fill.units > 0 &&
-        (!accountId || order.accountId === accountId || offer.accountId === accountId)
+        (filterAccountIdx < 0 ||
+          orderAccountIdx[ordIdx!] === filterAccountIdx ||
+          offerAccountIdx[oIdx!] === filterAccountIdx)
       ) {
         visitor(
           fill.kind === "sale",
@@ -502,14 +545,15 @@ export function forEachProducerTradeFlowIndexed(
     const ordIdx = orderIdxById.get(fill.orderId);
     if (ordIdx === undefined) throw new Error("Missing producer trade order");
     const order = ordersArr[ordIdx]!;
-    const bId = bookIdByKey.get(`${order.commodity}\0${fill.spillBook ?? order.book}`);
-    if (bId === undefined) continue;
+    const bId = fill.spillBook
+      ? (bookIdByKey.get(`${order.commodity}\0${fill.spillBook}`) ?? -1)
+      : orderBookIdArr[ordIdx]!;
+    if (bId < 0) continue;
 
-    const eligible = eligibleSetOf(order);
-    const fallback = fallbackSets.get(order);
+    const eligibleMask = orderEligibleMasks[ordIdx]!;
+    const fallback = orderFallbackSets[ordIdx]!;
     const internal = fill.kind === "internalTransfer";
-    const pairExempt = exemptCommodities ? exemptCommodities.has(order.commodity) : false;
-    const orderRestricted = !pairExempt && restrictedAccounts.has(order.accountId);
+    const orderRestricted = orderRestrictedArr[ordIdx] === 1;
     const atPostedPrice =
       !internal &&
       !fill.spillBook &&
@@ -532,40 +576,73 @@ export function forEachProducerTradeFlowIndexed(
     const hasNamed = fill.supplierOfferIds != null;
     if (hasNamed) {
       const ids = fill.supplierOfferIds!;
-      epoch++;
-      if (epoch === 0x7fffffff) {
-        seenEpoch.fill(0);
-        epoch = 1;
-      }
-      let nLen = 0;
-      let prevRank = -1;
-      let needsSort = false;
-      for (let i = 0; i < ids.length; i++) {
-        const idx = offerIdxById.get(ids[i]!);
-        if (idx === undefined || seenEpoch[idx] === epoch) continue;
-        seenEpoch[idx] = epoch;
-        if (offerBookId[idx] !== bId) continue;
-        if (atPostedPrice && !sameValueZero(offers[idx]!.unitPrice, fillUnitPrice)) continue;
-        const rank = offerBookRank[idx]!;
-        if (rank < prevRank) needsSort = true;
-        prevRank = rank;
-        namedIdxScratch[nLen++] = idx;
-      }
-      if (needsSort && nLen > 1) {
-        // Insertion sort is optimal for small named supplier lists (avg ~11 items).
-        for (let i = 1; i < nLen; i++) {
-          const cur = namedIdxScratch[i]!;
-          const curRank = offerBookRank[cur]!;
-          let j = i - 1;
-          while (j >= 0 && offerBookRank[namedIdxScratch[j]!]! > curRank) {
-            namedIdxScratch[j + 1] = namedIdxScratch[j]!;
-            j--;
-          }
-          namedIdxScratch[j + 1] = cur;
+      let cached = namedOfferCache.get(ids);
+      if (!cached) {
+        epoch++;
+        if (epoch === 0x7fffffff) {
+          seenEpoch.fill(0);
+          epoch = 1;
         }
+        let nLen = 0;
+        let prevRank = -1;
+        let needsSort = false;
+        let singleBookId = -1;
+        let singlePrice = NaN;
+        for (let i = 0; i < ids.length; i++) {
+          const idx = offerIdxById.get(ids[i]!);
+          if (idx === undefined || seenEpoch[idx] === epoch) continue;
+          seenEpoch[idx] = epoch;
+          const ob = offerBookId[idx]!;
+          const op = offers[idx]!.unitPrice;
+          if (nLen === 0) {
+            singleBookId = ob;
+            singlePrice = op;
+          } else {
+            if (singleBookId !== ob) singleBookId = -2;
+            if (!sameValueZero(singlePrice, op)) singlePrice = NaN;
+          }
+          const rank = offerBookRank[idx]!;
+          if (rank < prevRank) needsSort = true;
+          prevRank = rank;
+          namedIdxScratch[nLen++] = idx;
+        }
+        if (needsSort && nLen > 1) {
+          for (let i = 1; i < nLen; i++) {
+            const cur = namedIdxScratch[i]!;
+            const curRank = offerBookRank[cur]!;
+            let j = i - 1;
+            while (j >= 0 && offerBookRank[namedIdxScratch[j]!]! > curRank) {
+              namedIdxScratch[j + 1] = namedIdxScratch[j]!;
+              j--;
+            }
+            namedIdxScratch[j + 1] = cur;
+          }
+        }
+        cached = {
+          idxs: namedIdxScratch.slice(0, nLen),
+          singleBookId,
+          singlePrice,
+        };
+        namedOfferCache.set(ids, cached);
       }
-      candIdxs = namedIdxScratch;
-      candLen = nLen;
+      if (
+        cached.singleBookId === bId &&
+        (!atPostedPrice || sameValueZero(cached.singlePrice, fillUnitPrice))
+      ) {
+        candIdxs = cached.idxs;
+        candLen = candIdxs.length;
+      } else {
+        const arr = cached.idxs;
+        let nLen = 0;
+        for (let i = 0; i < arr.length; i++) {
+          const idx = arr[i]!;
+          if (offerBookId[idx] !== bId) continue;
+          if (atPostedPrice && !sameValueZero(offers[idx]!.unitPrice, fillUnitPrice)) continue;
+          namedIdxScratch[nLen++] = idx;
+        }
+        candIdxs = namedIdxScratch;
+        candLen = nLen;
+      }
     } else if (atPostedPrice) {
       const bucket = bookPriceBuckets[bId]!.get(fillUnitPrice);
       candIdxs = bucket ?? EMPTY_INT32;
@@ -585,35 +662,81 @@ export function forEachProducerTradeFlowIndexed(
     const skipOutsideFirst = fill.skipOutsideFirst;
     const supplierOfferId = order.supplierOfferId;
     const contractUnitPrice = order.contractUnitPrice;
+    const orderAcctIdx = orderAccountIdx[ordIdx]!;
     const orderAccountId = order.accountId;
     const orderCountryId = order.countryId;
 
     let groupLen = 0;
-    for (let i = 0; i < candLen; i++) {
-      const idx = candIdxs[i]!;
-      const offer = offers[idx]!;
-      if ((offer.accountId === orderAccountId) !== internal) continue;
-      if (
-        orderRestricted &&
-        !accountPairMayTrade(
-          blockedPairs,
-          orderAccountId,
-          offer.accountId,
-          contractUnitPrice != null && supplierOfferId === offer.id
+    if (
+      !internal &&
+      !orderRestricted &&
+      !supplierOfferId &&
+      !sellerState &&
+      !homeCountry &&
+      !spillBook &&
+      ownTier == null &&
+      !skipOutsideFirst &&
+      !checkOtherPrice
+    ) {
+      if (!eligibleMask) {
+        for (let i = 0; i < candLen; i++) {
+          const idx = candIdxs[i]!;
+          if (offerAccountIdx[idx] !== orderAcctIdx) groupIdxScratch[groupLen++] = idx;
+        }
+      } else if (!fallback) {
+        for (let i = 0; i < candLen; i++) {
+          const idx = candIdxs[i]!;
+          if (offerAccountIdx[idx] !== orderAcctIdx && eligibleMask[idx] === 1) {
+            groupIdxScratch[groupLen++] = idx;
+          }
+        }
+      } else {
+        for (let i = 0; i < candLen; i++) {
+          const idx = candIdxs[i]!;
+          if (
+            offerAccountIdx[idx] !== orderAcctIdx &&
+            (eligibleMask[idx] === 1 || fallback.has(offers[idx]!.id))
+          ) {
+            groupIdxScratch[groupLen++] = idx;
+          }
+        }
+      }
+    } else {
+      for (let i = 0; i < candLen; i++) {
+        const idx = candIdxs[i]!;
+        const offer = offers[idx]!;
+        if ((offerAccountIdx[idx] === orderAcctIdx) !== internal) continue;
+        if (
+          orderRestricted &&
+          !accountPairMayTrade(
+            blockedPairs,
+            orderAccountId,
+            offer.accountId,
+            contractUnitPrice != null && supplierOfferId === offer.id
+          )
         )
-      )
-        continue;
-      if (supplierOfferId && offer.id !== supplierOfferId) continue;
-      if (eligible && !eligible.has(offer.id) && !(fallback && fallback.has(offer.id))) continue;
-      if (sellerState && offer.stateId !== sellerState) continue;
-      if (homeCountry && offer.countryId !== orderCountryId) continue;
-      if (spillBook && offer.countryId !== orderCountryId && !(fallback && fallback.has(offer.id)))
-        continue;
-      if (ownTier != null && ownTierOf(order, offer) !== ownTier) continue;
-      if (skipOutsideFirst && offer.sellOutsideFirst) continue;
-      if (checkOtherPrice && !internal && (contractUnitPrice ?? offer.unitPrice) !== fillUnitPrice)
-        continue;
-      groupIdxScratch[groupLen++] = idx;
+          continue;
+        if (supplierOfferId && offer.id !== supplierOfferId) continue;
+        if (eligibleMask && eligibleMask[idx] === 0 && !(fallback && fallback.has(offer.id)))
+          continue;
+        if (sellerState && offer.stateId !== sellerState) continue;
+        if (homeCountry && offer.countryId !== orderCountryId) continue;
+        if (
+          spillBook &&
+          offer.countryId !== orderCountryId &&
+          !(fallback && fallback.has(offer.id))
+        )
+          continue;
+        if (ownTier != null && ownTierOf(order, offer) !== ownTier) continue;
+        if (skipOutsideFirst && offer.sellOutsideFirst) continue;
+        if (
+          checkOtherPrice &&
+          !internal &&
+          (contractUnitPrice ?? offer.unitPrice) !== fillUnitPrice
+        )
+          continue;
+        groupIdxScratch[groupLen++] = idx;
+      }
     }
 
     if (groupLen === 0) continue;
@@ -639,20 +762,16 @@ export function forEachProducerTradeFlowIndexed(
     const ratio = fillUnits / total;
     const isSale = fill.kind === "sale";
     const filterVisibleByAccount =
-      pooledId >= 0 && accountId != null && orderAccountId !== accountId;
+      pooledId >= 0 && filterAccountIdx >= 0 && orderAcctIdx !== filterAccountIdx;
+    const checkAcct = filterAccountIdx >= 0 && orderAcctIdx !== filterAccountIdx;
     for (let i = 0; i < groupLen; i++) {
       const idx = groupIdxScratch[i]!;
-      const offer = offers[idx]!;
-      if (filterVisibleByAccount && offer.accountId !== accountId) continue;
+      if (filterVisibleByAccount && offerAccountIdx[idx] !== filterAccountIdx) continue;
       const available = offerWeight[idx]! * poolFactor[offerPoolId[idx]!]!;
       const units = Math.min(available, ratio * available);
       if (!(units > 0)) continue;
       if (pooledId < 0) setOfferRemaining(idx, Math.max(0, available - units));
-      if (
-        !(share > 0) ||
-        (accountId != null && orderAccountId !== accountId && offer.accountId !== accountId)
-      )
-        continue;
+      if (!(share > 0) || (checkAcct && offerAccountIdx[idx] !== filterAccountIdx)) continue;
       const accepted = units * share;
       visitor(isSale, idx, ordIdx, accepted, fillUnitPrice, accepted * fillUnitPrice);
     }

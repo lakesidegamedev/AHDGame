@@ -707,32 +707,113 @@ export function advanceProducerEconomy(
     }
     return out;
   };
+  // Precompute output offer templates and static external/wide prefix once so
+  // each trial updates only `units` without JSON.stringify or stock filtering.
+  const staticOffers: ProducerOffer[] = [
+    ...(input.externalOffers ?? []),
+    ...wideOffers,
+    ...wideBoostOffers,
+  ];
+  const outputOfferTemplates: Array<{
+    planId: string;
+    unitsPerOutput: number;
+    stock: number;
+    posted: ProducerOffer;
+  }> = [];
+  for (let i = 0; i < plans.length; i++) {
+    const p = plans[i];
+    for (let j = 0; j < p.outputs.length; j++) {
+      const output = p.outputs[j];
+      const id = JSON.stringify([p.id, "output", output.commodity]);
+      let stock = 0;
+      for (let k = 0; k < p.outputStock.length; k++) {
+        const s = p.outputStock[k];
+        if (s.commodity === output.commodity && s.book === output.book) stock += s.units;
+      }
+      outputOfferTemplates.push({
+        planId: p.id,
+        unitsPerOutput: output.unitsPerOutput,
+        stock,
+        posted: postedOffers.get(id)!,
+      });
+    }
+  }
+  // Pre-gate and pre-fallback buyer order arrays by array reference so repeated
+  // planning/provisional trials skip scanning 58k orders.
+  const preparedBuyerCache = new WeakMap<readonly PurchaseOrder[], PurchaseOrder[]>();
+  const prepareBuyerOrders = (buyerOrders: readonly PurchaseOrder[]): PurchaseOrder[] => {
+    let cached = preparedBuyerCache.get(buyerOrders);
+    if (!cached) {
+      cached = withWideFallback(buying(gateOrders(buyerOrders)));
+      preparedBuyerCache.set(buyerOrders, cached);
+    }
+    return cached;
+  };
+  const compareTrialOrders = (a: PurchaseOrder, b: PurchaseOrder) =>
+    (b.priority ?? 0) - (a.priority ?? 0) ||
+    Number(!!b.supplierOfferId) - Number(!!a.supplierOfferId) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  // Pre-compute static gated/fallback attributes for every input order id once.
+  const seedInputOrders = inputOrders();
+  inputIds = new Set(seedInputOrders.map((o) => o.id));
+  const preparedSeedInputs = withWideFallback(buying(gateOrders(seedInputOrders)));
+  const preparedInputMeta = new Map<
+    string,
+    {
+      eligibleOfferIds: readonly string[] | undefined;
+      fallbackOfferIds: readonly string[] | undefined;
+    }
+  >();
+  for (let i = 0; i < preparedSeedInputs.length; i++) {
+    const o = preparedSeedInputs[i];
+    preparedInputMeta.set(o.id, {
+      eligibleOfferIds: o.eligibleOfferIds,
+      fallbackOfferIds: o.fallbackOfferIds,
+    });
+  }
+  const hasExcludedBuyers = excludedBuyers.size > 0;
   const trial = (track = false, buyerOrders = consumerOrders, omitReceiptFills = false) => {
     trialRuns++;
-    const proposedOffers: ProducerOffer[] = [
-      ...(input.externalOffers ?? []),
-      ...wideOffers,
-      ...wideBoostOffers,
-    ];
-    for (const p of plans)
-      for (const output of p.outputs) {
-        const id = JSON.stringify([p.id, "output", output.commodity]);
-        const stock = p.outputStock
-          .filter((s) => s.commodity === output.commodity && s.book === output.book)
-          .reduce((n, s) => n + s.units, 0);
-        proposedOffers.push({
-          ...postedOffers.get(id)!,
-          units: stock + plannedById.get(p.id)! * output.unitsPerOutput,
-        });
+    const proposedOffers: ProducerOffer[] = new Array(
+      staticOffers.length + outputOfferTemplates.length
+    );
+    let ow = 0;
+    for (let i = 0; i < staticOffers.length; i++) proposedOffers[ow++] = staticOffers[i];
+    for (let i = 0; i < outputOfferTemplates.length; i++) {
+      const t = outputOfferTemplates[i];
+      proposedOffers[ow++] = {
+        ...t.posted,
+        units: t.stock + plannedById.get(t.planId)! * t.unitsPerOutput,
+      };
+    }
+    const preparedBuyers = prepareBuyerOrders(buyerOrders);
+    const rawInputs = inputOrders();
+    const combinedOrders: PurchaseOrder[] = new Array(preparedBuyers.length + rawInputs.length);
+    let cw = 0;
+    for (let i = 0; i < preparedBuyers.length; i++) combinedOrders[cw++] = preparedBuyers[i];
+    for (let i = 0; i < rawInputs.length; i++) {
+      const o = rawInputs[i];
+      if (hasExcludedBuyers && excludedBuyers.has(o.accountId)) continue;
+      const meta = preparedInputMeta.get(o.id);
+      if (meta) {
+        if (meta.eligibleOfferIds !== o.eligibleOfferIds)
+          o.eligibleOfferIds = meta.eligibleOfferIds;
+        if (meta.fallbackOfferIds !== undefined) o.fallbackOfferIds = meta.fallbackOfferIds;
       }
+      combinedOrders[cw++] = o;
+    }
+    combinedOrders.length = cw;
+    combinedOrders.sort(compareTrialOrders);
+    const accountList: Array<{ id: string; cash: number }> = [];
+    for (const [id, value] of cash) accountList.push({ id, cash: value });
     return settleProducerMarket({
       checkBudget: execution?.checkBudget,
       ...(blockedAccountPairs.size ? { blockedAccountPairs } : {}),
       ...(input.electricityNetwork ? { electricityNetwork: input.electricityNetwork } : {}),
       turn: input.turn,
-      accounts: [...cash].map(([id, value]) => ({ id, cash: value })),
+      accounts: accountList,
       offers: proposedOffers,
-      orders: withWideFallback(buying(gateOrders([...buyerOrders, ...inputOrders()]))),
+      orders: combinedOrders,
       deferWholePurchasesOnOverdraft: true,
       ...(omitReceiptFills ? { omitReceiptFills: true } : {}),
       ...(track ? { trackCountryBooks: true } : {}),
@@ -857,34 +938,56 @@ export function advanceProducerEconomy(
         order.wholeUnits ? { ...order, wholeUnits: undefined } : order
       )
     : consumerOrders;
+  // Precompute per-plan input stock and order ids once so the planning loop
+  // avoids repeated JSON.stringify and array filtering across every pass.
+  const planPlanningInputs = plans.map((p) =>
+    p.inputs.map((recipe) => {
+      let stock = 0;
+      for (let k = 0; k < p.inputStock.length; k++) {
+        const s = p.inputStock[k];
+        if (s.commodity === recipe.commodity) stock += s.units;
+      }
+      return {
+        unitsPerOutput: recipe.unitsPerOutput,
+        maximumUnitPrice: recipe.maximumUnitPrice,
+        stock,
+        orderIds: orderIdsForInput(p.id, recipe.commodity),
+      };
+    })
+  );
   for (let pass = 0; pass < passes; pass++) {
     const passStarted = performance.now();
     market = trial(false, planningBuyerOrders, true);
     clock.lap("planningTrialMs");
-    const bought = new Map(market.orders.map((o) => [o.id, o.deliveredUnits]));
+    const bought = new Map<string, number>();
+    for (let i = 0; i < market.orders.length; i++) {
+      const o = market.orders[i];
+      bought.set(o.id, o.deliveredUnits);
+    }
     const storeResale = storeResaleRunUnits(market);
     let changed = cutShortCredit(market);
     planning.siteChanges = [];
-    for (const p of plans) {
+    for (let pi = 0; pi < plans.length; pi++) {
+      const p = plans[pi];
       const previous = plannedById.get(p.id)!;
-      const fills = p.inputs.map((recipe) => {
-        const stock = p.inputStock
-          .filter((s) => s.commodity === recipe.commodity)
-          .reduce((n, s) => n + s.units, 0);
-        const have =
-          stock +
-          orderIdsForInput(p.id, recipe.commodity).reduce(
-            (sum, id) => sum + (bought.get(id) ?? 0),
-            0
-          );
-        const need = previous * recipe.unitsPerOutput;
-        return {
-          unitsPerOutput: recipe.unitsPerOutput,
-          unitValue: recipe.maximumUnitPrice,
+      const pInputs = planPlanningInputs[pi];
+      const fills = new Array<{ unitsPerOutput: number; unitValue: number; fill: number }>(
+        pInputs.length
+      );
+      for (let ri = 0; ri < pInputs.length; ri++) {
+        const rec = pInputs[ri];
+        let have = rec.stock;
+        for (let oi = 0; oi < rec.orderIds.length; oi++) {
+          have += bought.get(rec.orderIds[oi]) ?? 0;
+        }
+        const need = previous * rec.unitsPerOutput;
+        fills[ri] = {
+          unitsPerOutput: rec.unitsPerOutput,
+          unitValue: rec.maximumUnitPrice,
           // A plan already at zero ordered nothing; it stays at zero.
           fill: need > 0 ? Math.min(1, have / need) : previous > 0 ? 1 : 0,
         };
-      });
+      }
       const madeDo = makeDoOutput(originalPlan.get(p.id)!, fills);
       const resale = storeResale.get(p.id);
       const target = resale == null ? madeDo : Math.min(madeDo, resale);
