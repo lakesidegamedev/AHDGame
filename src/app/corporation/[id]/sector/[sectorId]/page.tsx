@@ -1070,7 +1070,7 @@ export default function SectorDetailPage() {
                 isCeo={isCeo}
                 pricing={pricing}
                 operatingProfit={financials?.profit ?? null}
-                isMothballed={plants?.truth?.mothballed === true}
+                isMothballed={plants?.mothballed === true}
               />
             )}
 
