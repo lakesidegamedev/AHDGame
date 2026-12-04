@@ -86,6 +86,7 @@ export default function MarketMoneyPanel({
   const unsold = settlement?.unsold ?? plants.unsoldUnits ?? 0;
   const sellingShare = settlement ? unitsSoldShare(offered, sold) : (truth?.soldFraction ?? null);
   const split = outputSalesSplit(outputs);
+  const hasUnfilledOrders = plants.buildDemand?.some((row) => (row.unmet ?? 0) > 0) ?? false;
   const ownSite = settlement?.ownSites ?? plants.ownSiteUnits ?? 0;
   const reconciledSplit = settlement && Math.abs(offered - sold - ownSite - unsold) < 1e-6;
   const [shownSold, shownOwnSite, shownUnsold] = reconciledSplit
@@ -469,6 +470,11 @@ export default function MarketMoneyPanel({
             <>
               {`Most of it was ${listOutputs(split.stuck)}. ${listOutputs(split.selling)} ${split.selling.some((o) => o.ownSites) ? "found buyers or fed your sites" : "found buyers"}. Each product has its own row under "What goes in, what comes out" below.`}
             </>
+          ) : hasUnfilledOrders ? (
+            <>
+              Paid orders went unfilled. Check Market &amp; supply for the orders and sales by
+              product.
+            </>
           ) : (plants.demandGapUnits ?? 0) >= 1 ? (
             <>{t("mixedOutputAppetite")}</>
           ) : (
@@ -483,7 +489,7 @@ export default function MarketMoneyPanel({
       {/* Glut explainer: below half fill the missing sales are not a pricing
           tweak away, the market simply does not want the output. Say so plainly
           (same tone as the demand-gap copy above, ticket #1027 follow-up). */}
-      {placement != null && placement.unsold > 0.5 && !split && (
+      {placement != null && placement.unsold > 0.5 && !split && !hasUnfilledOrders && (
         <p className="mt-2 text-body-sm text-muted">
           {deliveryLimitedShown
             ? "The rest of the shortfall is demand. Output beyond what buyers need goes unsold, and extra sales have to be won from rivals on price."

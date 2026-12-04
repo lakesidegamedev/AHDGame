@@ -309,6 +309,32 @@ it("shows the internal input credit as a named signed line in the plant account"
   expect(screen.getByText("M87900")).toBeTruthy();
 });
 
+it("reports unfilled paid orders when this site sold nothing and has zero build room", () => {
+  render(
+    <MarketMoneyPanel
+      plants={{
+        ...plants,
+        settledOffer: { turn: 392, offered: 13.241, sold: 0, ownSites: 0, unsold: 13.241 },
+        buildDemand: [
+          {
+            commodity: "real_estate_services",
+            scope: "regional",
+            funded: 10.6467,
+            delivered: 0,
+            unmet: 10.6467,
+            capacityUnits: 0,
+          },
+        ],
+      }}
+      sectorType="real_estate"
+      financials={null}
+      corporation={{ _id: "fixture", name: "Synthetic producer" }}
+    />
+  );
+  expect(screen.getByText(/Paid orders went unfilled/)).toBeTruthy();
+  expect(screen.queryByText(/oversupplied|buyers took all they needed/)).toBeNull();
+});
+
 it("names own-site charges and identifies allocated income already included in revenue", () => {
   function withAllocations(base: PlantsData): PlantsData {
     return {

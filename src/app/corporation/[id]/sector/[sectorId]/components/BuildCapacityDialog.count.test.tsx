@@ -332,13 +332,15 @@ describe("build advice lines", () => {
     );
   });
 
-  it("explains a cost-only figure when no unmet demand is measured", () => {
+  it("explains the cost-only forecast as a sales assumption", () => {
     renderDialog(vi.fn(), {
       ...plants,
       demandGapUnits: 0,
       pnl: { ...plants.pnl, labourAnchor: 6000 },
     });
-    expect(screen.getByTestId("build-no-extra-buyers")).toBeTruthy();
+    expect(screen.getByTestId("build-no-extra-buyers").textContent).toContain(
+      "The forecast assumes the extra capacity will add running costs and bring in no extra sales."
+    );
     cleanup();
     renderDialog();
     expect(screen.queryByTestId("build-no-extra-buyers")).toBeNull();
