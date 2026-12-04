@@ -138,6 +138,8 @@ export function summarizeProducerTradeFlows(
   const bCtyMult = ctyStride * sCtyMult;
   const buyerMult = ctyStride * bCtyMult;
   const crossBorderAmount = new Map<number, number>();
+  let lastCbKey = -1;
+  let lastCbAcc = 0;
 
   forEachProducerTradeFlowIndexed(
     receipt,
@@ -170,11 +172,22 @@ export function summarizeProducerTradeFlows(
             bCty * bCtyMult +
             sCty * sCtyMult +
             orderCommIdx[orderIdx]!;
-          crossBorderAmount.set(key, (crossBorderAmount.get(key) ?? 0) + amount);
+          if (key === lastCbKey) {
+            lastCbAcc += amount;
+          } else {
+            if (lastCbKey >= 0) {
+              crossBorderAmount.set(lastCbKey, (crossBorderAmount.get(lastCbKey) ?? 0) + lastCbAcc);
+            }
+            lastCbKey = key;
+            lastCbAcc = amount;
+          }
         }
       }
     }
   );
+  if (lastCbKey >= 0) {
+    crossBorderAmount.set(lastCbKey, (crossBorderAmount.get(lastCbKey) ?? 0) + lastCbAcc);
+  }
 
   // Materialize compact output maps from typed arrays (O(offers + orders + crossBorder)).
   const soldToByOffer = new Map<string, Record<string, number>>();

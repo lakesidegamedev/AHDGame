@@ -454,14 +454,19 @@ async function materializeReceipt(
       },
     }));
 
-  if (demographicOps.length)
-    await regionDemographicsCollection<StampedTarget>(db).bulkWrite(demographicOps, {
-      ordered: true,
-    });
-  if (stateOps.length)
-    await statesCollection<StampedTarget>(db).bulkWrite(stateOps, { ordered: true });
-  if (metricOps.length)
-    await macroMetricsCollection<StampedTarget>(db).bulkWrite(metricOps, { ordered: true });
+  await Promise.all([
+    demographicOps.length
+      ? regionDemographicsCollection<StampedTarget>(db).bulkWrite(demographicOps, {
+          ordered: false,
+        })
+      : Promise.resolve(),
+    stateOps.length
+      ? statesCollection<StampedTarget>(db).bulkWrite(stateOps, { ordered: false })
+      : Promise.resolve(),
+    metricOps.length
+      ? macroMetricsCollection<StampedTarget>(db).bulkWrite(metricOps, { ordered: false })
+      : Promise.resolve(),
+  ]);
 
   const [confirmedDemographics, confirmedStates, confirmedMetrics] = await Promise.all([
     readTargetMap(db, "regionDemographics", regionIds),

@@ -43,6 +43,25 @@ export interface AnnualSubsidyCostMaps {
   stateCostByStateId: Map<string, number>;
 }
 
+const subsidyCostMapsCache = new WeakMap<Db, () => Promise<AnnualSubsidyCostMaps>>();
+
+/**
+ * Share one `loadAnnualSubsidyCostMaps` read across sibling regional-budget
+ * phases that run concurrently on the same turn snapshot.
+ */
+export async function withAnnualSubsidyCostMapsCache<T>(db: Db, fn: () => Promise<T>): Promise<T> {
+  const prev = subsidyCostMapsCache.get(db);
+  let shared: Promise<AnnualSubsidyCostMaps> | undefined;
+  // Lazy: compute on first caller and reuse for all concurrent siblings.
+  subsidyCostMapsCache.set(db, () => (shared ??= computeAnnualSubsidyCostMaps(db)));
+  try {
+    return await fn();
+  } finally {
+    if (prev) subsidyCostMapsCache.set(db, prev);
+    else subsidyCostMapsCache.delete(db);
+  }
+}
+
 /**
  * Build annualized subsidy-cost maps shared by budget writers and budget readers.
  *
@@ -54,6 +73,12 @@ export interface AnnualSubsidyCostMaps {
  * totals directly without a further conversion step.
  */
 export async function loadAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
+  const cached = subsidyCostMapsCache.get(db);
+  if (cached) return cached();
+  return computeAnnualSubsidyCostMaps(db);
+}
+
+async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
   const [subsidies, corporations, sectors, fxByCurrency, marketMode] = await Promise.all([
     getActiveSubsidies(db),
     corporationsCollection(db)

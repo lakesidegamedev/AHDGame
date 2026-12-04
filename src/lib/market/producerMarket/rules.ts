@@ -125,14 +125,6 @@ export interface ProducerMarketResult {
   regionalBooks?: import("./fundedBookRules").FundedRegionalBookRow[];
 }
 
-function unique<T extends { id: string }>(rows: readonly T[], label: string): void {
-  const ids = new Set<string>();
-  for (const row of rows) {
-    if (!row.id || ids.has(row.id)) throw new Error(`Duplicate or empty ${label} id`);
-    ids.add(row.id);
-  }
-}
-
 /** One pure clearing pass. Seller receipts, buyer charges and observed prices share the same trades. */
 function prepareSettleProducerMarket(input: {
   /** Host-owned deadline, checked within a clearing before any persistent writes. */
@@ -232,9 +224,6 @@ function prepareSettleProducerMarket(input: {
     );
   input.checkBudget?.();
   if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
-  unique(input.accounts, "account");
-  unique(input.offers, "offer");
-  unique(input.orders, "order");
   // Route lists are shared by commodity/country. Do not rebuild the same large
   // set for each plant and each own-stock/ordinary/fair allocation pass.
   const supplierIds = new WeakMap<readonly ProducerOffer[], string[]>();
@@ -250,6 +239,7 @@ function prepareSettleProducerMarket(input: {
   const budgets = new Map<string, number>();
   for (let i = 0; i < input.accounts.length; i++) {
     const a = input.accounts[i];
+    if (!a.id || cash.has(a.id)) throw new Error("Duplicate or empty account id");
     const c = nonNegative(a.cash, "operating cash");
     cash.set(a.id, c);
     budgets.set(a.id, c);
@@ -384,8 +374,11 @@ function prepareSettleProducerMarket(input: {
     };
   };
   const offered = new Map<string, number>();
+  const offerResults = new Map<string, ProducerMarketResult["offers"][number]>();
   const byBook = new Map<string, ProducerOffer[]>();
-  for (const offer of input.offers) {
+  for (let i = 0; i < input.offers.length; i++) {
+    const offer = input.offers[i];
+    if (!offer.id || offered.has(offer.id)) throw new Error("Duplicate or empty offer id");
     if (!cash.has(offer.accountId)) throw new Error("Unknown seller account");
     nonNegative(offer.unitPrice, "offer price");
     if (offer.internalUnitPrice != null)
@@ -398,26 +391,52 @@ function prepareSettleProducerMarket(input: {
         : nonNegative(offer.deliverableUnits, "delivery ceiling")
     );
     offered.set(offer.id, available);
+    offerResults.set(offer.id, {
+      id: offer.id,
+      offeredUnits: available,
+      soldUnits: 0,
+      internalDeliveredUnits: 0,
+      deliveredUnits: 0,
+      revenue: 0,
+    });
     if (tracked && offer.countryId)
       countryBookRow(offer.countryId, offer.commodity).supply += available;
     const key = bookKey(offer.commodity, offer.book);
-    const levels = poolsByBook.get(key) ?? new Map<number, ProducerSupplyPool>();
-    const pool = levels.get(offer.unitPrice) ?? new ProducerSupplyPool();
+    let levels = poolsByBook.get(key);
+    if (!levels) {
+      levels = new Map<number, ProducerSupplyPool>();
+      poolsByBook.set(key, levels);
+    }
+    let pool = levels.get(offer.unitPrice);
+    if (!pool) {
+      pool = new ProducerSupplyPool();
+      levels.set(offer.unitPrice, pool);
+    }
     pool.add(offer.id, available);
-    const pooledOffers = offersByPool.get(pool) ?? [];
+    let pooledOffers = offersByPool.get(pool);
+    if (!pooledOffers) {
+      pooledOffers = [];
+      offersByPool.set(pool, pooledOffers);
+    }
     pooledOffers.push(offer);
-    offersByPool.set(pool, pooledOffers);
-    levels.set(offer.unitPrice, pool);
-    poolsByBook.set(key, levels);
     poolByOffer.set(offer.id, pool);
-    const owners = ownByBook.get(key) ?? new Map<string, ProducerOffer[]>();
-    const owned = owners.get(offer.accountId) ?? [];
+    let owners = ownByBook.get(key);
+    if (!owners) {
+      owners = new Map<string, ProducerOffer[]>();
+      ownByBook.set(key, owners);
+    }
+    let owned = owners.get(offer.accountId);
+    if (!owned) {
+      owned = [];
+      owners.set(offer.accountId, owned);
+    }
     owned.push(offer);
-    owners.set(offer.accountId, owned);
-    ownByBook.set(key, owners);
-    const rows = byBook.get(key) ?? [];
+    let rows = byBook.get(key);
+    if (!rows) {
+      rows = [];
+      byBook.set(key, rows);
+    }
     rows.push(offer);
-    byBook.set(key, rows);
   }
   for (const rows of byBook.values())
     rows.sort((a, b) => a.unitPrice - b.unitPrice || compareId(a.id, b.id));
@@ -438,7 +457,11 @@ function prepareSettleProducerMarket(input: {
       remaining: number;
     }
   >();
-  for (const order of input.orders) {
+  const orderResults = new Map<string, ProducerMarketResult["orders"][number]>();
+  const spendGroupBoxes = new Map<string, { left: number }>();
+  for (let i = 0; i < input.orders.length; i++) {
+    const order = input.orders[i];
+    if (!order.id || orderResults.has(order.id)) throw new Error("Duplicate or empty order id");
     if (!cash.has(order.accountId)) throw new Error("Unknown buyer account");
     nonNegative(order.units, "order units");
     nonNegative(order.maximumUnitPrice, "limit price");
@@ -474,7 +497,18 @@ function prepareSettleProducerMarket(input: {
     if (order.maximumSpend != null) nonNegative(order.maximumSpend, "order spending limit");
     if (order.priority != null && !Number.isFinite(order.priority))
       throw new Error("Invalid priority");
-    if (order.spendGroup) nonNegative(order.spendGroup.maximumSpend, "spend group limit");
+    if (order.spendGroup) {
+      nonNegative(order.spendGroup.maximumSpend, "spend group limit");
+      if (!spendGroupBoxes.has(order.spendGroup.id)) {
+        spendGroupBoxes.set(order.spendGroup.id, { left: order.spendGroup.maximumSpend });
+      }
+    }
+    orderResults.set(order.id, {
+      id: order.id,
+      requestedUnits: order.units,
+      deliveredUnits: 0,
+      cost: 0,
+    });
     // A lower demand-curve step is counted once settled, for what it bought.
     if (tracked && order.countryId && !(order.demandStep && order.demandStep > 0))
       countryBookRow(order.countryId, order.commodity).demand += order.units;
@@ -493,14 +527,6 @@ function prepareSettleProducerMarket(input: {
         if (row) row.funded += units;
       }
     );
-  // Shared budgets for spend groups: what every order in the group may still spend.
-  const spendGroupBoxes = new Map<string, { left: number }>();
-  for (let i = 0; i < input.orders.length; i++) {
-    const sg = input.orders[i].spendGroup;
-    if (sg && !spendGroupBoxes.has(sg.id)) {
-      spendGroupBoxes.set(sg.id, { left: sg.maximumSpend });
-    }
-  }
   const groupBudget = (order: PurchaseOrder): number =>
     order.spendGroup ? (spendGroupBoxes.get(order.spendGroup.id)?.left ?? 0) : Number.MAX_VALUE;
   const spendFromGroup = (order: PurchaseOrder, amount: number): void => {
@@ -508,28 +534,18 @@ function prepareSettleProducerMarket(input: {
     const box = spendGroupBoxes.get(order.spendGroup.id);
     if (box) box.left = Math.max(0, box.left - amount);
   };
-  const orderResults = new Map<string, ProducerMarketResult["orders"][number]>();
-  for (let i = 0; i < input.orders.length; i++) {
-    const o = input.orders[i];
-    orderResults.set(o.id, { id: o.id, requestedUnits: o.units, deliveredUnits: 0, cost: 0 });
-  }
-  const offerResults = new Map<string, ProducerMarketResult["offers"][number]>();
-  for (let i = 0; i < input.offers.length; i++) {
-    const o = input.offers[i];
-    offerResults.set(o.id, {
-      id: o.id,
-      offeredUnits: offered.get(o.id)!,
-      soldUnits: 0,
-      internalDeliveredUnits: 0,
-      deliveredUnits: 0,
-      revenue: 0,
-    });
-  }
   const wholePurchases = new WholePurchaseReservations();
   const fills: ProducerTradeReceipt["fills"] = [];
   let tradeCount = 0;
   const prices = new Map<string, ProducerMarketResult["prices"][number]>();
-  const orders = [...input.orders].sort(compareOrders);
+  let ordersAlreadySorted = true;
+  for (let i = 1; i < input.orders.length; i++) {
+    if (compareOrders(input.orders[i - 1], input.orders[i]) > 0) {
+      ordersAlreadySorted = false;
+      break;
+    }
+  }
+  const orders = ordersAlreadySorted ? input.orders : [...input.orders].sort(compareOrders);
   // State-first freight: a local buyer clears against its own state's offers
   // before the national book pass, so a remote buyer sorted earlier cannot
   // take the stock a local buyer needs. Indexed per book and state in the
@@ -750,15 +766,16 @@ function prepareSettleProducerMarket(input: {
   // contracts and reservation groups keep their ordinary pass: agreements
   // reserve before own supply.
   const marketFirst = new Set(input.marketFirstAccounts ?? []);
-  if (input.ownSitesFirst) {
-    for (const order of orders) {
+  if (input.ownSitesFirst && ownByBook.size > 0) {
+    for (let oi = 0; oi < orders.length; oi++) {
+      const order = orders[oi];
       if (input.electricityNetwork?.mode === "enforced" && order.commodity === "energy") continue;
       if (order.supplierOfferId || order.contractUnitPrice != null || order.quantityGroup) continue;
       if (marketFirst.has(order.accountId)) continue;
+      const ownRaw = ownByBook.get(bookKey(order.commodity, order.book))?.get(order.accountId);
+      if (!ownRaw || ownRaw.length === 0) continue;
       const eligible = eligibleSetOf(order) ?? null;
-      const ownAll = (
-        ownByBook.get(bookKey(order.commodity, order.book))?.get(order.accountId) ?? []
-      ).filter((offer) => !eligible || eligible.has(offer.id));
+      const ownAll = eligible ? ownRaw.filter((offer) => eligible.has(offer.id)) : ownRaw;
       const skipOutsideFirst = ownAll.some((offer) => offer.sellOutsideFirst);
       const own = skipOutsideFirst ? ownAll.filter((offer) => !offer.sellOutsideFirst) : ownAll;
       if (own.length === 0) continue;
@@ -1093,7 +1110,7 @@ function prepareSettleProducerMarket(input: {
   // by country code). Route filters constrain each supplier allocation; named
   // suppliers and contracts keep their ordinary pass. A group of one keeps
   // the ordinary path.
-  const fairGroupOf = new Map<string, PurchaseOrder[]>();
+  const fairGroupOf = new Map<PurchaseOrder, PurchaseOrder[]>();
   {
     const outsideFirstAccounts = new Set<string>();
     if (transitFreightBooks.size > 0 && input.ownSitesFirst) {
@@ -1130,9 +1147,10 @@ function prepareSettleProducerMarket(input: {
     }
     for (const group of groups.values())
       if (group.length > 1) {
-        for (let i = 0; i < group.length; i++) fairGroupOf.set(group[i].id, group);
+        for (let i = 0; i < group.length; i++) fairGroupOf.set(group[i], group);
       }
   }
+  const hasAnyRestrictions = blockedNeighbours.size > 0;
   return {
     kind: "context" as const,
     context: {
@@ -1156,6 +1174,7 @@ function prepareSettleProducerMarket(input: {
       fillsWithCountries,
       floors,
       groupBudget,
+      hasAnyRestrictions,
       input,
       internalDeliveries,
       marketFirst,
@@ -1165,6 +1184,7 @@ function prepareSettleProducerMarket(input: {
       offersByPool,
       orderResults,
       orders,
+      ownByBook,
       poolByOffer,
       prices,
       quantityGroups,
