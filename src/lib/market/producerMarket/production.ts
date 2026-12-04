@@ -613,38 +613,99 @@ export function advanceProducerEconomy(
   const wideBoostOffers = wideEconomyFallbackOffers(input.residualBoostOffers ?? [], skipWide);
   const wideExportTo = new Set(input.residualExportBuyers ?? []);
   // Plant inputs fall back on the base share only; final buyers and exports
-  // may also take a short lane's extra units. Input order ids are fixed for
-  // the turn, and a final buyer's fallback depends only on the order, so both
-  // are worked out once rather than every trial.
+  // may also take a short lane's extra units. Input order ids, prices and
+  // routes are fixed for the turn (only units change per trial), so both
+  // landed-price gating and wide-economy fallback lists are computed once per
+  // input order id instead of rebuilt on every trial.
   let inputIds: Set<string> | undefined;
   const finalBuyerFallback = new WeakMap<PurchaseOrder, PurchaseOrder>();
+  const plantInputFallbackById = new Map<string, readonly string[] | undefined>();
   const withWideFallback = (orders: readonly PurchaseOrder[]) => {
     if (wideOffers.length + wideBoostOffers.length === 0) return [...orders];
     inputIds ??= new Set(inputOrders().map((o) => o.id));
-    const plantInputs = orders.filter((o) => inputIds!.has(o.id));
-    const others = orders.filter((o) => !inputIds!.has(o.id));
-    const unseen = others.filter((o) => !finalBuyerFallback.has(o));
-    withWideEconomyFallback(
-      unseen,
-      [...wideOffers, ...wideBoostOffers],
-      laneKeyOf,
-      wideExportTo
-    ).forEach((o, i) =>
-      finalBuyerFallback.set(unseen[i], o.fallbackOfferIds ? { ...o, fallbackCashOnly: true } : o)
-    );
-    return [
-      ...others.map((o) => finalBuyerFallback.get(o)!),
-      ...withWideEconomyFallback(plantInputs, wideOffers, laneKeyOf),
-    ];
+    const plantInputs: PurchaseOrder[] = [];
+    const others: PurchaseOrder[] = [];
+    const unseenOthers: PurchaseOrder[] = [];
+    const unseenPlants: PurchaseOrder[] = [];
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      if (inputIds.has(o.id)) {
+        plantInputs.push(o);
+        if (!plantInputFallbackById.has(o.id)) unseenPlants.push(o);
+      } else {
+        others.push(o);
+        if (!finalBuyerFallback.has(o)) unseenOthers.push(o);
+      }
+    }
+    if (unseenOthers.length > 0) {
+      const mapped = withWideEconomyFallback(
+        unseenOthers,
+        [...wideOffers, ...wideBoostOffers],
+        laneKeyOf,
+        wideExportTo
+      );
+      for (let i = 0; i < unseenOthers.length; i++) {
+        const o = mapped[i];
+        finalBuyerFallback.set(
+          unseenOthers[i],
+          o.fallbackOfferIds ? { ...o, fallbackCashOnly: true } : o
+        );
+      }
+    }
+    if (unseenPlants.length > 0) {
+      const mapped = withWideEconomyFallback(unseenPlants, wideOffers, laneKeyOf);
+      for (let i = 0; i < unseenPlants.length; i++) {
+        plantInputFallbackById.set(unseenPlants[i].id, mapped[i].fallbackOfferIds);
+      }
+    }
+    const out: PurchaseOrder[] = new Array(others.length + plantInputs.length);
+    let w = 0;
+    for (let i = 0; i < others.length; i++) out[w++] = finalBuyerFallback.get(others[i])!;
+    for (let i = 0; i < plantInputs.length; i++) {
+      const o = plantInputs[i];
+      const fb = plantInputFallbackById.get(o.id);
+      out[w++] = fb ? { ...o, fallbackOfferIds: fb } : o;
+    }
+    return out;
   };
-  // The landed-price gate depends only on the order, so a final buyer's
-  // gated order is reused across trials.
+  // The landed-price gate depends only on the order's fixed route/price fields,
+  // so final buyers reuse the gated object and plant inputs reuse eligibleOfferIds by id.
   const gated = new WeakMap<PurchaseOrder, PurchaseOrder>();
+  const gatedEligibleByInputId = new Map<string, readonly string[] | undefined>();
   const gateOrders = (orders: readonly PurchaseOrder[]) => {
     if (!landedGate) return [...orders];
-    const unseen = orders.filter((o) => !gated.has(o));
-    landedGate(unseen).forEach((o, i) => gated.set(unseen[i], o));
-    return orders.map((o) => gated.get(o)!);
+    inputIds ??= new Set(inputOrders().map((o) => o.id));
+    const unseenRef: PurchaseOrder[] = [];
+    const unseenInput: PurchaseOrder[] = [];
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      if (inputIds.has(o.id)) {
+        if (!gatedEligibleByInputId.has(o.id)) unseenInput.push(o);
+      } else if (!gated.has(o)) {
+        unseenRef.push(o);
+      }
+    }
+    if (unseenRef.length > 0) {
+      const mapped = landedGate(unseenRef);
+      for (let i = 0; i < unseenRef.length; i++) gated.set(unseenRef[i], mapped[i]);
+    }
+    if (unseenInput.length > 0) {
+      const mapped = landedGate(unseenInput);
+      for (let i = 0; i < unseenInput.length; i++) {
+        gatedEligibleByInputId.set(unseenInput[i].id, mapped[i].eligibleOfferIds);
+      }
+    }
+    const out: PurchaseOrder[] = new Array(orders.length);
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      if (inputIds.has(o.id)) {
+        const elig = gatedEligibleByInputId.get(o.id);
+        out[i] = elig !== o.eligibleOfferIds ? { ...o, eligibleOfferIds: elig } : o;
+      } else {
+        out[i] = gated.get(o)!;
+      }
+    }
+    return out;
   };
   const trial = (track = false, buyerOrders = consumerOrders, omitReceiptFills = false) => {
     trialRuns++;
