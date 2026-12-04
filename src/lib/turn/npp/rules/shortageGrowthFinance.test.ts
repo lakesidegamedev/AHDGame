@@ -53,7 +53,7 @@ describe("evaluateShortageGrowthFinance", () => {
   });
 
   it("refuses a lane that is not short", () => {
-    expect(evaluateShortageGrowthFinance({ ...base, pressure: 1.2 })).toEqual({
+    expect(evaluateShortageGrowthFinance({ ...base, pressure: 1.05 })).toEqual({
       eligible: false,
       reason: "not_short",
     });
