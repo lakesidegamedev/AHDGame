@@ -94,6 +94,8 @@ export async function runCorporationProducerMarket(
     turn: number;
     /** The funded host already checked for a frozen receipt under the turn fence. */
     recoveryChecked?: boolean;
+    /** The funded host has already created these exact wallet scopes this turn. */
+    walletsCreated?: boolean;
     corporations: readonly Corporation[];
     deferCorporateCreditsFor?: ReadonlySet<string>;
     prepare: () => readonly PreparedSector[];
@@ -150,7 +152,7 @@ export async function runCorporationProducerMarket(
     )
       throw new Error("Unbound corporation producer plan");
   for (const scope of input.walletScopes) observedRate(scope.currency, input.rates);
-  await createProducerWallets(db, input.worldEpoch, input.walletScopes);
+  if (!input.walletsCreated) await createProducerWallets(db, input.worldEpoch, input.walletScopes);
   const [corporations, wallets] = await Promise.all([
     corporationsCollection(db)
       .find(
@@ -168,12 +170,35 @@ export async function runCorporationProducerMarket(
     producerEconomyAccountsCollection(db)
       .find(
         { worldEpoch: input.worldEpoch },
-        { projection: { cash: 1, currency: 1, producerPayables: 1 } }
+        {
+          projection: {
+            cash: 1,
+            currency: 1,
+            producerPayables: 1,
+            kind: 1,
+            countryId: 1,
+            stateId: 1,
+          },
+        }
       )
       .toArray(),
   ]);
   if (corporations.length !== corporationIds.size)
     throw new Error("Producer corporation disappeared");
+  if (input.walletsCreated) {
+    const walletsById = new Map(wallets.map((wallet) => [wallet._id, wallet]));
+    for (const scope of input.walletScopes) {
+      const wallet = walletsById.get(producerWalletId(input.worldEpoch, scope));
+      if (
+        !wallet ||
+        wallet.kind !== scope.kind ||
+        wallet.countryId !== scope.countryId ||
+        wallet.stateId !== scope.stateId ||
+        wallet.currency !== scope.currency
+      )
+        throw new Error("Producer wallet disappeared or changed scope");
+    }
+  }
   const bindings: ProducerCashBinding[] = [
     ...corporations.map((corp): ProducerCashBinding => {
       if (!corp.liquidCurrencyCode || !Number.isFinite(corp.liquidCapital))

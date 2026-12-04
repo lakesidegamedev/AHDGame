@@ -124,6 +124,7 @@ export async function settleFundedProducerTurn(
 ): Promise<FundedProducerTurnResult> {
   const settled = await runCorporationProducerMarket(context.db, {
     recoveryChecked: true,
+    walletsCreated: true,
     worldEpoch: context.worldEpoch,
     turn: context.turn,
     corporations: context.lookups.corporations,

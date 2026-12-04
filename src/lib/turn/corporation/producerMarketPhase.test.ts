@@ -9,6 +9,7 @@ import { producerPayableId } from "@/lib/market/producerMarket/payablesRules";
 import { prepareProducerSector } from "./producerSectorPlan";
 import {
   producerWalletId,
+  createProducerWallets,
   LIVE_MARKET_EXECUTION_BUDGET_MS,
   liveMarketExecutionBudgetMs,
   runCorporationProducerMarket,
@@ -97,6 +98,20 @@ function fixture() {
 }
 
 describe("corporation producer market phase", () => {
+  it("checks previously created wallet scopes before using them", async () => {
+    const { memory, input, db } = fixture();
+    await createProducerWallets(db, input.worldEpoch, input.walletScopes);
+    input.walletsCreated = true;
+    memory.collection("producerEconomyAccounts").docs[0].currency = "EUR";
+    await expect(runCorporationProducerMarket(db, input)).rejects.toThrow(
+      "Producer wallet disappeared or changed scope"
+    );
+    memory.collection("producerEconomyAccounts").docs.length = 0;
+    await expect(runCorporationProducerMarket(db, input)).rejects.toThrow(
+      "Producer wallet disappeared or changed scope"
+    );
+  });
+
   it.each([false, true])(
     "replays a retained-stock sale and its historical quote memo after a crash, afterWrite=%s",
     async (afterWrite) => {
