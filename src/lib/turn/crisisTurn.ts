@@ -102,7 +102,18 @@ export async function processCrisisTurn(
 
   if (crises.length === 0) return 0;
 
-  const allStates = await (await getStatesCollection(db)).find({}).toArray();
+  const interactionCrisisIds = crises
+    .filter((c) => !c.v2 && c.interactionDefinition)
+    .map((c) => c._id);
+  const [allStates, interactions] = await Promise.all([
+    (await getStatesCollection(db)).find({}, { projection: { _id: 1, countryId: 1 } }).toArray(),
+    interactionCrisisIds.length > 0
+      ? crisisInteractionsCollection(db)
+          .find({ crisisId: { $in: interactionCrisisIds } })
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+  const interactionByCrisisId = new Map(interactions.map((i) => [i.crisisId.toString(), i]));
 
   // country → stateId[] for scope resolution
   const statesByCountry = new Map<string, string[]>();
@@ -131,9 +142,7 @@ export async function processCrisisTurn(
     if (!crisis.v2) {
       // Check for interaction-based duration reduction
       if (crisis.interactionDefinition) {
-        const interaction = await crisisInteractionsCollection(db).findOne({
-          crisisId: crisis._id,
-        });
+        const interaction = interactionByCrisisId.get(crisis._id.toString());
         if (interaction && effectiveDuration !== null) {
           // Two independent ways to shorten a crisis: funding a shared aid tally,
           // and taking a decisive response. A crisis carrying both earns both.
@@ -293,46 +302,48 @@ export async function applyCrisisTurnEffects(
   statesByCountry: Map<string, string[]>,
   turn: number
 ): Promise<void> {
-  await applyMetricEffects(
-    db,
-    targetStateIds,
-    effects.filter((e) => e.targetType === "metric")
-  );
-  await applyApprovalEffects(
-    db,
-    crisis,
-    targetStateIds,
-    countryByState,
-    statesByCountry,
-    effects.filter((e) => e.targetType === "approval"),
-    turn
-  );
-  await applyProfitMarginEffects(
-    db,
-    targetStateIds,
-    effects.filter((e) => e.targetType === "profitMargin")
-  );
-  await applyInflationEffects(
-    db,
-    crisis,
-    targetStateIds,
-    countryByState,
-    statesByCountry,
-    effects.filter((e) => e.targetType === "inflation")
-  );
-  await applyGdpLossEffects(
-    db,
-    targetStateIds,
-    effects.filter((e) => e.targetType === "gdpLoss")
-  );
-  await applyStatEffects(
-    db,
-    crisis,
-    targetStateIds,
-    countryByState,
-    statesByCountry,
-    effects.filter((e) => e.targetType === "stat")
-  );
+  await Promise.all([
+    applyMetricEffects(
+      db,
+      targetStateIds,
+      effects.filter((e) => e.targetType === "metric")
+    ),
+    applyApprovalEffects(
+      db,
+      crisis,
+      targetStateIds,
+      countryByState,
+      statesByCountry,
+      effects.filter((e) => e.targetType === "approval"),
+      turn
+    ),
+    applyProfitMarginEffects(
+      db,
+      targetStateIds,
+      effects.filter((e) => e.targetType === "profitMargin")
+    ),
+    applyInflationEffects(
+      db,
+      crisis,
+      targetStateIds,
+      countryByState,
+      statesByCountry,
+      effects.filter((e) => e.targetType === "inflation")
+    ),
+    applyGdpLossEffects(
+      db,
+      targetStateIds,
+      effects.filter((e) => e.targetType === "gdpLoss")
+    ),
+    applyStatEffects(
+      db,
+      crisis,
+      targetStateIds,
+      countryByState,
+      statesByCountry,
+      effects.filter((e) => e.targetType === "stat")
+    ),
+  ]);
 }
 
 /** Wire copy for a change in the Vietnam front's lifecycle. Silent on no change. */

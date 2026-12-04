@@ -166,6 +166,15 @@ async function processPoliticalMetricsDynamicsWork(
     sectorTax,
     eraGameState,
     labourRelationsNudgesByCountry,
+    northernIrelandSignal,
+    terrorismSignal,
+    pandemicSignal,
+    deliveryByCountry,
+    deliveryByRegion,
+    allDocs,
+    allMacroDocs,
+    allRegionalRecords,
+    allStates,
   ] = await Promise.all([
     spendingProvider(db),
     governmentApprovalProvider(db),
@@ -181,20 +190,11 @@ async function processPoliticalMetricsDynamicsWork(
       }
     ),
     loadLabourRelationsPoliticalNudgesByCountry(db, turnNumber),
-  ]);
-  const northernIrelandSignal = await loadNorthernIrelandSignal(db);
-  const northernIrelandEffects = northernIrelandPoliticalEffects(northernIrelandSignal);
-  const terrorismSignal = await loadTerrorismSignal(db);
-  const pandemicSignal = await loadPandemicSignal(db);
-  // A metric's realistic span moves with the era, so scoring a 1953 outcome
-  // against modern thresholds would read it as bottom-of-scale.
-  const eraYear = eraGameState ? (resolveGameYear(eraGameState) ?? undefined) : undefined;
-  const [deliveryByCountry, deliveryByRegion] = await Promise.all([
+    loadNorthernIrelandSignal(db),
+    loadTerrorismSignal(db),
+    loadPandemicSignal(db),
     loadDepartmentDeliveryMultipliersByCountry(db, turnNumber, true, countryIds),
     loadRegionalDeliveryMultipliersByRegion(db, turnNumber, true),
-  ]);
-
-  const [allDocs, allMacroDocs, allRegionalRecords, allStates] = await Promise.all([
     politicalMetricsCollection(db)
       .find({ countryId: { $in: countryIds } })
       .toArray(),
@@ -227,8 +227,12 @@ async function processPoliticalMetricsDynamicsWork(
       ? statesCollection(db)
           .find({ countryId: { $in: countryIds } }, { projection: { countryId: 1, population: 1 } })
           .toArray()
-      : [],
+      : Promise.resolve([]),
   ]);
+  const northernIrelandEffects = northernIrelandPoliticalEffects(northernIrelandSignal);
+  // A metric's realistic span moves with the era, so scoring a 1953 outcome
+  // against modern thresholds would read it as bottom-of-scale.
+  const eraYear = eraGameState ? (resolveGameYear(eraGameState) ?? undefined) : undefined;
   const allMetricOps: AnyBulkWriteOperation<PoliticalMetricsDoc>[] = [];
   const allHistoryOps: AnyBulkWriteOperation<PoliticalMetricsHistoryDoc>[] = [];
   const allRegionHistoryOps: AnyBulkWriteOperation<PoliticalMetricsRegionHistoryDoc>[] = [];
@@ -552,9 +556,18 @@ async function processPoliticalMetricsDynamicsWork(
     })
   );
 
-  if (allMetricOps.length) await politicalMetricsCollection(db).bulkWrite(allMetricOps);
-  if (allHistoryOps.length) await politicalMetricsHistoryCollection(db).bulkWrite(allHistoryOps);
-  if (allRegionHistoryOps.length)
-    await politicalMetricsRegionHistoryCollection(db).bulkWrite(allRegionHistoryOps);
+  await Promise.all([
+    allMetricOps.length
+      ? politicalMetricsCollection(db).bulkWrite(allMetricOps, { ordered: false })
+      : Promise.resolve(),
+    allHistoryOps.length
+      ? politicalMetricsHistoryCollection(db).bulkWrite(allHistoryOps, { ordered: false })
+      : Promise.resolve(),
+    allRegionHistoryOps.length
+      ? politicalMetricsRegionHistoryCollection(db).bulkWrite(allRegionHistoryOps, {
+          ordered: false,
+        })
+      : Promise.resolve(),
+  ]);
   return { countriesProcessed, regionsDrifted };
 }

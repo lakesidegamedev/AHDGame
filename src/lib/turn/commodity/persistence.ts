@@ -137,73 +137,74 @@ export async function persistTurnOutputs(
     now,
   });
   // Upsert by {commodity, turn} so cron retries overwrite rather than append.
-  if (historyDocs.length > 0) {
-    await commodityPriceHistoryCollection<Document>(db).bulkWrite(
-      historyDocs.map((doc) => ({
-        replaceOne: {
-          filter: { commodity: doc.commodity, turn: doc.turn },
-          replacement: doc,
-          upsert: true,
-        },
-      }))
-    );
-  }
-
-  // Prune history older than 5 game years (240 turns) to cap storage
+  // Run price history, commodity flow ledger, and trade snapshot persistence concurrently.
   const pruneCutoff = turn - 240;
-  if (pruneCutoff > 0) {
-    await commodityPriceHistoryCollection<Document>(db).deleteMany({ turn: { $lt: pruneCutoff } });
-  }
-
-  // ── Commodity flow ledger (marketSystemMode >= "ledger", audit t806 Fix 3/D0) ──
-  // Shadow of the flows the current model implies: units supplied/demanded,
-  // what would clear, unmet demand and unsold surplus, globally and per
-  // country. Pure observability — no behaviour change; later ledger phases
-  // (inventory, throughput coupling) build on these rows.
-  if (marketAtLeast(marketSystemMode, "ledger")) {
-    // Prior turn's stock rows seed this turn's inventory accumulation.
-    const prevFlows = await commodityFlowsCollection<Document>(db)
-      .find({ turn: turn - 1 }, { projection: { commodity: 1, stockUnits: 1 } })
-      .toArray();
-    const prevStockByCommodity = new Map<CommodityType, number>(
-      prevFlows
-        .filter((f) => typeof f.stockUnits === "number")
-        .map((f) => [f.commodity as CommodityType, f.stockUnits as number])
-    );
-    const flowDocs = buildCommodityFlowDocs({
-      global,
-      byCountry,
-      globalPriceByCommodity: appliedGlobalPrices,
-      nationalPricesByCommodity: appliedNationalPrices,
-      prevStockByCommodity,
-      coverCapEnabled: stockCoverCapEnabled,
-      coverCapTurnsFor,
-      plantsUnitsByCommodity,
-      turn,
-      now,
-    });
-    if (flowDocs.length > 0) {
-      // Lazy index for the {commodity} + latest-turn read path (commodity page)
-      // and the upsert filter below. Fire-and-forget, same as wireEvent.
-      void commodityFlowsCollection<Document>(db)
-        .createIndex({ commodity: 1, turn: -1 })
-        .catch(() => {});
-      // Upsert by {commodity, turn} so cron retries overwrite rather than append.
-      await commodityFlowsCollection<Document>(db).bulkWrite(
-        flowDocs.map((doc) => ({
+  const priceHistoryTask = (async () => {
+    if (historyDocs.length > 0) {
+      await commodityPriceHistoryCollection<Document>(db).bulkWrite(
+        historyDocs.map((doc) => ({
           replaceOne: {
             filter: { commodity: doc.commodity, turn: doc.turn },
             replacement: doc,
             upsert: true,
           },
-        }))
+        })),
+        { ordered: false }
       );
     }
-    const flowPruneCutoff = turn - COMMODITY_FLOW_RETENTION_TURNS;
-    if (flowPruneCutoff > 0) {
-      await commodityFlowsCollection<Document>(db).deleteMany({ turn: { $lt: flowPruneCutoff } });
+    if (pruneCutoff > 0) {
+      await commodityPriceHistoryCollection<Document>(db).deleteMany({
+        turn: { $lt: pruneCutoff },
+      });
     }
-  }
+  })();
+
+  const flowLedgerTask = marketAtLeast(marketSystemMode, "ledger")
+    ? (async () => {
+        // Prior turn's stock rows seed this turn's inventory accumulation.
+        const prevFlows = await commodityFlowsCollection<Document>(db)
+          .find({ turn: turn - 1 }, { projection: { commodity: 1, stockUnits: 1 } })
+          .toArray();
+        const prevStockByCommodity = new Map<CommodityType, number>(
+          prevFlows
+            .filter((f) => typeof f.stockUnits === "number")
+            .map((f) => [f.commodity as CommodityType, f.stockUnits as number])
+        );
+        const flowDocs = buildCommodityFlowDocs({
+          global,
+          byCountry,
+          globalPriceByCommodity: appliedGlobalPrices,
+          nationalPricesByCommodity: appliedNationalPrices,
+          prevStockByCommodity,
+          coverCapEnabled: stockCoverCapEnabled,
+          coverCapTurnsFor,
+          plantsUnitsByCommodity,
+          turn,
+          now,
+        });
+        if (flowDocs.length > 0) {
+          void commodityFlowsCollection<Document>(db)
+            .createIndex({ commodity: 1, turn: -1 })
+            .catch(() => {});
+          await commodityFlowsCollection<Document>(db).bulkWrite(
+            flowDocs.map((doc) => ({
+              replaceOne: {
+                filter: { commodity: doc.commodity, turn: doc.turn },
+                replacement: doc,
+                upsert: true,
+              },
+            })),
+            { ordered: false }
+          );
+        }
+        const flowPruneCutoff = turn - COMMODITY_FLOW_RETENTION_TURNS;
+        if (flowPruneCutoff > 0) {
+          await commodityFlowsCollection<Document>(db).deleteMany({
+            turn: { $lt: flowPruneCutoff },
+          });
+        }
+      })()
+    : Promise.resolve();
 
   // Value the trade flows (computed before pricing, above) at the national
   // prices just produced, and persist the per-turn snapshot.
@@ -215,13 +216,10 @@ export async function persistTurnOutputs(
     turn,
     now
   );
-  // Read path for the reachable books is "latest turn that has them", so the
-  // descending-turn index is what keeps it O(1) as the snapshot history grows.
-  // Fire-and-forget, mirroring commodityFlows/commoditySourcingFlows above.
   void tradeFlowSnapshotsCollection<Document>(db)
     .createIndex({ turn: -1 })
     .catch(() => {});
-  await tradeFlowSnapshotsCollection<Document>(db).updateOne(
+  const tradeSnapshotTask = tradeFlowSnapshotsCollection<Document>(db).updateOne(
     { turn },
     {
       $set: {
@@ -244,6 +242,8 @@ export async function persistTurnOutputs(
     },
     { upsert: true }
   );
+
+  await Promise.all([priceHistoryTask, flowLedgerTask, tradeSnapshotTask]);
 
   // The ledger is the sole authority for corporation commodity output. It has
   // now applied real plant production, extraction realization/capacity, output

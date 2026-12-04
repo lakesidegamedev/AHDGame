@@ -313,7 +313,7 @@ export function campaignContactByBucket(
 // ─── Cell → unit derivation (memoized) ──────────────────────────────────────
 
 const UNIT_CACHE = new Map<string, GranularElectorateUnit[] | null>();
-const UNIT_CACHE_MAX = 800;
+const UNIT_CACHE_MAX = 4000;
 
 /** Test seam: clear the memoized unit cache. */
 export function clearGranularElectorateCache(): void {
