@@ -212,7 +212,8 @@ export async function collectFiscalTaxes(
   }
 ): Promise<Map<string, number>> {
   const collected = new Map<string, number>();
-  if (!input.worldEpoch) return collected;
+  const worldEpoch = input.worldEpoch;
+  if (!worldEpoch) return collected;
   const wallets = await producerEconomyAccountsCollection<{
     _id: string;
     countryId: string;
@@ -220,7 +221,7 @@ export async function collectFiscalTaxes(
     currency: string;
   }>(db)
     .find(
-      { kind: "households", worldEpoch: input.worldEpoch },
+      { kind: "households", worldEpoch },
       { projection: { countryId: 1, cash: 1, currency: 1 } }
     )
     .toArray();
@@ -241,8 +242,7 @@ export async function collectFiscalTaxes(
       {
         _id: {
           $in: input.budgets.map(
-            (b) =>
-              `fiscal-scale-tax:${input.worldEpoch}:${input.turn}:${String(b.countryId ?? b._id)}`
+            (b) => `fiscal-scale-tax:${worldEpoch}:${input.turn}:${String(b.countryId ?? b._id)}`
           ),
         },
         kind: "fiscal_scale_tax",
@@ -260,7 +260,7 @@ export async function collectFiscalTaxes(
       const countryId = String(budget.countryId ?? budget._id);
       const currency = resolveCountryCurrencyCode(budget) ?? "USD";
       const rate = input.rateByCurrency.get(currency);
-      const key = `fiscal-scale-tax:${input.worldEpoch}:${input.turn}:${countryId}`;
+      const key = `fiscal-scale-tax:${worldEpoch}:${input.turn}:${countryId}`;
       const prior = priorById.get(key);
       if (!prior && !(typeof rate === "number" && Number.isFinite(rate) && rate > 0)) return;
       const tax = fiscalTaxCollection({
@@ -273,7 +273,7 @@ export async function collectFiscalTaxes(
       const move: MoneyMove | null = prior
         ? { key, kind: prior.kind, turn: prior.turn, legs: prior.legs }
         : fiscalTaxMove({
-            worldEpoch: input.worldEpoch,
+            worldEpoch,
             turn: input.turn,
             countryId,
             budgetId,

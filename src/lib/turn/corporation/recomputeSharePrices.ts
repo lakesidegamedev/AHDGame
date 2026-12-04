@@ -118,7 +118,7 @@ type ProjectedSharePriceSector = Pick<
   | "revenue"
   | "currentGrowthRate"
   | "growthRate"
-  | "constructionInProgress"
+  | "constructionInProgressAnchor"
 >;
 
 async function loadSharePriceRecomputeLookups(
@@ -139,7 +139,7 @@ async function loadSharePriceRecomputeLookups(
               revenue: 1,
               currentGrowthRate: 1,
               growthRate: 1,
-              constructionInProgress: 1,
+              constructionInProgressAnchor: 1,
             },
           }
         )
@@ -154,10 +154,7 @@ async function loadSharePriceRecomputeLookups(
       exchangeRatesCollection(database)
         .find({}, { projection: { currencyCode: 1, rate: 1 } })
         .toArray(),
-      gameConfigCollection<{
-        fundedValuationStage?: number;
-        honestBalanceSheetsStage?: number;
-      }>(database).findOne(
+      gameConfigCollection(database).findOne(
         { _id: "default" },
         { projection: { fundedValuationStage: 1, honestBalanceSheetsStage: 1 } }
       ),
@@ -165,7 +162,7 @@ async function loadSharePriceRecomputeLookups(
 
   const { firms: corporations, facilities: sectors } = excludePendingFederationFirms(
     rawCorporations,
-    allSectors as ProjectedSharePriceSector[]
+    allSectors
   );
   const corpById = new Map(corporations.map((c) => [c._id.toString(), c]));
   const sectorsByCorp = new Map<string, ProjectedSharePriceSector[]>();

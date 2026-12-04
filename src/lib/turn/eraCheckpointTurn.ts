@@ -175,9 +175,10 @@ async function applyEraCheckpointTurn(
   ] as string[];
   const stateIdList = [...stateIds];
   const nationalScopeId = getNationalDocId(countryId);
-  const policyScopeIds = stateIds.has(nationalScopeId)
-    ? stateIdList
-    : [...stateIdList, nationalScopeId];
+  const policyScopeIds =
+    nationalScopeId && !stateIds.has(nationalScopeId)
+      ? [...stateIdList, nationalScopeId]
+      : stateIdList;
   const [legTypes, demographicsDocs, defaultsDocs, metricsDocs, allPolicies] = await Promise.all([
     knownLegislationTypes
       ? Promise.resolve(knownLegislationTypes)
