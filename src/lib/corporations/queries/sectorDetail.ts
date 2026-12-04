@@ -5,7 +5,7 @@ import { corpCanProspect } from "@/lib/constants/prospecting";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { getAuthUser } from "@/lib/auth";
+import { getAuthUser, type AuthUser } from "@/lib/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
@@ -83,7 +83,15 @@ interface RouteParams {
  * GET /api/corporations/[id]/sectors/[sectorId]
  * Full sector detail with margin modifier breakdown and market context.
  */
-export async function getCorporationSectorDetail(request: Request, { params }: RouteParams) {
+export function getCorporationSectorDetail(request: Request, route: RouteParams) {
+  return sectorDetailForViewer(request, route, () => getAuthUser().catch(() => null));
+}
+
+export async function sectorDetailForViewer(
+  request: Request,
+  { params }: RouteParams,
+  readViewer: () => Promise<AuthUser | null>
+) {
   try {
     const { id, sectorId } = await params;
     const db = await getDb();
@@ -148,7 +156,7 @@ export async function getCorporationSectorDetail(request: Request, { params }: R
         : undefined;
 
     // Check if requesting user is CEO
-    const user = await getAuthUser().catch(() => null);
+    const user = await readViewer();
     const isCeo = !!user && requireCeo(corporation, user) === null;
     const {
       allTariffs,
