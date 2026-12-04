@@ -210,7 +210,7 @@
         "upkeepBasis": "No profit or payback yet: this sector's standing running cost has not been recorded yet. It appears after its next settled turn.",
         "other": "No profit or payback yet: last turn's results for this sector are incomplete. It appears after this sector's next settled turn."
       },
-      "noExtraBuyersNote": "No unmet demand is measured for this output, so the extra capacity is modelled with no extra sales, only its running cost. Sectors of the same type with similar costs show the same figure.",
+      "noExtraBuyersNote": "The forecast assumes the extra capacity will add running costs and bring in no extra sales. Sectors of the same type with similar costs show the same figure.",
       "warnFreight": "Freight in {state} is at {share}% of capacity. Output sent to other states will not ship until freight frees up. Local sales are not affected.",
       "baseOrderPrice": "Base price for this order",
       "baseOrderPriceHelp": "Price for the chosen quantity before discounts and surcharges.",
