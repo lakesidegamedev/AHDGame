@@ -122,6 +122,8 @@ export function initSentryClient(): typeof Sentry.captureRouterTransitionStart {
       /^(TypeError: )?network error$/i,
       // RSC payload stream cut off by navigation or a dropped connection.
       /^(Error: )?Connection closed\.$/,
+      // Fetch aborted during unmount or route navigation without a custom reason.
+      /^(AbortError: )?signal is aborted without reason$/,
       // Analytics beacon timing out on a slow connection; the page is unaffected.
       /PostHog request timed out/,
       // A third-party script or extension calling Google Analytics, which we do

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
-import { handleRouteError, errorResponse } from "@/lib/api/errors";
+import { handleRouteError, errorResponse, isDuplicateKeyError } from "@/lib/api/errors";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
@@ -107,6 +107,13 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json({ success: true, newCorporationId: result.newCorporationId });
     });
   } catch (error) {
+    if (
+      isDuplicateKeyError(error) &&
+      error instanceof Error &&
+      error.message.includes("tickerSymbol")
+    ) {
+      return errorResponse(409, "That ticker symbol is already in use. Please choose another.");
+    }
     return handleRouteError(error);
   }
 }
