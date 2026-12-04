@@ -35,12 +35,11 @@ export function tauriAclRefusedCommand(reason: unknown): string | null {
   return match ? match[1] : null;
 }
 
-/** Sentry message for the same refusal, captured as a non-Error rejection. */
+/** Sentry message for the same refusal, whether wrapped as a non-Error rejection or captured directly. */
 export function isTauriAclRefusalMessage(message: string): boolean {
   const prefix = "Non-Error promise rejection captured with value: ";
-  return (
-    message.startsWith(prefix) && tauriAclRefusedCommand(message.slice(prefix.length)) !== null
-  );
+  const raw = message.startsWith(prefix) ? message.slice(prefix.length) : message;
+  return tauriAclRefusedCommand(raw) !== null;
 }
 
 export function isTauriShell(win: Window): boolean {
