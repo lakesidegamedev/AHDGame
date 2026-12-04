@@ -148,35 +148,6 @@ describe("MarketPositionPanel NPP grouping", () => {
     expect(screen.queryByText("8,000 units")).toBeNull();
   });
 
-  it("shows unfilled regional orders when the sector itself has zero room", () => {
-    render(
-      <MarketPositionPanel
-        market={makeMarket([])}
-        sector={sector}
-        corporation={corporation}
-        financials={null}
-        room={{
-          measuredDemandGapUnits: 0,
-          roomHeldByOwnIdle: true,
-          unitsPerFacility: 5,
-          buildDemand: [
-            {
-              commodity: "real_estate_services",
-              scope: "regional",
-              funded: 24,
-              delivered: 0,
-              unmet: 24,
-              capacityUnits: 10,
-            },
-          ],
-        }}
-      />
-    );
-    expect(screen.getByText("Unfilled paid orders").getAttribute("title")).toBe(
-      "Room for 0 units/day of new capacity"
-    );
-  });
-
   it("shows unfilled paid orders even when the gap is smaller than a whole site", () => {
     render(
       <MarketPositionPanel
@@ -277,5 +248,34 @@ describe("MarketPositionPanel NPP grouping", () => {
   it("names the singular NPP holder rather than saying '1 corps'", () => {
     renderPanel([npp("Atlas Mining", 5.56)]);
     expect(screen.getByText("(1 corp)")).toBeTruthy();
+  });
+
+  it("shows unfilled regional orders when the sector itself has zero room", () => {
+    render(
+      <MarketPositionPanel
+        market={makeMarket([])}
+        sector={sector}
+        corporation={corporation}
+        financials={null}
+        room={{
+          measuredDemandGapUnits: 0,
+          roomHeldByOwnIdle: true,
+          unitsPerFacility: 5,
+          buildDemand: [
+            {
+              commodity: "real_estate_services",
+              scope: "regional",
+              funded: 24,
+              delivered: 0,
+              unmet: 24,
+              capacityUnits: 10,
+            },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText("Unfilled paid orders").getAttribute("title")).toBe(
+      "Room for 0 units/day of new capacity"
+    );
   });
 });
