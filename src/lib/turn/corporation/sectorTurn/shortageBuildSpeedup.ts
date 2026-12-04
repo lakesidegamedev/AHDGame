@@ -15,7 +15,7 @@ import type { CommodityType } from "@/lib/constants/commodities";
 import type { SectorBuildOrder } from "@/lib/db/types";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
 
-export const SHORTAGE_BUILD_UNMET_THRESHOLD = 0.25;
+export const SHORTAGE_BUILD_UNMET_THRESHOLD = 0.1;
 export const SHORTAGE_BUILD_TIME_FACTOR = 0.5;
 
 /** Output-rate-weighted unmet share of the books a sector sells into, 0..1. */
