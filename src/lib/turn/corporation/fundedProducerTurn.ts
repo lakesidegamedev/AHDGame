@@ -1173,7 +1173,8 @@ async function prepareRunFundedProducerTurn(
               turn,
               input.firstFundedTurn != null
                 ? input.firstFundedTurn + TRANSITION_WINDOW_TURNS
-                : undefined
+                : undefined,
+              corp.ceoType === "npp"
             );
           if (!(retiredBook > 0)) return [];
           retiredBookBySector[sector._id.toHexString()] = retiredBook;

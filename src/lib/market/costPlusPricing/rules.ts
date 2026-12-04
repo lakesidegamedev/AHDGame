@@ -5,17 +5,8 @@ import {
   priceRealizationFactor,
 } from "../priceRealization";
 
-const COST_PLUS_SECTORS = new Set([
-  "manufacturing",
-  "chemical_industries",
-  "defense",
-  "logistics",
-  "construction",
-  "energy",
-]);
-
 export function supportsCostPlusPricing(sectorType: string): boolean {
-  return COST_PLUS_SECTORS.has(sectorType);
+  return Boolean(sectorType && sectorType !== "banking");
 }
 
 /** Same damped input prices used in physical P&L, weighted by recipe spend. */
@@ -211,6 +202,12 @@ export function costPlusAsk(input: {
   const markup = Number.isFinite(input.markup) && input.markup > -1 ? input.markup : 0;
   const raw = unitCost * (1 + markup);
   const ceiling = input.ceilingUnitPrice;
-  const capped = Number.isFinite(ceiling) && ceiling > 0 && raw > ceiling;
-  return { ask: capped ? ceiling : raw, basis: "cost", capped };
+  const effectiveCeiling =
+    Number.isFinite(ceiling) && ceiling > 0
+      ? ceiling < unitCost
+        ? unitCost * (1 + Math.max(0, markup))
+        : ceiling
+      : Infinity;
+  const capped = Number.isFinite(effectiveCeiling) && raw > effectiveCeiling;
+  return { ask: capped ? effectiveCeiling : raw, basis: "cost", capped };
 }
