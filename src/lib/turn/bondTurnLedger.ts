@@ -1,4 +1,4 @@
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type Db, type Document, type Filter } from "mongodb";
 import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import type { Bond, Character } from "@/lib/db/types";
@@ -10,7 +10,6 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
-import type { Document } from "mongodb";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { bondHistoryCollection } from "@/lib/db/repositories/bondHistory";
 
@@ -60,7 +59,7 @@ export async function loadPriorBondInterest(
         {
           _id: { $in: prevKeys },
           interestPaidSource: "settlement",
-        },
+        } as unknown as Filter<Document>,
         { projection: { bondId: 1, totalInterestPaid: 1 } }
       )
       .toArray();
