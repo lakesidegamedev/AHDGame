@@ -46,6 +46,11 @@ describe("AHDClient shell plugin refusals", () => {
 
     vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
     expect(beforeSend(linkRefusal, {})).toBeNull();
+    const queuedMessageRefusal: Sentry.ErrorEvent = {
+      type: undefined,
+      message: "Command plugin:opener|open_url not allowed by ACL",
+    };
+    expect(beforeSend(queuedMessageRefusal, {})).toBeNull();
     const other = refusal("Command plugin:fs|read_file not allowed by ACL");
     expect(beforeSend(other, {})).toBe(other);
     vi.unstubAllGlobals();
