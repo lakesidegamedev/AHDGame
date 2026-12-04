@@ -40,10 +40,7 @@ import {
 import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { makeSeededRng } from "@/lib/events/substrate/rng";
-import {
-  getNppAutonomyWorldContext,
-  nppAutonomyLevelAtLeast,
-} from "@/lib/nppAutonomy/featureFlag";
+import { getNppAutonomyWorldContext, nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import { NPP_ENGINE_LEVEL } from "@/lib/nppAutonomy/engineVersion";
 import { NPP_ACTION_INTERVAL, nppActsThisTurn } from "@/lib/nppAutonomy/v6/rules/actionCadence";
 import { planNppRally, type NppRallyWrite } from "@/lib/turn/npp/nppRally";
@@ -518,9 +515,7 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   // Flush NPP updates, rallies, and party treasuries in parallel (disjoint collections).
   const flushTasks: Promise<unknown>[] = [];
   if (nppOps.length > 0) {
-    flushTasks.push(
-      getNppsCollection(db).then((col) => col.bulkWrite(nppOps, { ordered: false }))
-    );
+    flushTasks.push(getNppsCollection(db).then((col) => col.bulkWrite(nppOps)));
   }
   if (rallyOps.length > 0) {
     flushTasks.push(
@@ -552,7 +547,7 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
       flushTasks.push(
         (async () => {
           const col = await getPoliticalPartiesCollection(db);
-          await col.bulkWrite(partyOps, { ordered: false });
+          await col.bulkWrite(partyOps);
 
           const txEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
           for (const [compositeKey, entry] of partyTreasuryUpdates) {
