@@ -168,13 +168,13 @@ export default function MarketPositionPanel({
             .map((p) => COMMODITY_LABELS[p.commodity])
             .join(", "),
         })
-      : readout?.summary === "none-waiting"
-        ? readout.hasUnfilledOrders
-          ? readoutText("sidebarUnfilled")
-          : readout.products.some((p) => p.capHiddenUnmet != null)
+      : readout?.hasUnfilledOrders && (readout.summary === "none-waiting" || buyersRoomUnits === 0)
+        ? readoutText("sidebarUnfilled")
+        : readout?.summary === "none-waiting"
+          ? readout.products.some((p) => p.capHiddenUnmet != null)
             ? readoutText("sidebarCapped")
             : readoutText("sidebarNone")
-        : null;
+          : null;
 
   const unservedLines = (room?.buildDemand ?? []).flatMap((row) => {
     const sale = supplies.find((x) => x.commodity === row.commodity);
