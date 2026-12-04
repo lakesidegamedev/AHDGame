@@ -148,7 +148,9 @@ export async function averageCorpIncomePerTurnByIds(
     .toArray();
   const totals = new Map<string, { sum: number; count: number }>();
   for (const row of rows) {
-    const key = row.corporationId?.toString();
+    const key =
+      row.corporationId?.toString() ??
+      (corporationIds.length === 1 ? corporationIds[0].toString() : undefined);
     if (!key) continue;
     const entry = totals.get(key) ?? { sum: 0, count: 0 };
     if (typeof row.income === "number" && Number.isFinite(row.income)) entry.sum += row.income;
