@@ -124,20 +124,42 @@ export async function averageCorpIncomePerTurn(
   corporationId: ObjectId,
   currentTurn: number
 ): Promise<number> {
+  const byId = await averageCorpIncomePerTurnByIds(db, [corporationId], currentTurn);
+  return byId.get(corporationId.toString()) ?? 0;
+}
+
+/** Batch average per-turn corporate income for multiple corporations in one query. */
+export async function averageCorpIncomePerTurnByIds(
+  db: Db,
+  corporationIds: readonly ObjectId[],
+  currentTurn: number
+): Promise<Map<string, number>> {
+  const result = new Map<string, number>();
+  if (corporationIds.length === 0) return result;
   const windowStart = Math.max(1, currentTurn - CORP_INCOME_AVERAGING_TURNS + 1);
-  const rows = await corporationHistoryCollection<Pick<CorporationHistory, "income">>(db)
+  const rows = await corporationHistoryCollection<
+    Pick<CorporationHistory, "corporationId" | "income">
+  >(db)
     .find({
-      corporationId,
+      corporationId: { $in: [...corporationIds] },
       turn: { $gte: windowStart, $lte: currentTurn },
     })
-    .project({ income: 1 })
+    .project({ corporationId: 1, income: 1 })
     .toArray();
-  if (rows.length === 0) return 0;
-  let sum = 0;
+  const totals = new Map<string, { sum: number; count: number }>();
   for (const row of rows) {
-    if (typeof row.income === "number" && Number.isFinite(row.income)) sum += row.income;
+    const key = row.corporationId?.toString();
+    if (!key) continue;
+    const entry = totals.get(key) ?? { sum: 0, count: 0 };
+    if (typeof row.income === "number" && Number.isFinite(row.income)) entry.sum += row.income;
+    entry.count += 1;
+    totals.set(key, entry);
   }
-  return Math.max(0, sum / rows.length);
+  for (const id of corporationIds) {
+    const entry = totals.get(id.toString());
+    result.set(id.toString(), entry && entry.count > 0 ? Math.max(0, entry.sum / entry.count) : 0);
+  }
+  return result;
 }
 
 async function committedNamedLoanPaymentPerTurn(
@@ -188,6 +210,17 @@ export async function characterIncomeInLoanCurrency(
   character: Character,
   loanCurrency: CurrencyCode
 ): Promise<number> {
+  const byCurrency = await characterIncomeByLoanCurrencies(db, character, [loanCurrency]);
+  return byCurrency[loanCurrency] ?? 0;
+}
+
+/** Batch-compute character per-turn income across multiple loan currencies with one gameState/FX read. */
+export async function characterIncomeByLoanCurrencies(
+  db: Db,
+  character: Character,
+  loanCurrencies: readonly CurrencyCode[]
+): Promise<Partial<Record<CurrencyCode, number>>> {
+  if (loanCurrencies.length === 0) return {};
   const gameState = await getGameState(db);
   const rates = await loadFxRatesByCurrency(db);
   const rateMap: Partial<Record<CurrencyCode, number>> = {};
@@ -199,13 +232,18 @@ export async function characterIncomeInLoanCurrency(
     gameState ?? undefined
   );
   const home = getHomeCurrency(character, gameState?.preset);
-  return convertFaceBetweenCurrencies(
-    homeFace,
-    home,
-    loanCurrency,
-    rates.get(home) ?? 0,
-    rates.get(loanCurrency) ?? 0
-  );
+  const homeRate = rates.get(home) ?? 0;
+  const out: Partial<Record<CurrencyCode, number>> = {};
+  for (const loanCurrency of loanCurrencies) {
+    out[loanCurrency] = convertFaceBetweenCurrencies(
+      homeFace,
+      home,
+      loanCurrency,
+      homeRate,
+      rates.get(loanCurrency) ?? 0
+    );
+  }
+  return out;
 }
 
 /**

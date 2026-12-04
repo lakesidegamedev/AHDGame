@@ -104,12 +104,44 @@ export async function getBillProposalAutoFailWarning(
   originChamber: BillProposalOriginChamber,
   proposedAt: Date = new Date()
 ): Promise<BillProposalAutoFailWarning | null> {
-  const exposureWindow = getLowerChamberExposureWindow(countryId, originChamber, proposedAt);
-  if (!exposureWindow) return null;
+  const warnings = await getBillProposalAutoFailWarnings(
+    db,
+    countryId,
+    [originChamber],
+    proposedAt
+  );
+  return warnings[originChamber] ?? null;
+}
+
+/** Batch-compute auto-fail warnings for multiple origin chambers with a single election query. */
+export async function getBillProposalAutoFailWarnings<T extends BillProposalOriginChamber>(
+  db: Db,
+  countryId: CountryId,
+  originChambers: readonly T[],
+  proposedAt: Date = new Date()
+): Promise<Record<T, BillProposalAutoFailWarning | null>> {
+  const result = Object.fromEntries(originChambers.map((c) => [c, null])) as Record<
+    T,
+    BillProposalAutoFailWarning | null
+  >;
+  const windows = originChambers
+    .map((originChamber) => ({
+      originChamber,
+      exposureWindow: getLowerChamberExposureWindow(countryId, originChamber, proposedAt),
+    }))
+    .filter(
+      (
+        entry
+      ): entry is {
+        originChamber: T;
+        exposureWindow: NonNullable<ReturnType<typeof getLowerChamberExposureWindow>>;
+      } => entry.exposureWindow !== null
+    );
+  if (windows.length === 0) return result;
 
   const electionDocs = electionsCollection(db);
   if (typeof electionDocs.findOne !== "function") {
-    return null;
+    return result;
   }
 
   const upcomingElection = await electionDocs.findOne(
@@ -122,29 +154,31 @@ export async function getBillProposalAutoFailWarning(
     { sort: { endTime: 1 } }
   );
 
-  if (!upcomingElection?.endTime) return null;
+  if (!upcomingElection?.endTime) return result;
 
   const electionEndsAt = upcomingElection.endTime;
-  if (
-    electionEndsAt.getTime() < exposureWindow.startsAt.getTime() ||
-    electionEndsAt.getTime() > exposureWindow.endsAt.getTime()
-  ) {
-    return null;
+  for (const { originChamber, exposureWindow } of windows) {
+    if (
+      electionEndsAt.getTime() < exposureWindow.startsAt.getTime() ||
+      electionEndsAt.getTime() > exposureWindow.endsAt.getTime()
+    ) {
+      continue;
+    }
+    result[originChamber] = {
+      countryId,
+      originChamber,
+      originChamberName: exposureWindow.originChamberName,
+      lowerChamberKey: exposureWindow.lowerChamberKey,
+      lowerChamberName: exposureWindow.lowerChamberName,
+      electionType: upcomingElection.electionType,
+      electionName: describeElectionName(countryId, upcomingElection.electionType),
+      electionStatus: upcomingElection.status as "upcoming" | "active",
+      electionEndsAt: electionEndsAt.toISOString(),
+      lowerChamberExposureStartsAt: exposureWindow.startsAt.toISOString(),
+      lowerChamberExposureEndsAt: exposureWindow.endsAt.toISOString(),
+    };
   }
-
-  return {
-    countryId,
-    originChamber,
-    originChamberName: exposureWindow.originChamberName,
-    lowerChamberKey: exposureWindow.lowerChamberKey,
-    lowerChamberName: exposureWindow.lowerChamberName,
-    electionType: upcomingElection.electionType,
-    electionName: describeElectionName(countryId, upcomingElection.electionType),
-    electionStatus: upcomingElection.status as "upcoming" | "active",
-    electionEndsAt: electionEndsAt.toISOString(),
-    lowerChamberExposureStartsAt: exposureWindow.startsAt.toISOString(),
-    lowerChamberExposureEndsAt: exposureWindow.endsAt.toISOString(),
-  };
+  return result;
 }
 
 export function getBillProposalAutoFailWarningError(warning: BillProposalAutoFailWarning): string {
