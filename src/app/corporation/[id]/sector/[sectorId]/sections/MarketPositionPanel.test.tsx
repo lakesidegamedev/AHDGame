@@ -92,7 +92,7 @@ describe("MarketPositionPanel NPP grouping", () => {
     expect(screen.getByText("Room to build (paid orders)")).toBeTruthy();
     // 123 units of measured demand at 25 units a plant: about 4 new plants.
     const room = screen.getByText(/^about 4 /);
-    expect(room.getAttribute("title")).toBe("123 units/day of unmet demand");
+    expect(room.getAttribute("title")).toBe("Room for 123 units/day of new capacity");
     expect(screen.queryByText(/320/)).toBeNull();
   });
 
@@ -128,7 +128,9 @@ describe("MarketPositionPanel NPP grouping", () => {
         }}
       />
     );
-    expect(screen.getByText("Buyers waiting for Electronics & Semiconductors")).toBeTruthy();
+    expect(
+      screen.getByText("Buyers waiting for Electronics & Semiconductors").getAttribute("title")
+    ).toBe("Room for 0 units/day of new capacity");
     expect(screen.queryByText(/^about 0 /)).toBeNull();
   });
 
@@ -246,5 +248,34 @@ describe("MarketPositionPanel NPP grouping", () => {
   it("names the singular NPP holder rather than saying '1 corps'", () => {
     renderPanel([npp("Atlas Mining", 5.56)]);
     expect(screen.getByText("(1 corp)")).toBeTruthy();
+  });
+
+  it("shows unfilled regional orders when the sector itself has zero room", () => {
+    render(
+      <MarketPositionPanel
+        market={makeMarket([])}
+        sector={sector}
+        corporation={corporation}
+        financials={null}
+        room={{
+          measuredDemandGapUnits: 0,
+          roomHeldByOwnIdle: true,
+          unitsPerFacility: 5,
+          buildDemand: [
+            {
+              commodity: "real_estate_services",
+              scope: "regional",
+              funded: 24,
+              delivered: 0,
+              unmet: 24,
+              capacityUnits: 10,
+            },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText("Unfilled paid orders").getAttribute("title")).toBe(
+      "Room for 0 units/day of new capacity"
+    );
   });
 });
