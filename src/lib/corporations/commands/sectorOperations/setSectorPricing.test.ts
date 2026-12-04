@@ -76,9 +76,12 @@ describe("industrial pricing command", () => {
         ...sector,
         sectorType,
       });
-      const res = await setSectorPricing(request({ pricingPosture: 0.1, pricingMode: "costPlus" }), {
-        params,
-      });
+      const res = await setSectorPricing(
+        request({ pricingPosture: 0.1, pricingMode: "costPlus" }),
+        {
+          params,
+        }
+      );
       expect(res.status).toBe(200);
     }
   });
