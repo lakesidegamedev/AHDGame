@@ -2,7 +2,7 @@
 import type { ProducerEconomyInput } from "./productionTypes";
 import { type PurchaseOrder, type ProducerOffer, quoteProducer } from "./rules";
 import { minorInputs } from "./makeDoRules";
-import { feasibleProduction } from "./productionFeasibilityRules";
+import { feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
 import { SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER, shortageAsk } from "./shortageAskRules";
 import { costPlusAsk } from "@/lib/market/costPlusPricing/rules";
@@ -66,15 +66,21 @@ export function buildProducerInputOrders({
       units: (to - points[j]) * maximum,
     }));
   });
-  const resources = new Map<string, { available: number; coefficients: number[] }>();
+  const resources = new Map<string, { available: number; entries: Map<number, number> }>();
   const resource = (commodity: string, book: string) => {
     const key = `${commodity}\0${book}`;
     let row = resources.get(key);
     if (!row) {
-      row = { available: 0, coefficients: Array(segments.length).fill(0) };
+      row = { available: 0, entries: new Map() };
       resources.set(key, row);
     }
     return row;
+  };
+  const addCoeff = (row: { entries: Map<number, number> }, col: number, delta: number) => {
+    if (delta === 0) return;
+    const next = (row.entries.get(col) ?? 0) + delta;
+    if (next === 0) row.entries.delete(col);
+    else row.entries.set(col, next);
   };
   // Minor inputs do not limit the plan (makeDoRules.ts): a plant short of one
   // runs anyway and pays a premium for the missing units at settlement.
@@ -98,13 +104,13 @@ export function buildProducerInputOrders({
     set.add(offer.countryId);
     wideCountries.set(key, set);
   }
-  const realOnly = new Map<string, { available: number; coefficients: number[] }>();
+  const realOnly = new Map<string, { available: number; entries: Map<number, number> }>();
   const realOnlyRow = (commodity: string, book: string) => {
     const key = `${commodity}\0${book}`;
     if (!wideCountries.has(key)) return undefined;
     let row = realOnly.get(key);
     if (!row) {
-      row = { available: 0, coefficients: Array(segments.length).fill(0) };
+      row = { available: 0, entries: new Map() };
       realOnly.set(key, row);
     }
     return row;
@@ -118,17 +124,17 @@ export function buildProducerInputOrders({
       const need =
         Math.max(0, segment.to * recipe.unitsPerOutput - owned) -
         Math.max(0, segment.from * recipe.unitsPerOutput - owned);
-      resource(recipe.commodity, recipe.book).coefficients[j] += need;
+      addCoeff(resource(recipe.commodity, recipe.book), j, need);
       const own = wideCountries.get(`${recipe.commodity}\0${recipe.book}`);
       const row =
         country && own?.has(country) ? undefined : realOnlyRow(recipe.commodity, recipe.book);
-      if (row) row.coefficients[j] += need;
+      if (row) addCoeff(row, j, need);
     }
     for (const output of segment.plan.outputs) {
       const made = segment.units * output.unitsPerOutput;
-      resource(output.commodity, output.book).coefficients[j] -= made;
+      addCoeff(resource(output.commodity, output.book), j, -made);
       const row = realOnlyRow(output.commodity, output.book);
-      if (row) row.coefficients[j] -= made;
+      if (row) addCoeff(row, j, -made);
     }
   }
   const addAvailable = (commodity: string, book: string, units: number) => {
@@ -154,7 +160,7 @@ export function buildProducerInputOrders({
   for (const offer of input.residualOffers ?? [])
     if (wideCountries.get(`${offer.commodity}\0${offer.book}`)?.has(offer.countryId!))
       resource(offer.commodity, offer.book).available += offer.units;
-  const feasible = feasibleProduction({
+  const feasible = feasibleProductionSparse({
     activities: segments.map((s) => ({
       id: s.id,
       value:
