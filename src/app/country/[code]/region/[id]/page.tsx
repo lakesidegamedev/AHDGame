@@ -25,6 +25,8 @@ import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
 import { regionUrl as buildRegionUrl, regionApprovalUrl, countryUrl } from "@/lib/urls";
 import { StatePageTabs } from "@/components/StatePageTabs";
 import { RegionHeader } from "@/components/state/RegionHeader";
+import { SenateAppointmentButton } from "@/components/governors/SenateAppointmentButton";
+import { getVacantUSSenateClasses } from "@/lib/governors/senateVacancy";
 import { getBucketProfileForRegion } from "@/lib/demographics/bucketProfile";
 import { loadProfileLegislativePriorities } from "@/lib/demographics/legislativePriorities/overrides";
 import { priorityWorldContext } from "@/lib/demographics/legislativePriorities/rules";
@@ -444,6 +446,13 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
   const regionalExecutiveOfficeKey = getRegionalExecutiveOfficeKey(countryId);
   const governor = officials.find((o) => o.officeType === regionalExecutiveOfficeKey) ?? null;
   const governorDisplayName = governor?.characterName;
+  const viewerCharacterId = userData?.character?._id;
+  const senateVacancies =
+    countryId === COUNTRY_CONFIGS.US.id &&
+    viewerCharacterId &&
+    governor?.characterId?.equals(viewerCharacterId)
+      ? await getVacantUSSenateClasses(db, stateId)
+      : [];
 
   const serializedGovernor = governor
     ? {
@@ -583,6 +592,25 @@ async function renderGenericRegion(countryId: CountryId, regionCode: string) {
           }}
           currentParty={currentParty}
         />
+
+        {senateVacancies.length > 0 && (
+          <section
+            aria-labelledby="senate-vacancy-title"
+            className="mb-6 rounded-xl border border-card-border bg-card p-4"
+          >
+            <h2 id="senate-vacancy-title" className="mb-2 text-heading font-semibold">
+              US Senate vacancies
+            </h2>
+            <ul className="space-y-2">
+              {senateVacancies.map((senateClass) => (
+                <li key={senateClass} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Class {senateClass}</span>
+                  <SenateAppointmentButton state={stateId} senateClass={senateClass} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* Tabbed Content */}
         <Suspense fallback={<RegionTabsSkeleton />}>
