@@ -70,6 +70,22 @@ describe("industrial pricing command", () => {
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });
 
+  it("allows cost-plus for logistics and other input-heavy sectors (Ticket 1952)", async () => {
+    for (const sectorType of ["logistics", "construction", "energy"]) {
+      db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+        ...sector,
+        sectorType,
+      });
+      const res = await setSectorPricing(
+        request({ pricingPosture: 0.1, pricingMode: "costPlus" }),
+        {
+          params,
+        }
+      );
+      expect(res.status).toBe(200);
+    }
+  });
+
   it("refuses nonindustrial cost-plus", async () => {
     db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
       ...sector,
