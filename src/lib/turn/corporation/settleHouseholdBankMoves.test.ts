@@ -89,3 +89,108 @@ it("publishes only applied transfers and preserves the original quote on replay"
   );
   expect(memory.collection("centralBanks").docs[0].externalBroadMoney).toBe(pool + 6_437.25);
 });
+
+it("settles independent banks concurrently while keeping each bank's moves in order", async () => {
+  const memory = createInMemoryDb();
+  const db = memory as unknown as Db;
+  const planned = householdBankDepositMoves("world", 3, [
+    {
+      walletId: "a",
+      stateId: "a",
+      centralBankId: "A",
+      currencyCode: "USD",
+      localPerAnchor: 1,
+      centralBankCashLocal: 1000,
+      netDepositLocal: -10,
+    },
+    {
+      walletId: "b",
+      stateId: "b",
+      centralBankId: "B",
+      currencyCode: "USD",
+      localPerAnchor: 1,
+      centralBankCashLocal: 1000,
+      netDepositLocal: -20,
+    },
+    {
+      walletId: "c",
+      stateId: "c",
+      centralBankId: "A",
+      currencyCode: "USD",
+      localPerAnchor: 1,
+      centralBankCashLocal: 1000,
+      netDepositLocal: -30,
+    },
+  ]);
+  const calls: string[][] = [];
+  let active = 0;
+  let peak = 0;
+  const closing = await settleHouseholdBankMoves(db, {
+    worldEpoch: "world",
+    turn: 3,
+    planned,
+    opening: { a: 100, b: 100, c: 100 },
+    stateForWallet: (wallet) => wallet,
+    apply: async (moves, options) => {
+      calls.push(moves.map((move) => String(move.legs[1].filter?._id)));
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      for (const move of moves) options.onApplied(move);
+      active--;
+    },
+  });
+  expect(peak).toBe(2);
+  expect(calls).toEqual([["a", "c"], ["b"]]);
+  expect(closing).toEqual({ a: 90, b: 80, c: 70 });
+});
+
+it("replays concurrent bank groups without moving balances twice", async () => {
+  const memory = createInMemoryDb();
+  const db = memory as unknown as Db;
+  memory.seed("centralBanks", [
+    { _id: "A", externalBroadMoney: 1000 },
+    { _id: "B", externalBroadMoney: 1000 },
+  ]);
+  memory.seed("producerEconomyAccounts", [
+    { _id: "a", cash: 100 },
+    { _id: "b", cash: 100 },
+  ]);
+  const planned = householdBankDepositMoves("world", 3, [
+    {
+      walletId: "a",
+      stateId: "a",
+      centralBankId: "A",
+      currencyCode: "USD",
+      localPerAnchor: 1,
+      centralBankCashLocal: 1000,
+      netDepositLocal: -10,
+    },
+    {
+      walletId: "b",
+      stateId: "b",
+      centralBankId: "B",
+      currencyCode: "USD",
+      localPerAnchor: 1,
+      centralBankCashLocal: 1000,
+      netDepositLocal: -20,
+    },
+  ]);
+  const settle = () =>
+    settleHouseholdBankMoves(db, {
+      worldEpoch: "world",
+      turn: 3,
+      planned,
+      opening: { a: 100, b: 100 },
+      stateForWallet: (wallet) => wallet,
+      apply: producerMoveApplier(db, 3),
+    });
+  expect(await settle()).toEqual({ a: 90, b: 80 });
+  expect(await settle()).toEqual({ a: 90, b: 80 });
+  expect(memory.collection("centralBanks").docs.map((row) => row.externalBroadMoney)).toEqual([
+    990, 980,
+  ]);
+  expect(memory.collection("producerEconomyAccounts").docs.map((row) => row.cash)).toEqual([
+    110, 120,
+  ]);
+  expect(memory.collection("bankMoneyMoves").docs).toHaveLength(2);
+});

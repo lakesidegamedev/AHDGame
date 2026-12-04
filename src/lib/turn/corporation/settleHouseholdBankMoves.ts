@@ -35,6 +35,37 @@ function householdLeg(legs: readonly MoneyMoveLeg[]): MoneyMoveLeg | undefined {
   return legs.find((leg) => leg.collection === PRODUCER_ACCOUNTS);
 }
 
+/** Keep the same order for each bank and any household/state it shares. */
+function independentBankGroups(
+  moves: readonly MoneyMove[],
+  stateForWallet: (wallet: string) => string | undefined
+): MoneyMove[][] | null {
+  const groups = new Map<string, MoneyMove[]>();
+  const walletBanks = new Map<string, string>();
+  const stateBanks = new Map<string, string>();
+  for (const move of moves) {
+    const banks = move.legs.filter((leg) => leg.collection === "centralBanks");
+    const households = move.legs.filter((leg) => leg.collection === PRODUCER_ACCOUNTS);
+    if (move.legs.length !== 2 || banks.length !== 1 || households.length !== 1) return null;
+    const bank = banks[0].filter?._id;
+    const wallet = households[0].filter?._id;
+    if (typeof bank !== "string" || typeof wallet !== "string") return null;
+    const state = stateForWallet(wallet);
+    if (!state) return null;
+    if (
+      (walletBanks.has(wallet) && walletBanks.get(wallet) !== bank) ||
+      (stateBanks.has(state) && stateBanks.get(state) !== bank)
+    )
+      return null;
+    walletBanks.set(wallet, bank);
+    stateBanks.set(state, bank);
+    const group = groups.get(bank) ?? [];
+    group.push(move);
+    groups.set(bank, group);
+  }
+  return [...groups.values()];
+}
+
 export async function settleHouseholdBankMoves(
   db: Db,
   input: {
@@ -75,9 +106,9 @@ export async function settleHouseholdBankMoves(
   ];
 
   const closing = { ...input.opening };
-  await input.apply(moves, {
+  const options = {
     tolerateRejected: true,
-    onApplied: (move) => {
+    onApplied: (move: MoneyMove) => {
       const leg = householdLeg(move.legs);
       const walletId = leg?.filter?._id;
       const state = typeof walletId === "string" ? input.stateForWallet(walletId) : undefined;
@@ -87,6 +118,20 @@ export async function settleHouseholdBankMoves(
       const amount = (leg.kind === "debit" ? leg.amount : -leg.amount) / rate;
       closing[state] = Math.max(0, (closing[state] ?? 0) + amount);
     },
-  });
+  };
+  const groups = independentBankGroups(moves, input.stateForWallet);
+  if (!groups || groups.length < 2) {
+    await input.apply(moves, options);
+  } else {
+    // Wait for every started batch even on failure; a retry must not race work
+    // that was still in flight when the caller received an exception.
+    for (let i = 0; i < groups.length; i += 4) {
+      const results = await Promise.allSettled(
+        groups.slice(i, i + 4).map((group) => input.apply(group, options))
+      );
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed?.status === "rejected") throw failed.reason;
+    }
+  }
   return closing;
 }
