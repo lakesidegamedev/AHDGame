@@ -159,8 +159,8 @@ describe("planEquityLiquidityQuotes", () => {
     expect(plans[0]).toMatchObject({
       fundId: provider._id,
       corporationId,
-      bidPriceLocal: 98,
-      askPriceLocal: 102,
+      bidPriceLocal: 99,
+      askPriceLocal: 101,
       bidShares: 500,
       askShares: 500,
     });
@@ -625,7 +625,7 @@ describe("refreshEquityLiquidityFacility", () => {
       quotePairsFailed: 1,
       bidQuotesPlaced: 1,
       askQuotesPlaced: 0,
-      bidDepthAnchor: 49_000,
+      bidDepthAnchor: 49_500,
       askDepthAnchor: 0,
     });
   });
@@ -652,8 +652,8 @@ describe("refreshEquityLiquidityFacility", () => {
       quotePairsFailed: 0,
       bidQuotesPlaced: 1,
       askQuotesPlaced: 1,
-      bidDepthAnchor: 49_000,
-      askDepthAnchor: 51_000,
+      bidDepthAnchor: 49_500,
+      askDepthAnchor: 50_500,
       stressLossAtRiskAnchor: 5_000,
       participatingFunds: 1,
     });

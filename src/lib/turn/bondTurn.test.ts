@@ -1458,8 +1458,8 @@ describe("processBondTurn", () => {
     // Bond has no currencyCode/countryId (pre-migration convention) so it
     // resolves to USD; the JPY holder corp is cross-currency, so the 1% FX
     // spread is skimmed before crediting. perTurnCouponPayment mock = 10; 3 units
-    // => 30 ₳; net after 1% spread = 29.7 ₳; anchorToCorpCapital(29.7, JPY, 106)
-    // => 3148.2 JPY credited.
+    // => 30 ₳; net after 0.4% spread = 29.88 ₳; anchorToCorpCapital(29.88, JPY, 106)
+    // => 3167.28 JPY credited.
     const corpBulkWrite = db.collectionMocks["corporations"]!.bulkWrite;
     const allOps = corpBulkWrite.mock.calls.flatMap(
       (call: unknown[]) => call[0] as unknown[]
@@ -1469,9 +1469,9 @@ describe("processBondTurn", () => {
     const holderPayOp = allOps.find(
       (op) =>
         op.updateOne?.filter?._id?.toString() === holderCorpId.toString() &&
-        op.updateOne?.update?.$inc?.liquidCapital === 3148.2
+        op.updateOne?.update?.$inc?.liquidCapital != null
     );
-    expect(holderPayOp).toBeDefined();
+    expect(holderPayOp?.updateOne?.update?.$inc?.liquidCapital).toBeCloseTo(3167.28, 2);
   });
 
   it.each([true, false])(
@@ -2182,10 +2182,10 @@ describe("processBondTurn", () => {
         | undefined;
       expect(couponEntry).toBeDefined();
       expect(couponEntry!.currencyCode).toBe("JPY");
-      expect(couponEntry!.amount).toBeCloseTo(3750 * (1 - 0.01 * strength));
+      expect(couponEntry!.amount).toBeCloseTo(3750 * (1 - 0.004 * strength));
       expect(couponEntry!.meta?.bondCurrency).toBe("GBP");
       expect(couponEntry!.meta?.bondAmount).toBe(30);
-      expect(couponEntry!.meta?.fxSpreadAnchor).toBeCloseTo(0.375 * strength);
+      expect(couponEntry!.meta?.fxSpreadAnchor).toBeCloseTo(0.15 * strength);
       expect(db.collectionMocks["corporations"]!.bulkWrite).toHaveBeenCalledWith(
         expect.arrayContaining([
           expect.objectContaining({
