@@ -15,6 +15,11 @@ export async function frozenBondTurnInput<T extends Document>(
     { projection: { resetWorldId: 1, worldEpochId: 1 } }
   );
   const world = String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
+  // Only use values from the callback whose own result was committed. The
+  // transaction may retry, or lose to another caller and return that caller's
+  // receipt instead; in those cases replay must load the persisted chunks.
+  let freshKeys: string[] | undefined;
+  let freshValues: T[] | undefined;
   const keys = await withTurnValueSettlement(
     db,
     `bond-input-${name}`,
@@ -39,10 +44,13 @@ export async function frozenBondTurnInput<T extends Document>(
       }
       if (chunks.length)
         await bankMoneyMovesCollection<Document & { _id: string }>(tx).insertMany(chunks);
+      freshKeys = keys;
+      freshValues = values;
       return keys;
     },
     { sourceKey: String(turn), expectedWorldId: world }
   );
+  if (keys === freshKeys && freshValues) return freshValues;
   if (!keys.length) return [];
   const chunks = await bankMoneyMovesCollection<{ _id: string; values: T[] }>(db)
     .find({ _id: { $in: keys } })
