@@ -629,7 +629,10 @@ describe("recomputeSharePricesAfterBondTurn", () => {
       // Phase telemetry/result shape is the recompute result, unchanged.
       expect(result).toEqual({ corpsRepriced: 1, corpsSkipped: 0 });
       expect(applyMultipliers).toHaveBeenCalledTimes(1);
-      expect(applyMultipliers).toHaveBeenCalledWith(db);
+      expect(applyMultipliers).toHaveBeenCalledWith(
+        db,
+        expect.objectContaining({ preloadedSectors: expect.any(Array) })
+      );
       // The turn's exchange snapshot and live prices are built after this
       // phase, so the multipliers must land after recompute wrote the raw price.
       expect(applyMultipliers.mock.invocationCallOrder[0]).toBeGreaterThan(

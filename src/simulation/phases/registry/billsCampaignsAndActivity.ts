@@ -186,54 +186,57 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
         // The seed is idempotent (skips existing rows) and creates any missing
         // row at the action cap, so it self-heals here and the row is then
         // eligible for regen on the same turn.
-        const officeStateSeedResult = await runtime.runPhase("officeStateSeed", () =>
-          seedOfficeStates(db, newTurn)
-        );
-        if (officeStateSeedResult) {
-          phaseResults.officeStateSeed = officeStateSeedResult;
-        }
-        const governorAPRegenResult = await runtime.runPhase("governorAPRegen", () =>
-          processGovernorAPRegen(db, newTurn)
-        );
-        if (typeof governorAPRegenResult === "number") {
-          phaseResults.governorAPRegen = { actionsGranted: governorAPRegenResult };
-        }
-        const governorOrdersResult = await runtime.runPhase("governorExecutiveOrders", () =>
-          processGovernorExecutiveOrders(db, newTurn)
-        );
-        if (governorOrdersResult) {
-          phaseResults.governorExecutiveOrders = governorOrdersResult;
-        }
-        const governorAddressExpiryResult = await runtime.runPhase("governorAddressExpiry", () =>
-          processGovernorAddressExpiry(db, newTurn)
-        );
-        if (governorAddressExpiryResult) {
-          phaseResults.governorAddressExpiry = governorAddressExpiryResult;
-        }
-        // Run BEFORE campaignTurn so endorsement auto-withdrawals propagate.
-        const governorEndorsementsResult = await runtime.runPhase("governorEndorsements", () =>
-          processGovernorEndorsements(db)
-        );
-        if (governorEndorsementsResult) {
-          phaseResults.governorEndorsements = governorEndorsementsResult;
-        }
-        const executiveEndorsementsResult = await runtime.runPhase("executiveEndorsements", () =>
-          processExecutiveEndorsements(db)
-        );
-        if (executiveEndorsementsResult) {
-          phaseResults.executiveEndorsements = executiveEndorsementsResult;
-        }
-        // Sweep BEFORE campaignTurn: player endorsements must not outlive
-        // the issuer's party alignment, so the defector's per-turn action
-        // grant to the old party's candidate stops this very turn.
-        const playerEndorsementSweepResult = await runtime.runPhase(
-          "playerEndorsementPartySweep",
-          async () => {
+        const [
+          officeRegenResult,
+          governorOrdersResult,
+          governorAddressExpiryResult,
+          governorEndorsementsResult,
+          executiveEndorsementsResult,
+          playerEndorsementSweepResult,
+        ] = await Promise.all([
+          (async () => {
+            const officeStateSeedResult = await runtime.runPhase("officeStateSeed", () =>
+              seedOfficeStates(db, newTurn)
+            );
+            const governorAPRegenResult = await runtime.runPhase("governorAPRegen", () =>
+              processGovernorAPRegen(db, newTurn)
+            );
+            return { officeStateSeedResult, governorAPRegenResult };
+          })(),
+          runtime.runPhase("governorExecutiveOrders", () =>
+            processGovernorExecutiveOrders(db, newTurn)
+          ),
+          runtime.runPhase("governorAddressExpiry", () =>
+            processGovernorAddressExpiry(db, newTurn)
+          ),
+          runtime.runPhase("governorEndorsements", () => processGovernorEndorsements(db)),
+          runtime.runPhase("executiveEndorsements", () => processExecutiveEndorsements(db)),
+          runtime.runPhase("playerEndorsementPartySweep", async () => {
             const { sweepPartyMismatchedPlayerEndorsements } =
               await import("@/lib/elections/playerEndorsements");
             return sweepPartyMismatchedPlayerEndorsements(db, newTurn, realNow);
-          }
-        );
+          }),
+        ]);
+        if (officeRegenResult.officeStateSeedResult) {
+          phaseResults.officeStateSeed = officeRegenResult.officeStateSeedResult;
+        }
+        if (typeof officeRegenResult.governorAPRegenResult === "number") {
+          phaseResults.governorAPRegen = {
+            actionsGranted: officeRegenResult.governorAPRegenResult,
+          };
+        }
+        if (governorOrdersResult) {
+          phaseResults.governorExecutiveOrders = governorOrdersResult;
+        }
+        if (governorAddressExpiryResult) {
+          phaseResults.governorAddressExpiry = governorAddressExpiryResult;
+        }
+        if (governorEndorsementsResult) {
+          phaseResults.governorEndorsements = governorEndorsementsResult;
+        }
+        if (executiveEndorsementsResult) {
+          phaseResults.executiveEndorsements = executiveEndorsementsResult;
+        }
         if (playerEndorsementSweepResult) {
           phaseResults.playerEndorsementPartySweep = {
             withdrawn: playerEndorsementSweepResult,
@@ -262,55 +265,51 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
         const eventsCurrentYear =
           (gameState.startingYear ?? STARTING_YEAR) + Math.floor((newTurn - 1) / TURNS_PER_YEAR);
 
-        const playerRandomEventsResult = await runtime.runPhase("playerRandomEvents", () =>
-          processPlayerRandomEventsTurn(db, newTurn, {
-            playerRandomEventsEnabled: gameState.playerRandomEventsEnabled,
-            ...preeConfigFlags(context.config),
-            currentYear: eventsCurrentYear,
-          })
-        );
-        if (playerRandomEventsResult) {
-          phaseResults.playerRandomEvents = playerRandomEventsResult;
+        const [eventsResults, nppActionResult, activityLoggingResult] = await Promise.all([
+          (async () => {
+            const playerRandomEventsResult = await runtime.runPhase("playerRandomEvents", () =>
+              processPlayerRandomEventsTurn(db, newTurn, {
+                playerRandomEventsEnabled: gameState.playerRandomEventsEnabled,
+                ...preeConfigFlags(context.config),
+                currentYear: eventsCurrentYear,
+              })
+            );
+            const worldEventsMaintenanceResult = await runtime.runPhase(
+              "worldEventsMaintenance",
+              () => sweepExpiredCountryModifiers(db, newTurn)
+            );
+            const worldEventsSchedulerResult = await runtime.runPhase("worldEventsScheduler", () =>
+              processWorldEventsTurn(db, newTurn, {
+                currentYear: eventsCurrentYear,
+                pauseCrisisOpenings: shouldPauseFoundingCrisisOpenings(
+                  gameState.preIteration,
+                  newTurn
+                ),
+              })
+            );
+            return {
+              playerRandomEventsResult,
+              worldEventsMaintenanceResult,
+              worldEventsSchedulerResult,
+            };
+          })(),
+          runtime.runPhase("nppActionProcessing", () => processNppActions(db, newTurn)),
+          runtime.runPhase("activityLogging", () => processActivityLogging(db, newTurn, config)),
+        ]);
+        if (eventsResults.playerRandomEventsResult) {
+          phaseResults.playerRandomEvents = eventsResults.playerRandomEventsResult;
         }
-
-        // World Events v1 Phase 0 substrate maintenance: expire temporary
-        // sectorDemandModifier docs. No scheduler yet (Phase 1), this only
-        // keeps countryModifiers from growing unbounded (cheap no-op
-        // collection when nothing wrote to it).
-        const worldEventsMaintenanceResult = await runtime.runPhase("worldEventsMaintenance", () =>
-          sweepExpiredCountryModifiers(db, newTurn)
-        );
-        if (typeof worldEventsMaintenanceResult === "number") {
-          phaseResults.worldEventsMaintenance = { expiredModifiers: worldEventsMaintenanceResult };
+        if (typeof eventsResults.worldEventsMaintenanceResult === "number") {
+          phaseResults.worldEventsMaintenance = {
+            expiredModifiers: eventsResults.worldEventsMaintenanceResult,
+          };
         }
-
-        // World Events v1 Phase 1: deterministic scheduler producer. Runs
-        // right after the maintenance sweep so a definition that just
-        // expired its cooldown modifier can be offered again the same turn.
-        // No-op when there are no scheduled definitions.
-        const worldEventsSchedulerResult = await runtime.runPhase("worldEventsScheduler", () =>
-          processWorldEventsTurn(db, newTurn, {
-            currentYear: eventsCurrentYear,
-            pauseCrisisOpenings: shouldPauseFoundingCrisisOpenings(gameState.preIteration, newTurn),
-          })
-        );
-        if (worldEventsSchedulerResult) {
-          phaseResults.worldEventsScheduler = worldEventsSchedulerResult;
+        if (eventsResults.worldEventsSchedulerResult) {
+          phaseResults.worldEventsScheduler = eventsResults.worldEventsSchedulerResult;
         }
-
-        const nppActionResult = await runtime.runPhase("nppActionProcessing", () =>
-          processNppActions(db, newTurn)
-        );
-        // Log aggregate totals whenever the processing phase actually ran (every 4 turns
-        // with the economy gate on), even when zero actions fired, the count breakdown
-        // is the per-tick signal for diagnosing NPP-action throughput.
         if (nppActionResult && nppActionResult.nppsProcessed > 0) {
           phaseResults.nppActionProcessing = nppActionResult;
         }
-
-        const activityLoggingResult = await runtime.runPhase("activityLogging", () =>
-          processActivityLogging(db, newTurn, config)
-        );
         if (activityLoggingResult) {
           phaseResults.activityLogging = {
             summariesInserted: activityLoggingResult.summariesInserted,

@@ -35,108 +35,160 @@ export function encodeReceipt(value: unknown, checkBudget?: () => void): Encoded
   const arrays = new WeakMap<unknown[], unknown>();
   let visited = 0;
   const visit = (item: unknown): unknown => {
+    if (item === null || typeof item !== "object") return item;
     // Route graphs contain millions of scalar ids. Check in bounded traversal
     // batches rather than reading the host clock for every scalar.
     if ((visited++ & 1023) === 0) checkBudget?.();
-    if (Array.isArray(item) && arrays.has(item)) return arrays.get(item);
-    if (Array.isArray(item) && item.length > 128) {
-      // Supplier/route lists are plain ids and normally fit one chunk. Native
-      // array serialization avoids stringify + allocation for every individual id.
-      // Keep the original row accounting (including its trailing comma allowance)
-      // so existing content hashes and chunk boundaries remain unchanged.
-      let stringCharacters = 2;
-      let stringRows = 0;
-      if (
-        item.every((row, index) => {
+    if (Array.isArray(item)) {
+      const cached = arrays.get(item);
+      if (cached !== undefined) return cached;
+      const len = item.length;
+      if (len > 128) {
+        // Supplier/route lists are plain ids and normally fit one chunk. Native
+        // array serialization avoids stringify + allocation for every individual id.
+        // Keep the original row accounting (including its trailing comma allowance)
+        // so existing content hashes and chunk boundaries remain unchanged.
+        let stringCharacters = 2;
+        let allStringsFit = true;
+        for (let index = 0; index < len; index++) {
           if ((index & 1023) === 0) checkBudget?.();
-          if (typeof row !== "string") return false;
-          stringRows++;
+          const row = item[index];
+          if (typeof row !== "string") {
+            allStringsFit = false;
+            break;
+          }
           stringCharacters += row.length + 3;
-          return stringCharacters <= ARRAY_CHUNK_BYTES;
-        }) &&
-        stringRows === item.length
-      ) {
-        checkBudget?.();
-        const json = JSON.stringify(item);
-        if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
+          if (stringCharacters > ARRAY_CHUNK_BYTES) {
+            allStringsFit = false;
+            break;
+          }
+        }
+        if (allStringsFit) {
+          checkBudget?.();
+          const json = JSON.stringify(item);
+          if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
+            const id = hash(json);
+            if (!chunks.has(id)) chunks.set(id, newChunk(id, json));
+            checkBudget?.();
+            const marker = { $producerReceiptArray: [id], count: len };
+            arrays.set(item, marker);
+            return marker;
+          }
+        }
+        const ids: string[] = [];
+        let rows: string[] = [],
+          bytes = 2;
+        const flush = () => {
+          if (!rows.length) return;
+          checkBudget?.();
+          const json = `[${rows.join(",")}]`;
           const id = hash(json);
           if (!chunks.has(id)) chunks.set(id, newChunk(id, json));
           checkBudget?.();
-          const marker = { $producerReceiptArray: [id], count: item.length };
-          arrays.set(item, marker);
-          return marker;
+          ids.push(id);
+          rows = [];
+          bytes = 2;
+        };
+        for (let index = 0; index < len; index++) {
+          // Compact nested supplier lists before serializing their containing row.
+          // Otherwise every order/fill repeats the complete route graph.
+          const row = item[index];
+          const visitedRow = row !== null && typeof row === "object" ? visit(row) : row;
+          const json = JSON.stringify(visitedRow);
+          if (json === undefined) throw new Error("Unserializable producer receipt row");
+          const size = Buffer.byteLength(json) + 1;
+          if (size + 2 > ARRAY_CHUNK_BYTES)
+            throw new Error("Producer receipt row exceeds chunk limit");
+          if (bytes + size > ARRAY_CHUNK_BYTES) flush();
+          rows.push(json);
+          bytes += size;
+        }
+        flush();
+        const marker = { $producerReceiptArray: ids, count: len };
+        arrays.set(item, marker);
+        return marker;
+      }
+      if (len > 8 && len <= 128) {
+        // Deduplicate repeated string-id lists (e.g. supplierOfferIds on routed fills)
+        // when their inline JSON exceeds the marker overhead. Object arrays stay inline
+        // up to 128 elements to preserve existing envelope hashing.
+        let stringCharacters = 2;
+        let allStrings = true;
+        for (let index = 0; index < len; index++) {
+          const row = item[index];
+          if (typeof row !== "string") {
+            allStrings = false;
+            break;
+          }
+          stringCharacters += row.length + 3;
+        }
+        if (allStrings && stringCharacters > 256 && stringCharacters <= ARRAY_CHUNK_BYTES) {
+          const json = JSON.stringify(item);
+          if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
+            const id = hash(json);
+            if (!chunks.has(id)) chunks.set(id, newChunk(id, json));
+            const marker = { $producerReceiptArray: [id], count: len };
+            arrays.set(item, marker);
+            return marker;
+          }
         }
       }
-      const ids: string[] = [];
-      let rows: string[] = [],
-        bytes = 2;
-      const flush = () => {
-        if (!rows.length) return;
-        checkBudget?.();
-        const json = `[${rows.join(",")}]`;
-        const id = hash(json);
-        if (!chunks.has(id)) chunks.set(id, newChunk(id, json));
-        checkBudget?.();
-        ids.push(id);
-        rows = [];
-        bytes = 2;
-      };
-      for (const row of item) {
-        // Compact nested supplier lists before serializing their containing row.
-        // Otherwise every order/fill repeats the complete route graph.
-        const json = JSON.stringify(visit(row));
-        if (json === undefined) throw new Error("Unserializable producer receipt row");
-        const size = Buffer.byteLength(json) + 1;
-        if (size + 2 > ARRAY_CHUNK_BYTES)
-          throw new Error("Producer receipt row exceeds chunk limit");
-        if (bytes + size > ARRAY_CHUNK_BYTES) flush();
-        rows.push(json);
-        bytes += size;
-      }
-      flush();
-      const marker = { $producerReceiptArray: ids, count: item.length };
-      arrays.set(item, marker);
-      return marker;
-    }
-    // Rows that hold no large array come back as the same reference, so the
-    // common case allocates nothing and stringifies the original.
-    if (Array.isArray(item)) {
+      // Rows that hold no large array come back as the same reference, so the
+      // common case allocates nothing and stringifies the original.
       let copy: unknown[] | undefined;
-      for (let i = 0; i < item.length; i++) {
-        const visited = visit(item[i]);
-        if (copy) copy[i] = visited;
-        else if (visited !== item[i]) {
+      for (let i = 0; i < len; i++) {
+        const el = item[i];
+        const next = el !== null && typeof el === "object" ? visit(el) : el;
+        if (copy) copy[i] = next;
+        else if (next !== el) {
           copy = item.slice(0, i);
-          copy[i] = visited;
+          copy[i] = next;
         }
       }
-      return copy ?? item;
+      const out = copy ?? item;
+      arrays.set(item, out);
+      return out;
     }
-    if (
-      item &&
-      typeof item === "object" &&
-      ("$producerReceiptArray" in item || "$producerReceiptVersion" in item)
-    )
+    if ("$producerReceiptArray" in item || "$producerReceiptVersion" in item)
       throw new Error("Reserved producer receipt field");
-    if (item && typeof item === "object") {
-      const proto = Object.getPrototypeOf(item);
-      if (proto !== Object.prototype && proto !== null)
-        return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, visit(entry)]));
-      const keys = Object.keys(item);
-      let values: unknown[] | undefined;
-      for (let i = 0; i < keys.length; i++) {
-        const original = (item as Record<string, unknown>)[keys[i]];
-        const visited = visit(original);
-        if (values) values[i] = visited;
-        else if (visited !== original || keys[i] === "__proto__") {
-          values = keys.slice(0, i).map((key) => (item as Record<string, unknown>)[key]);
-          values[i] = visited;
+    const proto = Object.getPrototypeOf(item);
+    if (proto !== Object.prototype && proto !== null) {
+      const entries = Object.entries(item);
+      const out: Record<string, unknown> = {};
+      for (let i = 0; i < entries.length; i++) {
+        const [key, entry] = entries[i];
+        out[key] = entry !== null && typeof entry === "object" ? visit(entry) : entry;
+      }
+      return out;
+    }
+    const rec = item as Record<string, unknown>;
+    let copy: Record<string, unknown> | undefined;
+    for (const key in rec) {
+      if (!Object.prototype.hasOwnProperty.call(rec, key)) continue;
+      const original = rec[key];
+      const next = original !== null && typeof original === "object" ? visit(original) : original;
+      if (copy) {
+        copy[key] = next;
+      } else if (next !== original || key === "__proto__") {
+        copy = {};
+        for (const prevKey in rec) {
+          if (!Object.prototype.hasOwnProperty.call(rec, prevKey)) continue;
+          if (prevKey === key) break;
+          copy[prevKey] = rec[prevKey];
+        }
+        if (key === "__proto__") {
+          Object.defineProperty(copy, key, {
+            value: next,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
+        } else {
+          copy[key] = next;
         }
       }
-      if (!values) return item;
-      return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
     }
-    return item;
+    return copy ?? item;
   };
   const root = visit(value);
   // One complete dependency manifest keeps decoding a single batched read,
@@ -168,7 +220,8 @@ export async function stageReceiptChunks(
   await producerEconomyTurnChunksCollection<ReceiptChunk>(db).bulkWrite(
     chunks.map((chunk) => ({
       updateOne: { filter: { _id: chunk._id }, update: { $setOnInsert: chunk }, upsert: true },
-    }))
+    })),
+    { ordered: false }
   );
   const expected = new Map(chunks.map((chunk) => [chunk._id, encodedChunks.get(chunk)]));
   const stored = producerEconomyTurnChunksCollection<ReceiptChunk>(db)

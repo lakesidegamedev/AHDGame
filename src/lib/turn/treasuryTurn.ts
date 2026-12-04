@@ -762,11 +762,13 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     TREASURY_LANES,
     (b) => lock.run(budgetLockKeys(b), () => settleBudget(b))
   );
-  // The per-lane writes that are independent of each other land once for the
-  // whole cohort: every accrual witness, then every pruned history.
-  await publishTreasuryAccrualReceipts(db, accrualPublications);
-  await flushSovereignCouponBatchClose(db, couponBatchClose);
-  await pruneSovereignCouponClaims(db, pruneCouponBudgets, _turn);
+  // The per-lane writes that are independent of each other land together for the
+  // whole cohort: accrual witnesses, batch close, and pruned history.
+  await Promise.all([
+    publishTreasuryAccrualReceipts(db, accrualPublications),
+    flushSovereignCouponBatchClose(db, couponBatchClose),
+    pruneSovereignCouponClaims(db, pruneCouponBudgets, _turn),
+  ]);
   steps.mark("budgets");
   return { countriesProcessed };
 }

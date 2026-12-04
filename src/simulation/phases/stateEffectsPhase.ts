@@ -264,13 +264,13 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
       // destructured (mirrors the append-only results below); only
       // demoEffectResult is.
       runtime.runPhase("demographicEffects", async () => {
-        const result = await processAllStateDemographics(db, await getLegislationTypes(), newTurn);
+        const legTypes = await getLegislationTypes();
+        const result = await processAllStateDemographics(db, legTypes, newTurn);
         // Isolated so a checkpoint bug can't mark the whole demographics phase
         // failed (and discard its result) after the demographics writes above
-        // have already persisted — the sequencing constraint is the only
-        // coupling between the two.
+        // have already persisted.
         try {
-          await processEraCheckpointsTurn(db, newTurn);
+          await processEraCheckpointsTurn(db, newTurn, "US", legTypes);
         } catch (err) {
           console.error("[eraCheckpoints] turn processing failed:", err);
         }
@@ -760,10 +760,11 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
     const [metricHistResult, approvalSnapshotResult] = await Promise.all([
       runtime.runPhase("metricHistory", async () => {
         const steps = substepMarker();
-        await snapshotMetricHistory(db, newTurn);
-        steps.mark("metricArrays");
-        if (longHorizonCtx) await appendMacroTelemetry(db, longHorizonCtx, newTurn);
-        steps.mark("macroTelemetry");
+        await Promise.all([
+          snapshotMetricHistory(db, newTurn),
+          longHorizonCtx ? appendMacroTelemetry(db, longHorizonCtx, newTurn) : Promise.resolve(),
+        ]);
+        steps.mark("metricArrays+macroTelemetry");
       }),
       // Covers the active countries plus any belligerent that is not one of
       // them, so a war block is computed for every country actually fighting.
