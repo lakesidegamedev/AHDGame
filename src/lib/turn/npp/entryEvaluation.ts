@@ -164,11 +164,20 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
   // remain authoritative. This is deliberately limited to the same threshold
   // used by the exceptional-shortage credit path.
   //
-  // Freight cannot be traded between countries, so a critical logistics
-  // shortage additionally ignores the strategy expansion lever and uses a
-  // widened cohort slot. No other sector type gets either relaxation.
-  const criticalLogistics = criticalShortage && entryCandidate?.sectorType === "logistics";
-  const allowExpansion = input.allowExpansion || criticalLogistics;
+  // Non-tradeable domestic services cannot be imported, so a critical shortage
+  // relaxes the strategy expansion lever and uses the widened cohort slot.
+  const NON_TRADEABLE_SERVICE_SECTORS = new Set([
+    "logistics",
+    "healthcare",
+    "real_estate",
+    "construction",
+    "telecom",
+  ]);
+  const criticalDomesticService =
+    criticalShortage &&
+    entryCandidate != null &&
+    NON_TRADEABLE_SERVICE_SECTORS.has(entryCandidate.sectorType);
+  const allowExpansion = input.allowExpansion || criticalDomesticService;
   const expansion =
     allowExpansion &&
     ((input.profitable && input.marginPct >= input.marginFloorPct) || criticalShortage) &&
@@ -178,10 +187,10 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
   const hasLogisticsCapacity = input.sectorCount < input.logisticsSupportedSectors;
   const marketEntryEligible =
     input.ordinaryEntryEligible !== false ||
-    (criticalLogistics && input.criticalLogisticsEntryEligible === true);
+    (criticalDomesticService && input.criticalLogisticsEntryEligible === true);
   const shortageEntryEligible =
     input.shortageEntryEligible === true ||
-    (criticalLogistics && input.criticalLogisticsShortageEligible === true);
+    (criticalDomesticService && input.criticalLogisticsShortageEligible === true);
   const exceptionalShortageEntry =
     expansion !== null &&
     criticalShortage &&
