@@ -302,17 +302,22 @@ export default function MarketPositionPanel({
                   className={`ml-auto text-right tabular-nums font-medium ${(buyersRoomUnits ?? 0) > 0 || readout?.summary === "some-waiting" ? "text-foreground" : "text-muted"}`}
                   title={
                     buyersRoomUnits != null
-                      ? `${fmtUnits(buyersRoomUnits)} ${CAPACITY_UNIT_LABEL} of unmet demand`
+                      ? t("buildRoomCapacity", {
+                          units: fmtUnits(buyersRoomUnits),
+                          unit: CAPACITY_UNIT_LABEL,
+                        })
                       : undefined
                   }
                 >
                   {roomValue
                     ? roomValue
-                    : buyersRoomUnits == null
-                      ? t("estimateUnavailable")
-                      : t("estimatedBuildPlants", {
-                          plants: roomInPlantsLabel(buyersRoomUnits, sector),
-                        })}
+                    : buyersRoomUnits === 0 && readout?.hasUnfilledOrders
+                      ? readoutText("sidebarUnfilled")
+                      : buyersRoomUnits == null
+                        ? t("estimateUnavailable")
+                        : t("estimatedBuildPlants", {
+                            plants: roomInPlantsLabel(buyersRoomUnits, sector),
+                          })}
                 </span>
               </div>
             </>

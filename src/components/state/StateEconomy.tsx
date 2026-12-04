@@ -459,8 +459,8 @@ function splitNppOwners(owners: SectorOwner[]): {
 /** Tooltip for the room-to-build figure. */
 function roomToBuildNote(scope: "state" | "country" | null | undefined): string {
   return scope === "country"
-    ? "Demand buyers in this country are not getting, less plants already under construction. Shared by every state in the country, and the same figure the expansion screen shows."
-    : "Demand buyers in this state are not getting, less plants already under construction. The same figure the expansion screen shows.";
+    ? "Estimated room for new capacity across the country after allowing for unused capacity and queued builds. Every state in the country shares this figure."
+    : "Estimated room for new capacity in this region after allowing for unused capacity and queued builds.";
 }
 
 function largestSharePercent(owners: { marketShare: number }[]): number | null {
