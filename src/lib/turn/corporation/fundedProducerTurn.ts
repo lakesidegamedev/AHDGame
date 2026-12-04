@@ -985,6 +985,7 @@ async function prepareRunFundedProducerTurn(
 
   // Real guarded household <-> bank deposit moves (`producerEconomyAccounts` <-> `centralBanks.externalBroadMoney`).
   // Higher rates move savings into banks for fractional-reserve lending; lower rates pull savings out to spend.
+  steps.mark("funded.prepare.beforeHouseholdBank");
   if (bankDepositsOn) {
     demand.nextHouseholdBankDepositByState = await settleHouseholdBankMoves(db, {
       worldEpoch,
@@ -1016,6 +1017,7 @@ async function prepareRunFundedProducerTurn(
       ),
     });
   }
+  steps.mark("funded.prepare.householdBank");
 
   steps.mark("funded.prepare.funding");
   const corpById = new Map(lookups.corporations.map((c) => [c._id.toHexString(), c]));
