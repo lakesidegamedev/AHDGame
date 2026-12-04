@@ -801,8 +801,10 @@ export async function settleSupplyAgreements(args: {
             update: { $inc: { liquidCapital: delta }, $set: { updatedAt: now } },
           },
         });
-        const balance = (freshCapitalByCorpId.get(corpId) ?? corp.liquidCapital ?? 0) + delta;
-        if (!Number.isFinite(balance) || balance < 0)
+        const opening = freshCapitalByCorpId.get(corpId) ?? corp.liquidCapital ?? 0;
+        const balance = opening + delta;
+        // A receipt can pay down an existing deficit. A payment cannot create or deepen one.
+        if (!Number.isFinite(balance) || balance < Math.min(opening, 0))
           throw new Error("Supply settlement cash is invalid");
         cashClosings.push({ corporationId: corpId, balance });
       }

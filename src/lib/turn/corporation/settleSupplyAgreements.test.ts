@@ -560,7 +560,7 @@ describe("settleSupplyAgreements delivery persistence", () => {
     );
   });
 
-  it("uses the current database balance for the solvency floor", async () => {
+  it("caps the payer at current cash and credits a recipient with an existing deficit", async () => {
     const db = createMockDb();
     db.collection("corporations");
     db.collectionMocks.corporations.bulkWrite.mockImplementation(async (ops: unknown[]) => ({
@@ -584,7 +584,7 @@ describe("settleSupplyAgreements delivery persistence", () => {
     db.collectionMocks.corporations.find.mockReturnValue(
       createAsyncIterableCursor([
         { _id: supId, liquidCapital: 500 },
-        { _id: buyId, liquidCapital: 1_000_000 },
+        { _id: buyId, liquidCapital: -10_000 },
       ])
     );
 
@@ -622,6 +622,12 @@ describe("settleSupplyAgreements delivery persistence", () => {
           updateOne: expect.objectContaining({
             filter: expect.objectContaining({ _id: supId }),
             update: expect.objectContaining({ $inc: { liquidCapital: -500 } }),
+          }),
+        }),
+        expect.objectContaining({
+          updateOne: expect.objectContaining({
+            filter: expect.objectContaining({ _id: buyId, liquidCapital: -10_000 }),
+            update: expect.objectContaining({ $inc: { liquidCapital: 500 } }),
           }),
         }),
       ])

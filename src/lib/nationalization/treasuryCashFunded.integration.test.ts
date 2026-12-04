@@ -467,6 +467,37 @@ describe("funded Treasury corporation transfers", () => {
     expect(db.collection("bankMoneyMoves").docs).toHaveLength(1);
   });
 
+  it("conserves a cross-currency fine at the quoted rates and collects it once", async () => {
+    const { db, corpId } = world();
+    db.seed("exchangeRates", [
+      { currencyCode: "USD", rate: 3 },
+      { currencyCode: "CNY", rate: 1 },
+    ]);
+    await db
+      .collection("corporations")
+      .updateOne({ _id: corpId }, { $set: { liquidCurrencyCode: "USD" } });
+    const input = {
+      countryId: "CN" as const,
+      corpId,
+      corpCurrency: "USD" as const,
+      amountLocal: 40,
+      key: "fx-fine",
+      now: new Date(),
+      flow: "regulatory_fine" as const,
+      site: "test",
+    };
+    const expected = 40 / 3;
+    expect(await collectFundedCorporationPayment(db as unknown as Db, input)).toBe(expected);
+    await db.collection("exchangeRates").updateOne({ currencyCode: "USD" }, { $set: { rate: 4 } });
+    expect(await collectFundedCorporationPayment(db as unknown as Db, input)).toBe(expected);
+    expect(db.collection("corporations").docs[0].liquidCapital).toBe(60);
+    expect(db.collection("federalBudget").docs[0]).toMatchObject({
+      treasuryCashLocal: 10 + expected,
+      treasuryBalance: 10 + expected,
+    });
+    expect(db.collection("bankMoneyMoves").docs).toHaveLength(1);
+  });
+
   it("moves nothing when the corporation cannot cover the fine", async () => {
     const { db, corpId } = world();
     const paid = await collectFundedCorporationPayment(db as unknown as Db, {

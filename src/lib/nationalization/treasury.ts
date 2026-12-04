@@ -503,10 +503,9 @@ export async function collectFundedCorporationPayment(
     preset: context.preset,
     observedRate: context.rates.get(treasuryCurrency),
   }).anchorRate;
-  const treasuryAmount = roundSavingsAmount(
-    (amount / corporationRate) * treasuryRate,
-    treasuryCurrency
-  );
+  // Both cash legs carry the quoted anchor value of the assessed fine.
+  const treasuryAmount =
+    corporationRate === treasuryRate ? amount : (amount / corporationRate) * treasuryRate;
   if (!(treasuryAmount > 0)) return 0;
   const treasury = await loadTreasuryAccount(db, input.countryId);
 
@@ -553,7 +552,16 @@ export async function collectFundedCorporationPayment(
       meta: { flow: input.flow },
     },
   });
-  if (settled.status === "replayed" && !settled.error) return treasuryAmount;
+  if (settled.status === "replayed" && !settled.error) {
+    const receipt = await bankMoneyMovesCollection<{ _id: string; legs: MoneyMoveRecordLeg[] }>(
+      db
+    ).findOne({ _id: key }, { projection: { legs: 1 } });
+    const credit = receipt?.legs.find((leg) =>
+      validFrozenLeg(leg, "credit", "federalBudget", "treasuryCashLocal")
+    );
+    if (!credit) throw new Error("Funded corporation payment receipt lacks its Treasury credit");
+    return credit.amount;
+  }
   if (settled.status === "rejected" && (await refusedBeforeAnyCashMoved(db, key))) return 0;
   if (settled.status !== "applied") {
     throw new Error(settled.error ?? "Funded corporation payment is incomplete");
