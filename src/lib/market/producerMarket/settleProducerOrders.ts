@@ -13,7 +13,6 @@ import { reconcileWholeHouseholdPurchases } from "./wholeHouseholdPurchases";
 import { curveSegments, type CurveSegment } from "@/lib/market/producerMarket/curveSegments";
 
 import { sortFundedCountryBookRows } from "@/lib/market/producerMarket/fundedBookRules";
-import { capSharedShares, proRataShares } from "@/lib/market/producerMarket/publicFairShareRules";
 import type {
   SettleProducerMarketStageContext,
   RoutedPool,
@@ -36,9 +35,46 @@ export function settleProducerOrders(
       true
     );
   const clearFairGroup = (group: readonly PurchaseOrder[]): void => {
-    const members = group.map((order) => {
-      const quantityGroup =
-        order.quantityGroup && context.quantityGroups.get(order.quantityGroup.id);
+    type AcctBox = { id: string; cash: number; budget: number; floor: number };
+    const acctById = new Map<string, AcctBox>();
+    const uniqueAccts: AcctBox[] = [];
+    const acctLimitById = new Map<string, number>();
+    const spendLimitById = new Map<string, number>();
+    const qtyLimitById = new Map<string, number>();
+    let nextLimitIdx = group.length;
+    const members = new Array<{
+      order: PurchaseOrder;
+      eligible: ReadonlySet<string> | null | undefined;
+      quantityGroup:
+        | {
+            accountId: string;
+            commodity: string;
+            book: string;
+            maximumUnits: number;
+            countryId?: string;
+            remaining: number;
+          }
+        | undefined;
+      wanted: number;
+      orderLimitIdx: number;
+      acctLimitIdx: number;
+      spendLimitIdx: number;
+      qtyLimitIdx: number;
+      acct: AcctBox;
+      spendBox: { left: number } | undefined;
+      orderResult: ProducerMarketResult["orders"][number];
+      orderBudget: number;
+      capAtOpen: number;
+      capStamp: number;
+    }>(group.length);
+
+    let maxMemberLimitPrice = -Infinity;
+    let initialWanted = 0;
+    for (let i = 0; i < group.length; i++) {
+      const order = group[i];
+      const quantityGroup = order.quantityGroup
+        ? context.quantityGroups.get(order.quantityGroup.id)
+        : undefined;
       const carriedOrder = context.carried.get(order.id);
       let wanted = carriedOrder
         ? carriedOrder.wanted
@@ -47,33 +83,79 @@ export function settleProducerOrders(
       wanted = Math.max(0, wanted - ownTake);
       if (quantityGroup && ownTake > 0)
         quantityGroup.remaining = Math.max(0, quantityGroup.remaining - ownTake);
-      return {
+
+      let acct = acctById.get(order.accountId);
+      if (!acct) {
+        acct = {
+          id: order.accountId,
+          cash: context.cash.get(order.accountId)!,
+          budget: context.budgets.get(order.accountId)!,
+          floor: context.floors.get(order.accountId) ?? 0,
+        };
+        acctById.set(order.accountId, acct);
+        uniqueAccts.push(acct);
+      }
+      let acctLimitIdx = acctLimitById.get(order.accountId);
+      if (acctLimitIdx === undefined) {
+        acctLimitIdx = nextLimitIdx++;
+        acctLimitById.set(order.accountId, acctLimitIdx);
+      }
+      let spendLimitIdx = -1;
+      let spendBox: { left: number } | undefined;
+      if (order.spendGroup) {
+        const sgId = order.spendGroup.id;
+        spendBox = context.spendGroupBoxes.get(sgId);
+        let idx = spendLimitById.get(sgId);
+        if (idx === undefined) {
+          idx = nextLimitIdx++;
+          spendLimitById.set(sgId, idx);
+        }
+        spendLimitIdx = idx;
+      }
+      let qtyLimitIdx = -1;
+      if (order.quantityGroup) {
+        const qgId = order.quantityGroup.id;
+        let idx = qtyLimitById.get(qgId);
+        if (idx === undefined) {
+          idx = nextLimitIdx++;
+          qtyLimitById.set(qgId, idx);
+        }
+        qtyLimitIdx = idx;
+      }
+      members[i] = {
         order,
         eligible: eligibleSetOf(order),
         quantityGroup,
         wanted,
-        orderLimitId: `o:${order.id}`,
-        accountLimitId: `a:${order.accountId}`,
-        spendLimitId: order.spendGroup ? `s:${order.spendGroup.id}` : undefined,
-        quantityLimitId: order.quantityGroup ? `q:${order.quantityGroup.id}` : undefined,
+        orderLimitIdx: i,
+        acctLimitIdx,
+        spendLimitIdx,
+        qtyLimitIdx,
+        acct,
+        spendBox,
+        orderResult: context.orderResults.get(order.id)!,
         orderBudget: carriedOrder
           ? carriedOrder.orderBudget
           : (order.maximumSpend ?? Number.MAX_VALUE),
+        capAtOpen: 0,
+        capStamp: 0,
       };
-    });
-    type Member = (typeof members)[number];
-    let maxMemberLimitPrice = -Infinity;
-    let initialWanted = 0;
-    for (let i = 0; i < members.length; i++) {
-      const m = members[i];
-      if (m.wanted > 0) {
-        initialWanted += m.wanted;
-        if (m.order.maximumUnitPrice > maxMemberLimitPrice)
-          maxMemberLimitPrice = m.order.maximumUnitPrice;
+      if (wanted > 0) {
+        initialWanted += wanted;
+        if (order.maximumUnitPrice > maxMemberLimitPrice)
+          maxMemberLimitPrice = order.maximumUnitPrice;
       }
     }
+    type Member = (typeof members)[number];
     if (!(initialWanted > 0)) return;
-    const key = bookKey(group[0].commodity, group[0].book);
+    const commodity = group[0].commodity;
+    const book = group[0].book;
+    const key = bookKey(commodity, book);
+    let priceRow = context.prices.get(key);
+    let priceRowInserted = priceRow !== undefined;
+    if (!priceRow) {
+      priceRow = { commodity, book, units: 0, value: 0, unitPrice: 0 };
+    }
     const pairRouted = members.some((m) => context.hasRestrictions(m.order));
     const routed = pairRouted || members.some((m) => m.eligible);
     // Reachability depends on route classes, not the number of plants sharing
@@ -149,8 +231,8 @@ export function settleProducerOrders(
           pools,
           offersByPool: context.offersByPool,
           remaining: context.remaining,
-          wanted: members.reduce((sum, m) => sum + Math.max(0, m.wanted), 0),
-          maximumUnitPrice: Math.max(...members.map((m) => m.order.maximumUnitPrice)),
+          wanted: initialWanted,
+          maximumUnitPrice: maxMemberLimitPrice,
           budget: Number.MAX_VALUE,
           curve: context.input.demandCurve,
           ...(routed
@@ -166,30 +248,80 @@ export function settleProducerOrders(
       })),
       ...pools.map(([price, pool]) => ({ price, pool, curve: undefined })),
     ];
-    for (const { price, pool, curve } of segments) {
+
+    // Pre-allocated flat buffers for zero-allocation pro-rata & shared-cap rounds.
+    const segmentLimitIdx = nextLimitIdx;
+    const totalLimitSlots = nextLimitIdx + 1;
+    const limitTotals = new Float64Array(totalLimitSlots);
+    const limitCaps = new Float64Array(totalLimitSlots);
+    const limitStamp = new Int32Array(totalLimitSlots);
+    const touchedLimits = new Int32Array(totalLimitSlots);
+    const openIdx = new Int32Array(members.length);
+    const liveCaps = new Float64Array(members.length);
+    const liveBuf: Member[] = new Array(members.length);
+
+    let propCap = Math.max(members.length, 64);
+    let propMembers: Member[] = new Array(propCap);
+    let propSuppliers: (readonly ProducerOffer[] | undefined)[] = new Array(propCap);
+    let propRouted: (RoutedPool | undefined)[] = new Array(propCap);
+    let propUnits = new Float64Array(propCap);
+    let propShares = new Float64Array(propCap);
+    const ensurePropCapacity = (needed: number) => {
+      if (needed <= propCap) return;
+      while (propCap < needed) propCap *= 2;
+      const nextMembers = new Array<Member>(propCap);
+      const nextSuppliers = new Array<readonly ProducerOffer[] | undefined>(propCap);
+      const nextRouted = new Array<RoutedPool | undefined>(propCap);
+      const nextUnits = new Float64Array(propCap);
+      const nextShares = new Float64Array(propCap);
+      for (let i = 0; i < propMembers.length; i++) {
+        nextMembers[i] = propMembers[i];
+        nextSuppliers[i] = propSuppliers[i];
+        nextRouted[i] = propRouted[i];
+      }
+      nextUnits.set(propUnits);
+      nextShares.set(propShares);
+      propMembers = nextMembers;
+      propSuppliers = nextSuppliers;
+      propRouted = nextRouted;
+      propUnits = nextUnits;
+      propShares = nextShares;
+    };
+
+    let roundStamp = 0;
+    let activeMembers: Member[] = members;
+
+    for (let segIdx = 0; segIdx < segments.length; segIdx++) {
+      const { price, pool, curve } = segments[segIdx];
       context.input.checkBudget?.();
       if (!(pool.total > 0)) continue;
       if (!curve && price > maxMemberLimitPrice) break;
       let anyEligibleAtPrice = false;
-      for (let i = 0; i < members.length; i++) {
-        const m = members[i];
-        if (m.wanted > 0 && price <= m.order.maximumUnitPrice) {
-          anyEligibleAtPrice = true;
-          break;
+      let anyWantedLeft = false;
+      for (let i = 0; i < activeMembers.length; i++) {
+        const m = activeMembers[i];
+        if (m.wanted > 0) {
+          anyWantedLeft = true;
+          if (price <= m.order.maximumUnitPrice) {
+            anyEligibleAtPrice = true;
+          }
         }
       }
+      if (!anyWantedLeft) break;
       if (!anyEligibleAtPrice) continue;
-      // What a member could still buy at this level: target, reservation group,
-      // limit price, and the order, account and spend-group budgets.
+      const invPrice = price > 0 ? 1 / price : 0;
       const capOf = (m: Member): number => {
         if (!(m.wanted > 0) || price > m.order.maximumUnitPrice) return 0;
-        const units = Math.min(m.wanted, m.quantityGroup?.remaining ?? m.wanted);
-        const budget = Math.min(
-          context.budgets.get(m.order.accountId)!,
-          m.orderBudget,
-          (0, context.groupBudget)(m.order)
-        );
-        return Math.min(units, price > 0 ? budget / price : units);
+        const units = m.quantityGroup ? Math.min(m.wanted, m.quantityGroup.remaining) : m.wanted;
+        if (!(units > 0)) return 0;
+        if (!(price > 0)) return units;
+        const sb = m.spendBox ? m.spendBox.left : Number.MAX_VALUE;
+        let budget = m.acct.budget;
+        if (m.orderBudget < budget) budget = m.orderBudget;
+        if (sb < budget) budget = sb;
+        if (!(budget > 0)) return 0;
+        const maxUnits = budget / price;
+        return maxUnits < units ? maxUnits : units;
       };
       // Unrestricted books retain their lazy pooled path. With routes, propose
       // shares at each reachable supplier simultaneously, so the first buyer
@@ -198,147 +330,345 @@ export function settleProducerOrders(
       // Group them once rather than retaining an order-by-supplier fill matrix.
       const cohorts = new Map<string, { suppliers: ProducerOffer[]; live: Member[] }>();
       if (routed) {
-        for (const supplier of curve ? curve.offers : (context.offersByPool.get(pool) ?? [])) {
-          const { key, live } = reachable(supplier);
+        const segOffers = curve ? curve.offers : (context.offersByPool.get(pool) ?? []);
+        for (let i = 0; i < segOffers.length; i++) {
+          const supplier = segOffers[i];
+          const { key: cKey, live } = reachable(supplier);
           if (live.length === 0) continue;
-          const cohort = cohorts.get(key) ?? {
-            suppliers: [],
-            live,
-          };
+          let cohort = cohorts.get(cKey);
+          if (!cohort) {
+            cohort = { suppliers: [], live };
+            cohorts.set(cKey, cohort);
+          }
           cohort.suppliers.push(supplier);
-          cohorts.set(key, cohort);
         }
       }
-      const levels: { suppliers: readonly ProducerOffer[] | undefined; live: Member[] }[] = routed
-        ? [...cohorts.values()]
-        : [{ suppliers: curve && !curve.wholePool ? curve.offers : undefined, live: members }];
+      const levels: {
+        suppliers: readonly ProducerOffer[] | undefined;
+        live: Member[];
+        routedPool: RoutedPool | undefined;
+      }[] = routed
+        ? [...cohorts.values()].map((c) => ({
+            suppliers: c.suppliers,
+            live: c.live,
+            routedPool: undefined,
+          }))
+        : [
+            {
+              suppliers: curve && !curve.wholePool ? curve.offers : undefined,
+              live: activeMembers,
+              routedPool: undefined,
+            },
+          ];
       // Within one price/reachability cohort every purchase draws the same
       // pro-rata seller mix. Use the existing lazy stock primitive instead of
       // walking every seller for every buyer. Flush once before another price
       // or group can observe this stock. Country totals share the same mix;
       // same-owner management values retain their individual site legs.
-      const routedPools = new Map<readonly ProducerOffer[] | undefined, RoutedPool>();
-      for (const { suppliers } of levels) {
+      let hasRoutedSuppliers = false;
+      const EMPTY_INTERNAL = new Map<string, { offer: ProducerOffer; units: number }[]>();
+      for (let li = 0; li < levels.length; li++) {
+        const level = levels[li];
+        const suppliers = level.suppliers;
         if (!suppliers && !context.tracked) continue;
+        if (suppliers) hasRoutedSuppliers = true;
         const sellers = suppliers ?? context.offersByPool.get(pool) ?? [];
         const stock = suppliers ? new ProducerSupplyPool() : pool;
-        const countries = new Map<string | undefined, { offer: ProducerOffer; units: number }>();
-        const internal = new Map<string, { offer: ProducerOffer; units: number }[]>();
-        for (const offer of sellers) {
+        const countries = context.tracked
+          ? new Map<string | undefined, { offer: ProducerOffer; units: number }>()
+          : undefined;
+        const internal = context.tracked
+          ? new Map<string, { offer: ProducerOffer; units: number }[]>()
+          : EMPTY_INTERNAL;
+        for (let si = 0; si < sellers.length; si++) {
+          const offer = sellers[si];
           const units = context.remaining.get(offer.id);
-          if (suppliers) stock.add(offer.id, units);
-          if (context.tracked) {
+          if (suppliers) stock.addUnchecked(offer.id, units);
+          if (countries) {
             const row = countries.get(offer.countryId) ?? { offer, units: 0 };
             row.units += units;
             countries.set(offer.countryId, row);
           }
           if (context.tracked && units > 0 && (offer.internalUnitPrice ?? 0) > 0) {
-            const owned = internal.get(offer.accountId) ?? [];
+            let owned = internal.get(offer.accountId);
+            if (!owned) {
+              owned = [];
+              internal.set(offer.accountId, owned);
+            }
             owned.push({ offer, units });
-            internal.set(offer.accountId, owned);
           }
         }
-        routedPools.set(suppliers, {
+        level.routedPool = {
           stock,
           total: stock.total,
-          countries: [...countries.values()],
+          countries: countries ? [...countries.values()] : [],
           internal,
-        });
+        };
       }
       // A curve segment sells at most its curve share. Every proposal at this
       // level shares that cap, so routed cohorts split it the same way they
       // split a level's stock today.
-      const segmentLimit = curve ? { left: curve.units } : undefined;
-      const supplyOf = (suppliers: readonly ProducerOffer[] | undefined) =>
-        Math.min(
-          suppliers ? routedPools.get(suppliers)!.stock.total : pool.total,
-          segmentLimit?.left ?? Infinity
-        );
-      const openingCap = new Map<Member, number>();
-      for (let round = 0; round <= members.length + cohorts.size; round++) {
-        // Nothing is bought until the proposals are set, so each member's cap
-        // is read once per round; purchases below read it afresh.
-        openingCap.clear();
-        const capAtOpen = (m: Member): number => {
-          let cap = openingCap.get(m);
-          if (cap === undefined) openingCap.set(m, (cap = capOf(m)));
-          return cap;
+      let segmentLeft = curve ? curve.units : Infinity;
+      const hasSegmentLimit = curve !== undefined;
+      const maxRounds = members.length + cohorts.size;
+      for (let round = 0; round <= maxRounds; round++) {
+        roundStamp++;
+        const stamp = roundStamp;
+        let propCount = 0;
+        for (let li = 0; li < levels.length; li++) {
+          const level = levels[li];
+          const rp = level.routedPool;
+          const poolAvail = level.suppliers ? rp!.stock.total : pool.total;
+          const supply = poolAvail < segmentLeft ? poolAvail : segmentLeft;
+          if (!(supply > 0)) continue;
+          const candidates = level.live;
+          let liveCount = 0;
+          for (let ci = 0; ci < candidates.length; ci++) {
+            const m = candidates[ci];
+            if (!(m.wanted > 0)) continue;
+            let cap: number;
+            if (m.capStamp === stamp) {
+              cap = m.capAtOpen;
+            } else {
+              cap = capOf(m);
+              m.capAtOpen = cap;
+              m.capStamp = stamp;
+            }
+            if (cap > 0) {
+              liveBuf[liveCount] = m;
+              liveCaps[liveCount] = cap;
+              openIdx[liveCount] = liveCount;
+              liveCount++;
+            }
+          }
+          if (liveCount === 0) continue;
+          ensurePropCapacity(propCount + liveCount);
+          const base = propCount;
+          for (let k = 0; k < liveCount; k++) {
+            propMembers[base + k] = liveBuf[k];
+            propSuppliers[base + k] = level.suppliers;
+            propRouted[base + k] = rp;
+            propUnits[base + k] = 0;
+          }
+          // Inline zero-allocation water-filling proRataShares matching publicFairShareRules.ts
+          let left = supply;
+          let openCount = liveCount;
+          while (openCount > 0 && left > 0) {
+            let weight = 0;
+            for (let k = 0; k < openCount; k++) weight += liveBuf[openIdx[k]].wanted;
+            let nextOpen = 0;
+            let anyCapped = false;
+            for (let k = 0; k < openCount; k++) {
+              const idx = openIdx[k];
+              const cap = liveCaps[idx];
+              if ((left * liveBuf[idx].wanted) / weight >= cap) {
+                propUnits[base + idx] = cap;
+                left = Math.max(0, left - cap);
+                anyCapped = true;
+              } else {
+                openIdx[nextOpen++] = idx;
+              }
+            }
+            if (!anyCapped) {
+              for (let k = 0; k < openCount; k++) {
+                const idx = openIdx[k];
+                propUnits[base + idx] = (left * liveBuf[idx].wanted) / weight;
+              }
+              break;
+            }
+            openCount = nextOpen;
+          }
+          propCount += liveCount;
+        }
+        if (propCount === 0) break;
+
+        // Inline zero-allocation capSharedShares using dense limit indices.
+        let touchedCount = 0;
+        const addLimit = (idx: number, share: number, cap: number) => {
+          if (limitStamp[idx] !== stamp) {
+            limitStamp[idx] = stamp;
+            limitTotals[idx] = share;
+            limitCaps[idx] = cap;
+            touchedLimits[touchedCount++] = idx;
+          } else {
+            limitTotals[idx] += share;
+            if (cap < limitCaps[idx]) limitCaps[idx] = cap;
+          }
         };
-        const proposals = levels.flatMap(({ suppliers, live: candidates }) => {
-          const supply = supplyOf(suppliers);
-          if (!(supply > 0)) return [];
-          const live = candidates.filter((m) => capAtOpen(m) > 0);
-          const shares = proRataShares(
-            supply,
-            live.map((m) => ({ weight: m.wanted, cap: capAtOpen(m) }))
-          );
-          return live.map((m, i) => ({ m, suppliers, units: shares[i] }));
-        });
-        if (proposals.length === 0) break;
-        const shares = capSharedShares(
-          proposals.map((p) => p.units),
-          proposals.map(({ m }) => [
-            { id: m.orderLimitId, units: capAtOpen(m) },
-            {
-              id: m.accountLimitId,
-              units: price > 0 ? context.budgets.get(m.order.accountId)! / price : Infinity,
-            },
-            ...(m.order.spendGroup
-              ? [
-                  {
-                    id: m.spendLimitId!,
-                    units: price > 0 ? (0, context.groupBudget)(m.order) / price : Infinity,
-                  },
-                ]
-              : []),
-            ...(m.order.quantityGroup
-              ? [{ id: m.quantityLimitId!, units: m.quantityGroup!.remaining }]
-              : []),
-            ...(segmentLimit ? [{ id: "segment", units: segmentLimit.left }] : []),
-          ])
-        );
+        for (let i = 0; i < propCount; i++) {
+          const m = propMembers[i];
+          const share = propUnits[i];
+          addLimit(m.orderLimitIdx, share, m.capAtOpen);
+          addLimit(m.acctLimitIdx, share, price > 0 ? m.acct.budget / price : Infinity);
+          if (m.spendLimitIdx >= 0) {
+            addLimit(
+              m.spendLimitIdx,
+              share,
+              price > 0 ? (m.spendBox ? m.spendBox.left : 0) / price : Infinity
+            );
+          }
+          if (m.qtyLimitIdx >= 0) {
+            addLimit(m.qtyLimitIdx, share, m.quantityGroup!.remaining);
+          }
+          if (hasSegmentLimit) {
+            addLimit(segmentLimitIdx, share, segmentLeft);
+          }
+        }
+        let fits = true;
+        for (let t = 0; t < touchedCount; t++) {
+          const idx = touchedLimits[t];
+          if (limitTotals[idx] > limitCaps[idx]) {
+            fits = false;
+            break;
+          }
+        }
+        if (fits) {
+          for (let i = 0; i < propCount; i++) propShares[i] = propUnits[i];
+        } else {
+          for (let i = 0; i < propCount; i++) {
+            const m = propMembers[i];
+            let scale = 1;
+            let total = limitTotals[m.orderLimitIdx];
+            if (total > 0) {
+              const r = Math.max(0, limitCaps[m.orderLimitIdx]) / total;
+              if (r < scale) scale = r;
+            }
+            total = limitTotals[m.acctLimitIdx];
+            if (total > 0) {
+              const r = Math.max(0, limitCaps[m.acctLimitIdx]) / total;
+              if (r < scale) scale = r;
+            }
+            if (m.spendLimitIdx >= 0) {
+              total = limitTotals[m.spendLimitIdx];
+              if (total > 0) {
+                const r = Math.max(0, limitCaps[m.spendLimitIdx]) / total;
+                if (r < scale) scale = r;
+              }
+            }
+            if (m.qtyLimitIdx >= 0) {
+              total = limitTotals[m.qtyLimitIdx];
+              if (total > 0) {
+                const r = Math.max(0, limitCaps[m.qtyLimitIdx]) / total;
+                if (r < scale) scale = r;
+              }
+            }
+            if (hasSegmentLimit) {
+              total = limitTotals[segmentLimitIdx];
+              if (total > 0) {
+                const r = Math.max(0, limitCaps[segmentLimitIdx]) / total;
+                if (r < scale) scale = r;
+              }
+            }
+            propShares[i] = propUnits[i] * scale;
+          }
+        }
+
         let short = false;
         let moved = 0;
-        proposals.forEach(({ m, suppliers, units }, i) => {
-          const supply = supplyOf(suppliers);
-          const take = Math.min(shares[i], capOf(m), supply);
+        for (let i = 0; i < propCount; i++) {
+          const m = propMembers[i];
+          const suppliers = propSuppliers[i];
+          const rp = propRouted[i];
+          const units = propUnits[i];
+          const poolAvail = suppliers ? rp!.stock.total : pool.total;
+          const supply = poolAvail < segmentLeft ? poolAvail : segmentLeft;
+          const cap = capOf(m);
+          let take = propShares[i];
+          if (cap < take) take = cap;
+          if (supply < take) take = supply;
           if (take < units - 1e-9 * Math.max(1, units)) short = true;
-          if (!(take > 0)) return;
-          const amount = (0, context.buyFromPool)(
+          if (!(take > 0)) continue;
+          const amount = (0, context.buyFromPoolFair)(
             m.order,
+            m.orderResult,
+            m.acct,
+            m.spendBox,
             price,
             pool,
+            priceRow,
             take,
             suppliers,
             supply,
-            routedPools.get(suppliers)
+            rp
           );
+          if (!priceRowInserted) {
+            context.prices.set(key, priceRow);
+            priceRowInserted = true;
+          }
           moved += take;
-          if (segmentLimit) segmentLimit.left = Math.max(0, segmentLimit.left - take);
+          if (hasSegmentLimit) segmentLeft = Math.max(0, segmentLeft - take);
           m.wanted = Math.max(0, m.wanted - take);
           if (m.quantityGroup)
             m.quantityGroup.remaining = Math.max(0, m.quantityGroup.remaining - take);
           m.orderBudget = Math.max(0, m.orderBudget - amount);
-        });
+        }
         if (!short || !(moved > 0)) break;
       }
-      for (const [suppliers, lazy] of routedPools) {
-        if (!suppliers) continue; // The ordinary pool is flushed once at market close.
-        for (const offer of suppliers) {
-          const units = lazy.stock.pooledSold(offer.id);
-          if (!(units > 0)) continue;
-          context.remaining.set(
-            offer.id,
-            Math.min(context.remaining.get(offer.id), lazy.stock.remaining(offer.id))
-          );
-          const seller = context.offerResults.get(offer.id)!;
-          const amount = units * price;
-          seller.soldUnits += units;
-          seller.deliveredUnits += units;
-          seller.revenue += amount;
-          context.cash.set(offer.accountId, (0, context.credited)(offer.accountId, amount));
+      if (hasRoutedSuppliers) {
+        // Flush buyer cash debits before crediting sellers in routedPools.
+        for (let i = 0; i < uniqueAccts.length; i++) {
+          const a = uniqueAccts[i];
+          context.cash.set(a.id, a.cash);
+        }
+        for (let li = 0; li < levels.length; li++) {
+          const suppliers = levels[li].suppliers;
+          const lazy = levels[li].routedPool;
+          if (!suppliers || !lazy) continue;
+          for (let si = 0; si < suppliers.length; si++) {
+            const units = lazy.stock.pooledSoldAt(si);
+            if (!(units > 0)) continue;
+            const offer = suppliers[si];
+            context.remaining.set(
+              offer.id,
+              Math.min(context.remaining.get(offer.id), lazy.stock.remainingAt(si))
+            );
+            const seller = context.offerResults.get(offer.id)!;
+            const amount = units * price;
+            seller.soldUnits += units;
+            seller.deliveredUnits += units;
+            seller.revenue += amount;
+            const nextCash = (0, context.credited)(offer.accountId, amount);
+            context.cash.set(offer.accountId, nextCash);
+            const buyerBox = acctById.get(offer.accountId);
+            if (buyerBox) buyerBox.cash = nextCash;
+          }
         }
       }
+      // Compact activeMembers (and routed cohort member arrays) so exhausted members
+      // are skipped on later levels.
+      if (activeMembers.length > 0) {
+        let alive = 0;
+        for (let i = 0; i < activeMembers.length; i++) {
+          if (activeMembers[i].wanted > 0 && activeMembers[i].orderBudget > 0) alive++;
+        }
+        if (alive < activeMembers.length) {
+          const compacted: Member[] = new Array(alive);
+          let w = 0;
+          for (let i = 0; i < activeMembers.length; i++) {
+            const m = activeMembers[i];
+            if (m.wanted > 0 && m.orderBudget > 0) compacted[w++] = m;
+          }
+          activeMembers = compacted;
+          if (routed && cohortMembers.size > 0) {
+            for (const list of cohortMembers.values()) {
+              let cw = 0;
+              for (let j = 0; j < list.length; j++) {
+                const m = list[j];
+                if (m.wanted > 0 && m.orderBudget > 0) list[cw++] = m;
+              }
+              list.length = cw;
+            }
+          }
+        }
+      }
+      void invPrice;
+    }
+
+    // Flush cached account budgets and cash back to context Maps once on exit.
+    for (let i = 0; i < uniqueAccts.length; i++) {
+      const a = uniqueAccts[i];
+      context.cash.set(a.id, a.cash);
+      context.budgets.set(a.id, a.budget);
     }
   };
   // Phase 2: the ordinary book pass over every order at its residual target.
