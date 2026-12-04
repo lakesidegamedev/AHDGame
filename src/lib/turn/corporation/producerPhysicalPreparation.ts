@@ -539,7 +539,8 @@ export function prepareProducerPhysicalSector(input: {
               currentTurn,
               env.transitionFirstFundedTurn != null
                 ? env.transitionFirstFundedTurn + TRANSITION_WINDOW_TURNS
-                : undefined
+                : undefined,
+              corp.ceoType === "npp"
             )
           : 0)),
     labourCost: 0,
