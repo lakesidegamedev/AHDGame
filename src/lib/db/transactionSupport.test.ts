@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { commandMock, getMongoClientMock } = vi.hoisted(() => ({
   commandMock: vi.fn(),
@@ -45,4 +45,19 @@ describe("assertTransactionSupportAtBoot", () => {
     await expect(assertTransactionSupportAtBoot()).resolves.toBe(false);
     expect(getMongoClientMock).toHaveBeenCalledTimes(2);
   });
+});
+
+it("probes and caches support for each supplied Mongo client", async () => {
+  const { transactionSupportForClient } = await import("./transactionSupport");
+  const replica = vi.fn().mockResolvedValue({ setName: "rs" });
+  const standalone = vi.fn().mockResolvedValue({});
+  const client = (command: typeof replica) =>
+    ({ db: () => ({ command }) }) as unknown as import("mongodb").MongoClient;
+  const a = client(replica),
+    b = client(standalone);
+  expect(await transactionSupportForClient(a)).toBe(true);
+  expect(await transactionSupportForClient(a)).toBe(true);
+  expect(await transactionSupportForClient(b)).toBe(false);
+  expect(replica).toHaveBeenCalledTimes(1);
+  expect(standalone).toHaveBeenCalledTimes(1);
 });

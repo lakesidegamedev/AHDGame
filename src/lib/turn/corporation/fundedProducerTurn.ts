@@ -993,6 +993,7 @@ async function prepareRunFundedProducerTurn(
       opening: householdSourceDoc?.householdBankDepositByState,
       stateForWallet: (walletId) => scopeById.get(walletId)?.stateId,
       apply,
+      applyInTransaction: (tx, moves, options) => producerMoveApplier(tx, turn)(moves, options),
       planned: await quoteFundedHouseholdBankMoves(
         db,
         worldEpoch,

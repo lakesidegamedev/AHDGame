@@ -12,6 +12,28 @@
  */
 import { getMongoClient } from "@/lib/mongodb";
 import * as Sentry from "@sentry/nextjs";
+import type { MongoClient } from "mongodb";
+
+const clientSupport = new WeakMap<MongoClient, Promise<boolean>>();
+
+/** Probe the deployment actually backing a supplied Db, cached per client. */
+export function transactionSupportForClient(client: MongoClient): Promise<boolean> {
+  const cached = clientSupport.get(client);
+  if (cached) return cached;
+  const probe = client
+    .db("admin")
+    .command({ hello: 1 })
+    .then(
+      (hello) =>
+        (typeof hello.setName === "string" && hello.setName.length > 0) || hello.msg === "isdbgrid"
+    )
+    .catch((error: unknown) => {
+      clientSupport.delete(client);
+      throw error;
+    });
+  clientSupport.set(client, probe);
+  return probe;
+}
 
 let transactionSupportPromise: Promise<boolean> | undefined;
 

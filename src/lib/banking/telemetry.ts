@@ -15,6 +15,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Db } from "mongodb";
+import { afterCommit, boundSession, unboundDb } from "@/lib/db/sessionDb";
 import { bankingTelemetryCollection } from "@/lib/db/repositories/bankingTelemetry";
 
 export const BANKING_TELEMETRY_COLLECTION = "bankingTelemetry";
@@ -132,6 +133,12 @@ export async function withBankingTelemetryBatch<T>(
 /** Bump a counter for `turn`. Never awaited, never throws. */
 export function countBankingEvent(db: Db, turn: number, counter: BankingCounter, by = 1): void {
   if (!(by > 0) || !Number.isFinite(by) || !Number.isFinite(turn)) return;
+  if (boundSession(db)) {
+    // Best-effort telemetry must never poison a cash transaction. Register on
+    // this attempt only, and write through the original DB after commit.
+    void afterCommit(db, () => countBankingEvent(unboundDb(db), turn, counter, by));
+    return;
+  }
   if (addToCurrentBatch(db, turn, `counters.${counter}`, by)) return;
   swallow(
     () =>

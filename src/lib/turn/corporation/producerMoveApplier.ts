@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
 import { applyMoneyMove, resumeMoneyMove, type MoneyMove } from "@/lib/banking/moneyMove";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
-import { withSessionDb } from "@/lib/db/sessionDb";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import type { LedgerEntry } from "@/lib/ledger/types";
 import {
@@ -116,7 +116,16 @@ export function producerMoveApplier(db: Db, turn: number) {
           emitSite: "producerMarket/fundedProducerTurn",
         });
     }
-    if (entries.length > 0)
+    if (entries.length > 0 && boundSession(db)) {
+      // A duplicate insert aborts a Mongo transaction even if its error is
+      // caught. Replays keep the original deterministic ledger entry.
+      await ledgerEntriesCollection(db).bulkWrite(
+        entries.map((entry) => ({
+          updateOne: { filter: { _id: entry._id }, update: { $setOnInsert: entry }, upsert: true },
+        })),
+        { ordered: false }
+      );
+    } else if (entries.length > 0)
       await ledgerEntriesCollection(db)
         .insertMany(entries, { ordered: false })
         .catch((error: unknown) => {

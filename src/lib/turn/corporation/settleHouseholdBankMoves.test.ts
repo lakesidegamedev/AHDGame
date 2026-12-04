@@ -194,3 +194,53 @@ it("replays concurrent bank groups without moving balances twice", async () => {
   ]);
   expect(memory.collection("bankMoneyMoves").docs).toHaveLength(2);
 });
+
+it("keeps closing state key order when bank groups finish in reverse order", async () => {
+  const memory = createInMemoryDb();
+  const db = memory as unknown as Db;
+  const planned = householdBankDepositMoves("world", 3, [
+    {
+      walletId: "a",
+      stateId: "a",
+      centralBankId: "A",
+      currencyCode: "USD",
+      localPerAnchor: 1,
+      centralBankCashLocal: 1000,
+      netDepositLocal: 10,
+    },
+    {
+      walletId: "b",
+      stateId: "b",
+      centralBankId: "B",
+      currencyCode: "USD",
+      localPerAnchor: 1,
+      centralBankCashLocal: 1000,
+      netDepositLocal: 20,
+    },
+    {
+      walletId: "c",
+      stateId: "c",
+      centralBankId: "A",
+      currencyCode: "USD",
+      localPerAnchor: 1,
+      centralBankCashLocal: 1000,
+      netDepositLocal: 30,
+    },
+  ]);
+  for (const opening of [{}, { b: 5 }]) {
+    const closing = await settleHouseholdBankMoves(db, {
+      worldEpoch: "world",
+      turn: 3,
+      planned,
+      opening,
+      stateForWallet: (wallet) => wallet,
+      apply: async (moves, options) => {
+        if (moves[0].legs[0].filter?._id === "a")
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        for (const move of moves) options.onApplied(move);
+      },
+    });
+    expect(Object.keys(closing)).toEqual("b" in opening ? ["b", "a", "c"] : ["a", "b", "c"]);
+    expect(closing).toEqual({ a: 10, b: "b" in opening ? 25 : 20, c: 30 });
+  }
+});
