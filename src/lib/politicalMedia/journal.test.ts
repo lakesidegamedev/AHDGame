@@ -99,10 +99,14 @@ describe("political media order journal", () => {
         })
       ).toMatchObject({ status: "applied" });
       await savePoliticalMediaSettlementPlan(db, request.orderId, plan);
-      const order = memory
-        .collection("bankMoneyMoves")
-        .docs.find((row) => row._id === politicalMediaOrderKey(request.orderId))!;
-      if (!tracksDelivery) delete order.politicalMediaOrder.deliveryStatus;
+      const journal = memory.collection("bankMoneyMoves");
+      const orderKey = politicalMediaOrderKey(request.orderId);
+      if (!tracksDelivery) {
+        await journal.updateOne(
+          { _id: orderKey },
+          { $unset: { "politicalMediaOrder.deliveryStatus": "" } }
+        );
+      }
       memory.collection("campaigns").docs.splice(0);
       if (!sellerExists) memory.collection("corporations").docs.splice(0);
 
@@ -116,7 +120,7 @@ describe("political media order journal", () => {
         cash: 250,
         favorability: expected,
       });
-      expect(order.politicalMediaOrder).toMatchObject({
+      expect(journal.docs.find((row) => row._id === orderKey)?.politicalMediaOrder).toMatchObject({
         status: "settling",
         escrowBalanceAnchor: expectedEscrow,
       });
