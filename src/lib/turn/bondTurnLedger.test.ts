@@ -65,6 +65,20 @@ describe("loadPriorBondInterest", () => {
     expect(options.hint).toEqual(BOND_HISTORY_INTEREST_INDEX_KEY);
   });
 
+  it("leaves the settlement-only index choice to the planner", async () => {
+    const { memory, ids } = historyWorld();
+    const aggregate = vi.spyOn(memory.collection("bondHistory"), "aggregate");
+    await loadPriorBondInterest(memory as unknown as Db, ids, 10, true);
+    const [pipeline, options] = aggregate.mock.calls[0] as unknown as [
+      Array<Record<string, unknown>>,
+      { hint?: unknown },
+    ];
+    expect(options.hint).toBeUndefined();
+    expect(pipeline[0]).toEqual({
+      $match: { bondId: { $in: ids }, turn: { $lt: 10 }, interestPaidSource: "settlement" },
+    });
+  });
+
   it("falls back to the $max pipeline when the index is not installed yet", async () => {
     const { memory, ids } = historyWorld();
     const col = memory.collection("bondHistory");

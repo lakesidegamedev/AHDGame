@@ -17,6 +17,13 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
     key: { bondId: 1, totalInterestPaid: -1 },
     name: "bondHistory_bondId_totalInterestPaid",
   },
+  // Covers the bond turn's settlement-only prior-interest query, including
+  // its historical turn cutoff, without fetching each history document.
+  {
+    collection: "bondHistory",
+    key: { interestPaidSource: 1, bondId: 1, totalInterestPaid: -1, turn: 1 },
+    name: "bondHistory_settled_interest_turn",
+  },
   { collection: "shareOrders", key: { status: 1 }, name: "shareOrders_status" },
   // Serves the corporation turn's live-contract load and its expiry sweep.
   {

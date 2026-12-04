@@ -33,9 +33,9 @@ export const BOND_HISTORY_INTEREST_INDEX_KEY = { bondId: 1, totalInterestPaid: -
  * A `$group`/`$max` over bondHistory scans every row ever written. Sorting on
  * `{ bondId, totalInterestPaid: -1 }` and taking `$first` lets the hinted index
  * answer with a DISTINCT_SCAN reading one key per bond; `$sort` descending
- * treats null/missing the same as `$max` does. A world without the index rejects
- * the hint with BadValue, falling back to the `$max` pipeline, so the answer is
- * index-independent.
+ * treats null/missing the same as `$max` does. The settlement-only query lets
+ * the planner choose a covering index, and remains usable before installation.
+ * Other callers retain the old hint and `$max` fallback.
  */
 export async function loadPriorBondInterest(
   db: Db,
@@ -51,17 +51,25 @@ export async function loadPriorBondInterest(
       ...(settledOnly ? { interestPaidSource: "settlement" } : {}),
     },
   };
-  try {
-    return await collection
+  const indexed = (hint?: Record<string, 1 | -1>) =>
+    collection
       .aggregate<{ _id: ObjectId; maxInterest: number }>(
         [
           match,
           { $sort: { ...BOND_HISTORY_INTEREST_INDEX_KEY } },
           { $group: { _id: "$bondId", maxInterest: { $first: "$totalInterestPaid" } } },
         ],
-        { hint: { ...BOND_HISTORY_INTEREST_INDEX_KEY } }
+        hint ? { hint } : {}
       )
       .toArray();
+  if (settledOnly) {
+    // The planner can use the covering index when present. Avoid a hint here:
+    // a missing hinted index aborts the surrounding Mongo transaction, so a
+    // catch-and-retry would not work on worlds awaiting index installation.
+    return indexed();
+  }
+  try {
+    return await indexed({ ...BOND_HISTORY_INTEREST_INDEX_KEY });
   } catch (error) {
     if ((error as { codeName?: string } | null)?.codeName !== "BadValue") throw error;
     return collection
