@@ -255,6 +255,7 @@ export async function runCorporationTurnSideEffects({
           : {}),
         issuerBondsByCorpId: lookups.bondsByCorpId,
         heldBondsByCorpId: lookups.bondsHeldByCorpId,
+        globalSectors: [...lookups.sectorsByCorp.values()].flat(),
         ...(options.batchNppMarketEntryCredit ? { batchRelocationCredit: true } : {}),
       })
   );

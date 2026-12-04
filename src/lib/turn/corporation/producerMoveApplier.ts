@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
 import { applyMoneyMove, resumeMoneyMove, type MoneyMove } from "@/lib/banking/moneyMove";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
-import { withSessionDb } from "@/lib/db/sessionDb";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import type { LedgerEntry } from "@/lib/ledger/types";
 import {
@@ -78,22 +78,22 @@ export function producerMoveApplier(db: Db, turn: number) {
       }
     }
     const entries: LedgerEntry[] = [];
-    for (const move of moves) {
+    const applyOne = async (move: MoneyMove) => {
       let result = await applyMoneyMove(db, move);
       // An existing key may be a move a crash left half done: finish it.
       if (result.status === "replayed") result = await resumeMoneyMove(db, move.key);
       // A Treasury-funded move whose guarded debit found less cash than read
       // moved nothing; the public buyer goes without this turn.
-      if (result.status === "rejected" && options.tolerateRejected) continue;
+      if (result.status === "rejected" && options.tolerateRejected) return;
       // Reconcile funding batches without minting the same cash twice.
       if (result.status === "rejected") {
         const corrected = await reconcileAppliedFunding(db, move);
-        if (corrected) continue;
+        if (corrected) return;
         // The household opening seed lands once per world (its key carries the
         // world epoch). A retry after a later failure in the same turn rebuilds it
         // from that attempt's wage bill, so the amount can differ and the journal
         // refuses the repeat. The seed already landed: it is done, not a failure.
-        if (await householdOpeningAlreadyApplied(db, move)) continue;
+        if (await householdOpeningAlreadyApplied(db, move)) return;
       }
       if (result.status !== "applied" && result.status !== "replayed")
         throw new ProducerMoveDeliveryError(
@@ -115,6 +115,65 @@ export function producerMoveApplier(db: Db, turn: number) {
           balanced: Math.abs(legs.reduce((sum, leg) => sum + leg.anchorAmount, 0)) < 1e-6,
           emitSite: "producerMarket/fundedProducerTurn",
         });
+    };
+
+    // When running outside a bound transaction session with multiple moves,
+    // partition moves into connected components sharing any target document
+    // (collection + _id) so disjoint countries/wallets run concurrently while
+    // moves sharing a central bank, pool, or budget execute strictly in order.
+    if (moves.length > 1 && !boundSession(db)) {
+      const n = moves.length;
+      const parent = Array.from({ length: n }, (_, i) => i);
+      const findRoot = (x: number): number => {
+        while (parent[x] !== x) {
+          parent[x] = parent[parent[x]];
+          x = parent[x];
+        }
+        return x;
+      };
+      const union = (a: number, b: number) => {
+        const ra = findRoot(a);
+        const rb = findRoot(b);
+        if (ra !== rb) parent[rb] = ra;
+      };
+      const ownerByTarget = new Map<string, number>();
+      for (let i = 0; i < n; i++) {
+        for (const leg of moves[i].legs) {
+          if (!leg.collection) continue;
+          const idVal = leg.filter?._id;
+          const key = `${leg.collection}:${idVal !== undefined ? String(idVal) : JSON.stringify(leg.filter ?? {})}`;
+          const prev = ownerByTarget.get(key);
+          if (prev === undefined) ownerByTarget.set(key, i);
+          else union(prev, i);
+        }
+      }
+      const laneMap = new Map<number, MoneyMove[]>();
+      for (let i = 0; i < n; i++) {
+        const root = findRoot(i);
+        let lane = laneMap.get(root);
+        if (!lane) {
+          lane = [];
+          laneMap.set(root, lane);
+        }
+        lane.push(moves[i]);
+      }
+      const lanes = [...laneMap.values()];
+      const concurrency = Math.min(12, lanes.length);
+      let cursor = 0;
+      await Promise.all(
+        Array.from({ length: concurrency }, async () => {
+          while (cursor < lanes.length) {
+            const lane = lanes[cursor++];
+            for (const move of lane) {
+              await applyOne(move);
+            }
+          }
+        })
+      );
+    } else {
+      for (const move of moves) {
+        await applyOne(move);
+      }
     }
     if (entries.length > 0)
       await ledgerEntriesCollection(db)

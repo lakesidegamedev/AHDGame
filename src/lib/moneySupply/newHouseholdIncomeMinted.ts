@@ -65,3 +65,46 @@ export function householdSpendingPowerMinted(
 ): Promise<Map<string, MintedByCurrency>> {
   return newHouseholdIncomeMinted(db, turn, HOUSEHOLD_SPENDING_POWER_KIND);
 }
+
+/**
+ * Single-turn slice of `newHouseholdIncomeMinted` for turn-time audits that
+ * only need this turn's minted anchor total (avoids scanning every prior turn).
+ */
+export async function newHouseholdIncomeMintedForTurn(
+  db: Db,
+  turn: number,
+  kind: string = NEW_HOUSEHOLD_INCOME_KIND
+): Promise<Map<string, { turn: number; turnAnchor: number }>> {
+  const rows = await bankMoneyMovesCollection(db)
+    .aggregate<{
+      _id: string;
+      turn: number;
+      turnAnchor: number;
+    }>([
+      { $match: { kind, status: "applied", turn } },
+      { $project: { legs: 1 } },
+      { $unwind: "$legs" },
+      { $match: { "legs.kind": "mint" } },
+      {
+        $group: {
+          _id: "$legs.valuation.currencyCode",
+          turn: { $sum: "$legs.amount" },
+          turnAnchor: {
+            $sum: {
+              $divide: ["$legs.amount", { $ifNull: ["$legs.valuation.localPerAnchor", 1] }],
+            },
+          },
+        },
+      },
+    ])
+    .toArray();
+  return new Map(rows.map((r) => [r._id, { turn: r.turn, turnAnchor: r.turnAnchor }]));
+}
+
+/** Single-turn slice of `householdSpendingPowerMinted`. */
+export function householdSpendingPowerMintedForTurn(
+  db: Db,
+  turn: number
+): Promise<Map<string, { turn: number; turnAnchor: number }>> {
+  return newHouseholdIncomeMintedForTurn(db, turn, HOUSEHOLD_SPENDING_POWER_KIND);
+}

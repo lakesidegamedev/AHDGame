@@ -7,7 +7,7 @@ import type { SupplyAgreementSettlements } from "./settleSupplyAgreementsAllocat
 const CASH_PHASE = "supply-agreement-cash";
 const CHUNK_PHASE = "supply-agreement-plan-chunk";
 const PROJECTION_PHASE = "supply-agreement-projection";
-const CHUNK_ROWS = 1024;
+const CHUNK_ROWS = 4096;
 export type SupplyPlanPart = Pick<
   SupplyAgreementSettlements,
   "deliveries" | "damages" | "settledPremiums" | "txEntries"
@@ -98,7 +98,7 @@ export async function prepareSupplyCashPlan(
         });
       }
       if (docs.length)
-        await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: true });
+        await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: false });
       return {
         worldId,
         turn,

@@ -828,21 +828,16 @@ async function snapshotApprovalHistoryInSession(
 
   const statePopMap = new Map(allStates.map((s) => [s._id, s.population ?? 0]));
   const nationalAverages = computeNationalAveragesFromMetrics(allMetrics);
-  // SP4: playable countries score their metric base from the hybrid political
-  // model — one provider call per snapshot, applied as baseOverride so
-  // modifiers/damping below stay identical. A playable region missing from the
-  // map (or an unseeded world) falls to BASE_APPROVAL, never the legacy scorer.
-  const politicalBases = isPoliticalApprovalCountry(countryId, true)
-    ? await loadPoliticalApprovalBases(db, countryId, turn)
-    : null;
-  // Pull active governor-address approval modifiers per state in one query
-  // so each state's snapshot includes any in-flight State of the State bump.
-  const addressModifiersByState = await getActiveAddressModifiersByState(db, countryId, turn);
-  // Fairness Act drag: a few-point approval penalty per state whose live
-  // congressional map exceeds its efficiency-gap ceiling (empty when the
-  // redistricting flag is off or the country has no district docs).
-  const fairnessModifiersByState = await getActiveFairnessGapModifiers(db, countryId);
-  const prevByState = await prepareRegionalApprovalHistory(db, countryId);
+  // Run all four independent per-country modifier/history reads in parallel.
+  const [politicalBases, addressModifiersByState, fairnessModifiersByState, prevByState] =
+    await Promise.all([
+      isPoliticalApprovalCountry(countryId, true)
+        ? loadPoliticalApprovalBases(db, countryId, turn)
+        : Promise.resolve(null),
+      getActiveAddressModifiersByState(db, countryId, turn),
+      getActiveFairnessGapModifiers(db, countryId),
+      prepareRegionalApprovalHistory(db, countryId),
+    ]);
   const stateApprovals = allMetrics.map((metrics) => {
     const stateId = metrics._id;
     const weighting = weightingFor(groupsByState, countryId, String(stateId));

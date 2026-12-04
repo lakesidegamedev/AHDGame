@@ -367,28 +367,8 @@ async function prepareRunFundedProducerTurn(
   const wideEconomyWallet = (countryId: string) =>
     producerWalletId(worldEpoch, wideEconomyScope(countryId));
 
-  // Background countries trade their macro economy in this market (#5702).
-  // Empty, after one tier read, on every world without background countries.
-  const background = await loadBackgroundTraders(db, {
-    worldEpoch,
-    budgetCurrency: (countryId) => countryCurrency.get(countryId),
-    rates,
-  });
-  const traders = background.traders;
-
   const carryShare = input.env.publicCarryShare ?? 0;
   const spillShare = input.env.procurementSpillShare ?? 0;
-  const publicCarryIn =
-    carryShare > 0
-      ? await readPublicCarryIn(
-          db,
-          worldEpoch,
-          openingTurn,
-          [...countryCurrency.keys()],
-          publicWallet,
-          (c) => rateOf(countryCurrency.get(c))
-        )
-      : undefined;
   const incomeFloor = input.env.householdIncomeFloor ?? 0;
   const rampMeasureOn = demandScaleRampMeasureOn(input.env);
   const rampActive = demandScaleRampActive(input.env);
@@ -400,9 +380,38 @@ async function prepareRunFundedProducerTurn(
   const externalConsumerOn = (input.env.externalConsumerStage ?? 0) >= 1;
   const consumerFeaturesOn =
     consumerEconomyOn || stateBudgetsOn || bankDepositsOn || floatIncomeOn || externalConsumerOn;
-  const householdSourceDoc =
+  const clearingOn = (input.env.clearingReferenceStage ?? 0) >= 1;
+  const shortageOn = (input.env.shortageGrowthStage ?? 0) >= 1;
+  const freightDispatchOn = lookups.preset === "2027-default" && openingTurn === turn - 1;
+  const wideEconomyOn = (input.env.wideEconomyStage ?? 0) >= 1;
+
+  // All pre-demand reads are independent; run them in one parallel batch.
+  const [
+    background,
+    publicCarryIn,
+    householdSourceDoc,
+    poolsAndBanks,
+    lastOutcome,
+    liveWalletSnapshot,
+    storedWideEconomyBaseline,
+  ] = await Promise.all([
+    loadBackgroundTraders(db, {
+      worldEpoch,
+      budgetCurrency: (countryId) => countryCurrency.get(countryId),
+      rates,
+    }),
+    carryShare > 0
+      ? readPublicCarryIn(
+          db,
+          worldEpoch,
+          openingTurn,
+          [...countryCurrency.keys()],
+          publicWallet,
+          (c) => rateOf(countryCurrency.get(c))
+        )
+      : Promise.resolve(undefined),
     incomeFloor > 0 || consumerFeaturesOn || rampMeasureOn
-      ? await producerHouseholdSourceCollection<{
+      ? producerHouseholdSourceCollection<{
           _id: string;
           shareByCountry?: Record<string, number>;
           baselineMacroIncomeByState?: Record<string, number>;
@@ -412,39 +421,18 @@ async function prepareRunFundedProducerTurn(
           demandScaleRampByCountry?: Record<string, DemandScaleRampCountryState>;
           demandScaleRampShadowByCountry?: Record<string, DemandScaleRampCountryState>;
         }>(db).findOne({ _id: worldEpoch })
-      : null;
-  const openingShareByCountry =
-    incomeFloor > 0 || consumerFeaturesOn
-      ? new Map(Object.entries(householdSourceDoc?.shareByCountry ?? {}))
-      : undefined;
-  const baselineMacroIncomeByState =
-    consumerFeaturesOn && householdSourceDoc?.baselineMacroIncomeByState
-      ? new Map(Object.entries(householdSourceDoc.baselineMacroIncomeByState))
-      : undefined;
-  const {
-    equityPools,
-    bondPools,
-    centralBankExternalBroadMoneyByCountry,
-    centralBankCashLocalById,
-  } =
+      : Promise.resolve(null),
     floatIncomeOn || bankDepositsOn
-      ? await loadConsumerEconomyPoolsAndBanks(db, countryCurrency, rateOf, {
+      ? loadConsumerEconomyPoolsAndBanks(db, countryCurrency, rateOf, {
           loadPools: floatIncomeOn,
           loadBanks: bankDepositsOn,
         })
-      : {
+      : Promise.resolve({
           equityPools: [],
           bondPools: [],
           centralBankExternalBroadMoneyByCountry: new Map<string, number>(),
           centralBankCashLocalById: new Map<string, number>(),
-        };
-  // Last turn's funded clearing price per reachable commodity (clearingReferenceStage),
-  // per lane (automatic asks) and measured shortage per book (shortageGrowthStage),
-  // from one read.
-  const clearingOn = (input.env.clearingReferenceStage ?? 0) >= 1;
-  const shortageOn = (input.env.shortageGrowthStage ?? 0) >= 1;
-  const freightDispatchOn = lookups.preset === "2027-default" && openingTurn === turn - 1;
-  const [lastOutcome, liveWalletSnapshot] = await Promise.all([
+        }),
     producerMarketOutcomesCollection<{
       _id: string;
       clearingPrices?: Record<string, number>;
@@ -484,7 +472,28 @@ async function prepareRunFundedProducerTurn(
           budgetCountries: new Set(countryCurrency.keys()),
         })
       : Promise.resolve(undefined),
+    wideEconomyOn
+      ? producerWideEconomyBaselineCollection<{ _id: string } & WideEconomyBaseline>(db).findOne(
+          { _id: worldEpoch },
+          { projection: { units: 1, realGdp: 1, countryOfState: 1, weight: 1 } }
+        )
+      : Promise.resolve(null),
   ]);
+  const traders = background.traders;
+  const openingShareByCountry =
+    incomeFloor > 0 || consumerFeaturesOn
+      ? new Map(Object.entries(householdSourceDoc?.shareByCountry ?? {}))
+      : undefined;
+  const baselineMacroIncomeByState =
+    consumerFeaturesOn && householdSourceDoc?.baselineMacroIncomeByState
+      ? new Map(Object.entries(householdSourceDoc.baselineMacroIncomeByState))
+      : undefined;
+  const {
+    equityPools,
+    bondPools,
+    centralBankExternalBroadMoneyByCountry,
+    centralBankCashLocalById,
+  } = poolsAndBanks;
   // The first turn with no stored posture anchors seeds them from the recent
   // clearing history (postureAnchorRules), one bounded read.
   if (lastOutcome && !lastOutcome.lanePostureAnchors) {
@@ -521,13 +530,8 @@ async function prepareRunFundedProducerTurn(
   // one, or, on its first turn, the last few settled turns to build it from.
   let wideEconomyBaseline: WideEconomyBaseline | null = null;
   let wideEconomyBaselineTurns: WideEconomyMarketRow[][] | undefined;
-  if ((input.env.wideEconomyStage ?? 0) >= 1) {
-    const stored = await producerWideEconomyBaselineCollection<
-      { _id: string } & WideEconomyBaseline
-    >(db).findOne(
-      { _id: worldEpoch },
-      { projection: { units: 1, realGdp: 1, countryOfState: 1, weight: 1 } }
-    );
+  if (wideEconomyOn) {
+    const stored = storedWideEconomyBaseline;
     if (stored) {
       wideEconomyBaseline = {
         units: stored.units ?? {},
