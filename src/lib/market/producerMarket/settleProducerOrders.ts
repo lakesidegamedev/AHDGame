@@ -44,7 +44,7 @@ export function settleProducerOrders(
     let nextLimitIdx = group.length;
     const members = new Array<{
       order: PurchaseOrder;
-      eligible: ReadonlySet<string> | undefined;
+      eligible: ReadonlySet<string> | null | undefined;
       quantityGroup:
         | {
             accountId: string;
