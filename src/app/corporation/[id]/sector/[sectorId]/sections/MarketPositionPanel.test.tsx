@@ -305,17 +305,15 @@ describe("MarketPositionPanel zero total market explanation", () => {
       />
     );
     const note = screen.getByTestId("market-zero-note").textContent ?? "";
-    expect(note).toContain(
-      "Total market and share are 0 because no producer revenue was recorded here last turn"
-    );
-    expect(note).toContain("not because there were no buyers");
+    expect(note).toContain("Total market measures producer revenue");
+    expect(note).toContain("Paid orders went unfilled");
     expect(note).toContain("Pricing posture");
   });
 
-  it("explains 0 total market without claiming unfilled buyers when no paid orders went unfilled", () => {
+  it("explains a rounded zero total alongside a positive share and fully filled orders", () => {
     render(
       <MarketPositionPanel
-        market={{ ...makeMarket([]), totalMarket: 0, marketShare: 0 }}
+        market={{ ...makeMarket([]), totalMarket: 0, marketShare: 25 }}
         corporation={corporation}
         sector={sector}
         financials={null}
@@ -335,9 +333,10 @@ describe("MarketPositionPanel zero total market explanation", () => {
       />
     );
     const note = screen.getByTestId("market-zero-note").textContent ?? "";
-    expect(note).toContain(
-      "Total market and share are 0 because no producer revenue was recorded here last turn."
-    );
+    expect(screen.getAllByText(/25(?:\.0)?%/).length).toBeGreaterThan(0);
+    expect(note).toContain("rounds small amounts to zero");
+    expect(note).not.toContain("share");
+    expect(note).not.toContain("unfilled");
     expect(note).not.toContain("Pricing posture");
   });
 });

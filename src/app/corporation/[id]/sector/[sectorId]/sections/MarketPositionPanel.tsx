@@ -327,9 +327,9 @@ export default function MarketPositionPanel({
 
       {market.totalMarket <= 0 && (
         <p className="mt-2 text-body-sm leading-snug text-muted" data-testid="market-zero-note">
-          {room?.buildDemand?.some((row) => (row.unmet ?? 0) > 0)
-            ? "Total market and share are 0 because no producer revenue was recorded here last turn, not because there were no buyers. Check Operations → Pricing posture if your ask sat above buyers' limits."
-            : "Total market and share are 0 because no producer revenue was recorded here last turn."}
+          Total market measures producer revenue and rounds small amounts to zero.
+          {room?.buildDemand?.some((row) => (row.unmet ?? 0) > 0) &&
+            " Paid orders went unfilled. Check Operations → Pricing posture to see your asking price."}
         </p>
       )}
 
