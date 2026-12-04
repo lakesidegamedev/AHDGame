@@ -279,3 +279,65 @@ describe("MarketPositionPanel NPP grouping", () => {
     );
   });
 });
+
+describe("MarketPositionPanel zero total market explanation", () => {
+  it("explains 0 total market and 0% share in compact Overview mode when paid orders went unfilled", () => {
+    render(
+      <MarketPositionPanel
+        market={{ ...makeMarket([]), totalMarket: 0, marketShare: 0 }}
+        corporation={corporation}
+        sector={sector}
+        financials={null}
+        compact
+        room={{
+          room: 0,
+          buildDemand: [
+            {
+              commodity: "real_estate_services",
+              scope: "regional",
+              funded: 354,
+              delivered: 0,
+              unmet: 354,
+              capacityUnits: 0,
+            },
+          ],
+        }}
+      />
+    );
+    const note = screen.getByTestId("market-zero-note").textContent ?? "";
+    expect(note).toContain(
+      "Total market and share are 0 because no producer revenue was recorded here last turn"
+    );
+    expect(note).toContain("not because there were no buyers");
+    expect(note).toContain("Pricing posture");
+  });
+
+  it("explains 0 total market without claiming unfilled buyers when no paid orders went unfilled", () => {
+    render(
+      <MarketPositionPanel
+        market={{ ...makeMarket([]), totalMarket: 0, marketShare: 0 }}
+        corporation={corporation}
+        sector={sector}
+        financials={null}
+        room={{
+          room: 0,
+          buildDemand: [
+            {
+              commodity: "healthcare_services",
+              scope: "regional",
+              funded: 100,
+              delivered: 100,
+              unmet: 0,
+              capacityUnits: 0,
+            },
+          ],
+        }}
+      />
+    );
+    const note = screen.getByTestId("market-zero-note").textContent ?? "";
+    expect(note).toContain(
+      "Total market and share are 0 because no producer revenue was recorded here last turn."
+    );
+    expect(note).not.toContain("Pricing posture");
+  });
+});

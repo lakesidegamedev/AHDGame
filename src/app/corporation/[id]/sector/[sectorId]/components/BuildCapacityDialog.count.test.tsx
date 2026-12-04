@@ -128,7 +128,7 @@ it("does not call a mixed funded shortage oversupply when conservative sizing is
   );
   expect(screen.getByTestId("build-market-row-software").textContent).toContain("Covered");
   expect(screen.getByTestId("build-market-headline").textContent).toContain(
-    "New plants would mostly sell Network Services."
+    "Unfilled paid orders are mostly in Network Services, if offers meet buyers' price limits."
   );
   expect(screen.getByText(/Advice, not a limit/)).toBeTruthy();
   expect(screen.getByTestId("build-room").textContent).not.toContain("recommended");
@@ -401,7 +401,7 @@ it("sizes funded building counts from the funded build room", () => {
     "telecommunications"
   );
   expect(screen.getByTestId("build-market-headline").textContent).toContain(
-    "About 4 more network hubs would sell their whole output."
+    "That gap matches about 4 more network hubs, if offers meet buyers' price limits."
   );
   expect(screen.queryByText(/share is fully claimed/i)).toBeNull();
   expect(
@@ -675,4 +675,34 @@ describe("BuildCapacityDialog first income and founding price", () => {
     renderDialog();
     expect(screen.queryByTestId("founding-note")).toBeNull();
   });
+});
+
+it("does not promise seller sales when unfilled regional demand exists alongside zero seller sales", () => {
+  const size = plantSizeUnits("real_estate");
+  renderDialog(
+    vi.fn(),
+    {
+      ...plants,
+      capacityUnits: 485,
+      measuredDemandGapUnits: 0,
+      buildDemand: [
+        {
+          commodity: "real_estate_services",
+          scope: "regional",
+          funded: 354,
+          delivered: 0,
+          unmet: 354,
+          capacityUnits: size * 32,
+        },
+      ],
+    },
+    "real_estate"
+  );
+  const headline = screen.getByTestId("build-market-headline").textContent ?? "";
+  expect(headline).toContain("32 more");
+  expect(headline).toContain("if offers meet buyers' price limits");
+  expect(headline).not.toContain("would sell their whole output");
+  expect(screen.getByTestId("build-market-readout").textContent).toContain(
+    "Actual sales still depend on price and delivery eligibility"
+  );
 });
