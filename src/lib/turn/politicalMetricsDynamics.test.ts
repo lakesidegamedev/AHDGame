@@ -369,7 +369,7 @@ describe("processPoliticalMetricsDynamics", () => {
       .mockImplementation(() =>
         cursorOf([{ _id: "UK", countryId: "UK", contribution: { [family]: 5 }, turn: 7 }])
       );
-    await processPoliticalMetricsDynamics(db as Db, 7, 4);
+    await processPoliticalMetricsDynamics(db as never, 7, 4);
     const ops = db.collectionMocks.politicalMetrics.bulkWrite.mock.calls[0][0] as Array<{
       updateOne: {
         update: { $set: { cabinetResidualsBySource: Record<string, Record<string, number>> } };

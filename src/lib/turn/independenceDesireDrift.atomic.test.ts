@@ -66,5 +66,8 @@ it("applies four bounded rules steps on a scheduled turn", async () => {
   }
   const result = await processIndependenceDesireDrift(db, 8, 4);
   expect(result?.perRegion[0].next).toBe(next);
-  expect(memory.collection("macroMetrics").docs[0].independenceDesire.value).toBe(next);
+  const savedDoc = memory.collection("macroMetrics").docs[0] as {
+    independenceDesire: { value: number };
+  };
+  expect(savedDoc.independenceDesire.value).toBe(next);
 });
