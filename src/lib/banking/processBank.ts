@@ -634,7 +634,7 @@ export async function processOneBank(
       bankingTurnPublicationFilter({
         bankId: corp._id,
         countryId: live.countryId,
-        charteredTurn: charter.charteredTurn,
+        charteredTurn: live.bankCharter.charteredTurn,
         currency,
         turn,
         observedIncomeTurn: publicationCharter.lastBankingIncomeTurn,
