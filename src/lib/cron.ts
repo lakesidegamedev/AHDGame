@@ -556,9 +556,9 @@ export async function initializeCronJobs() {
         async () => {
           try {
             const tick = await trackCheckpoint(checkpoint, () => runNppSubhourTick(group));
-            if (tick) console.log("[Cron] NPP sub-hour tick", group, tick);
+            if (tick) logger.info("Cron", "NPP sub-hour tick", { group, ...tick });
           } catch (error) {
-            console.error("[Cron] NPP sub-hour tick failed:", group, error);
+            logger.error("Cron", "NPP sub-hour tick failed", error, { group });
             Sentry.captureException(error, { tags: { component: "cron", job: checkpoint } });
           }
         },

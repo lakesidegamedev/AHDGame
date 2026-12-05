@@ -93,7 +93,7 @@ describe("NPP sub-hour ticks", () => {
     const context = {
       newTurn: 57,
       gameState: await state(),
-    } as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
+    } as unknown as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
     const runPhase = vi.fn(async (_phase, run: () => Promise<object>) => run());
     const markPhaseSkipped = vi.fn();
     const runtime = { runPhase, markPhaseSkipped } as unknown as TurnPhaseRuntime;
@@ -157,7 +157,7 @@ describe("NPP sub-hour ticks", () => {
       newTurn: 57,
       gameState: await state(),
       config: null,
-    } as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
+    } as unknown as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
     const runPhase = vi.fn(async (_phase, run: () => Promise<object>) => run());
     const markPhaseSkipped = vi.fn();
     const runtime = { runPhase, markPhaseSkipped } as unknown as TurnPhaseRuntime;

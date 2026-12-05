@@ -7,6 +7,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { GameState } from "@/lib/db/types/gameState";
 import { getDb } from "@/lib/mongodb";
 import { runInAuditContext, voidWithCapture } from "@/lib/observability/context";
+import { logger } from "@/lib/observability/logger";
 import { isSingleplayer } from "@/lib/singleplayer";
 import { computeGameNow } from "@/lib/time/computeGameNow";
 import { getEconomyPausePredicate } from "@/lib/turn/economyPause";
@@ -78,7 +79,7 @@ export async function runNppBillSponsorshipForTurn(
   });
   const billsProposed = await processNppBillSponsorship(context);
   if (billsProposed > 0) {
-    console.log(`[Turn] NPP bill sponsorship: ${billsProposed} bills introduced`);
+    logger.info("Turn", `NPP bill sponsorship: ${billsProposed} bills introduced`);
   }
   return { billsProposed };
 }
