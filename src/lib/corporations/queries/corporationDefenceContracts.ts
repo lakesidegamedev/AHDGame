@@ -4,6 +4,8 @@ import { listOpenBoardOffers } from "@/lib/db/collections/defenceBoardOffers";
 import { BOARD_BASIS_TEXT } from "@/lib/db/types/defenceBoardOffer";
 import { standingFromContracts } from "@/lib/military/procurementBoard/sign";
 import {
+  BOARD_MAX_LIVE_ORDERS_PER_CORPORATION,
+  boardOrderRoom,
   deliveryForecast,
   offerTurnsLeft,
   type DeliveryForecast,
@@ -168,6 +170,10 @@ export interface CorporationDefenceView {
   totalNetMargin: number;
   /** Local currency governments still have committed against this corporation's live orders. */
   totalEncumbered: number;
+  /** Board requirements this corporation is still building, counting only live orders. */
+  liveBoardOrders: number;
+  /** Board requirements it may hold at once, so one supplier cannot take the board. */
+  boardOrderCap: number;
 }
 
 /**
@@ -214,6 +220,12 @@ export async function loadCorporationDefenceContracts(
 
   // Reuses the contract list already read above rather than querying it a second time.
   const standing = corp ? standingFromContracts(contracts, corp.countryId) : 100;
+  const liveBoardOrders = contracts.filter(
+    (contract) =>
+      contract.boardOfferId != null &&
+      (contract.status === "pending" || contract.status === "active")
+  ).length;
+  const boardRoom = boardOrderRoom(liveBoardOrders);
   const offers = corp ? await listOpenBoardOffers(db, corp.countryId) : [];
   const board: CorporationBoardOfferView[] = offers.map((offer) => {
     // Same questions the signing route asks, so the board does not offer a dead button.
@@ -226,6 +238,11 @@ export async function loadCorporationDefenceContracts(
     }
     if (standing < offer.minStanding) {
       reasons.push(`standing is ${standing} of ${offer.minStanding}`);
+    }
+    if (boardRoom === 0) {
+      reasons.push(
+        `holding ${liveBoardOrders} of ${BOARD_MAX_LIVE_ORDERS_PER_CORPORATION} board orders`
+      );
     }
     return {
       _id: offer._id.toString(),
@@ -371,5 +388,7 @@ export async function loadCorporationDefenceContracts(
     totalEarned: rows.reduce((s, r) => s + r.earned, 0),
     totalNetMargin: rows.reduce((s, r) => s + r.amountPaid - r.productionCostPaid, 0),
     totalEncumbered: rows.reduce((s, r) => s + r.encumberedAmount, 0),
+    liveBoardOrders,
+    boardOrderCap: BOARD_MAX_LIVE_ORDERS_PER_CORPORATION,
   };
 }

@@ -318,6 +318,13 @@ export default function DefenceContractsTab({
                 "Counts only postings this corporation's plants, research and standing already qualify for"
               )}
               {figure("Posted value", formatAmount(boardValue))}
+              {figure(
+                "Board orders held",
+                `${(defence?.liveBoardOrders ?? 0).toLocaleString("en-US")} of ${(
+                  defence?.boardOrderCap ?? 0
+                ).toLocaleString("en-US")}`,
+                "Posted requirements this corporation is building. One supplier cannot hold more than the cap, so the board stays open to everyone."
+              )}
             </dl>
             {isCeo && boardPlants.length > 0 && (
               <label className="flex flex-wrap items-center gap-2 py-1 text-body-sm text-muted">

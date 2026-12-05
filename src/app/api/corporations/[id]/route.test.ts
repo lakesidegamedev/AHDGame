@@ -123,6 +123,10 @@ describe("GET /api/corporations/[id]", () => {
         board: [],
         boardPlants: [],
         standing: 100,
+        // Board work this corporation is holding, against the ceiling that keeps one supplier
+        // from taking every posting.
+        liveBoardOrders: 0,
+        boardOrderCap: 6,
       },
     });
   });

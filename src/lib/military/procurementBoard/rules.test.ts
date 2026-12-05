@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOARD_MAX_LIVE_ORDERS_PER_CORPORATION,
   BOARD_MAX_LOTS_PER_OFFER,
   BOARD_MAX_OPEN_PER_COUNTRY,
   BOARD_MAX_READINESS_SUPPRESSION,
@@ -8,6 +9,7 @@ import {
   BOARD_URGENT_PRICE_MULTIPLIER,
   arsenalReadiness,
   arsenalTargetLots,
+  boardOrderRoom,
   boardBasePrice,
   boardLateFee,
   boardLiquidityPrice,
@@ -171,6 +173,20 @@ describe("money-scaled pricing", () => {
 
   it("caps the reserve target so a cheap lot cannot outgrow the board", () => {
     expect(arsenalTargetLots(60_000_000_000, 1)).toBe(BOARD_MAX_TARGET_LOTS);
+  });
+});
+
+describe("boardOrderRoom", () => {
+  it("counts down from the cap as a supplier holds work", () => {
+    expect(boardOrderRoom(0)).toBe(BOARD_MAX_LIVE_ORDERS_PER_CORPORATION);
+    expect(boardOrderRoom(4)).toBe(BOARD_MAX_LIVE_ORDERS_PER_CORPORATION - 4);
+  });
+
+  // One supplier holding the ceiling must be told no, not allowed to exceed it.
+  it("never goes negative, however far over the cap the supplier is", () => {
+    expect(boardOrderRoom(BOARD_MAX_LIVE_ORDERS_PER_CORPORATION)).toBe(0);
+    expect(boardOrderRoom(BOARD_MAX_LIVE_ORDERS_PER_CORPORATION + 3)).toBe(0);
+    expect(boardOrderRoom(-2)).toBe(BOARD_MAX_LIVE_ORDERS_PER_CORPORATION);
   });
 });
 
