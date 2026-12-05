@@ -42,11 +42,16 @@ function makeMockDb({
     },
     indexFundPositions: {
       find: vi.fn((filter: { corporationId?: ObjectId }) => ({
-        toArray: vi.fn().mockResolvedValue(
-          indexFundPositions.filter(
-            (p) => (p.units as number) > 0 && (!filter?.corporationId || (p.corporationId as ObjectId).equals(filter.corporationId))
-          )
-        ),
+        toArray: vi
+          .fn()
+          .mockResolvedValue(
+            indexFundPositions.filter(
+              (p) =>
+                (p.units as number) > 0 &&
+                (!filter?.corporationId ||
+                  (p.corporationId as ObjectId).equals(filter.corporationId))
+            )
+          ),
       })),
       findOne: vi.fn(async (filter: { corporationId?: ObjectId; fundId?: ObjectId }) => {
         return (

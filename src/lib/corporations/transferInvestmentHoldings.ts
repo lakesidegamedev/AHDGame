@@ -13,10 +13,7 @@ export interface InvestmentHoldingsTransferResult {
   transferredImfReceivables: number;
 }
 
-function mergeShareholderEntries(
-  existing: Shareholder,
-  incoming: Shareholder
-): Shareholder {
+function mergeShareholderEntries(existing: Shareholder, incoming: Shareholder): Shareholder {
   const existingShares = existing.shares ?? 0;
   const incomingShares = incoming.shares ?? 0;
   const totalShares = existingShares + incomingShares;
@@ -127,9 +124,7 @@ export async function transferCorporationInvestmentHoldings(
     }
 
     const withoutFrom = shareholders.filter((s) => !s.corporationId?.equals(fromId));
-    const mergedIncoming = fromEntries.reduce((acc, entry) =>
-      mergeShareholderEntries(acc, entry)
-    );
+    const mergedIncoming = fromEntries.reduce((acc, entry) => mergeShareholderEntries(acc, entry));
     const existingToIdx = withoutFrom.findIndex((s) => s.corporationId?.equals(toId));
     const nextShareholders = [...withoutFrom];
     if (existingToIdx >= 0) {
@@ -157,9 +152,7 @@ export async function transferCorporationInvestmentHoldings(
   }
 
   // 2. Bonds held by `fromId` as a creditor.
-  const heldBonds = await bondsCollection(db)
-    .find({ "holders.corporationId": fromId })
-    .toArray();
+  const heldBonds = await bondsCollection(db).find({ "holders.corporationId": fromId }).toArray();
 
   for (const bond of heldBonds) {
     const holders = bond.holders ?? [];
