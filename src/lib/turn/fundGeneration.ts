@@ -14,7 +14,8 @@ import {
 import { campaignAnchorToLocal } from "@/lib/campaigns/campaignCurrency";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import type { AnyBulkWriteOperation } from "mongodb";
-import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
+import { loadAnchorRateMap, loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import {
   emitTreasuryTransactionsBulk,
   type BulkTreasuryTransactionArgs,
@@ -57,6 +58,52 @@ export async function processFundGeneration(
     async () => {
       const rootDb = await getDb();
       const generationTurn = turn ?? (await getCurrentTurn(rootDb));
+      const [
+        campaignRates,
+        preset,
+        gameConfig,
+        parties,
+        statePartyOrgs,
+        txThresholds,
+        stateMap,
+        turnLengthMinutes,
+        anchorRates,
+      ] = await Promise.all([
+        loadCampaignCurrencyRates(rootDb),
+        getGameStatePresetOrDefault(rootDb),
+        gameConfigCollection(rootDb).findOne(
+          { _id: "default" },
+          { projection: { campaignEraPriceLevelEnabled: 1, campaignLiveGdpBasisEnabled: 1 } }
+        ),
+        politicalPartiesCollection<PoliticalPartyType>(rootDb)
+          .find({}, { projection: { sequentialId: 1, countryId: 1, name: 1, nationalTaxRate: 1 } })
+          .toArray(),
+        statePartyOrgCollection(rootDb)
+          .find(
+            {},
+            {
+              projection: { _id: 1, stateId: 1, partyId: 1, countryId: 1, stateTaxRate: 1 },
+            }
+          )
+          .toArray(),
+        loadTxThresholds(rootDb),
+        preloadedStateMap ??
+          (async () =>
+            new Map(
+              (
+                await (
+                  await getStatesCollection(rootDb)
+                )
+                  .find({}, { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } })
+                  .toArray()
+              ).map((state) => [state._id, state])
+            ))(),
+        loadTurnLengthMinutes(rootDb),
+        loadAnchorRateMap(
+          rootDb,
+          Object.values(COUNTRY_CURRENCY_MAP).map((currencyCode) => ({ currencyCode }))
+        ),
+      ]);
       return withTurnValueSettlement(
         rootDb,
         "player-fund-generation",
@@ -85,73 +132,21 @@ export async function processFundGeneration(
           if (freshCharacters.length === 0)
             return { totalGenerated: 0, totalStateTaxes: 0, totalNationalTaxes: 0 };
 
-          const campaignRates = await loadCampaignCurrencyRates(db);
-          // GDP-baseline era for income math: the world's reset preset, so
-          // historical worlds scale against their own denomination (issue #798).
-          const preset = await getGameStatePresetOrDefault(db);
-          const gameConfig = await gameConfigCollection(db).findOne(
-            { _id: "default" },
-            { projection: { campaignEraPriceLevelEnabled: 1, campaignLiveGdpBasisEnabled: 1 } }
-          );
           const priceLevel = resolveCampaignPriceLevel(
             gameConfig?.campaignEraPriceLevelEnabled,
             preset
           );
-
-          const stateMap =
-            preloadedStateMap ??
-            new Map(
-              (
-                await (
-                  await getStatesCollection(db)
-                )
-                  .find({}, { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } })
-                  .toArray()
-              ).map((s) => [s._id, s])
-            );
 
           const nationalGdpIndex = campaignGdpPerCapitaIndex(stateMap.values(), {
             live: gameConfig?.campaignLiveGdpBasisEnabled === true,
             preset,
           });
 
-          const partyMembers = freshCharacters.filter(
-            (character) => character.party !== "independent" && stateMap.has(character.homeState)
-          );
           // Use composite keys to avoid cross-country sequential ID collisions.
-          const parties = partyMembers.length
-            ? await politicalPartiesCollection<PoliticalPartyType>(db)
-                .find(
-                  {},
-                  { projection: { sequentialId: 1, countryId: 1, name: 1, nationalTaxRate: 1 } }
-                )
-                .toArray()
-            : [];
           const partyMap = new Map(
             parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p])
           );
 
-          const statePartyIds = [
-            ...new Set(
-              partyMembers.map((character) => `${character.homeState}_${character.party}`)
-            ),
-          ];
-          const statePartyOrgs = statePartyIds.length
-            ? await statePartyOrgCollection(db)
-                .find(
-                  { _id: { $in: statePartyIds } },
-                  {
-                    projection: {
-                      _id: 1,
-                      stateId: 1,
-                      partyId: 1,
-                      countryId: 1,
-                      stateTaxRate: 1,
-                    },
-                  }
-                )
-                .toArray()
-            : [];
           const statePartyMap = new Map(
             statePartyOrgs.map((sp) => [`${sp.stateId}_${sp.partyId}`, sp])
           );
@@ -282,13 +277,6 @@ export async function processFundGeneration(
             await (await getCharactersCollection(db)).bulkWrite(characterOps);
           }
 
-          let txThresholds: Awaited<ReturnType<typeof loadTxThresholds>> | undefined;
-          // Character income and party tax receipts share the phase's commit.
-          if (txCharEntries.length > 0) {
-            txThresholds = await loadTxThresholds(db);
-            await emitTxBulk(db, txCharEntries, txThresholds);
-          }
-
           if (nationalTreasuryUpdates.size > 0) {
             const partyOps = [...nationalTreasuryUpdates.values()].map(({ amount, _id }) => ({
               updateOne: {
@@ -383,12 +371,15 @@ export async function processFundGeneration(
 
           await emitTreasuryTransactionsBulk(db, treasuryTxEntries);
 
-          // Party taxes fund party treasuries, not the federal budget. Emit the
-          // same party accounts changed above so stock-flow follows real balances.
-          if (partyDuesTxEntries.length > 0) {
-            txThresholds ??= await loadTxThresholds(db);
-            await emitTxBulk(db, partyDuesTxEntries, txThresholds);
+          const txEntries = [...txCharEntries, ...partyDuesTxEntries];
+          for (const entry of txEntries) {
+            const rate = anchorRates.get(entry.currencyCode);
+            if (rate && Number.isFinite(rate) && rate > 0 && entry.anchorAmount === undefined) {
+              entry.anchorAmount = entry.amount / rate;
+            }
           }
+          if (txEntries.length > 0)
+            await emitTxBulk(db, txEntries, txThresholds, { turnLengthMinutes });
 
           return { totalGenerated, totalStateTaxes, totalNationalTaxes };
         }

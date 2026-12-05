@@ -212,7 +212,7 @@ function samePhysicalImage(sector: CorporateSector, state: ProducerCapacityState
   return (
     sector.capitalStock === state.ownedDailyUnits &&
     sector.capacityBookAnchor === state.paidBookAnchor &&
-    JSON.stringify(sector.buildQueue) === JSON.stringify(state.buildQueue)
+    sameImageValue(sector.buildQueue, state.buildQueue)
   );
 }
 
@@ -262,33 +262,60 @@ function isEmptyStockRow(row: unknown): boolean {
 }
 
 /**
- * An inventory image as JSON, with country-scoped books made comparable
+ * Compare inventory images with country-scoped books made comparable
  * (scopeNeutralBook) and empty stock rows left out. A plan drops a zero-unit
  * row for a good the plant no longer handles (a store carries no output
  * stock), so the stored image may still list it. Leaving it out changes no
  * units and no value; any row that holds stock still has to match.
  */
-function comparableInventory(image: unknown): string {
-  return JSON.stringify(image, (key, value) =>
-    (key === "inputStock" || key === "outputStock") && Array.isArray(value)
-      ? value.filter((row) => !isEmptyStockRow(row))
-      : key === "book" || !value || typeof value !== "object" || Array.isArray(value)
-        ? value
-        : typeof value.book === "string" && typeof value.commodity === "string"
-          ? { ...value, book: scopeNeutralBook(value.book, value.commodity) }
-          : value
-  );
+function sameImageValue(left: unknown, right: unknown, equivalent = false, key = ""): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    const a =
+      equivalent && (key === "inputStock" || key === "outputStock")
+        ? left.filter((row) => !isEmptyStockRow(row))
+        : left;
+    const b =
+      equivalent && (key === "inputStock" || key === "outputStock")
+        ? right.filter((row) => !isEmptyStockRow(row))
+        : right;
+    return (
+      a.length === b.length &&
+      a.every((value, index) => sameImageValue(value, b[index], equivalent))
+    );
+  }
+  if (Array.isArray(left) || Array.isArray(right)) return false;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const a = left as Record<string, unknown>;
+  const b = right as Record<string, unknown>;
+  const keysA = Object.keys(a).filter((name) => a[name] !== undefined);
+  const keysB = Object.keys(b).filter((name) => b[name] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((name) => {
+    if (!(name in b)) return false;
+    if (
+      equivalent &&
+      name === "book" &&
+      typeof a.commodity === "string" &&
+      typeof b.commodity === "string"
+    ) {
+      return (
+        typeof a.book === "string" &&
+        typeof b.book === "string" &&
+        scopeNeutralBook(a.book, a.commodity) === scopeNeutralBook(b.book, b.commodity)
+      );
+    }
+    return sameImageValue(a[name], b[name], equivalent, name);
+  });
 }
 
 export function compareProducerInventory(
   storedInventory: unknown,
   expectedInventory: unknown
 ): "exact" | "equivalent" | "different" {
-  // Native serialization suffices when both use the same book names.
-  if (JSON.stringify(storedInventory) === JSON.stringify(expectedInventory)) return "exact";
-  return comparableInventory(storedInventory) === comparableInventory(expectedInventory)
-    ? "equivalent"
-    : "different";
+  // Compare exact stock before allowing empty rows and scoped book aliases.
+  if (sameImageValue(storedInventory, expectedInventory)) return "exact";
+  return sameImageValue(storedInventory, expectedInventory, true) ? "equivalent" : "different";
 }
 
 interface PhysicalVerification {
@@ -301,6 +328,8 @@ interface PhysicalVerification {
    * only after scopeNeutralBook. The receipt write must match what is stored.
    */
   storedOpeningInventory: Map<string, unknown>;
+  openingInventories: ReturnType<typeof inventoryImages>;
+  closingInventories: ReturnType<typeof inventoryImages>;
 }
 
 async function verifyPhysicalTargets(
@@ -308,42 +337,47 @@ async function verifyPhysicalTargets(
   frozen: FrozenProducerTurn
 ): Promise<PhysicalVerification> {
   const turn = frozen.request.turn;
-  // Projected reads verify all sectors and the corporations that own them now
-  // before any cash lands. The ownership read follows the sector read because
-  // a mid-turn transfer can name a corporation the plan never saw.
+  // Projected reads verify sectors and frozen owners before any cash lands.
   const sectors = corporateSectorsCollection(db);
-  const existing = await sectors
-    .find(
-      { _id: { $in: frozen.targets.map((t) => new ObjectId(t.sectorId)) } },
-      {
-        projection: {
-          _id: 1,
-          corporationId: 1,
-          "producerSettlement.worldEpoch": 1,
-          "producerSettlement.turn": 1,
-          capitalStock: 1,
-          capacityBookAnchor: 1,
-          buildQueue: 1,
-          producerCapacity: 1,
-          sectorType: 1,
-          producerInventory: 1,
+  const [existing, corporations] = await Promise.all([
+    sectors
+      .find(
+        { _id: { $in: frozen.targets.map((t) => new ObjectId(t.sectorId)) } },
+        {
+          projection: {
+            _id: 1,
+            corporationId: 1,
+            "producerSettlement.worldEpoch": 1,
+            "producerSettlement.turn": 1,
+            capitalStock: 1,
+            capacityBookAnchor: 1,
+            buildQueue: 1,
+            producerCapacity: 1,
+            sectorType: 1,
+            producerInventory: 1,
+          },
+        }
+      )
+      .toArray(),
+    corporationsCollection(db)
+      .find(
+        {
+          _id: {
+            $in: [
+              ...new Set([
+                ...frozen.targets.map((target) => target.corporationId),
+                ...frozen.bindings.flatMap((binding) =>
+                  binding.kind === "corporation" ? [binding.corporationId] : []
+                ),
+              ]),
+            ].map((id) => new ObjectId(id)),
+          },
         },
-      }
-    )
-    .toArray();
+        { projection: { _id: 1 } }
+      )
+      .toArray(),
+  ]);
   const byId = new Map(existing.map((sector) => [sector._id.toHexString(), sector]));
-  const corporationIds = [
-    ...new Set([
-      ...frozen.targets.map((target) => target.corporationId),
-      ...existing.map((sector) => sector.corporationId.toHexString()),
-    ]),
-  ];
-  const corporations = await corporationsCollection(db)
-    .find(
-      { _id: { $in: corporationIds.map((id) => new ObjectId(id)) } },
-      { projection: { _id: 1 } }
-    )
-    .toArray();
   const existingCorporations = new Set(corporations.map((corp) => corp._id.toHexString()));
   const capacities = new Map(frozen.capacities.map((row) => [row.producerId, row.closing]));
   const openingInventories = inventoryImages(frozen, false);
@@ -422,7 +456,13 @@ async function verifyPhysicalTargets(
       throw new Error(`Dissolved producer owner ${frozenOwner} has nowhere to book its cash`);
     if (frozenBinding) cashRedirect.set(frozenBinding.accountId, currentBinding.accountId);
   }
-  return { turnWarnings, cashRedirect, storedOpeningInventory };
+  return {
+    turnWarnings,
+    cashRedirect,
+    storedOpeningInventory,
+    openingInventories,
+    closingInventories,
+  };
 }
 
 /**
@@ -844,10 +884,8 @@ export async function settleProducerTurn(
   const prepared = redirectFrozenOwnerCash(frozen, verification.cashRedirect);
   const sectors = corporateSectorsCollection(db);
   const capacities = new Map(frozen.capacities.map((row) => [row.producerId, row.closing]));
-  const openingInventories = inventoryImages(frozen, false);
-  const closingInventories = inventoryImages(frozen, true);
+  const { openingInventories, closingInventories } = verification;
   const cash = claimedCash ?? cashWithLedger(prepared, record.digest);
-  await assertProducerTurnFence(db, frozen.worldEpoch, turn);
   clock.lap("settlePrepMs");
   const settled = await settleTransition(db, cash);
   clock.lap("settleTransitionMs");

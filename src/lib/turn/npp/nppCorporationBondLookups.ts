@@ -4,6 +4,7 @@ import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { isCorporateIssuerBond } from "@/lib/bonds/corporateCredit";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import type { NppCorpDecisionContext } from "./corpDecisionTypes";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 
 export interface NppCorporationDecisionPreload {
   groupMembership?: import("@/lib/corporations/groups/groupMembership").GroupMembership;
@@ -11,6 +12,7 @@ export interface NppCorporationDecisionPreload {
   cohortParity?: { modulus: number; remainder: number };
   /** Optional preloaded world sectors (used for global saturation/active buckets without re-scanning Mongo). */
   globalSectors?: readonly CorporateSector[];
+  fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
   /** Optional preloaded states (used for country/open-market mapping without re-scanning Mongo). */
   states?: readonly Pick<State, "_id" | "countryId">[];
   settledBudgetBasisByCorpId?: ReadonlyMap<

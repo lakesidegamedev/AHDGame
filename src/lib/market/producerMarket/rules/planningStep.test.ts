@@ -13,13 +13,24 @@ describe("producer planning damping", () => {
       expect(tightenProducerPlanningOscillation(target - previous, previousDelta, 0, 0)).toBe(
         undefined
       );
-      const expected = target <= previous ? target : (previous + target) / 2;
+      const expected =
+        target <= previous
+          ? target
+          : previous + (target - previous) * (previousDelta > 0 ? 0.75 : 0.5);
       const next = dampProducerPlanningStep(previous, target, previousDelta, 0, 0);
       expect(next).toBe(expected);
       expect(next).toBe(dampProducerPlanningStep(previous, target, previousDelta));
       previousDelta = next - previous;
       previous = next;
     }
+  });
+
+  it("accelerates consecutive upward steps and keeps the first step damped", () => {
+    expect(dampProducerPlanningStep(0, 100, 0)).toBe(50);
+    expect(dampProducerPlanningStep(50, 100, 50)).toBe(87.5);
+    expect(dampProducerPlanningStep(87.5, 100, 37.5)).toBe(96.875);
+    expect(dampProducerPlanningStep(96.875, 100, -1)).toBe(97.125);
+    expect(dampProducerPlanningStep(50, 100, 10, 1)).toBe(75);
   });
 
   it("keeps the original reversal step and ignores zero deltas when counting reversals", () => {

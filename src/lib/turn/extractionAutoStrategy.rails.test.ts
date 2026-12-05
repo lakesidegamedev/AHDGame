@@ -253,9 +253,9 @@ describe("processExtractionAutoStrategy rails", () => {
         ])
       );
       db.collectionMocks.corporations.find.mockReturnValue(cursor([npcCorp(corpId, "FI")]));
-      db.collectionMocks.corporateSectors.find
-        .mockReturnValueOnce(cursor([]))
-        .mockReturnValueOnce(cursor(sectors.map((s) => ({ corporationId: corpId, ...s }))));
+      db.collectionMocks.corporateSectors.find.mockReturnValue(
+        cursor(sectors.map((s) => ({ corporationId: corpId, ...s })))
+      );
       db.collection("tradeFlowSnapshots").findOne.mockResolvedValue(null);
     }
 

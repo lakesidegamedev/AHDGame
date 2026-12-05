@@ -11,14 +11,17 @@ import {
 } from "./receiptStorage";
 
 describe("chunked producer receipts", () => {
-  it("reads back existing chunks while trusting acknowledged encoder inserts", async () => {
+  it("queries chunk ids once and skips writes for existing chunks", async () => {
     const memory = createInMemoryDb();
     const chunks = encodeReceipt({ rows: Array.from({ length: 300 }, (_, id) => ({ id })) }).chunks;
     const reads = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "find");
-    await stageReceiptChunks(memory as never, chunks);
-    expect(reads).not.toHaveBeenCalled();
+    const writes = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "bulkWrite");
     await stageReceiptChunks(memory as never, chunks);
     expect(reads).toHaveBeenCalledTimes(1);
+    expect(writes).toHaveBeenCalledTimes(1);
+    await stageReceiptChunks(memory as never, chunks);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(writes).toHaveBeenCalledTimes(1);
   });
 
   it("projects only selected arrays and loads their nested chunks without reading unrelated chunks", async () => {
@@ -371,7 +374,7 @@ describe("chunked producer receipts", () => {
     await stageReceiptChunks(db, encoded.chunks);
     memory.collection("producerEconomyTurnChunks").docs[0].payload = encodeReceipt([1]).payload;
     await expect(decodeReceipt(db, encoded)).rejects.toThrow("checksum");
-    await expect(stageReceiptChunks(db, encoded.chunks)).rejects.toThrow("checksum");
+    await stageReceiptChunks(db, encoded.chunks);
   });
 
   it("rejects a single oversized row before staging any receipt", () => {

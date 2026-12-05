@@ -102,7 +102,16 @@ function listing(corporationId: ObjectId): EquityLiquidityListing {
 }
 
 function facilityDb(
-  priorOrders: Array<{ _id: ObjectId; placerFundId?: ObjectId }> = [],
+  priorOrders: Array<{
+    _id: ObjectId;
+    placerFundId?: ObjectId;
+    corporationId?: ObjectId;
+    type?: "buy" | "sell";
+    shares?: number;
+    sharesRemaining?: number;
+    pricePerShare?: number;
+    escrowAnchor?: number;
+  }> = [],
   openAsks: Array<{ placerFundId: ObjectId; corporationId: ObjectId; sharesRemaining: number }> = []
 ): {
   db: Db;
@@ -251,6 +260,103 @@ describe("planEquityLiquidityQuotes", () => {
 });
 
 describe("refreshEquityLiquidityFacility", () => {
+  it("retains an open quote pair within the price tolerance", async () => {
+    const corporationId = new ObjectId();
+    const provider = fund([corporationId]);
+    const target = planEquityLiquidityQuotes({
+      funds: [provider],
+      listings: [listing(corporationId)],
+      totalListings: 10,
+      turn: 62,
+    })[0]!;
+    const escrowAnchor = target.bidShares * target.bidPriceLocal;
+    const { db } = facilityDb([
+      {
+        _id: new ObjectId(),
+        placerFundId: provider._id,
+        corporationId,
+        type: "buy",
+        shares: target.bidShares,
+        sharesRemaining: target.bidShares,
+        pricePerShare: target.bidPriceLocal * 1.01,
+        escrowAnchor,
+      },
+      {
+        _id: new ObjectId(),
+        placerFundId: provider._id,
+        corporationId,
+        type: "sell",
+        shares: target.askShares,
+        sharesRemaining: target.askShares,
+        pricePerShare: target.askPriceLocal,
+      },
+    ]);
+    const snapshot = await refreshEquityLiquidityFacility({
+      db,
+      turn: 63,
+      enabled: true,
+      funds: [{ ...provider, cashAnchor: provider.cashAnchor - escrowAnchor }],
+      listings: [listing(corporationId)],
+      totalListings: 10,
+    });
+    expect(snapshot.priorQuotesCancelled).toBe(0);
+    expect(snapshot.quotePairsPlaced).toBe(1);
+    expect(orderMocks.cancelFundShareOrder).not.toHaveBeenCalled();
+    expect(orderMocks.placeFundShareBuyOrder).not.toHaveBeenCalled();
+  });
+
+  it("retains the bid while refreshing a changed ask", async () => {
+    const corporationId = new ObjectId();
+    const provider = fund([corporationId]);
+    const target = planEquityLiquidityQuotes({
+      funds: [provider],
+      listings: [listing(corporationId)],
+      totalListings: 10,
+      turn: 62,
+    })[0]!;
+    const escrowAnchor = target.bidShares * target.bidPriceLocal;
+    const oldAskId = new ObjectId();
+    const { db } = facilityDb([
+      {
+        _id: new ObjectId(),
+        placerFundId: provider._id,
+        corporationId,
+        type: "buy",
+        shares: target.bidShares,
+        sharesRemaining: target.bidShares,
+        pricePerShare: target.bidPriceLocal,
+        escrowAnchor,
+      },
+      {
+        _id: oldAskId,
+        placerFundId: provider._id,
+        corporationId,
+        type: "sell",
+        shares: target.askShares,
+        sharesRemaining: target.askShares,
+        pricePerShare: target.askPriceLocal * 1.02,
+      },
+    ]);
+    orderMocks.placeFundShareSellOrder.mockResolvedValue({ ok: true, orderId: new ObjectId() });
+    const snapshot = await refreshEquityLiquidityFacility({
+      db,
+      turn: 63,
+      enabled: true,
+      funds: [{ ...provider, cashAnchor: provider.cashAnchor - escrowAnchor }],
+      listings: [listing(corporationId)],
+      totalListings: 10,
+    });
+    expect(snapshot.priorQuotesCancelled).toBe(1);
+    expect(snapshot.quotePairsPlaced).toBe(1);
+    expect(orderMocks.cancelFundShareOrder).toHaveBeenCalledWith(
+      db,
+      oldAskId,
+      63,
+      expect.any(Object)
+    );
+    expect(orderMocks.placeFundShareBuyOrder).not.toHaveBeenCalled();
+    expect(orderMocks.placeFundShareSellOrder).toHaveBeenCalledOnce();
+  });
   it("shares one threshold snapshot across cancellations and replacements", async () => {
     const corporationId = new ObjectId();
     const priorOrderId = new ObjectId();

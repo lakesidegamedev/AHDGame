@@ -111,7 +111,15 @@ export function sumActiveCorporateDailyAnchorByCountry(input: {
  */
 export async function loadSlidingDepositRuntimeInputs(
   db: Db,
-  preset?: string | null
+  preset?: string | null,
+  preloadedSectors?: readonly {
+    stateId: string;
+    countryId?: string | null;
+    revenue?: number | null;
+    mothballed?: boolean | null;
+    embargoSuspended?: boolean | null;
+    hostCurrencyCode?: CurrencyCode | string | null;
+  }[]
 ): Promise<{
   econScaleByCountry: Map<string, number>;
   marketHeatByResource: Partial<Record<ExtractableResource, number>>;
@@ -120,26 +128,28 @@ export async function loadSlidingDepositRuntimeInputs(
     statesCollection<{ _id: string; countryId?: string; gdp?: number }>(db)
       .find({}, { projection: { _id: 1, countryId: 1, gdp: 1 } })
       .toArray(),
-    corporateSectorsCollection<{
-      stateId: string;
-      countryId?: string;
-      revenue?: number;
-      mothballed?: boolean;
-      embargoSuspended?: boolean;
-    }>(db)
-      .find(
-        {},
-        {
-          projection: {
-            stateId: 1,
-            countryId: 1,
-            revenue: 1,
-            mothballed: 1,
-            embargoSuspended: 1,
-          },
-        }
-      )
-      .toArray(),
+    preloadedSectors
+      ? Promise.resolve(preloadedSectors)
+      : corporateSectorsCollection<{
+          stateId: string;
+          countryId?: string;
+          revenue?: number;
+          mothballed?: boolean;
+          embargoSuspended?: boolean;
+        }>(db)
+          .find(
+            {},
+            {
+              projection: {
+                stateId: 1,
+                countryId: 1,
+                revenue: 1,
+                mothballed: 1,
+                embargoSuspended: 1,
+              },
+            }
+          )
+          .toArray(),
     commodityPricesCollection<{
       commodity: string;
       globalSupply?: number;

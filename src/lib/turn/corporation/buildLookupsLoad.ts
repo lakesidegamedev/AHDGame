@@ -6,6 +6,8 @@ import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { getActiveSubsidies } from "@/lib/subsidies/subsidyEffects";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
+import type { GameState } from "@/lib/db/types";
 import { type ManufacturingProductProject } from "@/lib/products/manufacturingProject";
 import { activeManufacturingProductProjectProjection } from "@/lib/products/manufacturingProjectPersistence";
 import { type MediaProductProject } from "@/lib/products/mediaProduct";
@@ -26,13 +28,185 @@ import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { mediaProductProjectsV1Collection } from "@/lib/db/repositories/mediaProductProjectsV1";
 import { manufacturingProductProjectsV2Collection } from "@/lib/db/repositories/manufacturingProductProjectsV2";
 
+const SECTOR_TURN_BASE_PROJECTION = {
+  _id: 1,
+  absorbedAtTurn: 1,
+  accelerated: 1,
+  activeCapacityPercent: 1,
+  autoStrategyAdoptedAtTurn: 1,
+  buildDeliverySettledTurn: 1,
+  bustingCooldownUntilTurn: 1,
+  capacityBindingResource: 1,
+  capacityBookAnchor: 1,
+  capacityHaircutStartTurn: 1,
+  capacityUtilization: 1,
+  capacityVintageYear: 1,
+  capitalBookAnchor: 1,
+  capitalStock: 1,
+  capitalUtilization: 1,
+  clearingFactor: 1,
+  clearingStartTurn: 1,
+  compensationAnchor: 1,
+  compensationCountryId: 1,
+  constructionClaimId: 1,
+  constructionInProgressAnchor: 1,
+  constructionLoanId: 1,
+  contractAchievableUnits: 1,
+  contractMutationKey: 1,
+  contractMutationOwner: 1,
+  contractMutationRevision: 1,
+  contractMutationSequence: 1,
+  corporateTaxAssessment: 1,
+  corporationId: 1,
+  costPaidAnchor: 1,
+  countryId: 1,
+  createdAt: 1,
+  currentGrowthCost: 1,
+  currentGrowthRate: 1,
+  cutoverConvertedAtTurn: 1,
+  cutoverStruggling: 1,
+  cutoverTransition: 1,
+  deliveryBaseFraction: 1,
+  deliveryLimitedFraction: 1,
+  deliveryLimitedFreightClass: 1,
+  demandIdleTurns: 1,
+  demandThrottleFactor: 1,
+  displayName: 1,
+  dominanceMarginPenaltyPp: 1,
+  effectiveMarginModelled: 1,
+  effectivePosture: 1,
+  effectiveProfitMargin: 1,
+  embargoExportExposure: 1,
+  embargoSuspended: 1,
+  foldedCapitalStock: 1,
+  foldedGrowthCost: 1,
+  foldedRevenue: 1,
+  foldedWorkers: 1,
+  forSale: 1,
+  formerCapitalStock: 1,
+  formerCorporationId: 1,
+  formerCountryId: 1,
+  formerRevenue: 1,
+  freightBillingCharge: 1,
+  freightBillingCredit: 1,
+  freightBillingTurn: 1,
+  fundedLowSaleTurns: 1,
+  growthRate: 1,
+  idleCapacityRetiredUnits: 1,
+  internalSupplyReceipt: 1,
+  inventoryDrainedUnits: 1,
+  inventorySpoiledUnits: 1,
+  inventoryUnits: 1,
+  inventoryValueAnchor: 1,
+  isReversing: 1,
+  laborCost: 1,
+  labourStaffingFactor: 1,
+  lastDecommission: 1,
+  legacyGrowthRateShadow: 1,
+  legacyRevenueShadow: 1,
+  legacyTargetGrowthRateShadow: 1,
+  lossRunShare: 1,
+  lossRunStreak: 1,
+  lowFillTurns: 1,
+  manualReactivatedTurn: 1,
+  mergedIntoExisting: 1,
+  militaryDivertedFraction: 1,
+  militaryDivertedTurn: 1,
+  mothballed: 1,
+  nationalizationProvenance: 1,
+  nationalizationSiteKey: 1,
+  nationalizationTransitionMultiplier: 1,
+  nationalizedAtTurn: 1,
+  negativeProductionSustainedTurns: 1,
+  nppFoundedTurn: 1,
+  nppPickup: 1,
+  nppPickupReceipts: 1,
+  onlineTurn: 1,
+  operatingCapacityTurn: 1,
+  operatingCapacityUnits: 1,
+  otherOpexAnchorMarginBasis: 1,
+  otherOpexPerUnitAnchor: 1,
+  ownershipTransferKey: 1,
+  parentDirectedStrategy: 1,
+  pendingFundedNationalization: 1,
+  plantCount: 1,
+  plantCrewShare: 1,
+  plantUnitRemainder: 1,
+  plantUnits: 1,
+  plantWearUnits: 1,
+  plantsGovernorExempt: 1,
+  plantsStartTurn: 1,
+  plantsUpkeepMarginBasisAnchor: 1,
+  pnlLossTurns: 1,
+  priceRealization: 1,
+  pricingPosture: 1,
+  producedUnits: 1,
+  producerCapacity: 1,
+  producerInventory: 1,
+  producerQuotes: 1,
+  producerSettlement: 1,
+  producerZeroSalesTurns: 1,
+  productLineOutputTurn: 1,
+  productLineOutputUnitsByCommodity: 1,
+  productLineProjectId: 1,
+  productLineQualityByCommodity: 1,
+  productLineSoldUnitsByCommodity: 1,
+  productionPolicy: 1,
+  productionPolicyLevel: 1,
+  profitMargin: 1,
+  realizedRevenue: 1,
+  representingUnionId: 1,
+  retoolRescaleApplied: 1,
+  revenue: 1,
+  revenueShareByCommodity: 1,
+  sectorNationalizationCarveFraction: 1,
+  sectorNationalizationScope: 1,
+  sectorType: 1,
+  securedSaleFold: 1,
+  sellOutsideFirst: 1,
+  smooth: 1,
+  soeMandate: 1,
+  soldByCommodity: 1,
+  soldByCommodityTurn: 1,
+  soldFraction: 1,
+  soldUnits: 1,
+  soldUnitsByCommodity: 1,
+  soldUnitsByCommodityTurn: 1,
+  sprawlMarginPp: 1,
+  startTurn: 1,
+  stateId: 1,
+  stockpileUnsold: 1,
+  strategyId: 1,
+  strikeCooldownUntilTurn: 1,
+  strikeStartedAtTurn: 1,
+  takenAtTurn: 1,
+  targetGrowthRate: 1,
+  throughputBindingInput: 1,
+  throughputFactor: 1,
+  throughputStartTurn: 1,
+  transitionCooldownUntilTurn: 1,
+  transitionFromStrategyId: 1,
+  transitionStartTurn: 1,
+  unionization: 1,
+  unitsOrdered: 1,
+  updatedAt: 1,
+  valuationProfitHistory: 1,
+  wageLevel: 1,
+  wagePerWorker: 1,
+  workerExpectationIndex: 1,
+  workers: 1,
+  workersDesired: 1,
+} as const;
+
 /** Issues the parallel reads the lookups are built from. */
 export async function loadCorporationLookupInputs({
   db,
   options,
   embargoTurn,
+  gameState,
 }: {
   db: Db;
+  gameState?: GameState | null;
   options:
     | {
         omitBuildQueue?: boolean;
@@ -105,36 +279,26 @@ export async function loadCorporationLookupInputs({
         }
       )
       .toArray(),
-    // `plantsPnl` is ~15% of the collection. corporationTurn writes it via
-    // sectorTurn as a complete overwrite and never reads the prior value.
-    // `soldByCommodity` IS read: the demand throttle values last turn's sales
-    // leg by leg, so it must not be projected out.
-    // `constructionFinancing` and `constructionPropertyTransition` are the
-    // construction-lending claim on the sector: no turn module reads either
-    // field (the banking commands do, under their own projections), so the
-    // whole turn pays to decode them for nothing. Nothing writes a sector back
-    // as a whole document either: sectorTurn emits targeted $set/$inc/$pull/
-    // $push ops, so an excluded field cannot be blanked by a write-back.
+    // Explicit schema fields keep unknown payload out of the hot turn read.
+    // The construction and PnL documents are written by their own owners.
     corporateSectorsCollection(db)
       .find(
         {},
         {
           projection: {
-            plantsPnl: 0,
-            constructionFinancing: 0,
-            constructionPropertyTransition: 0,
+            ...SECTOR_TURN_BASE_PROJECTION,
             ...(options?.explicitPlantCostsEnabled === true
-              ? {}
-              : { pricingMode: 0, costPlusCostBasis: 0 }),
-            ...(options?.omitBuildQueue ? { buildQueue: 0 } : {}),
+              ? { pricingMode: 1, costPlusCostBasis: 1 }
+              : {}),
+            ...(options?.omitBuildQueue ? {} : { buildQueue: 1 }),
             ...(options?.productLinesV2Enabled
-              ? {}
-              : {
-                  outputUnitsByCommodity: 0,
-                  outputAnchorByCommodity: 0,
-                  productQualityByCommodity: 0,
-                  productOutputCapacityUnits: 0,
-                }),
+              ? {
+                  outputUnitsByCommodity: 1,
+                  outputAnchorByCommodity: 1,
+                  productQualityByCommodity: 1,
+                  productOutputCapacityUnits: 1,
+                }
+              : {}),
           },
         }
       )
@@ -181,7 +345,31 @@ export async function loadCorporationLookupInputs({
     // happens in the bondsByCorpId loop below; holder-side keeps everything so
     // sovereign bonds held by corps contribute to portfolio anchor / share price.
     bondsCollection(db)
-      .find({ matured: false }, { projection: SETTLEMENT_HISTORY_EXCLUDED })
+      .find(
+        { matured: false },
+        {
+          projection: {
+            _id: 1,
+            issuerType: 1,
+            corporationId: 1,
+            countryId: 1,
+            faceValue: 1,
+            couponRate: 1,
+            maturityTurns: 1,
+            issuedAtTurn: 1,
+            maturityTurn: 1,
+            marketPrice: 1,
+            totalIssued: 1,
+            publicFloat: 1,
+            holders: 1,
+            defaulted: 1,
+            matured: 1,
+            currencyCode: 1,
+            defaultedAtTurn: 1,
+            primaryUnderwriting: 1,
+          },
+        }
+      )
       .toArray(),
     federalBudgetCollection(db)
       .find(
@@ -248,7 +436,23 @@ export async function loadCorporationLookupInputs({
         }
       )
       .toArray(),
-    tariffsCollection(db).find({}).toArray(),
+    tariffsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            scopeType: 1,
+            targetSectorType: 1,
+            targetOriginCountryId: 1,
+            targetCorporationId: 1,
+            rate: 1,
+            sourceBillId: 1,
+          },
+        }
+      )
+      .toArray(),
     getActiveSubsidies(db),
     statesCollection(db)
       .find(
@@ -289,7 +493,19 @@ export async function loadCorporationLookupInputs({
     // Latest trade-flow snapshot (prev turn) → per-country export intensity for
     // the export-reward margin premium. One small doc.
     tradeFlowSnapshotsCollection(db)
-      .find({}, { sort: { turn: -1 }, limit: 1 })
+      .find(
+        {},
+        {
+          sort: { turn: -1 },
+          limit: 1,
+          projection: {
+            _id: 1,
+            turn: 1,
+            commodities: 1,
+            books: 1,
+          },
+        }
+      )
       .toArray(),
     // Trade-graph inputs for the market partition (era worlds): shared org
     // blocs and ALL active embargoes (the suppression query above keeps only
@@ -298,11 +514,28 @@ export async function loadCorporationLookupInputs({
       .find({}, { projection: { countryId: 1, organizationId: 1 } })
       .toArray(),
     tradeEmbargoesCollection(db)
-      .find({
-        $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: embargoTurn } }],
-      })
+      .find(
+        {
+          $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: embargoTurn } }],
+        },
+        {
+          projection: {
+            _id: 1,
+            sourceCountry: 1,
+            targetCountry: 1,
+            commodity: 1,
+            direction: 1,
+            mode: 1,
+            cap: 1,
+            origin: 1,
+            expiresTurn: 1,
+          },
+        }
+      )
       .toArray(),
-    loadWorldPreset(db),
+    gameState !== undefined
+      ? Promise.resolve(resolvePresetIdFromGameState(gameState))
+      : loadWorldPreset(db),
     options?.productLinesV2Enabled === true
       ? manufacturingProductProjectsV2Collection<ManufacturingProductProject>(db)
           .find(

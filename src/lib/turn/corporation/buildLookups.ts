@@ -4,7 +4,8 @@ import { computeCountryEconScaleMetrics } from "@/lib/extraction/rules/econScale
 import { sumActiveCorporateDailyAnchorByCountry } from "@/lib/extraction/slidingDepositContext";
 import { econWorkerDemandScale, laborMarketHeatScore } from "@/lib/labour/rules/slidingLaborScale";
 import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
-import type { CorporateSector, FederalBudget, CentralBank, Bond } from "@/lib/db/types";
+import type { CorporateSector, FederalBudget, CentralBank, Bond, GameState } from "@/lib/db/types";
+import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
 import {
   HONEST_LOANS_STAGE,
@@ -125,9 +126,16 @@ export async function buildCorporationLookups(
     mediaEditorialEnabled?: boolean;
     /** Project treasury currency only while political-media settlement is active. */
     politicalMediaMarketEnabled?: boolean;
+    gameConfig?: GameConfig | null;
+    gameState?: GameState | null;
   }
 ): Promise<CorporationLookups> {
-  const [embargoTurn] = await Promise.all([getCurrentTurn(db), reconcileSignedTariffBills(db)]);
+  const [embargoTurn] = await Promise.all([
+    options?.gameState?.currentTurn != null
+      ? Promise.resolve(options.gameState.currentTurn)
+      : getCurrentTurn(db),
+    reconcileSignedTariffBills(db),
+  ]);
   await reconcileSignedEmbargoBills(db, embargoTurn);
 
   const [
@@ -156,60 +164,62 @@ export async function buildCorporationLookups(
     overheadCfg,
     networkDoc,
   ] = await Promise.all([
-    loadCorporationLookupInputs({ db, options, embargoTurn }),
-    gameConfigCollection<{
-      _id: string;
-      managementOverheadPpPerDoubling?: number;
-      strengthUpkeepStage?: number;
-      legacyTechMode?: unknown;
-      groupSizeCostsStage?: number;
-      soeSizeCostScale?: number;
-      dominanceRunningCostScale?: number;
-      fundedRevenueEffects?: boolean;
-      fundedMonopolyCharge?: boolean;
-      fundedDominanceCost?: boolean;
-      honestBalanceSheetsStage?: number;
-      fundedOverheadStage?: number;
-      fundedHeadcountStage?: number;
-      fundedValuationStage?: number;
-      producerTariffStage?: number;
-      labourStaffingSlackStage?: number;
-      producerConsumerEconomyStage?: number;
-      producerStateBudgetsStage?: number;
-      producerIncomeTiersStage?: number;
-      producerFloatIncomeStage?: number;
-      producerPublicTransitStage?: number;
-      producerExtractionRebalanceStage?: number;
-      producerExtractionRebalanceStartTurn?: number;
-    }>(db).findOne(
-      { _id: "default" },
-      {
-        projection: {
-          managementOverheadPpPerDoubling: 1,
-          strengthUpkeepStage: 1,
-          legacyTechMode: 1,
-          groupSizeCostsStage: 1,
-          soeSizeCostScale: 1,
-          dominanceRunningCostScale: 1,
-          fundedRevenueEffects: 1,
-          fundedMonopolyCharge: 1,
-          fundedDominanceCost: 1,
-          honestBalanceSheetsStage: 1,
-          fundedOverheadStage: 1,
-          fundedHeadcountStage: 1,
-          fundedValuationStage: 1,
-          producerTariffStage: 1,
-          labourStaffingSlackStage: 1,
-          producerConsumerEconomyStage: 1,
-          producerStateBudgetsStage: 1,
-          producerIncomeTiersStage: 1,
-          producerFloatIncomeStage: 1,
-          producerPublicTransitStage: 1,
-          producerExtractionRebalanceStage: 1,
-          producerExtractionRebalanceStartTurn: 1,
-        },
-      }
-    ),
+    loadCorporationLookupInputs({ db, options, embargoTurn, gameState: options?.gameState }),
+    options?.gameConfig !== undefined
+      ? Promise.resolve(options.gameConfig)
+      : gameConfigCollection<{
+          _id: string;
+          managementOverheadPpPerDoubling?: number;
+          strengthUpkeepStage?: number;
+          legacyTechMode?: unknown;
+          groupSizeCostsStage?: number;
+          soeSizeCostScale?: number;
+          dominanceRunningCostScale?: number;
+          fundedRevenueEffects?: boolean;
+          fundedMonopolyCharge?: boolean;
+          fundedDominanceCost?: boolean;
+          honestBalanceSheetsStage?: number;
+          fundedOverheadStage?: number;
+          fundedHeadcountStage?: number;
+          fundedValuationStage?: number;
+          producerTariffStage?: number;
+          labourStaffingSlackStage?: number;
+          producerConsumerEconomyStage?: number;
+          producerStateBudgetsStage?: number;
+          producerIncomeTiersStage?: number;
+          producerFloatIncomeStage?: number;
+          producerPublicTransitStage?: number;
+          producerExtractionRebalanceStage?: number;
+          producerExtractionRebalanceStartTurn?: number;
+        }>(db).findOne(
+          { _id: "default" },
+          {
+            projection: {
+              managementOverheadPpPerDoubling: 1,
+              strengthUpkeepStage: 1,
+              legacyTechMode: 1,
+              groupSizeCostsStage: 1,
+              soeSizeCostScale: 1,
+              dominanceRunningCostScale: 1,
+              fundedRevenueEffects: 1,
+              fundedMonopolyCharge: 1,
+              fundedDominanceCost: 1,
+              honestBalanceSheetsStage: 1,
+              fundedOverheadStage: 1,
+              fundedHeadcountStage: 1,
+              fundedValuationStage: 1,
+              producerTariffStage: 1,
+              labourStaffingSlackStage: 1,
+              producerConsumerEconomyStage: 1,
+              producerStateBudgetsStage: 1,
+              producerIncomeTiersStage: 1,
+              producerFloatIncomeStage: 1,
+              producerPublicTransitStage: 1,
+              producerExtractionRebalanceStage: 1,
+              producerExtractionRebalanceStartTurn: 1,
+            },
+          }
+        ),
     sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
       .find(
         { turn: { $lte: embargoTurn } },
@@ -814,6 +824,13 @@ export async function buildCorporationLookups(
   // that one happens after this block, and reordering it would move several
   // unrelated reads inside the same turn phase.
   const marketSharePreset = worldPreset;
+  const corporateLoanDebtRead =
+    honestBalanceSheetsStage >= HONEST_LOANS_STAGE
+      ? loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
+      : Promise.resolve(new Map<string, number>());
+  const automationPoliciesRead = presetUsesSocietyPressures(marketSharePreset)
+    ? loadAutomationPolicies(db)
+    : Promise.resolve(undefined);
   // One era unit scale per world per turn: every ₳↔unit conversion downstream
   // reads this value from the lookups rather than re-resolving the preset.
   const eraUnitScale = getEraUnitScale(marketSharePreset);
@@ -839,6 +856,26 @@ export async function buildCorporationLookups(
   let countryClearingBooks: ReturnType<typeof buildCountryClearingBooks> | null = null;
   let tradeRoutes: CorporationLookups["tradeRoutes"] = null;
   if (tradeScope.routes) {
+    const [countryInputs, blockadeClosure] = await Promise.all([
+      tradeScope.countryBooks
+        ? Promise.all([
+            options?.gameConfig !== undefined
+              ? Promise.resolve(options.gameConfig)
+              : gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(db).findOne(
+                  { _id: "default" },
+                  { projection: { commandEconomyEnabled: 1 } }
+                ),
+            options?.gameState !== undefined
+              ? Promise.resolve(options.gameState)
+              : gameStateCollection(db).findOne(
+                  { _id: "current" },
+                  { projection: { currentYear: 1 } }
+                ),
+            getRegisteredCountryIds(db),
+          ])
+        : Promise.resolve(null),
+      fundedTariffsOn ? loadBlockadeClosure(db) : Promise.resolve(undefined),
+    ]);
     const blocsByCountry = new Map<string, Set<string>>();
     for (const m of orgMembershipDocs) {
       if (!m.countryId || !m.organizationId) continue;
@@ -852,14 +889,7 @@ export async function buildCorporationLookups(
       // among themselves; membership from the engine's MARKETIZATION_SCHEDULE via
       // isCurtained, so the curtain lifts on the historical marketization dates
       // and the Tito-split exemption keeps Yugoslavia trading with the open world.
-      const [curtainCfg, curtainState, registeredCountries] = await Promise.all([
-        gameConfigCollection<{ _id: string; commandEconomyEnabled?: boolean }>(db).findOne(
-          { _id: "default" },
-          { projection: { commandEconomyEnabled: 1 } }
-        ),
-        gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
-        getRegisteredCountryIds(db),
-      ]);
+      const [curtainCfg, curtainState, registeredCountries] = countryInputs!;
       const curtainEnabled = curtainCfg?.commandEconomyEnabled === true;
       const curtainYear = curtainState?.currentYear ?? null;
       countries = registeredCountries;
@@ -869,7 +899,6 @@ export async function buildCorporationLookups(
     }
     // Funded tariffs also close the routes a full naval blockade shuts, read
     // fresh as the commodity turn does. Off, the graph is built without it.
-    const blockadeClosure = fundedTariffsOn ? await loadBlockadeClosure(db) : undefined;
     const { affinityFor, capUnitsFor, importCostMultiplierFor } = buildTradeAffinity({
       ftaPairs: activeFtaPairs,
       blocsByCountry,
@@ -997,6 +1026,7 @@ export async function buildCorporationLookups(
       buildExtractionAndPortfolioLookups({
         allSectors,
         options,
+        gameState: options?.gameState,
         db,
         eraUnitScale,
         corpById,
@@ -1012,12 +1042,8 @@ export async function buildCorporationLookups(
         econScaleByCountry,
         worldPreset: marketSharePreset,
       }),
-      honestBalanceSheetsStage >= HONEST_LOANS_STAGE
-        ? loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
-        : Promise.resolve(new Map<string, number>()),
-      presetUsesSocietyPressures(marketSharePreset)
-        ? loadAutomationPolicies(db)
-        : Promise.resolve(undefined),
+      corporateLoanDebtRead,
+      automationPoliciesRead,
     ]);
   const {
     gameState,

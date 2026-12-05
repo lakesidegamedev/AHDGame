@@ -95,7 +95,7 @@ export { CORP_TURN_RNG_SALT } from "./corporationTurnPayouts";
 
 export async function processCorporationTurn(
   turn?: number,
-  options: CorporationTurnOptions = {}
+  _options: CorporationTurnOptions = {}
 ): Promise<CorporationTurnResult> {
   const db = await getDb();
   const now = new Date();
@@ -167,6 +167,14 @@ export async function processCorporationTurn(
       ?.canonicalFreightBillingEnabled === true;
   const mediaEditorialEnabled = marketGovernorConfig?.mediaEditorialEnabled === true;
   const mediaOperatingModelsEnabled = marketGovernorConfig?.mediaOperatingModelsEnabled === true;
+  const politicalMediaMarketEnabled = marketGovernorConfig?.politicalMediaMarketEnabled === true;
+  const postLookupInputs = Promise.all([
+    ventureDomainsEnabled(db),
+    politicalMediaMarketEnabled ? loadPoliticalMediaOrdersForClearing(db, turn ?? 0) : [],
+    mediaOperatingModelsEnabled
+      ? loadAdvertisingEfficacyByCorp(db, (turn ?? gameState?.currentTurn ?? 0) - 1)
+      : new Map<string, { turn: number; factor: number }>(),
+  ]);
   const mediaProductSlatesEnabled =
     marketAtLeast(marketSystemMode, "clearing") &&
     mediaOperatingModelsEnabled &&
@@ -177,7 +185,11 @@ export async function processCorporationTurn(
   const mediaRegulationEnabled =
     marketAtLeast(marketSystemMode, "clearing") &&
     marketGovernorConfig?.mediaRegulationEnabled === true;
-  const [lookups, mediaRegulationPolicy] = await Promise.all([
+  const [
+    lookups,
+    mediaRegulationPolicy,
+    [productVentureDomainsEnabled, politicalMediaOrders, advertisingEfficacyByCorpId],
+  ] = await Promise.all([
     buildCorporationLookups(db, {
       plantsEnabled: plantsEnabledForMarketShare,
       explicitPlantCostsEnabled:
@@ -196,6 +208,8 @@ export async function processCorporationTurn(
         plantsEnabledForMarketShare &&
         (marketGovernorConfig as { productLinesV2Enabled?: boolean } | null)
           ?.productLinesV2Enabled === true,
+      gameConfig: marketGovernorConfig,
+      gameState,
     }),
     mediaRegulationEnabled
       ? statePoliciesCollection(db).findOne(
@@ -203,6 +217,7 @@ export async function processCorporationTurn(
           { projection: { policyOptionIndex: 1 } }
         )
       : Promise.resolve(null),
+    postLookupInputs,
   ]);
   await resolvePhaseLookups(db, marketGovernorConfig, turn ?? gameState?.currentTurn ?? 0, lookups);
   // Where an unstamped sector's build deliveries catch up from (#5169).
@@ -239,15 +254,6 @@ export async function processCorporationTurn(
       lookups.mediaProductProjectsBySectorId = bySector;
     }
   }
-  const politicalMediaMarketEnabled = marketGovernorConfig?.politicalMediaMarketEnabled === true;
-  const [productVentureDomainsEnabled, politicalMediaOrders, advertisingEfficacyByCorpId] =
-    await Promise.all([
-      ventureDomainsEnabled(db),
-      politicalMediaMarketEnabled ? loadPoliticalMediaOrdersForClearing(db, turn ?? 0) : [],
-      mediaOperatingModelsEnabled
-        ? loadAdvertisingEfficacyByCorp(db, (turn ?? gameState?.currentTurn ?? 0) - 1)
-        : new Map<string, { turn: number; factor: number }>(),
-    ]);
   if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
     lookups.productVentureBoostBySectorId = await loadVentureBoostBySectorId(db, {
       turn: turn ?? 1,
@@ -736,9 +742,12 @@ export async function processCorporationTurn(
   }
   const politicalMediaSettlementPlans =
     funded && settleFundedAds ? settleFundedAds(funded.advertisingProducts) : legacyAdPlans;
-  await runJournaledStep(journal, "politicalMediaPlans", "refuse", () =>
-    savePoliticalMediaSettlementPlans(db, politicalMediaSettlementPlans)
-  );
+  if (politicalMediaSettlementPlans.length > 0) {
+    await runJournaledStep(journal, "politicalMediaPlans", "refuse", () =>
+      savePoliticalMediaSettlementPlans(db, politicalMediaSettlementPlans)
+    );
+  }
+  mark("politicalMediaPlans");
   const plannedPoliticalMediaOrders = new Map(
     politicalMediaSettlementPlans.map(({ orderId, plan }) => [orderId, plan])
   );
@@ -807,7 +816,6 @@ export async function processCorporationTurn(
     groupMembership,
     corpSnapshots,
     treasuryCashLedgerEnabled,
-    options,
     mark,
     corpOps,
     market,

@@ -47,6 +47,8 @@ export async function applyPriceMultipliers(
       countryId: string;
       sectorType: string;
     }>;
+    operations?: AnyBulkWriteOperation<Corporation>[];
+    fundamentalPrices?: ReadonlyMap<string, number>;
   }
 ): Promise<ApplyPriceMultipliersResult> {
   const database = db ?? (await getDb());
@@ -133,7 +135,8 @@ export async function applyPriceMultipliers(
     ];
     const operatingSectorKeys = operatingSectorKeysByCorpId.get(corpId) ?? new Set<string>();
 
-    const fundamentalPrice = corp.fundamentalSharePrice ?? 0;
+    const plannedPrice = options?.fundamentalPrices?.get(corpId);
+    const fundamentalPrice = plannedPrice ?? corp.fundamentalSharePrice ?? 0;
     if (fundamentalPrice <= 0) continue;
 
     const sentimentMultiplier = computeSentimentMultiplier(
@@ -182,7 +185,8 @@ export async function applyPriceMultipliers(
             corp.priceMultiplierRevision === undefined
               ? { $exists: false }
               : corp.priceMultiplierRevision,
-          sharePrice: corp.sharePrice === undefined ? { $exists: false } : corp.sharePrice,
+          sharePrice:
+            plannedPrice ?? (corp.sharePrice === undefined ? { $exists: false } : corp.sharePrice),
           publicFloat: corp.publicFloat === undefined ? { $exists: false } : corp.publicFloat,
           totalShares: corp.totalShares === undefined ? { $exists: false } : corp.totalShares,
         },
@@ -202,6 +206,10 @@ export async function applyPriceMultipliers(
     });
   }
 
+  if (options?.operations) {
+    options.operations.push(...ops);
+    return { updated: ops.length, pulseCount: pulses.length };
+  }
   const result =
     ops.length > 0
       ? await corporationsCollection(database).bulkWrite(ops, { ordered: false })

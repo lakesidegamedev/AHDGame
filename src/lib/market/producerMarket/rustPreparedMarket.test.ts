@@ -22,6 +22,60 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it("patches rebuilt buyer budgets and falls back when identities change", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const orders: PurchaseOrder[] = [
+      {
+        id: "household",
+        accountId: "buyer",
+        commodity: "food",
+        book: "world",
+        units: 4,
+        maximumUnitPrice: 3,
+        maximumSpend: 12,
+        spendGroup: { id: "basket", maximumSpend: 12 },
+        storeRouted: true,
+      },
+    ];
+    const base: RustMarketInput = {
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 20 },
+      ],
+      offers: [offer("food", "food", 8, 3)],
+      orders,
+    };
+    const prepared = preparedMarket.prepareRustSettleProducerMarket(base, ["household"])!;
+    const rebuilt = [
+      {
+        ...orders[0],
+        units: 3,
+        maximumSpend: 6,
+        spendGroup: { id: "basket", maximumSpend: 6 },
+      },
+    ];
+    expect(prepared.patchBuyerOrdersIfCompatible(rebuilt)).toBe(true);
+    const provisional = prepared.settleStorePass();
+    expect(provisional.cost(0)).toBe(6);
+    expect(provisional.accountCash(1)).toBe(14);
+    expect(prepared.settleFullPass()).toStrictEqual(
+      runRustSettleProducerMarket({ ...base, orders: rebuilt })
+    );
+    expect(prepared.patchBuyerOrdersIfCompatible([{ ...rebuilt[0], id: "different" }])).toBe(false);
+    expect(
+      prepared.patchBuyerOrdersIfCompatible([
+        { ...rebuilt[0], spendGroup: { id: "other", maximumSpend: 6 } },
+      ])
+    ).toBe(false);
+    expect(prepared.patchBuyerOrdersIfCompatible([{ ...rebuilt[0], maximumUnitPrice: 4 }])).toBe(
+      false
+    );
+    expect(prepared.settleFullPass()).toStrictEqual(
+      runRustSettleProducerMarket({ ...base, orders: rebuilt })
+    );
+  });
+
   it("patches quantities, ceilings, cash, credit, whole purchases and spillover", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
     const orders: PurchaseOrder[] = [

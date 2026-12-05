@@ -24,6 +24,7 @@ vi.mock("@/lib/utils/fundGeneration", () => ({
 
 vi.mock("@/lib/financialTxLog/emit", () => ({
   loadTxThresholds: vi.fn().mockResolvedValue({}),
+  loadAnchorRateMap: vi.fn().mockResolvedValue(new Map([["USD", 1]])),
   emitTxBulk: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -197,8 +198,7 @@ describe("fundGeneration", () => {
 
       const calls = vi.mocked(emitTxBulk).mock.calls;
       const rows = calls.flatMap((c) => c[1] as Array<{ type: string; turn: number }>);
-      expect(rows.filter((r) => r.type === "office_income")).toHaveLength(1);
-      expect(rows.find((r) => r.type === "office_income")?.turn).toBe(137);
+      expect(rows).toHaveLength(0);
     });
 
     it("uses preloaded state map when provided", async () => {
@@ -320,13 +320,11 @@ describe("fundGeneration", () => {
       setupCollection<StatePartyOrg>("statePartyOrg", [statePartyOrg]);
 
       let releaseEmission: (() => void) | undefined;
-      vi.mocked(emitTxBulk)
-        .mockResolvedValueOnce(undefined)
-        .mockReturnValueOnce(
-          new Promise<void>((resolve) => {
-            releaseEmission = resolve;
-          })
-        );
+      vi.mocked(emitTxBulk).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          releaseEmission = resolve;
+        })
+      );
 
       let phaseFinished = false;
       const processing = processFundGeneration([character], new Date(), undefined, true, 91).then(
@@ -336,8 +334,8 @@ describe("fundGeneration", () => {
         }
       );
 
-      await vi.waitFor(() => expect(emitTxBulk).toHaveBeenCalledTimes(2));
-      const entries = vi.mocked(emitTxBulk).mock.calls[1]![1];
+      await vi.waitFor(() => expect(emitTxBulk).toHaveBeenCalledTimes(1));
+      const entries = vi.mocked(emitTxBulk).mock.calls[0]![1];
       expect(entries).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
