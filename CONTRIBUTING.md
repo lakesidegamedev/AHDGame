@@ -175,18 +175,18 @@ Economy and turn PRs also carry an `Affects:` line in the conflict section sayin
 
 To disclose, tick the conflict box in the PR template and say what the link is. You do not have to name your character or corporation in the public PR: tell a maintainer privately and write "disclosed privately" in the PR instead.
 
-The required `custom-rules` check enforces two things on contributor PRs:
+The required `custom-rules` check enforces these rules on contributor PRs:
 
 - The "Conflict of interest" section stays in the description with exactly one box ticked.
 - A change to economy or turn-processing code (markets, banking, trade, budgets, corporations, the turn engine and the other folders listed in `scripts/ci/pr_governance.py`) needs a maintainer's approving review before it can merge. Test files do not count. An approval keeps counting after later pushes as long as those pushes do not change economy code again; a push that does needs a fresh approval.
-- Trusted contributors, listed in `scripts/ci/pr_governance.py`, skip the economy approval on PRs where they declare no conflict. A trusted contributor's conflicted PR still needs a maintainer, and changes to CI or governance files always do.
+- `HyawiiGithub` and `TheSimonella` may merge their own economy or turn-processing PRs into `development` after disclosing any conflict, completing the `Affects:` line, and passing the required checks. On other branches a disclosed conflict requires independent approval. Changes to CI or governance files require an independent maintainer approval on the current commit.
 
-A disclosure does not block a PR. It tells the reviewer to weigh the change on its merits and against other players' positions, and a conflicted PR is never merged on its author's word alone. Staff contributors follow the same rule.
+Disclosures help reviewers weigh the impact on other players. The same disclosure requirements apply to staff contributors.
 
 An undisclosed conflict found later is grounds to revert the change and remove contribution access, and gains made through it may be reversed in game.
 
 ## Review
 
-The maintainer reviews every PR. Balance and economy paths get extra scrutiny; a world simulation is run only when the maintainer asks for one. Feature PRs squash merge into `development`; your PR title becomes the commit message, so write it like one. The maintainer promotes `development` to `staging` to `main` with merge commits.
+The review requirements above apply to every contributor PR. Balance and economy paths get extra scrutiny; a world simulation is run only when the maintainer asks for one. Feature PRs squash merge into `development`; your PR title becomes the commit message, so write it like one. The maintainer promotes `development` to `staging` to `main` with merge commits.
 
 By contributing you agree your contribution is licensed under [PolyForm Noncommercial 1.0.0](./LICENSE.md) and that Lakeside Games may use it in the hosted game.
