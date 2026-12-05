@@ -10,11 +10,8 @@
  * this is the pair's real trade, whatever made the market match it.
  */
 
-import {
-  forEachProducerTradeFlowIndexed,
-  producerTradeFlows,
-  type ProducerTradeReceipt,
-} from "@/lib/market/producerMarket/rules";
+import { producerTradeFlows, type ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
+import { forEachProducerTradeFlowIndexed } from "@/lib/market/producerMarket/producerQuotes";
 import { summarizeProducerTradeFlows } from "@/lib/market/producerMarket/tradeFlowSummary";
 
 /** One settled supplier-level trade, as replayed from the funded receipt. */
