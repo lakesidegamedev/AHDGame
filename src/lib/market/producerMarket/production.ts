@@ -35,6 +35,7 @@ import {
   wideEconomySeededFills,
   withWideEconomyFills,
 } from "./wideEconomyRules";
+import { markCompetitiveHomeCountryFirst } from "./publicHomeFirstRules";
 import { laneKeyOf } from "./laneKey";
 import { householdSpendBase } from "./householdSpendRules";
 import { expectedInputUnitPrice, salesFundedPlantShares } from "./salesAdvanceRules";
@@ -766,7 +767,10 @@ export function advanceProducerEconomy(
     .map((_, i) => i)
     .sort((a, b) => compareTrialOrders(seedInputOrders[a], seedInputOrders[b]));
   // Pre-compute static gated/fallback attributes for every input order id once.
-  const preparedSeedInputs = withWideFallback(buying(gateOrders(seedInputOrders)));
+  const preparedSeedInputs = markCompetitiveHomeCountryFirst(
+    withWideFallback(buying(gateOrders(seedInputOrders))),
+    offers
+  );
   const preparedInputMeta = indexById(preparedSeedInputs);
   const hasExcludedBuyers = excludedBuyers.size > 0;
   const buildTrialInput = (
@@ -797,6 +801,7 @@ export function advanceProducerEconomy(
         if (meta.eligibleOfferIds !== o.eligibleOfferIds)
           o.eligibleOfferIds = meta.eligibleOfferIds;
         if (meta.fallbackOfferIds !== undefined) o.fallbackOfferIds = meta.fallbackOfferIds;
+        if (meta.homeCountryFirst) o.homeCountryFirst = true;
       }
       sortedInputs.push(o);
     }
