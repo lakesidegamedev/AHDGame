@@ -1,0 +1,359 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { advanceProducerEconomy, type ProductionPlan } from "./production";
+import type { ProducerEconomyInput } from "./productionTypes";
+import { runRustSettleProducerMarket, type RustMarketInput } from "./rustBridge";
+import * as preparedMarket from "./rustPreparedMarket";
+import type { ProducerOffer, PurchaseOrder } from "./rules";
+import type { StageTimings } from "./stageTimings";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+const offer = (id: string, commodity: string, units: number, unitPrice: number): ProducerOffer => ({
+  id,
+  accountId: "supplier",
+  commodity,
+  book: "world",
+  units,
+  unitPrice,
+  countryId: "US",
+});
+
+describe("prepared WASM market", () => {
+  it("patches quantities, ceilings, cash, credit, whole purchases and spillover", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const orders: PurchaseOrder[] = [
+      {
+        id: "buyer-order",
+        accountId: "buyer",
+        commodity: "food",
+        book: "world",
+        units: 2.5,
+        maximumUnitPrice: 4,
+        wholeUnits: true,
+        countryId: "CA",
+      },
+      {
+        id: "excluded-order",
+        accountId: "excluded",
+        commodity: "food",
+        book: "world",
+        units: 2,
+        maximumUnitPrice: 4,
+        countryId: "CA",
+      },
+    ];
+    const limited = { ...offer("food", "food", 6, 4), deliverableUnits: 3.5 };
+    const base: RustMarketInput = {
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 0 },
+        { id: "excluded", cash: 100 },
+      ],
+      offers: [limited],
+      orders,
+      credit: { buyer: 10 },
+      trackCountryBooks: true,
+      trackInternalDeliveries: true,
+      spilloverUnitsByOrder: new Map([["buyer-order", 1]]),
+    };
+    const prepared = preparedMarket.prepareRustSettleProducerMarket(base)!;
+    expect(prepared).not.toBeNull();
+    prepared.setOrderUnits(1, 0);
+    const planning = prepared.settlePlanningPass();
+    expect(planning.deliveredUnits(0)).toBe(2.5);
+    expect(planning.deliveredUnits(1)).toBe(0);
+    expect(planning.cost(0)).toBe(10);
+    expect(planning.accountCash(1)).toBe(-10);
+    prepared.setOfferUnits(0, 5);
+    prepared.setOrderUnits(0, 3.5);
+    prepared.setOrderUnits(1, 2);
+    prepared.setAccountCash(1, 20);
+    prepared.setAccountCredit(1, 0);
+    expect(prepared.setSpilloverUnits(0, 2)).toBe(true);
+    expect(prepared.setSpilloverUnits(1, 1)).toBe(false);
+    const finalInput = {
+      ...base,
+      offers: [{ ...limited, units: 5 }],
+      orders: [{ ...orders[0], units: 3.5 }, orders[1]],
+      accounts: base.accounts.map((a) => (a.id === "buyer" ? { ...a, cash: 20 } : a)),
+      credit: {},
+      spilloverUnitsByOrder: new Map([["buyer-order", 2]]),
+    };
+    const full = prepared.settleFullPass();
+    expect(full).toStrictEqual(runRustSettleProducerMarket(finalInput));
+    expect(full.offers[0].offeredUnits).toBe(3.5);
+    expect(full.orders[0].deliveredUnits).toBe(3);
+    expect(full.countryBooks?.some((row) => row.spilloverRequested === 2)).toBe(true);
+    expect(
+      prepared.settleFullPass({ omitReceiptFills: true, trackCountryBooks: false })
+    ).toStrictEqual(
+      runRustSettleProducerMarket({
+        ...finalInput,
+        omitReceiptFills: true,
+        trackCountryBooks: false,
+      })
+    );
+    prepared.setOrderUnits(0, 1);
+    expect(prepared.settlePlanningPass().deliveredUnits(0)).toBe(1);
+    expect(full.tradeReceipt.orders[0].units).toBe(3.5);
+  });
+
+  it("preserves complete production results through credit cuts, stores and spillover", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const input = producerEconomy();
+    const run = () => {
+      const timings: StageTimings = {};
+      const checkBudget = vi.fn();
+      const result = advanceProducerEconomy(
+        input,
+        { elapsedMs: () => 0, maximumElapsedMs: 30_000, checkBudget },
+        timings
+      );
+      return { result, timings, checks: checkBudget.mock.calls.length };
+    };
+    const planning = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settlePlanningPass");
+    const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
+    const credit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "setAccountCredit");
+    const fast = run();
+    expect(planning).toHaveBeenCalledTimes(fast.result.planning.passes);
+    expect(fast.result.planning.passes).toBeGreaterThan(1);
+    expect(full.mock.calls.length).toBeGreaterThan(1);
+    const creditLines = credit.mock.calls.map(([, line]) => line);
+    expect(creditLines[0]).toBeGreaterThan(0);
+    expect(creditLines.some((line) => line < creditLines[0])).toBe(true);
+    const withoutPreparation = vi
+      .spyOn(preparedMarket, "canPrepareRustSettleProducerMarket")
+      .mockReturnValue(false);
+    const baseline = run();
+    withoutPreparation.mockRestore();
+    expect(fast.result).toStrictEqual(baseline.result);
+    expect(fast.checks).toBe(baseline.checks);
+    expect(Object.keys(fast.timings)).toEqual(Object.keys(baseline.timings));
+    for (const [key, value] of Object.entries(fast.timings)) {
+      if (key.endsWith("Runs") || key === "planningPassChangedSites") {
+        expect(value).toEqual(baseline.timings[key]);
+      }
+    }
+    const { tradeReceipt, storeSales, spillover } = fast.result;
+    expect(tradeReceipt.orders.some((o) => o.storeRouted && o.wholeUnits)).toBe(true);
+    expect(tradeReceipt.orders.some((o) => o.accountId === "excluded")).toBe(false);
+    expect(tradeReceipt.orders.some((o) => o.quantityGroup && o.supplierOfferId)).toBe(true);
+    expect(storeSales?.stores[0].goodsBoughtWholesale).toBeGreaterThan(0);
+    expect(spillover?.extraRequested).toBeGreaterThan(0);
+    expect(fast.timings.residualTrialRuns).toBeGreaterThan(0);
+  });
+
+  it("keeps the existing budget check at final clearing and skips unsupported modes", () => {
+    const input = producerEconomy();
+    const base = { turn: input.turn, accounts: input.accounts, offers: [], orders: [] };
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "shadow");
+    expect(preparedMarket.prepareRustSettleProducerMarket(base)).toBeNull();
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "off");
+    expect(preparedMarket.prepareRustSettleProducerMarket(base)).toBeNull();
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    expect(
+      preparedMarket.prepareRustSettleProducerMarket({
+        ...base,
+        electricityNetwork: { mode: "enforced", version: "test", year: 2000, links: [], notes: [] },
+      })
+    ).toBeNull();
+    let planningEnded = false;
+    expect(() =>
+      advanceProducerEconomy(
+        { ...input, maximumPlanningPasses: 1 },
+        {
+          elapsedMs: () => {
+            planningEnded = true;
+            return 0;
+          },
+          maximumElapsedMs: 30_000,
+          checkBudget: () => {
+            if (planningEnded) throw new Error("deadline");
+          },
+        }
+      )
+    ).toThrow("deadline");
+  });
+});
+
+function producerEconomy(): ProducerEconomyInput {
+  const mill: ProductionPlan = {
+    id: "mill",
+    accountId: "mill",
+    capacityUnits: 10,
+    activeFraction: 1,
+    outputMultiplier: 1,
+    labourCost: 20,
+    otherOperatingCost: 10,
+    idleOperatingCost: 4,
+    expectedUnitRevenue: 8,
+    labourRecipientAccountId: "services",
+    operatingRecipientAccountId: "services",
+    inputs: [{ commodity: "ore", unitsPerOutput: 1, book: "world", maximumUnitPrice: 1 }],
+    outputs: [
+      {
+        commodity: "steel",
+        unitsPerOutput: 1,
+        book: "world",
+        policy: { kind: "manual", unitPrice: 8 },
+        referenceUnitPrice: 8,
+        storable: false,
+      },
+    ],
+    inputStock: [],
+    outputStock: [],
+  };
+  const consumer = (id: string, accountId: string): PurchaseOrder => ({
+    id,
+    accountId,
+    commodity: "steel",
+    book: "world",
+    units: 10,
+    maximumUnitPrice: 8,
+  });
+  return {
+    turn: 8,
+    maximumPlanningPasses: 16,
+    accounts: [
+      { id: "mill", cash: 4 },
+      { id: "services", cash: 0 },
+      { id: "supplier", cash: 0 },
+      { id: "buyers", cash: 4 },
+      { id: "households", cash: 100 },
+      { id: "store", cash: 10 },
+      { id: "excluded", cash: 100 },
+      { id: "residual", cash: 100 },
+    ],
+    producers: [
+      mill,
+      {
+        ...mill,
+        id: "store",
+        accountId: "store",
+        stateId: "test-state",
+        capacityUnits: 1000,
+        labourCost: 1,
+        otherOperatingCost: 0,
+        expectedUnitRevenue: 0,
+        inputs: [],
+        outputs: [],
+        store: { resaleValuePerRunUnit: 1 },
+      },
+    ],
+    externalOffers: [
+      offer("ore", "ore", 100, 1),
+      offer("food", "food", 1000, 2),
+      offer("scarce", "chemicals", 1, 4),
+    ],
+    externalOrders: [consumer("buyer-order", "buyers"), consumer("excluded-order", "excluded")],
+    inputReservations: [
+      {
+        id: "contract",
+        producerId: "mill",
+        commodity: "ore",
+        supplierOfferId: "ore",
+        units: 2,
+        unitPrice: 1,
+      },
+    ],
+    eligibleOffersByOrder: { '["mill","input","ore"]': ["ore"] },
+    excludedBuyerAccounts: ["excluded"],
+    blockedAccountPairs: [["excluded", ["supplier"]]],
+    countryOfProducer: () => "US",
+    trackCountryBooks: true,
+    ownSitesFirst: true,
+    demandCurve: { priceSensitivity: 1, preferenceByAccount: { supplier: 1.1 } },
+    storeMarkup: 0.15,
+    spilloverShare: 0.7,
+    households: [
+      {
+        accountId: "households",
+        stateId: "test-state",
+        countryId: "US",
+        spendFraction: 1,
+        wholeUnits: true,
+        products: [
+          { commodity: "chemicals", book: "world", maximumUnitPrice: 5, weight: 1 },
+          { commodity: "food", book: "world", maximumUnitPrice: 3, weight: 1 },
+        ],
+      },
+    ],
+    residualOrders: [{ ...consumer("residual-order", "residual"), countryId: "US" }],
+  };
+}
+
+it.skipIf(process.env.AHD_PREPARED_MARKET_BENCH !== "1")(
+  "benchmarks binary preparation and planning decode",
+  () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const offerCount = 1024;
+    const orderCount = 16_384;
+    const dynamicOrderCount = 1024;
+    const accounts = Array.from({ length: 256 }, (_, i) => ({ id: `account-${i}`, cash: 1e5 }));
+    const offers = Array.from({ length: offerCount }, (_, i) => ({
+      ...offer(`offer-${i}`, `good-${i % 32}`, 10, 4),
+      accountId: accounts[i % 128].id,
+    }));
+    const eligibility = Array.from({ length: 512 }, (_, i) =>
+      Array.from({ length: 512 }, (_, j) => offers[(i + j) % offerCount].id)
+    );
+    const orders = Array.from({ length: orderCount }, (_, i) => ({
+      id: `order-${i.toString().padStart(5, "0")}`,
+      accountId: accounts[128 + (i % 128)].id,
+      commodity: `good-${i % 32}`,
+      book: "world",
+      units: i < dynamicOrderCount ? 1 : 0,
+      maximumUnitPrice: 4,
+      eligibleOfferIds: eligibility[i % eligibility.length],
+    }));
+    const base = { turn: 8, accounts, offers, orders, omitReceiptFills: true };
+    const passes = 8;
+    const baseline = () => {
+      let delivered = 0;
+      for (let pass = 0; pass < passes; pass++) {
+        const market = runRustSettleProducerMarket({
+          ...base,
+          offers: offers.map((o) => ({ ...o, units: 10 - pass })),
+          orders: orders.map((o, i) => (i < dynamicOrderCount ? { ...o, units: pass + 1 } : o)),
+        })!;
+        for (let i = 0; i < dynamicOrderCount; i++) delivered += market.orders[i].deliveredUnits;
+      }
+      return delivered;
+    };
+    const prepared = () => {
+      let delivered = 0;
+      const market = preparedMarket.prepareRustSettleProducerMarket(base)!;
+      for (let pass = 0; pass < passes; pass++) {
+        for (let i = 0; i < offerCount; i++) market.setOfferUnits(i, 10 - pass);
+        for (let i = 0; i < dynamicOrderCount; i++) market.setOrderUnits(i, pass + 1);
+        const result = market.settlePlanningPass();
+        for (let i = 0; i < dynamicOrderCount; i++) delivered += result.deliveredUnits(i);
+      }
+      return delivered;
+    };
+    expect(prepared()).toBe(baseline());
+    const time = (run: () => number) => {
+      const start = performance.now();
+      run();
+      return performance.now() - start;
+    };
+    const baselineMs: number[] = [];
+    const preparedMs: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      if (i % 2 === 0) baselineMs.push(time(baseline));
+      preparedMs.push(time(prepared));
+      if (i % 2 === 1) baselineMs.push(time(baseline));
+    }
+    const median = (ms: number[]) => ms.sort((a, b) => a - b)[Math.floor(ms.length / 2)];
+    const original = median(baselineMs);
+    const fast = median(preparedMs);
+    console.info(
+      `Prepared market, ${passes} passes: ${original.toFixed(1)} ms baseline, ${fast.toFixed(1)} ms prepared, ${(original / fast).toFixed(2)}x speedup`
+    );
+  },
+  60_000
+);
