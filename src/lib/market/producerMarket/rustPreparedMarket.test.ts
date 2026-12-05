@@ -96,6 +96,7 @@ describe("prepared WASM market", () => {
     expect(baseline.planningPasses).toBeGreaterThan(40);
     expect(fast.planningPasses).toBeLessThan(10);
     expect(fast.creditPasses).toBeGreaterThan(0);
+    expect(fast.creditPasses).toBeLessThanOrEqual(5);
     expect(fast.credit).toEqual(baseline.credit);
     expect(fast.result).toStrictEqual(baseline.result);
   });

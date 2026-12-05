@@ -83,14 +83,17 @@ function positive(x: number): number {
 export function demandSteps(input: {
   budget: number;
   maximumUnitPrice: number;
+  /** Optional higher ceiling for step 0 without shrinking baseUnits or changing lower steps. */
+  ceilingUnitPrice?: number;
   priceElasticity: number;
 }): DemandStep[] {
   const budget = positive(input.budget);
   const top = positive(input.maximumUnitPrice);
   if (budget <= 0 || top <= 0) return [];
+  const ceiling = Math.max(top, positive(input.ceilingUnitPrice ?? top));
   const baseUnits = budget / top;
   const steps: DemandStep[] = [
-    { step: 0, maximumUnitPrice: top, units: baseUnits, maximumSpend: budget },
+    { step: 0, maximumUnitPrice: ceiling, units: baseUnits, maximumSpend: budget },
   ];
   const elasticity = positive(input.priceElasticity);
   if (elasticity <= 0) return steps;

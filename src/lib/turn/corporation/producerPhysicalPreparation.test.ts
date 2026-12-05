@@ -71,6 +71,30 @@ describe("physical producer preparation", () => {
     expect(sector.producerInventory?.outputStock).toEqual([]);
   });
 
+  it("keeps receipt signals aligned with country book remapping", () => {
+    const { input, env, sector } = fixture();
+    sector.sectorType = "logistics";
+    sector.strategyId = "freight_only";
+    env.stockCoverTurns = 1;
+    env.shortageAskStage = 2;
+    (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
+      turn: 0,
+      soldUnits: 3,
+      products: [
+        {
+          commodity: "freight",
+          book: "state:CA",
+          offeredUnits: 5,
+          soldUnits: 3,
+          askingUnitPrice: 8,
+        },
+      ],
+    };
+    const baseline = prepareProducerPhysicalSector(input).prepared.plan;
+    const mapped = prepareProducerPhysicalSector({ ...input, countryBook: true }).prepared.plan;
+    expect(mapped).toEqual(shadowCountryBooks(baseline, "US"));
+  });
+
   it("prepares a newly admitted site with paid construction and no same-turn capacity", () => {
     const { input, sector, env } = fixture();
     const order = {

@@ -600,7 +600,7 @@ function valueForMetric(
 /**
  * Exported for the non-playable political-board derivation (spec step 4),
  * which inverts legacy stateMetrics values into 0-100 family scores. Kept here
- * rather than moved so the corp margin path — its original and hottest caller —
+ * rather than moved so the corp margin path : its original and hottest caller :
  * keeps its local definition and there is one normalization behavior.
  */
 /**
@@ -799,6 +799,13 @@ const TOTALS_MEMO = new WeakMap<
   object,
   Map<object | null, Map<string, { cappedTotal: number; legacyTotal: number }>>
 >();
+const EMPTY_METRIC_TOTALS = Object.freeze({ cappedTotal: 0, legacyTotal: 0 });
+const STRATEGY_IDS_BY_SECTOR = new Map(
+  Object.entries(SECTOR_STRATEGIES).map(([sectorType, strategies]) => [
+    sectorType,
+    new Set(strategies.map((strategy) => strategy.id)),
+  ])
+);
 
 // The metric value and its normalized base modifier are identical for every
 // sector in a state during one turn. Cache that state-only work separately from
@@ -885,38 +892,32 @@ function resolveStateMetricSignals(input: StateMetricMarginInput): ResolvedMetri
 }
 
 function memoKey(input: StateMetricMarginInput): string {
-  return [
-    input.sectorType,
-    input.strategyId,
-    input.transitionFromStrategyId ?? "",
-    input.transitionProgress ?? 0,
-    input.countryId ?? "",
-    input.year ?? "",
-  ].join("|");
+  return `${input.sectorType}|${input.strategyId}|${input.transitionFromStrategyId ?? ""}|${input.transitionProgress ?? 0}|${input.countryId ?? ""}|${input.year ?? ""}`;
 }
 
-export function computeStateMetricMarginTotals(input: StateMetricMarginInput): {
+export function computeStateMetricMarginTotals(
+  input: StateMetricMarginInput,
+  skipLegacyTotal = false
+): {
   cappedTotal: number;
   legacyTotal: number;
 } {
   const metrics = input.stateMetrics;
+  if (!metrics) return EMPTY_METRIC_TOTALS;
   const overlay = input.politicalBaseModifiers ?? null;
-  const key = memoKey(input);
+  const key = `${memoKey(input)}|${skipLegacyTotal ? 1 : 0}`;
   const cached = metrics ? TOTALS_MEMO.get(metrics)?.get(overlay)?.get(key) : undefined;
   if (cached) return cached;
 
   const baseProfile = SECTOR_CHANNEL_PROFILES[input.sectorType];
   const targetStrategy = input.strategyId ?? "standard";
-  const targetExists = SECTOR_STRATEGIES[input.sectorType]?.some(
-    (strategy) => strategy.id === targetStrategy
-  );
+  const targetExists = STRATEGY_IDS_BY_SECTOR.get(input.sectorType)?.has(targetStrategy);
   const targetOverride =
     STRATEGY_CHANNEL_OVERRIDES[`${input.sectorType}.${targetExists ? targetStrategy : "standard"}`];
   const transition = !!input.transitionFromStrategyId && input.transitionProgress != null;
   const sourceStrategy = input.transitionFromStrategyId ?? "standard";
   const sourceExists =
-    transition &&
-    SECTOR_STRATEGIES[input.sectorType]?.some((strategy) => strategy.id === sourceStrategy);
+    transition && STRATEGY_IDS_BY_SECTOR.get(input.sectorType)?.has(sourceStrategy);
   const sourceOverride = transition
     ? STRATEGY_CHANNEL_OVERRIDES[
         `${input.sectorType}.${sourceExists ? sourceStrategy : "standard"}`
@@ -968,7 +969,7 @@ export function computeStateMetricMarginTotals(input: StateMetricMarginInput): {
   for (const value of values) capped += value * scale;
   const result = {
     cappedTotal: round(clamp(capped, -STATE_METRIC_TOTAL_CAP, STATE_METRIC_TOTAL_CAP)),
-    legacyTotal: round(legacyStateMetricTotal(input.sectorType, metrics)),
+    legacyTotal: skipLegacyTotal ? 0 : round(legacyStateMetricTotal(input.sectorType, metrics)),
   };
   if (metrics) {
     let byOverlay = TOTALS_MEMO.get(metrics);

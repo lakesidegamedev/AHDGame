@@ -1,3 +1,4 @@
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { runtimeConfig } from "@/lib/config/runtime";
 import {
@@ -237,15 +238,13 @@ export async function processBondTurn(
       async () => result,
       { sourceKey: String(turn), expectedWorldId: previous.worldId }
     );
-    try {
+    deferAfterTurn("bondTurn.frozenInputCleanup", async () => {
       await bankMoneyMovesCollection(db).deleteMany({
         kind: "frozen-bond-turn-input",
-        turn: turn,
+        turn,
         worldId: previous.worldId,
       });
-    } catch (error) {
-      logger.warn("bondTurn", "Completed input cleanup deferred", { error });
-    }
+    });
     return completed;
   } catch (error) {
     // A competing completed host may have retired its temporary input chunks.
@@ -274,12 +273,13 @@ async function processBondTurnInScope(
   const corporationActionsPaused = gameState?.corporationActionsPaused === true;
   const captureSovereignCashProceeds = config?.captureSovereignCashProceeds === true;
 
-  await corporationsCollection(db).updateMany(
-    { bondDefaultCreditPenaltyUntilTurn: { $lte: turn } },
-    { $unset: { bondDefaultCreditPenaltyUntilTurn: "" }, $set: { updatedAt: now } }
-  );
-
-  await issueScheduledSovereignBondSeries(db, turn, now, { preset: gameState?.preset });
+  await Promise.all([
+    corporationsCollection(db).updateMany(
+      { bondDefaultCreditPenaltyUntilTurn: { $lte: turn } },
+      { $unset: { bondDefaultCreditPenaltyUntilTurn: "" }, $set: { updatedAt: now } }
+    ),
+    issueScheduledSovereignBondSeries(db, turn, now, { preset: gameState?.preset }),
+  ]);
   steps.mark("sovereignIssuance");
   // Snapshot new at-par issuance before the placement sweep can add cash to
   // those same bonds. Reconcile tranches convert existing debt, not proceeds.
@@ -1101,10 +1101,6 @@ async function processBondTurnInScope(
   }));
 
   // ── Phase 6: Apply all bulk writes ────────────────────────────────────────
-  if (bondOps.length > 0) {
-    await bondsCollection(db).bulkWrite(bondOps, { ordered: false });
-  }
-
   steps.mark("maturitySettlement");
 
   const fundPaymentOps = [...fundPaymentsAnchor]
@@ -1156,6 +1152,7 @@ async function processBondTurnInScope(
   // Each group owns separate payout accounts. The ledger rows use distinct receipts.
   const [netCredits] = await waitForBondWork([
     creditIncomeAfterTax(db, "bonds", turn, now, payoutCredits),
+    bondOps.length > 0 ? bondsCollection(db).bulkWrite(bondOps, { ordered: false }) : undefined,
     waitForBondWork(
       [...poolCreditsLocal].map(([currency, credit]) =>
         withTurnValueSettlement(
@@ -1372,6 +1369,7 @@ async function processBondTurnInScope(
           paidInterestAnchorByBond: new Map(settledCouponClaims),
           turn,
           now,
+          cadence,
         });
       },
     ],
@@ -1423,23 +1421,27 @@ async function processBondTurnInScope(
   // (all four cure routes are gated), so skip this phase entirely rather than
   // force-selling assets for a missed deadline the CEO was locked out of.
   // See autoResolveLingeringDefaults for resolution order and CEO notifications.
-  const { bondsAutoRestructured, bondsAutoRefinanced } = corporationActionsPaused
-    ? { bondsAutoRestructured: 0, bondsAutoRefinanced: 0 }
-    : await autoResolveLingeringDefaults({ db, turn, now });
+  const [autoResolved, sovereignFlows, bankCash] = await Promise.all([
+    corporationActionsPaused
+      ? { bondsAutoRestructured: 0, bondsAutoRefinanced: 0 }
+      : autoResolveLingeringDefaults({ db, turn, now }),
+    captureSovereignCashProceeds
+      ? readCapturedSovereignIssuance(db, turn, config?.treasuryCashLedgerEnabled === true, {
+          atParIssues,
+          placements: [...placement.sovereignFaceByCountry].map(([countryId, row]) => ({
+            countryId,
+            face: row.face,
+            cashPaid: row.cashPaid,
+          })),
+        })
+      : null,
+    captureSovereignCashProceeds && config?.treasuryCashLedgerEnabled === true
+      ? readFundedBankMaturityCash(db, turn)
+      : null,
+  ]);
+  const { bondsAutoRestructured, bondsAutoRefinanced } = autoResolved;
   steps.mark("tail.autoResolveDefaults");
-  const sovereignFlows = captureSovereignCashProceeds
-    ? await readCapturedSovereignIssuance(db, turn, config?.treasuryCashLedgerEnabled === true, {
-        atParIssues,
-        placements: [...placement.sovereignFaceByCountry].map(([countryId, row]) => ({
-          countryId,
-          face: row.face,
-          cashPaid: row.cashPaid,
-        })),
-      })
-    : null;
-
-  if (captureSovereignCashProceeds && config?.treasuryCashLedgerEnabled === true) {
-    const bankCash = await readFundedBankMaturityCash(db, turn);
+  if (bankCash) {
     for (const [country, amount] of Object.entries(bankCash)) {
       sovereignMaturityCashPaidByCountry.set(
         country,

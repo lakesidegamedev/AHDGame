@@ -67,6 +67,7 @@ export function prepareProducerSector(input: {
   sector: SectorFacts;
   /** Resolved production method, including any product line or retool blend. */
   recipe: Parameters<typeof producerRecipe>[0];
+  normalizedRecipe?: ReturnType<typeof producerRecipe>;
   markets: ReadonlyMap<
     CommodityType,
     {
@@ -153,7 +154,7 @@ export function prepareProducerSector(input: {
     operatingRecipeRatio: input.operatingRecipeRatio,
     recessionCapacityFactor: input.recessionCapacityFactor,
   });
-  const recipe = producerRecipe(input.recipe);
+  const recipe = input.normalizedRecipe ?? producerRecipe(input.recipe);
   const marketFor = (commodity: CommodityType) => {
     const market = input.markets.get(commodity);
     if (

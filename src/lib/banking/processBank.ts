@@ -1,3 +1,4 @@
+import { KeyedQueue } from "@/lib/turn/settlementLanes";
 import { serviceNpcBulkBook, type NpcBulkInput } from "@/lib/banking/npcBulkLoanService";
 
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
@@ -5,7 +6,7 @@ import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
 import type { ObjectId, Db } from "mongodb";
 
 import type { Corporation, CorporateSector } from "@/lib/db/types";
-import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
+import type { BankCharter, BankLoan, DepositInsuranceFund } from "@/lib/db/types/bank";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
@@ -67,6 +68,8 @@ export type BankPassCaches = {
   npcShareByBankId: Map<string, number>;
   premiumReceiptByKey: Map<string, FrozenInsurancePremiumReceipt>;
   initializedInsuranceFunds?: Set<CurrencyCode>;
+  insuredCapByCurrency?: ReadonlyMap<CurrencyCode, number>;
+  insuranceFundByCurrency?: Map<CurrencyCode, DepositInsuranceFund>;
   cbById: Map<
     string,
     Pick<
@@ -115,7 +118,8 @@ export async function processOneBank(
   turn: number,
   row: DepositTaker,
   caches: BankPassCaches,
-  policy: BankingPolicySnapshot
+  policy: BankingPolicySnapshot,
+  stageLocks: KeyedQueue = new KeyedQueue()
 ): Promise<BankPassResult> {
   const { corp, charter, rates } = row;
   const currency = charter.currency as CurrencyCode;
@@ -213,84 +217,86 @@ export async function processOneBank(
   };
   const cbDocId = getBankId(getCountryIdForCurrency(currency));
   const cb = caches.cbById.get(cbDocId);
-  const externalBroadMoney =
-    typeof cb?.externalBroadMoney === "number" && Number.isFinite(cb.externalBroadMoney)
-      ? Math.max(0, cb.externalBroadMoney)
-      : 0;
-  const share = caches.npcShareByBankId.get(bankIdHex) ?? 0;
-  const uncappedTargetNpc = share * externalBroadMoney;
-  const targetNpc = Math.min(uncappedTargetNpc, npcRoom);
-  // An outflow is capped at the cash in the vault: households cannot take out
-  // what is not there. What they could not take stays on the book as deposits
-  // the bank cannot pay, which is what the solvency pass fails a bank for.
-  // Asking the guarded debit for more only refuses the whole flow.
-  const delta = truncateNpcBulkCash(
-    Math.max(npcFlowDelta(npcDeposits, targetNpc), -Math.floor(cashReserves * 100) / 100),
-    npcBulkCashUnit(cashReserves, externalBroadMoney)
-  );
-  if (delta !== 0) {
-    // A deposit moves money: debit the central bank's household pool and credit
-    // the bank's cash. Without the credit, cash is destroyed while the charter
-    // counts it, so reserve tests demand cash the bank never received.
-    //
-    // Both legs go through the shared money-movement primitive: the idempotency
-    // key is claimed before either leg lands, and a pair that does not net to
-    // zero is refused.
-    const inflow = delta > 0;
-    const flowKey = turnMoveKey(inflow ? "npc-deposit-in" : "npc-deposit-out", bankIdHex, turn);
-    const flow = await settleTransition(db, {
-      key: flowKey,
-      kind: "npc_deposit_flow",
-      turn,
-      currency,
-      legs: [
-        {
-          kind: inflow ? "debit" : "credit",
-          amount: Math.abs(delta),
-          collection: "centralBanks",
-          filter: { _id: cbDocId },
-          path: "externalBroadMoney",
-          note: inflow ? "households move money into the bank" : "households take money out",
+  await stageLocks.run([`centralBanks:${cbDocId}`], async () => {
+    const externalBroadMoney =
+      typeof cb?.externalBroadMoney === "number" && Number.isFinite(cb.externalBroadMoney)
+        ? Math.max(0, cb.externalBroadMoney)
+        : 0;
+    const share = caches.npcShareByBankId.get(bankIdHex) ?? 0;
+    const uncappedTargetNpc = share * externalBroadMoney;
+    const targetNpc = Math.min(uncappedTargetNpc, npcRoom);
+    // An outflow is capped at the cash in the vault: households cannot take out
+    // what is not there. What they could not take stays on the book as deposits
+    // the bank cannot pay, which is what the solvency pass fails a bank for.
+    // Asking the guarded debit for more only refuses the whole flow.
+    const delta = truncateNpcBulkCash(
+      Math.max(npcFlowDelta(npcDeposits, targetNpc), -Math.floor(cashReserves * 100) / 100),
+      npcBulkCashUnit(cashReserves, externalBroadMoney)
+    );
+    if (delta !== 0) {
+      // A deposit moves money: debit the central bank's household pool and credit
+      // the bank's cash. Without the credit, cash is destroyed while the charter
+      // counts it, so reserve tests demand cash the bank never received.
+      //
+      // Both legs go through the shared money-movement primitive: the idempotency
+      // key is claimed before either leg lands, and a pair that does not net to
+      // zero is refused.
+      const inflow = delta > 0;
+      const flowKey = turnMoveKey(inflow ? "npc-deposit-in" : "npc-deposit-out", bankIdHex, turn);
+      const flow = await settleTransition(db, {
+        key: flowKey,
+        kind: "npc_deposit_flow",
+        turn,
+        currency,
+        legs: [
+          {
+            kind: inflow ? "debit" : "credit",
+            amount: Math.abs(delta),
+            collection: "centralBanks",
+            filter: { _id: cbDocId },
+            path: "externalBroadMoney",
+            note: inflow ? "households move money into the bank" : "households take money out",
+          },
+          {
+            kind: inflow ? "credit" : "debit",
+            amount: Math.abs(delta),
+            collection: "corporations",
+            filter: { _id: oid(bankIdHex), "bankCharter.status": "active" },
+            path: "bankCharter.cashReserves",
+            note: inflow ? "deposit arrives as vault cash" : "withdrawal leaves the vault",
+          },
+        ],
+        // The deposit aggregate is a projection of the cash that moved: written
+        // as an increment carrying the settlement's stamp, so a retried turn can
+        // neither skip it nor apply it twice.
+        projections: [
+          {
+            collection: "corporations",
+            filter: { _id: oid(bankIdHex), "bankCharter.status": "active" },
+            update: { $inc: { "bankCharter.npcDeposits": delta } },
+            note: "household deposit aggregate follows the cash",
+          },
+        ],
+        event: {
+          kind: "account.deposited",
+          command: "bank.household.flow",
+          amount: delta,
+          meta: { targetNpc, share },
         },
-        {
-          kind: inflow ? "credit" : "debit",
-          amount: Math.abs(delta),
-          collection: "corporations",
-          filter: { _id: oid(bankIdHex), "bankCharter.status": "active" },
-          path: "bankCharter.cashReserves",
-          note: inflow ? "deposit arrives as vault cash" : "withdrawal leaves the vault",
-        },
-      ],
-      // The deposit aggregate is a projection of the cash that moved: written
-      // as an increment carrying the settlement's stamp, so a retried turn can
-      // neither skip it nor apply it twice.
-      projections: [
-        {
-          collection: "corporations",
-          filter: { _id: oid(bankIdHex), "bankCharter.status": "active" },
-          update: { $inc: { "bankCharter.npcDeposits": delta } },
-          note: "household deposit aggregate follows the cash",
-        },
-      ],
-      event: {
-        kind: "account.deposited",
-        command: "bank.household.flow",
-        amount: delta,
-        meta: { targetNpc, share },
-      },
-    });
-    // Only what landed IN THIS PASS adjusts the figures the rest of the pass
-    // decides on. A leg or projection that landed on an earlier attempt is
-    // already in the document this pass read.
-    if (flow.status === "applied" && flow.appliedLegs.length === 2) {
-      cashReserves = Math.max(0, cashReserves + delta);
-      if (cb) cb.externalBroadMoney = Math.max(0, externalBroadMoney - delta);
-      result.npcDepositDelta += delta;
+      });
+      // Only what landed IN THIS PASS adjusts the figures the rest of the pass
+      // decides on. A leg or projection that landed on an earlier attempt is
+      // already in the document this pass read.
+      if (flow.status === "applied" && flow.appliedLegs.length === 2) {
+        cashReserves = Math.max(0, cashReserves + delta);
+        if (cb) cb.externalBroadMoney = Math.max(0, externalBroadMoney - delta);
+        result.npcDepositDelta += delta;
+      }
+      if (flow.newlyAppliedProjections.includes(0)) {
+        npcDeposits = Math.max(0, npcDeposits + delta);
+      }
     }
-    if (flow.newlyAppliedProjections.includes(0)) {
-      npcDeposits = Math.max(0, npcDeposits + delta);
-    }
-  }
+  });
 
   stageDone("funding");
 
@@ -505,24 +511,28 @@ export async function processOneBank(
     playerInterestSettled: playerInterestSettled - playerInterestWithheld,
     cashReserves,
     reserveRatioRequired,
+    insuredCap: caches.insuredCapByCurrency?.get(currency),
   });
-  const premium = await settleInsurancePremiumForTurn(
-    db,
-    {
-      bankId: corp._id,
-      countryId: live.countryId,
-      charteredTurn: live.bankCharter.charteredTurn,
-      currency,
-      turn,
-      insuredDeposits: premiumBasis.insuredDeposits,
-      cashReserves,
-      reserveRatioActual: premiumBasis.reserveRatioActual,
-      reserveRatioRequired: premiumBasis.reserveRatioRequired,
-    },
-    caches.premiumReceiptByKey.get(
-      insurancePremiumReceiptKey(corp._id, live.bankCharter.charteredTurn ?? 0, turn)
-    ) ?? null,
-    caches.initializedInsuranceFunds
+  const premium = await stageLocks.run([`depositInsuranceFunds:${currency}`], () =>
+    settleInsurancePremiumForTurn(
+      db,
+      {
+        bankId: corp._id,
+        countryId: live.countryId,
+        charteredTurn: charter.charteredTurn,
+        currency,
+        turn,
+        insuredDeposits: premiumBasis.insuredDeposits,
+        cashReserves,
+        reserveRatioActual: premiumBasis.reserveRatioActual,
+        reserveRatioRequired: premiumBasis.reserveRatioRequired,
+      },
+      caches.premiumReceiptByKey.get(
+        insurancePremiumReceiptKey(corp._id, charter.charteredTurn ?? 0, turn)
+      ) ?? null,
+      caches.initializedInsuranceFunds,
+      caches.insuranceFundByCurrency
+    )
   );
   result.premiumShortfall += premium.shortfall;
   cashReserves = premium.cashReservesAfter ?? Math.max(0, cashReserves - premium.cashDebited);
@@ -556,27 +566,29 @@ export async function processOneBank(
   // Only cash-backed deposits can fund a loan; you cannot lend a pointer.
   const loanFundingCapacity =
     (npcDeposits + premiumBasis.playerCashDeposits) * (1 - premiumBasis.reserveRatioRequired);
-  const bulkResult = await serviceNpcBulkBook(
-    db,
-    turn,
-    corp._id,
-    charter.charteredTurn,
-    currency,
-    rates.lendingRatePercent,
-    {
-      loanFundingCapacity,
-      primeRatePercent: cb?.primeRate ?? 0,
-      cashReserves,
-      totalLoans,
-      cbDocId,
-      cb,
-      bankName: corp.name,
-      requiredReserves:
-        (npcDeposits + premiumBasis.playerCashDeposits) * premiumBasis.reserveRatioRequired,
-      lendingProfile: live.bankCharter.lendingProfile,
-    },
-    caches.npcBulkInputsByBank?.get(bankIdHex),
-    caches.txThresholds
+  const bulkResult = await stageLocks.run([`centralBanks:${cbDocId}`], () =>
+    serviceNpcBulkBook(
+      db,
+      turn,
+      corp._id,
+      charter.charteredTurn,
+      currency,
+      rates.lendingRatePercent,
+      {
+        loanFundingCapacity,
+        primeRatePercent: cb?.primeRate ?? 0,
+        cashReserves,
+        totalLoans,
+        cbDocId,
+        cb,
+        bankName: corp.name,
+        requiredReserves:
+          (npcDeposits + premiumBasis.playerCashDeposits) * premiumBasis.reserveRatioRequired,
+        lendingProfile: charter.lendingProfile,
+      },
+      caches.npcBulkInputsByBank?.get(bankIdHex),
+      caches.txThresholds
+    )
   );
   cashReserves = bulkResult.cashReserves;
   totalLoans = bulkResult.totalLoans;
