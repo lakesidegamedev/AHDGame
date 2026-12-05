@@ -65,6 +65,26 @@ describe("loadPriorBondInterest", () => {
     expect(options.hint).toEqual(BOND_HISTORY_INTEREST_INDEX_KEY);
   });
 
+  it("reads the prior cadence snapshot without aggregating history", async () => {
+    const memory = createInMemoryDb();
+    const id = new ObjectId();
+    memory.seed("bondHistory", [
+      {
+        _id: `bond-history:${id}:4`,
+        bondId: id,
+        turn: 4,
+        interestPaidSource: "settlement",
+        totalInterestPaid: 12.5,
+      },
+    ]);
+    const aggregate = vi.spyOn(memory.collection("bondHistory"), "aggregate");
+
+    const rows = await loadPriorBondInterest(memory as unknown as Db, [id], 8, true, 4);
+
+    expect(byId(rows)).toEqual({ [id.toHexString()]: 12.5 });
+    expect(aggregate).not.toHaveBeenCalled();
+  });
+
   it("falls back to the $max pipeline when the index is not installed yet", async () => {
     const { memory, ids } = historyWorld();
     const col = memory.collection("bondHistory");

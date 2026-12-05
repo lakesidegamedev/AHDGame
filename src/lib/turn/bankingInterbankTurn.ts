@@ -72,11 +72,17 @@ export async function serviceInterbankAndCbMargin(
         .toArray()
     : [];
 
-  for (const loan of loans) {
-    const result = await serviceOneInterbankLoan(db, turn, loan);
-    summary.interbankInterestPaid += result.interestPaid;
-    summary.interbankDefaultsWrittenOff += result.writtenOff;
-  }
+  const loanLocks = new KeyedQueue();
+  await runInLanes(loans, 8, (loan) =>
+    loanLocks.run(
+      [loan.borrowerCorporationId, loan.lenderCorporationId].map((id) => `corporations:${id}`),
+      async () => {
+        const result = await serviceOneInterbankLoan(db, turn, loan);
+        summary.interbankInterestPaid += result.interestPaid;
+        summary.interbankDefaultsWrittenOff += result.writtenOff;
+      }
+    )
+  );
 
   const marginBanks = await (
     await getCorporationsCollection(db)

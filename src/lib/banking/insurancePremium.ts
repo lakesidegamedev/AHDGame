@@ -171,6 +171,7 @@ export async function insurancePremiumBasisForTurn(
     playerInterestSettled: number;
     cashReserves: number;
     reserveRatioRequired?: number;
+    insuredCap?: number;
   }
 ): Promise<{
   insuredDeposits: number;
@@ -182,7 +183,7 @@ export async function insurancePremiumBasisForTurn(
     ({ id, balance }) => balance + (input.interestPaidByDepositor.get(id) ?? 0)
   );
   const [insuredCap, reserveRatioRequired] = await Promise.all([
-    getInsuredCap(db, input.currency),
+    input.insuredCap ?? getInsuredCap(db, input.currency),
     input.reserveRatioRequired ?? getReserveRequirement(db, input.currency),
   ]);
   const insuredDeposits =
@@ -305,7 +306,8 @@ export async function settleInsurancePremiumForTurn(
   db: Db,
   input: SettleInsurancePremiumInput,
   priorReceipt?: FrozenInsurancePremiumReceipt | null,
-  initializedFunds?: Set<CurrencyCode>
+  initializedFunds?: Set<CurrencyCode>,
+  fundByCurrency?: Map<CurrencyCode, Awaited<ReturnType<typeof ensureFund>>>
 ): Promise<SettleInsurancePremiumResult> {
   const key = insurancePremiumReceiptKey(input.bankId, input.charteredTurn, input.turn);
   let existing = priorReceipt;
@@ -324,6 +326,10 @@ export async function settleInsurancePremiumForTurn(
       throw new Error(existing.error ?? "Insurance premium receipt was rejected");
     }
     const receipt = await resumeSettlement(db, key);
+    if (fundByCurrency) {
+      const refreshed = await depositInsuranceFundsCollection(db).findOne({ _id: input.currency });
+      if (refreshed) fundByCurrency.set(input.currency, refreshed);
+    }
     if (receipt.status !== "applied") {
       throw new Error(receipt.error ?? "Insurance premium settlement is awaiting recovery");
     }
@@ -347,9 +353,10 @@ export async function settleInsurancePremiumForTurn(
       applied: true,
     };
 
-  // Same-currency banks run in order. Only the first premium needs an upsert;
-  // the pricing balance and accumulated exposure still come from a fresh read.
+  // The currency stage lock lets this pass advance the cached balance and
+  // exposure after each settlement; standalone calls read the fund.
   const fund =
+    fundByCurrency?.get(input.currency) ??
     (initializedFunds?.has(input.currency)
       ? await depositInsuranceFundsCollection(db).findOne(
           { _id: input.currency },
@@ -364,8 +371,10 @@ export async function settleInsurancePremiumForTurn(
             },
           }
         )
-      : null) ?? (await ensureFund(db, input.currency));
+      : null) ??
+    (await ensureFund(db, input.currency));
   initializedFunds?.add(input.currency);
+  fundByCurrency?.set(input.currency, fund);
   const premiumBaseRate = computeEvidenceBasedPremiumAnnualRate({
     currentTurn: input.turn,
     firstMeasuredTurn: fund.pricingEvidenceStartTurn ?? input.turn,
@@ -475,6 +484,10 @@ export async function settleInsurancePremiumForTurn(
       throw new Error(winner.error ?? "Concurrent insurance premium receipt was rejected");
     }
     const resumed = await resumeSettlement(db, key);
+    if (fundByCurrency) {
+      const refreshed = await depositInsuranceFundsCollection(db).findOne({ _id: input.currency });
+      if (refreshed) fundByCurrency.set(input.currency, refreshed);
+    }
     if (resumed.status !== "applied") {
       throw new Error(
         resumed.error ?? "Concurrent insurance premium settlement is awaiting recovery"
@@ -500,6 +513,10 @@ export async function settleInsurancePremiumForTurn(
   ) {
     throw new Error("Insurance premium receipt did not finish every frozen leg and projection");
   }
+  fund.balance += premiumPaid;
+  fund.insuredDepositExposureTurnsLifetime =
+    (fund.insuredDepositExposureTurnsLifetime ?? 0) + input.insuredDeposits;
+  fund.pricingEvidenceStartTurn = Math.min(fund.pricingEvidenceStartTurn ?? input.turn, input.turn);
   return {
     insuredDeposits: input.insuredDeposits,
     premiumPaid,
