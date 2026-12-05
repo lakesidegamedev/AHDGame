@@ -556,8 +556,7 @@ describe("fundCron — rebalanceFundToTarget", () => {
       expect.objectContaining({ note: expect.stringContaining("Rebalance") })
     );
     expect(insertFundTransaction).not.toHaveBeenCalled();
-    // Float settlement owns its receipts; the remaining bulk belongs to bids.
-    expect(insertFundTransactionsBulk).toHaveBeenCalledTimes(1);
+    expect(insertFundTransactionsBulk).not.toHaveBeenCalled();
     expect(result.buys).toBeGreaterThan(0);
     expect(mockDb.collection("indexFundTransactions").docs).toHaveLength(result.buys);
   });
@@ -873,7 +872,12 @@ describe("fundCron — rebalanceFundToTarget bid logic", () => {
     );
 
     // Off-basket bid MUST be cancelled (with the turn for the refund leg)
-    expect(cancelFundShareOrder).toHaveBeenCalledWith(expect.anything(), offBasketBidId, 5);
+    expect(cancelFundShareOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      offBasketBidId,
+      5,
+      expect.objectContaining({ fund: baseFund })
+    );
 
     // In-basket bid MUST NOT be cancelled (regression guard for Finding 1)
     const cancelCalls = vi.mocked(cancelFundShareOrder).mock.calls.map((c) => c[1].toString());
@@ -927,6 +931,11 @@ describe("fundCron — rebalanceFundToTarget bid logic", () => {
     );
 
     // Stale bid must be cancelled even though corp is in basket (with the turn)
-    expect(cancelFundShareOrder).toHaveBeenCalledWith(expect.anything(), staleBidId, 5);
+    expect(cancelFundShareOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      staleBidId,
+      5,
+      expect.objectContaining({ fund: baseFund })
+    );
   });
 });

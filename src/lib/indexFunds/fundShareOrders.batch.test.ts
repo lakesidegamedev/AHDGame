@@ -84,6 +84,30 @@ describe("batched fund quote placement", () => {
     return { corp: corp(i), shares, limitPriceLocal: price };
   }
 
+  it("applies fractional bid debits in the same arithmetic order as individual bids", async () => {
+    const one = world();
+    const batch = world();
+    const fractional = [bid(0, 1, 0.01), bid(1, 1, 0.01)];
+    for (const order of fractional) await placeFundShareBuyOrder(one.db, order);
+    await placeFundQuotesBatch(
+      batch.db,
+      fund,
+      fractional.map((order) => ({ bid: order })),
+      new Map(),
+      { sequentialCashDebits: true }
+    );
+    expect(state(batch.memory)).toEqual(state(one.memory));
+
+    const facility = world();
+    await placeFundQuotesBatch(
+      facility.db,
+      fund,
+      fractional.map((order) => ({ bid: order })),
+      new Map()
+    );
+    expect(state(facility.memory).cash).toBe(100 - (0.01 + 0.01));
+  });
+
   it("makes the same decisions, debits and orders as placing quotes one at a time", async () => {
     const one = world();
     const ledger: TxInput[] = [];
