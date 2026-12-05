@@ -31,21 +31,23 @@ export function markHomeCountryFirst<T extends PurchaseOrder>(orders: T[]): T[] 
 /**
  * Flag world-book factory input orders for home-country-first clearing ONLY
  * when their country's domestic sellers are price-competitive (cheapest
- * domestic offer <= cheapest global offer). Keeps foreign buyers from draining
- * a country's cheap domestic surplus in id order while preserving landed-cost
- * tariff competition whenever imports are cheaper.
+ * domestic offer <= volume-weighted average world offer price). Keeps foreign
+ * buyers from draining a country's cheap domestic surplus in id order even
+ * when one third country offers slightly lower, while preserving landed-cost
+ * tariff competition whenever imports are cheaper than domestic supply.
  */
 export function markCompetitiveHomeCountryFirst<T extends PurchaseOrder>(
   orders: T[],
   offers: readonly ProducerOffer[]
 ): T[] {
-  const minGlobal = new Map<string, number>();
+  const globalTotals = new Map<string, { value: number; units: number }>();
   const minByCountry = new Map<string, number>();
   for (const offer of offers) {
     if (offer.book !== "world" || !(offer.units > 0) || !offer.countryId) continue;
-    const prevGlobal = minGlobal.get(offer.commodity);
-    if (prevGlobal == null || offer.unitPrice < prevGlobal)
-      minGlobal.set(offer.commodity, offer.unitPrice);
+    const tot = globalTotals.get(offer.commodity) ?? { value: 0, units: 0 };
+    tot.value += offer.unitPrice * offer.units;
+    tot.units += offer.units;
+    globalTotals.set(offer.commodity, tot);
     const key = `${offer.commodity}|${offer.countryId}`;
     const prevCountry = minByCountry.get(key);
     if (prevCountry == null || offer.unitPrice < prevCountry)
@@ -53,10 +55,13 @@ export function markCompetitiveHomeCountryFirst<T extends PurchaseOrder>(
   }
   for (const order of orders) {
     if (order.book !== "world" || !order.countryId || order.supplierOfferId) continue;
-    const globalMin = minGlobal.get(order.commodity);
+    const tot = globalTotals.get(order.commodity);
     const homeMin = minByCountry.get(`${order.commodity}|${order.countryId}`);
-    if (globalMin != null && homeMin != null && homeMin <= globalMin * 1.0001) {
-      order.homeCountryFirst = true;
+    if (tot && tot.units > 0 && homeMin != null) {
+      const avgGlobal = tot.value / tot.units;
+      if (homeMin <= avgGlobal * 1.0001) {
+        order.homeCountryFirst = true;
+      }
     }
   }
   return orders;
