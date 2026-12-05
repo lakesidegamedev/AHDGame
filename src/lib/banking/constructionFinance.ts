@@ -355,12 +355,17 @@ export async function publishConstructionFinanceRequests(
     )
       return [];
     const loan = reviveObjectIds(projection.insert);
+    if (!(loan._id instanceof ObjectId)) return [];
+    const loanDecisionRef: Pick<BankLoan, "_id" | "constructionDecision"> = {
+      _id: loan._id,
+    };
     // Auto-approved claims must be discoverable by recovery as soon as the batch commits.
     if (!claim.approvalRequired) {
       claim.status = "funding";
       loan.constructionDecision = "approve";
+      loanDecisionRef.constructionDecision = "approve";
     }
-    return [{ request, claim, reservation, transition, projection, loan }];
+    return [{ request, claim, reservation, transition, projection, loan, loanDecisionRef }];
   });
   if (!rows.length) return published;
 
@@ -445,14 +450,14 @@ export async function publishConstructionFinanceRequests(
     return published;
   }
 
-  for (const { request, claim, loan } of rows) {
+  for (const { request, claim, loanDecisionRef } of rows) {
     published.set(request, async () =>
       claim.approvalRequired
         ? { ok: true, pending: true, loanId: claim.loanId, claimId: claim.claimId }
         : approveReservedConstructionFinance(
             db,
             request.bankId,
-            loan,
+            loanDecisionRef,
             request.sector._id,
             claim,
             request.preloadedFundingContext
@@ -501,7 +506,7 @@ export async function approveConstructionFinance(
 async function approveReservedConstructionFinance(
   db: Db,
   bankId: ObjectId,
-  loan: BankLoan,
+  loan: Pick<BankLoan, "_id" | "constructionDecision">,
   sectorId: ObjectId,
   claim: ConstructionBuildClaim,
   preloadedFundingContext?: PreloadedConstructionFundingContext
