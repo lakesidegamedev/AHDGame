@@ -52,8 +52,6 @@ import { processByElectionsWithFill } from "@/lib/elections/resolution/byElectio
 import { processCommonsByElectionWatcher } from "@/lib/turn/commonsByElections";
 import { detectPreIterationComplete } from "@/lib/turn/preIterationLifecycle";
 
-import { snapshotMoneySupply } from "@/lib/moneySupply/snapshot";
-
 import { runAutoReelectionEntry } from "@/lib/turn/autoReelectionEntry";
 import { withdrawInactiveCandidates } from "@/lib/turn/withdrawInactiveCandidates";
 import { stateEffectsAndNationalAggregationPhase } from "@/simulation/phases/stateEffectsPhase";
@@ -61,6 +59,7 @@ import { runHuAssemblyReform } from "@/lib/turn/huAssemblyReform";
 import { selectPhaseImplementation } from "@/simulation/engine/turnEngine";
 
 import { runIndexFundCronV2 } from "@/simulation/engine/v2/indexFunds";
+import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
   return [
@@ -68,8 +67,7 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
       key: "electionResolutionAndGovernment",
       async execute(context, runtime) {
         const { db, gameNow, newTurn, currentYear, phaseResults } = context;
-        // Group 7 is strictly sequential. Reordering any of these steps corrupts
-        // elections by dropping final-turn votes or resolving offices from stale tallies.
+        // Withdrawals must settle before primaries and the final general tally.
         await runtime.runPhase("withdrawInactiveCandidates", () =>
           withdrawInactiveCandidates(db, gameNow)
         );
@@ -95,18 +93,15 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         // the swing-flow engine's money driver saw the value during the
         // tally, and the field starts the next turn-tick interval at 0
         // ready to accumulate player upgrades + new maintenance writes.
-        const campaignSpendResetResult = await runtime.runPhase("campaignSpendReset", () =>
-          processCampaignSpendReset(db, newTurn)
+        // Timers update race status and the spend reset updates campaign rows.
+        const [campaignSpendResetResult] = await runParallelPhases(
+          runtime,
+          ["campaignSpendReset", () => processCampaignSpendReset(db, newTurn)],
+          ["electionTimers", () => advanceElectionTimers(gameNow, newTurn, async () => {})]
         );
         phaseResults.campaignSpendReset = {
           campaignsReset: campaignSpendResetResult?.campaignsReset ?? 0,
         };
-
-        await runtime.runPhase("electionTimers", () =>
-          advanceElectionTimers(gameNow, newTurn, async () => {
-            /* primaries already resolved in step 8 */
-          })
-        );
         phaseResults.electionTimers = { electionsAdvanced: 0 };
 
         const snapshotResult = await runtime.runPhase("primarySnapshots", () =>
@@ -125,25 +120,16 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
           winners: [],
         };
 
-        // Phase F: clear `support` on every candidate of every election
-        // that's now in `"resolved"` status (matches §3.1 "cleared at
-        // Election.status === 'resolved'"). Runs after BOTH primary and
-        // general resolution so it sweeps both transition types in one
-        // pass. Idempotent.
-        const clearedSupport = await runtime.runPhase("clearResolvedSupport", () =>
-          processClearResolvedSupport()
+        // Both consume resolved elections. Support clears candidate fields,
+        // while seat loss vacates leadership offices and opens leadership races.
+        const [clearedSupport, vacatedCount] = await runParallelPhases(
+          runtime,
+          ["clearResolvedSupport", () => processClearResolvedSupport()],
+          ["leadershipVacate", () => vacateLeadershipForLostSeats(db)]
         );
         if (clearedSupport) {
           phaseResults.clearResolvedSupport = clearedSupport;
         }
-
-        // Every turn, not only when a general resolved: a seat can be given up
-        // by a withdrawal, a resignation or a move to another chamber, and the
-        // only other thing watching was a lazy check on the congress page GETs.
-        // Still sequenced after resolution, so it reads settled seats.
-        const vacatedCount = await runtime.runPhase("leadershipVacate", () =>
-          vacateLeadershipForLostSeats(db)
-        );
         phaseResults.leadershipVacated = { positionsVacated: vacatedCount ?? 0 };
 
         if (currentYear >= 2012 && context.gameState.preset === "1991-default") {
@@ -437,17 +423,5 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
     },
 
     closingFinancialSnapshotsPhase,
-
-    {
-      key: "moneySupplySnapshot",
-      async execute(context, runtime) {
-        const count = await runtime.runPhase("moneySupplySnapshot", () =>
-          snapshotMoneySupply(context.db, context.newTurn)
-        );
-        if (count !== null) {
-          context.phaseResults.moneySupplySnapshot = { currenciesProcessed: count };
-        }
-      },
-    },
   ];
 }

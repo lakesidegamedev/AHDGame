@@ -54,6 +54,7 @@ export async function requestConstructionFinance(input: {
   order: SectorBuildOrder;
   /** A selected pair from the NPP turn's batched lender and borrower reads. */
   preloadedFundingContext?: PreloadedConstructionFundingContext;
+  preloadedExistingClaim?: { constructionFinancing?: ConstructionBuildClaim };
   buildContext?: {
     destinationCurrency: CurrencyCode | null;
   };
@@ -71,11 +72,12 @@ export async function requestConstructionFinance(input: {
       .digest("hex")
       .slice(0, 24)
   );
-  const sectors = corporateSectorsCollection(db);
-  const existing = await sectors.findOne(
-    { _id: sector._id },
-    { projection: { constructionFinancing: 1 } }
-  );
+  const existing =
+    input.preloadedExistingClaim ??
+    (await corporateSectorsCollection(db).findOne(
+      { _id: sector._id },
+      { projection: { constructionFinancing: 1 } }
+    ));
   let claim: ConstructionBuildClaim | undefined = existing?.constructionFinancing;
   if (claim && claim.claimId !== claimId && !["released", "cancelled"].includes(claim.status))
     return { ok: false, error: "Repay or cancel the sector's existing construction finance first" };
@@ -204,7 +206,7 @@ export async function requestConstructionFinance(input: {
       }))
     )
       return { ok: false, error: "Construction admission is disabled or closing" };
-    const reserved = await sectors.updateOne(
+    const reserved = await corporateSectorsCollection(db).updateOne(
       {
         _id: sector._id,
         corporationId: corporation._id,

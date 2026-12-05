@@ -1209,7 +1209,8 @@ export function quoteProducer(input: {
     variable > 0
       ? Math.min(variable, reference * 3)
       : 0;
-  const ceiling = Math.max(undercut, postureFloor, costFloor);
+  const minAskFloor = Math.max(postureFloor, costFloor);
+  const ceiling = Math.max(undercut, minAskFloor);
   // Sell-through feedback (autoAskRules). With ask memory the controller decides
   // the price: sold out climbs one step, the deadband holds, a shortfall reverts
   // to the previous ask or steps down. Without memory the estimator below still
@@ -1235,13 +1236,13 @@ export function quoteProducer(input: {
     // ceiling (no anchor price, or a -100% markup) is a real cap of zero.
     if (decided) return estimate(Math.min(decided.ask, controllerCeiling));
   }
-  const candidates = new Set([reference, anchor, ceiling]);
+  const candidates = new Set([reference, anchor, minAskFloor, ceiling]);
   for (const seller of input.competitors)
     candidates.add(nonNegative(seller.unitPrice, "competitor price"));
   for (const order of input.demand)
     candidates.add(nonNegative(order.maximumUnitPrice, "demand limit"));
   const scored = [...candidates]
-    .filter((price) => price <= ceiling && price >= postureFloor)
+    .filter((price) => price <= ceiling && price >= minAskFloor)
     .map(estimate)
     .sort((a, b) => b.expectedProfit - a.expectedProfit || a.unitPrice - b.unitPrice);
   const best = scored[0];

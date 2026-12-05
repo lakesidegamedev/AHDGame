@@ -2,17 +2,24 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import type {
   ArsenalView,
   DefenceContractView,
   DefenceSupplierView,
+  DefenceBoardPostingView,
+  DefenceBoardActivityView,
+  DefenceContractorView,
   MilitaryUnitView,
 } from "../../useCabinetOffice";
 import { getUnitArchetype } from "@/lib/constants/military";
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 import { lotsRequired, lotsToFillUnit } from "@/lib/military/arsenal";
 import { DEFENCE_TERMINATION_CAUSE_TURNS } from "@/lib/military/defenceTermination";
+import {
+  BOARD_MAX_LOTS_PER_OFFER,
+  BOARD_OFFER_LIFETIME_TURNS,
+} from "@/lib/military/procurementBoard/rules";
 import { AggTile, MilIcon, domainIcon, fmtMoneyAbs } from "./militaryUi";
 import { ActingLockNote, useActingLock } from "../ActingLock";
 
@@ -30,6 +37,42 @@ const DOMAINS: Array<{ id: UnitDomain; label: string }> = [
 
 const GRADE_LABEL = ["None", "Legacy", "Modernised", "Cutting-edge"];
 
+/** One line per closed posting: the outcome leads, because that is what a minister scans. */
+function activityOutcome(
+  posting: DefenceBoardActivityView,
+  currencySymbol: string
+): { text: string; tone: string } {
+  switch (posting.outcome) {
+    case "delivered":
+      return {
+        text: `Delivered on time${
+          posting.completedTurn != null ? `, turn ${posting.completedTurn}` : ""
+        }`,
+        tone: "text-[var(--success)]",
+      };
+    case "delivered-late": {
+      const late = posting.lateTurns ?? 0;
+      return {
+        text: `Delivered ${late} ${late === 1 ? "turn" : "turns"} late, fee ${fmtMoneyAbs(currencySymbol, posting.lateFee ?? 0)}`,
+        tone: "text-[var(--warning)]",
+      };
+    }
+    case "overdue":
+      return { text: `Overdue, due turn ${posting.dueTurn}`, tone: "text-[var(--warning)]" };
+    case "cancelled":
+      return { text: "Order cancelled", tone: "text-[var(--error)]" };
+    case "declined":
+      return { text: "Offer declined", tone: "text-muted" };
+    case "expired":
+      return { text: "Withdrawn, nobody signed", tone: "text-[var(--warning)]" };
+    default:
+      return {
+        text: `In build${posting.dueTurn != null ? `, due turn ${posting.dueTurn}` : ""}`,
+        tone: "text-muted",
+      };
+  }
+}
+
 /**
  * The national materiel store, what it can equip, and the contracts filling it.
  *
@@ -41,15 +84,25 @@ export function ArsenalTab({
   countryId,
   arsenal,
   contracts,
+  board,
+  boardActivity,
+  contractors,
   units,
   currencySymbol,
   canAct: canActProp,
   busy,
+  onPostRequirement,
   onCancelContract,
 }: {
   countryId: string;
   arsenal?: ArsenalView;
   contracts?: DefenceContractView[];
+  /** What the requirements board is posting for this country right now. */
+  board?: DefenceBoardPostingView[];
+  /** What became of the postings that recently left the board. */
+  boardActivity?: DefenceBoardActivityView[];
+  /** The corporations this country's defence money goes to, largest first. */
+  contractors?: DefenceContractorView[];
   suppliers?: DefenceSupplierView[];
   lotPricePerLot?: number | null;
   units: MilitaryUnitView[];
@@ -61,6 +114,8 @@ export function ArsenalTab({
     lotsOrdered: number,
     options?: { pricePerLot?: number; gradeCeiling?: number; component?: string }
   ) => Promise<boolean>;
+  /** Post one requirement by hand, on top of the automatic postings. */
+  onPostRequirement?: (component: string, lots: number) => Promise<boolean>;
   onCancelContract: (contractId: string) => void;
 }) {
   // Compatibility hook; the current acting policy leaves this capability open.
@@ -98,6 +153,23 @@ export function ArsenalTab({
   // An awarded contract does nothing until its supplier accepts. Counting it as active
   // would tell a minister their arsenal is being filled when nobody has agreed to build.
   const awaiting = active.filter((c) => c.status === "pending").length;
+  // What the ministry is currently asking industry for, and the obligation it adds up to.
+  const postings = board ?? [];
+  const closed = boardActivity ?? [];
+  const contractorRows = contractors ?? [];
+  const contractorValue = contractorRows.reduce((sum, c) => sum + c.value, 0);
+  const contractorShare = contractorRows.reduce((sum, c) => sum + c.shareOfDefenceLine, 0);
+  const postingLots = postings.reduce((sum, p) => sum + p.lots, 0);
+  const postingValue = postings.reduce((sum, p) => sum + p.value, 0);
+  const [postingOpen, setPostingOpen] = useState(false);
+  const [postComponent, setPostComponent] = useState<UnitDomain>("ground");
+  const [postLots, setPostLots] = useState(2);
+
+  async function submitPosting(event: FormEvent) {
+    event.preventDefault();
+    if (!onPostRequirement) return;
+    if (await onPostRequirement(postComponent, postLots)) setPostingOpen(false);
+  }
 
   return (
     <div className="space-y-4">
@@ -129,6 +201,230 @@ export function ArsenalTab({
             Contracts signed on the requirements board close the gap and the penalty lifts as
             deliveries land.
           </p>
+        </div>
+      )}
+
+      {/* The board is the ministry's own instruction to industry, so it sits beside the
+          readiness cost of the store not filling rather than on a separate screen. */}
+      <div className="rounded-xl border border-card-border bg-card">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-card-border px-4 py-2.5">
+          <div className="min-w-0">
+            <h3 className="text-body-lg font-semibold text-foreground">Requirements board</h3>
+            <p className="mt-0.5 text-body-sm text-muted">
+              What the ministry is buying itself, posted at the same anchored lot price a tender is
+              awarded at. The board posts the shortfall every turn on its own; a minister can add
+              more here. A posting stands until a supplier signs it or the ministry withdraws it,
+              and the order it becomes carries a delivery deadline.
+            </p>
+          </div>
+          {canAct && onPostRequirement && (
+            <button
+              type="button"
+              onClick={() => setPostingOpen((open) => !open)}
+              className="shrink-0 rounded-lg border border-card-border px-3 py-1.5 text-body-sm font-semibold text-primary hover:text-foreground"
+            >
+              {postingOpen ? "Close" : "Post a requirement"}
+            </button>
+          )}
+        </div>
+        {postingOpen && onPostRequirement && (
+          <form
+            onSubmit={submitPosting}
+            className="flex flex-wrap items-end gap-3 border-b border-card-border bg-card-muted px-4 py-3"
+          >
+            <label className="text-body-sm text-muted">
+              Arm
+              <select
+                value={postComponent}
+                onChange={(e) => setPostComponent(e.target.value as UnitDomain)}
+                className="mt-1 block rounded-lg border border-card-border bg-background px-2 py-1.5 text-body text-foreground"
+              >
+                {DOMAINS.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-body-sm text-muted">
+              Lots
+              <input
+                type="number"
+                min={1}
+                max={BOARD_MAX_LOTS_PER_OFFER}
+                value={postLots}
+                onChange={(e) => setPostLots(Number(e.target.value))}
+                className="tabular mt-1 block w-20 rounded-lg border border-card-border bg-background px-2 py-1.5 text-body text-foreground"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={
+                busy ||
+                !Number.isFinite(postLots) ||
+                postLots < 1 ||
+                postLots > BOARD_MAX_LOTS_PER_OFFER
+              }
+              className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-white disabled:opacity-50"
+            >
+              Post requirement
+            </button>
+            <p className="text-body-sm text-muted">
+              Priced when it goes up, and withdrawn after {BOARD_OFFER_LIFETIME_TURNS} turns if
+              nobody signs it.
+            </p>
+          </form>
+        )}
+        {postings.length === 0 ? (
+          <div className="px-4 py-6 text-center text-body-sm text-muted">
+            Nothing is posted right now. The board posts a requirement whenever the arsenal is short
+            of an arm, so an empty board means the store is at its reserve target.
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-card-border px-4 py-2 text-body-sm text-muted">
+              <span className="tabular">
+                {postings.length} {postings.length === 1 ? "posting" : "postings"} ·{" "}
+                {postingLots.toLocaleString("en-US")} lots ·{" "}
+                {fmtMoneyAbs(currencySymbol, postingValue)}
+              </span>
+              {readiness && (
+                <span className="tabular">
+                  Store{" "}
+                  {Math.max(
+                    0,
+                    (readiness.targetLots ?? 0) - (readiness.missingLots ?? 0)
+                  ).toLocaleString("en-US")}{" "}
+                  of {(readiness.targetLots ?? 0).toLocaleString("en-US")} lots
+                </span>
+              )}
+            </div>
+            <div className="divide-y divide-card-border">
+              {postings.map((p) => {
+                const domainLabel = DOMAINS.find((d) => d.id === p.component)?.label ?? p.component;
+                return (
+                  <div key={p._id} className="flex items-start justify-between gap-3 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <div className="truncate text-body-sm font-medium text-foreground">
+                        {p.name} <span className="font-normal text-muted">{p.note}</span>
+                      </div>
+                      <div className="text-body-sm text-muted">
+                        {p.basisText} · {domainLabel} grade {p.grade} ·{" "}
+                        {p.lots.toLocaleString("en-US")} lots at{" "}
+                        {fmtMoneyAbs(currencySymbol, p.pricePerLot)} per lot
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="tabular text-body-sm text-foreground">
+                        {fmtMoneyAbs(currencySymbol, p.value)}
+                      </div>
+                      <div
+                        className={`text-body-sm ${
+                          p.turnsLeft <= 1 ? "text-[var(--warning)]" : "text-muted"
+                        }`}
+                      >
+                        {p.turnsLeft === 0
+                          ? "withdrawal due"
+                          : p.turnsLeft === 1
+                            ? "withdrawn next turn"
+                            : `${p.turnsLeft} turns left`}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+        {closed.length > 0 && (
+          <div className="border-t border-card-border">
+            <div className="px-4 py-2.5">
+              <h4 className="text-body font-semibold text-foreground">Recently closed</h4>
+              <p className="mt-0.5 text-body-sm text-muted">
+                The last postings to leave the board, who took them, and whether the order arrived
+                by its deadline. A withdrawn posting is one nobody signed.
+              </p>
+            </div>
+            <div className="divide-y divide-card-border">
+              {closed.map((a) => {
+                const domainLabel = DOMAINS.find((d) => d.id === a.component)?.label ?? a.component;
+                const outcome = activityOutcome(a, currencySymbol);
+                return (
+                  <div
+                    key={a._id}
+                    className="flex flex-wrap items-start justify-between gap-3 px-4 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-body-sm font-medium text-foreground">
+                        {a.name} <span className="font-normal text-muted">{a.note}</span>
+                      </div>
+                      <div className="text-body-sm text-muted">
+                        {a.basisText} · {domainLabel} grade {a.grade} ·{" "}
+                        {a.lots.toLocaleString("en-US")} lots ·{" "}
+                        {a.corporationName ? `Signed by ${a.corporationName}` : "Nobody signed it"}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={`text-body-sm ${outcome.tone}`}>{outcome.text}</div>
+                      <div className="text-body-sm text-muted">
+                        Posted turn {a.postedTurn} · {fmtMoneyAbs(currencySymbol, a.value)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {contractorRows.length > 0 && (
+        <div className="rounded-xl border border-card-border bg-card">
+          <div className="border-b border-card-border px-4 py-2.5">
+            <h3 className="text-body-lg font-semibold text-foreground">Largest contractors</h3>
+            <p className="mt-0.5 text-body-sm text-muted">
+              What this country has bought, by supplier, against the annual defence line. Delivered
+              orders count; cancelled and declined ones do not.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-card-border px-4 py-2 text-body-sm text-muted">
+            <span>
+              {contractorRows.length} {contractorRows.length === 1 ? "contractor" : "contractors"}
+            </span>
+            <span className="tabular">
+              {contractorShare > 0
+                ? `Top ${contractorRows.length} hold ${(contractorShare * 100).toFixed(1)}% of the defence line`
+                : `${fmtMoneyAbs(currencySymbol, contractorValue)} awarded`}
+            </span>
+          </div>
+          <div className="divide-y divide-card-border">
+            {contractorRows.map((c, i) => (
+              <div
+                key={c.corporationId}
+                className="flex items-center justify-between gap-3 px-4 py-2.5"
+              >
+                <div className="flex min-w-0 items-baseline gap-3">
+                  <span className="tabular w-4 shrink-0 text-body-sm text-muted">{i + 1}</span>
+                  <div className="min-w-0">
+                    <div className="truncate text-body-sm font-medium text-foreground">
+                      {c.name}
+                    </div>
+                    <div className="text-body-sm text-muted">
+                      {c.orders} {c.orders === 1 ? "order" : "orders"}
+                    </div>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="tabular text-body-sm text-foreground">
+                    {fmtMoneyAbs(currencySymbol, c.value)}
+                  </div>
+                  <div className="tabular text-body-sm text-muted">
+                    {(c.shareOfDefenceLine * 100).toFixed(1)}% of the line
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

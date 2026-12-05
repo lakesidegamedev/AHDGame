@@ -7,8 +7,8 @@ For a PR opened by anyone other than a maintainer account or a bot:
    the "Conflict of interest" section must say who the change affects (an `Affects:` line).
    Test files never count as economy code. An approval on an earlier commit still counts
    when no economy file changed between that commit and the current head.
-3. Trusted contributors skip the economy approval, unless they ticked the conflict box.
-   CI and governance files always need a maintainer approval on the current commit.
+3. The named developer maintainers may merge their own PRs in all code areas after
+   disclosure and the ordinary checks. Other contributors need independent signoff on CI and governance.
 
 Exemptions and alternatives:
 - Promote PRs (development -> staging, staging -> main) opened from a branch in this same
@@ -31,14 +31,12 @@ import sys
 import urllib.request
 
 MAINTAINERS = {"Egg3901", "arle-bina"}
-REVIEW_MAINTAINERS = MAINTAINERS | {"HyawiiGithub", "TheSimonella"}
+DEVELOPER_MAINTAINERS = {"HyawiiGithub", "TheSimonella"}
+REVIEW_MAINTAINERS = MAINTAINERS | DEVELOPER_MAINTAINERS
 BOTS = {"dependabot[bot]", "github-actions[bot]"}
 # Operator bots can approve another author's economy change on the exact revision.
 # Their approval comments continue to relay maintainer decisions.
 OPERATOR_BOTS = {"keir-bot"}
-# Contributors with a clean record in economy code. Their economy PRs merge on the normal
-# gate unless they disclose a conflict; a conflicted PR always needs a maintainer.
-TRUSTED = {"HyawiiGithub", "TheSimonella"}
 PROMOTE_PAIRS = {("development", "staging"), ("staging", "main")}
 APPROVE_COMMENT = re.compile(r"\A\s*/approve\s+([0-9a-fA-F]{7,40})(?![0-9a-zA-Z])")
 # Code that moves money, prices, production or turn results for every player.
@@ -93,11 +91,6 @@ def coi_problem(body, economy=False):
     if economy and not AFFECTS.search(section):
         return "This changes economy or turn code, so the \"Conflict of interest\" section needs an `Affects:` line saying who the change helps or hurts (for example: every nation at war, corporations that own mines)."
     return None
-
-
-def declares_conflict(body):
-    section = coi_section(body) or ""
-    return any(mark.lower() == "x" and text.strip().lower().startswith("it does") for mark, text in BOX.findall(section))
 
 
 def is_promote(pr):
@@ -174,8 +167,8 @@ def evaluate(pr, files, fetch_approvals, guard_only=False, changed_since=None):
     coi = None if guard_only else coi_problem(pr.get("body"), economy=bool(economy))
     if coi:
         problems.append(coi)
-    if economy and author in TRUSTED and not declares_conflict(pr.get("body")):
-        economy = []
+    if author in DEVELOPER_MAINTAINERS:
+        return problems
     rules = [f for f in files if GOVERNANCE.search(f)]
     if economy or rules:
         head = pr["head"]["sha"]

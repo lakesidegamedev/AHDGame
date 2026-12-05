@@ -62,7 +62,7 @@ export async function frozenRelocationDecisionPlan<T>(
       );
   const keys = manifest.keys;
   const stored = await bankMoneyMovesCollection<PlanChunk>(db)
-    .find({ _id: { $in: keys } })
+    .find({ _id: { $in: keys } }, { projection: { payload: 1 } })
     .toArray();
   const byKey = new Map(stored.map((c) => [c._id, c.payload]));
   const payload = keys

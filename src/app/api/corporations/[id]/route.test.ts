@@ -113,6 +113,7 @@ describe("GET /api/corporations/[id]", () => {
       defenceContracts: {
         contracts: [],
         pendingCount: 0,
+        currentTurn: 10,
         gradeCeiling: 0,
         totalEarned: 0,
         // Gross earnings alone became misleading once deliveries carried a production cost:

@@ -12,6 +12,7 @@ import {
 } from "@/lib/turn/npp/rules/shortageGrowthFinance";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
 import { loadGroupDirectionMembership } from "./npp/groupDirectionMembership";
+import { staggerPhase } from "./staggerPhase";
 /**
  * NPP corporation decisions use shared market and funding observations.
  * processNppCorporationDecisions loads them and prepares corporation and sector writes.
@@ -271,7 +272,7 @@ async function processNppCorporationDecisions(
   constructionFinanceBacklogCount: number;
 }> {
   // Player corps on autopilot ride the same brain; see isAutopilotRun.
-  const nppCorps = preloaded
+  const eligibleNppCorps = preloaded
     ? preloaded.corporations.filter(
         (corp) => (corp.ceoType === "npp" && corp.suspended !== true) || isAutopilotRun(corp)
       )
@@ -290,6 +291,12 @@ async function processNppCorporationDecisions(
           )
           .toArray()
       ).filter((corp) => corp.ceoType === "npp" || isAutopilotRun(corp));
+  const parity = preloaded?.cohortParity;
+  const nppCorps = parity
+    ? eligibleNppCorps.filter(
+        (corp) => staggerPhase(corp._id.toString(), parity.modulus) === parity.remainder
+      )
+    : eligibleNppCorps;
 
   const corpUpdates: NppCorpUpdateOp[] = [];
   const allSectorUpdates: Array<{
@@ -317,20 +324,24 @@ async function processNppCorporationDecisions(
     };
 
   const { corporationIds: corpIds, ceoNppIds } = nppDecisionCohortIds(nppCorps);
-  // All four reads depend only on the NPP cohort. Start them together rather
-  // than making the decision phase wait for each collection in sequence.
+  // Extraction headroom and the conversion allowance use both cohorts' sectors.
+  const eligibleCorpIds = parity ? eligibleNppCorps.map((corp) => corp._id) : corpIds;
   const [allSectors, ceoNpps, commodityPriceDocs, states] = await Promise.all([
     // full-read(corporateSectors): buildQueue and plantsPnl drive NPP build and divest decisions
-    (await getCorporateSectorsCollection(db)).find({ corporationId: { $in: corpIds } }).toArray(),
+    (await getCorporateSectorsCollection(db))
+      .find({ corporationId: { $in: eligibleCorpIds } })
+      .toArray(),
     ceoNppIds.length > 0
       ? (await getNppsCollection(db))
           .find({ _id: { $in: ceoNppIds } }, { projection: { personality: 1 } })
           .toArray()
       : Promise.resolve([]),
     commodityPricesCollection(db).find({}).toArray(),
-    statesCollection(db)
-      .find({}, { projection: { _id: 1, countryId: 1 } })
-      .toArray(),
+    preloaded?.states
+      ? Promise.resolve([...preloaded.states])
+      : statesCollection(db)
+          .find({}, { projection: { _id: 1, countryId: 1 } })
+          .toArray(),
   ]);
   const { archetypeByNppId, sectorsByCorp, priceByCommodity } = buildNppCorporationDecisionIndexes(
     ceoNpps,
@@ -346,32 +357,34 @@ async function processNppCorporationDecisions(
       loadNppPlacementSignals(db, turn, allSectors, statePriceRatioOf),
       partitionOpenMarkets(db, states),
       loadNationalCorpIds(db),
-      (await getCorporateSectorsCollection(db))
-        .find(
-          {},
-          {
-            projection: {
-              stateId: 1,
-              countryId: 1,
-              sectorType: 1,
-              revenue: 1,
-              realizedRevenue: 1,
-              corporationId: 1,
-              nationalizedAtTurn: 1,
-              mothballed: 1,
-              // Where each method already runs, for technology diffusion.
-              strategyId: 1,
-              capitalStock: 1,
-              // Physical saturation per cell: see rules/marketSaturation.
-              demandThrottleFactor: 1,
-              // Funded worlds read sell-through from the receipt instead.
-              "producerSettlement.worldEpoch": 1,
-              "producerSettlement.offeredUnits": 1,
-              "producerSettlement.soldUnits": 1,
-            },
-          }
-        )
-        .toArray(),
+      preloaded?.globalSectors
+        ? Promise.resolve([...preloaded.globalSectors])
+        : (await getCorporateSectorsCollection(db))
+            .find(
+              {},
+              {
+                projection: {
+                  stateId: 1,
+                  countryId: 1,
+                  sectorType: 1,
+                  revenue: 1,
+                  realizedRevenue: 1,
+                  corporationId: 1,
+                  nationalizedAtTurn: 1,
+                  mothballed: 1,
+                  // Where each method already runs, for technology diffusion.
+                  strategyId: 1,
+                  capitalStock: 1,
+                  // Physical saturation per cell: see rules/marketSaturation.
+                  demandThrottleFactor: 1,
+                  // Funded worlds read sell-through from the receipt instead.
+                  "producerSettlement.worldEpoch": 1,
+                  "producerSettlement.offeredUnits": 1,
+                  "producerSettlement.soldUnits": 1,
+                },
+              }
+            )
+            .toArray(),
       // Cohort-wide kill switch, read once. Absent means ON.
       (await getGameStateCollection(db)).findOne(
         { _id: "current" },
@@ -430,7 +443,7 @@ async function processNppCorporationDecisions(
   // Last turn's state and national books, already loaded as price docs.
   // Same-type NPP builders per country, for the essential-shortage valve.
   const sameTypeNpp = new Set<string>();
-  for (const corp of nppCorps) {
+  for (const corp of eligibleNppCorps) {
     if (
       !canFoundAsBuilder({
         ceoType: corp.ceoType,

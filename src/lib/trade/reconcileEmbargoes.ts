@@ -64,7 +64,7 @@ export async function reconcileSignedEmbargoBills(
   if (countryId) query.countryId = countryId;
 
   const signedBills = await billsCollection(db)
-    .find(query)
+    .find(query, { projection: { countryId: 1, sponsorId: 1, provisions: 1 } })
     .sort({ enactedAt: 1, updatedAt: 1, _id: 1 })
     .toArray();
 

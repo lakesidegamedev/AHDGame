@@ -3,10 +3,15 @@ import * as Sentry from "@sentry/nextjs";
 import type { DepositTaker, BankPassCaches } from "@/lib/banking/processBank";
 import { processOneBank } from "@/lib/banking/processBank";
 import { BANK_CHARTER_ONLY, BROAD_MONEY_ONLY } from "@/lib/banking/npcBulkLoanService";
-import { bankPassLockKeys } from "./bankingPassLocks";
+import {
+  loadLegacyInterestAudit,
+  loadLegacyInterestReceipts,
+} from "@/lib/banking/legacyDepositInterest";
+import { turnMoveKey } from "@/lib/banking/moneyMove";
+import { loadBankPassLocksAndDepositors } from "./bankingPassLocks";
 
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
-import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
+import { interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
 
 import { resumeTreasuryReserveTransfers } from "@/lib/budget/treasuryReserveTransfer";
 /**
@@ -55,6 +60,7 @@ import { effectiveBankRatesFromPrime } from "@/lib/banking/rates";
 import { savingsApyPercent } from "@/lib/currency/rules/savingsInterest";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
 import { loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { isNamedLendingCharter } from "@/lib/banking/charterKinds";
@@ -168,11 +174,15 @@ async function runBankingTurn(
     estatesStillResolving: recovered.estatesStillResolving.length,
   };
 
-  // CB docs load once up front — bank rates and the savings APY both key off
-  // them, so the per-corp getEffectiveBankRates findOne is unnecessary.
+  // Bank rates and the savings APY use the same central bank snapshot.
   type CbLite = Pick<
     CentralBank,
-    "_id" | "primeRate" | "inflationHistory" | "externalBroadMoney" | "chairInfamy"
+    | "_id"
+    | "primeRate"
+    | "inflationHistory"
+    | "externalBroadMoney"
+    | "chairInfamy"
+    | "bankReserveRequirement"
   >;
   // EVERY active charter, not only the deposit takers. The old query filtered
   // on retail/universal, so an investment bank's named loans were originated
@@ -189,7 +199,14 @@ async function runBankingTurn(
       .toArray(),
     centralBanksCollection(db)
       .find({})
-      .project({ _id: 1, primeRate: 1, inflationHistory: 1, externalBroadMoney: 1, chairInfamy: 1 })
+      .project({
+        _id: 1,
+        primeRate: 1,
+        inflationHistory: 1,
+        externalBroadMoney: 1,
+        chairInfamy: 1,
+        bankReserveRequirement: 1,
+      })
       .toArray() as Promise<CbLite[]>,
   ]);
   const cbById = new Map<string, CbLite>();
@@ -268,29 +285,57 @@ async function runBankingTurn(
   // the shared in-memory central bank, so same-currency banks keep their
   // order), the currency's insurance fund, and each depositor and borrower.
   // A depositor saving in two currencies at two banks orders those banks.
-  const lockKeysByBank = await bankPassLockKeys(db, turn, depositTakers);
-  const lock = new KeyedQueue();
-  // The per-bank reads that do not depend on the bank's pass. Both are
+  // The per-bank reads that do not depend on the bank's pass. All are
   // turn-level snapshots, so hoisting them cannot reorder a money movement.
   const passCaches: BankPassCaches = { npcShareByBankId, cbById, premiumReceiptByKey };
+  let lockKeysByBank: Map<string, string[]>;
   if (options.batchPerBankReads !== false && depositTakers.length > 0) {
-    const sectors = await corporateSectorsCollection(db)
-      .find(
-        {
-          corporationId: { $in: depositTakers.map((row) => row.corp._id) },
-          sectorType: "financial",
-        },
-        {
-          projection: {
-            corporationId: 1,
-            capitalStock: 1,
-            revenue: 1,
-            strategyId: 1,
-            sectorType: 1,
+    const [
+      locksAndDepositors,
+      sectors,
+      txThresholds,
+      eraUnitScale,
+      legacyReceipts,
+      turnLengthMinutes,
+    ] = await Promise.all([
+      loadBankPassLocksAndDepositors(db, turn, depositTakers),
+      corporateSectorsCollection(db)
+        .find(
+          {
+            corporationId: { $in: depositTakers.map((row) => row.corp._id) },
+            sectorType: "financial",
           },
-        }
-      )
-      .toArray();
+          {
+            projection: {
+              corporationId: 1,
+              capitalStock: 1,
+              revenue: 1,
+              strategyId: 1,
+              sectorType: 1,
+            },
+          }
+        )
+        .toArray(),
+      loadTxThresholds(db),
+      loadWorldEraUnitScale(db),
+      policy.savingsAccounts !== "authoritative"
+        ? loadLegacyInterestReceipts(
+            db,
+            depositTakers.map(({ corp }) => turnMoveKey("deposit-interest", String(corp._id), turn))
+          )
+        : undefined,
+      policy.savingsAccounts === "authoritative" ? loadTurnLengthMinutes(db) : undefined,
+    ]);
+    passCaches.turnLengthMinutes = turnLengthMinutes;
+    passCaches.initializedInsuranceFunds = new Set();
+    passCaches.legacyInterestReceipts = legacyReceipts;
+    if (legacyReceipts) {
+      let audit: ReturnType<typeof loadLegacyInterestAudit> | undefined;
+      passCaches.loadLegacyInterestAudit = () =>
+        (audit ??= loadLegacyInterestAudit(db, [...byCurrency.keys()], txThresholds));
+    }
+    lockKeysByBank = locksAndDepositors.lockKeysByBank;
+    passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
     const byBank = new Map<string, CorporateSector[]>();
     for (const row of depositTakers) byBank.set(row.corp._id.toString(), []);
     for (const sector of sectors) {
@@ -301,13 +346,13 @@ async function runBankingTurn(
       byBank.set(id, list);
     }
     passCaches.depositCeilingSectorsByBankId = byBank;
-    passCaches.txThresholds = await loadTxThresholds(db);
-    passCaches.eraUnitScale = await loadWorldEraUnitScale(db);
+    passCaches.txThresholds = txThresholds;
+    passCaches.eraUnitScale = eraUnitScale;
+  } else {
+    ({ lockKeysByBank } = await loadBankPassLocksAndDepositors(db, turn, depositTakers));
   }
   const runBank = async (row: DepositTaker) => {
-    const bankResult = await lock.run(lockKeysByBank.get(row.corp._id.toString()) ?? [], () =>
-      processOneBank(db, turn, row, passCaches, policy)
-    );
+    const bankResult = await processOneBank(db, turn, row, passCaches, policy);
     summary.banksProcessed += 1;
     summary.depositInterestPaid += bankResult.depositInterestPaid;
     summary.depositInterestShortfall += bankResult.depositInterestShortfall;
@@ -318,11 +363,22 @@ async function runBankingTurn(
     summary.npcBulkShortfall += bankResult.npcBulkShortfall;
     summary.premiumShortfall += bankResult.premiumShortfall;
   };
-  await runInLanes(
-    interleaveByKey(depositTakers, (row) => String(row.charter.currency)),
-    BANKING_LANES,
-    runBank
-  );
+  let waiting = interleaveByKey(depositTakers, (row) => String(row.charter.currency));
+  while (waiting.length) {
+    const reserved = new Set<string>();
+    const ready: DepositTaker[] = [];
+    const next: DepositTaker[] = [];
+    for (const row of waiting) {
+      const keys = lockKeysByBank.get(String(row.corp._id)) ?? [];
+      const overlaps = keys.some((key) => reserved.has(key));
+      // A blocked bank still reserves its places in the per-account queues.
+      for (const key of keys) reserved.add(key);
+      if (overlaps) next.push(row);
+      else ready.push(row);
+    }
+    await runInLanes(ready, BANKING_LANES, runBank);
+    waiting = next;
+  }
 
   steps.mark("depositTakers");
 

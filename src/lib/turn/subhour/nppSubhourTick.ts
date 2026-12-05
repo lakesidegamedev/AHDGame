@@ -1,0 +1,228 @@
+import { randomUUID } from "node:crypto";
+import type { Db } from "mongodb";
+import * as Sentry from "@sentry/nextjs";
+import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import type { GameState } from "@/lib/db/types/gameState";
+import { getDb } from "@/lib/mongodb";
+import { runInAuditContext, voidWithCapture } from "@/lib/observability/context";
+import { logger } from "@/lib/observability/logger";
+import { isSingleplayer } from "@/lib/singleplayer";
+import { computeGameNow } from "@/lib/time/computeGameNow";
+import { getEconomyPausePredicate } from "@/lib/turn/economyPause";
+import { processNppBillSponsorship } from "@/lib/turn/npp/billSponsorship";
+import { processNppActions } from "@/lib/turn/nppActionProcessing";
+import { processNPPTurn } from "@/lib/turn/nppBehavior";
+import { runNppCorporateAttacks } from "@/lib/turn/nppCorporateAttacks";
+import { TURN_LOCK_HEARTBEAT_MS } from "@/lib/turn/processingLock";
+import { processNppUnionBehavior } from "@/lib/turn/unions/nppUnionBehavior";
+import { calendarTurn } from "@/lib/utils/gameDate";
+import type { TurnExecutionContext, TurnPhaseRuntime } from "@/simulation/engine/types";
+import { getSimTurnPhasePredicate } from "@/simulation/phases/simTurnProfiles";
+
+const GROUP_PHASES = {
+  groupA: ["nppCorporateAttacks", "nppUnionBehavior"],
+  groupB: ["nppBillSponsorship", "nppBehavior", "nppActionProcessing"],
+} as const;
+
+export type NppSubhourGroup = keyof typeof GROUP_PHASES;
+type NppSubhourPhase = (typeof GROUP_PHASES)[NppSubhourGroup][number];
+
+// Workflow metadata on the GameState singleton. World rebuild drops this field.
+type NppSubhourState = GameState & {
+  subhourNppTurns?: {
+    attempted?: Partial<Record<NppSubhourGroup, number>>;
+    completed?: Partial<Record<NppSubhourPhase, number>>;
+  };
+};
+
+export function nppPhaseCompletedSubhour(
+  context: Pick<TurnExecutionContext, "gameState" | "config" | "newTurn">,
+  phase: NppSubhourPhase
+): boolean {
+  const state: NppSubhourState = context.gameState;
+  const completedTurn = state?.subhourNppTurns?.completed?.[phase];
+  return (
+    completedTurn !== undefined &&
+    completedTurn === context.newTurn &&
+    !state.fastMode &&
+    !context.config?.simSandbox &&
+    !isSingleplayer()
+  );
+}
+
+export async function runNppPhaseWithHourlyFallback<T>(
+  context: Pick<TurnExecutionContext, "gameState" | "config" | "newTurn">,
+  runtime: TurnPhaseRuntime,
+  phase: NppSubhourPhase,
+  run: () => Promise<T>
+): Promise<T | null> {
+  if (nppPhaseCompletedSubhour(context, phase)) {
+    await runtime.markPhaseSkipped(phase, "conditional", "handled in sub-hour tick");
+    return null;
+  }
+  return runtime.runPhase(phase, run);
+}
+
+export async function runNppBillSponsorshipForTurn(
+  db: Db,
+  gameNow: Date,
+  realNow: Date,
+  turn: number
+): Promise<{ billsProposed: number }> {
+  const { loadNPPContext } = await import("@/lib/turn/npp/context");
+  const context = await loadNPPContext(gameNow, {
+    db,
+    billDeadlineNow: realNow,
+    currentTurn: turn,
+  });
+  const billsProposed = await processNppBillSponsorship(context);
+  if (billsProposed > 0) {
+    logger.info("Turn", `NPP bill sponsorship: ${billsProposed} bills introduced`);
+  }
+  return { billsProposed };
+}
+
+export async function runNppSubhourTick(
+  group: NppSubhourGroup,
+  now: Date = new Date(),
+  db?: Db
+): Promise<{ turn: number; steps: Record<string, object>; ms: number } | null> {
+  if (isSingleplayer()) return null;
+  const started = Date.now();
+  const database = db ?? (await getDb());
+  const collection = gameStateCollection<NppSubhourState>(database);
+  const [state, config] = await Promise.all([
+    collection.findOne(
+      { _id: "current", isActive: true, isProcessing: { $ne: true }, fastMode: { $ne: true } },
+      {
+        projection: {
+          currentTurn: 1,
+          lastTurnProcessed: 1,
+          startingYear: 1,
+          preIteration: 1,
+          preIterationTurns: 1,
+          resetWorldId: 1,
+          worldEpochId: 1,
+          corporationActionsPaused: 1,
+          subhourNppTurns: 1,
+        },
+      }
+    ),
+    gameConfigCollection(database).findOne(
+      { _id: "default" },
+      { projection: { simSandbox: 1, simTurnPhaseMode: 1, economyPauseUntilTurn: 1 } }
+    ),
+  ]);
+  if (!state || config?.simSandbox) return null;
+  const turn = state.currentTurn + 1;
+  if (state.subhourNppTurns?.attempted?.[group] === turn) return null;
+
+  const economyAllows = getEconomyPausePredicate(turn, config?.economyPauseUntilTurn);
+  const profileAllows = getSimTurnPhasePredicate(config?.simTurnPhaseMode);
+  const phases = GROUP_PHASES[group].filter(
+    (phase) =>
+      economyAllows?.(phase) !== false &&
+      profileAllows?.(phase) !== false &&
+      (phase !== "nppCorporateAttacks" || !state.corporationActionsPaused)
+  );
+  if (!phases.length) return null;
+
+  const generation = {
+    _id: "current" as const,
+    currentTurn: state.currentTurn,
+    resetWorldId: state.resetWorldId ?? { $exists: false },
+    worldEpochId: state.worldEpochId ?? { $exists: false },
+  };
+  const processingHolderId = randomUUID();
+  const attempt = `subhourNppTurns.attempted.${group}`;
+  const lockAt = new Date();
+  // Claim the group and the shared turn lock together so the fallback cannot
+  // start until the tick has published its completed phases.
+  const claim = await collection.updateOne(
+    {
+      ...generation,
+      isActive: true,
+      fastMode: { $ne: true },
+      isProcessing: { $ne: true },
+      processingKind: null,
+      processingHoldReason: null,
+      processingTargetTurn: null,
+      resetAdmissionId: null,
+      ...(phases.includes("nppCorporateAttacks")
+        ? { corporationActionsPaused: { $ne: true } }
+        : {}),
+      [attempt]: { $ne: turn },
+    },
+    {
+      $set: {
+        [attempt]: turn,
+        isProcessing: true,
+        processingHolderId,
+        processingStartedAt: lockAt,
+        processingHeartbeatAt: lockAt,
+        processingAbandonedAt: null,
+      },
+    }
+  );
+  if (claim.matchedCount !== 1) return null;
+
+  const owned = { ...generation, isProcessing: true, processingHolderId };
+  const heartbeat = setInterval(() => {
+    voidWithCapture(collection.updateOne(owned, { $set: { processingHeartbeatAt: new Date() } }), {
+      tags: { component: "cron", job: "nppSubhourHeartbeat" },
+    });
+  }, TURN_LOCK_HEARTBEAT_MS).unref();
+
+  const steps: Record<string, object> = {};
+  try {
+    const gameNow = computeGameNow(state.lastTurnProcessed, now.getTime());
+    const calendar = calendarTurn(turn, {
+      preIterationActive: state.preIteration?.active,
+      preIterationTurns: state.preIterationTurns,
+    });
+    const currentYear =
+      (state.startingYear ?? STARTING_YEAR) + Math.floor((calendar - 1) / TURNS_PER_YEAR);
+    const run = {
+      nppCorporateAttacks: async () => ({
+        attacks: await runNppCorporateAttacks(database, turn, gameNow),
+      }),
+      nppUnionBehavior: () => processNppUnionBehavior(database, turn),
+      nppBillSponsorship: () => runNppBillSponsorshipForTurn(database, gameNow, now, turn),
+      nppBehavior: () =>
+        processNPPTurn(gameNow, { billDeadlineNow: now, currentTurn: turn, currentYear }),
+      nppActionProcessing: () => processNppActions(database, turn),
+    };
+    const complete = async (phase: NppSubhourPhase) => {
+      steps[phase] = await runInAuditContext<Promise<object>>(
+        `npp-subhour:${turn}:${phase}`,
+        run[phase]
+      );
+      const stamp = await collection.updateOne(owned, {
+        $set: { [`subhourNppTurns.completed.${phase}`]: turn },
+      });
+      if (stamp.matchedCount !== 1) throw new Error("NPP sub-hour tick lost its processing lock");
+    };
+    for (const phase of phases) {
+      try {
+        await complete(phase);
+      } catch (error) {
+        steps[phase] = { error: error instanceof Error ? error.message : String(error) };
+        Sentry.captureException(error, { tags: { component: "cron", job: "nppSubhour", phase } });
+        break;
+      }
+    }
+    return { turn, steps, ms: Date.now() - started };
+  } finally {
+    clearInterval(heartbeat);
+    await collection.updateOne(owned, {
+      $set: {
+        isProcessing: false,
+        processingHolderId: null,
+        processingStartedAt: null,
+        processingHeartbeatAt: null,
+      },
+    });
+  }
+}

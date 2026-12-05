@@ -26,6 +26,7 @@ import type {
 import type { IndexFundTransaction } from "@/lib/db/types";
 import {
   getFundById,
+  listFundsByIds,
   listFundPositions,
   insertFundTransaction,
   insertFundTransactionsBulk,
@@ -46,6 +47,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import type { Document } from "mongodb";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 
 /**
@@ -509,87 +511,102 @@ async function processIndexFundDividendsBatchWork(
   if (valid.length === 0) return;
 
   const forexEnabled = await isForexEnabled();
-  // One rate lookup per distinct fund currency, reused across every accrual in
-  // the batch. Same ₳ → native conversion as the single-dividend path.
-  const fxRateByCurrency = new Map<string, number | null>();
-  const fundFxRateFor = async (currency: CurrencyCode): Promise<number | null> => {
-    const cached = fxRateByCurrency.get(currency);
-    if (cached !== undefined) return cached;
-    const rate = await loadFundPayoutFxRate(db, currency, forexEnabled);
-    fxRateByCurrency.set(currency, rate);
-    return rate;
-  };
-  const turn = options?.turn ?? (await getCurrentTurn(db));
+  const { turn } = options;
   const now = new Date();
 
-  // Prefetch each distinct fund + its positions once.
-  const fundIdStrs = [...new Set(valid.map((a) => a.fundId.toString()))];
-  const fundById = new Map<string, IndexFund>();
-  const positionsByFund = new Map<string, IndexFundPosition[]>();
-  await Promise.all(
-    valid
-      .filter(
-        (a, i, arr) => arr.findIndex((b) => b.fundId.toString() === a.fundId.toString()) === i
-      )
-      .map(async (a) => {
-        const key = a.fundId.toString();
-        const fund = await getFundById(db, a.fundId);
-        if (fund) {
-          fundById.set(key, fund);
-          positionsByFund.set(key, await listFundPositions(db, a.fundId));
+  // Prefetch all distinct funds, all their positions, and all FX rates in one
+  // batched round trip instead of N per-fund queries and per-currency rate reads
+  // (which run strictly serially inside a session-bound settlement transaction).
+  const uniqueFundIds = [...new Map(valid.map((a) => [a.fundId.toString(), a.fundId])).values()];
+  const fundIdStrs = uniqueFundIds.map((id) => id.toString());
+  const [fundDocs, positionDocs, preloadedFxRates] = await Promise.all([
+    uniqueFundIds.length === 1
+      ? getFundById(db, uniqueFundIds[0]).then((f) => (f ? [f] : []))
+      : listFundsByIds(db, uniqueFundIds),
+    indexFundPositionsCollection<IndexFundPosition>(db)
+      .find(
+        { fundId: { $in: uniqueFundIds } },
+        {
+          projection: {
+            fundId: 1,
+            holderKind: 1,
+            characterId: 1,
+            imperialCharacterId: 1,
+            corporationId: 1,
+            nppId: 1,
+            units: 1,
+          },
         }
-      })
-  );
-
-  // Batch-read corp names (for tx entries) and holder names in one $in each.
-  const corpIds = [
-    ...new Map(valid.map((a) => [a.corporationId.toString(), a.corporationId])).values(),
-  ];
-  const charIds: ObjectId[] = [];
-  const impIds: ObjectId[] = [];
-  const nppIds: ObjectId[] = [];
-  const corporateHolderIds: ObjectId[] = [];
+      )
+      .toArray(),
+    forexEnabled
+      ? loadFxRatesRecord(db)
+      : Promise.resolve({} as Partial<Record<CurrencyCode, number>>),
+  ]);
+  const fundById = new Map<string, IndexFund>(fundDocs.map((f) => [f._id.toString(), f]));
+  const positionsByFund = new Map<string, IndexFundPosition[]>();
   for (const key of fundIdStrs) {
-    for (const p of positionsByFund.get(key) ?? []) {
-      if (p.holderKind === "character" && p.characterId) charIds.push(p.characterId);
+    if (fundById.has(key)) positionsByFund.set(key, []);
+  }
+  for (const pos of positionDocs) {
+    const key = pos.fundId.toString();
+    const list = positionsByFund.get(key);
+    if (list) list.push(pos);
+  }
+  // Batch-read corp names (for tx entries) and holder names in one $in each.
+  const corpIds = new Map(valid.map((a) => [a.corporationId.toString(), a.corporationId]));
+  const charIds = new Map<string, ObjectId>();
+  const impIds = new Map<string, ObjectId>();
+  const nppIds = new Map<string, ObjectId>();
+  for (const positions of positionsByFund.values()) {
+    for (const p of positions) {
+      if (p.holderKind === "character" && p.characterId)
+        charIds.set(p.characterId.toString(), p.characterId);
       if (p.holderKind === "imperial_character" && p.imperialCharacterId)
-        impIds.push(p.imperialCharacterId);
-      if (p.holderKind === "corporation" && p.corporationId) {
-        corpIds.push(p.corporationId);
-        corporateHolderIds.push(p.corporationId);
-      }
-      if (p.holderKind === "npp" && p.nppId) nppIds.push(p.nppId);
+        impIds.set(p.imperialCharacterId.toString(), p.imperialCharacterId);
+      if (p.holderKind === "corporation" && p.corporationId)
+        corpIds.set(p.corporationId.toString(), p.corporationId);
+      if (p.holderKind === "npp" && p.nppId) nppIds.set(p.nppId.toString(), p.nppId);
     }
   }
-  const [corpDocs, charDocs, impDocs, nppDocs] = await Promise.all([
-    corpIds.length
+  const fundCurrencies = [...new Set(fundDocs.map((fund) => fund.anchorCurrencyCode))];
+  const [corpDocs, charDocs, impDocs, nppDocs, fundFxRates] = await Promise.all([
+    corpIds.size
       ? corporationsCollection(db)
           .find(
-            { _id: { $in: corpIds } },
+            { _id: { $in: [...corpIds.values()] } },
             { projection: { name: 1, countryId: 1, liquidCurrencyCode: 1 } }
           )
           .toArray()
       : Promise.resolve([] as Corporation[]),
-    charIds.length
+    charIds.size
       ? charactersCollection(db)
-          .find({ _id: { $in: charIds } }, { projection: { _id: 1, name: 1 } })
+          .find({ _id: { $in: [...charIds.values()] } }, { projection: { _id: 1, name: 1 } })
           .toArray()
       : Promise.resolve([] as Pick<Character, "_id" | "name">[]),
-    impIds.length
+    impIds.size
       ? imperialCharactersCollection(db)
-          .find({ _id: { $in: impIds } }, { projection: { _id: 1, name: 1 } })
+          .find({ _id: { $in: [...impIds.values()] } }, { projection: { _id: 1, name: 1 } })
           .toArray()
       : Promise.resolve([] as Pick<ImperialCharacter, "_id" | "name">[]),
-    nppIds.length
+    nppIds.size
       ? nppsCollection<{ _id: ObjectId; countryId: CountryId }>(db)
-          .find({ _id: { $in: nppIds } }, { projection: { _id: 1, countryId: 1 } })
+          .find({ _id: { $in: [...nppIds.values()] } }, { projection: { _id: 1, countryId: 1 } })
           .toArray()
       : Promise.resolve([]),
+    Promise.all(
+      fundCurrencies.map(async (currency) => {
+        const preloaded = preloadedFxRates[currency];
+        const rate =
+          preloaded && Number.isFinite(preloaded) && preloaded > 0
+            ? preloaded
+            : await loadFundPayoutFxRate(db, currency, forexEnabled);
+        return [currency, rate] as const;
+      })
+    ).then((rates) => new Map(rates)),
   ]);
   const nppById = new Map(nppDocs.map((n) => [n._id.toString(), n]));
   const holderCorpByIdBatch = new Map(corpDocs.map((c) => [c._id.toString(), c]));
-  const corpRatesBatch =
-    corporateHolderIds.length && forexEnabled ? await loadFxRatesRecord(db) : {};
   const corporateInc = new Map<string, { id: ObjectId; inc: Record<string, number> }>();
   const corpNameById = new Map(corpDocs.map((c) => [c._id.toString(), c.name]));
   const charNameById = new Map(charDocs.map((c) => [c._id.toString(), c.name]));
@@ -597,8 +614,6 @@ async function processIndexFundDividendsBatchWork(
 
   // Aggregators (all $inc, so additive across accruals).
   const fundCashInc = new Map<string, { id: ObjectId; amt: number }>();
-  const charInc = new Map<string, { id: ObjectId; inc: Record<string, number> }>();
-  const impInc = new Map<string, { id: ObjectId; inc: Record<string, number> }>();
   const nppInc = new Map<string, { id: ObjectId; amt: number }>();
   const holderTxEntries: ReturnType<typeof buildIndexFundDividendTxEntry>[] = [];
   const nppDividendRows = new Map<
@@ -638,7 +653,7 @@ async function processIndexFundDividendsBatchWork(
 
     const positions = positionsByFund.get(accrual.fundId.toString()) ?? [];
     const perUnitDividend = fund.unitSupply > 0 ? split.passThroughAnchor / fund.unitSupply : 0;
-    const fundFxRate = await fundFxRateFor(fund.anchorCurrencyCode);
+    const fundFxRate = fundFxRates.get(fund.anchorCurrencyCode);
     const corporationName = corpNameById.get(accrual.corporationId.toString());
     let holdersPaid = 0;
     let distributedAnchor = 0;
@@ -657,15 +672,6 @@ async function processIndexFundDividendsBatchWork(
         if (fundFxRate == null) continue;
         const holderName = charNameById.get(position.characterId.toString());
         if (!holderName) continue;
-        addInc(
-          charInc,
-          position.characterId,
-          buildPersonalBalanceInc(
-            holderDividend * fundFxRate,
-            fund.anchorCurrencyCode,
-            forexEnabled
-          )
-        );
         holderTxEntries.push(
           buildIndexFundDividendTxEntry({
             fund,
@@ -685,15 +691,6 @@ async function processIndexFundDividendsBatchWork(
         if (fundFxRate == null) continue;
         const holderName = impNameById.get(position.imperialCharacterId.toString());
         if (!holderName) continue;
-        addInc(
-          impInc,
-          position.imperialCharacterId,
-          buildPersonalBalanceInc(
-            holderDividend * fundFxRate,
-            fund.anchorCurrencyCode,
-            forexEnabled
-          )
-        );
         holderTxEntries.push(
           buildIndexFundDividendTxEntry({
             fund,
@@ -717,7 +714,7 @@ async function processIndexFundDividendsBatchWork(
         const corp = holderCorpByIdBatch.get(position.corporationId.toString());
         if (!corp) continue;
         const currency = resolveCorpLiquidCurrencyCode(corp);
-        const rate = forexEnabled && currency ? corpRatesBatch[currency] : 1;
+        const rate = forexEnabled && currency ? preloadedFxRates[currency] : 1;
         if (!rate || !Number.isFinite(rate) || rate <= 0) continue;
         const native = anchorToCorpLiquidCapital(holderDividend, corp, rate);
         addInc(corporateInc, corp._id, { liquidCapital: native });
@@ -848,21 +845,24 @@ async function processIndexFundDividendsBatchWork(
 
   if (
     corporateOps.length &&
-    (await corporationsCollection(db).bulkWrite(corporateOps)).matchedCount !== corporateOps.length
+    (await corporationsCollection(db).bulkWrite(corporateOps, { ordered: false })).matchedCount !==
+      corporateOps.length
   )
     throw new Error("Dividend corporate recipients changed");
   if (
     fundOps.length &&
-    (await indexFundsCollection<Document>(db).bulkWrite(fundOps)).matchedCount !== fundOps.length
+    (await indexFundsCollection<Document>(db).bulkWrite(fundOps, { ordered: false }))
+      .matchedCount !== fundOps.length
   )
     throw new Error("Dividend fund recipients changed");
   if (
     nppOps.length &&
-    (await nppsCollection<Document>(db).bulkWrite(nppOps)).matchedCount !== nppOps.length
+    (await nppsCollection<Document>(db).bulkWrite(nppOps, { ordered: false })).matchedCount !==
+      nppOps.length
   )
     throw new Error("Dividend NPP recipients changed");
   await logIndexFundDividendBulk(db, holderTxEntries);
-  await insertFundTransactionsBulk(db, fundTxDocs);
+  await insertFundTransactionsBulk(db, fundTxDocs, { ordered: false });
 }
 
 /** Aggregate each recipient/currency before the atomic source payout. */

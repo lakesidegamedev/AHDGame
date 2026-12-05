@@ -7,7 +7,7 @@ import {
 } from "@/lib/constants/techTree";
 import { withEnergyTransition } from "@/lib/energyTransition/policies";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
-import type { CorporationLookups } from "../types";
+import type { SectorTurnEnv } from "../sectorTurnTypes";
 import { legacyTechContextFromLookups } from "./legacyTechContext";
 
 /**
@@ -21,30 +21,37 @@ import { legacyTechContextFromLookups } from "./legacyTechContext";
  * purchases and no treasury-paired cash move, so a levy would have no payee.
  * The funded market collects them as a closing transfer to the treasury.
  */
-export function resolveSectorTechEffects(
-  corp: Corporation,
-  sector: CorporateSector,
-  lookups: CorporationLookups,
-  techTreesEnabled: boolean,
-  currentYear: number | null | undefined,
-  operatingSectorType: Parameters<typeof withSunsetPenalty>[1]
-): AggregatedTechEffects {
+export function createSectorTechEffectsResolver(env: SectorTurnEnv) {
+  const { lookups, techTreesEnabled, currentYear } = env;
   const legacy = legacyTechContextFromLookups(lookups);
-  const base = techTreesEnabled
-    ? withSunsetPenalty(
-        currentYear != null
-          ? getSectorTechEffectsForYear(corp, sector.sectorType, currentYear, legacy)
-          : getSectorTechEffects(corp, sector.sectorType, legacy),
-        operatingSectorType,
-        sector.strategyId,
-        currentYear
-      )
-    : NEUTRAL_TECH_EFFECTS;
-  return withEnergyTransition(
-    base,
-    lookups.energyTransition,
-    sector,
-    operatingSectorType,
-    currentYear
-  );
+  const byCorp = new WeakMap<
+    Corporation,
+    Map<CorporateSector["sectorType"], AggregatedTechEffects>
+  >();
+  return (corp: Corporation, sector: CorporateSector): AggregatedTechEffects => {
+    let effects = NEUTRAL_TECH_EFFECTS;
+    if (techTreesEnabled) {
+      let byType = byCorp.get(corp);
+      if (!byType) {
+        byType = new Map();
+        byCorp.set(corp, byType);
+      }
+      let base = byType.get(sector.sectorType);
+      if (!base) {
+        base =
+          currentYear != null
+            ? getSectorTechEffectsForYear(corp, sector.sectorType, currentYear, legacy)
+            : getSectorTechEffects(corp, sector.sectorType, legacy);
+        byType.set(sector.sectorType, base);
+      }
+      effects = withSunsetPenalty(base, sector.sectorType, sector.strategyId, currentYear);
+    }
+    return withEnergyTransition(
+      effects,
+      lookups.energyTransition,
+      sector,
+      sector.sectorType,
+      currentYear
+    );
+  };
 }

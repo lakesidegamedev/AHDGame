@@ -164,11 +164,10 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
   // remain authoritative. This is deliberately limited to the same threshold
   // used by the exceptional-shortage credit path.
   //
-  // Freight cannot be traded between countries, so a critical logistics
-  // shortage additionally ignores the strategy expansion lever and uses a
-  // widened cohort slot. No other sector type gets either relaxation.
-  const criticalLogistics = criticalShortage && entryCandidate?.sectorType === "logistics";
-  const allowExpansion = input.allowExpansion || criticalLogistics;
+  // Uniform rule across all sectors: any measured critical shortage relaxes the
+  // strategy expansion lever and uses the widened cohort slot (no sector allowlist).
+  const criticalShortageOverride = criticalShortage && entryCandidate != null;
+  const allowExpansion = input.allowExpansion || criticalShortageOverride;
   const expansion =
     allowExpansion &&
     ((input.profitable && input.marginPct >= input.marginFloorPct) || criticalShortage) &&
@@ -178,10 +177,10 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
   const hasLogisticsCapacity = input.sectorCount < input.logisticsSupportedSectors;
   const marketEntryEligible =
     input.ordinaryEntryEligible !== false ||
-    (criticalLogistics && input.criticalLogisticsEntryEligible === true);
+    (criticalShortageOverride && input.criticalLogisticsEntryEligible === true);
   const shortageEntryEligible =
     input.shortageEntryEligible === true ||
-    (criticalLogistics && input.criticalLogisticsShortageEligible === true);
+    (criticalShortageOverride && input.criticalLogisticsShortageEligible === true);
   const exceptionalShortageEntry =
     expansion !== null &&
     criticalShortage &&

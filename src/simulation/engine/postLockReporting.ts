@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import type { GameState, TurnLog, TurnPhaseTelemetryMap } from "@/lib/db/types";
+import type { TurnLog, TurnPhaseTelemetryMap } from "@/lib/db/types";
 import { createTurnPhaseRuntime } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnExecutionContext, TurnPhaseRuntime } from "@/simulation/engine/types";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -26,6 +26,8 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 export interface PostLockReportingContext extends TurnExecutionContext {
   /** Wall time from turn start to the commit that released the lock. */
   committedDurationMs: number;
+  /** Audit findings and phase failures reported after commit. */
+  reportingWarnings: string[];
 }
 
 export interface PostLockReportingStep {
@@ -100,6 +102,7 @@ export async function runPostLockReporting(input: {
     warnings: [...context.warnings],
     phaseResults,
     committedDurationMs: input.committedDurationMs,
+    reportingWarnings: warnings,
   };
 
   const startedAt = now();

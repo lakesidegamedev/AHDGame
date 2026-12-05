@@ -321,8 +321,8 @@ export class BondBatchGuardMiss extends Error {
 
 /**
  * Settle a fund's planned bond purchases inside one transaction: the same
- * guarded fund debits, holder reservations and pool credits the per-purchase
- * path issues, in the same order per document, as three ordered bulk writes.
+ * guarded fund debits, holder reservations and pool credits as the per-purchase
+ * path, with cash movements combined by document.
  * Every write must apply or the transaction aborts with {@link BondBatchGuardMiss}.
  * Receipts and ledger rows are pushed to the sinks only after this returns.
  */
@@ -334,15 +334,38 @@ export async function settleBondPurchasesInTransaction(
 ): Promise<void> {
   if (purchases.length === 0) return;
 
-  const debits: AnyBulkWriteOperation<IndexFund>[] = purchases.map(({ plan, now }) => {
-    const rounded = Math.round(plan.costAnchor * 100) / 100;
-    return {
-      updateOne: {
-        filter: { _id: fund._id, cashAnchor: { $gte: rounded + plan.minimumCash } },
-        update: { $inc: { cashAnchor: -rounded }, $set: { updatedAt: now } },
-      },
-    };
+  // Apply the guards and the rounded debits in purchase order so combining
+  // the writes preserves the intermediate cash floors and floating-point results.
+  const debitSteps = purchases.map(({ plan }) => {
+    const amount = Math.round(plan.costAnchor * 100) / 100;
+    return { amount, requiredCash: amount + plan.minimumCash };
   });
+  const closingCash = {
+    $reduce: {
+      input: debitSteps,
+      initialValue: "$cashAnchor",
+      in: {
+        $cond: [
+          { $and: [{ $ne: ["$$value", null] }, { $gte: ["$$value", "$$this.requiredCash"] }] },
+          { $subtract: ["$$value", "$$this.amount"] },
+          null,
+        ],
+      },
+    },
+  };
+  const updatedAt = purchases[purchases.length - 1].now;
+  const debits: AnyBulkWriteOperation<IndexFund>[] = [
+    {
+      updateOne: {
+        filter: {
+          _id: fund._id,
+          cashAnchor: { $gte: debitSteps[0].requiredCash },
+          $expr: { $ne: [closingCash, null] },
+        },
+        update: [{ $set: { cashAnchor: closingCash, updatedAt } }],
+      },
+    },
+  ];
 
   const reservations: AnyBulkWriteOperation<Bond>[] = purchases.map(({ plan, now }) => {
     const holds = (plan.bond.holders ?? []).some((holder) => holder.fundId?.equals(fund._id));
@@ -380,24 +403,61 @@ export async function settleBondPurchasesInTransaction(
         };
   });
 
-  const poolCredits: AnyBulkWriteOperation<BondMarketPool>[] = [];
+  const poolCreditsByCurrency = new Map<
+    CurrencyCode,
+    { amounts: number[]; createdAt: Date; updatedAt: Date }
+  >();
   for (const { plan, now } of purchases) {
     const amount = Math.round(plan.costLocal * 100) / 100;
     if (!Number.isFinite(amount) || amount <= 0) continue;
-    poolCredits.push({
-      updateOne: {
-        filter: { _id: plan.currency },
-        update: {
-          $inc: { cashLocal: amount, "lifetime.purchasesIn": amount },
-          $set: { updatedAt: now },
-          $setOnInsert: { targetCashLocal: 0, createdAt: now },
-        },
-        upsert: true,
-      },
-    });
+    const prev = poolCreditsByCurrency.get(plan.currency);
+    if (prev) {
+      prev.amounts.push(amount);
+      prev.updatedAt = now;
+    } else {
+      poolCreditsByCurrency.set(plan.currency, {
+        amounts: [amount],
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
   }
+  const poolCredits: AnyBulkWriteOperation<BondMarketPool>[] = [...poolCreditsByCurrency].map(
+    ([currency, { amounts, createdAt, updatedAt }]) => {
+      const addCredits = (field: string) => ({
+        $reduce: {
+          input: amounts,
+          initialValue: { $ifNull: [field, 0] },
+          in: { $add: ["$$value", "$$this"] },
+        },
+      });
+      const inserting = {
+        $and: [
+          { $eq: [{ $type: "$cashLocal" }, "missing"] },
+          { $eq: [{ $type: "$targetCashLocal" }, "missing"] },
+        ],
+      };
+      return {
+        updateOne: {
+          filter: { _id: currency },
+          update: [
+            {
+              $set: {
+                cashLocal: addCredits("$cashLocal"),
+                "lifetime.purchasesIn": addCredits("$lifetime.purchasesIn"),
+                updatedAt,
+                targetCashLocal: { $cond: [inserting, 0, "$targetCashLocal"] },
+                createdAt: { $cond: [inserting, createdAt, "$createdAt"] },
+              },
+            },
+          ],
+          upsert: true,
+        },
+      };
+    }
+  );
 
-  const debited = await indexFundsCollection(db).bulkWrite(debits, { ordered: true, session });
+  const debited = await indexFundsCollection(db).bulkWrite(debits, { ordered: false, session });
   if (debited.matchedCount !== debits.length) throw new BondBatchGuardMiss("fund cash");
 
   const reserved = await bondsCollection(db).bulkWrite(reservations, { ordered: true, session });
@@ -405,7 +465,7 @@ export async function settleBondPurchasesInTransaction(
 
   if (poolCredits.length > 0) {
     const credited = await bondMarketPoolsCollection<BondMarketPool>(db).bulkWrite(poolCredits, {
-      ordered: true,
+      ordered: false,
       session,
     });
     if (credited.matchedCount + credited.upsertedCount !== poolCredits.length) {

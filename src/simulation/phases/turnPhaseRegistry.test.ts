@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getTurnPhaseRegistry } from "@/simulation/phases/turnPhaseRegistry";
 import { TURN_PHASE_NAMES } from "@/simulation/phases/turnPhaseNames";
 import { resolveTurnEngine } from "@/simulation/engine/turnEngine";
+import { postLockReportingSteps } from "@/simulation/phases/postLockReportingPhases";
 
 describe("turn phase registry", () => {
   it("stops turn advancement when player-tax settlement fails", async () => {
@@ -13,7 +14,7 @@ describe("turn phase registry", () => {
       )
     ).rejects.toThrow("resume this turn");
   });
-  it("preserves the high-level Wave 7 execution order", () => {
+  it("preserves the in-lock execution order through the closing snapshots", () => {
     const keys = getTurnPhaseRegistry().map((entry) => entry.key);
 
     expect(keys).toEqual([
@@ -29,9 +30,7 @@ describe("turn phase registry", () => {
       "indexFunds",
       "playerIncomeTax",
       "closingFinancialSnapshots",
-      "moneySupplySnapshot",
       "ledgerBalanceSnapshot",
-      "ledgerReconcile",
       "economicVitalSigns",
     ]);
   });
@@ -191,32 +190,19 @@ describe("turn phase registry", () => {
     );
   });
 
-  it("runs wealth and portfolio snapshots after the value-affecting turn phases", () => {
-    const phaseIndex = new Map(TURN_PHASE_NAMES.map((name, index) => [name, index]));
-
-    expect(phaseIndex.get("portfolioSnapshot")).toBeGreaterThan(
-      phaseIndex.get("playerIncomeTax") ?? -1
+  it("registers the ledger audit, portfolio snapshots and investor ranking after commit", () => {
+    const reportingPhases = postLockReportingSteps.flatMap((step) => step.phases);
+    expect(reportingPhases).toEqual(
+      expect.arrayContaining([
+        "ledgerReconcile",
+        "portfolioSnapshot",
+        "corpPortfolioSnapshot",
+        "investorRankingSnapshot",
+      ])
     );
-    expect(phaseIndex.get("playerIncomeTax")).toBeGreaterThan(phaseIndex.get("indexFunds") ?? -1);
-    expect(phaseIndex.get("portfolioSnapshot")).toBeGreaterThan(phaseIndex.get("forexTurn") ?? -1);
-    expect(phaseIndex.get("portfolioSnapshot")).toBeGreaterThan(
-      phaseIndex.get("centralBankChairSelection") ?? -1
-    );
-    expect(phaseIndex.get("portfolioSnapshot")).toBeGreaterThan(
-      phaseIndex.get("interestRateSnapshot") ?? -1
-    );
-    expect(phaseIndex.get("corpPortfolioSnapshot")).toBeGreaterThan(
-      phaseIndex.get("portfolioSnapshot") ?? -1
-    );
-    expect(phaseIndex.get("stockExchangeSnapshot")).toBeGreaterThan(
-      phaseIndex.get("corpPortfolioSnapshot") ?? -1
-    );
-    expect(phaseIndex.get("investorRankingSnapshot")).toBeGreaterThan(
-      phaseIndex.get("stockExchangeSnapshot") ?? -1
-    );
-    expect(phaseIndex.get("wealthListSnapshot")).toBeGreaterThan(
-      phaseIndex.get("investorRankingSnapshot") ?? -1
-    );
+    expect(reportingPhases).not.toContain("ledgerBalanceSnapshot");
+    expect(reportingPhases).not.toContain("economicVitalSigns");
+    expect(reportingPhases).not.toContain("stockExchangeSnapshot");
   });
 
   it("runs macroCountryTurn before commodityPrices so same-turn refreshes apply", () => {

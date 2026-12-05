@@ -141,58 +141,67 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   // Self-heal: a country with a live central bank but no federalBudget doc
   // (e.g. a world bootstrapped via a partial seed path) would otherwise never
   // appear in the query below and would silently never accrue fiscal history.
-  const [banks, gameStateDoc] = await Promise.all([
-    centralBanksCollection(db)
-      .find({}, { projection: { countryId: 1 } })
-      .toArray(),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          preset: 1,
-          resetWorldId: 1,
-          metricsSystemVersion: 1,
-          cabinetSystemVersion: 1,
-          resetVersionSeeds: 1,
-          worldEpochId: 1,
-        },
-      }
-    ),
-  ]);
-  const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
-  // Shared banks (ECB) cover multiple member countries; heal every member's
-  // budget, not just the anchor recorded on the bank doc. Banks and members
-  // are independent, so the whole self-heal fans out.
-  const memberCountryLists = await Promise.all(
-    banks.map(async (bank) => {
-      const { memberCountries } = await getCentralBankScope(db, bank.countryId as CountryId);
-      return memberCountries;
-    })
-  );
-  await ensureFederalBudgets(db, memberCountryLists.flat(), preset);
+  const ensureBudgets = async () => {
+    const [banks, gameStateDoc] = await Promise.all([
+      centralBanksCollection(db)
+        .find({}, { projection: { countryId: 1 } })
+        .toArray(),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        {
+          projection: {
+            preset: 1,
+            resetWorldId: 1,
+            metricsSystemVersion: 1,
+            cabinetSystemVersion: 1,
+            resetVersionSeeds: 1,
+            worldEpochId: 1,
+          },
+        }
+      ),
+    ]);
+    const memberScopes = await Promise.all(
+      banks.map((bank) => getCentralBankScope(db, bank.countryId as CountryId))
+    );
+    await ensureFederalBudgets(
+      db,
+      memberScopes.flatMap((scope) => scope.memberCountries),
+      gameStateDoc?.preset ?? DEFAULT_SEED_PRESET
+    );
+    return gameStateDoc;
+  };
 
-  // Flag posture first: it decides which optional fields the budget read below
-  // has to decode.
-  const [config, rates] = await Promise.all([
-    gameConfigCollection(db).findOne(
-      { _id: "default" },
-      {
-        projection: {
-          ledgerShadow: 1,
-          privateBankingEnabled: 1,
-          treasuryCashLedgerEnabled: 1,
-          fiscalScaleStage: 1,
-          producerDemandScaleRampStage: 1,
-          sovereignCouponGroupedAccrualEnabled: 1,
-        },
-      }
-    ),
-    exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
-      .find({}, { projection: { currencyCode: 1, rate: 1 } })
-      .toArray(),
+  const budgetSeed = ensureBudgets();
+  const inputs = await Promise.allSettled([
+    Promise.all([
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        {
+          projection: {
+            ledgerShadow: 1,
+            privateBankingEnabled: 1,
+            treasuryCashLedgerEnabled: 1,
+            fiscalScaleStage: 1,
+            producerDemandScaleRampStage: 1,
+            sovereignCouponGroupedAccrualEnabled: 1,
+          },
+        }
+      ),
+      exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
+        .find({}, { projection: { currencyCode: 1, rate: 1 } })
+        .toArray(),
+      isForexEnabled(),
+      getRegisteredCountryIdSet(db),
+    ]),
+    budgetSeed,
   ]);
+  const [reads, seed] = inputs;
+  if (seed.status === "rejected") throw seed.reason;
+  if (reads.status === "rejected") throw reads.reason;
+  const [config, rates, forexEnabled, liveCountries] = reads.value;
+  const gameStateDoc = seed.value;
+  const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
   const rateByCurrency = new Map(rates.map((r) => [r.currencyCode, r.rate]));
-  const forexEnabled = await isForexEnabled();
   const ledgerShadow = config?.ledgerShadow === true;
   const bankTreasury = config?.privateBankingEnabled === true;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
@@ -202,35 +211,40 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   });
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
 
-  // Projected read: see `treasuryBudgetProjection`. The rows are a narrower
-  // shape than `FederalBudget`; every field the settle path reads is included.
-  const allBudgets = await federalBudgetCollection(db)
-    .find({}, { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) })
-    .toArray();
-  // Dissolved countries keep their budget doc but must not be simulated against
-  // it; see `getRegisteredCountryIdSet`. Which of them still owe a stored claim
-  // is answered by the coupon prefetch below, in the same grouping that already
-  // reads the queue, instead of a separate distinct over the whole collection.
-  const liveCountries = await getRegisteredCountryIdSet(db);
-  // Read once for all flag postures: coupon book prices debt service on the stock even when cash ledgers are off. Holder arrays are only needed by funded coupon paths.
   const holderPathsEnabled = bankTreasury || treasuryCashLedgerEnabled;
-  const sovereignBonds = await bondsCollection(db)
-    .find(
-      {
-        issuerType: "sovereign",
-        defaulted: { $ne: true },
-        matured: { $ne: true },
-        maturityTurn: { $gte: _turn },
-      },
-      {
-        projection: {
-          ...SOVEREIGN_COUPON_BOOK_PROJECTION,
-          currencyCode: 1,
-          ...(holderPathsEnabled ? { holders: 1, publicFloat: 1 } : {}),
+  const [allBudgets, sovereignBonds, couponCashWitness] = await Promise.all([
+    federalBudgetCollection(db)
+      .find(
+        {},
+        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
+      )
+      .toArray(),
+    bondsCollection(db)
+      .find(
+        {
+          issuerType: "sovereign",
+          defaulted: { $ne: true },
+          matured: { $ne: true },
+          maturityTurn: { $gte: _turn },
         },
-      }
-    )
-    .toArray();
+        {
+          projection: {
+            ...SOVEREIGN_COUPON_BOOK_PROJECTION,
+            currencyCode: 1,
+            ...(holderPathsEnabled ? { holders: 1, publicFloat: 1 } : {}),
+          },
+        }
+      )
+      .toArray(),
+    treasuryCashLedgerEnabled ? loadCouponCashWitnessContext(db, rateByCurrency) : undefined,
+  ]);
+  const bondsByCountry = new Map<string, typeof sovereignBonds>();
+  for (const bond of sovereignBonds) {
+    const country = String(bond.countryId);
+    const group = bondsByCountry.get(country) ?? [];
+    group.push(bond);
+    bondsByCountry.set(country, group);
+  }
   const couponBooks = sovereignCouponBooksByCountry(sovereignBonds);
   const corporationIds = [
     ...new Set(
@@ -269,9 +283,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       });
     }
   }
-  const couponCashWitness = treasuryCashLedgerEnabled
-    ? await loadCouponCashWitnessContext(db, rateByCurrency)
-    : undefined;
   function valuationFor(
     budget: FederalBudget
   ): Pick<TreasuryAccrualReceipt, "anchorRate" | "anchorRateSource" | "anchorRatePreset"> {
@@ -467,7 +478,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     passableBudgets.push({
       budget,
       anchorRate: anchorRate!,
-      bonds: sovereignBonds.filter((bond) => String(bond.countryId) === String(budget.countryId)),
+      bonds: bondsByCountry.get(String(budget.countryId)) ?? [],
     });
   }
   const couponPass =
@@ -525,9 +536,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
               );
             const coupons = await settleFundedSovereignCoupons(db, b, {
               turn: _turn,
-              bonds: sovereignBonds.filter(
-                (bond) => String(bond.countryId) === String(b.countryId)
-              ),
+              bonds: bondsByCountry.get(String(b.countryId)) ?? [],
               anchorRate: valuation.anchorRate!,
               forexEnabled,
               corporateQuotes: corporationQuotes,
@@ -724,9 +733,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
             },
             {
               turn: _turn,
-              bonds: sovereignBonds.filter(
-                (bond) => String(bond.countryId) === String(b.countryId)
-              ),
+              bonds: bondsByCountry.get(String(b.countryId)) ?? [],
               anchorRate: valuation.anchorRate!,
               forexEnabled,
               corporateQuotes: corporationQuotes,

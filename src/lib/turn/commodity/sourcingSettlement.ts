@@ -2,7 +2,7 @@ import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEc
 import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
-import type { CommodityPrice } from "@/lib/db/types";
+import type { CommodityPrice, GameConfig } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Tariff } from "@/lib/db/types/tariff";
 import { marketAtLeast } from "@/lib/market/featureFlag";
@@ -21,13 +21,20 @@ import type { DemandUsesByState } from "@/lib/logistics/rules/purchaseExposure";
 import type { SourcingOwnRoute } from "@/lib/logistics/sourcing";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import type { CountryLedger, GlobalLedger, StateLedger } from "./ledgerTypes";
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { commoditySourcingFlowsCollection } from "@/lib/db/repositories/commoditySourcingFlows";
 import type { Document } from "mongodb";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
 
 export interface FreightSettlementInputs {
   worldEpoch?: string;
+  config: Pick<
+    GameConfig,
+    | "canonicalFreightBillingEnabled"
+    | "shortageResponsiveSourcingEnabled"
+    | "freightSettlementRampStartTurn"
+    | "freightSettlementRampTurns"
+    | "ownFreightFirstStage"
+  > | null;
   marketSystemMode: Parameters<typeof marketAtLeast>[0];
   allStates: Pick<State, "_id" | "countryId">[];
   stateToCountry: Map<string, string>;
@@ -89,19 +96,8 @@ export async function runFreightSettlementPhase(
     ownRoutes,
     ownFreightCapacityByState,
     ownFreightMarketSupply,
+    config: freightSettlementConfig,
   } = inputs;
-  const freightSettlementConfig = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    {
-      projection: {
-        canonicalFreightBillingEnabled: 1,
-        shortageResponsiveSourcingEnabled: 1,
-        freightSettlementRampStartTurn: 1,
-        freightSettlementRampTurns: 1,
-        ownFreightFirstStage: 1,
-      },
-    }
-  );
   // Gradual freight-settlement ramp: fade the effect in over a
   // configured window instead of a hard balance step. R scales the cap here and
   // the persisted billing money below; unset window → 1 (instant, unchanged).
@@ -112,17 +108,17 @@ export async function runFreightSettlementPhase(
   const canonicalFreightBillingEnabled =
     freightSettlementConfig?.canonicalFreightBillingEnabled === true;
   let freightSettlement: FreightSettlement | null = null;
-  const frozen = inputs.worldEpoch
-    ? await producerEconomyTurnsCollection<{
-        _id: string;
-        electricityNetwork?: ElectricityNetwork;
-      }>(db).findOne(
-        { _id: `${inputs.worldEpoch}:${turn}` },
-        { projection: { electricityNetwork: 1 } }
-      )
-    : null;
 
   if (marketAtLeast(marketSystemMode, "ledger")) {
+    const frozen = inputs.worldEpoch
+      ? await producerEconomyTurnsCollection<{
+          _id: string;
+          electricityNetwork?: ElectricityNetwork;
+        }>(db).findOne(
+          { _id: `${inputs.worldEpoch}:${turn}` },
+          { projection: { electricityNetwork: 1 } }
+        )
+      : null;
     const sourcingStates = allStates
       .filter((s) => !NATIONAL_SCOPE_IDS.has(s._id) && stateToCountry.has(s._id))
       .map((s) => ({ stateId: s._id, countryId: s.countryId as CountryId }));
@@ -183,23 +179,6 @@ export async function runFreightSettlementPhase(
       billingRampFraction: freightRampFraction,
       purchaseExposureMode: "active_delivered",
     });
-    if (commodityDocs.length > 0) {
-      // Lazy index for the {commodity} + latest-turn read path, mirroring
-      // commodityFlows. Fire-and-forget.
-      void commoditySourcingFlowsCollection<Document>(db)
-        .createIndex({ commodity: 1, turn: -1 })
-        .catch(() => {});
-      // Upsert by {commodity, turn} so cron retries overwrite rather than append.
-      await commoditySourcingFlowsCollection<Document>(db).bulkWrite(
-        commodityDocs.map((doc) => ({
-          replaceOne: {
-            filter: { commodity: doc.commodity, turn: doc.turn },
-            replacement: doc,
-            upsert: true,
-          },
-        }))
-      );
-    }
     // Player/telemetry indicator: expose the ramp fraction while it is mid-flight
     // so the phase-in is legible on the markets tracker and admin view.
     if (freightRampFraction > 0 && freightRampFraction < 1) {
@@ -213,22 +192,47 @@ export async function runFreightSettlementPhase(
       units: Math.round(r.units * 10000) / 10000,
       freightCharge: Math.round((r.freightCharge ?? 0) * ownRouteBillingScale * 100) / 100,
     }));
-    await sourcingNetworkLoadCollection<Document>(db).updateOne(
-      { turn },
-      { $set: networkDoc },
-      { upsert: true }
-    );
     const sourcingPruneCutoff = turn - SOURCING_FLOW_RETENTION_TURNS;
+    if (commodityDocs.length > 0) {
+      // Lazy index for the {commodity} + latest-turn read path, mirroring
+      // commodityFlows. Fire-and-forget.
+      void commoditySourcingFlowsCollection<Document>(db)
+        .createIndex({ commodity: 1, turn: -1 })
+        .catch(() => {});
+    }
+    const sourcingWrites: Promise<unknown>[] = [
+      sourcingNetworkLoadCollection<Document>(db).updateOne(
+        { turn },
+        { $set: networkDoc },
+        { upsert: true }
+      ),
+    ];
+    if (commodityDocs.length > 0) {
+      // Upsert by {commodity, turn} so cron retries overwrite rather than append.
+      sourcingWrites.push(
+        commoditySourcingFlowsCollection<Document>(db).bulkWrite(
+          commodityDocs.map((doc) => ({
+            replaceOne: {
+              filter: { commodity: doc.commodity, turn: doc.turn },
+              replacement: doc,
+              upsert: true,
+            },
+          })),
+          { ordered: false }
+        )
+      );
+    }
     if (sourcingPruneCutoff > 0) {
-      await Promise.all([
+      sourcingWrites.push(
         commoditySourcingFlowsCollection<Document>(db).deleteMany({
           turn: { $lt: sourcingPruneCutoff },
         }),
         sourcingNetworkLoadCollection<Document>(db).deleteMany({
           turn: { $lt: sourcingPruneCutoff },
-        }),
-      ]);
+        })
+      );
     }
+    await Promise.all(sourcingWrites);
 
     // Freight demand wiring (ticket #1039): price-tolerant haul TEU, including
     // the final requests refused by local capacity, is booked before clearing.

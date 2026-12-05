@@ -379,7 +379,6 @@ export async function buildExtractionAndPortfolioLookups({
   // crisis to its affected states: global → every real state, country → that
   // country's states, region → its `regionIds`. So an economic crisis (Pandemic,
   // Recession, …) hits every corp in scope, not just region disasters.
-  const disasterCrises = await crisesCollection(db).find({ status: "active" }).toArray();
   const realStateIds: string[] = [];
   const stateIdsByCountry = new Map<string, string[]>();
   for (const s of states) {
@@ -398,14 +397,40 @@ export async function buildExtractionAndPortfolioLookups({
       : c.scope === "country"
         ? c.countryIds.flatMap((cid) => stateIdsByCountry.get(cid) ?? [])
         : c.regionIds;
+  const [disasterCrises, scarEntries, gameState] = await Promise.all([
+    crisesCollection(db).find({ status: "active" }).toArray(),
+    (async () =>
+      loadScarOutputEntries(
+        db,
+        options?.productionTurn ?? (await getCurrentTurn(db)),
+        stateIdsByCountry
+      ))(),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          hardwareInputReliefStartTurn: 1,
+          stockHoldingTaxStartTurn: 1,
+          passThroughOwnerTaxStartTurn: 1,
+          nppCeoPayStartTurn: 1,
+          currentYear: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          resetWorldId: 1,
+          resetVersionSeeds: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          isProcessing: 1,
+          processingKind: 1,
+          processingTargetTurn: 1,
+        },
+      }
+    ),
+  ]);
   const activeDisasterEffectsByState = buildDisasterEffectsByState(
     disasterCrises,
     resolveCrisisStateIds
-  );
-  const scarEntries = await loadScarOutputEntries(
-    db,
-    options?.productionTurn ?? (await getCurrentTurn(db)),
-    stateIdsByCountry
   );
   for (const [stateId, entries] of scarEntries) {
     activeDisasterEffectsByState.set(stateId, [
@@ -414,28 +439,6 @@ export async function buildExtractionAndPortfolioLookups({
     ]);
   }
 
-  const gameState = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    {
-      projection: {
-        preset: 1,
-        hardwareInputReliefStartTurn: 1,
-        stockHoldingTaxStartTurn: 1,
-        passThroughOwnerTaxStartTurn: 1,
-        nppCeoPayStartTurn: 1,
-        currentYear: 1,
-        currentTurn: 1,
-        startingYear: 1,
-        resetWorldId: 1,
-        resetVersionSeeds: 1,
-        metricsSystemVersion: 1,
-        cabinetSystemVersion: 1,
-        isProcessing: 1,
-        processingKind: 1,
-        processingTargetTurn: 1,
-      },
-    }
-  );
   // Live year for era-aware regional-condition margins; null while the flag is off.
   const eraYear = gameState ? resolveGameYear(gameState) : null;
 
@@ -487,8 +490,26 @@ export async function buildExtractionAndPortfolioLookups({
   // SP4 §4a: political margin overlays for playable regions — the sector-margin
   // engine resolves demolished political signals from these instead of the
   // (stripped) stateMetrics docs. One batch read, one map per region.
-  const cabinetEffects = await loadCabinetGameplayEffects(db, gameState, options?.productionTurn);
-  const politicalDocs = (await politicalMetricsCollection(db).find({}).toArray()).map((doc) => ({
+  const resetCountries = RESET_V2_COUNTRIES.filter(
+    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
+  );
+  const [cabinetEffects, politicalRows, resetBoards] = await Promise.all([
+    loadCabinetGameplayEffects(db, gameState, options?.productionTurn),
+    politicalMetricsCollection(db)
+      .find({}, { projection: { countryId: 1, values: 1 } })
+      .toArray(),
+    resetCountries.length > 0
+      ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
+          .find(
+            { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
+            {
+              projection: RESET_APPROVAL_BOARD_PROJECTION,
+            }
+          )
+          .toArray()
+      : [],
+  ]);
+  const politicalDocs = politicalRows.map((doc) => ({
     ...doc,
     values: applyCabinetPoliticalInputs(
       doc.values,
@@ -499,20 +520,6 @@ export async function buildExtractionAndPortfolioLookups({
     politicalDocs.map((doc) => [String(doc._id), buildPoliticalBaseModifiers(doc.values)])
   );
   const politicalBoardByState = new Map(politicalDocs.map((doc) => [String(doc._id), doc.values]));
-  const resetCountries = RESET_V2_COUNTRIES.filter(
-    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
-  );
-  const resetBoards =
-    resetCountries.length > 0
-      ? await resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
-          .find(
-            { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
-            {
-              projection: RESET_APPROVAL_BOARD_PROJECTION,
-            }
-          )
-          .toArray()
-      : [];
   const politicalById = new Map(politicalDocs.map((doc) => [String(doc._id), doc]));
   for (const board of resetBoards) {
     if (board.scope !== "regional" || !board.regionId) continue;

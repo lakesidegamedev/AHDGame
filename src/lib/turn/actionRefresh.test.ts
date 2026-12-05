@@ -972,9 +972,9 @@ describe("processActionRefresh", () => {
     const byId = Object.fromEntries(
       nppOps.map((op) => [op.updateOne.filter._id, op.updateOne.update.$set])
     );
-    expect(byId.nppOnFloor.politicalInfluence).toBe(10);
+    expect(byId.nppOnFloor).toBeUndefined();
     expect(byId.nppAbove.politicalInfluence).toBeCloseTo(30 - 30 * 0.0075, 5);
-    expect(byId.nppShell.politicalInfluence).toBe(1);
+    expect(byId.nppShell).toBeUndefined();
   });
 
   it("applies the government approval drain to an NPP head of government", async () => {

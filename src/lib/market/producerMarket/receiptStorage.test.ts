@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { decodeReceipt, encodeReceipt, stageReceiptChunks } from "./receiptStorage";
+import {
+  decodeReceipt,
+  encodeReceipt,
+  encodeReceiptAsync,
+  stageReceiptChunks,
+} from "./receiptStorage";
 
 describe("chunked producer receipts", () => {
   it("projects only selected arrays and loads their nested chunks without reading unrelated chunks", async () => {
@@ -50,7 +55,6 @@ describe("chunked producer receipts", () => {
     const memory = createInMemoryDb();
     const original = { rows: Array.from({ length: 300 }, (_, id) => ({ id, value: id / 7 })) };
     const encoded = encodeReceipt(original);
-    const { gunzipSync } = await import("node:zlib");
     for (const chunk of encoded.chunks) {
       const json = gunzipSync(Buffer.from(chunk.payload, "base64"));
       memory.collection("producerEconomyTurnChunks").docs.push({
@@ -74,6 +78,95 @@ describe("chunked producer receipts", () => {
     expect(encoded.chunks.map((chunk) => chunk._id)).toEqual([digest]);
     await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
     expect(await decodeReceipt(memory as unknown as Db, encoded)).toEqual({ ids });
+  });
+
+  it("hashes primitive and custom toJSON rows exactly as native JSON", () => {
+    const specialKey = `"\\\n${String.fromCharCode(0xd800)}`;
+    const custom = Object.defineProperty({ raw: 1 }, "toJSON", {
+      value: () => ({ serialized: "custom" }),
+    });
+    const rows = Array.from({ length: 130 }, (_, i) =>
+      i === 129
+        ? custom
+        : {
+            id: i,
+            [specialKey]: `quote" backslash\\ newline\n ${String.fromCharCode(0xdc00)}`,
+            negativeZero: -0,
+            nan: NaN,
+            infinity: Infinity,
+            negativeInfinity: -Infinity,
+            yes: true,
+            no: false,
+            empty: null,
+            omitted: undefined,
+          }
+    );
+    const json = JSON.stringify(rows);
+    const id = createHash("sha256").update(json).digest("hex");
+    const receipt = encodeReceipt({ rows });
+    const manifest = JSON.stringify({
+      $producerReceiptVersion: 2,
+      chunks: [id],
+      value: { rows: { $producerReceiptArray: [id], count: rows.length } },
+    });
+    expect(receipt.chunks.map((chunk) => chunk._id)).toEqual([id]);
+    expect(gunzipSync(Buffer.from(receipt.chunks[0].payload, "base64"))).toEqual(Buffer.from(json));
+    expect(receipt.digest).toBe(createHash("sha256").update(manifest).digest("hex"));
+  });
+
+  it("keeps getter reads and proxy key order when serializing chunk rows", () => {
+    let reads = 0;
+    const accessor = {
+      before: 1,
+      get value() {
+        this.before = 2;
+        return ++reads;
+      },
+    };
+    const proxy = new Proxy({ 1: "first", 2: "second" }, { ownKeys: () => ["2", "1"] });
+    const rows = [...new Array<number>(128).fill(0), accessor, proxy];
+    const expected = `[${"0,".repeat(128)}{"before":1,"value":1},{"2":"second","1":"first"}]`;
+    const receipt = encodeReceipt(rows);
+    expect(reads).toBe(1);
+    expect(receipt.chunks[0]._id).toBe(createHash("sha256").update(expected).digest("hex"));
+  });
+
+  it("compresses unique nested and multi-chunk rows asynchronously in manifest order", async () => {
+    const db = createInMemoryDb() as unknown as Db;
+    const supplierIds = Array.from({ length: 200 }, (_, i) => `supplier:${i}`);
+    const shortList = supplierIds.slice(0, 40);
+    const rows = Array.from({ length: 130 }, (_, id) => ({
+      id,
+      supplierIds,
+      shortList,
+      text: '\\n"日本'.repeat(2500),
+    }));
+    const source = { rows, repeated: rows, shortList };
+    const receipt = await encodeReceiptAsync(source);
+    expect(receipt).toEqual(encodeReceipt(source));
+    expect(receipt.chunks.length).toBeGreaterThan(3);
+    await stageReceiptChunks(db, receipt.chunks);
+    const restored = (await decodeReceipt(db, receipt)) as typeof source;
+    expect(restored).toEqual(source);
+    expect(restored.rows).toBe(restored.repeated);
+    expect(restored.rows[0].shortList).toBe(restored.shortList);
+  });
+
+  it("rejects invalid rows and still checks the budget across async compression", async () => {
+    const rows = new Array<number>(129).fill(0);
+    await expect(
+      encodeReceiptAsync(new Array(129).fill({ $producerReceiptVersion: 2 }))
+    ).rejects.toThrow("Reserved producer receipt field");
+    let traversalChecks = 0;
+    encodeReceipt(rows, () => {
+      traversalChecks++;
+    });
+    let checks = 0;
+    await expect(
+      encodeReceiptAsync(rows, () => {
+        if (++checks > traversalChecks) throw new Error("deadline during compression");
+      })
+    ).rejects.toThrow("deadline during compression");
   });
 
   it("does not trust forged or mutated chunk identities during read-back", async () => {

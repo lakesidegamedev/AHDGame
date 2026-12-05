@@ -128,7 +128,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   campaignLiveGdpBasisEnabled: true,
   cyberOperationsEnabled: true,
   // The defence requirements board: the ministry posts production from arsenal shortfalls.
-  // A running world has no stage, so its procurement is unchanged until an operator sets one.
+  // Absent reads as on, so a world seeded before this key existed still gets a board; an
+  // operator silences it with an explicit 0.
   defenceBoardStage: 1,
 } as const satisfies Partial<GameConfig>;
 

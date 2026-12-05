@@ -11,6 +11,8 @@ import type { ProducerMarketResult, SettleProducerMarketStageContext } from "./r
 
 export { rustProducerMarketMode, type RustProducerMarketMode };
 
+export type RustMarketInput = SettleProducerMarketStageContext["input"];
+
 interface ProducerMarketWasmModule {
   feasible_production_json(inputJson: string): string;
   settle_producer_market_json(inputJson: string): string;
@@ -47,10 +49,10 @@ export function runRustFeasibleProduction(input: {
   return JSON.parse(json) as { values: number[]; nonConverged: boolean };
 }
 
-const NONE = 0xffff_ffff;
+export const NONE = 0xffff_ffff;
 const UNKNOWN_SUPPLIER = 0xffff_fffe;
 
-const OF_WHOLE_UNITS = 1 << 0;
+export const OF_WHOLE_UNITS = 1 << 0;
 const OF_AFTER_MARKET = 1 << 1;
 const OF_FALLBACK_CASH_ONLY = 1 << 2;
 const OF_HOME_COUNTRY_FIRST = 1 << 3;
@@ -65,11 +67,11 @@ const OF_HAS_DEMAND_STEP_POS = 1 << 10;
 const FF_SELL_OUTSIDE_FIRST = 1 << 0;
 const FF_HAS_INTERNAL_PRICE = 1 << 1;
 
-const HF_TRACK_COUNTRY_BOOKS = 1 << 0;
+export const HF_TRACK_COUNTRY_BOOKS = 1 << 0;
 const HF_DEFER_WHOLE_ON_OVERDRAFT = 1 << 1;
 const HF_OWN_SITES_FIRST = 1 << 2;
-const HF_TRACK_INTERNAL_DELIV = 1 << 3;
-const HF_OMIT_RECEIPT_FILLS = 1 << 4;
+export const HF_TRACK_INTERNAL_DELIV = 1 << 3;
+export const HF_OMIT_RECEIPT_FILLS = 1 << 4;
 const HF_HAS_DEMAND_CURVE = 1 << 5;
 const HF_HAS_PREF_FACTORS = 1 << 6;
 const HF_HAS_BLOCKED_PAIRS = 1 << 7;
@@ -78,6 +80,22 @@ const FL_INTERNAL = 1 << 0;
 const FL_HOME_COUNTRY = 1 << 1;
 const FL_SKIP_OUTSIDE_FIRST = 1 << 2;
 const FL_HAS_OWN_TIER = 1 << 3;
+
+// The synchronous WASM binding copies its numeric inputs. No views escape settlement.
+const newBinaryScratch = () => ({
+  rowScratch: new Uint32Array(0),
+  u32Scratch: new Uint32Array(0),
+  f64Scratch: new Float64Array(0),
+});
+const sharedBinaryScratch = newBinaryScratch();
+
+export const MARKET_OUTPUT_HEADER_BYTES = 64;
+export const MARKET_OUTPUT_OFFER_WIDTH = 5;
+export const MARKET_OUTPUT_ORDER_WIDTH = 4;
+const OFFER_F64_WIDTH = 4;
+const ORDER_F64_WIDTH = 5;
+const OFFER_U32_WIDTH = 8;
+const ORDER_U32_WIDTH = 16;
 
 const sortByIdIfNeeded = <T extends { id: string }>(arr: T[]): T[] => {
   for (let i = 1; i < arr.length; i++) {
@@ -88,27 +106,56 @@ const sortByIdIfNeeded = <T extends { id: string }>(arr: T[]): T[] => {
   return arr;
 };
 
-export function runRustSettleProducerMarket(
-  input: SettleProducerMarketStageContext["input"]
-): ProducerMarketResult | null {
-  input.checkBudget?.();
+export function rustMarketBinaryKernel(input: Pick<RustMarketInput, "electricityNetwork">) {
   // Enforced electricity grid uses the TS grid ledger path.
   if (input.electricityNetwork?.mode === "enforced") return null;
   const mod = loadWasmModule();
-  if (!mod || typeof mod.settle_producer_market_bin !== "function") return null;
+  return typeof mod?.settle_producer_market_bin === "function"
+    ? mod.settle_producer_market_bin
+    : null;
+}
 
+export function runRustSettleProducerMarket(input: RustMarketInput): ProducerMarketResult | null {
+  input.checkBudget?.();
+  const settle = rustMarketBinaryKernel(input);
+  if (!settle) return null;
+  const packed = packRustMarket(input, false);
+  return unpackRustMarket(input, packed, settle(packed.u32s, packed.f64s));
+}
+
+export function packRustMarket(input: RustMarketInput, owned: boolean) {
+  const scratch = owned ? newBinaryScratch() : sharedBinaryScratch;
+  let { rowScratch, u32Scratch, f64Scratch } = scratch;
   if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
 
-  // 1. Index accounts & validate
   const numAccounts = input.accounts.length;
+  const numOffers = input.offers.length;
+  const numOrders = input.orders.length;
+  const rowLength = numOffers * OFFER_U32_WIDTH + numOrders * ORDER_U32_WIDTH;
+  if (rowLength > rowScratch.length) {
+    rowScratch = new Uint32Array(Math.max(rowLength, rowScratch.length * 2));
+  }
+  const offerU32 = rowScratch.subarray(0, numOffers * OFFER_U32_WIDTH);
+  const orderU32 = rowScratch.subarray(numOffers * OFFER_U32_WIDTH, rowLength);
+
+  const offerF64Start = numAccounts * 2;
+  const orderF64Start = offerF64Start + numOffers * OFFER_F64_WIDTH;
+  const baseF64Length = orderF64Start + numOrders * ORDER_F64_WIDTH;
+  if (baseF64Length > f64Scratch.length) {
+    f64Scratch = new Float64Array(Math.max(baseF64Length, f64Scratch.length * 2));
+  }
+  const acctCredit = f64Scratch.subarray(numAccounts, offerF64Start);
+  acctCredit.fill(0);
+  const offerF64 = f64Scratch.subarray(offerF64Start, orderF64Start);
+  const orderF64 = f64Scratch.subarray(orderF64Start, baseF64Length);
+
+  // 1. Index accounts & validate
   const acctIdxById = new Map<string, number>();
-  const acctCash = new Float64Array(numAccounts);
-  const acctCredit = new Float64Array(numAccounts);
   for (let i = 0; i < numAccounts; i++) {
     const a = input.accounts[i];
     if (!a.id || acctIdxById.has(a.id)) throw new Error("Duplicate or empty account id");
     acctIdxById.set(a.id, i);
-    acctCash[i] = nonNegative(a.cash, "operating cash");
+    f64Scratch[i] = nonNegative(a.cash, "operating cash");
   }
   if (input.credit) {
     for (const [id, line] of Object.entries(input.credit)) {
@@ -144,17 +191,21 @@ export function runRustSettleProducerMarket(
   };
   const laneComm: number[] = [];
   const laneBook: number[] = [];
-  const laneMap = new Map<string, number>();
+  const lanesByCommodity = new Map<number, Map<number, number>>();
   const internLane = (c: string, b: string): { lane: number; ci: number; bi: number } => {
     const ci = internComm(c);
     const bi = internBook(b);
-    const k = `${ci}\0${bi}`;
-    let lane = laneMap.get(k);
+    let lanes = lanesByCommodity.get(ci);
+    if (!lanes) {
+      lanes = new Map();
+      lanesByCommodity.set(ci, lanes);
+    }
+    let lane = lanes.get(bi);
     if (lane === undefined) {
       lane = laneComm.length;
       laneComm.push(ci);
       laneBook.push(bi);
-      laneMap.set(k, lane);
+      lanes.set(bi, lane);
     }
     return { lane, ci, bi };
   };
@@ -184,10 +235,7 @@ export function runRustSettleProducerMarket(
   };
 
   // 2. Index offers & validate
-  const numOffers = input.offers.length;
   const offerIdxById = new Map<string, number>();
-  const offerU32 = new Uint32Array(numOffers * 8);
-  const offerF64 = new Float64Array(numOffers * 4);
   for (let i = 0; i < numOffers; i++) {
     const offer = input.offers[i];
     if (!offer.id || offerIdxById.has(offer.id)) throw new Error("Duplicate or empty offer id");
@@ -207,7 +255,7 @@ export function runRustSettleProducerMarket(
     );
     offerIdxById.set(offer.id, i);
     const { lane, ci, bi } = internLane(offer.commodity, offer.book);
-    const uBase = i * 8;
+    const uBase = i * OFFER_U32_WIDTH;
     offerU32[uBase] = aIdx;
     offerU32[uBase + 1] = lane;
     offerU32[uBase + 2] = ci;
@@ -218,7 +266,7 @@ export function runRustSettleProducerMarket(
       (offer.sellOutsideFirst ? FF_SELL_OUTSIDE_FIRST : 0) |
       (hasInternal ? FF_HAS_INTERNAL_PRICE : 0);
     offerU32[uBase + 7] = i; // filled with id rank below if not sorted
-    const fBase = i * 4;
+    const fBase = i * OFFER_F64_WIDTH;
     offerF64[fBase] = avail;
     offerF64[fBase + 1] = unitPrice;
     offerF64[fBase + 2] = internalPrice;
@@ -236,15 +284,12 @@ export function runRustSettleProducerMarket(
     const order = Array.from({ length: numOffers }, (_, i) => i);
     order.sort((a, b) => compareId(input.offers[a].id, input.offers[b].id));
     for (let rank = 0; rank < numOffers; rank++) {
-      offerU32[order[rank] * 8 + 7] = rank;
+      offerU32[order[rank] * OFFER_U32_WIDTH + 7] = rank;
     }
   }
 
   // 3. Index orders & validate
-  const numOrders = input.orders.length;
   const orderIdxById = new Map<string, number>();
-  const orderU32 = new Uint32Array(numOrders * 16);
-  const orderF64 = new Float64Array(numOrders * 5);
 
   const qtyGroupMap = new Map<
     string,
@@ -386,7 +431,7 @@ export function runRustSettleProducerMarket(
     if (order.supplierOfferId) oflags |= OF_HAS_SUPPLIER_OFFER_ID;
     if (order.demandStep && order.demandStep > 0) oflags |= OF_HAS_DEMAND_STEP_POS;
 
-    const uBase = i * 16;
+    const uBase = i * ORDER_U32_WIDTH;
     orderU32[uBase] = aIdx;
     orderU32[uBase + 1] = lane;
     orderU32[uBase + 2] = ci;
@@ -404,7 +449,7 @@ export function runRustSettleProducerMarket(
     orderU32[uBase + 14] = fbLen;
     orderU32[uBase + 15] = oflags;
 
-    const fBase = i * 5;
+    const fBase = i * ORDER_F64_WIDTH;
     orderF64[fBase] = units;
     orderF64[fBase + 1] = maxPrice;
     orderF64[fBase + 2] = maxSpend;
@@ -429,15 +474,6 @@ export function runRustSettleProducerMarket(
       break;
     }
   }
-  const sortedOrders = new Uint32Array(numOrders);
-  if (ordersSorted) {
-    for (let i = 0; i < numOrders; i++) sortedOrders[i] = i;
-  } else {
-    const tmp = Array.from({ length: numOrders }, (_, i) => i);
-    tmp.sort(compareOrders);
-    for (let i = 0; i < numOrders; i++) sortedOrders[i] = tmp[i];
-  }
-
   // Market-first accounts
   const marketFirstAccts: number[] = [];
   if (input.marketFirstAccounts) {
@@ -465,7 +501,7 @@ export function runRustSettleProducerMarket(
   // Spillover units by order
   const spOrderIdxs: number[] = [];
   const spUnits: number[] = [];
-  if (input.spilloverUnitsByOrder && input.trackCountryBooks) {
+  if (input.spilloverUnitsByOrder && (owned || input.trackCountryBooks)) {
     for (const [id, u] of input.spilloverUnitsByOrder) {
       const oi = orderIdxById.get(id);
       if (oi !== undefined) {
@@ -505,8 +541,8 @@ export function runRustSettleProducerMarket(
   const totalU32 =
     22 +
     numLanes * 2 +
-    numOffers * 8 +
-    numOrders * 16 +
+    numOffers * OFFER_U32_WIDTH +
+    numOrders * ORDER_U32_WIDTH +
     numOrders +
     (numEligSets + 1) +
     totalEligEntries +
@@ -517,7 +553,10 @@ export function runRustSettleProducerMarket(
     spOrderIdxs.length +
     prefAcctIdxs.length;
 
-  const u32s = new Uint32Array(totalU32);
+  if (totalU32 > u32Scratch.length) {
+    u32Scratch = new Uint32Array(Math.max(totalU32, u32Scratch.length * 2));
+  }
+  const u32s = u32Scratch.subarray(0, totalU32);
   u32s[0] = hflags;
   u32s[1] = numAccounts;
   u32s[2] = numOffers;
@@ -547,10 +586,16 @@ export function runRustSettleProducerMarket(
   u32s.set(laneBook, u);
   u += numLanes;
   u32s.set(offerU32, u);
-  u += numOffers * 8;
+  u += numOffers * OFFER_U32_WIDTH;
+  const orderU32Start = u;
   u32s.set(orderU32, u);
-  u += numOrders * 16;
-  u32s.set(sortedOrders, u);
+  u += numOrders * ORDER_U32_WIDTH;
+  if (ordersSorted) {
+    for (let i = 0; i < numOrders; i++) u32s[u + i] = i;
+  } else {
+    const indices = Array.from({ length: numOrders }, (_, i) => i).sort(compareOrders);
+    u32s.set(indices, u);
+  }
   u += numOrders;
 
   let eOff = 0;
@@ -576,36 +621,72 @@ export function runRustSettleProducerMarket(
   u32s.set(prefAcctIdxs, u);
 
   const totalF64 =
-    numAccounts * 2 +
-    numOffers * 4 +
-    numOrders * 5 +
+    baseF64Length +
     qtyGroupMax.length +
     spendGroupMax.length +
     spUnits.length +
     1 +
     prefVals.length;
-  const f64s = new Float64Array(totalF64);
-  let f = 0;
-  f64s.set(acctCash, f);
-  f += numAccounts;
-  f64s.set(acctCredit, f);
-  f += numAccounts;
-  f64s.set(offerF64, f);
-  f += numOffers * 4;
-  f64s.set(orderF64, f);
-  f += numOrders * 5;
+  if (totalF64 > f64Scratch.length) {
+    const grown = new Float64Array(Math.max(totalF64, f64Scratch.length * 2));
+    grown.set(f64Scratch.subarray(0, baseF64Length));
+    f64Scratch = grown;
+  }
+  const f64s = f64Scratch.subarray(0, totalF64);
+  let f = baseF64Length;
   f64s.set(qtyGroupMax, f);
   f += qtyGroupMax.length;
   f64s.set(spendGroupMax, f);
   f += spendGroupMax.length;
+  const spilloverF64Start = f;
   f64s.set(spUnits, f);
   f += spUnits.length;
   f64s[f++] = input.demandCurve?.priceSensitivity ?? 0;
   f64s.set(prefVals, f);
 
-  // Execute Rust WASM binary kernel
-  const outBytes = mod.settle_producer_market_bin(u32s, f64s);
+  if (!owned) Object.assign(sharedBinaryScratch, { rowScratch, u32Scratch, f64Scratch });
+  return {
+    u32s,
+    f64s,
+    acctIdxById,
+    orderIdxById,
+    orderU32Start,
+    offerF64Start,
+    orderF64Start,
+    quantityGroupF64Start: baseF64Length,
+    spilloverF64Start,
+    spilloverOrderIndices: spOrderIdxs,
+    commList,
+    bookList,
+    countryList,
+    stateList,
+  };
+}
 
+export type PackedRustMarket = ReturnType<typeof packRustMarket>;
+
+export function marketOfferUnitsSlot(packed: PackedRustMarket, index: number) {
+  return packed.offerF64Start + index * OFFER_F64_WIDTH;
+}
+
+export function marketOrderUnitsSlot(packed: PackedRustMarket, index: number) {
+  return packed.orderF64Start + index * ORDER_F64_WIDTH;
+}
+
+export function marketOrderFlagsSlot(packed: PackedRustMarket, index: number) {
+  return packed.orderU32Start + index * ORDER_U32_WIDTH + 15;
+}
+
+export function marketQuantityGroup(packed: PackedRustMarket, index: number) {
+  return packed.u32s[packed.orderU32Start + index * ORDER_U32_WIDTH + 9];
+}
+
+export function unpackRustMarket(
+  input: RustMarketInput,
+  packed: PackedRustMarket,
+  outBytes: Uint8Array
+): ProducerMarketResult {
+  const { f64s, commList, bookList, countryList, stateList } = packed;
   // Decode output directly via aligned typed array views
   const hdr = new Uint32Array(outBytes.buffer, outBytes.byteOffset, 16);
   const outNumAccounts = hdr[0];
@@ -622,15 +703,19 @@ export function runRustSettleProducerMarket(
 
   const outTotalF64 =
     outNumAccounts +
-    outNumOffers * 5 +
-    outNumOrders * 4 +
+    outNumOffers * MARKET_OUTPUT_OFFER_WIDTH +
+    outNumOrders * MARKET_OUTPUT_ORDER_WIDTH +
     outNumPrices * 3 +
     outNumFills * 3 +
     outNumIntDeliv +
     outNumCBooks * 8 +
     outNumRBooks * 2;
-  const outF64 = new Float64Array(outBytes.buffer, outBytes.byteOffset + 64, outTotalF64);
-  const u32ByteOff = outBytes.byteOffset + 64 + outTotalF64 * 8;
+  const outF64 = new Float64Array(
+    outBytes.buffer,
+    outBytes.byteOffset + MARKET_OUTPUT_HEADER_BYTES,
+    outTotalF64
+  );
+  const u32ByteOff = outBytes.byteOffset + MARKET_OUTPUT_HEADER_BYTES + outTotalF64 * 8;
   const outTotalU32 =
     outNumPrices * 2 +
     outNumFills * 8 +
@@ -656,7 +741,7 @@ export function runRustSettleProducerMarket(
     const internalValue = outF64[rf++];
     const row: ProducerMarketResult["offers"][number] = {
       id: input.offers[i].id,
-      offeredUnits: offerF64[i * 4],
+      offeredUnits: f64s[marketOfferUnitsSlot(packed, i)],
       soldUnits,
       internalDeliveredUnits,
       deliveredUnits,
@@ -720,6 +805,7 @@ export function runRustSettleProducerMarket(
   ru += outTotalSupElems;
 
   const fills: ProducerTradeReceipt["fills"] = new Array(outNumFills);
+  const inputOrdersArr = input.orders;
   for (let i = 0; i < outNumFills; i++) {
     const unitPrice = outF64[rf++];
     const units = outF64[rf++];
@@ -733,19 +819,21 @@ export function runRustSettleProducerMarket(
     const sb = outU32[ub + 5];
     const supSetIdx = outU32[ub + 6];
     const fill: ProducerTradeReceipt["fills"][number] = {
-      orderId: input.orders[oi].id,
+      orderId: inputOrdersArr[oi].id,
       kind: (fl & FL_INTERNAL) !== 0 ? "internalTransfer" : "sale",
       unitPrice,
       units,
     };
-    if (!Number.isNaN(reservedUnits)) fill.reservedUnits = reservedUnits;
+    if (reservedUnits === reservedUnits) fill.reservedUnits = reservedUnits;
     if (sc !== NONE) fill.sellerCountry = countryList[sc];
     if (bc !== NONE) fill.buyerCountry = countryList[bc];
     if (ss !== NONE) fill.sellerState = stateList[ss];
     if ((fl & FL_HOME_COUNTRY) !== 0) fill.homeCountry = true;
     if (sb !== NONE) fill.spillBook = bookList[sb];
-    if ((fl & FL_HAS_OWN_TIER) !== 0) fill.ownTier = ((fl >> 4) & 3) as 0 | 1 | 2;
-    if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
+    if (fl !== 0) {
+      if ((fl & FL_HAS_OWN_TIER) !== 0) fill.ownTier = ((fl >> 4) & 3) as 0 | 1 | 2;
+      if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
+    }
     if (supSetIdx !== NONE) fill.supplierOfferIds = supSetTable[supSetIdx];
     fills[i] = fill;
   }

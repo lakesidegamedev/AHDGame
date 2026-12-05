@@ -8,13 +8,8 @@
  * the comment above the leadership loop below.
  */
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
-import type { Db, ObjectId } from "mongodb";
-import type {
-  BargainingCampaign,
-  CollectiveAgreement,
-  CorporateSector,
-  Union,
-} from "@/lib/db/types";
+import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
+import type { BargainingCampaign, CorporateSector, Union } from "@/lib/db/types";
 import type { NPP } from "@/lib/db/types/npp";
 import { getNppAutonomyLevel, nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import {
@@ -22,11 +17,12 @@ import {
   getBargainingMediationAvailability,
 } from "@/lib/unions/bargaining";
 import {
+  bargainingMacroInputs,
+  costOfLivingByState,
   loadBargainingLastEnded,
   openBargainingCampaignFromLiveConditions,
-  type BargainingPhasePreload,
   type BargainingReadCache,
-  persistBargainingCounter,
+  persistBargainingCounters,
   persistBargainingMediationAction,
   persistBargainingSettlement,
   persistUnionBargainingEscalation,
@@ -136,29 +132,55 @@ export async function processNppUnionBehavior(
   if (!nppAutonomyLevelAtLeast(autonomy, "v3")) return { ...EMPTY };
 
   const unions = await unionsCollection(db)
-    .find({ suspended: { $ne: true } })
+    .find(
+      { suspended: { $ne: true } },
+      {
+        projection: {
+          countryId: 1,
+          sectorType: 1,
+          ownerId: 1,
+          ownerType: 1,
+          demandedWageLevel: 1,
+          treasury: 1,
+          lastCalledStrikeTurn: 1,
+        },
+      }
+    )
     .toArray();
   if (unions.length === 0) return { ...EMPTY };
 
   const result: NppUnionBehaviorResult = { ...EMPTY };
   const now = new Date();
 
+  const led = unions.filter(
+    (union): union is Union & { ownerId: ObjectId } =>
+      union.ownerType === "npp" && union.ownerId != null
+  );
   const vacant = unions.filter((union) => union.ownerId == null);
+  const countries = [...new Set(vacant.map((union) => union.countryId))];
+  const leaderIds = led.map((union) => union.ownerId);
+  const leadershipNpps =
+    leaderIds.length || countries.length
+      ? await nppsCollection(db)
+          .find(
+            {
+              $or: [{ _id: { $in: leaderIds } }, { countryId: { $in: countries } }],
+              retiredAt: null,
+            },
+            { projection: { _id: 1, countryId: 1, personality: 1 } }
+          )
+          .toArray()
+      : [];
+  const leaderById = new Map(leadershipNpps.map((leader) => [leader._id.toHexString(), leader]));
+  const leadershipOps: AnyBulkWriteOperation<Union>[] = [];
   if (vacant.length > 0) {
-    const countries = [...new Set(vacant.map((union) => union.countryId))];
-    const candidates = await nppsCollection(db)
-      .find(
-        { countryId: { $in: countries }, retiredAt: null },
-        { projection: { _id: 1, countryId: 1, personality: 1 } }
-      )
-      .toArray();
     const taken = new Set(
       unions
         .filter((union) => union.ownerType === "npp" && union.ownerId)
         .map((union) => union.ownerId!.toHexString())
     );
     const byCountry = new Map<string, NPP[]>();
-    for (const candidate of candidates) {
+    for (const candidate of leadershipNpps) {
       if (!candidate.countryId || taken.has(candidate._id.toHexString())) continue;
       const pool = byCountry.get(candidate.countryId) ?? [];
       pool.push(candidate);
@@ -172,7 +194,6 @@ export async function processNppUnionBehavior(
       );
     }
 
-    const electionOps = [];
     for (const union of [...vacant].sort((a, b) =>
       a._id.toHexString().localeCompare(b._id.toHexString())
     )) {
@@ -184,110 +205,98 @@ export async function processNppUnionBehavior(
         pool.findIndex((candidate) => candidate._id.equals(chosen._id)),
         1
       );
-      electionOps.push({
+      leadershipOps.push({
         updateOne: {
           filter: { _id: union._id, ownerId: null },
           update: {
-            $set: { ownerId: chosen._id, ownerType: "npp" as const, updatedAt: now },
+            $set: {
+              ownerId: chosen._id,
+              ownerType: "npp",
+              updatedAt: now,
+              ...(union.demandedWageLevel != null && { demandedWageLevel: null }),
+            },
             $unset: { pendingLeaderCharacterId: "" as const },
           },
         },
       });
       union.ownerId = chosen._id;
       union.ownerType = "npp";
-    }
-    if (electionOps.length > 0) {
-      await unionsCollection(db).bulkWrite(electionOps);
-      result.leadersElected = electionOps.length;
+      union.demandedWageLevel = null;
+      led.push({ ...union, ownerId: chosen._id });
+      result.leadersElected++;
     }
   }
 
-  const led = unions.filter(
-    (union): union is Union & { ownerId: ObjectId } =>
-      union.ownerType === "npp" && union.ownerId != null
-  );
-
   steps.mark("vacancyElections");
-  const leaders = await nppsCollection(db)
-    .find(
-      { _id: { $in: led.map((union) => union.ownerId) }, retiredAt: null },
-      { projection: { _id: 1, personality: 1 } }
-    )
-    .toArray();
-  const leaderById = new Map(leaders.map((leader) => [leader._id.toHexString(), leader]));
-  const orphaned: ObjectId[] = [];
-  // Union dues v1 retired the recruitment drive (spend treasury to raise
-  // membershipPressure): a union's members are now a real headcount derived
-  // straight from represented-sector workers x unionization every turn
-  // (`processUnionsTurn`), so there is nothing left for an NPP leader to
-  // "recruit" into. This loop now only clears `demandedWageLevel` and detects
-  // orphaned leadership, see NEEDS OTHER AGENTS in this branch's report for
-  // the open question of whether NPP leaders should get a dues/services policy
-  // lever to replace what recruiting used to be.
-  const clearOps = [];
-  for (const union of led) {
+  const activeLed = led.filter((union) => {
     const leader = leaderById.get(union.ownerId.toHexString());
     if (!leader) {
-      orphaned.push(union._id);
-      continue;
+      leadershipOps.push({
+        updateOne: {
+          filter: { _id: union._id, ownerId: union.ownerId, ownerType: "npp" },
+          update: { $set: { ownerId: null, updatedAt: now }, $unset: { ownerType: "" } },
+        },
+      });
+      return false;
     }
     if (union.demandedWageLevel != null) {
-      union.demandedWageLevel = null;
-      clearOps.push({
+      leadershipOps.push({
         updateOne: {
-          filter: { _id: union._id },
+          filter: { _id: union._id, ownerId: union.ownerId, ownerType: "npp" },
           update: { $set: { demandedWageLevel: null, updatedAt: now } },
         },
       });
     }
-  }
-  if (orphaned.length > 0) {
-    await unionsCollection(db).updateMany(
-      { _id: { $in: orphaned } },
-      { $set: { ownerId: null, updatedAt: now }, $unset: { ownerType: "" } }
-    );
-  }
-  if (clearOps.length > 0) await unionsCollection(db).bulkWrite(clearOps);
+    return true;
+  });
+  const leadershipResult =
+    leadershipOps.length > 0
+      ? unionsCollection(db).bulkWrite(leadershipOps, { ordered: false })
+      : null;
 
   steps.mark("leadershipCleanup");
-  const activeLed = led.filter((union) => !orphaned.some((id) => id.equals(union._id)));
-  const [sectors, corporations, campaignSnapshot, activeAgreements] = await Promise.all([
-    // Union behaviour needs the employer/scope key plus the worker-weighted
-    // bargaining signals below. A broad exclusion projection decodes unrelated
-    // plant and market telemetry for every sector, even though this phase only
-    // reads these eight fields.
-    corporateSectorsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            corporationId: 1,
-            countryId: 1,
-            sectorType: 1,
-            workers: 1,
-            unionization: 1,
-            wageLevel: 1,
-            profitMargin: 1,
-          },
-        }
-      )
-      .toArray(),
-    corporationsCollection(db)
-      .find(
-        { isDefunct: { $ne: true } },
-        { projection: { _id: 1, ceoId: 1, ceoType: 1, caretakerCeo: 1 } }
-      )
-      .toArray(),
-    bargainingCampaignsCollection(db)
-      .find({ status: { $in: ["negotiating", "dispute"] } })
-      .toArray(),
-    collectiveAgreementsCollection(db)
-      .find({
-        ...activeCollectiveAgreementFilter(currentTurn),
-      })
-      .toArray(),
-  ]);
+  const [sectors, corporations, campaignSnapshot, activeAgreements, lastEndedAtTurn] =
+    await Promise.all([
+      // Union behaviour needs the employer/scope key plus the worker-weighted
+      // bargaining signals below. A broad exclusion projection decodes unrelated
+      // plant and market telemetry for every sector, even though this phase only
+      // reads the bargaining inputs and the employer/scope key.
+      corporateSectorsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              corporationId: 1,
+              countryId: 1,
+              sectorType: 1,
+              workers: 1,
+              unionization: 1,
+              wageLevel: 1,
+              profitMargin: 1,
+              workerExpectationIndex: 1,
+              stateId: 1,
+            },
+          }
+        )
+        .toArray(),
+      corporationsCollection(db)
+        .find({ isDefunct: { $ne: true } }, { projection: { _id: 1, ceoId: 1, ceoType: 1 } })
+        .toArray(),
+      bargainingCampaignsCollection(db)
+        .find({ status: { $in: ["negotiating", "dispute"] } })
+        .toArray(),
+      collectiveAgreementsCollection(db)
+        .find(activeCollectiveAgreementFilter(currentTurn), {
+          projection: { unionId: 1, employerCorporationId: 1 },
+        })
+        .toArray(),
+      loadBargainingLastEnded(
+        db,
+        activeLed.map((union) => union._id)
+      ),
+      leadershipResult,
+    ]);
   const corporationById = new Map(
     corporations.map((corporation) => [corporation._id.toHexString(), corporation])
   );
@@ -302,23 +311,10 @@ export async function processNppUnionBehavior(
     ),
   ]);
 
-  // One read per country / state set for the whole phase (#2690).
-  const bargainingReads: BargainingReadCache = new Map();
-  // Employers come from the live corporation roster and the active-agreement
-  // set was loaded above, so the opener only needs the cooldown history, read
-  // once for every led union instead of once per attempt.
-  const bargainingPreload: BargainingPhasePreload = {
-    employerKnownToExist: true,
-    noActiveAgreement: true,
-    lastEndedAtTurn: await loadBargainingLastEnded(
-      db,
-      activeLed.map((union) => union._id)
-    ),
-  };
+  const openings = [];
   for (const union of [...activeLed].sort((a, b) =>
     a._id.toHexString().localeCompare(b._id.toHexString())
   )) {
-    if (result.campaignsOpened >= NPP_CAMPAIGN_OPEN_LIMIT_PER_TURN) break;
     const leader = leaderById.get(union.ownerId.toHexString());
     if (!leader) continue;
     const scopeLocals = sectors.filter(
@@ -354,7 +350,7 @@ export async function processNppUnionBehavior(
           Math.max(0, claim - (local.wageLevel ?? 1))
         );
         const workers = locals.reduce((sum, local) => sum + Math.max(0, local.workers ?? 0), 0);
-        return { employerId: locals[0].corporationId, claim, grievance, workers };
+        return { employerId: locals[0].corporationId, locals, claim, grievance, workers };
       })
       .sort(
         (left, right) =>
@@ -363,7 +359,27 @@ export async function processNppUnionBehavior(
           left.employerId.toHexString().localeCompare(right.employerId.toHexString())
       );
     const candidate = candidates[0];
-    if (!candidate) continue;
+    if (candidate) openings.push({ union, candidate });
+  }
+
+  const bargainingReads: BargainingReadCache = new Map();
+  const openingCountries = [...new Set(openings.map(({ union }) => union.countryId))];
+  const [openingCostOfLiving, macroEntries] = await Promise.all([
+    costOfLivingByState(
+      db,
+      openings.flatMap(({ candidate }) => candidate.locals)
+    ),
+    Promise.all(
+      openingCountries.map(
+        async (countryId) =>
+          [`macro:${countryId}`, await bargainingMacroInputs(db, countryId)] as const
+      )
+    ),
+  ]);
+  for (const [key, macro] of macroEntries) bargainingReads.set(key, Promise.resolve(macro));
+
+  for (const { union, candidate } of openings) {
+    if (result.campaignsOpened >= NPP_CAMPAIGN_OPEN_LIMIT_PER_TURN) break;
     const opened = await openBargainingCampaignFromLiveConditions(
       db,
       union,
@@ -375,16 +391,21 @@ export async function processNppUnionBehavior(
       },
       currentTurn,
       bargainingReads,
-      bargainingPreload
+      {
+        employerKnownToExist: true,
+        noActiveAgreement: true,
+        lastEndedAtTurn,
+        locals: candidate.locals,
+        costOfLivingByState: openingCostOfLiving,
+      }
     );
-    if (opened.ok) {
-      result.campaignsOpened++;
-      unavailable.add(campaignKey(union._id, candidate.employerId));
-    }
+    if (opened.ok) result.campaignsOpened++;
   }
 
   steps.mark("loadAndOpenCampaigns");
+  const activeLeaderUnionIds = new Set(activeLed.map((union) => union._id.toHexString()));
   const unionById = new Map(unions.map((union) => [union._id.toHexString(), union]));
+  const counters: Parameters<typeof persistBargainingCounters>[1][number][] = [];
   for (const campaign of campaignSnapshot) {
     if (campaign.lastActionTurn >= currentTurn) continue;
     const union = unionById.get(campaign.unionId.toHexString());
@@ -393,7 +414,7 @@ export async function processNppUnionBehavior(
     if (!union || !employer || locals.length === 0) continue;
     const employerWageLevel = weightedAverage(locals, (local) => local.wageLevel ?? 1);
     const employerProfitMargin = weightedAverage(locals, (local) => local.profitMargin ?? 0);
-    const unionIsNpp = union.ownerType === "npp" && union.ownerId != null;
+    const unionIsNpp = activeLeaderUnionIds.has(union._id.toHexString());
     const employerIsNpp = employer.ceoType === "npp" && employer.ceoId != null;
 
     if (campaign.mediation?.status === "pending") {
@@ -462,14 +483,7 @@ export async function processNppUnionBehavior(
         continue;
       }
       if (decision.action === "counter") {
-        const countered = await persistBargainingCounter(
-          db,
-          campaign,
-          responseParty,
-          decision.terms,
-          currentTurn
-        );
-        if (countered.ok) result.counteroffersMade++;
+        counters.push({ campaign, proposedBy: responseParty, terms: decision.terms });
         continue;
       }
     }
@@ -503,6 +517,7 @@ export async function processNppUnionBehavior(
     }
   }
 
+  result.counteroffersMade = await persistBargainingCounters(db, counters, currentTurn);
   steps.mark("campaignResponses");
   return result;
 }

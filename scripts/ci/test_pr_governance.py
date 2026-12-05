@@ -88,7 +88,7 @@ class GovernanceTests(unittest.TestCase):
                 self.assertEqual(run(pr(), files=[".github/workflows/a.yml"], reviews=[review]), [])
                 own = pr(author=author)
                 own["body"] = CONFLICT
-                self.assertTrue(run(own, reviews=[review]))
+                self.assertFalse(g.approved_by_review([review], HEAD, author))
 
     def test_operator_review_approves_only_another_authors_exact_economy_head(self):
         review = {"user": {"login": "keir-bot"}, "state": "APPROVED", "commit_id": HEAD}
@@ -127,14 +127,24 @@ class GovernanceTests(unittest.TestCase):
         c = [comment("Egg3901", "/approve 1111111")]
         self.assertEqual(run(pr(), comments=c, changed={"1111111": ["docs/x.md"]}), [])
 
-    def test_trusted_skips_economy_unless_conflicted(self):
+    def test_developer_maintainers_can_merge_all_scopes_without_a_review(self):
         for author in ("HyawiiGithub", "TheSimonella"):
             with self.subTest(author=author):
                 p = pr(author=author)
                 self.assertEqual(run(p), [])
                 p["body"] = CONFLICT
-                self.assertTrue(run(p))
-                self.assertTrue(run(pr(author=author), files=[".github/a.yml"]))
+                self.assertEqual(run(p), [])
+                self.assertEqual(run(p, files=ECON + [".github/a.yml"]), [])
+                self.assertEqual(run(p, files=[".github/a.yml"], guard_only=True), [])
+                for base in ("staging", "main"):
+                    p["base"]["ref"] = base
+                    self.assertEqual(run(p, files=ECON + [".github/a.yml"]), [])
+                p["base"]["ref"] = "development"
+                p["body"] = CONFLICT.split("Affects:")[0]
+                self.assertTrue(any("Affects:" in problem for problem in run(p)))
+        other = pr(author="another-contributor")
+        other["body"] = CONFLICT
+        self.assertTrue(run(other))
 
 
 if __name__ == "__main__":

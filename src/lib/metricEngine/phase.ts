@@ -70,7 +70,7 @@ import {
 } from "@/lib/governanceStyle/score";
 import { democraticHealthEconomicDrag } from "@/lib/governanceStyle/rules/democraticConsequences";
 import { readResetDemocraticHealth } from "@/lib/resetMetrics/readDemocraticHealth";
-import { loadDemocraticCompetition } from "@/lib/governanceStyle/loadCompetition";
+import { loadDemocraticCompetitionByCountry } from "@/lib/governanceStyle/loadCompetition";
 import type { LivingConflictState } from "@/lib/livingConflict/types";
 import { type CrisisEconomicExposure } from "@/lib/livingConflict/rules/economicExposure";
 import { loadSocietyLawPositions, presetUsesSocietyPressures } from "@/lib/societyPressures/shell";
@@ -480,35 +480,36 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     healthTotalsByCountry.set(state.countryId, totals);
   }
   const democraticHealthDragByCountry = new Map<string, number>();
-  const healthCountries = [...healthTotalsByCountry.keys()];
-  const competitionByCountry = new Map(
-    await Promise.all(
-      healthCountries.map(
-        async (countryId) =>
-          [
-            countryId,
-            await loadDemocraticCompetition(
-              db,
-              countryId as CountryId,
-              eraGameState?.preset,
-              eraGameState
-            ),
-          ] as const
-      )
-    )
-  );
-  // V2 countries score Democratic Health from the v2 board the player sees;
-  // their political board is not where their laws are delivered.
-  const resetHealthByCountry = new Map(
-    await Promise.all(
-      healthCountries.map(
+  const healthCountries = [...healthTotalsByCountry.keys()]
+    .map((countryId) => countryId as CountryId)
+    .filter((countryId) =>
+      supportsGovernanceStyle(getCountryConfig(countryId, eraGameState?.preset).governmentType)
+    );
+  const legacyHealthCountries: CountryId[] = [];
+  const resetHealthCountries: CountryId[] = [];
+  for (const countryId of healthCountries) {
+    const v2 =
+      resetSystemVersionsForCountry(eraGameState, RESET_V2_READY, countryId).metrics === "v2";
+    (v2 ? resetHealthCountries : legacyHealthCountries).push(countryId);
+  }
+  // Score each country from its authoritative board. V1 competition uses a
+  // shared seat and history read, while V2 reads the published reset result.
+  const [competitionByCountry, resetHealthEntries] = await Promise.all([
+    loadDemocraticCompetitionByCountry(
+      db,
+      legacyHealthCountries,
+      eraGameState?.preset,
+      eraGameState
+    ),
+    Promise.all(
+      resetHealthCountries.map(
         async (countryId) => [countryId, await readResetDemocraticHealth(db, countryId)] as const
       )
-    )
-  );
-  for (const [countryId, totals] of healthTotalsByCountry) {
-    const config = getCountryConfig(countryId as CountryId, eraGameState?.preset);
-    if (!supportsGovernanceStyle(config.governmentType)) continue;
+    ),
+  ]);
+  const resetHealthByCountry = new Map(resetHealthEntries);
+  for (const countryId of healthCountries) {
+    const totals = healthTotalsByCountry.get(countryId)!;
     const resetHealth = resetHealthByCountry.get(countryId);
     if (resetHealth?.status === "ready") {
       democraticHealthDragByCountry.set(countryId, democraticHealthEconomicDrag(resetHealth.value));

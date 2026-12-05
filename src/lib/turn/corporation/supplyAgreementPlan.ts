@@ -1,3 +1,4 @@
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import type { Db } from "mongodb";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -98,7 +99,7 @@ export async function prepareSupplyCashPlan(
         });
       }
       if (docs.length)
-        await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: true });
+        await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: false });
       return {
         worldId,
         turn,
@@ -115,14 +116,23 @@ export async function prepareSupplyCashPlan(
 /** Unfinished projection tails remain discoverable even after their cash turn completes. */
 export async function pendingSupplyCashPlans(db: Db): Promise<SupplyCashPlanManifest[]> {
   const worldId = await worldIdentity(db);
+  // Every supply-agreement-cash receipt uses deterministic _id
+  // `source-value:${worldId}:${CASH_PHASE}:${turn}`, so scoping by _id prefix
+  // turns a full bankMoneyMoves scan into a primary-key range scan over only
+  // this world's supply cash receipts.
+  const prefix = `source-value:${worldId}:${CASH_PHASE}:`;
   const rows = await bankMoneyMovesCollection<CashReceipt>(db)
-    .find({
-      kind: "turn-value-settlement",
-      phase: CASH_PHASE,
-      status: "applied",
-      worldId,
-      supplyProjectionsComplete: { $ne: true },
-    })
+    .find(
+      {
+        _id: { $gte: prefix, $lt: `${prefix}\uFFFF` },
+        kind: "turn-value-settlement",
+        phase: CASH_PHASE,
+        status: "applied",
+        worldId,
+        supplyProjectionsComplete: { $ne: true },
+      },
+      { projection: { result: 1 } }
+    )
     .sort({ turn: 1 })
     .toArray();
   return rows.map((row) => row.result);
@@ -138,41 +148,34 @@ export async function replaySupplyPlan(
     throw new Error("Supply projection world changed");
   const stored = manifest.chunkKeys.length
     ? await bankMoneyMovesCollection<StoredPlanPart>(db)
-        .find({
-          _id: { $in: manifest.chunkKeys },
-          phase: CHUNK_PHASE,
-          status: "applied",
-          worldId: manifest.worldId,
-          turn: manifest.turn,
-        })
+        .find(
+          {
+            _id: { $in: manifest.chunkKeys },
+            phase: CHUNK_PHASE,
+            status: "applied",
+            worldId: manifest.worldId,
+            turn: manifest.turn,
+          },
+          { projection: { result: 1 } }
+        )
         .toArray()
     : [];
   const parts = new Map(stored.map((row) => [row._id, row.result]));
   if (parts.size !== manifest.chunkKeys.length)
     throw new Error("Frozen supply settlement plan is incomplete");
-  const PROJECTION_CONCURRENCY = 6;
-  let nextIdx = 0;
-  const worker = async () => {
-    while (nextIdx < manifest.chunkKeys.length) {
-      const key = manifest.chunkKeys[nextIdx++];
-      const part = parts.get(key)!;
-      await withTurnValueSettlement(
-        db,
-        PROJECTION_PHASE,
-        manifest.turn,
-        async (db) => {
-          await apply(db, part);
-          return { deliveries: part.deliveries.length, receipts: part.txEntries.length };
-        },
-        { sourceKey: key, expectedWorldId: manifest.worldId }
-      );
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(PROJECTION_CONCURRENCY, manifest.chunkKeys.length) }, () =>
-      worker()
-    )
-  );
+  await runInLanes(manifest.chunkKeys, 6, async (key) => {
+    const part = parts.get(key)!;
+    await withTurnValueSettlement(
+      db,
+      PROJECTION_PHASE,
+      manifest.turn,
+      async (db) => {
+        await apply(db, part);
+        return { deliveries: part.deliveries.length, receipts: part.txEntries.length };
+      },
+      { sourceKey: key, expectedWorldId: manifest.worldId }
+    );
+  });
   const receiptKeys = [
     `source-value:${manifest.worldId}:${CASH_PHASE}:${manifest.turn}`,
     ...manifest.chunkKeys,

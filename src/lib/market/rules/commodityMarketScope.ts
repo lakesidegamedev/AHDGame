@@ -34,3 +34,12 @@ export const STATE_SCOPED_COMMODITIES = COMMODITY_TYPES.filter(isStateScopedComm
 export function isCountryBookCommodity(commodity: string): boolean {
   return commodity === "freight" || commodity === "construction_services";
 }
+
+export type CommodityBookScope = "state" | "country" | "world";
+
+/** Unified book scope used across clearing, preparation, and UI. */
+export function commodityBookScope(commodity: CommodityType): CommodityBookScope {
+  if (isCountryBookCommodity(commodity)) return "country";
+  if (isStateScopedCommodity(commodity)) return "state";
+  return "world";
+}

@@ -1,4 +1,5 @@
 import type { CommodityType } from "@/lib/constants/commodities";
+import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
   PRICE_REALIZATION_MAX,
   PRICE_REALIZATION_MIN,
@@ -165,10 +166,19 @@ export function costPlusUnitCosts(input: {
       num(r.otherOperatingArrears) +
       Math.max(0, num(input.extraFixedCost))
   );
+  const sameBook = (commodity: string, a: string, b: string) =>
+    a === b ||
+    (isCountryBookCommodity(commodity) &&
+      (a.startsWith("state:") || a.startsWith("country:")) &&
+      (b.startsWith("state:") || b.startsWith("country:")));
   const made = (o: { commodity: string; book: string }) =>
     Math.max(
       0,
-      num(r.products?.find((p) => p.commodity === o.commodity && p.book === o.book)?.producedUnits)
+      num(
+        r.products?.find(
+          (p) => p.commodity === o.commodity && sameBook(o.commodity, p.book, o.book)
+        )?.producedUnits
+      )
     );
   const produced = input.outputs.filter((o) => o.unitsPerOutput > 0 && made(o) > 0);
   const value = produced.reduce((sum, o) => sum + made(o) * Math.max(0, o.referenceUnitPrice), 0);

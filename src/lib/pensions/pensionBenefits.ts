@@ -1,4 +1,5 @@
 import { loadFxRatesByCurrency, requireCurrencyRate } from "@/lib/currency/corporationCapital";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /**
  * A8 phase 2, part A: benefits in payment.
@@ -59,15 +60,23 @@ export async function runPensionBenefitsTurn(
   };
 
   const schemes = await pensionSchemesCollection<PensionScheme>(db)
-    .find({
-      liabilitiesAnchor: { $gt: 0 },
-      $or: [{ lastBenefitTurn: { $lt: currentTurn } }, { lastBenefitTurn: { $exists: false } }],
-    })
+    .find(
+      {
+        liabilitiesAnchor: { $gt: 0 },
+        $or: [{ lastBenefitTurn: { $lt: currentTurn } }, { lastBenefitTurn: { $exists: false } }],
+      },
+      { projection: { _id: 1 } }
+    )
     .toArray();
   if (schemes.length === 0) return result;
   const receiptRate = (await loadFxRatesByCurrency(db)).get("USD");
 
-  for (const candidate of schemes) {
+  const outcomes = new Map<
+    string,
+    { retirements: number; paid: number; unpaid: number; cutting: boolean } | string | null
+  >();
+  await runInLanes(schemes, 4, async (candidate) => {
+    const id = String(candidate._id);
     try {
       const accepted = await withTurnValueSettlement(
         db,
@@ -154,17 +163,24 @@ export async function runPensionBenefitsTurn(
         },
         { sourceKey: `${candidate._id}:${currentTurn}` }
       );
-      if (accepted) {
-        result.schemesPaying += 1;
-        result.retirementsAnchor += accepted.retirements;
-        result.benefitsPaidAnchor += accepted.paid;
-        result.benefitsUnpaidAnchor += accepted.unpaid;
-        if (accepted.cutting) result.schemesCutting += 1;
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      result.errors.push(`Scheme ${candidate._id.toString()}: ${message}`);
+      outcomes.set(id, accepted);
+    } catch (error) {
+      outcomes.set(id, `Scheme ${id}: ${error instanceof Error ? error.message : String(error)}`);
     }
+  });
+
+  for (const candidate of schemes) {
+    const accepted = outcomes.get(String(candidate._id));
+    if (typeof accepted === "string") {
+      result.errors.push(accepted);
+      continue;
+    }
+    if (!accepted) continue;
+    result.schemesPaying += 1;
+    result.retirementsAnchor += accepted.retirements;
+    result.benefitsPaidAnchor += accepted.paid;
+    result.benefitsUnpaidAnchor += accepted.unpaid;
+    if (accepted.cutting) result.schemesCutting += 1;
   }
 
   return result;

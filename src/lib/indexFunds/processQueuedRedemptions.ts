@@ -1,11 +1,16 @@
 /** Queued payouts retain forward pricing, pro rata cash and their original settlement plan. */
 import { randomUUID } from "node:crypto";
-import { type Db, type ObjectId, type Document, type AnyBulkWriteOperation } from "mongodb";
+import {
+  type Db,
+  type ObjectId,
+  type Document,
+  type AnyBulkWriteOperation,
+  type Collection,
+} from "mongodb";
 import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getFundById, listPendingRedemptions } from "./fundQueries";
-import { loadTxThresholds } from "@/lib/financialTxLog/emit";
 import { sellFundHoldingsForRedemptionCash } from "./fundRedemptionLiquidity";
 import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";
 import { proRataRedemptionCashShare, quoteCashOnlyRedemption } from "./unitAccounting";
@@ -19,9 +24,12 @@ import {
 import {
   holderCreditTarget,
   loadQueuedPayoutAuditContext,
+  queuedRedemptionHolderKey,
   recoverQueuedPayouts,
   settleQueuedPayout,
 } from "./queuedPayoutSettlement";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { indexFundRedemptionQueueCollection } from "@/lib/db/repositories/indexFundRedemptionQueue";
@@ -64,7 +72,9 @@ export async function prepareQueuedRedemptionPass(
   db: Db,
   funds: IndexFund[],
   forexEnabled: boolean,
-  loadedPending?: IndexFundRedemptionQueueEntry[]
+  loadedPending?: IndexFundRedemptionQueueEntry[],
+  loadAudit: () => ReturnType<typeof loadQueuedPayoutAuditContext> = () =>
+    loadQueuedPayoutAuditContext(db)
 ): Promise<QueuedRedemptionPassContext> {
   const fundIds = funds.map((fund) => fund._id);
   const pending =
@@ -83,47 +93,58 @@ export async function prepareQueuedRedemptionPass(
     pendingByFundId.set(key, list);
   }
 
+  const holderIds = (field: "nppId" | "characterId" | "imperialCharacterId") => {
+    const ids = new Map<string, ObjectId>();
+    for (const entry of pending) {
+      const id = entry[field];
+      if (id) ids.set(String(id), id);
+    }
+    return [...ids.values()];
+  };
+  const nppIds = holderIds("nppId");
+  const characterIds = holderIds("characterId");
+  const imperialCharacterIds = holderIds("imperialCharacterId");
+  const currencies = [...new Set(funds.map((fund) => fund.anchorCurrencyCode))];
+  type HolderRow = { _id: ObjectId; name?: string };
+  const loadHolders = (collection: (db: Db) => Collection<HolderRow>, ids: ObjectId[]) =>
+    ids.length > 0
+      ? collection(db)
+          .find({ _id: { $in: ids } })
+          .project<HolderRow>({ name: 1 })
+          .toArray()
+      : Promise.resolve([]);
+  const [nppDocs, characters, imperialCharacters, rates, audit] = await Promise.all([
+    nppIds.length > 0
+      ? nppsCollection<{ _id: ObjectId; countryId?: string }>(db)
+          .find({ _id: { $in: nppIds } })
+          .project({ countryId: 1, name: 1 })
+          .toArray()
+      : Promise.resolve([]),
+    loadHolders(charactersCollection<HolderRow>, characterIds),
+    loadHolders(imperialCharactersCollection<HolderRow>, imperialCharacterIds),
+    forexEnabled && currencies.length > 0
+      ? exchangeRatesCollection<{ currencyCode: CurrencyCode; rate: number }>(db)
+          .find({ currencyCode: { $in: currencies } }, { projection: { currencyCode: 1, rate: 1 } })
+          .toArray()
+      : Promise.resolve([]),
+    loadAudit(),
+  ]);
+
   const holders = new Map<string, Document>();
   const nppCurrencyById = new Map<string, CurrencyCode>();
-  const nppIds = pending.flatMap((entry) => (entry.nppId ? [entry.nppId] : []));
-  if (nppIds.length > 0) {
-    const nppDocs = await nppsCollection<{ _id: ObjectId; countryId?: string }>(db)
-      .find({ _id: { $in: nppIds } })
-      .project({ countryId: 1, name: 1 })
-      .toArray();
-    for (const doc of nppDocs) {
-      nppCurrencyById.set(
-        doc._id.toString(),
-        COUNTRY_CURRENCY_MAP[doc.countryId as keyof typeof COUNTRY_CURRENCY_MAP] ?? "USD"
-      );
-      holders.set(`npps:${doc._id}`, doc);
-    }
+  for (const doc of nppDocs) {
+    nppCurrencyById.set(
+      String(doc._id),
+      COUNTRY_CURRENCY_MAP[doc.countryId as keyof typeof COUNTRY_CURRENCY_MAP] ?? "USD"
+    );
+    holders.set(`npps:${doc._id}`, doc);
   }
-  for (const [collection, field] of [
-    ["characters", "characterId"],
-    ["imperialCharacters", "imperialCharacterId"],
-  ] as const) {
-    const ids = pending.flatMap((entry) => (entry[field] ? [entry[field]!] : []));
-    if (!ids.length) continue;
-    const rows = await db
-      .collection(collection)
-      .find({ _id: { $in: ids } })
-      .project({ name: 1 })
-      .toArray();
-    for (const row of rows) holders.set(`${collection}:${row._id}`, row);
-  }
+  for (const doc of characters) holders.set(`characters:${doc._id}`, doc);
+  for (const doc of imperialCharacters) holders.set(`imperialCharacters:${doc._id}`, doc);
 
-  // The wallet credit is in the fund's native currency, so the pass needs one
-  // rate per fund currency rather than one per fund.
-  const currencies = [...new Set(funds.map((fund) => fund.anchorCurrencyCode))] as CurrencyCode[];
   const fxRateByCurrency = new Map<CurrencyCode, { rate: number; ok: boolean }>();
-  if (forexEnabled && currencies.length > 0) {
-    const rows = await exchangeRatesCollection<{ currencyCode: CurrencyCode; rate: number }>(db)
-      // Keep currencyCode: the map below is keyed by it, and a projection
-      // without it returns rows that cannot be keyed.
-      .find({ currencyCode: { $in: currencies } }, { projection: { currencyCode: 1, rate: 1 } })
-      .toArray();
-    const byCurrency = new Map(rows.map((row) => [row.currencyCode, row.rate]));
+  const byCurrency = new Map(rates.map((row) => [row.currencyCode, row.rate]));
+  if (forexEnabled) {
     for (const currency of currencies) {
       const rate = byCurrency.get(currency);
       fxRateByCurrency.set(
@@ -140,7 +161,7 @@ export async function prepareQueuedRedemptionPass(
     holders,
     nppCurrencyById,
     fxRateByCurrency,
-    audit: await loadQueuedPayoutAuditContext(db),
+    audit,
   };
 }
 
@@ -151,7 +172,8 @@ export async function processQueuedRedemptions(
   currentTurn: number,
   recoveryAlreadyRun = false,
   budget: QueuedRedemptionClaimBudget = { claimsLeft: QUEUED_REDEMPTION_CLAIMS_PER_PASS },
-  passContext?: QueuedRedemptionPassContext
+  passContext?: QueuedRedemptionPassContext,
+  onClaimsFinished?: () => void
 ): Promise<number> {
   const recovery = recoveryAlreadyRun
     ? { changed: false, recovered: 0 }
@@ -183,18 +205,9 @@ export async function processQueuedRedemptions(
   // npp:<id>:<homeCurrency> snapshot key) without a per-entry read.
   const holders = context.holders;
   const nppCurrencyById = context.nppCurrencyById;
-  /** Holder document key for a queue entry, matching the batched reads above. */
-  const holderKeyOf = (
-    entry: Pick<IndexFundRedemptionQueueEntry, "characterId" | "imperialCharacterId" | "nppId">
-  ) =>
-    entry.characterId
-      ? `characters:${entry.characterId}`
-      : entry.imperialCharacterId
-        ? `imperialCharacters:${entry.imperialCharacterId}`
-        : `npps:${entry.nppId}`;
   const holderOf = (
     entry: Pick<IndexFundRedemptionQueueEntry, "characterId" | "imperialCharacterId" | "nppId">
-  ) => holders.get(holderKeyOf(entry));
+  ) => holders.get(queuedRedemptionHolderKey(entry));
 
   // Wallet credits are in the fund's native currency; the ₳ → native multiplier
   // is stamped on each queue entry at request time (entry.redeemFxRate, ticket
@@ -224,10 +237,6 @@ export async function processQueuedRedemptions(
   // burns round trips and forces batch size 1.
   let holdingsLiquidityExhausted = fundState.holdings.length === 0;
   let bondLiquidityExhausted = false;
-  // Thresholds for the bond-sale ledger rows below, loaded
-  // at most once per redemption pass and only when a bond sale actually runs.
-  let bondSaleThresholds: Awaited<ReturnType<typeof loadTxThresholds>> | undefined;
-
   // Units still unserved in this pass. Decremented as each entry is handled so
   // the share is measured against who is still waiting, not the original queue.
   const cancellations: AnyBulkWriteOperation<IndexFundRedemptionQueueEntry>[] = [];
@@ -239,7 +248,7 @@ export async function processQueuedRedemptions(
   // (a liquidation sale or a single payout), when it is full, and at the end,
   // so every payout still lands in claim order against the same cash.
   let batch: PayoutBatchMember[] = [];
-  const flushBatch = async () => {
+  const flushBatch = async (refreshCash = true) => {
     if (!batch.length) return;
     const members = batch;
     batch = [];
@@ -249,8 +258,10 @@ export async function processQueuedRedemptions(
       turn: currentTurn,
       audit,
     });
-    fundState = (await getFundById(db, fund._id)) ?? fundState;
-    availableCash = fundState.cashAnchor;
+    if (refreshCash) {
+      fundState = (await getFundById(db, fund._id)) ?? fundState;
+      availableCash = fundState.cashAnchor;
+    }
   };
 
   const tryBatchFenceChunk = async (
@@ -285,7 +296,12 @@ export async function processQueuedRedemptions(
         allowFractionalUnits: fundState.mandate?.mode === "picked_stocks",
         cashAnchor: cashSlice,
       });
-      if (quote.redeemableUnits <= 0) break;
+      if (quote.redeemableUnits <= 0) {
+        if (!noMoreLiquidation) break;
+        candidates.push(cand);
+        simUnserved = Math.max(0, simUnserved - owedUnits);
+        continue;
+      }
       const redeemFxRate = cand.redeemFxRate ?? 1;
       const paidNative = forexEnabled
         ? quote.paidAmountAnchor * redeemFxRate
@@ -397,7 +413,12 @@ export async function processQueuedRedemptions(
           nppCurrency: nppCurrencyById.get(entry.nppId?.toString() ?? "") ?? "USD",
         });
         availableCash -= paidAmount;
-        if (batch.length >= QUEUED_PAYOUT_BATCH_MAX) await flushBatch();
+        if (
+          batch.length >= QUEUED_PAYOUT_BATCH_MAX &&
+          budget.claimsLeft > 0 &&
+          idx + chunk.consumed < ordered.length
+        )
+          await flushBatch();
       }
       idx += chunk.consumed - 1;
       continue;
@@ -428,7 +449,7 @@ export async function processQueuedRedemptions(
         });
       } else {
         console.warn(
-          `[indexfund-cron] queued redemption ${pendingEntry._id} for ${fund.slug}: holder ${holderKeyOf(pendingEntry)} no longer exists; its units were not burned at request, so the row stays queued`
+          `[indexfund-cron] queued redemption ${pendingEntry._id} for ${fund.slug}: holder ${queuedRedemptionHolderKey(pendingEntry)} no longer exists; its units were not burned at request, so the row stays queued`
         );
       }
       unservedUnits = Math.max(0, unservedUnits - owedUnits);
@@ -517,7 +538,6 @@ export async function processQueuedRedemptions(
       // Bonds are the next line of liquidity: sold to the market pool at its
       // bid, as far as the pool can pay. The only line for a bond fund.
       if (availableCash < entryObligation && !bondLiquidityExhausted) {
-        bondSaleThresholds ??= await loadTxThresholds(db);
         const bondSale = await sellFundBondHoldingsForCash(
           db,
           fundState,
@@ -525,7 +545,7 @@ export async function processQueuedRedemptions(
           new Date(),
           {
             turn: currentTurn,
-            thresholds: bondSaleThresholds,
+            thresholds: audit.thresholds,
             operationKey: `redemption:${entry._id}:${currentTurn}`,
           }
         );
@@ -594,7 +614,12 @@ export async function processQueuedRedemptions(
           nppCurrency: nppCurrencyById.get(entry.nppId?.toString() ?? "") ?? "USD",
         });
         availableCash -= paidAmount;
-        if (batch.length >= QUEUED_PAYOUT_BATCH_MAX) await flushBatch();
+        if (
+          batch.length >= QUEUED_PAYOUT_BATCH_MAX &&
+          budget.claimsLeft > 0 &&
+          idx + 1 < ordered.length
+        )
+          await flushBatch();
         continue;
       }
     }
@@ -624,7 +649,9 @@ export async function processQueuedRedemptions(
 
     paid++;
   }
-  await flushBatch();
+  // The tail can only write this fund, its queue rows and their holders.
+  onClaimsFinished?.();
+  await flushBatch(false);
   if (releases.length > 0) {
     await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db).bulkWrite(
       releases,
@@ -635,10 +662,9 @@ export async function processQueuedRedemptions(
   }
 
   if (cancellations.length > 0) {
-    const cancelled =
-      await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db).bulkWrite(
-        cancellations
-      );
+    const cancelled = await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(
+      db
+    ).bulkWrite(cancellations, { ordered: false });
     if (cancelled.matchedCount > 0)
       console.warn(
         `[indexfund-cron] cancelled queued redemptions for ${fund.slug}: ${cancelled.matchedCount} holder_missing claims with units burned at request`

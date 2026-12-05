@@ -20,7 +20,7 @@ import {
   settleBondPurchasesInTransaction,
   type BondPurchasePlan,
 } from "@/lib/bonds/purchaseBondUnitsForFund";
-import { withSessionDb, boundSession } from "@/lib/db/sessionDb";
+import { withSessionDb, boundSession, unboundDb } from "@/lib/db/sessionDb";
 import { emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import {
@@ -212,10 +212,9 @@ async function deployBondReserve(
      * the pools.
      */
     bondPools?: Map<CurrencyCode, BondMarketPool>;
+    fxRates?: () => ReturnType<typeof loadFxRatesRecord>;
     /**
-     * Pass-level sink for the fund-subject ledger rows of settled purchases.
-     * Those rows already commit after the purchase transaction, so the caller
-     * writes them once for the pass instead of once per fund.
+     * Pass-level sink for ledger rows from purchases that settle individually.
      */
     ledgerSink?: TxInput[];
   }
@@ -298,7 +297,7 @@ async function deployBondReserve(
     return { deployedAnchor: 0, markedValueAnchor: 0, unitsPurchased: 0, countryId };
   }
 
-  const fxRates = await loadFxRatesRecord(db);
+  const fxRates = await (options?.fxRates?.() ?? loadFxRatesRecord(db));
   // One pool read for the whole pass; each purchase advances the snapshot.
   // A pass-level snapshot skips the read and already carries earlier funds'
   // credits.
@@ -415,10 +414,15 @@ async function deployBondReserve(
       await withSessionDb(db, async (tx) => {
         const session = boundSession(tx);
         if (!session) throw new Error("Bond batch requires a transaction");
-        await settleBondPurchasesInTransaction(tx, session, fund, planned);
+        // The helper binds its own writes to session. The root handle also lets
+        // its pool witnesses accumulate for a single session-bound insert.
+        await settleBondPurchasesInTransaction(unboundDb(tx), session, fund, planned);
         await insertFundTransactionsBulk(tx, transactions);
+        // The fund's cash witness must commit with its debit.
         if (ledgerEntries.length > 0)
-          await emitTxBulk(tx, ledgerEntries, thresholds ?? (await loadTxThresholds(tx)));
+          await emitTxBulk(tx, ledgerEntries, thresholds ?? (await loadTxThresholds(tx)), {
+            turnLengthMinutes: options.turnLengthMinutes,
+          });
       });
     } catch (err) {
       // A guard miss is thrown inside the transaction body, so the

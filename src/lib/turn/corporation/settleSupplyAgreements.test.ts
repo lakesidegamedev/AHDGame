@@ -624,7 +624,8 @@ describe("settleSupplyAgreements delivery persistence", () => {
             update: expect.objectContaining({ $inc: { liquidCapital: -500 } }),
           }),
         }),
-      ])
+      ]),
+      { ordered: false }
     );
   });
 });

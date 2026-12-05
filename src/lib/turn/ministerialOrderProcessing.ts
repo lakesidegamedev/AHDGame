@@ -50,8 +50,8 @@ import { COVERT_CAPABLE } from "@/lib/military/covertNuclear";
 import { loadPoliticalMacroInputs } from "@/lib/politicalLegislation/politicalMacroInputs";
 import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
 import { resolveGameYear } from "@/lib/era/era";
-import { getGameState } from "@/lib/gameState";
-import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";
 import { applyEstateEffects } from "./estateEffects";
 import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstates";
@@ -382,19 +382,23 @@ export async function processMinisterialOrders(
   // Covers EVERY country with units, the same reach as reinforcement at 4b-iii and
   // deliberately not 4b's seat-only reach: a nation whose army is fed manpower but never
   // charged for it would be a standing asymmetry between the two sweeps.
-  const appropriationPreset = await getGameStatePresetOrDefault(db);
-  const defenseUnitsByCountry = new Map<string, MilitaryUnit[]>();
-  for (const unit of await militaryUnitsCollection(db).find({}).toArray()) {
-    const units = defenseUnitsByCountry.get(unit.countryId) ?? [];
-    units.push(unit);
-    defenseUnitsByCountry.set(unit.countryId, units);
-  }
   const defenseCountryIds = Object.keys(DEFENSE_POSITION_BY_COUNTRY);
-  const defenseBudgetByCountry = new Map(
-    (
-      await (
-        await getFederalBudgetCollection(db)
-      )
+  const [defenceGameState, defenseUnits, defenseBudgets, defenceBoardOn] = await Promise.all([
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          currentYear: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          defenceProcurementPaused: 1,
+        },
+      }
+    ),
+    militaryUnitsCollection(db).find({}).toArray(),
+    getFederalBudgetCollection(db).then((budgets) =>
+      budgets
         .find(
           { countryId: { $in: defenseCountryIds } },
           {
@@ -408,15 +412,22 @@ export async function processMinisterialOrders(
           }
         )
         .toArray()
-    ).map((budget) => [budget.countryId, budget])
+    ),
+    defenceBoardEnabled(db),
+  ]);
+  const appropriationPreset = defenceGameState?.preset ?? DEFAULT_SEED_PRESET;
+  const defenseUnitsByCountry = new Map<string, MilitaryUnit[]>();
+  for (const unit of defenseUnits) {
+    const units = defenseUnitsByCountry.get(unit.countryId) ?? [];
+    units.push(unit);
+    defenseUnitsByCountry.set(unit.countryId, units);
+  }
+  const defenseBudgetByCountry = new Map(
+    defenseBudgets.map((budget) => [budget.countryId, budget])
   );
 
-  // The requirements board, read once for the whole sweep. An unmet reserve target costs
-  // the army readiness, so the drift below needs this turn's shortfall the same way it
-  // needs this turn's arrears. The store is read once here and shared with the posting
-  // step at 4a-v rather than twice.
+  // The same arsenal read supports readiness and the requirements board.
   const defenceEraMaxGrade = maxTechTierForPreset(appropriationPreset);
-  const defenceBoardOn = await defenceBoardEnabled(db);
   const defenceArsenals = defenceBoardOn
     ? await loadBoardArsenals(db, defenseCountryIds)
     : new Map();
@@ -472,7 +483,6 @@ export async function processMinisterialOrders(
   // before it can be issued.
   //
   // Same reach as the sweep above and as reinforcement: every country with units.
-  const defenceGameState = await getGameState(db);
   const defenceYear = defenceGameState
     ? (resolveGameYear(defenceGameState) ?? undefined)
     : undefined;

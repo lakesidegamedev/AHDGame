@@ -8,16 +8,20 @@ import {
   arsenalTargetLots,
   boardLateFee,
   boardRequirements,
+  deliveryForecast,
   emptyBoardArsenal,
   generateBoardOffers,
   lateTurns,
+  manualBoardOffer,
   minStandingForGrade,
   offerDueTurn,
+  offerTurnsLeft,
   offerWindowTurns,
   perDomainTarget,
   standingFrom,
 } from "./rules";
 import { programmesFor } from "./programmes";
+import { GRADE_PRICE_SCALE } from "@/lib/military/defenceLotEconomics";
 
 const PRICE = 1_000_000;
 
@@ -245,5 +249,125 @@ describe("supplier standing", () => {
     expect(minStandingForGrade(1)).toBe(0);
     expect(minStandingForGrade(2)).toBe(40);
     expect(minStandingForGrade(3)).toBe(70);
+  });
+});
+
+describe("delivery forecast", () => {
+  const forecast = (over: Partial<Parameters<typeof deliveryForecast>[0]> = {}) =>
+    deliveryForecast({
+      lotsOrdered: 100,
+      lotsDelivered: 40,
+      lotsPerTurn: 5,
+      carry: 0,
+      currentTurn: 10,
+      dueTurn: 20,
+      pricePerLot: 1_000,
+      ...over,
+    });
+
+  // 60 lots left at 5 a turn is 12 turns, so it lands on turn 22 against a turn 20 deadline.
+  it("names the finish turn and prices the two turns it is late", () => {
+    const f = forecast();
+    expect(f.projectedTurn).toBe(22);
+    expect(f.lateTurns).toBe(2);
+    expect(f.lateFee).toBe(boardLateFee(100_000, 2));
+  });
+
+  // Output already banked ships on the next delivery turn, so it is a turn of progress.
+  it("counts banked sub-lot output as progress", () => {
+    expect(forecast({ carry: 5 }).projectedTurn).toBe(21);
+    expect(forecast({ carry: 60 }).projectedTurn).toBe(11);
+  });
+
+  it("reports a finish inside the deadline with no fee", () => {
+    const f = forecast({ dueTurn: 25 });
+    expect(f.projectedTurn).toBe(22);
+    expect(f.lateTurns).toBe(0);
+    expect(f.lateFee).toBe(0);
+  });
+
+  // A fee is only settled at completion, so an order that never finishes owes nothing yet.
+  it("refuses to project a finish for a plant with no output", () => {
+    expect(forecast({ lotsPerTurn: 0 })).toEqual({
+      projectedTurn: null,
+      lateTurns: 0,
+      lateFee: 0,
+    });
+  });
+
+  it("still projects a finish when the order carries no deadline", () => {
+    const f = forecast({ dueTurn: null });
+    expect(f.projectedTurn).toBe(22);
+    expect(f.lateTurns).toBe(0);
+    expect(f.lateFee).toBe(0);
+  });
+});
+
+describe("posting lifetime", () => {
+  it("counts the turn in progress as one turn left", () => {
+    expect(offerTurnsLeft(18, 10)).toBe(8);
+    expect(offerTurnsLeft(18, 17)).toBe(1);
+  });
+
+  // The sweep withdraws an offer once its expiry turn is reached, so a page loaded after
+  // that should read zero rather than a countdown running backwards.
+  it("never counts backwards past the withdrawal turn", () => {
+    expect(offerTurnsLeft(18, 18)).toBe(0);
+    expect(offerTurnsLeft(18, 21)).toBe(0);
+  });
+});
+
+describe("manual postings", () => {
+  const manual = (over: Partial<Parameters<typeof manualBoardOffer>[0]> = {}) =>
+    manualBoardOffer({
+      component: "ground",
+      lots: 3,
+      year: 1965,
+      eraMaxGrade: 3,
+      anchorPrice: PRICE,
+      openCount: 0,
+      outstandingLots: 0,
+      windowLots: 1_000,
+      ...over,
+    });
+
+  it("buys the best platform in service at the anchored price a tender pays", () => {
+    const res = manual();
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const pool = programmesFor(1965, "ground", 3);
+    const best = [...pool].sort((a, b) => b.grade - a.grade || b.lots - a.lots)[0];
+    expect(res.draft.programmeId).toBe(best.id);
+    expect(res.draft.basis).toBe("manual");
+    expect(res.draft.pricePerLot).toBe(Math.round(PRICE * GRADE_PRICE_SCALE[best.grade]));
+    expect(res.draft.windowTurns).toBe(offerWindowTurns(3));
+    expect(res.draft.minStanding).toBe(minStandingForGrade(best.grade));
+  });
+
+  // A larger order than the board would write itself is still capped small, so one
+  // minister cannot eat the list.
+  it("clamps an oversized order to the per-offer ceiling", () => {
+    const res = manual({ lots: 99 });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.draft.lots).toBe(BOARD_MAX_LOTS_PER_OFFER);
+  });
+
+  it("refuses a full board before it prices anything", () => {
+    expect(manual({ openCount: BOARD_MAX_OPEN_PER_COUNTRY })).toEqual({
+      ok: false,
+      reason: "full",
+    });
+  });
+
+  it("refuses an order the procurement window cannot oblige", () => {
+    expect(manual({ outstandingLots: 999, windowLots: 1_000 })).toEqual({
+      ok: false,
+      reason: "quota",
+    });
+  });
+
+  it("refuses an arm with no platform in service", () => {
+    expect(manual({ year: 1900 })).toEqual({ ok: false, reason: "no-programme" });
   });
 });

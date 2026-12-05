@@ -4,7 +4,10 @@ import { processNationalCommitteeElections } from "@/lib/elections/party/nationa
 import { processNPPTurn } from "@/lib/turn/nppBehavior";
 import { processPartyRenewal } from "@/lib/parties/partyRenewal";
 import { processChallengerGeneration } from "@/lib/turn/npp/challengerSupply";
-import { processNppBillSponsorship } from "@/lib/turn/npp/billSponsorship";
+import {
+  runNppBillSponsorshipForTurn,
+  runNppPhaseWithHourlyFallback,
+} from "@/lib/turn/subhour/nppSubhourTick";
 
 import { processGovernorLegislationQueue } from "@/lib/turn/governorLegislationQueue";
 
@@ -26,6 +29,7 @@ import { processSupportDecay } from "@/lib/elections/campaigns/supportDecay";
 import { processSupportAccrualTick } from "@/lib/elections/campaigns/supportAccrual";
 import { resolveExpiredDisbandVotes } from "@/lib/turn/coalitionDisbandCheck";
 
+import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
   return [
@@ -51,20 +55,22 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
         );
         await runtime.runPhase("partyOrgTurn", () => processPartyOrgTurn(newTurn, realNow));
 
-        // Phase 3 turn-pipeline additions: drift→decay (Phase 0.5 §8.3 steps 3-4),
-        // PS pressure decay, and Priority Region cluster validation. Run sequentially
-        // AFTER partyOrgTurn settles so drift reads up-to-date Org values, and before
-        // the parallel block of party elections / partyActionGeneration so the
-        // Reg / pressure layer is consistent for every downstream reader this turn.
-        const [regDriftDecayResult, pressureDecayResult, priorityRegionDecayResult] =
-          await Promise.all([
-            runtime.runPhase("regDriftDecay", () => processRegDriftDecay(newTurn, realNow)),
-            runtime.runPhase("pressureDecay", () => processPressureDecay(newTurn, realNow)),
-            runtime.runPhase("priorityRegionDecay", () => processPriorityRegionDecay()),
-            runtime.runPhase("campaignBoostDecay", () =>
-              processCampaignBoostDecay(newTurn, realNow)
-            ),
-          ]);
+        // Registration and priority regions use separate state-party fields.
+        // Boost decay writes election boosts, while support decay reads only active race IDs.
+        const [
+          regDriftDecayResult,
+          pressureDecayResult,
+          priorityRegionDecayResult,
+          ,
+          supportDecayResult,
+        ] = await runParallelPhases(
+          runtime,
+          ["regDriftDecay", () => processRegDriftDecay(newTurn, realNow)],
+          ["pressureDecay", () => processPressureDecay(newTurn, realNow)],
+          ["priorityRegionDecay", () => processPriorityRegionDecay()],
+          ["campaignBoostDecay", () => processCampaignBoostDecay(newTurn, realNow)],
+          ["supportDecay", () => processSupportDecay(newTurn, realNow)]
+        );
         if (regDriftDecayResult) {
           phaseResults.regDriftDecay = regDriftDecayResult;
         }
@@ -74,27 +80,21 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
         if (priorityRegionDecayResult) {
           phaseResults.priorityRegionDecay = priorityRegionDecayResult;
         }
-
-        // Phase F: candidate Support regression-to-mean. Runs after the
-        // Reg/PS decay pass so vote-distribution reads consistent values.
-        const supportDecayResult = await runtime.runPhase("supportDecay", () =>
-          processSupportDecay(newTurn, realNow)
-        );
         if (supportDecayResult) {
           phaseResults.supportDecay = supportDecayResult;
         }
 
-        // Phase B (B1), apply queued rally-accrual drips before
-        // vote-distribution reads Support this turn. Ordering matters:
-        // accruals applied BEFORE supportDecay would have the just-
-        // applied drip immediately partially decayed; running it AFTER
-        // means a rally's trailing 40% drip is "fresh" relative to the
-        // tally that runs later in the turn.
-        const supportAccrualResult = await runtime.runPhase("supportAccrual", () =>
-          processSupportAccrualTick(newTurn, realNow)
+        // Accrue support after decay. Tier updates only read and write party data.
+        const [supportAccrualResult, partyTierResult] = await runParallelPhases(
+          runtime,
+          ["supportAccrual", () => processSupportAccrualTick(newTurn, realNow)],
+          ["partyTierTurn", () => processPartyTierTurn(newTurn, realNow)]
         );
         if (supportAccrualResult) {
           phaseResults.supportAccrual = supportAccrualResult;
+        }
+        if (partyTierResult) {
+          phaseResults.partyTierTurn = partyTierResult;
         }
 
         phaseResults.turnoutProcessing = {
@@ -107,18 +107,6 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
           console.log(
             `[Turn] Demographic turnout processed: ${decayedStates.length} states decayed, ${gotvResults.budgets.length} party budgets processed`
           );
-        }
-
-        // Party tier (Major/Minor) recompute (D5). Runs AFTER partyOrgTurn
-        // settles Org and BEFORE partyActionGeneration so the tier-derived PS
-        // cap is fresh when PS is generated this turn. Sequential: it writes
-        // tier/psCapEarnedRegions/politicalStrength that partyActionGeneration
-        // reads in the parallel block below.
-        const partyTierResult = await runtime.runPhase("partyTierTurn", () =>
-          processPartyTierTurn(newTurn, realNow)
-        );
-        if (partyTierResult) {
-          phaseResults.partyTierTurn = partyTierResult;
         }
 
         const [
@@ -177,11 +165,12 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
           };
         }
 
-        await runtime.runPhase("coalitionDisbandVotes", () => resolveExpiredDisbandVotes(gameNow));
-
-        const nppRelationshipMaintenanceResult = await runtime.runPhase(
-          "nppRelationshipMaintenance",
-          () => processCaucusRelationshipMaintenance(gameNow)
+        // Coalition votes change party affiliations with coalitions. Caucus
+        // maintenance changes NPP relationships and faction membership.
+        const [, nppRelationshipMaintenanceResult] = await runParallelPhases(
+          runtime,
+          ["coalitionDisbandVotes", () => resolveExpiredDisbandVotes(gameNow)],
+          ["nppRelationshipMaintenance", () => processCaucusRelationshipMaintenance(gameNow)]
         );
         if (nppRelationshipMaintenanceResult) {
           phaseResults.nppRelationshipMaintenance = nppRelationshipMaintenanceResult;
@@ -196,36 +185,15 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
           phaseResults.governorLegislationQueue = governorQueueResult;
         }
 
-        // NPP autonomous bill sponsorship and challenger filing both run BEFORE
-        // nppBehavior: NPPs vote on the just-introduced bills in the same turn,
-        // and nppBehavior reloads context afterward so it sees the filed
-        // candidates. The two are independent of each other and run together.
-        // Sponsorship reads only office holders (and their NPP docs) and writes
-        // only `bills` inserts. Challenger filing reads elections, candidacies,
-        // free NPPs and statePartyOrg and inserts electionCandidates and new
-        // NPPs; a fresh challenger never holds an office, so it can never enter
-        // the sponsor pool. Some direct chamber families are outside
-        // RACE_PRIORITY, while low-priority races can be starved by the shared
-        // NPP pool, which is why bench challengers are filed directly here.
+        // The fallback vote pass must see new bills and filed challengers.
         await Promise.all([
-          runtime.runPhase("nppBillSponsorship", async () => {
-            // Load a lightweight NPP context scoped to the current turn so we have
-            // nppOfficials + nppMap without the full voting/election machinery.
-            const { loadNPPContext } = await import("@/lib/turn/npp/context");
-            const sponsorCtx = await loadNPPContext(gameNow, {
-              billDeadlineNow: realNow,
-              currentTurn: newTurn,
-            });
-            const billsProposed = await processNppBillSponsorship(sponsorCtx);
-            if (billsProposed > 0) {
-              console.log(`[Turn] NPP bill sponsorship: ${billsProposed} bills introduced`);
-            }
-            return { billsProposed };
-          }),
+          runNppPhaseWithHourlyFallback(context, runtime, "nppBillSponsorship", () =>
+            runNppBillSponsorshipForTurn(db, gameNow, realNow, newTurn)
+          ),
           runtime.runPhase("generateChallengers", () => processChallengerGeneration(gameNow)),
         ]);
 
-        const nppResult = await runtime.runPhase("nppBehavior", () =>
+        const nppResult = await runNppPhaseWithHourlyFallback(context, runtime, "nppBehavior", () =>
           processNPPTurn(gameNow, {
             billDeadlineNow: realNow,
             currentTurn: newTurn,

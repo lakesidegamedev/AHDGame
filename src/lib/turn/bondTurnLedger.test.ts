@@ -140,7 +140,7 @@ describe("snapshotBondHistory", () => {
     expect(bulkWrite.mock.calls[0]?.[0]).toEqual([
       expect.objectContaining({
         updateOne: expect.objectContaining({
-          filter: { bondId: bond._id, turn: 7 },
+          filter: { _id: `bond-history:${bond._id}:7` },
           upsert: true,
         }),
       }),

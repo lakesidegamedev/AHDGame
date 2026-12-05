@@ -55,19 +55,13 @@ describe("snapshotMetricHistory", () => {
 
     await snapshotMetricHistory(db as unknown as Db, 12);
 
-    // Two bulkWrite calls: one for states, one for nationals
-    expect(db._bulkWrite).toHaveBeenCalledTimes(2);
+    expect(db._bulkWrite).toHaveBeenCalledTimes(1);
 
-    const [stateOps] = db._bulkWrite.mock.calls[0] as [unknown[]];
-    expect(stateOps.length).toBe(2); // TX and NY
-
-    const [nationalOps] = db._bulkWrite.mock.calls[1] as [unknown[]];
-    expect(nationalOps.length).toBe(1); // federal
-
-    const federalOp = (
-      nationalOps as Array<{ updateOne: { filter: { _id: string }; update: unknown } }>
-    )[0];
-    expect(federalOp.updateOne.filter._id).toBe("federal");
+    const [ops] = db._bulkWrite.mock.calls[0] as Array<
+      Array<{ updateOne: { filter: { _id: string }; update: unknown } }>
+    >;
+    expect(ops.map((op) => op.updateOne.filter._id)).toEqual(["TX", "NY", "federal"]);
+    const federalOp = ops[2];
     const update = federalOp.updateOne.update as Array<{ $set: Record<string, unknown> }>;
     expect(historyAppendInfo(update[0].$set["economic.unemploymentRate"])).toEqual({
       point: { turn: 12, value: 9.5 },

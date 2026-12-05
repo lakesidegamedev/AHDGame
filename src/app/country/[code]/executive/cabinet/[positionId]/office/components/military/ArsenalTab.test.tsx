@@ -1,8 +1,11 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { ArsenalTab } from "./ArsenalTab";
 import type {
+  DefenceBoardActivityView,
+  DefenceBoardPostingView,
+  DefenceContractorView,
   DefenceContractView,
   DefenceSupplierView,
   MilitaryUnitView,
@@ -59,6 +62,50 @@ const supplier = (over: Partial<DefenceSupplierView> = {}): DefenceSupplierView 
   ...over,
 });
 
+const posting = (over: Partial<DefenceBoardPostingView> = {}): DefenceBoardPostingView => ({
+  _id: "p1",
+  name: "M48 Patton",
+  component: "ground",
+  grade: 1,
+  lots: 4,
+  pricePerLot: 8_000,
+  value: 32_000,
+  basisText: "Arsenal shortfall",
+  note: "Medium tank battalion",
+  postedTurn: 8,
+  expiresTurn: 16,
+  turnsLeft: 5,
+  ...over,
+});
+
+const activity = (over: Partial<DefenceBoardActivityView> = {}): DefenceBoardActivityView => ({
+  _id: "a1",
+  name: "M48 Patton",
+  note: "Medium tank battalion",
+  component: "ground",
+  grade: 1,
+  lots: 4,
+  value: 32_000,
+  basisText: "Arsenal shortfall",
+  postedTurn: 4,
+  corporationName: "Uralvagon Industrial",
+  signedTurn: 6,
+  outcome: "delivered",
+  dueTurn: 16,
+  completedTurn: 15,
+  lateTurns: 0,
+  ...over,
+});
+
+const contractor = (over: Partial<DefenceContractorView> = {}): DefenceContractorView => ({
+  corporationId: "corp1",
+  name: "Uralvagon Industrial",
+  value: 120_000,
+  orders: 3,
+  shareOfDefenceLine: 0.24,
+  ...over,
+});
+
 function setup(over: Partial<React.ComponentProps<typeof ArsenalTab>> = {}) {
   return render(
     <ArsenalTab
@@ -68,6 +115,7 @@ function setup(over: Partial<React.ComponentProps<typeof ArsenalTab>> = {}) {
         grade: { ground: 2, naval: 0, air: 0, rocket: 0, space: 0, marine: 0 },
       }}
       contracts={[contract()]}
+      board={[posting()]}
       units={[unit()]}
       currencySymbol="$"
       canAct
@@ -139,6 +187,125 @@ describe("ArsenalTab", () => {
 
   it("renders without an arsenal document at all", () => {
     expect(() => setup({ arsenal: undefined, contracts: undefined })).not.toThrow();
+  });
+});
+
+describe("ArsenalTab requirements board", () => {
+  // The ministry authors the postings, so the tab has to show them what the department is
+  // currently asking industry for, not just the contracts that came back.
+  it("lists the postings the board is making, with their clock", () => {
+    setup({ board: [posting({ turnsLeft: 3 })] });
+    expect(screen.getByText("Requirements board")).toBeTruthy();
+    expect(screen.getByText(/M48 Patton/)).toBeTruthy();
+    expect(screen.getByText(/Medium tank battalion/)).toBeTruthy();
+    expect(screen.getByText(/1 posting/)).toBeTruthy();
+    expect(screen.getByText("3 turns left")).toBeTruthy();
+  });
+
+  it("warns when a posting is about to be withdrawn", () => {
+    setup({ board: [posting({ turnsLeft: 1 })] });
+    expect(screen.getByText("withdrawn next turn")).toBeTruthy();
+  });
+
+  // An empty board is a fact about the store, not a reason to hide the section.
+  it("says the board is empty rather than dropping the panel", () => {
+    setup({ board: [] });
+    expect(screen.getByText("Requirements board")).toBeTruthy();
+    expect(screen.getByText(/Nothing is posted right now/)).toBeTruthy();
+  });
+
+  // The board writes the shortfall itself, but a minister may know something it does not.
+  it("posts a requirement the minister writes by hand", async () => {
+    const onPostRequirement = vi.fn(async () => true);
+    setup({ onPostRequirement });
+    fireEvent.click(screen.getByRole("button", { name: "Post a requirement" }));
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post requirement" }));
+    await waitFor(() => expect(onPostRequirement).toHaveBeenCalledWith("ground", 3));
+  });
+
+  it("offers no manual posting to a viewer who cannot act", () => {
+    setup({ canAct: false });
+    expect(screen.queryByRole("button", { name: "Post a requirement" })).toBeNull();
+  });
+
+  // The open board says what the ministry wants; the history says whether asking for it
+  // turns into materiel, which is the question a minister actually has.
+  it("names who took a closed posting and whether it arrived on time", () => {
+    setup({ board: [], boardActivity: [activity()] });
+    expect(screen.getByText("Recently closed")).toBeTruthy();
+    expect(screen.getByText(/Signed by Uralvagon Industrial/)).toBeTruthy();
+    expect(screen.getByText("Delivered on time, turn 15")).toBeTruthy();
+  });
+
+  it("reports a late delivery with the fee it cost", () => {
+    setup({
+      board: [],
+      boardActivity: [
+        activity({ outcome: "delivered-late", completedTurn: 18, lateTurns: 2, lateFee: 4_000 }),
+      ],
+    });
+    expect(screen.getByText(/Delivered 2 turns late, fee/)).toBeTruthy();
+  });
+
+  it("shows a withdrawn posting as nobody having signed it", () => {
+    setup({
+      board: [],
+      boardActivity: [
+        activity({
+          outcome: "expired",
+          corporationName: undefined,
+          signedTurn: undefined,
+          dueTurn: undefined,
+          completedTurn: undefined,
+        }),
+      ],
+    });
+    expect(screen.getByText(/Nobody signed it/)).toBeTruthy();
+    expect(screen.getByText("Withdrawn, nobody signed")).toBeTruthy();
+  });
+
+  // The two halves of the same problem: what the shortfall costs, and what is being bought
+  // to close it. Reading them apart is what made the penalty look like weather.
+  it("reads the board beside the readiness penalty it is meant to lift", () => {
+    setup({
+      arsenal: {
+        stock: { ground: 10, naval: 0, air: 0, rocket: 0, space: 0, marine: 0 },
+        grade: { ground: 1, naval: 0, air: 0, rocket: 0, space: 0, marine: 0 },
+        readiness: { suppression: 0.25, missingLots: 50, targetLots: 60 },
+      },
+      board: [posting({ turnsLeft: 2 })],
+    });
+    expect(screen.getByText(/Formations are running 25% below/)).toBeTruthy();
+    expect(screen.getByText(/Store 10 of 60 lots/)).toBeTruthy();
+  });
+
+  // Who the money goes to is the other half of "is the board working": a market where one
+  // supplier builds everything is a different problem from one spread across six.
+  it("ranks the contractors the defence money goes to against the line", () => {
+    setup({
+      contractors: [
+        contractor(),
+        contractor({
+          corporationId: "corp2",
+          name: "Krauss-Maffei Wegmann",
+          value: 60_000,
+          orders: 1,
+          shareOfDefenceLine: 0.12,
+        }),
+      ],
+    });
+    expect(screen.getByText("Largest contractors")).toBeTruthy();
+    expect(screen.getByText("Krauss-Maffei Wegmann")).toBeTruthy();
+    // Uralvagon already appears in the contract list; the ranking is what is new here.
+    expect(screen.getAllByText("Uralvagon Industrial").length).toBeGreaterThan(1);
+    expect(screen.getByText("24.0% of the line")).toBeTruthy();
+    expect(screen.getByText("Top 2 hold 36.0% of the defence line")).toBeTruthy();
+  });
+
+  it("hides the contractor list until an order has been awarded", () => {
+    setup({ contractors: [] });
+    expect(screen.queryByText("Largest contractors")).toBeNull();
   });
 });
 

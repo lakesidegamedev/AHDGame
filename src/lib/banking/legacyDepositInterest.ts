@@ -56,6 +56,33 @@ export interface LegacyInterestResult {
   newlyCredited: Map<string, number>;
 }
 
+export async function loadLegacyInterestAudit(
+  db: Db,
+  currencies: readonly CurrencyCode[],
+  thresholds?: Awaited<ReturnType<typeof loadTxThresholds>>
+) {
+  const [txThresholds, cadence, rates, config] = await Promise.all([
+    thresholds ?? loadTxThresholds(db),
+    loadTurnLengthMinutes(db),
+    loadAnchorRateMap(
+      db,
+      currencies.map((currencyCode) => ({ currencyCode }))
+    ),
+    gameConfigCollection(db).findOne({ _id: "default" }, { projection: { ledgerShadow: 1 } }),
+  ]);
+  return { thresholds: txThresholds, cadence, rates, ledgerShadow: config?.ledgerShadow === true };
+}
+
+export async function loadLegacyInterestReceipts(db: Db, keys: string[]) {
+  const rows = await bankMoneyMovesCollection<InterestRecord>(db)
+    .find(
+      { _id: { $in: keys } },
+      { projection: { status: 1, turn: 1, createdAt: 1, legacyInterestBatch: 1 } }
+    )
+    .toArray();
+  return new Map(rows.map((row) => [row._id, row]));
+}
+
 export async function settleLegacyDepositInterest(
   db: Db,
   input: {
@@ -69,10 +96,15 @@ export async function settleLegacyDepositInterest(
     npcInterestPaid: number;
     ratePercent: number;
     shortfall?: number;
+  },
+  options?: {
+    receipt?: InterestRecord | null;
+    loadAudit?: () => ReturnType<typeof loadLegacyInterestAudit>;
   }
 ): Promise<LegacyInterestResult> {
   const journal = bankMoneyMovesCollection<InterestRecord>(db);
-  let original = await journal.findOne({ _id: input.key });
+  let original =
+    options?.receipt === undefined ? await journal.findOne({ _id: input.key }) : options.receipt;
   if (!original && input.credits.length) {
     const paid = input.credits.reduce((sum, credit) => sum + credit.amount, 0);
     if (
@@ -100,12 +132,8 @@ export async function settleLegacyDepositInterest(
       counterpartyName: input.bankName,
       meta: { ratePercent: input.ratePercent, settlementKey: input.key, incomeTaxAtSource: true },
     }));
-    const [thresholds, cadence, rates, config] = await Promise.all([
-      loadTxThresholds(db),
-      loadTurnLengthMinutes(db),
-      loadAnchorRateMap(db, entries),
-      gameConfigCollection(db).findOne({ _id: "default" }, { projection: { ledgerShadow: 1 } }),
-    ]);
+    const { thresholds, cadence, rates, ledgerShadow } = await (options?.loadAudit?.() ??
+      loadLegacyInterestAudit(db, [input.currency]));
     const receipts = buildTxDocs(entries, thresholds, cadence, rates).map((entry, i) => {
       entry._id = new ObjectId(
         createHash("sha256").update(`${input.key}:tx:${i}`).digest("hex").slice(0, 24)
@@ -117,17 +145,14 @@ export async function settleLegacyDepositInterest(
       }
       return { ...entry };
     });
-    const ledgerReceipts =
-      config?.ledgerShadow === true
-        ? deriveLedgerEntries(receipts, "banking/legacyDepositInterest:journal").map(
-            (entry, i) => ({
-              ...finalizeLedgerEntry(entry),
-              _id: new ObjectId(
-                createHash("sha256").update(`${input.key}:ledger:${i}`).digest("hex").slice(0, 24)
-              ),
-            })
-          )
-        : [];
+    const ledgerReceipts = ledgerShadow
+      ? deriveLedgerEntries(receipts, "banking/legacyDepositInterest:journal").map((entry, i) => ({
+          ...finalizeLedgerEntry(entry),
+          _id: new ObjectId(
+            createHash("sha256").update(`${input.key}:ledger:${i}`).digest("hex").slice(0, 24)
+          ),
+        }))
+      : [];
     const bankGuard = {
       _id: input.bankId,
       "bankCharter.status": "active",
@@ -171,7 +196,10 @@ export async function settleLegacyDepositInterest(
       record: { legacyInterestBatch: plan },
     });
     if (claim.status === "rejected") throw new Error(claim.error);
-    original = await journal.findOne({ _id: input.key });
+    original =
+      claim.status === "claimed" && claim.record
+        ? { ...claim.record, legacyInterestBatch: plan }
+        : await journal.findOne({ _id: input.key });
     if (!original) throw new Error("Claimed legacy interest journal is unavailable");
   }
   if (!original)

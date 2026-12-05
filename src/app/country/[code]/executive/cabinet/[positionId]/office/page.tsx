@@ -642,6 +642,9 @@ export default function CabinetOfficePage() {
                           commanders: data.commanders ?? [],
                           arsenal: data.arsenal,
                           contracts: data.contracts,
+                          board: data.board,
+                          boardActivity: data.boardActivity,
+                          contractors: data.contractors,
                           suppliers: data.suppliers,
                           lotPricePerLot: data.lotPricePerLot,
                         }

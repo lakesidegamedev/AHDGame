@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import type { Corporation, BankCharter } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
@@ -6,34 +6,43 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 
+export type PreloadedDepositor = {
+  _id: ObjectId;
+  name?: string;
+  currencyBalances?: { savings?: Partial<Record<CurrencyCode, number>> };
+};
+
 /**
- * Lock keys for each deposit taker's pass, as `<collection>:<id>`: the bank,
- * its currency's central bank and insurance fund, every player depositor and
- * every borrower of a loan this pass services.
+ * Lock keys AND preloaded depositor rows for each deposit taker's pass.
+ * Reuses the single batched `characters` query that computes lock keys so
+ * `processOneBank` does not scan `characters` once per bank.
  */
-export async function bankPassLockKeys(
+export async function loadBankPassLocksAndDepositors(
   db: Db,
   turn: number,
   depositTakers: readonly {
     corp: Pick<Corporation, "_id">;
     charter: Pick<BankCharter, "currency">;
   }[]
-): Promise<Map<string, string[]>> {
+): Promise<{
+  lockKeysByBank: Map<string, string[]>;
+  depositorsByBankKey: Map<string, PreloadedDepositor[]>;
+}> {
   const keys = new Map<string, string[]>();
+  const depositorsByBankKey = new Map<string, PreloadedDepositor[]>();
   const bankIdsByCurrency = new Map<string, string[]>();
   for (const { corp, charter } of depositTakers) {
     const currency = charter.currency as CurrencyCode;
-    keys.set(corp._id.toString(), [
-      `corporations:${corp._id.toString()}`,
+    const bankId = corp._id.toString();
+    keys.set(bankId, [
+      `corporations:${bankId}`,
       `centralBanks:${getBankId(getCountryIdForCurrency(currency))}`,
       `depositInsuranceFunds:${currency}`,
     ]);
-    bankIdsByCurrency.set(currency, [
-      ...(bankIdsByCurrency.get(currency) ?? []),
-      corp._id.toString(),
-    ]);
+    depositorsByBankKey.set(`${currency}:${bankId}`, []);
+    bankIdsByCurrency.set(currency, [...(bankIdsByCurrency.get(currency) ?? []), bankId]);
   }
-  if (!depositTakers.length) return keys;
+  if (!depositTakers.length) return { lockKeysByBank: keys, depositorsByBankKey };
   const [depositors, loans] = await Promise.all([
     charactersCollection(db)
       .find(
@@ -42,7 +51,14 @@ export async function bankPassLockKeys(
             [`currencyBalances.savingsHolder.${currency}`]: { $in: ids },
           })),
         },
-        { projection: { _id: 1, "currencyBalances.savingsHolder": 1 } }
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            "currencyBalances.savingsHolder": 1,
+            "currencyBalances.savings": 1,
+          },
+        }
       )
       .toArray(),
     bankLoansCollection(db)
@@ -59,13 +75,17 @@ export async function bankPassLockKeys(
   ]);
   for (const depositor of depositors) {
     const holders = (depositor.currencyBalances?.savingsHolder ?? {}) as Record<string, unknown>;
-    for (const bankId of Object.values(holders))
-      keys.get(String(bankId))?.push(`characters:${depositor._id.toString()}`);
+    for (const [currency, bankIdRaw] of Object.entries(holders)) {
+      const bankId = String(bankIdRaw);
+      keys.get(bankId)?.push(`characters:${depositor._id.toString()}`);
+      if (typeof bankIdRaw === "string")
+        depositorsByBankKey.get(`${currency}:${bankId}`)?.push(depositor);
+    }
   }
   for (const loan of loans) {
     if (!loan.borrowerId) continue;
     const collection = loan.borrowerType === "character" ? "characters" : "corporations";
     keys.get(String(loan.bankCorporationId))?.push(`${collection}:${String(loan.borrowerId)}`);
   }
-  return keys;
+  return { lockKeysByBank: keys, depositorsByBankKey };
 }

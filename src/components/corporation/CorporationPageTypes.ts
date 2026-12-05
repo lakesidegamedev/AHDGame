@@ -75,6 +75,8 @@ export interface CorporationContractView {
   lotsDelivered: number;
   pricePerLot: number;
   status: string;
+  /** Turn the order was signed, which anchors the delivery schedule. */
+  awardedTurn: number;
   /** Lots this plant would deliver next turn at its current output. */
   projectedLotsPerTurn: number;
   /** Revenue earned so far — lots delivered x the struck price. */
@@ -93,6 +95,21 @@ export interface CorporationContractView {
   carryReason?: string;
   carryReasonText?: string;
   carryReasonTurn?: number;
+  /** Turn this order must be fully delivered by. Absent on tenders with no deadline. */
+  dueTurn?: number;
+  /** Turns from signing to the deadline, as posted. */
+  deliveryWindowTurns?: number;
+  /** Turn the last outstanding lot actually arrived. */
+  completedTurn?: number;
+  /** Fee settled on a late completion, and whether it was collected. */
+  lateFee?: number;
+  lateFeePaid?: boolean;
+  /** Finish turn at current output and what missing the deadline would cost. */
+  deadlineForecast?: {
+    projectedTurn: number | null;
+    lateTurns: number;
+    lateFee: number;
+  };
   /** Production lines this order holds, and the plant's total (suggestion #281). */
   assignedFactories: number;
   totalFactories: number;
@@ -134,6 +151,8 @@ export interface CorporationBoardOfferView {
   note: string;
   postedTurn: number;
   expiresTurn: number;
+  /** Turns left to answer, counting the current one. */
+  turnsLeft: number;
   eligible: boolean;
   ineligibleReason?: string;
 }
@@ -154,6 +173,8 @@ export interface CorporationDefenceView {
   standing: number;
   /** Offers awaiting this CEO's answer. */
   pendingCount: number;
+  /** The turn the payload was built for, so a schedule can place today on its track. */
+  currentTurn?: number;
   /** Highest grade this corporation can currently deliver (0..3). */
   gradeCeiling: number;
   totalEarned: number;

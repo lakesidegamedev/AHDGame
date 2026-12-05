@@ -98,14 +98,19 @@ export function extractionOutputScaleFor(commodity: CommodityType, enabled: bool
  * commodity docs. Returns the shared modern table untouched at scale 1 so
  * every live world is byte-identical and no per-turn allocation happens.
  */
+const eraScaledBasePricesCache = new Map<number, Record<CommodityType, number>>();
+
 export function eraScaledBasePrices(unitScale: number): Record<CommodityType, number> {
   if (!(typeof unitScale === "number" && Number.isFinite(unitScale)) || unitScale === 1) {
     return COMMODITY_BASE_PRICES;
   }
+  const cached = eraScaledBasePricesCache.get(unitScale);
+  if (cached) return cached;
   const scaled = {} as Record<CommodityType, number>;
   for (const key of Object.keys(COMMODITY_BASE_PRICES) as CommodityType[]) {
     scaled[key] = Math.max(0.01, COMMODITY_BASE_PRICES[key] / unitScale);
   }
+  if (eraScaledBasePricesCache.size < 64) eraScaledBasePricesCache.set(unitScale, scaled);
   return scaled;
 }
 
