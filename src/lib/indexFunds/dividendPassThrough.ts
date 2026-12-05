@@ -2,7 +2,14 @@ import { dividendRemainder, cappedUnitDividend } from "./rules/dividendRemainder
 import { afterCommit, boundSession, unboundDb } from "@/lib/db/sessionDb";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { createHash } from "node:crypto";
-import { creditIncomeAfterTax, type IncomeCredit } from "@/lib/budget/incomePayout";
+import {
+  creditIncomeAfterTax,
+  loadIncomePayoutReferenceContext,
+  type IncomeCredit,
+  type IncomePayoutReferenceContext,
+} from "@/lib/budget/incomePayout";
+import type { TxThresholds } from "@/lib/db/types";
+import { emitTxBulk } from "@/lib/financialTxLog/emit";
 /**
  * Dividend pass-through for index funds.
  *
@@ -78,6 +85,44 @@ export type DividendPassThroughResult = {
   holdersPaid: number;
 };
 
+export async function loadFundDividendIncomeContext(
+  db: Db,
+  accruals: readonly FundDividendAccrualInput[]
+): Promise<IncomePayoutReferenceContext> {
+  const fundIds = [...new Map(accruals.map((row) => [row.fundId.toString(), row.fundId])).values()];
+  const positions = await indexFundPositionsCollection<IndexFundPosition>(db)
+    .find(
+      { fundId: { $in: fundIds }, holderKind: { $in: ["character", "imperial_character"] } },
+      { projection: { holderKind: 1, characterId: 1, imperialCharacterId: 1 } }
+    )
+    .toArray();
+  const credits: IncomeCredit[] = positions.flatMap((position) => {
+    const imperial = position.holderKind === "imperial_character";
+    const characterId = imperial ? position.imperialCharacterId : position.characterId;
+    return characterId
+      ? [
+          {
+            characterId,
+            ownerCollection: imperial ? ("imperialCharacters" as const) : ("characters" as const),
+            currency: "USD" as const,
+            gross: 0,
+            income: 0,
+          },
+        ]
+      : [];
+  });
+  return loadIncomePayoutReferenceContext(db, credits);
+}
+
+function actorsCover(
+  ids: readonly ObjectId[],
+  actors: readonly { _id: ObjectId }[] | undefined
+): boolean {
+  if (!actors) return false;
+  const known = new Set(actors.map((actor) => actor._id.toHexString()));
+  return ids.every((id) => known.has(id.toHexString()));
+}
+
 /**
  * Process a dividend payment received by an index fund from a constituent
  * corporation.
@@ -100,6 +145,7 @@ export async function processIndexFundDividend(
     payoutKey?: string;
     // Fund units and holder positions stay fixed within the enclosing payout transaction.
     prefetch?: { fund: IndexFund; positions: IndexFundPosition[] };
+    referenceContext?: IncomePayoutReferenceContext;
   }
 ): Promise<DividendPassThroughResult> {
   const turn = options?.turn ?? (await getCurrentTurn(db));
@@ -107,11 +153,19 @@ export async function processIndexFundDividend(
     .update(`${fundId}:${corporationId}:${options?.payoutKey ?? "default"}`)
     .digest("hex");
   const prefetch = boundSession(db) ? options?.prefetch : undefined;
+  const referenceContext =
+    options?.referenceContext ??
+    (!boundSession(db)
+      ? await loadFundDividendIncomeContext(db, [
+          { fundId, amountAnchor: grossDividendAnchor, corporationId, shares: sharesHeld },
+        ])
+      : undefined);
   return withTurnValueSettlement(db, `fund-dividend-${identity}`, turn, (db) =>
     processIndexFundDividendWork(db, fundId, grossDividendAnchor, corporationId, sharesHeld, {
       ...options,
       turn,
       prefetch,
+      referenceContext,
     })
   );
 }
@@ -156,7 +210,11 @@ async function processIndexFundDividendWork(
   // Holder dividends are computed in ₳ and credited into the fund-currency
   // wallet bucket, so they need the same ₳ → native conversion redeem applies.
   // Without it a JPY fund paid a yen-labelled balance a raw ₳ figure.
-  const fundFxRate = await loadFundPayoutFxRate(db, fund.anchorCurrencyCode, forexEnabled);
+  const cachedRate = options?.referenceContext?.rates.get(fund.anchorCurrencyCode);
+  const fundFxRate =
+    forexEnabled && cachedRate && Number.isFinite(cachedRate) && cachedRate > 0
+      ? cachedRate
+      : await loadFundPayoutFxRate(db, fund.anchorCurrencyCode, forexEnabled);
   const positions = options?.prefetch?.positions ?? (await listFundPositions(db, fundId));
   const perUnitDividend = fund.unitSupply > 0 ? split.passThroughAnchor / fund.unitSupply : 0;
   const turn = options?.turn ?? (await getCurrentTurn(db));
@@ -188,7 +246,12 @@ async function processIndexFundDividendWork(
         .toArray()
     : [];
   const holderCorpById = new Map(holderCorps.map((c) => [c._id.toString(), c]));
-  const corpRates = holderCorps.length && forexEnabled ? await loadFxRatesRecord(db) : {};
+  const corpRates =
+    holderCorps.length && forexEnabled
+      ? options?.referenceContext
+        ? Object.fromEntries(options.referenceContext.rates)
+        : await loadFxRatesRecord(db)
+      : {};
   const corpOps: {
     updateOne: {
       filter: { _id: ObjectId };
@@ -196,16 +259,20 @@ async function processIndexFundDividendWork(
     };
   }[] = [];
   const [characterDocs, imperialDocs, nppDocs] = await Promise.all([
-    characterIds.length > 0
-      ? charactersCollection(db)
-          .find({ _id: { $in: characterIds } }, { projection: { _id: 1, name: 1 } })
-          .toArray()
-      : Promise.resolve([] as Pick<Character, "_id" | "name">[]),
-    imperialIds.length > 0
-      ? imperialCharactersCollection(db)
-          .find({ _id: { $in: imperialIds } }, { projection: { _id: 1, name: 1 } })
-          .toArray()
-      : Promise.resolve([] as Pick<ImperialCharacter, "_id" | "name">[]),
+    actorsCover(characterIds, options?.referenceContext?.regularActors)
+      ? Promise.resolve(options!.referenceContext!.regularActors)
+      : characterIds.length > 0
+        ? charactersCollection(db)
+            .find({ _id: { $in: characterIds } }, { projection: { _id: 1, name: 1 } })
+            .toArray()
+        : Promise.resolve([] as Pick<Character, "_id" | "name">[]),
+    actorsCover(imperialIds, options?.referenceContext?.imperialActors)
+      ? Promise.resolve(options!.referenceContext!.imperialActors)
+      : imperialIds.length > 0
+        ? imperialCharactersCollection(db)
+            .find({ _id: { $in: imperialIds } }, { projection: { _id: 1, name: 1 } })
+            .toArray()
+        : Promise.resolve([] as Pick<ImperialCharacter, "_id" | "name">[]),
     nppIds.length
       ? nppsCollection<{ _id: ObjectId; countryId: CountryId }>(db)
           .find({ _id: { $in: nppIds } }, { projection: { _id: 1, countryId: 1 } })
@@ -394,7 +461,8 @@ async function processIndexFundDividendWork(
     turn,
     now,
     dividendTxEntries,
-    forexEnabled
+    forexEnabled,
+    options?.referenceContext
   );
   if (nppOps.length > 0) {
     if ((await nppsCollection<Document>(db).bulkWrite(nppOps)).matchedCount !== nppOps.length)
@@ -471,25 +539,39 @@ export interface FundDividendAccrualInput {
 export async function processIndexFundDividendsBatch(
   db: Db,
   accruals: readonly FundDividendAccrualInput[],
-  options?: { turn?: number }
+  options?: {
+    turn?: number;
+    forexEnabled?: boolean;
+    exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
+    corpById?: ReadonlyMap<string, Corporation>;
+    thresholds?: TxThresholds;
+    referenceContext?: IncomePayoutReferenceContext;
+  }
 ): Promise<void> {
   if (accruals.length === 0) return;
   const turn = options?.turn ?? (await getCurrentTurn(db));
+  const referenceContext =
+    options?.referenceContext ??
+    (!boundSession(db) ? await loadFundDividendIncomeContext(db, accruals) : undefined);
   return boundSession(db)
-    ? processIndexFundDividendsBatchWork(db, accruals, { turn })
+    ? processIndexFundDividendsBatchWork(db, accruals, { ...options, turn, referenceContext })
     : withTurnValueSettlement(db, "fund-dividends-batch", turn, (transactionDb) =>
-        processIndexFundDividendsBatchWork(transactionDb, accruals, { turn })
+        processIndexFundDividendsBatchWork(transactionDb, accruals, {
+          ...options,
+          turn,
+          referenceContext,
+        })
       );
 }
 async function processIndexFundDividendsBatchWork(
   db: Db,
   accruals: readonly FundDividendAccrualInput[],
-  options: { turn: number }
+  options: NonNullable<Parameters<typeof processIndexFundDividendsBatch>[2]> & { turn: number }
 ): Promise<void> {
   const valid = accruals.filter((a) => Number.isFinite(a.amountAnchor) && a.amountAnchor > 0);
   if (valid.length === 0) return;
 
-  const forexEnabled = await isForexEnabled();
+  const forexEnabled = options.forexEnabled ?? (await isForexEnabled());
   const { turn } = options;
   const now = new Date();
 
@@ -529,7 +611,13 @@ async function processIndexFundDividendsBatchWork(
       )
       .toArray(),
     forexEnabled
-      ? loadFxRatesRecord(db)
+      ? options.exchangeRatesByCurrency || options.referenceContext
+        ? Promise.resolve(
+            Object.fromEntries(
+              options.exchangeRatesByCurrency ?? options.referenceContext!.rates
+            ) as Partial<Record<CurrencyCode, number>>
+          )
+        : loadFxRatesRecord(db)
       : Promise.resolve({} as Partial<Record<CurrencyCode, number>>),
   ]);
   const fundById = new Map<string, IndexFund>(fundDocs.map((f) => [f._id.toString(), f]));
@@ -556,7 +644,7 @@ async function processIndexFundDividendsBatchWork(
       nppIds.set(position.nppId.toString(), position.nppId);
   }
   const [corpDocs, charDocs, impDocs, nppDocs, fundFxRates] = await Promise.all([
-    corpIds.size
+    corpIds.size && !options.corpById
       ? corporationsCollection(db)
           .find(
             { _id: { $in: [...corpIds.values()] } },
@@ -564,16 +652,20 @@ async function processIndexFundDividendsBatchWork(
           )
           .toArray()
       : Promise.resolve([] as Corporation[]),
-    charIds.size
-      ? charactersCollection(db)
-          .find({ _id: { $in: [...charIds.values()] } }, { projection: { _id: 1, name: 1 } })
-          .toArray()
-      : Promise.resolve([] as Pick<Character, "_id" | "name">[]),
-    impIds.size
-      ? imperialCharactersCollection(db)
-          .find({ _id: { $in: [...impIds.values()] } }, { projection: { _id: 1, name: 1 } })
-          .toArray()
-      : Promise.resolve([] as Pick<ImperialCharacter, "_id" | "name">[]),
+    actorsCover([...charIds.values()], options.referenceContext?.regularActors)
+      ? Promise.resolve(options.referenceContext!.regularActors)
+      : charIds.size
+        ? charactersCollection(db)
+            .find({ _id: { $in: [...charIds.values()] } }, { projection: { _id: 1, name: 1 } })
+            .toArray()
+        : Promise.resolve([] as Pick<Character, "_id" | "name">[]),
+    actorsCover([...impIds.values()], options.referenceContext?.imperialActors)
+      ? Promise.resolve(options.referenceContext!.imperialActors)
+      : impIds.size
+        ? imperialCharactersCollection(db)
+            .find({ _id: { $in: [...impIds.values()] } }, { projection: { _id: 1, name: 1 } })
+            .toArray()
+        : Promise.resolve([] as Pick<ImperialCharacter, "_id" | "name">[]),
     nppIds.size
       ? nppsCollection<{ _id: ObjectId; countryId: CountryId }>(db)
           .find({ _id: { $in: [...nppIds.values()] } }, { projection: { _id: 1, countryId: 1 } })
@@ -583,7 +675,15 @@ async function processIndexFundDividendsBatchWork(
   ]);
   const nppById = new Map(nppDocs.map((n) => [n._id.toString(), n]));
   const corpById = new Map(
-    corpDocs.map((corp) => {
+    [
+      ...corpDocs,
+      ...(options.corpById
+        ? [...corpIds.keys()].flatMap((id) => {
+            const corp = options.corpById?.get(id);
+            return corp ? [corp] : [];
+          })
+        : []),
+    ].map((corp) => {
       const currency = resolveCorpLiquidCurrencyCode(corp);
       const rate = forexEnabled && currency ? preloadedFxRates[currency] : 1;
       return [corp._id.toString(), { corp, currency, rate }] as const;
@@ -602,18 +702,19 @@ async function processIndexFundDividendsBatchWork(
     fundKey: string,
     kind: string,
     id: ObjectId,
-    entry: ReturnType<typeof buildIndexFundDividendTxEntry>
+    amount: number,
+    amountAnchor: number,
+    makeEntry: () => ReturnType<typeof buildIndexFundDividendTxEntry>
   ) => {
     const key = `${fundKey}:${kind}:${id}`;
     const current = holderTxRows.get(key);
     if (current) {
-      current.amount += entry.amount;
-      current.anchorAmount = (current.anchorAmount ?? 0) + (entry.anchorAmount ?? 0);
-      current.meta = {
-        ...current.meta,
-        corporationCount: Number(current.meta?.corporationCount ?? 1) + 1,
-      };
+      current.amount += amount;
+      current.anchorAmount = (current.anchorAmount ?? 0) + amountAnchor;
+      if (current.meta)
+        current.meta.corporationCount = Number(current.meta.corporationCount ?? 1) + 1;
     } else {
+      const entry = makeEntry();
       entry.meta = { ...entry.meta, corporationCount: 1 };
       holderTxRows.set(key, entry);
     }
@@ -679,17 +780,20 @@ async function processIndexFundDividendsBatchWork(
           fundKey,
           "character",
           position.characterId,
-          buildIndexFundDividendTxEntry({
-            fund,
-            holder: { holderKind: "character", holderId: position.characterId, holderName },
-            amountAnchor: holderDividend,
-            amountNative: holderDividend * fundFxRate,
-            units: position.units,
-            corporationId: accrual.corporationId,
-            corporationName,
-            turn,
-            createdAt: now,
-          })
+          holderDividend * fundFxRate,
+          holderDividend,
+          () =>
+            buildIndexFundDividendTxEntry({
+              fund,
+              holder: { holderKind: "character", holderId: position.characterId!, holderName },
+              amountAnchor: holderDividend,
+              amountNative: holderDividend * fundFxRate,
+              units: position.units,
+              corporationId: accrual.corporationId,
+              corporationName,
+              turn,
+              createdAt: now,
+            })
         );
         holdersPaid++;
         distributedAnchor += holderDividend;
@@ -701,21 +805,24 @@ async function processIndexFundDividendsBatchWork(
           fundKey,
           "imperial_character",
           position.imperialCharacterId,
-          buildIndexFundDividendTxEntry({
-            fund,
-            holder: {
-              holderKind: "imperial_character",
-              holderId: position.imperialCharacterId,
-              holderName,
-            },
-            amountAnchor: holderDividend,
-            amountNative: holderDividend * fundFxRate,
-            units: position.units,
-            corporationId: accrual.corporationId,
-            corporationName,
-            turn,
-            createdAt: now,
-          })
+          holderDividend * fundFxRate,
+          holderDividend,
+          () =>
+            buildIndexFundDividendTxEntry({
+              fund,
+              holder: {
+                holderKind: "imperial_character",
+                holderId: position.imperialCharacterId!,
+                holderName,
+              },
+              amountAnchor: holderDividend,
+              amountNative: holderDividend * fundFxRate,
+              units: position.units,
+              corporationId: accrual.corporationId,
+              corporationName,
+              turn,
+              createdAt: now,
+            })
         );
         holdersPaid++;
         distributedAnchor += holderDividend;
@@ -726,10 +833,7 @@ async function processIndexFundDividendsBatchWork(
         if (!rate || !Number.isFinite(rate) || rate <= 0) continue;
         const native = anchorToCorpCapital(holderDividend, currency, rate);
         addAmt(corporateInc, corp._id, native);
-        addHolderTx(
-          fundKey,
-          "corporation",
-          corp._id,
+        addHolderTx(fundKey, "corporation", corp._id, native, holderDividend, () =>
           buildIndexFundDividendTxEntry({
             fund,
             holder: {
@@ -889,7 +993,15 @@ async function processIndexFundDividendsBatchWork(
       update: { $inc: { liquidCapital: e.amt }, $set: { updatedAt: now } },
     },
   }));
-  await payFundHolderIncome(db, "fund-batch", turn, now, holderTxEntries, forexEnabled);
+  await payFundHolderIncome(
+    db,
+    "fund-batch",
+    turn,
+    now,
+    holderTxEntries,
+    forexEnabled,
+    options.referenceContext
+  );
   const nppOps = [...nppInc.values()].map((e) => ({
     updateOne: {
       filter: { _id: e.id },
@@ -916,7 +1028,14 @@ async function processIndexFundDividendsBatchWork(
   )
     throw new Error("Dividend NPP recipients changed");
   await insertFundTransactionsBulk(db, fundTxDocs, { ordered: false });
-  await afterCommit(db, () => logIndexFundDividendBulk(unboundDb(db), holderTxEntries));
+  await afterCommit(db, () =>
+    options.thresholds
+      ? emitTxBulk(unboundDb(db), holderTxEntries, options.thresholds, {
+          turnLengthMinutes: options.referenceContext?.config?.turnLengthMinutes ?? 60,
+          ratesByCurrency: options.exchangeRatesByCurrency ?? options.referenceContext?.rates,
+        })
+      : logIndexFundDividendBulk(unboundDb(db), holderTxEntries)
+  );
 }
 
 async function loadBatchFundPayoutRates(
@@ -956,7 +1075,8 @@ async function payFundHolderIncome(
   turn: number,
   now: Date,
   entries: ReturnType<typeof buildIndexFundDividendTxEntry>[],
-  forexEnabled: boolean
+  forexEnabled: boolean,
+  preloadedContext?: IncomePayoutReferenceContext
 ) {
   const grouped = new Map<string, IncomeCredit>();
   for (const entry of entries) {
@@ -976,5 +1096,22 @@ async function payFundHolderIncome(
     grouped.set(key, credit);
     entry.meta = { ...entry.meta, incomeTaxAtSource: true };
   }
-  await creditIncomeAfterTax(db, source, turn, now, [...grouped.values()]);
+  const credits = [...grouped.values()];
+  const covered =
+    preloadedContext &&
+    credits.every((credit) =>
+      actorsCover(
+        [credit.characterId],
+        credit.ownerCollection === "characters"
+          ? preloadedContext.regularActors
+          : preloadedContext.imperialActors
+      )
+    );
+  const referenceContext =
+    covered && preloadedContext
+      ? preloadedContext
+      : credits.length
+        ? await loadIncomePayoutReferenceContext(db, credits)
+        : undefined;
+  await creditIncomeAfterTax(db, source, turn, now, credits, { referenceContext });
 }

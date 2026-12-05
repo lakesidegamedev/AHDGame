@@ -2,6 +2,8 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import type { Db } from "mongodb";
 import { workerConfig } from "@/lib/config/worker";
+import type { Corporation, TxThresholds } from "@/lib/db/types";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 
 type FundDividendAccruals =
   import("@/lib/indexFunds/dividendPassThrough").FundDividendAccrualInput[];
@@ -9,17 +11,31 @@ type FundDividendAccruals =
 export async function settleFundDividendAccruals(
   db: Db,
   fundDividendAccruals: FundDividendAccruals,
-  turn: number | undefined
+  turn: number | undefined,
+  preloaded?: {
+    forexEnabled: boolean;
+    exchangeRatesByCurrency: ReadonlyMap<CurrencyCode, number>;
+    corpById: ReadonlyMap<string, Corporation>;
+    thresholds: TxThresholds;
+  }
 ): Promise<void> {
   if (fundDividendAccruals.length === 0) return;
   const settledTurn = turn ?? (await getCurrentTurn(db));
+  const batchEnabled = workerConfig.batchFundDividends() !== "off";
+  const referenceContext = batchEnabled
+    ? await import("@/lib/indexFunds/dividendPassThrough").then((module) =>
+        module.loadFundDividendIncomeContext(db, fundDividendAccruals)
+      )
+    : undefined;
   return withTurnValueSettlement(db, "fund-dividends", settledTurn, async (db) => {
     if (fundDividendAccruals.length > 0) {
-      if (workerConfig.batchFundDividends() !== "off") {
+      if (batchEnabled) {
         const { processIndexFundDividendsBatch } =
           await import("@/lib/indexFunds/dividendPassThrough");
         await processIndexFundDividendsBatch(db, fundDividendAccruals, {
           turn: settledTurn,
+          ...preloaded,
+          referenceContext,
         });
       } else {
         const { processIndexFundDividend } = await import("@/lib/indexFunds/dividendPassThrough");

@@ -198,14 +198,17 @@ export async function settleCorporateOperatingCash(
   snapshots: readonly CorpSnapshot[],
   turn: number,
   now: Date,
-  lanes: number = OPERATING_CASH_LANES
+  lanes: number = OPERATING_CASH_LANES,
+  preloadedContext?: TreasuryCashContext | null
 ): Promise<void> {
   if (!snapshots.length) return;
   return withBankingTelemetryBatch(db, turn, async () => {
     // Old claimed protocols retain their exact receipts; new turns never expose
     // gross modeled earnings or let prior payables consume current withholding.
     const [context, legacy] = await Promise.all([
-      loadTreasuryCashContext(db, turn),
+      preloadedContext === undefined
+        ? loadTreasuryCashContext(db, turn)
+        : Promise.resolve(preloadedContext),
       bankMoneyMovesCollection<{ _id: string }>(db).findOne(
         {
           $or: [

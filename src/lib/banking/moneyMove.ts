@@ -942,10 +942,12 @@ async function acknowledgeBatchedDeliveries(
   db: Db,
   key: string,
   legs: MoneyMoveRecordLeg[],
-  batches: readonly BatchDelivery[]
-): Promise<Set<number>> {
+  batches: readonly BatchDelivery[],
+  freshClaim = false,
+  deferUnsets = false
+): Promise<{ delivered: Set<number>; unsets?: Promise<void> }> {
   const delivered = new Set(batches.flatMap((batch) => [...batch.delivered]));
-  if (!delivered.size) return delivered;
+  if (!delivered.size) return { delivered };
   const records = bankMoneyMovesCollection<MoneyMoveRecord>(db);
 
   // Acknowledge in the journal with one write. If anything moved underneath
@@ -955,8 +957,10 @@ async function acknowledgeBatchedDeliveries(
   const set: Record<string, boolean> = {};
   for (const batch of batches) {
     for (const i of batch.delivered) {
-      filter[`legs.${i}.collection`] = batch.collection;
-      filter[`legs.${i}.filter._id`] = legs[i].filter!._id;
+      if (!freshClaim) {
+        filter[`legs.${i}.collection`] = batch.collection;
+        filter[`legs.${i}.filter._id`] = legs[i].filter!._id;
+      }
       filter[`legs.${i}.applied`] = false;
       filter[`legs.${i}.refusal`] = { $exists: false };
       set[`legs.${i}.applied`] = true;
@@ -967,9 +971,9 @@ async function acknowledgeBatchedDeliveries(
     for (const batch of batches)
       for (const i of batch.delivered)
         await acknowledgeLeg(db, batch.collection, legs[i].filter!._id, batch.receipts.get(i)!);
-    return delivered;
+    return { delivered };
   }
-  await Promise.all(
+  const unsets = Promise.all(
     batches.map(async (batch) => {
       if (!batch.delivered.size || !batch.targets) return;
       const targets = batch.targets;
@@ -989,8 +993,9 @@ async function acknowledgeBatchedDeliveries(
         await targets.bulkWrite(chunk, { ordered: false });
       });
     })
-  );
-  return delivered;
+  ).then(() => undefined);
+  if (!deferUnsets) await unsets;
+  return { delivered, ...(deferUnsets ? { unsets } : {}) };
 }
 
 /** Net participant cash has no same-document or non-cash leg dependencies. */
@@ -1089,6 +1094,9 @@ async function executeMoneyMove(
   let batched = new Set<number>();
   let batchThrough = -1;
   const bookkeeping = new Set<number>();
+  const acknowledgedLegs = new Set<number>();
+  const pendingUnsets: Promise<PromiseSettledResult<void>[]>[] = [];
+  let fullyBatched = true;
   for (let n = 0; n < order.length; n++) {
     const i = order[n];
     const leg = record.legs[i];
@@ -1134,7 +1142,17 @@ async function executeMoneyMove(
             )
           )
         );
-        batched = await acknowledgeBatchedDeliveries(db, key, record.legs, batches);
+        const acknowledged = await acknowledgeBatchedDeliveries(
+          db,
+          key,
+          record.legs,
+          batches,
+          !resuming,
+          independentDebits && cashKind === "debit"
+        );
+        batched = acknowledged.delivered;
+        if (acknowledged.unsets) pendingUnsets.push(Promise.allSettled([acknowledged.unsets]));
+        for (const index of batched) acknowledgedLegs.add(index);
         batchThrough = phaseEnd;
       } else {
         const batch = await deliverCashLegsInBatch(
@@ -1146,7 +1164,17 @@ async function executeMoneyMove(
           resuming ? undefined : claimed,
           preflightRows
         );
-        batched = await acknowledgeBatchedDeliveries(db, key, record.legs, [batch]);
+        const acknowledged = await acknowledgeBatchedDeliveries(
+          db,
+          key,
+          record.legs,
+          [batch],
+          !resuming,
+          independentDebits && leg.kind === "debit"
+        );
+        batched = acknowledged.delivered;
+        if (acknowledged.unsets) pendingUnsets.push(Promise.allSettled([acknowledged.unsets]));
+        for (const index of batched) acknowledgedLegs.add(index);
         batchThrough = n;
         while (batchThrough + 1 < order.length) {
           const next = record.legs[order[batchThrough + 1]];
@@ -1168,6 +1196,7 @@ async function executeMoneyMove(
       if (record.status === "partial") bookkeeping.add(i);
       continue;
     }
+    fullyBatched = false;
     const failed = await applyLeg(
       db,
       key,
@@ -1179,6 +1208,26 @@ async function executeMoneyMove(
       failure = failed;
       break;
     }
+  }
+  for (const pending of pendingUnsets)
+    for (const outcome of await pending) if (outcome.status === "rejected") throw outcome.reason;
+  if (
+    !resuming &&
+    !failure &&
+    fullyBatched &&
+    record.legs.every(
+      (leg, index) => leg.kind === "mint" || leg.kind === "burn" || acknowledgedLegs.has(index)
+    )
+  ) {
+    const pendingProjections = record.projections?.some((p) => !p.applied && !p.appliedAt);
+    await completeMoneyMove(
+      db,
+      key,
+      [...bookkeeping],
+      undefined,
+      pendingProjections ? "partial" : "applied"
+    );
+    return { status: "applied", applied: record.legs.map((_, index) => index) };
   }
   // Completion only needs which legs landed and whether projections remain.
   // Reading the whole receipt here doubles the journal bytes a large payout

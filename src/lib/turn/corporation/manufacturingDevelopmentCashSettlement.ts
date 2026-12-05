@@ -71,10 +71,26 @@ export async function applyOperatingCashThenDevelopmentCash(
 ): Promise<{ paidReceipts: number; paidAmountAnchor: number }> {
   await args.applyOperatingCashWrites();
   const mediaCorporationIds = args.mediaProductSlatesEnabled
-    ? args.corporations.map((corp) => corp._id)
+    ? args.corporations
+        .filter(
+          (corp) =>
+            corp.mediaProductAdvertisingObligationsV1 === undefined ||
+            corp.mediaProductAdvertisingReceiptV1 === undefined ||
+            corp.mediaProductAdvertisingObligationsV1.length > 0 ||
+            corp.mediaProductAdvertisingReceiptV1.turn === args.turn
+        )
+        .map((corp) => corp._id)
     : [];
   const manufacturingCorporationIds = args.productLinesV2Enabled
-    ? args.corporations.map((corp) => corp._id)
+    ? args.corporations
+        .filter(
+          (corp) =>
+            corp.manufacturingProductAdvertisingObligationsV2 === undefined ||
+            corp.manufacturingProductAdvertisingReceiptV2 === undefined ||
+            corp.manufacturingProductAdvertisingObligationsV2.length > 0 ||
+            corp.manufacturingProductAdvertisingReceiptV2.turn === args.turn
+        )
+        .map((corp) => corp._id)
     : [];
   const [mediaAdvertisingIds, manufacturingAdvertisingIds] = await Promise.all([
     mediaCorporationIds.length

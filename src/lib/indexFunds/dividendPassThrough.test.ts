@@ -464,7 +464,11 @@ describe("dividendPassThrough", () => {
   });
 });
 
-vi.mock("@/lib/budget/incomePayout", async () => {
+vi.mock("@/lib/budget/incomePayout", async (importOriginal) => {
   const { untaxedIncomePayout } = await import("@/lib/test-utils/untaxedIncomePayout");
-  return { creditIncomeAfterTax: vi.fn(untaxedIncomePayout) };
+  const actual = await importOriginal<typeof import("@/lib/budget/incomePayout")>();
+  return {
+    ...actual,
+    creditIncomeAfterTax: vi.fn(untaxedIncomePayout),
+  };
 });

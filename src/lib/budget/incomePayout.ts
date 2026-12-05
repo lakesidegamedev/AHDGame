@@ -77,6 +77,81 @@ interface PayoutReceipt {
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const idFor = (value: string) => new ObjectId(hash(value).slice(0, 24));
 
+export async function loadIncomePayoutReferenceContext(db: Db, credits: IncomeCredit[]) {
+  const sellers = [
+    ...new Map(
+      credits.map((credit) => {
+        const seller = { id: credit.characterId, collection: credit.ownerCollection };
+        return [stockSellerKey(seller), seller];
+      })
+    ).values(),
+  ];
+  const [state, exchange, config, regularActors, imperialActors, medians, budgets] =
+    await Promise.all([
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { resetWorldId: 1, forexEnabled: 1, stockHoldingTaxStartTurn: 1 } }
+      ),
+      exchangeRatesCollection<Document>(db)
+        .find({}, { projection: { currencyCode: 1, rate: 1 } })
+        .toArray(),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { treasuryCashLedgerEnabled: 1, ledgerShadow: 1, turnLengthMinutes: 1 } }
+      ),
+      charactersCollection(db)
+        .find(
+          {
+            _id: {
+              $in: sellers
+                .filter((seller) => seller.collection === "characters")
+                .map((seller) => seller.id),
+            },
+          },
+          { projection: { name: 1, pendingStockTaxReceipts: 1 } }
+        )
+        .toArray(),
+      imperialCharactersCollection<Character>(db)
+        .find(
+          {
+            _id: {
+              $in: sellers
+                .filter((seller) => seller.collection === "imperialCharacters")
+                .map((seller) => seller.id),
+            },
+          },
+          { projection: { name: 1, pendingStockTaxReceipts: 1 } }
+        )
+        .toArray(),
+      macroMetricsCollection<Document>(db)
+        .find({}, { projection: { "economic.medianIncome.value": 1 } })
+        .toArray(),
+      federalBudgetCollection(db)
+        .find({}, { projection: { countryId: 1, priceIndex: 1 } })
+        .toArray(),
+    ]);
+  return {
+    state,
+    rates: new Map<string, number>(exchange.map((row) => [row.currencyCode, row.rate])),
+    config,
+    regularActors,
+    imperialActors,
+    medianByState: new Map(
+      medians.map((row) => [
+        String(row._id),
+        row.economic?.medianIncome?.value as number | undefined,
+      ])
+    ),
+    priceIndexByCountry: new Map(
+      budgets.map((row) => [String(row.countryId), resolvePriceIndex(row.priceIndex)])
+    ),
+  };
+}
+
+export type IncomePayoutReferenceContext = Awaited<
+  ReturnType<typeof loadIncomePayoutReferenceContext>
+>;
+
 /** Bounded round trips per source batch, independent of the number of recipients. */
 export async function creditIncomeAfterTax(
   db: Db,
@@ -91,17 +166,25 @@ export async function creditIncomeAfterTax(
      * with this set the stored receipt wins instead of throwing.
      */
     acceptAppliedReceipt?: boolean;
+    referenceContext?: IncomePayoutReferenceContext;
   } = {}
 ): Promise<PayoutReceipt["credits"]> {
   if (!credits.length) return [];
   const fingerprint = hash(JSON.stringify(credits));
+  const reference =
+    options.referenceContext ?? (await loadIncomePayoutReferenceContext(db, credits));
   return runWithDbSession(
     db,
     async (session) => {
-      const state = await gameStateCollection(db).findOne(
-        { _id: "current" },
-        { session, projection: { resetWorldId: 1, forexEnabled: 1, stockHoldingTaxStartTurn: 1 } }
-      );
+      const {
+        state,
+        rates,
+        config,
+        regularActors,
+        imperialActors,
+        medianByState,
+        priceIndexByCountry,
+      } = reference;
       const worldId = state?.resetWorldId ?? "legacy";
       const key = `income-payout:${worldId}:${turn}:${source}`;
       const receipts = playerIncomeTaxBatchesCollection<PayoutReceipt>(db);
@@ -126,47 +209,6 @@ export async function creditIncomeAfterTax(
         income: true,
         session,
       });
-      const exchange = await exchangeRatesCollection<Document>(db)
-        .find(
-          {},
-          {
-            session,
-            projection: { currencyCode: 1, rate: 1 },
-          }
-        )
-        .toArray();
-      const rates = new Map<string, number>(exchange.map((row) => [row.currencyCode, row.rate]));
-      const config = await gameConfigCollection(db).findOne(
-        { _id: "default" },
-        {
-          session,
-          projection: { treasuryCashLedgerEnabled: 1, ledgerShadow: 1, turnLengthMinutes: 1 },
-        }
-      );
-      const regularActors = await charactersCollection(db)
-        .find(
-          {
-            _id: {
-              $in: sellers
-                .filter((seller) => seller.collection === "characters")
-                .map((seller) => seller.id),
-            },
-          },
-          { session, projection: { name: 1, pendingStockTaxReceipts: 1 } }
-        )
-        .toArray();
-      const imperialActors = await imperialCharactersCollection<Character>(db)
-        .find(
-          {
-            _id: {
-              $in: sellers
-                .filter((seller) => seller.collection === "imperialCharacters")
-                .map((seller) => seller.id),
-            },
-          },
-          { session, projection: { name: 1, pendingStockTaxReceipts: 1 } }
-        )
-        .toArray();
       const names = new Map([
         ...regularActors.map(
           (actor) => ["characters:" + actor._id.toHexString(), actor.name] as const
@@ -198,28 +240,6 @@ export async function creditIncomeAfterTax(
           }
         )
         .toArray();
-      const medians = await macroMetricsCollection<Document>(db)
-        .find(
-          {},
-          {
-            session,
-            projection: { "economic.medianIncome.value": 1 },
-          }
-        )
-        .toArray();
-      const priceIndexByCountry = new Map(
-        (
-          await federalBudgetCollection(db)
-            .find({}, { session, projection: { countryId: 1, priceIndex: 1 } })
-            .toArray()
-        ).map((row) => [String(row.countryId), resolvePriceIndex(row.priceIndex)])
-      );
-      const medianByState = new Map(
-        medians.map((row) => [
-          String(row._id),
-          row.economic?.medianIncome?.value as number | undefined,
-        ])
-      );
       if (state?.stockHoldingTaxStartTurn !== undefined && turn >= state.stockHoldingTaxStartTurn)
         for (const actor of [...regularActors, ...imperialActors])
           for (const receipt of actor.pendingStockTaxReceipts ?? []) {
