@@ -12,7 +12,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { encodeReceiptAsync, decodeReceipt, stageReceiptChunks } from "./receiptStorage";
-import { roundStageTimings, stageClock, type StageTimings } from "./stageTimings";
+import { addStageTiming, roundStageTimings, stageClock, type StageTimings } from "./stageTimings";
 import { verifyOpeningProducerPayables, publishProducerPayables } from "./payablesSettlement";
 import { producerPayableReceiptKeys, type ProducerPayable } from "./payablesRules";
 import { advanceProducerCapacity, type ProducerCapacityState } from "./capacityRules";
@@ -797,7 +797,7 @@ export async function settleProducerTurn(
       // expensive clearing only: encoding and staging a finished receipt must not
       // discard it, because a retry recomputes the same market against the same
       // ceiling. The phase timeout still bounds this tail and keeps late completion.
-      const encoded = await encodeReceiptAsync(payload);
+      const encoded = await encodeReceiptAsync(payload, undefined, { trustedPlain: true });
       phaseSteps.mark("producerMarket.encodeReceipt");
       clock.lap("encodeReceiptMs");
       const candidate: ProducerTurnRecord = {
@@ -813,8 +813,15 @@ export async function settleProducerTurn(
         payload: encoded.payload,
       };
       // Validate native balances and restricted cash targets before claiming any receipt.
-      const verification = await verifyPhysicalTargets(db, payload);
-      return { payload, encoded, candidate, verification };
+      const [verification, stageMs] = await Promise.all([
+        verifyPhysicalTargets(db, payload),
+        (async () => {
+          const started = performance.now();
+          await stageReceiptChunks(db, encoded.chunks);
+          return performance.now() - started;
+        })(),
+      ]);
+      return { payload, candidate, verification, stageMs };
     };
     let frozenRun = await freeze();
     let isolationWarnings: string[] = [];
@@ -844,15 +851,14 @@ export async function settleProducerTurn(
         frozenRun.candidate.digest
       );
     }
-    const { payload, encoded, candidate, verification } = frozenRun;
+    const { payload, candidate, verification } = frozenRun;
     candidate.settlementWarnings = [
       ...isolationWarnings,
       ...verification.turnWarnings,
       ...producerPlanningWarnings(payload.result.planning),
     ];
     clock.lap("verifyPhysicalAndCashMs");
-    await stageReceiptChunks(db, encoded.chunks);
-    clock.lap("stageChunksMs");
+    addStageTiming(timings, "stageChunksMs", frozenRun.stageMs);
     try {
       await turns.insertOne(candidate);
       record = candidate;
@@ -884,7 +890,7 @@ export async function settleProducerTurn(
   const prepared = redirectFrozenOwnerCash(frozen, verification.cashRedirect);
   const sectors = corporateSectorsCollection(db);
   const capacities = new Map(frozen.capacities.map((row) => [row.producerId, row.closing]));
-  const { openingInventories, closingInventories } = verification;
+  const { closingInventories } = verification;
   const cash = claimedCash ?? cashWithLedger(prepared, record.digest);
   clock.lap("settlePrepMs");
   const settled = await settleTransition(db, cash);
@@ -918,16 +924,18 @@ export async function settleProducerTurn(
               "producerSettlement.turn": turn,
               "producerCapacity.worldEpoch": frozen.worldEpoch,
               "producerCapacity.turn": turn,
-              ...physicalImage(capacities.get(target.producerId)!.state),
-              producerInventory: closingInventories.get(target.producerId),
+              capitalStock: capacities.get(target.producerId)!.state.ownedDailyUnits,
+              capacityBookAnchor: capacities.get(target.producerId)!.state.paidBookAnchor,
+              "producerInventory.worldEpoch": frozen.worldEpoch,
+              "producerInventory.turn": turn,
             },
             {
               "producerCapacity.worldEpoch": frozen.worldEpoch,
               "producerCapacity.turn": target.capacity.completedTurn,
-              ...physicalImage(target.capacity),
-              producerInventory:
-                verification.storedOpeningInventory.get(target.producerId) ??
-                openingInventories.get(target.producerId),
+              capitalStock: target.capacity.ownedDailyUnits,
+              capacityBookAnchor: target.capacity.paidBookAnchor,
+              "producerInventory.worldEpoch": frozen.worldEpoch,
+              "producerInventory.turn": target.capacity.completedTurn,
               $or: [
                 { producerSettlement: { $exists: false } },
                 {

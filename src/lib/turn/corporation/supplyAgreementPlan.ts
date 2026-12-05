@@ -3,12 +3,29 @@ import type { Db } from "mongodb";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
-import type { SupplyAgreementSettlements } from "./settleSupplyAgreementsAllocation";
+import type {
+  SupplyAgreementDelivery,
+  SupplyAgreementSettlements,
+} from "./settleSupplyAgreementsAllocation";
 
 const CASH_PHASE = "supply-agreement-cash";
 const CHUNK_PHASE = "supply-agreement-plan-chunk";
 const PROJECTION_PHASE = "supply-agreement-projection";
-const CHUNK_ROWS = 1024;
+const CHUNK_ROWS = 3000;
+export function isRepeatZeroDelivery(delivery: SupplyAgreementDelivery): boolean {
+  return (
+    delivery.deliveredUnits === 0 &&
+    (delivery.shortfallUnits ?? 0) === 0 &&
+    (delivery.supplierCashDeltaLocal ?? 0) === 0 &&
+    (delivery.buyerCashDeltaLocal ?? 0) === 0 &&
+    (delivery.unpaidSettlementAnchor ?? 0) === 0 &&
+    delivery.previousDeliveredUnits === 0 &&
+    delivery.previousTurn !== undefined &&
+    (delivery.marketUnitPrice === undefined ||
+      (delivery.marketUnitPrice === delivery.previousMarketUnitPrice &&
+        delivery.contractUnitPrice === delivery.previousContractUnitPrice))
+  );
+}
 export type SupplyPlanPart = Pick<
   SupplyAgreementSettlements,
   "deliveries" | "damages" | "settledPremiums" | "txEntries"
@@ -72,8 +89,9 @@ export async function prepareSupplyCashPlan(
     turn,
     async (db) => {
       const plan = await prepare(db);
+      const deliveries = plan.deliveries.filter((delivery) => !isRepeatZeroDelivery(delivery));
       const count = Math.max(
-        ...[plan.deliveries, plan.damages, plan.settledPremiums, plan.txEntries].map((rows) =>
+        ...[deliveries, plan.damages, plan.settledPremiums, plan.txEntries].map((rows) =>
           Math.ceil(rows.length / CHUNK_ROWS)
         )
       );
@@ -93,7 +111,7 @@ export async function prepareSupplyCashPlan(
           projections: [],
           createdAt: now,
           result: {
-            deliveries: plan.deliveries.slice(start, end),
+            deliveries: deliveries.slice(start, end),
             damages: plan.damages.slice(start, end),
             settledPremiums: plan.settledPremiums.slice(start, end),
             txEntries: plan.txEntries.slice(start, end),

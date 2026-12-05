@@ -613,6 +613,169 @@ export async function publishFundedProducerTurn(
   if (sectorsWritten.status === "rejected") throw sectorsWritten.reason;
   if (walletRead.status === "rejected") throw walletRead.reason;
   const heldLocal = new Map(walletRead.value.map((w) => [w._id, w.cash]));
+  const tariffMeta = settled.result.close?.meta?.importTariffs as
+    (TariffClose["meta"] & { paidByAccount: Record<string, number> }) | undefined;
+  const tariffPaidBy = tariffMeta?.paidByAccount ?? {};
+  const carryTarget =
+    (settled.result.close?.meta?.publicCarryTarget as Record<string, LineCarry> | undefined) ?? {};
+  const keptCarry: Record<string, LineCarry> = {};
+  // What a public wallet keeps for next turn instead of burning: the carry
+  // target, capped at what it really holds (transition support and grants were
+  // paid from the rest).
+  const keptLocal = new Map<string, number>();
+  for (const { countryId, id } of publicReturnWallets) {
+    const target = carryTarget[countryId];
+    if (!target) continue;
+    const rate = (0, context.rateOf)(context.countryCurrency.get(countryId));
+    const held = heldLocal.get(id) ?? 0;
+    const kept = capCarry(target, Number.isFinite(held) ? held / rate : 0);
+    const keptTotal = carryTotal(kept);
+    if (!(keptTotal > 0)) continue;
+    keptCarry[countryId] = kept;
+    keptLocal.set(id, Math.min(held, keptTotal * rate));
+  }
+  const carryWrite =
+    context.carryShare > 0
+      ? timedTail("producerPublicCarry", () =>
+          producerPublicCarryCollection<{ _id: string }>(context.db).replaceOne(
+            { _id: `${context.worldEpoch}:${context.turn}` },
+            {
+              _id: `${context.worldEpoch}:${context.turn}`,
+              worldEpoch: context.worldEpoch,
+              turn: context.turn,
+              byCountry: keptCarry,
+              at: new Date(),
+            } as never,
+            { upsert: true }
+          )
+        )
+      : Promise.resolve();
+  markTail("producerPublicCarry");
+  const returnRow = (countryId: string, id: string) => {
+    const left = (heldLocal.get(id) ?? 0) - (keptLocal.get(id) ?? 0);
+    if (!(Number.isFinite(left) && left > 0)) return [];
+    const currency = context.countryCurrency.get(countryId)!;
+    return [
+      {
+        countryId,
+        walletId: id,
+        amountLocal: left,
+        currencyCode: currency,
+        localPerAnchor: (0, context.rateOf)(currency),
+      },
+    ];
+  };
+  const publicReturnRows = publicReturnWallets.flatMap((w) => returnRow(w.countryId, w.id));
+  const treasuryReturnRows = [];
+  const unfundedReturnRows = [];
+  for (const row of publicReturnRows) {
+    const budget = treasuryFunded?.get(row.countryId);
+    if (budget) treasuryReturnRows.push({ ...row, budgetId: budget.budgetId });
+    else unfundedReturnRows.push(row);
+  }
+  const investmentReturns = investmentReturnMoves(
+    context.worldEpoch,
+    context.turn,
+    investmentReturnWallets.flatMap((w) => returnRow(w.countryId, w.id))
+  );
+  // A background wallet ends the turn empty: its unspent budget and its export
+  // receipts leave the world economy, as its budget came in. The wider
+  // economy's wallet closes the same way: its unspent budget plus what its
+  // seller was paid leave through this declared return, never kept or minted.
+  const backgroundReturns = backgroundReturnMoves(
+    context.worldEpoch,
+    context.turn,
+    [
+      ...context.traders.map((t) => ({
+        countryId: t.countryId,
+        accountId: t.accountId,
+        currency: t.currency,
+      })),
+      ...wideEconomyWallets.map(([accountId, scope]) => ({
+        countryId: scope.countryId,
+        accountId,
+        currency: scope.currency,
+      })),
+    ].flatMap((t) => {
+      const held = heldLocal.get(t.accountId) ?? 0;
+      if (!(Number.isFinite(held) && held > 0)) return [];
+      return [
+        {
+          countryId: t.countryId,
+          walletId: t.accountId,
+          amountLocal: held,
+          currencyCode: t.currency,
+          localPerAnchor: (0, context.rateOf)(t.currency),
+        },
+      ];
+    })
+  );
+  const walletReturns = [
+    treasuryPublicReturnMoves(context.worldEpoch, context.turn, treasuryReturnRows),
+    batchProducerMoves(
+      context.worldEpoch,
+      context.turn,
+      publicReturnMoves(context.worldEpoch, context.turn, unfundedReturnRows)
+    ),
+    batchProducerMoves(context.worldEpoch, context.turn, investmentReturns),
+    batchProducerMoves(context.worldEpoch, context.turn, backgroundReturns),
+  ];
+  // Return unspent state/regional transport cash directly to the originating
+  // state/regional budget, never burned and never credited to federal cash.
+  const returnStatePublicWallets = async () => {
+    if (!context.statePublicFunded) return;
+    const statePublicReturnRows = statePublicReturnWallets.flatMap((w) => {
+      const left = heldLocal.get(w.id) ?? 0;
+      if (!(Number.isFinite(left) && left > 0)) return [];
+      const budget = context.statePublicFunded!.get(stateBudgetKey(w.countryId, w.stateId));
+      const currency = context.countryCurrency.get(w.countryId);
+      if (!budget || !currency) return [];
+      return [
+        {
+          countryId: w.countryId,
+          stateId: w.stateId,
+          walletId: w.id,
+          collection: budget.collection,
+          budgetId: budget.budgetId,
+          path: budget.path,
+          amountLocal: left,
+          currencyCode: currency,
+          localPerAnchor: (0, context.rateOf)(currency),
+        },
+      ];
+    });
+    if (statePublicReturnRows.length > 0)
+      await (0, context.apply)(
+        statePublicReturnMoves(context.worldEpoch, context.turn, statePublicReturnRows),
+        { statePublicBatchWorldEpoch: context.worldEpoch }
+      );
+  };
+  const returns = Promise.allSettled([
+    ...walletReturns.map(async (moves) => (0, context.apply)(moves)),
+    returnStatePublicWallets(),
+  ]);
+  markTail("walletReturns");
+  // Collected import tariffs go to each importer's Treasury cash.
+  const tariffSweep = tariffSweepMoves({
+    worldEpoch: context.worldEpoch,
+    turn: context.turn,
+    collectors: context.tariffScopes.map((s) => ({
+      countryId: s.countryId,
+      walletId: context.tariffCollector.get(s.countryId)!,
+      currency: s.currency,
+    })),
+    heldLocal,
+    budgetIdOf: (c) => context.budgetIdByCountry.get(c) ?? null,
+    rateOf: context.rateOf,
+    levyAnchorByCountry: tariffMeta?.automationLevy?.collectedByCountry,
+  });
+  const sweepWrites = Promise.allSettled([
+    ...sweepBatches(context.worldEpoch, context.turn, tariffSweep).map((batch) =>
+      (0, context.apply)(batch)
+    ),
+    recordLevyReceipts(context.db, tariffSweep),
+  ]);
+  markTail("sweepBatchesAndLevyReceipts");
   for (const sectorId of context.idleSectorIds)
     if (!receiptsBySectorId.has(sectorId))
       receiptsBySectorId.set(sectorId, { revenue: 0, profit: 0, producedUnits: 0, soldUnits: 0 });
@@ -761,9 +924,6 @@ export async function publishFundedProducerTurn(
           ...attributedBook(attributionByRow.get(JSON.stringify([row.countryId, row.commodity]))),
         }))
       : undefined;
-  const tariffMeta = settled.result.close?.meta?.importTariffs as
-    (TariffClose["meta"] & { paidByAccount: Record<string, number> }) | undefined;
-  const tariffPaidBy = tariffMeta?.paidByAccount ?? {};
   // What each background country sold and bought, read back by its macro
   // kernel so its capacity follows the trade it really did.
   const backgroundTrade =
@@ -1022,166 +1182,6 @@ export async function publishFundedProducerTurn(
 
   const outcomes = Promise.allSettled(outcomeWrites.map(async (write) => write()));
   markTail("publishMarketOutcomeAndCompanyBooks");
-  const carryTarget =
-    (settled.result.close?.meta?.publicCarryTarget as Record<string, LineCarry> | undefined) ?? {};
-  const keptCarry: Record<string, LineCarry> = {};
-  // What a public wallet keeps for next turn instead of burning: the carry
-  // target, capped at what it really holds (transition support and grants were
-  // paid from the rest).
-  const keptLocal = new Map<string, number>();
-  for (const { countryId, id } of publicReturnWallets) {
-    const target = carryTarget[countryId];
-    if (!target) continue;
-    const rate = (0, context.rateOf)(context.countryCurrency.get(countryId));
-    const held = heldLocal.get(id) ?? 0;
-    const kept = capCarry(target, Number.isFinite(held) ? held / rate : 0);
-    const keptTotal = carryTotal(kept);
-    if (!(keptTotal > 0)) continue;
-    keptCarry[countryId] = kept;
-    keptLocal.set(id, Math.min(held, keptTotal * rate));
-  }
-  const carryWrite =
-    context.carryShare > 0
-      ? timedTail("producerPublicCarry", () =>
-          producerPublicCarryCollection<{ _id: string }>(context.db).replaceOne(
-            { _id: `${context.worldEpoch}:${context.turn}` },
-            {
-              _id: `${context.worldEpoch}:${context.turn}`,
-              worldEpoch: context.worldEpoch,
-              turn: context.turn,
-              byCountry: keptCarry,
-              at: new Date(),
-            } as never,
-            { upsert: true }
-          )
-        )
-      : Promise.resolve();
-  markTail("producerPublicCarry");
-  const returnRow = (countryId: string, id: string) => {
-    const left = (heldLocal.get(id) ?? 0) - (keptLocal.get(id) ?? 0);
-    if (!(Number.isFinite(left) && left > 0)) return [];
-    const currency = context.countryCurrency.get(countryId)!;
-    return [
-      {
-        countryId,
-        walletId: id,
-        amountLocal: left,
-        currencyCode: currency,
-        localPerAnchor: (0, context.rateOf)(currency),
-      },
-    ];
-  };
-  const publicReturnRows = publicReturnWallets.flatMap((w) => returnRow(w.countryId, w.id));
-  const treasuryReturnRows = [];
-  const unfundedReturnRows = [];
-  for (const row of publicReturnRows) {
-    const budget = treasuryFunded?.get(row.countryId);
-    if (budget) treasuryReturnRows.push({ ...row, budgetId: budget.budgetId });
-    else unfundedReturnRows.push(row);
-  }
-  const investmentReturns = investmentReturnMoves(
-    context.worldEpoch,
-    context.turn,
-    investmentReturnWallets.flatMap((w) => returnRow(w.countryId, w.id))
-  );
-  // A background wallet ends the turn empty: its unspent budget and its export
-  // receipts leave the world economy, as its budget came in. The wider
-  // economy's wallet closes the same way: its unspent budget plus what its
-  // seller was paid leave through this declared return, never kept or minted.
-  const backgroundReturns = backgroundReturnMoves(
-    context.worldEpoch,
-    context.turn,
-    [
-      ...context.traders.map((t) => ({
-        countryId: t.countryId,
-        accountId: t.accountId,
-        currency: t.currency,
-      })),
-      ...wideEconomyWallets.map(([accountId, scope]) => ({
-        countryId: scope.countryId,
-        accountId,
-        currency: scope.currency,
-      })),
-    ].flatMap((t) => {
-      const held = heldLocal.get(t.accountId) ?? 0;
-      if (!(Number.isFinite(held) && held > 0)) return [];
-      return [
-        {
-          countryId: t.countryId,
-          walletId: t.accountId,
-          amountLocal: held,
-          currencyCode: t.currency,
-          localPerAnchor: (0, context.rateOf)(t.currency),
-        },
-      ];
-    })
-  );
-  const walletReturns = [
-    treasuryPublicReturnMoves(context.worldEpoch, context.turn, treasuryReturnRows),
-    batchProducerMoves(
-      context.worldEpoch,
-      context.turn,
-      publicReturnMoves(context.worldEpoch, context.turn, unfundedReturnRows)
-    ),
-    batchProducerMoves(context.worldEpoch, context.turn, investmentReturns),
-    batchProducerMoves(context.worldEpoch, context.turn, backgroundReturns),
-  ];
-  // Return unspent state/regional transport cash directly to the originating
-  // state/regional budget, never burned and never credited to federal cash.
-  const returnStatePublicWallets = async () => {
-    if (!context.statePublicFunded) return;
-    const statePublicReturnRows = statePublicReturnWallets.flatMap((w) => {
-      const left = heldLocal.get(w.id) ?? 0;
-      if (!(Number.isFinite(left) && left > 0)) return [];
-      const budget = context.statePublicFunded!.get(stateBudgetKey(w.countryId, w.stateId));
-      const currency = context.countryCurrency.get(w.countryId);
-      if (!budget || !currency) return [];
-      return [
-        {
-          countryId: w.countryId,
-          stateId: w.stateId,
-          walletId: w.id,
-          collection: budget.collection,
-          budgetId: budget.budgetId,
-          path: budget.path,
-          amountLocal: left,
-          currencyCode: currency,
-          localPerAnchor: (0, context.rateOf)(currency),
-        },
-      ];
-    });
-    if (statePublicReturnRows.length > 0)
-      await (0, context.apply)(
-        statePublicReturnMoves(context.worldEpoch, context.turn, statePublicReturnRows),
-        { statePublicBatchWorldEpoch: context.worldEpoch }
-      );
-  };
-  const returns = Promise.allSettled([
-    ...walletReturns.map(async (moves) => (0, context.apply)(moves)),
-    returnStatePublicWallets(),
-  ]);
-  markTail("walletReturns");
-  // Collected import tariffs go to each importer's Treasury cash.
-  const tariffSweep = tariffSweepMoves({
-    worldEpoch: context.worldEpoch,
-    turn: context.turn,
-    collectors: context.tariffScopes.map((s) => ({
-      countryId: s.countryId,
-      walletId: context.tariffCollector.get(s.countryId)!,
-      currency: s.currency,
-    })),
-    heldLocal,
-    budgetIdOf: (c) => context.budgetIdByCountry.get(c) ?? null,
-    rateOf: context.rateOf,
-    levyAnchorByCountry: tariffMeta?.automationLevy?.collectedByCountry,
-  });
-  const sweepWrites = Promise.allSettled([
-    ...sweepBatches(context.worldEpoch, context.turn, tariffSweep).map((batch) =>
-      (0, context.apply)(batch)
-    ),
-    recordLevyReceipts(context.db, tariffSweep),
-  ]);
-  markTail("sweepBatchesAndLevyReceipts");
 
   // Transition relief for sectors that struggle after the switch (owner
   // decision 2026-10-21): mark them and tell their owners once.
