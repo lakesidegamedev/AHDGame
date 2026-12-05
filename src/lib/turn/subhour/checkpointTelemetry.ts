@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { checkpointRunsCollection } from "@/lib/db/repositories/checkpointRuns";
 
-export type CheckpointKind = "markets" | "half-hour";
+export type CheckpointKind = "markets" | "half-hour" | "npp-group-a" | "npp-group-b";
 export type CheckpointOutcome = "running" | "clean" | "degraded" | "aborted" | "skipped";
 interface TickResult {
   turn: number;

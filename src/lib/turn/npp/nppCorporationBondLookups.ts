@@ -8,6 +8,7 @@ import type { NppCorpDecisionContext } from "./corpDecisionTypes";
 export interface NppCorporationDecisionPreload {
   groupMembership?: import("@/lib/corporations/groups/groupMembership").GroupMembership;
   corporations: readonly Corporation[];
+  cohortParity?: { modulus: number; remainder: number };
   /** Optional preloaded world sectors (used for global saturation/active buckets without re-scanning Mongo). */
   globalSectors?: readonly CorporateSector[];
   /** Optional preloaded states (used for country/open-market mapping without re-scanning Mongo). */

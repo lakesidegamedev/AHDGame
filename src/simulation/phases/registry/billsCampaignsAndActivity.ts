@@ -29,6 +29,7 @@ import { TURNS_PER_YEAR, STARTING_YEAR } from "@/lib/constants/turnTime";
 import { reconcileResetLawEnactments } from "@/lib/resetLegislation/reconcileEnactments";
 
 import { processNppActions } from "@/lib/turn/nppActionProcessing";
+import { runNppPhaseWithHourlyFallback } from "@/lib/turn/subhour/nppSubhourTick";
 
 import { processActivityLogging } from "@/lib/turn/activityLogging";
 
@@ -269,7 +270,9 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
               worldEventsSchedulerResult,
             };
           })(),
-          runtime.runPhase("nppActionProcessing", () => processNppActions(db, newTurn)),
+          runNppPhaseWithHourlyFallback(context, runtime, "nppActionProcessing", () =>
+            processNppActions(db, newTurn)
+          ),
           runtime.runPhase("activityLogging", () => processActivityLogging(db, newTurn, config)),
         ]);
         if (eventsResults.playerRandomEventsResult) {
