@@ -807,7 +807,7 @@ export async function settleSupplyAgreements(args: {
         cashClosings.push({ corporationId: corpId, balance });
       }
       if (ops.length > 0) {
-        const saved = await corporationsCollection(db).bulkWrite(ops);
+        const saved = await corporationsCollection(db).bulkWrite(ops, { ordered: false });
         if (saved.matchedCount !== ops.length)
           throw new Error("Supply settlement cash changed before publication");
       }

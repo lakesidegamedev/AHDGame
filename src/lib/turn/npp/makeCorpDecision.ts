@@ -300,20 +300,27 @@ export function makeNppCorpDecision(
 
   const primaryIndustryOnly = groupDirection?.primaryIndustryOnly === true;
   const placementLimited = operator.sectorTypes !== null || operator.countryIds !== null;
+  const allowedRegionSet = groupDirection?.regions.length ? new Set(groupDirection.regions) : null;
+  const allowedCountrySet = operator.countryIds ? new Set(operator.countryIds) : null;
   const entryPools =
-    groupDirection?.regions.length || primaryIndustryOnly || placementLimited
+    allowedRegionSet || primaryIndustryOnly || placementLimited
       ? new Map(
-          [...candidatesByCountry].map(([country, rows]) => [
-            country,
-            rows.filter((row) => {
-              const rowType = row.sectorType;
-              return (
-                (!groupDirection?.regions.length || groupDirection.regions.includes(row.stateId)) &&
-                allowsNppIndustryInvestment(operatingCorpType, rowType, primaryIndustryOnly) &&
-                operatorAllowsPlacement(operator, rowType, country)
-              );
-            }),
-          ])
+          [...candidatesByCountry].map(([country, rows]) => {
+            if (allowedCountrySet && !allowedCountrySet.has(country)) {
+              return [country, [] as typeof rows] as const;
+            }
+            return [
+              country,
+              rows.filter((row) => {
+                const rowType = row.sectorType;
+                return (
+                  (!allowedRegionSet || allowedRegionSet.has(row.stateId)) &&
+                  allowsNppIndustryInvestment(operatingCorpType, rowType, primaryIndustryOnly) &&
+                  operatorAllowsPlacement(operator, rowType, country)
+                );
+              }),
+            ] as const;
+          })
         )
       : candidatesByCountry;
 
