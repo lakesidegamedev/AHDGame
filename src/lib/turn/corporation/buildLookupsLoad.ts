@@ -180,7 +180,9 @@ export async function loadCorporationLookupInputs({
     // All active bonds — sovereigns included. Issuer-side filtering (corporate-only)
     // happens in the bondsByCorpId loop below; holder-side keeps everything so
     // sovereign bonds held by corps contribute to portfolio anchor / share price.
-    bondsCollection(db).find({ matured: false }).toArray(),
+    bondsCollection(db)
+      .find({ matured: false }, { projection: SETTLEMENT_HISTORY_EXCLUDED })
+      .toArray(),
     federalBudgetCollection(db)
       .find(
         {},

@@ -98,7 +98,7 @@ export async function prepareSupplyCashPlan(
         });
       }
       if (docs.length)
-        await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: true });
+        await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: false });
       return {
         worldId,
         turn,

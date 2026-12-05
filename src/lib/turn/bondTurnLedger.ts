@@ -128,13 +128,19 @@ export async function snapshotBondHistory(args: {
   // Get updated bonds after all price changes
   const updatedBonds = await bondsCollection(db)
     .find({ matured: false })
-    .project({ _id: 1, marketPrice: 1 })
+    .project({ _id: 1, marketPrice: 1, issuedAtTurn: 1 })
     .toArray();
 
+  // Bonds issued on this turn have guaranteed 0 prior settled interest; skip
+  // querying bondHistory for them so newly-issued bonds do not trigger fallback
+  // aggregate scans.
+  const bondsWithPriorTurns = updatedBonds.filter(
+    (b) => (b as { issuedAtTurn?: number }).issuedAtTurn !== turn
+  );
   // Calculate cumulative interest paid per bond from existing history
   const existingHistory = await loadPriorBondInterest(
     db,
-    updatedBonds.map((b) => b._id as ObjectId),
+    bondsWithPriorTurns.map((b) => b._id as ObjectId),
     turn,
     true
   );
@@ -154,14 +160,19 @@ export async function snapshotBondHistory(args: {
         createdAt: now,
       };
     });
-    await bondHistoryCollection<Document>(db).bulkWrite(
-      historyDocs.map((doc) => ({
-        updateOne: {
-          filter: { bondId: doc.bondId, turn: doc.turn },
-          update: { $setOnInsert: { _id: `bond-history:${doc.bondId}:${doc.turn}`, ...doc } },
-          upsert: true,
-        },
-      })),
+    // Filter by deterministic primary key `_id` instead of `{ bondId, turn }`,
+    // which has no compound index and would scan every historical turn per bond.
+    await bondHistoryCollection<Document & { _id: string }>(db).bulkWrite(
+      historyDocs.map((doc) => {
+        const id = `bond-history:${doc.bondId}:${doc.turn}`;
+        return {
+          updateOne: {
+            filter: { _id: id },
+            update: { $setOnInsert: { _id: id, ...doc } },
+            upsert: true,
+          },
+        };
+      }),
       { ordered: false }
     );
   }

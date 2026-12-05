@@ -222,7 +222,9 @@ async function processBondTurnInScope(
   steps.mark("sovereignLegislative");
 
   const activeBonds = await frozenBondTurnInput(db, "bonds", turn, (tx) =>
-    bondsCollection(tx).find({ matured: false }).toArray()
+    bondsCollection(tx)
+      .find({ matured: false }, { projection: SETTLEMENT_HISTORY_EXCLUDED })
+      .toArray()
   );
   steps.mark("load.frozenActiveBonds");
 
@@ -950,22 +952,27 @@ async function processBondTurnInScope(
     await bondsCollection(db).bulkWrite(bondOps, { ordered: false });
   }
 
-  for (const [currency, credit] of poolCreditsLocal)
-    await withTurnValueSettlement(
-      db,
-      "bond-pool-payout",
-      turn,
-      async (tx) => {
-        await creditBondPool(tx, currency, credit.couponsIn, "couponsIn", now, {
-          ledgerContext: poolLedgerContext,
-        });
-        await creditBondPool(tx, currency, credit.maturitiesIn, "maturitiesIn", now, {
-          ledgerContext: poolLedgerContext,
-        });
-        return true;
-      },
-      { sourceKey: `${turn}:${currency}` }
+  if (poolCreditsLocal.size > 0) {
+    await Promise.all(
+      [...poolCreditsLocal].map(([currency, credit]) =>
+        withTurnValueSettlement(
+          db,
+          "bond-pool-payout",
+          turn,
+          async (tx) => {
+            await creditBondPool(tx, currency, credit.couponsIn, "couponsIn", now, {
+              ledgerContext: poolLedgerContext,
+            });
+            await creditBondPool(tx, currency, credit.maturitiesIn, "maturitiesIn", now, {
+              ledgerContext: poolLedgerContext,
+            });
+            return true;
+          },
+          { sourceKey: `${turn}:${currency}` }
+        )
+      )
     );
+  }
 
   if (fundPaymentsAnchor.size > 0) {
     const fundPaymentOps = [...fundPaymentsAnchor]
@@ -1048,24 +1055,82 @@ async function processBondTurnInScope(
         .toArray();
       const charById = new Map(couponChars.map((c) => [c._id.toString(), c]));
 
+      type CouponFxTask = {
+        char: (typeof couponChars)[number];
+        charIdStr: string;
+        fromCurrency: CurrencyCode;
+        toCurrency: CurrencyCode;
+        amount: number;
+      };
+      const fxTasks: CouponFxTask[] = [];
       for (const [charIdStr, currencyAmounts] of charPayments) {
         const char = charById.get(charIdStr);
         if (!char) continue;
         const homeCurrency = getHomeCurrency(char);
         for (const [currency, amount] of currencyAmounts) {
           if (currency === homeCurrency || amount <= 0) continue;
-          await executeMarketMakerTrade(db, {
-            characterId: char._id,
-            countryId: char.countryId as CountryId,
+          fxTasks.push({
+            char,
+            charIdStr,
             fromCurrency: currency,
             toCurrency: homeCurrency,
             amount,
-            turn,
-            source: "auto_coupon",
-            commandId: `bond-coupon:${turn}:${charIdStr}:${currency}`,
-            quoteContext,
           });
         }
+      }
+      if (fxTasks.length > 0) {
+        // Group FX tasks into connected components sharing a character or currency
+        // so trades touching the same character or central bank run serially while
+        // disjoint currency/character components execute concurrently.
+        const parent = Array.from({ length: fxTasks.length }, (_, i) => i);
+        const findRoot = (x: number): number => {
+          while (parent[x] !== x) {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+          }
+          return x;
+        };
+        const union = (a: number, b: number) => {
+          const ra = findRoot(a);
+          const rb = findRoot(b);
+          if (ra !== rb) parent[rb] = ra;
+        };
+        const ownerByKey = new Map<string, number>();
+        for (let i = 0; i < fxTasks.length; i++) {
+          const t = fxTasks[i];
+          for (const key of [`c:${t.charIdStr}`, `fx:${t.fromCurrency}`, `fx:${t.toCurrency}`]) {
+            const prev = ownerByKey.get(key);
+            if (prev === undefined) ownerByKey.set(key, i);
+            else union(prev, i);
+          }
+        }
+        const lanes = new Map<number, CouponFxTask[]>();
+        for (let i = 0; i < fxTasks.length; i++) {
+          const root = findRoot(i);
+          let lane = lanes.get(root);
+          if (!lane) {
+            lane = [];
+            lanes.set(root, lane);
+          }
+          lane.push(fxTasks[i]);
+        }
+        await Promise.all(
+          [...lanes.values()].map(async (lane) => {
+            for (const task of lane) {
+              await executeMarketMakerTrade(db, {
+                characterId: task.char._id,
+                countryId: task.char.countryId as CountryId,
+                fromCurrency: task.fromCurrency,
+                toCurrency: task.toCurrency,
+                amount: task.amount,
+                turn,
+                source: "auto_coupon",
+                commandId: `bond-coupon:${turn}:${task.charIdStr}:${task.fromCurrency}`,
+                quoteContext,
+              });
+            }
+          })
+        );
       }
     }
   }
