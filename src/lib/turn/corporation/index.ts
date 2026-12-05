@@ -456,17 +456,20 @@ export async function processCorporationTurn(
       producerPath === "funded" ? (gameState?.worldEpochId ?? undefined) : undefined,
   });
   contractedByCorpCommodity = clearingContractedByCorpCommodity;
+  mark("marketContext");
+  let mediaEditorialTask: Promise<PromiseSettledResult<void>[]> = Promise.resolve([]);
   if (mediaEditorialEnabled && !mediaOperatingModelsEnabled && market.editorialOutletsByState) {
     const outletsByState = market.editorialOutletsByState;
-    await runJournaledStep(journal, "mediaEditorial", "refuse", () =>
-      applyMediaEditorialEffects({
-        db,
-        turn: turn ?? gameState?.currentTurn ?? 0,
-        outletsByState,
-      })
-    );
+    mediaEditorialTask = Promise.allSettled([
+      runJournaledStep(journal, "mediaEditorial", "refuse", () =>
+        applyMediaEditorialEffects({
+          db,
+          turn: turn ?? gameState?.currentTurn ?? 0,
+          outletsByState,
+        })
+      ),
+    ]);
   }
-  mark("marketContext");
 
   // Output quality (four pillars): compute per-sector quality → corp
   // averageQuality + per-commodity quality (propagates to next turn's inputs).
@@ -533,6 +536,8 @@ export async function processCorporationTurn(
       }
     }
   }
+  const [mediaEditorialResult] = await mediaEditorialTask;
+  if (mediaEditorialResult?.status === "rejected") throw mediaEditorialResult.reason;
 
   if (mediaProductSlatesEnabled && lookups.mediaProductProjectsByCorpId) {
     const mediaProjects = lookups.mediaProductProjectsByCorpId;
@@ -611,15 +616,17 @@ export async function processCorporationTurn(
   mark("autoCaretaker");
 
   // NPP engine 6: NPP-run plants right-size structural overcapacity.
-  lookups.engineSixCountries = await loadEngineSixCountries(db, lookups.corporations);
-
   // NPP engine 6 bookkeeping: once a game day, fold each NPP CEO's margin
   // against sector peers into its CEO track record. Reads last turn's sector
   // results from the snapshot, before the sheds below mutate it. No decision
   // reads it below v6, so a failure only loses one sample.
-  await runJournaledStep(journal, "nppCeoCareer", "refuse", () =>
-    runNppCeoCareerPasses(db, lookups, turn ?? 0)
-  );
+  const [engineSixCountries] = await Promise.all([
+    loadEngineSixCountries(db, lookups.corporations),
+    runJournaledStep(journal, "nppCeoCareer", "refuse", () =>
+      runNppCeoCareerPasses(db, lookups, turn ?? 0)
+    ),
+  ]);
+  lookups.engineSixCountries = engineSixCountries;
   mark("nppCeoTrackRecord");
 
   // Forensics/alt-detection audit spine: aggregate, not-per-corp entries for

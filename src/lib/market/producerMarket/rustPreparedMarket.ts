@@ -546,6 +546,7 @@ export function bindPreparedProductionMarket(
     patchSpilloverUnits: (units: ReadonlyMap<string, number>) => market.patchSpilloverUnits(units),
     wideSeededFills: () => market.wideSeededFills(),
     orderIndex: (id: string) => market.orderIndex(id),
+    setAccountCredit: (index: number, value: number) => market.setAccountCredit(index, value),
     creditAccounts,
   };
 }

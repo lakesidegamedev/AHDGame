@@ -18,6 +18,7 @@ import * as preparedMarket from "./rustPreparedMarket";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
 import { wideEconomySeededFills } from "./wideEconomyRules";
+import { closePlanningCredit } from "./planningCreditClosure";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -35,6 +36,69 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it("closes a credit-only tail with fewer physical planning passes and the same settlement", () => {
+    const base: RustMarketInput = {
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 0 },
+      ],
+      offers: [offer("food", "food", 1, 1)],
+      orders: [
+        {
+          id: "buy",
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 1,
+          maximumUnitPrice: 1,
+        },
+      ],
+      credit: { buyer: 50 },
+    };
+    const run = (fast: boolean) => {
+      const prepared = preparedMarket.prepareRustSettleProducerMarket(base)!;
+      const credit: Record<string, number> = { buyer: 50 };
+      const cut = (id: string, cash: number) => {
+        if (credit[id] == null || !(cash < -1e-9)) return false;
+        const next = Math.max(0, credit[id] + cash * (1 + 1e-9) - 1e-9);
+        if (next > 0) credit[id] = next;
+        else delete credit[id];
+        return true;
+      };
+      let planningPasses = 0;
+      let creditPasses = 0;
+      for (; planningPasses < 100; planningPasses++) {
+        const balances = prepared.settlePlanningPass();
+        const changed = cut("buyer", balances.accountCash(1));
+        if (!changed) break;
+        prepared.setAccountCredit(1, credit.buyer ?? 0);
+        if (fast)
+          closePlanningCredit(
+            {
+              creditAccounts: [{ id: "buyer", index: 1 }],
+              settleCreditPass: () => prepared.settleCreditPass(),
+              setAccountCredit: (index, value) => prepared.setAccountCredit(index, value),
+            },
+            credit,
+            cut,
+            () => {
+              creditPasses++;
+            }
+          );
+      }
+      const result = prepared.settleFullPass();
+      prepared.dispose();
+      return { result, planningPasses, creditPasses, credit };
+    };
+    const baseline = run(false);
+    const fast = run(true);
+    expect(baseline.planningPasses).toBeGreaterThan(40);
+    expect(fast.planningPasses).toBeLessThan(10);
+    expect(fast.creditPasses).toBeGreaterThan(0);
+    expect(fast.credit).toEqual(baseline.credit);
+    expect(fast.result).toStrictEqual(baseline.result);
+  });
   it("returns compact fallback units and costs while receipt fills stay omitted", () => {
     const base: RustMarketInput = {
       turn: 8,

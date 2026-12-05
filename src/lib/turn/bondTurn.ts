@@ -329,43 +329,56 @@ async function processBondTurnInScope(
   invalidateSovereignPricingSnapshot();
   steps.mark("sovereignLegislative");
 
-  const activeBonds = await frozenBondTurnInput(
-    db,
-    "bonds",
-    turn,
-    async (tx) => {
-      if (config?.treasuryCashLedgerEnabled !== true)
-        return bondsCollection(tx)
-          .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 })
-          .toArray();
-      const [withHolders, withoutHolders] = await Promise.all([
-        bondsCollection(tx)
-          .find(
-            {
-              matured: false,
-              $or: [{ issuerType: { $ne: "sovereign" } }, { maturityTurn: { $lte: turn } }],
-            },
-            { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 }
-          )
-          .toArray(),
-        bondsCollection(tx)
-          .find(
-            { matured: false, issuerType: "sovereign", maturityTurn: { $gt: turn } },
-            { projection: ACTIVE_BOND_PROJECTION_WITHOUT_HOLDERS, batchSize: 2_000 }
-          )
-          .toArray(),
-      ]);
-      return [
-        ...withHolders.filter(
-          (bond) => bond.issuerType !== "sovereign" || bond.maturityTurn <= turn
-        ),
-        ...withoutHolders
-          .filter((bond) => bond.issuerType === "sovereign" && bond.maturityTurn > turn)
-          .map((bond) => ({ ...bond, holders: [] })),
-      ];
-    },
-    worldId
-  );
+  const [activeBonds, centralBanks, funds] = await waitForBondWork([
+    frozenBondTurnInput(
+      db,
+      "bonds",
+      turn,
+      async (tx) => {
+        if (config?.treasuryCashLedgerEnabled !== true)
+          return bondsCollection(tx)
+            .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 })
+            .toArray();
+        const [withHolders, withoutHolders] = await Promise.all([
+          bondsCollection(tx)
+            .find(
+              {
+                matured: false,
+                $or: [{ issuerType: { $ne: "sovereign" } }, { maturityTurn: { $lte: turn } }],
+              },
+              { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 }
+            )
+            .toArray(),
+          bondsCollection(tx)
+            .find(
+              { matured: false, issuerType: "sovereign", maturityTurn: { $gt: turn } },
+              { projection: ACTIVE_BOND_PROJECTION_WITHOUT_HOLDERS, batchSize: 2_000 }
+            )
+            .toArray(),
+        ]);
+        return [
+          ...withHolders.filter(
+            (bond) => bond.issuerType !== "sovereign" || bond.maturityTurn <= turn
+          ),
+          ...withoutHolders
+            .filter((bond) => bond.issuerType === "sovereign" && bond.maturityTurn > turn)
+            .map((bond) => ({ ...bond, holders: [] })),
+        ];
+      },
+      worldId
+    ),
+    centralBanksCollection(db)
+      .find({})
+      .project<Pick<CentralBank, "_id" | "countryId" | "primeRate" | "monetaryAuthorityId">>({
+        countryId: 1,
+        primeRate: 1,
+        monetaryAuthorityId: 1,
+      })
+      .toArray(),
+    indexFundsCollection<Document>(db)
+      .find({}, { projection: { anchorCurrencyCode: 1 } })
+      .toArray(),
+  ]);
   steps.mark("load.frozenActiveBonds");
 
   // Fund the exact holder snapshot this bond turn will pay. A funding failure
@@ -428,51 +441,39 @@ async function processBondTurnInScope(
       if (h.corporationId) holderCorpIds.add(h.corporationId.toString());
   }
   const allCorpIds = new Set([...corpIds, ...holderCorpIds]);
-  const [corporations, { quoteContext, fxByCurrency, spreadStrengths }, centralBanks, funds] =
-    await waitForBondWork([
-      frozenBondTurnInput<Corporation>(
-        db,
-        "corporations",
-        turn,
-        async (tx) =>
-          allCorpIds.size === 0
-            ? []
-            : corporationsCollection(tx)
-                .find(
-                  { _id: { $in: [...allCorpIds].map((id) => new ObjectId(id)) } },
-                  {
-                    projection: {
-                      countryId: 1,
-                      countryOwnerId: 1,
-                      liquidCurrencyCode: 1,
-                      liquidCapital: 1,
-                      sharePrice: 1,
-                      totalShares: 1,
-                      bondDefaultCreditPenaltyUntilTurn: 1,
-                      operatingCashArrearsByCurrency: 1,
-                      federalTaxArrearsAnchorByCountry: 1,
-                      userId: 1,
-                      name: 1,
-                      sequentialId: 1,
-                    } satisfies Partial<Record<keyof Corporation, 1>>,
-                  }
-                )
-                .toArray(),
-        worldId
-      ),
-      loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
-      centralBanksCollection(db)
-        .find({})
-        .project<Pick<CentralBank, "_id" | "countryId" | "primeRate" | "monetaryAuthorityId">>({
-          countryId: 1,
-          primeRate: 1,
-          monetaryAuthorityId: 1,
-        })
-        .toArray(),
-      indexFundsCollection<Document>(db)
-        .find({}, { projection: { anchorCurrencyCode: 1 } })
-        .toArray(),
-    ]);
+  const [corporations, { quoteContext, fxByCurrency, spreadStrengths }] = await waitForBondWork([
+    frozenBondTurnInput<Corporation>(
+      db,
+      "corporations",
+      turn,
+      async (tx) =>
+        allCorpIds.size === 0
+          ? []
+          : corporationsCollection(tx)
+              .find(
+                { _id: { $in: [...allCorpIds].map((id) => new ObjectId(id)) } },
+                {
+                  projection: {
+                    countryId: 1,
+                    countryOwnerId: 1,
+                    liquidCurrencyCode: 1,
+                    liquidCapital: 1,
+                    sharePrice: 1,
+                    totalShares: 1,
+                    bondDefaultCreditPenaltyUntilTurn: 1,
+                    operatingCashArrearsByCurrency: 1,
+                    federalTaxArrearsAnchorByCountry: 1,
+                    userId: 1,
+                    name: 1,
+                    sequentialId: 1,
+                  } satisfies Partial<Record<keyof Corporation, 1>>,
+                }
+              )
+              .toArray(),
+      worldId
+    ),
+    loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
+  ]);
   steps.mark("load.corporationsAndPricing");
   const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
   const natcorpIds = new Set(

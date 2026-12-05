@@ -459,25 +459,21 @@ function prepareProcessCorporationAccount(
   // Per-sector state/country ATTRIBUTION is preserved proportionally; a
   // corp with no losing sectors has scale = 1 and is byte-identical.
   let consolidatedNet = 0;
+  const taxableIncomeBySector: number[] = [];
   for (const s of sectorResults) {
     const revenueShare = corpRevenue > 0 ? s.hourlyRevenue / corpRevenue : 0;
     const sectorNetIncome =
       s.hourlyRevenue * (s.effectiveMargin / 100) - corpLevelTaxCosts * revenueShare;
     consolidatedNet += sectorNetIncome;
+    taxableIncomeBySector.push(sectorNetIncome);
   }
-  const lossOffsetScale = consolidatedTaxScale(
-    sectorResults.map(
-      (s) =>
-        s.hourlyRevenue * (s.effectiveMargin / 100) -
-        corpLevelTaxCosts * (corpRevenue > 0 ? s.hourlyRevenue / corpRevenue : 0)
-    )
-  );
+  const lossOffsetScale = consolidatedTaxScale(taxableIncomeBySector);
   const sectorTaxAssessments = new Map<string, SectorTaxAssessment>();
 
-  for (const s of sectorResults) {
+  for (let index = 0; index < sectorResults.length; index++) {
+    const s = sectorResults[index]!;
     const revenueShare = corpRevenue > 0 ? s.hourlyRevenue / corpRevenue : 0;
-    const sectorOpIncome = s.hourlyRevenue * (s.effectiveMargin / 100);
-    const sectorNetIncome = sectorOpIncome - corpLevelTaxCosts * revenueShare;
+    const sectorNetIncome = taxableIncomeBySector[index]!;
     const sectorTaxable = Math.max(0, sectorNetIncome) * lossOffsetScale;
 
     // Domestic = corp HQ'd in the same country as this sector.

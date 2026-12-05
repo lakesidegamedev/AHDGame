@@ -389,28 +389,15 @@ export async function buildCorporationLookups(
       playerCeoIds.set(corp.ceoId.toString(), corp.ceoId);
     }
   }
-  const ceoStatByCharId = new Map<string, number>();
-  if (playerCeoIds.size > 0) {
-    const ceoChars = await charactersCollection(db)
-      .find(
-        { _id: { $in: [...playerCeoIds.values()] } },
-        { projection: { "stats.businessAcumen": 1 } }
-      )
-      .toArray();
-    for (const ch of ceoChars) {
-      ceoStatByCharId.set(ch._id.toString(), ch.stats?.businessAcumen ?? NEUTRAL_STAT);
-    }
-  }
-  const ceoBusinessAcumenByCorpId = new Map<string, number>();
-  for (const corp of corporations) {
-    if (!corp.ceoId || corp.ceoVacant || (corp.ceoType !== "character" && corp.ceoType != null)) {
-      continue;
-    }
-    const stat = ceoStatByCharId.get(corp.ceoId.toString());
-    if (stat != null) {
-      ceoBusinessAcumenByCorpId.set(corp._id.toString(), stat);
-    }
-  }
+  const ceoCharsRead =
+    playerCeoIds.size > 0
+      ? charactersCollection(db)
+          .find(
+            { _id: { $in: [...playerCeoIds.values()] } },
+            { projection: { "stats.businessAcumen": 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]);
 
   // Sum of `totalIssued` for each corp's active (non-defaulted) corporate bonds —
   // subtracted from balance-sheet equity in the share-price formula so issuing a
@@ -1047,7 +1034,7 @@ export async function buildCorporationLookups(
   // the identical clamp for market supply) runs AFTER sector income is
   // calculated — the capacity revenue haircut needs these while processing
   // sectors. Mirrors the revenueBasedOutput construction in commodityPriceTurn.
-  const [extractionLookups, corporateLoanDebtByCorpId, automationPolicyByCountry] =
+  const [extractionLookups, corporateLoanDebtByCorpId, automationPolicyByCountry, ceoChars] =
     await Promise.all([
       buildExtractionAndPortfolioLookups({
         allSectors,
@@ -1070,7 +1057,20 @@ export async function buildCorporationLookups(
       }),
       corporateLoanDebtRead,
       automationPoliciesRead,
+      ceoCharsRead,
     ]);
+  const ceoStatByCharId = new Map<string, number>();
+  for (const ch of ceoChars) {
+    ceoStatByCharId.set(ch._id.toString(), ch.stats?.businessAcumen ?? NEUTRAL_STAT);
+  }
+  const ceoBusinessAcumenByCorpId = new Map<string, number>();
+  for (const corp of corporations) {
+    if (!corp.ceoId || corp.ceoVacant || (corp.ceoType !== "character" && corp.ceoType != null)) {
+      continue;
+    }
+    const stat = ceoStatByCharId.get(corp.ceoId.toString());
+    if (stat != null) ceoBusinessAcumenByCorpId.set(corp._id.toString(), stat);
+  }
   const {
     gameState,
     eraYear,
