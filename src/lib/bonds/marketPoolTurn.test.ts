@@ -16,6 +16,7 @@ import { loadCountrySovereignSnapshots } from "@/lib/sovereignDefault/snapshotLo
 import { computeMarketDemand } from "@/lib/sovereignDefault/marketDemand";
 import {
   countriesForCurrency,
+  latestMoneySupplyByCurrency,
   planPoolCashMoves,
   processBondMarketPoolTurn,
 } from "./marketPoolTurn";
@@ -52,6 +53,14 @@ describe("countriesForCurrency", () => {
 });
 
 describe("processBondMarketPoolTurn", () => {
+  it("uses the previous-turn snapshot without an aggregate when every currency is present", async () => {
+    db.collectionMocks.moneySupplySnapshots.find.mockReturnValue({
+      toArray: async () => [{ currencyCode: "GBP", m2: 12_000, turn: 583 }],
+    });
+    const latest = await latestMoneySupplyByCurrency(db as Db, ["GBP"], 584);
+    expect(latest.get("GBP")?.m2).toBe(12_000);
+    expect(db.collectionMocks.moneySupplySnapshots.aggregate).not.toHaveBeenCalled();
+  });
   it("re-sizes the target from M2, mints nothing into a short pool, and stores sovereign appetite", async () => {
     db.collectionMocks.bondMarketPools.find.mockReturnValue({
       toArray: async () => [{ _id: "GBP", cashLocal: 100, targetCashLocal: 5 }],
@@ -68,20 +77,22 @@ describe("processBondMarketPoolTurn", () => {
 
     // Target becomes 5% of 10,000 = 500; the pool is 400 short and stays short.
     expect(result.sweptLocalByCurrency.GBP).toBeUndefined();
-    expect(db.collectionMocks.bondMarketPools.updateOne).not.toHaveBeenCalledWith(
-      { _id: "GBP" },
-      expect.objectContaining({ $inc: expect.anything() }),
-      expect.anything()
-    );
-    expect(db.collectionMocks.bondMarketPools.updateOne).toHaveBeenLastCalledWith(
-      { _id: "GBP" },
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          targetCashLocal: 500,
-          appetiteByCountry: expect.objectContaining({ UK: 0.732 }),
-          lastTurn: 584,
-        }),
-      })
+    expect(db.collectionMocks.bondMarketPools.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: "GBP" },
+            update: {
+              $set: expect.objectContaining({
+                targetCashLocal: 500,
+                appetiteByCountry: expect.objectContaining({ UK: 0.732 }),
+                lastTurn: 584,
+              }),
+            },
+          },
+        },
+      ],
+      { ordered: false }
     );
     expect(result.appetitesRefreshed).toBeGreaterThan(0);
   });
@@ -109,9 +120,13 @@ describe("processBondMarketPoolTurn", () => {
       ...countriesForCurrency("GBP"),
       ...countriesForCurrency("USD"),
     ]);
-    const appetites = db.collectionMocks.bondMarketPools.updateOne.mock.calls
-      .map(([filter, update]) => [filter, (update as { $set?: Record<string, unknown> }).$set])
-      .filter(([, set]) => set?.appetiteByCountry);
+    const appetites = db.collectionMocks.bondMarketPools.bulkWrite.mock.calls[0]![0].map(
+      ({
+        updateOne,
+      }: {
+        updateOne: { filter: unknown; update: { $set?: Record<string, unknown> } };
+      }) => [updateOne.filter, updateOne.update.$set]
+    ).filter(([, set]) => set?.appetiteByCountry);
     const expected = (currency: "GBP" | "USD") =>
       Object.fromEntries(
         countriesForCurrency(currency).map((code) => [code, code === "UK" ? 0.5 : 0.9])
@@ -141,11 +156,16 @@ describe("processBondMarketPoolTurn", () => {
 
     await processBondMarketPoolTurn(db as unknown as Db, 584, new Date());
 
-    expect(db.collectionMocks.bondMarketPools.updateOne).toHaveBeenLastCalledWith(
-      { _id: "GBP" },
-      expect.objectContaining({
-        $set: expect.objectContaining({ targetCashLocal: 6_000, m2Local: 10_000 }),
-      })
+    expect(db.collectionMocks.bondMarketPools.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: "GBP" },
+            update: { $set: expect.objectContaining({ targetCashLocal: 6_000, m2Local: 10_000 }) },
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
 

@@ -133,6 +133,8 @@ import { emitTxBulk, type TxInput } from "@/lib/financialTxLog/emit";
 import type { EquityMarketPool, ShareOrder } from "@/lib/db/types";
 import { workerConfig } from "@/lib/config/worker";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { isSingleplayer } from "@/lib/singleplayer";
 export {
   INDEX_FUND_NAV_CONCURRENCY,
   shouldRebalanceIndexFundConstituents,
@@ -243,6 +245,136 @@ export async function runIndexFundCron(
   return withBondPoolLedgerSnapshot(db, options?.currentTurn, () => runFundCron(db, options));
 }
 
+export async function runNppFundInvestingSubhour(db: Db, turn: number) {
+  const { processNPPFundInvestments, NPP_FUND_INVESTMENT_INTERVAL } =
+    await import("@/lib/indexFunds/nppInvesting");
+  const result = await processNPPFundInvestments(db, {
+    currentTurn: turn,
+    budgetMultiplier: NPP_FUND_INVESTMENT_INTERVAL,
+    cohortInterval: NPP_FUND_INVESTMENT_INTERVAL,
+  });
+  if (result.errors.length) throw new Error(result.errors.join("; "));
+  return result;
+}
+
+async function refreshFundEquityLiquidityQuotes(input: {
+  db: Db;
+  turn: number;
+  exchangeRates: Awaited<ReturnType<typeof loadExchangeRates>>;
+  candidateCorps: Awaited<ReturnType<typeof loadIndexFundCandidateCorporations>>;
+  bondDeployThresholds: Awaited<ReturnType<typeof loadTxThresholds>>;
+  turnLengthMinutes: Awaited<ReturnType<typeof loadTurnLengthMinutes>>;
+  equityLiquidityEnabled: boolean;
+}): Promise<{ quotePairs: number; depthAnchor: number }> {
+  const {
+    db,
+    exchangeRates,
+    candidateCorps,
+    bondDeployThresholds,
+    turnLengthMinutes,
+    equityLiquidityEnabled,
+  } = input;
+  const currentTurn = input.turn;
+  const activeQuoteFunds = await listActiveFunds(db);
+  const [quoteBondValueByFundId, currentQueuedUnits] = await Promise.all([
+    sumFundBondHoldingsByFundId(db, activeQuoteFunds, exchangeRates),
+    loadQueuedRedemptionUnitsByFundId(
+      db,
+      activeQuoteFunds.map((fund) => fund._id)
+    ),
+  ]);
+  const openBidsByFundId = await loadOpenBuyBidsByFundId(
+    db,
+    activeQuoteFunds.flatMap((fund) =>
+      fundCashBufferShortfall(fund, quoteBondValueByFundId.get(String(fund._id)) ?? 0) > 0.01
+        ? [fund._id]
+        : []
+    )
+  );
+  const restoredFunds = await boundedParallelMap(activeQuoteFunds, 16, (fund) =>
+    restoreFundCashBuffer(
+      db,
+      fund,
+      quoteBondValueByFundId.get(String(fund._id)) ?? 0,
+      exchangeRates,
+      currentTurn,
+      {
+        openBids: openBidsByFundId.get(String(fund._id)) ?? [],
+        thresholds: bondDeployThresholds,
+        turnLengthMinutes,
+      }
+    )
+  );
+  const quoteFunds: IndexFund[] = [];
+  restoredFunds.forEach((restored, index) => {
+    const fundId = String(activeQuoteFunds[index]!._id);
+    quoteBondValueByFundId.set(fundId, restored.bondPrincipalAnchor);
+    if (!currentQueuedUnits.has(fundId)) quoteFunds.push(restored.fund);
+  });
+  const fxByCurrency = new Map<CurrencyCode, number>(
+    Object.entries(exchangeRates)
+      .filter(([, rate]) => typeof rate === "number" && rate > 0)
+      .map(([code, rate]) => [code as CurrencyCode, rate as number])
+  );
+  const quoteListings = candidateCorps.flatMap((corp) => {
+    const referencePriceLocal = resolveShareExecutionPrice(corp);
+    if (!Number.isFinite(referencePriceLocal) || referencePriceLocal <= 0) return [];
+    const fxRate = fxRateForCorpFromMap(corp, fxByCurrency);
+    const referencePriceAnchor = corpLiquidCapitalToAnchor(referencePriceLocal, corp, fxRate);
+    if (!Number.isFinite(referencePriceAnchor) || referencePriceAnchor <= 0) return [];
+    return [
+      {
+        corporationId: corp._id,
+        referencePriceLocal,
+        referencePriceAnchor,
+        totalShares: corp.totalShares,
+        fxRate,
+        type: corp.type,
+        secondaryType: corp.secondaryType,
+        corporation: corp,
+      },
+    ];
+  });
+  const liquidity = await refreshEquityLiquidityFacility({
+    db,
+    turn: currentTurn,
+    enabled: equityLiquidityEnabled,
+    funds: quoteFunds,
+    bondValueByFundId: quoteBondValueByFundId,
+    listings: quoteListings,
+    totalListings: candidateCorps.length,
+    thresholds: bondDeployThresholds,
+    turnLengthMinutes,
+  });
+  return {
+    quotePairs: liquidity.quotePairsPlaced,
+    depthAnchor: liquidity.bidDepthAnchor + liquidity.askDepthAnchor,
+  };
+}
+
+export async function runEquityLiquiditySubhour(db: Db, turn: number) {
+  const [config, exchangeRates, candidateCorps, bondDeployThresholds, turnLengthMinutes] =
+    await Promise.all([
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { equityLiquidityFacilityEnabled: 1 } }
+      ),
+      loadExchangeRates(db),
+      loadIndexFundCandidateCorporations(db),
+      loadTxThresholds(db),
+      loadTurnLengthMinutes(db),
+    ]);
+  return refreshFundEquityLiquidityQuotes({
+    db,
+    turn,
+    exchangeRates,
+    candidateCorps,
+    bondDeployThresholds,
+    turnLengthMinutes,
+    equityLiquidityEnabled: config?.equityLiquidityFacilityEnabled === true,
+  });
+}
+
 async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<FundCronResult> {
   const result: FundCronResult = {
     fundsProcessed: 0,
@@ -296,16 +428,34 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     _tPrev = nowMs;
   };
 
-  const liquidityConfig = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    {
-      projection: {
-        indexFundBondLiquidityEnabled: 1,
-        domesticSovereignBondCoverageEnabled: 1,
-        equityLiquidityFacilityEnabled: 1,
-      },
-    }
-  );
+  const [liquidityConfig, subhourState] = await Promise.all([
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      {
+        projection: {
+          indexFundBondLiquidityEnabled: 1,
+          domesticSovereignBondCoverageEnabled: 1,
+          equityLiquidityFacilityEnabled: 1,
+          simSandbox: 1,
+        },
+      }
+    ),
+    isSingleplayer()
+      ? Promise.resolve(null)
+      : gameStateCollection(db).findOne(
+          { _id: "current" },
+          { projection: { fastMode: 1, subhourNppTurns: 1 } }
+        ),
+  ]);
+  const completedSubhourStep = (phase: string) =>
+    !isSingleplayer() &&
+    !subhourState?.fastMode &&
+    !liquidityConfig?.simSandbox &&
+    (
+      subhourState as typeof subhourState & {
+        subhourNppTurns?: { completed?: Record<string, number> };
+      }
+    )?.subhourNppTurns?.completed?.[phase] === currentTurn;
   const bondLiquidityEnabled = liquidityConfig?.indexFundBondLiquidityEnabled === true;
   // domestic coverage: off (or unset) skips the ensure entirely, so the
   // pass is unchanged. On, missing home-sovereign funds are seeded before the
@@ -1096,7 +1246,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     Math.floor(options?.nppCohortInterval ?? NPP_FUND_INVESTMENT_INTERVAL)
   );
   const runNppInvesting = currentTurn > 0 && options?.nppInvestingEnabled !== false;
-  if (runNppInvesting) {
+  if (runNppInvesting && !completedSubhourStep("nppFundInvesting")) {
     try {
       const nppResult = await processNPPFundInvestments(db, {
         currentTurn,
@@ -1144,80 +1294,18 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // mutation has settled. Disabling the gate cancels and refunds prior bids in
   // the same pass, providing an immediate rollback path.
   try {
-    if (refreshEquityQuotes) {
-      const activeQuoteFunds = await listActiveFunds(db);
-      const [quoteBondValueByFundId, currentQueuedUnits] = await Promise.all([
-        sumFundBondHoldingsByFundId(db, activeQuoteFunds, exchangeRates),
-        loadQueuedRedemptionUnitsByFundId(
-          db,
-          activeQuoteFunds.map((fund) => fund._id)
-        ),
-      ]);
-      const openBidsByFundId = await loadOpenBuyBidsByFundId(
-        db,
-        activeQuoteFunds.flatMap((fund) =>
-          fundCashBufferShortfall(fund, quoteBondValueByFundId.get(String(fund._id)) ?? 0) > 0.01
-            ? [fund._id]
-            : []
-        )
-      );
-      const restoredFunds = await boundedParallelMap(activeQuoteFunds, 16, (fund) =>
-        restoreFundCashBuffer(
-          db,
-          fund,
-          quoteBondValueByFundId.get(String(fund._id)) ?? 0,
-          exchangeRates,
-          currentTurn,
-          {
-            openBids: openBidsByFundId.get(String(fund._id)) ?? [],
-            thresholds: bondDeployThresholds,
-            turnLengthMinutes,
-          }
-        )
-      );
-      const quoteFunds: IndexFund[] = [];
-      restoredFunds.forEach((restored, index) => {
-        const fundId = String(activeQuoteFunds[index]!._id);
-        quoteBondValueByFundId.set(fundId, restored.bondPrincipalAnchor);
-        if (!currentQueuedUnits.has(fundId)) quoteFunds.push(restored.fund);
-      });
-      const fxByCurrency = new Map<CurrencyCode, number>(
-        Object.entries(exchangeRates)
-          .filter(([, rate]) => typeof rate === "number" && rate > 0)
-          .map(([code, rate]) => [code as CurrencyCode, rate as number])
-      );
-      const quoteListings = candidateCorps.flatMap((corp) => {
-        const referencePriceLocal = resolveShareExecutionPrice(corp);
-        if (!Number.isFinite(referencePriceLocal) || referencePriceLocal <= 0) return [];
-        const fxRate = fxRateForCorpFromMap(corp, fxByCurrency);
-        const referencePriceAnchor = corpLiquidCapitalToAnchor(referencePriceLocal, corp, fxRate);
-        if (!Number.isFinite(referencePriceAnchor) || referencePriceAnchor <= 0) return [];
-        return [
-          {
-            corporationId: corp._id,
-            referencePriceLocal,
-            referencePriceAnchor,
-            totalShares: corp.totalShares,
-            fxRate,
-            type: corp.type,
-            secondaryType: corp.secondaryType,
-            corporation: corp,
-          },
-        ];
-      });
-      const liquidity = await refreshEquityLiquidityFacility({
+    if (refreshEquityQuotes && !completedSubhourStep("equityLiquidity")) {
+      const liquidity = await refreshFundEquityLiquidityQuotes({
         db,
         turn: currentTurn,
-        enabled: equityLiquidityEnabled,
-        funds: quoteFunds,
-        bondValueByFundId: quoteBondValueByFundId,
-        listings: quoteListings,
-        totalListings: candidateCorps.length,
-        thresholds: bondDeployThresholds,
+        exchangeRates,
+        candidateCorps,
+        bondDeployThresholds,
         turnLengthMinutes,
+        equityLiquidityEnabled,
       });
-      result.equityLiquidityQuotePairs = liquidity.quotePairsPlaced;
-      result.equityLiquidityDepthAnchor = liquidity.bidDepthAnchor + liquidity.askDepthAnchor;
+      result.equityLiquidityQuotePairs = liquidity.quotePairs;
+      result.equityLiquidityDepthAnchor = liquidity.depthAnchor;
     } else if (!equityLiquidityEnabled) {
       // Cancel stale quotes immediately when the facility is disabled.
       await refreshEquityLiquidityFacility({

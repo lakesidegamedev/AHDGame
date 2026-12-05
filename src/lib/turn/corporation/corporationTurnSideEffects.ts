@@ -53,6 +53,7 @@ import {
 import { persistMediaProductSales } from "@/lib/products/mediaProductSales";
 import { applyMediaEditorialEffects } from "@/lib/mediaEditorial/applyEffects";
 import { processNppSupplyAgreements } from "@/lib/turn/npp/nppSupplyAgreements";
+import { nppPhaseCompletedSubhour } from "@/lib/turn/subhour/nppSubhourTick";
 import { processNppProspecting } from "@/lib/turn/npp/nppProspecting";
 import { processNppCorpTreasury } from "@/lib/turn/npp/nppCorpTreasury";
 import { distributeConversionSpreadsBatch } from "@/lib/currency/marketMaker";
@@ -674,12 +675,21 @@ export async function runCorporationTurnSideEffects({
 
   // Contracts read the post-bulkWrite snapshot, so this turn's mothball and
   // production-policy writes are visible to matching.
-  await runJournaledStep(journal, "nppSupplyAgreements", "refuse", () =>
-    processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled, {
-      config: marketGovernorConfig ?? null,
-      gameState,
-    })
-  );
+  if (
+    !gameState ||
+    turn === undefined ||
+    !nppPhaseCompletedSubhour(
+      { gameState, config: marketGovernorConfig, newTurn: turn },
+      "nppSupplyAgreements"
+    )
+  ) {
+    await runJournaledStep(journal, "nppSupplyAgreements", "refuse", () =>
+      processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled, {
+        config: marketGovernorConfig ?? null,
+        gameState,
+      })
+    );
+  }
   mark("nppSupplyAgreements");
 
   const nppProspects = await runJournaledStepWithOutput(journal, "nppProspecting", "refuse", () =>

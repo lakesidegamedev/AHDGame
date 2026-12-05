@@ -547,8 +547,10 @@ export async function initializeCronJobs() {
 
   if (!runtimeConfig.singleplayer()) {
     const nppSlots = [
+      { offset: 12, group: "postTurn", checkpoint: "npp-post-turn" },
       { offset: 19, retryOffset: 26, group: "groupA", checkpoint: "npp-group-a" },
       { offset: 39, group: "groupB", checkpoint: "npp-group-b" },
+      { offset: 48, group: "preTurn", checkpoint: "npp-pre-turn" },
     ] as const;
     nppSubhourCrons = nppSlots.map(({ offset, group, checkpoint, ...retry }) =>
       cron.schedule(

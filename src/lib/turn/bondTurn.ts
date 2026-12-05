@@ -1199,11 +1199,9 @@ async function processBondTurnInScope(
     (credit.ownerCollection === "characters" ? charPayments : imperialPayments)
       .get(credit.characterId.toHexString())
       ?.set(credit.currency, credit.net);
+  const charNameById = new Map<string, string>();
   if (charPayments.size > 0) {
-    // Auto-convert bond income (coupons + maturity returns) to each holder's
-    // home currency. One trade per (character, foreign currency) aggregating all
-    // bond payments received in that currency this turn — contributes to forex
-    // volume pressure. Gated on forexEnabled.
+    // Aggregate each holder's foreign bond income into one conversion per currency.
     if (forexEnabled) {
       const couponCharIds = [...charPayments.keys()].map((id) => new ObjectId(id));
       const couponChars = await (
@@ -1212,7 +1210,7 @@ async function processBondTurnInScope(
         .find({ _id: { $in: couponCharIds } })
         .toArray();
       const charById = new Map(couponChars.map((c) => [c._id.toString(), c]));
-
+      for (const [id, char] of charById) charNameById.set(id, char.name);
       type CouponFxTask = {
         char: (typeof couponChars)[number];
         charIdStr: string;
@@ -1378,7 +1376,16 @@ async function processBondTurnInScope(
     ],
     [
       "tail.financialLog",
-      () => emitBondTurnLedger({ db, txBondEntries, govCouponByCountry, turn, now }),
+      () =>
+        emitBondTurnLedger({
+          db,
+          txBondEntries,
+          govCouponByCountry,
+          turn,
+          now,
+          corpNameById: new Map([...corpMap].map(([id, corp]) => [id, corp.name])),
+          charNameById,
+        }),
     ],
     [
       "tail.couponFees",
