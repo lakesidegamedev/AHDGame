@@ -4,6 +4,7 @@
 export class PreparedBinMarket {
     free(): void;
     [Symbol.dispose](): void;
+    encode_last_output(): Uint8Array;
     constructor(u32s: Uint32Array, f64s: Float64Array);
     patch_cash(cash: Float64Array): void;
     patch_credit(idxs: Uint32Array, credit: Float64Array): void;

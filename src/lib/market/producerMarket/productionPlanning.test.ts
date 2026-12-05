@@ -108,7 +108,8 @@ describe("production planning execution limits", () => {
         const have =
           energy.stock +
           energy.orderIds.reduce(
-            (sum, id, index) => sum + (deliveredOf(id, energy.orderIndices[index]) ?? 0),
+            (sum, id, index) =>
+              sum + (deliveredOf(id, energy.orderIndexData[energy.orderIndexOffset + index]) ?? 0),
             0
           );
         const fill = Math.min(1, have / (previous * energy.unitsPerOutput));

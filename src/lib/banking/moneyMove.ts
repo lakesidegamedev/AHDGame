@@ -174,6 +174,7 @@ interface MoneyMoveRecord {
   kind: string;
   turn?: number;
   status: MoneyMoveStatus;
+  ackRevision?: number;
   legs: MoneyMoveRecordLeg[];
   /** Added by the settlement journal in the original claim, never a second record. */
   projections?: { applied?: boolean; appliedAt?: Date | null }[];
@@ -280,6 +281,7 @@ export async function claimMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMove
     kind: move.kind,
     turn: move.turn,
     status: "partial",
+    ackRevision: 0,
     legs: legs.map((leg) => ({
       kind: leg.kind,
       amount: Math.max(0, leg.amount),
@@ -351,6 +353,7 @@ export async function completeMoneyMove(
         ...(error ? { error } : {}),
         ...appliedFields,
       },
+      ...(status === "partial" ? { $inc: { ackRevision: 1 } } : { $unset: { ackRevision: "" } }),
     }
   );
 }
@@ -556,7 +559,10 @@ async function acknowledgeLeg(
       [`${path}.applied`]: false,
       [`${path}.refusal`]: { $exists: false },
     },
-    { $set: { [field]: receipt.outcome === "applied" ? true : receipt.error } }
+    {
+      $set: { [field]: receipt.outcome === "applied" ? true : receipt.error },
+      $inc: { ackRevision: 1 },
+    }
   );
   if (!acknowledged.matchedCount) {
     const saved = await records.findOne({ _id: receipt.key }, { projection: { legs: 1 } });
@@ -594,7 +600,7 @@ async function applyLeg(
   if (leg.kind === "mint" || leg.kind === "burn") {
     await records.updateOne(
       { _id: key, status: "partial" },
-      { $set: { [`${path}.applied`]: true } }
+      { $set: { [`${path}.applied`]: true }, $inc: { ackRevision: 1 } }
     );
     return null;
   }
@@ -664,7 +670,7 @@ async function applyLeg(
     // The target's settled-key stamp is the durable delivery witness. It is
     // read in the same target round trip that already happened, so a leg that
     // another worker delivered while this one waited is recognised without a
-    // journal read — and, in particular, a fresh claim's first attempt cannot
+    // journal read, and a fresh claim's first attempt cannot
     // re-credit a target that a concurrent resume has already paid. The receipt
     // branch above runs first so a crash between delivery and acknowledgement
     // still finishes its journal/receipt bookkeeping.
@@ -680,7 +686,7 @@ async function applyLeg(
           [`${path}.applied`]: false,
           [`${path}.refusal`]: saved.refusal,
         },
-        { $unset: { [`${path}.refusal`]: "" } }
+        { $unset: { [`${path}.refusal`]: "" }, $inc: { ackRevision: 1 } }
       );
       continue;
     }
@@ -690,7 +696,7 @@ async function applyLeg(
       if (current.settledKeys?.includes(stamp)) {
         await records.updateOne(
           { _id: key, status: "partial" },
-          { $set: { [`${path}.applied`]: true } }
+          { $set: { [`${path}.applied`]: true }, $inc: { ackRevision: 1 } }
         );
         return null;
       }
@@ -909,8 +915,9 @@ async function deliverCashLegsInBatch(
   }
   if (!writes.length) return result();
   const writeChunks: (typeof writes)[] = [];
-  for (let start = 0; start < writes.length; start += 500)
-    writeChunks.push(writes.slice(start, start + 500));
+  const writeChunkSize = Math.max(100, Math.min(500, Math.ceil(writes.length / 8)));
+  for (let start = 0; start < writes.length; start += writeChunkSize)
+    writeChunks.push(writes.slice(start, start + writeChunkSize));
   let allModified = true;
   await runInLanes(writeChunks, 8, async (batch) => {
     const written = await targets.bulkWrite(batch, { ordered: false });
@@ -943,8 +950,8 @@ async function acknowledgeBatchedDeliveries(
   key: string,
   legs: MoneyMoveRecordLeg[],
   batches: readonly BatchDelivery[],
-  freshClaim = false,
-  deferUnsets = false
+  deferUnsets = false,
+  journalRecord?: MoneyMoveRecord
 ): Promise<{ delivered: Set<number>; unsets?: Promise<void> }> {
   const delivered = new Set(batches.flatMap((batch) => [...batch.delivered]));
   if (!delivered.size) return { delivered };
@@ -953,25 +960,38 @@ async function acknowledgeBatchedDeliveries(
   // Acknowledge in the journal with one write. If anything moved underneath
   // (another worker acknowledged a leg first), fall back to the per-leg
   // acknowledgement, which verifies each outcome before releasing it.
-  const filter: Record<string, unknown> = { _id: key, status: "partial" };
+  const record =
+    journalRecord ??
+    (await records.findOne({ _id: key }, { projection: { status: 1, ackRevision: 1, legs: 1 } }));
   const set: Record<string, boolean> = {};
+  let valid = record?.status === "partial" && Number.isSafeInteger(record.ackRevision);
   for (const batch of batches) {
     for (const i of batch.delivered) {
-      if (!freshClaim) {
-        filter[`legs.${i}.collection`] = batch.collection;
-        filter[`legs.${i}.filter._id`] = legs[i].filter!._id;
-      }
-      filter[`legs.${i}.applied`] = false;
-      filter[`legs.${i}.refusal`] = { $exists: false };
+      const saved = record?.legs[i];
+      if (
+        !saved ||
+        saved.collection !== batch.collection ||
+        !isDeepStrictEqual(saved.filter?._id, legs[i].filter?._id) ||
+        saved.applied ||
+        saved.refusal
+      )
+        valid = false;
       set[`legs.${i}.applied`] = true;
     }
   }
-  const acknowledged = await records.updateOne(filter as Filter<MoneyMoveRecord>, { $set: set });
+  const acknowledged = valid
+    ? await records.updateOne(
+        { _id: key, status: "partial", ackRevision: record!.ackRevision },
+        { $set: set, $inc: { ackRevision: 1 } }
+      )
+    : { matchedCount: 0 };
   if (!acknowledged.matchedCount) {
     for (const batch of batches)
       for (const i of batch.delivered)
         await acknowledgeLeg(db, batch.collection, legs[i].filter!._id, batch.receipts.get(i)!);
-    return { delivered };
+  } else if (record) {
+    record.ackRevision = record.ackRevision! + 1;
+    for (const i of delivered) record.legs[i].applied = true;
   }
   const unsets = Promise.all(
     batches.map(async (batch) => {
@@ -987,8 +1007,9 @@ async function acknowledgeBatchedDeliveries(
         },
       }));
       const unsetChunks: (typeof unsets)[] = [];
-      for (let start = 0; start < unsets.length; start += 500)
-        unsetChunks.push(unsets.slice(start, start + 500));
+      const unsetChunkSize = Math.max(100, Math.min(500, Math.ceil(unsets.length / 8)));
+      for (let start = 0; start < unsets.length; start += unsetChunkSize)
+        unsetChunks.push(unsets.slice(start, start + unsetChunkSize));
       await runInLanes(unsetChunks, 8, async (chunk) => {
         await targets.bulkWrite(chunk, { ordered: false });
       });
@@ -1052,6 +1073,7 @@ async function executeMoneyMove(
           kind: 1,
           turn: 1,
           status: 1,
+          ackRevision: 1,
           legs: 1,
           genericMoneyMoveVersion: 1,
           moneyMoveBindingError: 1,
@@ -1095,6 +1117,7 @@ async function executeMoneyMove(
   let batchThrough = -1;
   const bookkeeping = new Set<number>();
   const acknowledgedLegs = new Set<number>();
+  let batchJournalRecord: MoneyMoveRecord | undefined = record;
   const pendingUnsets: Promise<PromiseSettledResult<void>[]>[] = [];
   let fullyBatched = true;
   for (let n = 0; n < order.length; n++) {
@@ -1147,8 +1170,8 @@ async function executeMoneyMove(
           key,
           record.legs,
           batches,
-          !resuming,
-          independentDebits && cashKind === "debit"
+          independentDebits && cashKind === "debit",
+          batchJournalRecord
         );
         batched = acknowledged.delivered;
         if (acknowledged.unsets) pendingUnsets.push(Promise.allSettled([acknowledged.unsets]));
@@ -1169,8 +1192,8 @@ async function executeMoneyMove(
           key,
           record.legs,
           [batch],
-          !resuming,
-          independentDebits && leg.kind === "debit"
+          independentDebits && leg.kind === "debit",
+          batchJournalRecord
         );
         batched = acknowledged.delivered;
         if (acknowledged.unsets) pendingUnsets.push(Promise.allSettled([acknowledged.unsets]));
@@ -1204,6 +1227,7 @@ async function executeMoneyMove(
       leg,
       readEpoch === undefined ? undefined : { record, epoch: readEpoch }
     );
+    batchJournalRecord = undefined;
     if (failed) {
       failure = failed;
       break;
@@ -1262,7 +1286,7 @@ async function executeMoneyMove(
   await completeMoneyMove(
     db,
     key,
-    applied,
+    applied.filter((index) => !acknowledgedLegs.has(index) && !record.legs[index]?.applied),
     status === "applied" ? undefined : (refusal ?? failure),
     status === "applied" && pendingProjections ? "partial" : status
   );
@@ -1335,7 +1359,10 @@ export async function listUnfinishedMoneyMoves(
 export async function closeMoneyMove(db: Db, key: string, note: string): Promise<boolean> {
   const res = await bankMoneyMovesCollection<MoneyMoveRecord>(db).updateOne(
     { _id: key, status: "partial" },
-    { $set: { status: "applied", completedAt: new Date(), error: `repaired: ${note}` } }
+    {
+      $set: { status: "applied", completedAt: new Date(), error: `repaired: ${note}` },
+      $unset: { ackRevision: "" },
+    }
   );
   return res.matchedCount === 1;
 }

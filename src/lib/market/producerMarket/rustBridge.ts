@@ -73,6 +73,7 @@ export interface PreparedBinMarketBinding {
   settle_credit(): Float64Array;
   settle_store(): Float64Array;
   settle_full(flags: number): Uint8Array;
+  encode_last_output(): Uint8Array;
   trade_flow_summary(orderKinds: Uint32Array, kindCount: number): Float64Array;
   wide_seeded_fills(): Float64Array;
 }
@@ -187,7 +188,11 @@ export function runRustSettleProducerMarket(input: RustMarketInput): ProducerMar
   return unpackRustMarket(input, packed, settle(packed.u32s, packed.f64s));
 }
 
-export function packRustMarket(input: RustMarketInput, owned: boolean) {
+export function packRustMarket(
+  input: RustMarketInput,
+  owned: boolean,
+  spilloverHouseholdIds?: ReadonlySet<string>
+) {
   const scratch = owned ? newBinaryScratch() : sharedBinaryScratch;
   let { rowScratch, u32Scratch, f64Scratch } = scratch;
   if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
@@ -376,6 +381,7 @@ export function packRustMarket(input: RustMarketInput, owned: boolean) {
 
   const spillBookIdxs: number[] = [];
   const fbOfferIdxs: number[] = [];
+  const fbSetByRef = new Map<readonly string[], { start: number; length: number }>();
 
   for (let i = 0; i < numOrders; i++) {
     const order = input.orders[i];
@@ -466,14 +472,21 @@ export function packRustMarket(input: RustMarketInput, owned: boolean) {
       spillLen = order.spillBooks.length;
     }
 
-    const fbStart = fbOfferIdxs.length;
+    let fbStart = fbOfferIdxs.length;
     let fbLen = 0;
     if (order.fallbackOfferIds && order.fallbackOfferIds.length > 0) {
-      for (let k = 0; k < order.fallbackOfferIds.length; k++) {
-        const fi = offerIdxById.get(order.fallbackOfferIds[k]);
-        fbOfferIdxs.push(fi !== undefined ? fi : NONE);
+      const cached = fbSetByRef.get(order.fallbackOfferIds);
+      if (cached) {
+        fbStart = cached.start;
+        fbLen = cached.length;
+      } else {
+        for (let k = 0; k < order.fallbackOfferIds.length; k++) {
+          const fi = offerIdxById.get(order.fallbackOfferIds[k]);
+          fbOfferIdxs.push(fi !== undefined ? fi : NONE);
+        }
+        fbLen = order.fallbackOfferIds.length;
+        fbSetByRef.set(order.fallbackOfferIds, { start: fbStart, length: fbLen });
       }
-      fbLen = order.fallbackOfferIds.length;
     }
 
     const { lane, ci, bi } = internLane(order.commodity, order.book);
@@ -567,6 +580,12 @@ export function packRustMarket(input: RustMarketInput, owned: boolean) {
   const spUnits: number[] = [];
   if (owned) {
     for (const [id, oi] of orderIdxById) {
+      const order = input.orders[oi];
+      if (
+        spilloverHouseholdIds &&
+        (!spilloverHouseholdIds.has(order.accountId) || (order.demandStep ?? 0) > 0)
+      )
+        continue;
       spOrderIdxs.push(oi);
       spUnits.push(input.spilloverUnitsByOrder?.get(id) ?? 0);
     }
