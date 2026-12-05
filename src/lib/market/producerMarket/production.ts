@@ -115,11 +115,11 @@ export function advanceProducerEconomy(
   const oldBillsPaidByProducer = new Map<string, number>();
   const oldBillsRemainingByProducer = new Map<string, number>();
   for (const payment of prior.payments) {
-    const key = JSON.stringify([payment.debtorAccountId, payment.producerId]);
+    const key = `${payment.debtorAccountId}\0${payment.producerId}`;
     oldBillsPaidByProducer.set(key, (oldBillsPaidByProducer.get(key) ?? 0) + payment.amount);
   }
   for (const claim of prior.payables) {
-    const key = JSON.stringify([claim.debtorAccountId, claim.producerId]);
+    const key = `${claim.debtorAccountId}\0${claim.producerId}`;
     oldBillsRemainingByProducer.set(
       key,
       (oldBillsRemainingByProducer.get(key) ?? 0) + claim.amount
@@ -234,19 +234,23 @@ export function advanceProducerEconomy(
     );
   // Each plant's own run, so a plant that pays for itself is never cut because
   // another plant of the same company loses money (salesFundedPlantShares).
-  const plantRun = (p: ProductionPlan) => ({
-    need: producerRunBudget([p]).variableNeed.get(p.accountId) ?? 0,
-    ...(input.salesAdvanceAtClearing
-      ? {
-          expectedNeed:
-            producerRunBudget([p], expectedInputPrice).variableNeed.get(p.accountId) ?? 0,
-        }
-      : {}),
-    expectedRevenue:
-      (p.expectedUnitRevenue ?? 0) > 0
-        ? p.capacityUnits * p.activeFraction * p.outputMultiplier * p.expectedUnitRevenue!
-        : 0,
-  });
+  const plantRun = (p: ProductionPlan) => {
+    const full = p.capacityUnits * p.activeFraction * p.outputMultiplier;
+    let need = p.labourCost + (p.otherOperatingCost - idleUpkeep(p));
+    let expectedNeed = need;
+    for (const recipe of p.inputs) {
+      let stock = 0;
+      for (const item of p.inputStock) if (item.commodity === recipe.commodity) stock += item.units;
+      const units = Math.max(0, full * recipe.unitsPerOutput - stock);
+      need += units * recipe.maximumUnitPrice;
+      if (input.salesAdvanceAtClearing) expectedNeed += units * expectedInputPrice(recipe);
+    }
+    return {
+      need: finite(need, "run budget"),
+      ...(input.salesAdvanceAtClearing ? { expectedNeed: finite(expectedNeed, "run budget") } : {}),
+      expectedRevenue: (p.expectedUnitRevenue ?? 0) > 0 ? full * p.expectedUnitRevenue! : 0,
+    };
+  };
   const plansByAccount = new Map<string, ProductionPlan[]>();
   for (const p of plans) {
     const list = plansByAccount.get(p.accountId);
@@ -838,7 +842,6 @@ export function advanceProducerEconomy(
   };
   try {
     let preparedBuyers: readonly PurchaseOrder[] | undefined;
-    let preparedSpillover: ReadonlyMap<string, number> | undefined;
     const reservedUnitsById = new Map(
       input.inputReservations?.map((r) => [
         JSON.stringify([JSON.stringify([r.producerId, "input", r.commodity]), "reservation", r.id]),
@@ -848,22 +851,34 @@ export function advanceProducerEconomy(
     const preparedFor = (buyerOrders: readonly PurchaseOrder[]) => {
       if (!usePrepared) return null;
       execution?.checkBudget?.();
-      const spillover = spilloverUnits.size > 0 ? spilloverUnits : undefined;
-      if (preparedBuyers !== buyerOrders || preparedSpillover !== spillover) {
+      if (preparedBuyers !== buyerOrders) {
         if (
           preparedRef.current &&
-          preparedSpillover === spillover &&
           preparedRef.current.patchBuyerOrdersIfCompatible(buying(buyerOrders))
         ) {
           preparedBuyers = buyerOrders;
+          preparedRef.current.patchSpilloverUnits(spilloverUnits);
           return preparedRef.current;
         }
         preparedRef.current?.dispose();
         preparedRef.current = null;
-        const trialInput = buildTrialInput(true, buyerOrders, false);
+        const residualTemplates = (input.residualOrders ?? [])
+          .filter((order) => !skipWide?.(order.commodity))
+          .map((order) => ({
+            ...order,
+            units: 0,
+            ...(order.maximumSpend != null ? { maximumSpend: 0 } : {}),
+            afterMarket: true,
+          }));
+        const trialInput = buildTrialInput(
+          true,
+          residualTemplates.length ? [...buyerOrders, ...residualTemplates] : buyerOrders,
+          false
+        );
         const base = prepareRustSettleProducerMarket(
           trialInput,
-          trialInput.orders.filter((order) => !inputIds.has(order.id)).map((order) => order.id)
+          trialInput.orders.filter((order) => !inputIds.has(order.id)).map((order) => order.id),
+          residualTemplates.map((order) => order.id)
         );
         if (base) {
           try {
@@ -884,16 +899,30 @@ export function advanceProducerEconomy(
           }
         }
         preparedBuyers = buyerOrders;
-        preparedSpillover = spillover;
       }
+      preparedRef.current?.patchSpilloverUnits(spilloverUnits);
       return preparedRef.current;
     };
-    const trial = (track = false, buyerOrders = consumerOrders, omitReceiptFills = false) => {
+    let compactSeededFills: Map<string, { units: number; cost: number }> | undefined;
+    const trial = (
+      track = false,
+      buyerOrders = consumerOrders,
+      omitReceiptFills = false,
+      skipPrices = false
+    ) => {
       trialRuns++;
       const ready = preparedFor(buyerOrders);
-      return ready
-        ? ready.settleFullPass({ trackCountryBooks: track, omitReceiptFills })
-        : settleProducerMarket(buildTrialInput(track, buyerOrders, omitReceiptFills));
+      if (ready) {
+        const market = ready.settleFullPass({
+          trackCountryBooks: track,
+          omitReceiptFills,
+          skipPrices,
+        });
+        compactSeededFills = omitReceiptFills ? ready.wideSeededFills() : undefined;
+        return market;
+      }
+      compactSeededFills = undefined;
+      return settleProducerMarket(buildTrialInput(track, buyerOrders, omitReceiptFills));
     };
     // Short sales cut the credit available to the next pass.
     const cutCredit = (id: string, closingCash: number) => {
@@ -915,11 +944,12 @@ export function advanceProducerEconomy(
     const settleWithinCredit = (
       track = false,
       omitReceiptFills = false,
-      creditLikelyClean = false
+      creditLikelyClean = false,
+      skipPrices = false
     ) => {
       const ready = Object.keys(inputCredit).length ? preparedFor(consumerOrders) : null;
       return settleWithinProducerCredit(
-        () => trial(track, consumerOrders, omitReceiptFills),
+        () => trial(track, consumerOrders, omitReceiptFills, skipPrices),
         ready
           ? () => {
               trialRuns++;
@@ -1163,8 +1193,9 @@ export function advanceProducerEconomy(
       // Spillover calculations read provisional spill-book fills.
       let market = settleWithinCredit(
         hasSpillover ? false : track,
-        hasSpillover ? false : !keepReceipt,
-        creditLikelyClean
+        hasSpillover ? usePrepared : !keepReceipt,
+        creditLikelyClean,
+        hasSpillover && usePrepared
       );
       clock.lap("finalClearingMs");
       addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
@@ -1197,7 +1228,7 @@ export function advanceProducerEconomy(
         // What the wider economy's seller filled still counts as stranded here,
         // so spillover moves that spend to real stock first and the seller only
         // gets what is left (its fallback clears after the spillover orders).
-        const seeded = wideEconomySeededFills(market.tradeReceipt.fills);
+        const seeded = compactSeededFills ?? wideEconomySeededFills(market.tradeReceipt.fills);
         const first = new Map(
           market.orders.map((o) => {
             const s = seeded.get(o.id);
@@ -1443,7 +1474,8 @@ export function advanceProducerEconomy(
           ? [...consumerOrders, ...(finalInputs ?? inputOrders())]
           : market.tradeReceipt.orders,
         market.orders,
-        spilloverUnits
+        spilloverUnits,
+        hasExcludedBuyers
       ),
     };
   } finally {

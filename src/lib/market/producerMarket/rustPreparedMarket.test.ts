@@ -17,6 +17,7 @@ import {
 import * as preparedMarket from "./rustPreparedMarket";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
+import { wideEconomySeededFills } from "./wideEconomyRules";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -34,6 +35,85 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it("returns compact fallback units and costs while receipt fills stay omitted", () => {
+    const base: RustMarketInput = {
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 20 },
+      ],
+      offers: [{ ...offer("wide-food", "food", 5, 2), book: "wide:world" }],
+      orders: [
+        {
+          id: "buyer-order",
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 3,
+          maximumUnitPrice: 3,
+          countryId: "US",
+          fallbackOfferIds: ["wide-food"],
+        },
+      ],
+    };
+    const prepared = preparedMarket.prepareRustSettleProducerMarket(base)!;
+    const compact = prepared.settleFullPass({
+      omitReceiptFills: true,
+      trackCountryBooks: false,
+      skipPrices: true,
+    });
+    expect(compact.tradeReceipt.fills).toEqual([]);
+    expect(compact.prices).toEqual([]);
+    const full = runRustSettleProducerMarket(base)!;
+    expect(prepared.wideSeededFills()).toEqual(wideEconomySeededFills(full.tradeReceipt.fills));
+    prepared.dispose();
+  });
+  it("keeps zero-unit residual buyer slots ready for the after-market pass", () => {
+    const buyer: PurchaseOrder = {
+      id: "buyer",
+      accountId: "buyer",
+      commodity: "food",
+      book: "world",
+      units: 2,
+      maximumUnitPrice: 3,
+      countryId: "US",
+    };
+    const residual: PurchaseOrder = {
+      id: "residual",
+      accountId: "wide",
+      commodity: "food",
+      book: "world",
+      units: 0,
+      maximumUnitPrice: 3,
+      countryId: "US",
+      afterMarket: true,
+    };
+    const base: RustMarketInput = {
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 10 },
+        { id: "wide", cash: 10 },
+      ],
+      offers: [offer("food", "food", 5, 2)],
+      orders: [buyer, residual],
+      trackCountryBooks: true,
+    };
+    const prepared = preparedMarket.prepareRustSettleProducerMarket(
+      base,
+      ["buyer", "residual"],
+      ["residual"]
+    )!;
+    expect(prepared.settleFullPass()).toStrictEqual(
+      runRustSettleProducerMarket({ ...base, orders: [buyer] })
+    );
+    const active = { ...residual, units: 1 };
+    expect(prepared.patchBuyerOrdersIfCompatible([buyer, active])).toBe(true);
+    expect(prepared.settleFullPass()).toStrictEqual(
+      runRustSettleProducerMarket({ ...base, orders: [buyer, active] })
+    );
+    prepared.dispose();
+  });
   it("matches stateless binary results bit for bit through patched passes", () => {
     const input: RustMarketInput = {
       turn: 8,
@@ -86,7 +166,7 @@ describe("prepared WASM market", () => {
       packed.f64s[1] = 5;
       market.patch_credit(Uint32Array.of(1), Float64Array.of(2));
       packed.f64s[3] = 2;
-      market.patch_spillover(new Float64Array(0));
+      market.patch_spillover(new Float64Array(packed.spilloverOrderIndices.length));
 
       const compact = HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
       packed.u32s[0] = compact;
@@ -163,6 +243,10 @@ describe("prepared WASM market", () => {
     expect(prepared.settleFullPass()).toStrictEqual(
       runRustSettleProducerMarket({ ...base, orders: rebuilt })
     );
+    expect(prepared.patchBuyerOrdersIfCompatible([])).toBe(true);
+    const omitted = prepared.settleFullPass();
+    expect(omitted.orders[0].deliveredUnits).toBe(0);
+    expect(omitted.tradeReceipt.orders[0].maximumSpend).toBe(0);
     prepared.dispose();
     prepared.dispose();
     expect(() => prepared.settleStorePass()).toThrow("Prepared market has been disposed");
@@ -220,7 +304,7 @@ describe("prepared WASM market", () => {
     prepared.setAccountCash(1, 20);
     prepared.setAccountCredit(1, 0);
     expect(prepared.setSpilloverUnits(0, 2)).toBe(true);
-    expect(prepared.setSpilloverUnits(1, 1)).toBe(false);
+    expect(prepared.setSpilloverUnits(base.orders.length, 1)).toBe(false);
     const finalInput = {
       ...base,
       offers: [{ ...limited, units: 5 }],

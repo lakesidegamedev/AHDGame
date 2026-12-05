@@ -448,17 +448,22 @@ export function buildProducerInputOrders({
             : (output.retainedUnitCost ?? 0),
         fixedCost: fixed * weight,
         offeredUnits: units,
-        demand: quoteVolumesExcept(demandBooks, output.commodity, output.book, p.accountId).map(
-          (level) => ({ units: level.units, maximumUnitPrice: level.unitPrice })
-        ),
+        demand:
+          output.policy.kind === "automatic" && !costPlus
+            ? quoteVolumesExcept(demandBooks, output.commodity, output.book, p.accountId).map(
+                (level) => ({ units: level.units, maximumUnitPrice: level.unitPrice })
+              )
+            : [],
         competitors: [],
+        demandSorted: true,
+        competitorsSorted: true,
         ...(input.askBuyerTieBreak ? { buyerTieBreak: true } : {}),
         ...(input.askCompetitorsMatch ? { competitorsMatch: true } : {}),
       };
       const openingUnitPrice =
         output.policy.kind === "automatic"
           ? finite(askBase ?? output.referenceUnitPrice, "manual price")
-          : quoteProducer(quoteInput).unitPrice;
+          : quoteProducer({ ...quoteInput, priceOnly: true }).unitPrice;
       const cover = recentSold != null ? stockCover(stock, recentSold) : 0;
       pendingQuotes.push({
         ...(p.internalTransferPricing ? { internalPricing: p.internalTransferPricing } : {}),
@@ -497,12 +502,16 @@ export function buildProducerInputOrders({
   for (const pending of pendingQuotes) {
     const quote = quoteProducer({
       ...pending.quote,
-      competitors: quoteVolumesExcept(
-        supplyBooks,
-        pending.offer.commodity,
-        pending.offer.book,
-        pending.offer.id
-      ),
+      priceOnly: true,
+      competitors:
+        pending.quote.policy.kind === "automatic"
+          ? quoteVolumesExcept(
+              supplyBooks,
+              pending.offer.commodity,
+              pending.offer.book,
+              pending.offer.id
+            )
+          : [],
     });
     const candidatePrice = markedDownAsk(
       quote.unitPrice,

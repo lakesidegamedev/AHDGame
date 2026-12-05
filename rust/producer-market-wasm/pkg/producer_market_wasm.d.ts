@@ -17,9 +17,12 @@ export class PreparedBinMarket {
     settle_full(flags: number): Uint8Array;
     settle_planning(): Float64Array;
     settle_store(): Float64Array;
+    wide_seeded_fills(): Float64Array;
 }
 
 export function feasible_production_json(input_json: string): string;
+
+export function feasible_production_sparse_bin(col_ptr: Uint32Array, row_idx: Uint32Array, vals: Float64Array, available: Float64Array, values: Float64Array, max_pivots: number): Float64Array;
 
 export function settle_producer_market_bin(u32s: Uint32Array, f64s: Float64Array): Uint8Array;
 

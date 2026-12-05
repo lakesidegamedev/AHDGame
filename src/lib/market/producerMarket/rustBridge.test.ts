@@ -4,6 +4,7 @@ import { settleProducerMarket } from "./rules";
 import {
   diffProducerMarketResults,
   runRustFeasibleProduction,
+  runRustFeasibleProductionSparse,
   runRustSettleProducerMarket,
   rustProducerMarketMode,
 } from "./rustBridge";
@@ -41,10 +42,40 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
     const ts = feasibleProduction(input);
     const rust = runRustFeasibleProduction(input);
     expect(rust).not.toBeNull();
+    expect(
+      runRustFeasibleProductionSparse({
+        colPtr: Uint32Array.of(0, 2, 4, 6),
+        rowIdx: Uint32Array.of(0, 1, 0, 1, 0, 1),
+        vals: Float64Array.of(6, 3, 8, 6, 4, 5),
+        available: Float64Array.of(12, 10),
+        values: Float64Array.of(10, 15, 8),
+      })
+    ).toEqual(rust);
     expect(rust!.values.length).toBe(ts.length);
     for (let i = 0; i < ts.length; i++) {
       expect(rust!.values[i]).toBeCloseTo(ts[i], 9);
     }
+  });
+
+  it("matches the JSON solver above the former dense bridge limit", () => {
+    const n = 500;
+    const m = 401;
+    const input = {
+      activities: Array.from({ length: n }, (_, j) => ({ id: `site:${j}`, value: 0 })),
+      constraints: Array.from({ length: m }, (_, i) => ({
+        available: 1,
+        coefficients: Array.from({ length: n }, (_, j) => (j === i ? 1 : 0)),
+      })),
+    };
+    const binary = runRustFeasibleProductionSparse({
+      colPtr: Uint32Array.from({ length: n + 1 }, (_, j) => Math.min(j, m)),
+      rowIdx: Uint32Array.from({ length: m }, (_, i) => i),
+      vals: new Float64Array(m).fill(1),
+      available: new Float64Array(m).fill(1),
+      values: new Float64Array(n),
+    });
+    expect(binary).toEqual(runRustFeasibleProduction(input));
+    expect(feasibleProduction(input)).toEqual(binary?.values);
   });
 
   it("matches settleProducerMarket in Rust/WASM on pooled and fair-share clearing", () => {

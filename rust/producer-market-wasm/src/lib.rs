@@ -22,6 +22,15 @@ pub fn feasible_production_json(input_json: &str) -> Result<String, JsValue> {
 }
 
 #[wasm_bindgen]
+pub fn feasible_production_sparse_bin(
+    col_ptr: &[u32], row_idx: &[u32], vals: &[f64], available: &[f64],
+    values: &[f64], max_pivots: u32,
+) -> Result<Vec<f64>, JsValue> {
+    feasibility::feasible_production_sparse(col_ptr, row_idx, vals, available, values, max_pivots)
+        .map_err(|e| JsValue::from_str(&e))
+}
+
+#[wasm_bindgen]
 pub fn settle_producer_market_json(input_json: &str) -> Result<String, JsValue> {
     let input: types::SettleProducerMarketInput = serde_json::from_str(input_json)
         .map_err(|e| JsValue::from_str(&format!("settle_producer_market parse error: {}", e)))?;
