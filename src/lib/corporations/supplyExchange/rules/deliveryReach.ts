@@ -10,6 +10,7 @@ import { SECTOR_DEMAND, type CommodityType } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
+import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 
 export interface ReachSector {
   sectorType: string;
@@ -24,7 +25,8 @@ export interface ReachSector {
 export function sectorUsesCommodity(
   sector: ReachSector,
   commodity: CommodityType,
-  turn: number
+  turn: number,
+  consumerShare = 0
 ): boolean {
   if (sector.mothballed === true) return false;
   const rates = getEffectiveStrategyRates(
@@ -34,7 +36,11 @@ export function sectorUsesCommodity(
     sector.transitionStartTurn,
     turn
   );
-  const demand = rates.demand ?? {};
+  const baseDemand = rates.demand ?? {};
+  const demand =
+    consumerShare > 0
+      ? applyPrecursorRecipePull(sector.sectorType, baseDemand, consumerShare)
+      : baseDemand;
   if (Object.values(demand).some((rate) => (rate ?? 0) > 0)) {
     return (demand[commodity] ?? 0) > 0;
   }
@@ -54,12 +60,13 @@ export interface BuyerCommodityUse {
 export function buyerCommodityUse(
   sectors: readonly ReachSector[],
   commodity: CommodityType,
-  turn: number
+  turn: number,
+  consumerShare = 0
 ): BuyerCommodityUse {
   const states = new Set<string>();
   let usesAnywhere = false;
   for (const sector of sectors) {
-    if (!sectorUsesCommodity(sector, commodity, turn)) continue;
+    if (!sectorUsesCommodity(sector, commodity, turn, consumerShare)) continue;
     usesAnywhere = true;
     if (sector.stateId) states.add(sector.stateId);
   }

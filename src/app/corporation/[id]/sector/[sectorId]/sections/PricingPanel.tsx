@@ -131,7 +131,20 @@ export default function PricingPanel({
   return (
     <div className="rounded-xl border border-card-border bg-card p-6">
       <div className="flex items-center justify-between gap-2 mb-1">
-        <h2 className="text-heading font-bold text-foreground">Pricing posture</h2>
+        <div className="flex items-center gap-2 flex-wrap">
+          <h2 className="text-heading font-bold text-foreground">Pricing posture</h2>
+          <span
+            className={`rounded-full border px-2.5 py-0.5 text-caption font-semibold ${
+              pricingMode === "costPlus"
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                : "border-primary/40 bg-primary/15 text-primary"
+            }`}
+          >
+            {pricingMode === "costPlus"
+              ? `${costPlusText("costPlusMode")} · ${postureLabel(draft ?? 0.1)}`
+              : `${costPlusText("marketMode")} · ${draft == null ? "Auto" : postureLabel(draft)}`}
+          </span>
+        </div>
         {sold != null && (
           <InfoTooltip
             trigger={
@@ -243,13 +256,20 @@ export default function PricingPanel({
 
       {(pricing.costPlusEnabled || pricingMode === "costPlus") &&
         (pricing.costPlusReady || pricingMode === "costPlus") && (
-          <div className="flex gap-2 mb-3" aria-label="Pricing basis">
+          <div
+            className="grid grid-cols-2 gap-1 rounded-lg border border-card-border bg-background p-1 mb-3 max-w-sm"
+            aria-label="Pricing basis"
+          >
             <button
               type="button"
               disabled={saving}
               onClick={() => void save(draft, "market")}
               aria-pressed={pricingMode === "market"}
-              className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm disabled:opacity-50"
+              className={`rounded-md px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+                pricingMode === "market"
+                  ? "bg-primary text-white shadow-sm"
+                  : "text-muted hover:text-foreground"
+              }`}
             >
               {costPlusText("marketMode")}
             </button>
@@ -257,9 +277,13 @@ export default function PricingPanel({
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => void save(draft ?? 0.1, "costPlus")}
+                onClick={() => void save(draft != null && draft > 0 ? draft : 0.1, "costPlus")}
                 aria-pressed={pricingMode === "costPlus"}
-                className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm disabled:opacity-50"
+                className={`rounded-md px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
+                  pricingMode === "costPlus"
+                    ? "bg-primary text-white shadow-sm"
+                    : "text-muted hover:text-foreground"
+                }`}
               >
                 {costPlusText("costPlusMode")}
               </button>
@@ -267,34 +291,39 @@ export default function PricingPanel({
           </div>
         )}
 
+      <p className="text-caption font-semibold uppercase tracking-wide text-muted mb-1.5">
+        {pricingMode === "costPlus" ? "Markup over unit cost" : "Market posture"}
+      </p>
       <div className="flex flex-wrap gap-1.5 mb-3">
         {(pricingMode !== "costPlus" || (pricing.costPlusEnabled && pricing.costPlusReady)) &&
-          POSTURE_STEPS.map((p) => {
-            const active = draft === p;
-            return (
-              <button
-                key={p}
-                type="button"
-                disabled={saving}
-                onClick={() => void save(p)}
-                title={
-                  p < 0
-                    ? "Undercut the market: thinner margin per unit, but your order book fills first."
-                    : p > 0
-                      ? "Premium: more revenue per unit sold, but you sell last, so in a glut this output can go unsold."
-                      : "Sell at the market price."
-                }
-                className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
-                  active
-                    ? "border-primary/40 bg-primary/10 text-primary"
-                    : "border-card-border bg-background hover:bg-card"
-                }`}
-              >
-                {postureLabel(p)}
-              </button>
-            );
-          })}
-        {(draft !== null || pricingMode !== "market") && (
+          (pricingMode === "costPlus" ? POSTURE_STEPS.filter((p) => p > 0) : POSTURE_STEPS).map(
+            (p) => {
+              const active = draft === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void save(p)}
+                  title={
+                    p < 0
+                      ? "Undercut the market: thinner margin per unit, but your order book fills first."
+                      : p > 0
+                        ? "Premium: more revenue per unit sold, but you sell last, so in a glut this output can go unsold."
+                        : "Sell at the market price."
+                  }
+                  className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
+                    active
+                      ? "border-primary/40 bg-primary/10 text-primary"
+                      : "border-card-border bg-background hover:bg-card"
+                  }`}
+                >
+                  {postureLabel(p)}
+                </button>
+              );
+            }
+          )}
+        {pricingMode === "market" && draft !== null && (
           <button
             type="button"
             disabled={saving}
