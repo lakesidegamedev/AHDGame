@@ -180,9 +180,7 @@ export async function checkSupplyAgreementReach(
       .find({ corporationId: args.buyer._id }, { projection: REACH_SECTOR_PROJECTION })
       .toArray(),
     gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
-    gameConfigCollection<
-      Pick<GameConfig, "producerConsumerEconomyStage" | "producerConsumerEconomyStartTurn">
-    >(db).findOne(
+    gameConfigCollection(db).findOne(
       { _id: "default" },
       { projection: { producerConsumerEconomyStage: 1, producerConsumerEconomyStartTurn: 1 } }
     ),
