@@ -293,16 +293,14 @@ export default function DefenceContractsTab({
         }
       >
         <p className="py-1 text-body-sm text-muted">
-          The defence ministry posts what the army is short of every turn, at the same anchored lot
-          price a tender is awarded at. A posting stands for {BOARD_OFFER_LIFETIME_TURNS} turns
-          before it is withdrawn. Sign one and it becomes a live order with a delivery deadline:
-          finish late and it costs a share of the order and your standing on future programmes.
+          What the army is short of, posted every turn. A posting stands for
+          {BOARD_OFFER_LIFETIME_TURNS} turns. Sign one and it becomes an order with a delivery
+          deadline; finish late and you pay a share of it and lose standing.
         </p>
         {board.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">
-            Nothing is posted for this country right now. The ministry reviews the arsenal every
-            turn and posts a requirement whenever the army is short of an arm, so a country with its
-            reserves at target keeps an empty board until something is spent.
+            Nothing posted right now. The ministry checks the arsenal every turn and posts only
+            where it is short, so a country at target stays empty until something is spent.
           </p>
         ) : (
           <>
