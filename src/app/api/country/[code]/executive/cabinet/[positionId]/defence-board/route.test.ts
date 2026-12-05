@@ -22,6 +22,9 @@ vi.mock("@/lib/turn/defenceBoardTurn", () => ({
   boardPricePerLot: () => 1_000,
 }));
 vi.mock("@/lib/admin/seed/seedMilitaryUnits", () => ({ maxTechTierForPreset: () => 1 }));
+vi.mock("@/lib/military/procurementBoard/liquidity", () => ({
+  loadBoardLiquidity: async () => new Map(),
+}));
 vi.mock("@/lib/db/collections/defenceBoardOffers", () => ({
   listOpenBoardOffers: ctx.open,
   defenceBoardOffersCollection: ctx.collection,

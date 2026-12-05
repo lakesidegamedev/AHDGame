@@ -3,10 +3,13 @@ import {
   BOARD_MAX_LOTS_PER_OFFER,
   BOARD_MAX_OPEN_PER_COUNTRY,
   BOARD_MAX_READINESS_SUPPRESSION,
+  BOARD_MAX_TARGET_LOTS,
   BOARD_NEW_OFFERS_PER_TURN,
   arsenalReadiness,
   arsenalTargetLots,
+  boardBasePrice,
   boardLateFee,
+  boardLiquidityPrice,
   boardLotPrice,
   boardRequirements,
   deliveryForecast,
@@ -20,6 +23,7 @@ import {
   offerWindowTurns,
   perDomainTarget,
   standingFrom,
+  type BoardLiquidity,
 } from "./rules";
 import { programmesFor } from "./programmes";
 
@@ -118,6 +122,54 @@ describe("arsenalTargetLots", () => {
     // 20% of a 60m line is 12m, which buys 12 lots at 1m each.
     expect(arsenalTargetLots(60_000_000, PRICE)).toBe(12);
     expect(perDomainTarget(12)).toBe(2);
+  });
+});
+
+describe("money-scaled pricing", () => {
+  const money = (over: Partial<BoardLiquidity> = {}): BoardLiquidity => ({
+    corporateCash: 0,
+    playerCash: 0,
+    marketCap: 0,
+    ...over,
+  });
+
+  it("sizes a lot from the money the country actually holds", () => {
+    // 100m of corporate cash at a tenth of a percent is 100k a lot, well under the
+    // 333k anchored share for this tender price.
+    const price = boardBasePrice(PRICE, money({ corporateCash: 100_000_000 }));
+    expect(price).toBe(100_000);
+    expect(price).toBeLessThan(boardBasePrice(PRICE));
+  });
+
+  it("never quotes above the anchored share, however rich the country", () => {
+    const rich = money({ corporateCash: 1e15, playerCash: 1e15, marketCap: 1e15 });
+    expect(boardBasePrice(PRICE, rich)).toBe(boardBasePrice(PRICE));
+  });
+
+  it("falls back to the anchored share when there is no money data", () => {
+    expect(boardLiquidityPrice(null)).toBe(0);
+    expect(boardBasePrice(PRICE, null)).toBe(boardBasePrice(PRICE));
+    expect(boardBasePrice(PRICE, money())).toBe(boardBasePrice(PRICE));
+  });
+
+  // Equity is paper wealth. Counting all of it would let a listed market raise the price of
+  // materiel nobody could pay cash for.
+  it("counts only a share of listed value", () => {
+    expect(boardLiquidityPrice(money({ playerCash: 4_000_000 }))).toBe(4_000);
+    expect(boardLiquidityPrice(money({ marketCap: 4_000_000 }))).toBe(1_000);
+  });
+
+  it("writes the whole turn at the money-scaled price", () => {
+    const liquidity = money({ corporateCash: 100_000_000 });
+    const offers = board({ liquidity });
+    expect(offers).toHaveLength(BOARD_NEW_OFFERS_PER_TURN);
+    for (const offer of offers) {
+      expect(offer.pricePerLot).toBe(boardLotPrice(PRICE, offer.grade, liquidity));
+    }
+  });
+
+  it("caps the reserve target so a cheap lot cannot outgrow the board", () => {
+    expect(arsenalTargetLots(60_000_000_000, 1)).toBe(BOARD_MAX_TARGET_LOTS);
   });
 });
 
