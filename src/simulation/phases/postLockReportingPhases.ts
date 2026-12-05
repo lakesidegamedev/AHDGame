@@ -1,33 +1,10 @@
-/**
- * Reporting phases that run after the turn commits and releases its lock
- * (`src/simulation/engine/postLockReporting.ts` owns the runner).
- *
- * A phase belongs here only if nothing that simulates the world reads what it
- * writes: no later phase of the same turn, no phase of the next turn, and no
- * player action. Each entry names its readers:
- *
- * - partyHistorySnapshot: `partyHistory`, read by the party history page and
- *   analytics only.
- * - careerPostSync: took/left post and left office career events plus the
- *   `careerPosts` bookkeeping on characters, read by profiles and achievements
- *   only. Term limits and election rules read elected/appointed events, which
- *   this never writes.
- * - researchTelemetry: country-turn and securities research rows, read by the
- *   research export only.
- * - gameHealthSnapshot: `gameHealthSnapshots`, read by admin health pages and
- *   sim metrics.
- * - portfolioSnapshot, corpPortfolioSnapshot: portfolio history, read by
- *   portfolio pages, recaps and the post-turn suspect scan.
- * - investorRankingSnapshot: the investor ranking page only.
- * - countryBriefs: `countryBriefs`, wire events and news posts, read by country
- *   pages and the wire ticker; its own `briefMemory` on the macro document is
- *   read by nothing else.
- *
- * Phases that look like reporting but stay inside the lock because game logic
- * reads their output: approvalSnapshot, metricHistory, interestRateSnapshot,
- * primarySnapshots, resetMetricRefresh, moneySupplySnapshot, the shadow ledger
- * pair, economicVitalSigns, stockExchangeSnapshot and wealthListSnapshot.
- */
+// Post-lock reporting serves the admin health and ledger dashboards, portfolio
+// pages and suspect scans, rankings and recaps, career profiles and achievements,
+// party history and analytics, research exports, and country briefs and news.
+// Elections consume primary ballots, approval and metric history. Inflation and
+// bond policy consume rate history and money supply. Living conflicts consume
+// vital signs, which use stock listings. The ledger audit reads closing balances
+// and entries stamped for that turn, then attaches its findings to vital signs.
 import { resolveLongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import { appendCountryTurnTelemetry } from "@/lib/telemetry/research/countryTurn";
 import { appendSecurityTelemetry } from "@/lib/telemetry/research/securities";
@@ -40,12 +17,15 @@ import {
 import { generateInvestorRankingSnapshot } from "@/lib/turn/stockExchangeSnapshot";
 import { processGameHealthSnapshot } from "@/lib/turn/gameHealthSnapshot";
 import { processCountryBriefs } from "@/lib/country/background/countryBriefs";
+import { isLedgerShadowEnabledFromConfig } from "@/lib/ledger/featureFlag";
+import { reconcileTurn } from "@/lib/ledger/reconcile";
+import { attachVitalSignsReconciliation } from "@/lib/turn/economicVitalSigns";
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
+import { getSnapshotCadencePredicate } from "./snapshotCadence";
 
 export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
-    // Graded first: it reads the turn's own statuses and warnings, which are
-    // complete now, rather than the partial set it saw mid-turn.
+    // Grade the committed turn's complete phase statuses and warnings.
     key: "turnHealth",
     phases: ["gameHealthSnapshot"],
     async execute(context, runtime) {
@@ -65,6 +45,42 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     },
   },
   {
+    key: "ledgerReconcile",
+    phases: ["ledgerReconcile"],
+    async execute(context, runtime) {
+      const { db, newTurn, config, phaseResults, reportingWarnings } = context;
+      if (!isLedgerShadowEnabledFromConfig(config)) {
+        await runtime.markPhaseSkipped(
+          "ledgerReconcile",
+          "featureDisabled",
+          "Skipped because the shadow ledger flag is off."
+        );
+        return;
+      }
+      await runtime.runPhase("ledgerReconcile", async () => {
+        const report = await reconcileTurn(db, newTurn, {
+          savingsAccountsMode: config?.savingsAccountsMode ?? null,
+        });
+        if (!report) return null;
+        const { unbalancedCount } = report.trialBalance;
+        phaseResults.ledgerReconcile = {
+          status: report.status,
+          entriesChecked: report.entriesChecked,
+          unbalancedCount,
+          stockVsFlowDivergences: report.stockVsFlow.divergentCount,
+        };
+        if (report.trialBalance.status === "red") {
+          const entries = unbalancedCount === 1 ? "entry" : "entries";
+          reportingWarnings.push(
+            `[ledger] ${unbalancedCount} unbalanced ledger ${entries} at turn ${newTurn}`
+          );
+        }
+        await attachVitalSignsReconciliation(db, report);
+        return report;
+      });
+    },
+  },
+  {
     key: "historySnapshots",
     phases: [
       "partyHistorySnapshot",
@@ -76,12 +92,16 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     ],
     async execute(context, runtime) {
       const { db, newTurn } = context;
+      const isDue = getSnapshotCadencePredicate(newTurn);
+      async function runSnapshot<T>(phase: string, snapshot: () => Promise<T>) {
+        if (isDue(phase)) return runtime.runPhase(phase, snapshot);
+        await runtime.markPhaseSkipped(phase, "conditional", "Skipped by snapshot cadence.");
+        return null;
+      }
       const [, , , portfolioSnapshotResult] = await Promise.all([
-        runtime.runPhase("partyHistorySnapshot", () => snapshotPartyHistory(db, newTurn)),
-        runtime.runPhase("careerPostSync", () => syncCareerPosts(db)),
-        // Research panels (#2331, #2332, #2336). A failure here must never
-        // stop anything, so it is isolated and only logged.
-        runtime.runPhase("researchTelemetry", async () => {
+        runSnapshot("partyHistorySnapshot", () => snapshotPartyHistory(db, newTurn)),
+        runSnapshot("careerPostSync", () => syncCareerPosts(db)),
+        runSnapshot("researchTelemetry", async () => {
           const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
           if (!longHorizonCtx) return;
           const observedAt = new Date();
@@ -92,19 +112,15 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
             console.error("[researchTelemetry] write failed", error);
           });
         }),
-        runtime.runPhase("portfolioSnapshot", () =>
+        runSnapshot("portfolioSnapshot", () =>
           snapshotPortfolioValues(newTurn, context.gameState.stockHoldingTaxStartTurn)
         ),
-        runtime.runPhase("corpPortfolioSnapshot", () =>
-          snapshotCorporationPortfolioValues(newTurn)
-        ),
-        runtime.runPhase("investorRankingSnapshot", () =>
-          generateInvestorRankingSnapshot(newTurn, db)
-        ),
+        runSnapshot("corpPortfolioSnapshot", () => snapshotCorporationPortfolioValues(newTurn)),
+        runSnapshot("investorRankingSnapshot", () => generateInvestorRankingSnapshot(newTurn, db)),
       ]);
-      context.phaseResults.portfolioSnapshot = {
-        charactersSnapshotted: portfolioSnapshotResult ?? 0,
-      };
+      if (portfolioSnapshotResult !== null) {
+        context.phaseResults.portfolioSnapshot = { charactersSnapshotted: portfolioSnapshotResult };
+      }
     },
   },
   {

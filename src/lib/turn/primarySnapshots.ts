@@ -111,7 +111,7 @@ export async function recordPrimarySnapshots(
 
     // Elections still in their primary phase — turn-first with Date fallback.
     const elections = await getElectionsCollection(db);
-    const activeElections = await elections
+    const openElections = await elections
       .find(
         {
           ...scopeFilter(scope),
@@ -136,6 +136,15 @@ export async function recordPrimarySnapshots(
         }
       )
       .toArray();
+    // The early slice only banks ballots for turn-bounded regional primaries.
+    const activeElections = early
+      ? openElections.filter(
+          (election) =>
+            !usesLegacyPresidentialCampaign(election) &&
+            typeof election.startTurn === "number" &&
+            typeof election.primaryEndTurn === "number"
+        )
+      : openElections;
 
     if (activeElections.length === 0) return 0;
 
@@ -267,6 +276,7 @@ export async function recordPrimarySnapshots(
         )
         .toArray(),
     ]);
+    if (allCandidates.length === 0) return 0;
 
     // Use composite keys to avoid cross-country sequential ID collisions
     const partyMap = new Map(parties.map((p) => [`${p.countryId ?? "US"}:${p.sequentialId}`, p]));
@@ -442,15 +452,6 @@ export async function recordPrimarySnapshots(
       if (!slicePlan) continue;
 
       const isPresident = usesLegacyPresidentialCampaign(election);
-      // The early half needs a turn-bounded ballot window, so the turn sees the
-      // same open window and banks the rest.
-      if (
-        early &&
-        (isPresident ||
-          typeof election.startTurn !== "number" ||
-          typeof election.primaryEndTurn !== "number")
-      )
-        continue;
 
       // Resolve state lean for state-level alignment (skip president).
       let raceStateEconLean: number | null | undefined;
