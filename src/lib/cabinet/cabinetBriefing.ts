@@ -66,6 +66,7 @@ import { lotPrice } from "@/lib/military/arsenal";
 import {
   arsenalReadiness,
   arsenalTargetLots,
+  boardBasePrice,
   perDomainTarget,
 } from "@/lib/military/procurementBoard/rules";
 import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
@@ -600,8 +601,13 @@ export async function buildCabinetBriefing(
     if (arsenal) {
       const readiness = arsenalReadiness({
         arsenal,
+        // At what a posting pays, not the tender anchor: the reserve target the panel shows
+        // has to be the one the board is buying toward or the two disagree about the army.
         targetPerDomain: perDomainTarget(
-          arsenalTargetLots(resolveDefenseLineFrom(budget ?? null), lotPricePerLot ?? 0)
+          arsenalTargetLots(
+            resolveDefenseLineFrom(budget ?? null),
+            boardBasePrice(lotPricePerLot ?? 0)
+          )
         ),
         eraMaxGrade: maxTechTierForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET),
       });

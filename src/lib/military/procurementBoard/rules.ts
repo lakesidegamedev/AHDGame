@@ -1,6 +1,6 @@
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 import { EMPTY_ARSENAL_STOCK } from "@/lib/db/types/nationalArsenal";
-import { GRADE_PRICE_SCALE } from "@/lib/military/defenceLotEconomics";
+import { GRADE_PRICE_SCALE, normalizeGrade } from "@/lib/military/defenceLotEconomics";
 import { programmesFor, type BoardProgramme } from "./programmes";
 
 /**
@@ -10,15 +10,20 @@ import { programmesFor, type BoardProgramme } from "./programmes";
  * the arsenal it has. Nothing here reaches for the database, the clock or an rng: the turn
  * number and a seed string are the only sources of variation.
  *
- * The board is NOT a second pricing model. A posted lot carries the same anchored price a
- * tender is awarded at, under the same window quota and appropriation. What it adds is
- * timing: a posted order names a delivery deadline and charges for missing it.
+ * A posting is not a second procurement model: it spends the same anchored price, window
+ * quota and appropriation a tender does, and adds a delivery deadline plus the
+ * `BOARD_PRICE_SHARE` discount an uncontested order pays.
  */
 
 /** Open offers a country's board may hold at once. The list is meant to read long. */
-export const BOARD_MAX_OPEN_PER_COUNTRY = 40;
-/** New offers posted in one turn, per country. */
-export const BOARD_NEW_OFFERS_PER_TURN = 5;
+export const BOARD_MAX_OPEN_PER_COUNTRY = 80;
+/**
+ * New offers posted in one turn, per country.
+ *
+ * A posting is a small order, so one turn writes many of them: the board is meant to read as
+ * a market with work on it, not as one contract a quarter.
+ */
+export const BOARD_NEW_OFFERS_PER_TURN = 20;
 /** An unsigned offer is withdrawn after this many turns, so the board keeps moving. */
 export const BOARD_OFFER_LIFETIME_TURNS = 8;
 /**
@@ -46,6 +51,31 @@ export const BOARD_MAX_LATE_FEE_SHARE = 0.2;
  * for a war, which is what the reserve tranche is for.
  */
 export const BOARD_RESERVE_HEADROOM = 1.5;
+
+/**
+ * Share of the anchored TENDER price a posted requirement pays.
+ *
+ * A posting is a standing, uncontested order: the ministry names the platform, the quantity
+ * and the date, so a supplier skips the bid. The board charges that convenience back at a
+ * third of the anchor, which is what makes one lot fundable from a normal balance sheet.
+ *
+ * Money figures (the reserve target, the procurement window) convert to lots at
+ * `boardBasePrice`, not the tender anchor, or the board sizes against a price it never pays.
+ */
+export const BOARD_PRICE_SHARE = 1 / 3;
+
+/** The base price a posting quotes per lot, before a programme's grade is applied. */
+export function boardBasePrice(tenderPrice: number): number {
+  if (!(tenderPrice > 0) || !Number.isFinite(tenderPrice)) return 0;
+  return Math.max(1, Math.round(tenderPrice * BOARD_PRICE_SHARE));
+}
+
+/** What one lot of a programme is posted at: the board base price, scaled by grade. */
+export function boardLotPrice(tenderPrice: number, grade: number): number {
+  const base = boardBasePrice(tenderPrice);
+  if (!(base > 0)) return 1;
+  return Math.max(1, Math.round(base * GRADE_PRICE_SCALE[normalizeGrade(grade)]));
+}
 
 /**
  * Most of a formation's posture readiness an unmet reserve target can take away.
@@ -239,7 +269,7 @@ export function generateBoardOffers(input: {
   turn: number;
   year: number;
   eraMaxGrade: number;
-  /** Anchored price of a base-grade lot, before the programme's grade is applied. */
+  /** Anchored TENDER price of a base-grade lot; a posting quotes a share of it. */
   anchorPrice: number;
   defenceLine: number;
   arsenal: BoardArsenal;
@@ -255,7 +285,11 @@ export function generateBoardOffers(input: {
   );
   if (room <= 0 || !(input.anchorPrice > 0)) return [];
 
-  const target = perDomainTarget(arsenalTargetLots(input.defenceLine, input.anchorPrice));
+  // Sized at what a posting actually pays, so a cheaper lot means a deeper reserve target
+  // in lots rather than a board that thinks it is already full.
+  const target = perDomainTarget(
+    arsenalTargetLots(input.defenceLine, boardBasePrice(input.anchorPrice))
+  );
   if (target <= 0) return [];
   const requirements = boardRequirements({
     arsenal: input.arsenal,
@@ -293,9 +327,9 @@ export function generateBoardOffers(input: {
       // the price below is the same anchored figure a tender is awarded at.
       grade: programme.grade,
       lots,
-      // Priced off the same anchor and grade scale as a tender, so a board order pays
-      // exactly what the same lot would have been awarded for. There is no premium here.
-      pricePerLot: Math.max(1, Math.round(input.anchorPrice * GRADE_PRICE_SCALE[programme.grade])),
+      // Priced off the same anchor and grade scale as a tender, less the board's share: the
+      // order is uncontested, and that convenience is what the discount pays for.
+      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade),
       windowTurns: offerWindowTurns(lots),
       minStanding: minStandingForGrade(programme.grade),
       basis: req.basis,
@@ -371,7 +405,7 @@ export function manualBoardOffer(input: {
   lots: number;
   year: number;
   eraMaxGrade: number;
-  /** Anchored price of a base-grade lot, before the programme's grade is applied. */
+  /** Anchored TENDER price of a base-grade lot; a posting quotes a share of it. */
   anchorPrice: number;
   openCount: number;
   /** Lots already requested by offers still open, so the quota is not over-posted. */
@@ -404,7 +438,7 @@ export function manualBoardOffer(input: {
       component: programme.domain,
       grade: programme.grade,
       lots,
-      pricePerLot: Math.max(1, Math.round(input.anchorPrice * GRADE_PRICE_SCALE[programme.grade])),
+      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade),
       windowTurns: offerWindowTurns(lots),
       minStanding: minStandingForGrade(programme.grade),
       basis: "manual",

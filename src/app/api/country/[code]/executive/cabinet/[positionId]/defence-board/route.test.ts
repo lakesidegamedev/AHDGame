@@ -27,6 +27,7 @@ vi.mock("@/lib/db/collections/defenceBoardOffers", () => ({
   defenceBoardOffersCollection: ctx.collection,
 }));
 
+import { BOARD_MAX_OPEN_PER_COUNTRY } from "@/lib/military/procurementBoard/rules";
 import { POST } from "./route";
 
 const params = { params: Promise.resolve({ code: "us", positionId: "secretary_of_defense" }) };
@@ -87,10 +88,14 @@ describe("POST defence-board", () => {
   });
 
   it("refuses when the board is already full", async () => {
-    ctx.open.mockResolvedValue(Array.from({ length: 40 }, () => ({ lots: 1 })) as never);
+    ctx.open.mockResolvedValue(
+      Array.from({ length: BOARD_MAX_OPEN_PER_COUNTRY }, () => ({ lots: 1 })) as never
+    );
     const res = await post({ component: "ground", lots: 2 });
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toMatch(/already holding 40 postings/);
+    expect((await res.json()).error).toMatch(
+      new RegExp(`already holding ${BOARD_MAX_OPEN_PER_COUNTRY} postings`)
+    );
     expect(ctx.insert).not.toHaveBeenCalled();
   });
 

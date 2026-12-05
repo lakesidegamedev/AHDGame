@@ -7,6 +7,7 @@ import {
   arsenalReadiness,
   arsenalTargetLots,
   boardLateFee,
+  boardLotPrice,
   boardRequirements,
   deliveryForecast,
   emptyBoardArsenal,
@@ -21,7 +22,6 @@ import {
   standingFrom,
 } from "./rules";
 import { programmesFor } from "./programmes";
-import { GRADE_PRICE_SCALE } from "@/lib/military/defenceLotEconomics";
 
 const PRICE = 1_000_000;
 
@@ -172,10 +172,27 @@ describe("generateBoardOffers", () => {
     for (const offer of offers) {
       expect(offer.lots).toBeGreaterThan(0);
       expect(offer.lots).toBeLessThanOrEqual(BOARD_MAX_LOTS_PER_OFFER);
-      // Grade scales the price, so a grade-1 order lands below the base anchor.
       expect(offer.pricePerLot).toBeGreaterThan(0);
       expect(offer.windowTurns).toBeGreaterThanOrEqual(4);
     }
+  });
+
+  // A posting is uncontested volume, so it pays a share of the tender anchor. Without the
+  // discount one lot cost more than a corporation could ever fund.
+  it("quotes each lot below the tender anchor it is sized from", () => {
+    const offers = board();
+    expect(offers.length).toBeGreaterThan(0);
+    for (const offer of offers) expect(offer.pricePerLot).toBe(boardLotPrice(PRICE, offer.grade));
+  });
+
+  // The other half of the brief: the board is a market, not one contract a quarter, so a
+  // single turn writes enough small orders to be worth reading.
+  it("writes a full turn of postings at the discounted price", () => {
+    const offers = board();
+    expect(offers).toHaveLength(BOARD_NEW_OFFERS_PER_TURN);
+    expect(offers.reduce((sum, o) => sum + o.lots, 0)).toBeGreaterThanOrEqual(
+      BOARD_NEW_OFFERS_PER_TURN
+    );
   });
 
   it("is deterministic for a country and turn", () => {
@@ -331,7 +348,7 @@ describe("manual postings", () => {
       ...over,
     });
 
-  it("buys the best platform in service at the anchored price a tender pays", () => {
+  it("buys the best platform in service at the board's discounted price", () => {
     const res = manual();
     expect(res.ok).toBe(true);
     if (!res.ok) return;
@@ -339,7 +356,7 @@ describe("manual postings", () => {
     const best = [...pool].sort((a, b) => b.grade - a.grade || b.lots - a.lots)[0];
     expect(res.draft.programmeId).toBe(best.id);
     expect(res.draft.basis).toBe("manual");
-    expect(res.draft.pricePerLot).toBe(Math.round(PRICE * GRADE_PRICE_SCALE[best.grade]));
+    expect(res.draft.pricePerLot).toBe(boardLotPrice(PRICE, best.grade));
     expect(res.draft.windowTurns).toBe(offerWindowTurns(3));
     expect(res.draft.minStanding).toBe(minStandingForGrade(best.grade));
   });
