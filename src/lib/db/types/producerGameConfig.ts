@@ -84,6 +84,15 @@ export interface ProducerGameConfig {
   /** First turn of the consumer-economy phase-in; absent = fully on while the stage is on. */
   producerConsumerEconomyStartTurn?: number;
 
+  /**
+   * Opt-in extraction intensity rebalance, deposit headroom uplift, and
+   * geology-scaled prospecting. `>= 1` phases in over 24 turns; `0` or absent = off.
+   */
+  producerExtractionRebalanceStage?: number;
+
+  /** First turn of the 24-turn extraction rebalance phase-in; stamped on activation. */
+  producerExtractionRebalanceStartTurn?: number;
+
   /** >= 1 splits multi-product plant joint costs by relative sales value instead of unit count. 0 or absent = off. */
   producerJointValueCostStage?: number;
 

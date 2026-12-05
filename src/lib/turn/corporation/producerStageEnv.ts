@@ -54,6 +54,8 @@ export function producerStageEnv(
         producerHouseholdIncomeFloor?: number;
         producerConsumerEconomyStage?: number;
         producerConsumerEconomyStartTurn?: number;
+        producerExtractionRebalanceStage?: number;
+        producerExtractionRebalanceStartTurn?: number;
         producerJointValueCostStage?: number;
         producerStateBudgetsStage?: number;
         producerHouseholdBankDepositsStage?: number;
@@ -175,6 +177,8 @@ export function producerStageEnv(
     // Opt-in modular consumer-economy switches (all default 0).
     consumerEconomyStage: config?.producerConsumerEconomyStage ?? 0,
     consumerEconomyStartTurn: config?.producerConsumerEconomyStartTurn,
+    extractionRebalanceStage: config?.producerExtractionRebalanceStage ?? 0,
+    extractionRebalanceStartTurn: config?.producerExtractionRebalanceStartTurn,
     jointValueCostStage: config?.producerJointValueCostStage ?? 0,
     stateBudgetsStage: config?.producerStateBudgetsStage ?? 0,
     householdBankDepositsStage: config?.producerHouseholdBankDepositsStage ?? 0,

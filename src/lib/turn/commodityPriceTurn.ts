@@ -28,6 +28,7 @@ import {
 } from "@/lib/currency/corporationCapital";
 import {
   eraScaledBasePrices,
+  EXTRACTABLE_RESOURCES,
   computeRawSupplyDemand,
   type SectorUnitsOut,
   type CommodityType,
@@ -72,6 +73,16 @@ import { readProducerPathClaim } from "@/lib/market/producerMarket/liveMode";
 import { applySphereRoutedMacroContributions } from "@/lib/world/spheres";
 
 import { depletedCapacityDoc, extractionOpeningDoc } from "@/lib/extraction/depletion";
+import {
+  buildDepositMarketHeatByResource,
+  resolveLiveExtractionRebalanceShare,
+  scaleCapacityDocForRebalance,
+} from "@/lib/extraction/rules/extractionRebalance";
+import { computeEconScaleByCountry } from "@/lib/extraction/rules/econScale";
+import {
+  buildSlidingDepositContextForState,
+  sumActiveCorporateDailyAnchorByCountry,
+} from "@/lib/extraction/slidingDepositContext";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { resolveCommodityNominalIndices } from "@/lib/market/commodityNominalIndex";
@@ -196,6 +207,8 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
           producerScarcityMaxMove: 1,
           producerPriceMaxMultiplier: 1,
           producerSoftPriceCeilingStage: 1,
+          producerExtractionRebalanceStage: 1,
+          producerExtractionRebalanceStartTurn: 1,
         },
       }
     ),
@@ -499,6 +512,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       getHouseholdConsumptionEnabled(ledgerConfig),
     ]);
   const fixStageCfg = ledgerConfig;
+  const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(fixStageCfg, turn);
   const inputDemandRealPhase = inputDemandRealPhaseProgress(
     inputDemandRealPhaseStartTurnFrom(fixStageCfg),
     turn
@@ -536,7 +550,8 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       LEDGER_BASE_PRICES,
       extractionOutputScaleEnabled,
       realizedFractionBySectorId,
-      plantsLedgerEnabled
+      plantsLedgerEnabled,
+      extractionRebalanceShare
     );
 
     // P3b (plants only): deposits are FINITE. Ration against the
@@ -548,9 +563,46 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
     // instead of re-reading gameConfig — same value, one fewer round trip, and
     // no way for the two reads to disagree mid-turn.
     const plantsEnabled = plantsLedgerEnabled;
+    let scaledCapacityDocs = capacityDocs;
+    if (extractionRebalanceShare > 0) {
+      const econScaleByCountry = computeEconScaleByCountry({
+        states: allStates,
+        corporateDailyAnchorByCountry: sumActiveCorporateDailyAnchorByCountry({
+          sectors: allSectors,
+          stateCountryById: stateToCountry,
+          fxByCurrency,
+        }),
+        preset: activePreset || worldPreset,
+      });
+      const laggedBalances: Partial<
+        Record<ExtractableResource, { supply?: number; demand?: number }>
+      > = {};
+      for (const p of existingPrices) {
+        if ((EXTRACTABLE_RESOURCES as readonly string[]).includes(p.commodity)) {
+          laggedBalances[p.commodity as ExtractableResource] = {
+            supply: p.globalSupply,
+            demand: p.globalDemand,
+          };
+        }
+      }
+      const marketHeatByResource = buildDepositMarketHeatByResource(laggedBalances);
+      scaledCapacityDocs = capacityDocs.map((doc) =>
+        scaleCapacityDocForRebalance(
+          doc,
+          extractionRebalanceShare,
+          buildSlidingDepositContextForState({
+            countryId: doc.countryId ?? stateToCountry.get(doc.stateId),
+            stateId: doc.stateId,
+            preset: activePreset || worldPreset,
+            econScaleByCountry,
+            marketHeatByResource,
+          })
+        )
+      );
+    }
     const rationingDocs = plantsEnabled
-      ? capacityDocs.map((doc) => depletedCapacityDoc(extractionOpeningDoc(doc, turn)))
-      : capacityDocs;
+      ? scaledCapacityDocs.map((doc) => depletedCapacityDoc(extractionOpeningDoc(doc, turn)))
+      : scaledCapacityDocs;
     extractionMultipliers = computeExtractionCapacityMultipliers(
       plantsEnabled
         ? withRealizedOutputCaps(extractionInputs, realizedFractionBySectorId)
@@ -615,7 +667,8 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       sectorUnits,
       retailGdpParams,
       inputDemandRealPhase,
-      presetState?.hardwareInputReliefStartTurn
+      presetState?.hardwareInputReliefStartTurn,
+      extractionRebalanceShare
     );
 
   // Plants-tier produced/sold units for the inventory advance (see module).

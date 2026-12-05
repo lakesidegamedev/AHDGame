@@ -38,4 +38,15 @@ describe("ResourceCapacityPanel prospect action", () => {
     render(<ResourceCapacityPanel {...baseProps} isCeo={false} corpCanProspect />);
     expect(screen.queryByRole("button", { name: "Prospect" })).toBeNull();
   });
+
+  it("labels deposit capacity and desired output per financial day", () => {
+    render(
+      <ResourceCapacityPanel
+        {...baseProps}
+        capacityRows={[{ resource: "oil", capacity: 1000, desired: 400, headroom: 600 }]}
+      />
+    );
+    expect(screen.getByText("Capacity / day")).toBeTruthy();
+    expect(screen.getByText("Wanted / day")).toBeTruthy();
+  });
 });

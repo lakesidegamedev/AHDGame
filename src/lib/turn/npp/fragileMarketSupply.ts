@@ -22,6 +22,15 @@ import {
   type CommodityPriceRatioFn,
   type PlacementSignals,
 } from "@/lib/turn/npp/marketSignals";
+import {
+  resolveLiveExtractionRebalanceShare,
+  scaleCapacityDocForRebalance,
+} from "@/lib/extraction/rules/extractionRebalance";
+import {
+  buildSlidingDepositContextForState,
+  loadSlidingDepositRuntimeInputs,
+} from "@/lib/extraction/slidingDepositContext";
+import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
@@ -35,7 +44,7 @@ export async function loadNppPlacementSignals(
   const extractionSectors = sectors.filter((sector) => sector.sectorType === "extraction");
   const [capacity, eraUnitScale, config, gameState, revenueAnchorOf] = await Promise.all([
     stateResourceCapacityCollection(db)
-      .find({}, { projection: { stateId: 1, resources: 1 } })
+      .find({}, { projection: { stateId: 1, countryId: 1, resources: 1 } })
       .toArray(),
     loadWorldEraUnitScale(db),
     gameConfigCollection(db).findOne(
@@ -43,6 +52,8 @@ export async function loadNppPlacementSignals(
       {
         projection: {
           extractionOutputScaleEnabled: 1,
+          producerExtractionRebalanceStage: 1,
+          producerExtractionRebalanceStartTurn: 1,
           nppMarketCoverageEnabled: 1,
           nppFragileMarketSupplyEnabled: 1,
           commandEconomyEnabled: 1,
@@ -56,19 +67,40 @@ export async function loadNppPlacementSignals(
     loadExtractionRevenueAnchorOf(db, extractionSectors),
   ]);
   const extractionOutputScaleEnabled = await getExtractionOutputScaleEnabled(config);
+  const rebalanceShare = resolveLiveExtractionRebalanceShare(config, turn);
+  let effectiveCapacity = capacity;
+  if (rebalanceShare > 0) {
+    const preset = await loadWorldPreset(db).catch(() => "");
+    const slidingRuntime = await loadSlidingDepositRuntimeInputs(db, preset).catch(() => null);
+    effectiveCapacity = capacity.map((doc) =>
+      scaleCapacityDocForRebalance(
+        doc,
+        rebalanceShare,
+        buildSlidingDepositContextForState({
+          countryId: doc.countryId,
+          stateId: doc.stateId,
+          preset,
+          econScaleByCountry: slidingRuntime?.econScaleByCountry,
+          marketHeatByResource: slidingRuntime?.marketHeatByResource,
+        })
+      )
+    );
+  }
   const extractionHeadroomByState = computeExtractionHeadroomByState(
-    capacity,
+    effectiveCapacity,
     extractionSectors,
     eraUnitScale,
     extractionOutputScaleEnabled,
-    revenueAnchorOf
+    revenueAnchorOf,
+    rebalanceShare
   );
   const extractionHeadroomByStateResource = computeExtractionHeadroomByStateResource(
-    capacity,
+    effectiveCapacity,
     extractionSectors,
     eraUnitScale,
     extractionOutputScaleEnabled,
-    revenueAnchorOf
+    revenueAnchorOf,
+    rebalanceShare
   );
   const currentYear =
     gameState?.currentYear ??

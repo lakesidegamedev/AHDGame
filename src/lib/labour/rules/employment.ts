@@ -1,3 +1,8 @@
+import {
+  SLIDING_BACKGROUND_RELEASE_RATE,
+  slidingReferenceCorporateShare,
+} from "./slidingLaborScale";
+
 /**
  * Regional employment includes corporate jobs and the background economy.
  * advanceEmployment matches vacancies with jobseekers, records separations,
@@ -60,6 +65,16 @@ export interface EmploymentInput {
    * since found work for. Added to background labour demand.
    */
   absorbedJobs?: number;
+  /**
+   * Opt-in sliding scale: smoothly releases background jobs into the corporate
+   * labor pool as the country's modeled economy grows, adjusted +/-15% by
+   * regional labor market heat. Absent or share <= 0 keeps legacy fixed-anchor behavior.
+   */
+  slidingLaborScale?: {
+    econScale: number;
+    rebalanceShare: number;
+    priorTightness?: number;
+  };
   previous?: EmploymentState;
 }
 
@@ -162,7 +177,7 @@ export function advanceEmployment(input: EmploymentInput): EmploymentResult {
   let corporateOpening = prev
     ? nonnegative(prev.corporateEmployed)
     : Math.min(demand, openingEmployment);
-  const referenceShare = clamp(
+  const baseReferenceShare = clamp(
     finite(
       firstDemand ? undefined : prev?.referenceCorporateShare,
       supply > 0 ? Math.min(demand / supply, 0.99) : 0
@@ -170,6 +185,19 @@ export function advanceEmployment(input: EmploymentInput): EmploymentResult {
     0,
     0.99
   );
+  const referenceShare =
+    input.slidingLaborScale && input.slidingLaborScale.rebalanceShare > 0 && supply > 0
+      ? slidingReferenceCorporateShare({
+          prevReferenceShare: baseReferenceShare,
+          observedCorporateShare: Math.min(0.99, demand / supply),
+          econScale: input.slidingLaborScale.econScale,
+          structuralRate: structural,
+          unemploymentRate: prev ? employmentUnemployment(prev) : finite(input.unemployment, 4.5),
+          outputGap: input.outputGap,
+          priorTightness: input.slidingLaborScale.priorTightness,
+          rebalanceShare: input.slidingLaborScale.rebalanceShare,
+        })
+      : baseReferenceShare;
   // People leaving the labor force leave employers proportionally. Entrants
   // start as jobseekers; they do not arrive with fictional jobs attached.
   const retainedSupply = prev && prev.laborForce > 0 ? Math.min(1, supply / prev.laborForce) : 1;
@@ -219,7 +247,14 @@ export function advanceEmployment(input: EmploymentInput): EmploymentResult {
         (Math.max(1, finite(input.turnsPerYear, 48)) * EMPLOYMENT_RECOVERY_HALF_LIFE_YEARS)
     );
   const corporateLoss = Math.max(0, corporate - demand);
-  const backgroundLoss = Math.max(0, background - backgroundTarget) * rate;
+  const backgroundReleaseRate =
+    input.slidingLaborScale && input.slidingLaborScale.rebalanceShare > 0
+      ? Math.max(
+          rate,
+          SLIDING_BACKGROUND_RELEASE_RATE * clamp(input.slidingLaborScale.rebalanceShare, 0, 1)
+        )
+      : rate;
+  const backgroundLoss = Math.max(0, background - backgroundTarget) * backgroundReleaseRate;
   corporate -= corporateLoss;
   background -= backgroundLoss;
   // Bad old snapshots and a shrinking labor force cannot employ more people

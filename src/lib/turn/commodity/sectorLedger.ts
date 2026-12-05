@@ -32,12 +32,15 @@ import {
   SECTOR_SUPPLY,
   commodityMixWeight,
   embargoSupplyFactorFor,
-  extractionOutputScaleFor,
   plantsSupplyScaledUnits,
   type CommodityType,
   type ExtractableResource,
   type GdpGrowthData,
 } from "@/lib/constants/commodities";
+import {
+  effectiveExtractionOutputScale,
+  extractionResourceSupplyScale,
+} from "@/lib/extraction/rules/extractionRebalance";
 import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
 import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
@@ -255,7 +258,8 @@ export function buildExtractionRevenueInputs(
   ledgerBasePrices: Record<CommodityType, number>,
   extractionOutputScaleEnabled: boolean,
   realizedFractionBySectorId: Map<string, number>,
-  plantsEnabled = false
+  plantsEnabled = false,
+  extractionRebalanceShare = 0
 ): ExtractionSectorInput[] {
   return extractionSectors.map((sector) => {
     const hasStrategy = sector.strategyId && sector.strategyId !== "standard";
@@ -311,7 +315,11 @@ export function buildExtractionRevenueInputs(
         // is computed against the boosted output (fills idle deposit capacity).
         const scale = realized
           ? 1
-          : extractionOutputScaleFor(resource, extractionOutputScaleEnabled);
+          : effectiveExtractionOutputScale(
+              resource,
+              extractionOutputScaleEnabled,
+              extractionRebalanceShare
+            ) * extractionResourceSupplyScale(resource, extractionRebalanceShare);
         revenueBasedOutput[resource] = (sector.revenue * rate * scale) / ledgerBasePrices[resource];
       }
     }
