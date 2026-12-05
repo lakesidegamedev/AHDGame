@@ -53,6 +53,10 @@ import {
 import { buildStatePublicBuyerOrders, loadPublicTransitOverlay } from "./publicTransitDemand";
 import { marketingBuyerLines } from "@/lib/market/producerMarket/marketingBuyerRules";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
+import {
+  FUNDED_BUYER_PRICE_HEADROOM,
+  withHouseholdBidCeiling,
+} from "@/lib/market/producerMarket/householdRules";
 import { publicOrders, type ShadowProducer } from "@/lib/market/producerMarket/shadowRules";
 import {
   legacyPnlBySectorId,
@@ -1069,9 +1073,13 @@ export async function buildProducerTurnDemand(
       });
   // Household transit, like public transit, waits for factory freight inputs to
   // clear before taking its own state's freight.
+  const householdsWithCeiling = withHouseholdBidCeiling(
+    householdSpecs,
+    FUNDED_BUYER_PRICE_HEADROOM / PRICE_HEADROOM
+  );
   const households = publicTransitOn
-    ? householdSpecs.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
-    : householdSpecs;
+    ? householdsWithCeiling.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
+    : householdsWithCeiling;
   const publicBuyerOrders = publicOrders(
     carriedFunding.map((f) => ({
       accountId: publicAccountId(f.countryId),
@@ -1079,14 +1087,14 @@ export async function buildProducerTurnDemand(
       lines: f.lines,
     })),
     bookRefPrice,
-    PRICE_HEADROOM
+    FUNDED_BUYER_PRICE_HEADROOM
   );
   const statePublicBuyerOrders = buildStatePublicBuyerOrders({
     stateTransportFunding,
     statePublicAccountId,
     tagCountry,
     referencePrice: refPrice,
-    priceHeadroom: PRICE_HEADROOM,
+    priceHeadroom: FUNDED_BUYER_PRICE_HEADROOM,
   });
   // Public buyers clear their own country's sellers first (publicHomeFirstRules).
   if (publicHomeFirstOn(env.publicHomeFirstStage)) {
@@ -1105,7 +1113,7 @@ export async function buildProducerTurnDemand(
       lines: f.lines,
     })),
     bookRefPrice,
-    PRICE_HEADROOM
+    FUNDED_BUYER_PRICE_HEADROOM
   );
   // Corporate advertising from funded marketing budgets, paid from the
   // corporation's own account (only corporations with plants hold one).
@@ -1134,14 +1142,14 @@ export async function buildProducerTurnDemand(
       ...tagCountry(corpCountry.get(b.accountId)),
     })),
     (c) => refPrice(c as CommodityType, ""),
-    PRICE_HEADROOM
+    FUNDED_BUYER_PRICE_HEADROOM
   ).map((o) => ({ ...o, id: `marketing:${o.accountId}` }));
   // Background countries (#5702): their macro supply and demand as offers and
   // orders on the world book, priced like every other buyer's references.
   const background = backgroundTradeLines({
     economies: input.backgroundEconomies ?? [],
     referencePrice: (c) => refPrice(c as CommodityType, ""),
-    priceHeadroom: PRICE_HEADROOM,
+    priceHeadroom: FUNDED_BUYER_PRICE_HEADROOM,
     unitsPerTurnDivisor: TURNS_PER_DAY,
   });
   const backgroundOffers = background.offers;
