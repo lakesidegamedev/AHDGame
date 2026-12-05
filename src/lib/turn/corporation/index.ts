@@ -68,7 +68,7 @@ import {
   savePoliticalMediaSettlementPlans,
 } from "@/lib/politicalMedia/journal";
 import { applyMediaEditorialEffects } from "@/lib/mediaEditorial/applyEffects";
-import { loadVentureBoostBySectorId } from "@/lib/products/venture/turn";
+import { loadReleasedVentureBoosts, loadVentureBoostBySectorId } from "@/lib/products/venture/turn";
 import { ventureDomainsEnabled } from "@/lib/products/venture/access";
 import { resumeFoundingUnderwritingPlans } from "@/lib/banking/underwritingSettlement";
 import {
@@ -175,6 +175,7 @@ export async function processCorporationTurn(
       ? loadAdvertisingEfficacyByCorp(db, (turn ?? gameState?.currentTurn ?? 0) - 1)
       : new Map<string, { turn: number; factor: number }>(),
   ]);
+  const releasedVentures = loadReleasedVentureBoosts(db, turn ?? 1);
   const mediaProductSlatesEnabled =
     marketAtLeast(marketSystemMode, "clearing") &&
     mediaOperatingModelsEnabled &&
@@ -185,13 +186,21 @@ export async function processCorporationTurn(
   const mediaRegulationEnabled =
     marketAtLeast(marketSystemMode, "clearing") &&
     marketGovernorConfig?.mediaRegulationEnabled === true;
+  const liveFromTurn = marketGovernorConfig?.producerMarketLiveFromTurn;
+  const fundedForLookups =
+    typeof liveFromTurn === "number" &&
+    Number.isSafeInteger(liveFromTurn) &&
+    (turn ?? gameState?.currentTurn ?? 0) >= liveFromTurn;
+  const phaseLookups: Parameters<typeof resolvePhaseLookups>[3] = {};
   const [
     lookups,
     mediaRegulationPolicy,
     [productVentureDomainsEnabled, politicalMediaOrders, advertisingEfficacyByCorpId],
+    releasedVentureRows,
   ] = await Promise.all([
     buildCorporationLookups(db, {
       plantsEnabled: plantsEnabledForMarketShare,
+      funded: fundedForLookups,
       explicitPlantCostsEnabled:
         plantsEnabledForMarketShare && marketGovernorConfig?.explicitPlantCostsEnabled === true,
       productionTurn: turn,
@@ -218,8 +227,15 @@ export async function processCorporationTurn(
         )
       : Promise.resolve(null),
     postLookupInputs,
+    releasedVentures,
+    resolvePhaseLookups(
+      db,
+      marketGovernorConfig,
+      turn ?? gameState?.currentTurn ?? 0,
+      phaseLookups
+    ),
   ]);
-  await resolvePhaseLookups(db, marketGovernorConfig, turn ?? gameState?.currentTurn ?? 0, lookups);
+  Object.assign(lookups, phaseLookups);
   // Where an unstamped sector's build deliveries catch up from (#5169).
   lookups.worldBuildsSettledTurn = gameState?.buildDeliverySettledTurn;
   if (
@@ -259,6 +275,7 @@ export async function processCorporationTurn(
       turn: turn ?? 1,
       sectorsByCorp: lookups.sectorsByCorp,
       enabled: productVentureDomainsEnabled,
+      released: releasedVentureRows,
     });
   }
   if (lookups.productLinesV2Enabled && lookups.manufacturingProductByCorpId) {

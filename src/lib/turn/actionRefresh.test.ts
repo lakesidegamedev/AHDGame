@@ -1151,7 +1151,9 @@ describe("processActionRefresh", () => {
 
     await runRefresh(processActionRefresh, [deputy, rep], config, new Date());
 
-    const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
+    const [ops] = mockBulkWrite.mock.calls.find(([writes]) =>
+      (writes as BulkOp[]).some((write) => isPipelineUpdate(write.updateOne.update))
+    ) as [BulkOp[]];
     // 5 + 4 base + 1 seat bonus - identical to the US representative.
     expect(applyActionsPipeline(actionsGrantOp(ops, "ddDeputy"), 5)).toBe(10);
     expect(applyActionsPipeline(actionsGrantOp(ops, "usRep"), 5)).toBe(10);

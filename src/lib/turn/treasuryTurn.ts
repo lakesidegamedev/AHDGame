@@ -74,7 +74,7 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 /** Concurrent country settlements; a shared payee or pool still orders them. */
-const TREASURY_LANES = 8;
+const TREASURY_LANES = 12;
 /** Bank claims settle against bank escrows and currency insurance funds. */
 const bankClaimKey = (bankId: string) => `bankSovereignClaims:${bankId}`;
 const bankInsuranceKey = (currencyCode: string) => `bankInsurance:${currencyCode}`;

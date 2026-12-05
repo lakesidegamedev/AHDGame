@@ -423,6 +423,10 @@ describe("processExtractionAutoStrategy", () => {
     sectors: unknown[];
   }) {
     const corpId = new ObjectId();
+    const sectors: Array<Record<string, unknown>> = opts.sectors.map((sector) => ({
+      corporationId: corpId,
+      ...(sector as Record<string, unknown>),
+    }));
     db.collectionMocks.commodityPrices.find.mockReturnValue(
       cursor([
         {
@@ -438,15 +442,10 @@ describe("processExtractionAutoStrategy", () => {
     );
     db.collectionMocks.corporations.find.mockReturnValue(cursor([npcCorp(corpId, "CN")]));
     db.collectionMocks.corporateSectors.find
+      .mockReturnValueOnce(cursor(sectors))
       .mockReturnValueOnce(
-        cursor(
-          opts.sectors.map((sector) => ({
-            corporationId: corpId,
-            ...(sector as Record<string, unknown>),
-          }))
-        )
-      )
-      .mockReturnValueOnce(cursor([]));
+        cursor(sectors.map((sector) => ({ _id: sector._id, buildQueue: sector.buildQueue })))
+      );
   }
 
   it("respects the cadence interval", async () => {
@@ -732,7 +731,7 @@ describe("processExtractionAutoStrategy", () => {
   }
 
   it.each(["off", "realization", "ledger"] as const)(
-    "uses the correct price tier in %s without loading clearing books",
+    "uses the correct price tier in %s with opening clearing book reads",
     async (mode) => {
       const prices = seedForecastMine({ mode, ironRatio: 3, rareRatio: 20 });
       const result = await processExtractionAutoStrategy(db as unknown as Db, 300, ENABLED);
@@ -740,7 +739,7 @@ describe("processExtractionAutoStrategy", () => {
       // Legacy raw ratios favor rare earth; damped global prices keep iron.
       // Reachable prices would favor rare earth, so this also catches a wrong tier.
       expect(result.restrategized).toBe(mode === "off" ? 1 : 0);
-      expect(db.collectionMocks.tradeFlowSnapshots.findOne).not.toHaveBeenCalled();
+      expect(db.collectionMocks.tradeFlowSnapshots.findOne).toHaveBeenCalledTimes(1);
       expect(db.collectionMocks.gameConfig.findOne).toHaveBeenCalledTimes(1);
       expect(db.collectionMocks.commodityPrices.find).toHaveBeenCalledTimes(1);
       expect(db.collectionMocks.commodityPrices.find.mock.calls[0][0].commodity.$in).toEqual(

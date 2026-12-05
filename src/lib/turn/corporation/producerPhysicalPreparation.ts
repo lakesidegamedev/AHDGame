@@ -324,6 +324,8 @@ export function scaledCommodityRates(
   factors: Record<string, number>,
   multiplier = 1
 ) {
+  if (multiplier === 1 && !Object.keys(rates).some((commodity) => (factors[commodity] ?? 1) !== 1))
+    return rates;
   // One pass, no entry array and no second object: this runs twice per plant.
   const scaled: Partial<Record<CommodityType, number>> = {};
   for (const [commodity, rate] of Object.entries(rates))
@@ -566,49 +568,48 @@ export function prepareProducerPhysicalSector(input: {
     (sum, r) => sum + (typeof r === "number" && r > 0 ? r : 0),
     0
   );
-  const markets = new Map(
-    [...commodities].map((key) => {
-      const commodity = producerCommodity(key);
-      const scope = commodityBookScope(commodity);
-      const marketKey = `${sector.stateId}|${countryId}|${commodity}`;
-      let marketBase = input.marketBaseCache?.get(marketKey);
-      if (!marketBase) {
-        const ratio =
-          scope === "state"
-            ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity)
-            : (lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity) ??
-              lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity));
-        marketBase = {
-          book: isStateScopedCommodity(commodity) ? `state:${sector.stateId}` : "world",
-          referenceUnitPrice:
-            prices[commodity] * (ratio ?? lookups.priceRatioByCommodity.get(commodity) ?? 1),
-          cleared:
-            (env.clearingReferenceStage ?? 0) >= 1
-              ? env.lastClearingPriceByCommodity?.get(commodity)
-              : undefined,
-        };
-        input.marketBaseCache?.set(marketKey, marketBase);
-      }
-      const inputRate = demand[commodity] ?? 0;
-      const economicCapUnitPrice =
-        inputRate > 0 && totalDemandRate > 0 && expectedOutputValuePerAnchor > 0
-          ? prices[commodity] * ((expectedOutputValuePerAnchor * 0.85) / totalDemandRate)
-          : undefined;
-      return [
-        commodity,
-        {
-          book: marketBase.book,
-          referenceUnitPrice: marketBase.referenceUnitPrice,
-          maximumInputUnitPrice: producerInputBidLimit({
-            referenceUnitPrice: marketBase.referenceUnitPrice,
-            headroom: input.inputPriceHeadroom,
-            clearingUnitPrice: marketBase.cleared,
-            economicCapUnitPrice,
-          }),
-        },
-      ] as const;
-    })
-  );
+  const markets = new Map<
+    CommodityType,
+    { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
+  >();
+  for (const key of commodities) {
+    const commodity = producerCommodity(key);
+    const scope = commodityBookScope(commodity);
+    const marketKey = `${sector.stateId}|${countryId}|${commodity}`;
+    let marketBase = input.marketBaseCache?.get(marketKey);
+    if (!marketBase) {
+      const ratio =
+        scope === "state"
+          ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity)
+          : (lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity) ??
+            lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity));
+      marketBase = {
+        book: isStateScopedCommodity(commodity) ? `state:${sector.stateId}` : "world",
+        referenceUnitPrice:
+          prices[commodity] * (ratio ?? lookups.priceRatioByCommodity.get(commodity) ?? 1),
+        cleared:
+          (env.clearingReferenceStage ?? 0) >= 1
+            ? env.lastClearingPriceByCommodity?.get(commodity)
+            : undefined,
+      };
+      input.marketBaseCache?.set(marketKey, marketBase);
+    }
+    const inputRate = demand[commodity] ?? 0;
+    const economicCapUnitPrice =
+      inputRate > 0 && totalDemandRate > 0 && expectedOutputValuePerAnchor > 0
+        ? prices[commodity] * ((expectedOutputValuePerAnchor * 0.85) / totalDemandRate)
+        : undefined;
+    markets.set(commodity, {
+      book: marketBase.book,
+      referenceUnitPrice: marketBase.referenceUnitPrice,
+      maximumInputUnitPrice: producerInputBidLimit({
+        referenceUnitPrice: marketBase.referenceUnitPrice,
+        headroom: input.inputPriceHeadroom,
+        clearingUnitPrice: marketBase.cleared,
+        economicCapUnitPrice,
+      }),
+    });
+  }
   const disasterEffects = lookups.activeDisasterEffectsByState.get(sector.stateId);
   const disasterKey = `${sector.stateId}|${sector.sectorType}|${sector.strategyId ?? ""}`;
   let disaster = input.disasterCache?.get(disasterKey);
@@ -637,6 +638,12 @@ export function prepareProducerPhysicalSector(input: {
       outputRateValueBasis,
       ...(outputYield > 0 ? { inputYieldSupply } : {}),
     },
+    ...(outputYield > 0 &&
+    supply === recipe.supply &&
+    demand === recipe.demand &&
+    inputYieldSupply === recipe.supply
+      ? { normalizedRecipe: baseRecipe }
+      : {}),
     markets,
     outputMultiplier: 0,
     operatingRecipeRatio:
@@ -680,56 +687,61 @@ export function prepareProducerPhysicalSector(input: {
   // their own entries.
   if (pricing?.transferPricing !== "free") plan.ownSiteMarketValue = true;
   if (sector.sellOutsideFirst === true) plan.sellOutsideFirst = true;
-  // Stock-cover markdown needs last turn's sales per product (see stockCoverRules).
-  if ((env.stockCoverTurns ?? 0) > 0) {
-    const last = sector.producerSettlement;
-    const current = last && last.turn === openingTurn ? last : null;
-    plan.recentSoldUnits = current?.soldUnits ?? 0;
-    // A product the last receipt did not list sold nothing; plants without product rows fall back to the plant total.
-    if (current?.products)
-      plan.recentSoldByOutput = Object.fromEntries(
-        current.products.map((x) => [
-          `${x.commodity}|${x.book}`,
-          x.deliveredUnits ?? x.soldUnits ?? 0,
-        ])
-      );
-    const advertising = plan.outputs.find((output) => output.commodity === "advertising");
-    if ((env.shortageAskStage ?? 0) >= 1 && advertising) {
-      const priorOffer = current?.products?.find(
-        (line) => line.commodity === advertising.commodity && line.book === advertising.book
-      );
-      plan.recentOfferedByOutput = {
-        [`${advertising.commodity}|${advertising.book}`]: priorOffer?.offeredUnits ?? 0,
-      };
+  const last = sector.producerSettlement;
+  const current = last && last.turn === openingTurn ? last : null;
+  const stockCover = (env.stockCoverTurns ?? 0) > 0;
+  const shortageAskStage = env.shortageAskStage ?? 0;
+  if (stockCover) plan.recentSoldUnits = current?.soldUnits ?? 0;
+  const recentSoldByOutput: Record<string, number> | undefined =
+    stockCover && current?.products ? {} : undefined;
+  const recentAskByOutput: Record<string, number> | undefined =
+    stockCover && shortageAskStage >= 2 && current?.products ? {} : undefined;
+  const askBracketByOutput:
+    Record<string, NonNullable<typeof plan.askBracketByOutput>[string]> | undefined = current
+    ?.products?.length
+    ? {}
+    : undefined;
+  const advertising =
+    stockCover && shortageAskStage >= 1
+      ? plan.outputs.find((output) => output.commodity === "advertising")
+      : undefined;
+  let advertisingOffered = 0;
+  let advertisingFound = false;
+  for (const product of current?.products ?? []) {
+    if (
+      advertising &&
+      !advertisingFound &&
+      product.commodity === advertising.commodity &&
+      product.book === advertising.book
+    ) {
+      advertisingOffered = product.offeredUnits ?? 0;
+      advertisingFound = true;
     }
-    // Stage 2 of the shortage ask: a sold-out seller steps from its own last ask.
-    if (current?.products && (env.shortageAskStage ?? 0) >= 2)
-      plan.recentAskByOutput = Object.fromEntries(
-        current.products
-          .filter((x) => typeof x.askingUnitPrice === "number" && x.askingUnitPrice > 0)
-          .map((x) => [`${x.commodity}|${x.book}`, x.askingUnitPrice as number])
-      );
+    const book = input.countryBook
+      ? shadowBook(product.book, product.commodity, countryId)
+      : product.book;
+    const key = `${product.commodity}|${product.book}`;
+    const remappedKey = `${product.commodity}|${book}`;
+    const soldUnits = product.deliveredUnits ?? product.soldUnits ?? 0;
+    if (recentSoldByOutput) recentSoldByOutput[key] = soldUnits;
+    if (typeof product.askingUnitPrice === "number" && product.askingUnitPrice > 0) {
+      if (recentAskByOutput) recentAskByOutput[key] = product.askingUnitPrice;
+      if (askBracketByOutput)
+        askBracketByOutput[remappedKey] = {
+          ask: product.askingUnitPrice,
+          soldUnits,
+          offeredUnits: product.offeredUnits ?? 0,
+          ...(product.askBracket ? { bracket: product.askBracket } : {}),
+        };
+    }
   }
-  // Last turn's posted ask, its sales and its bracket let an automatic ask
-  // narrow toward the price buyers pay instead of flipping (autoAskRules).
-  {
-    const last = sector.producerSettlement;
-    const products = last && last.turn === openingTurn ? last.products : null;
-    if (products?.length)
-      plan.askBracketByOutput = Object.fromEntries(
-        products
-          .filter((x) => typeof x.askingUnitPrice === "number" && x.askingUnitPrice > 0)
-          .map((x) => [
-            `${x.commodity}|${x.book}`,
-            {
-              ask: x.askingUnitPrice,
-              soldUnits: x.deliveredUnits ?? x.soldUnits ?? 0,
-              offeredUnits: x.offeredUnits ?? 0,
-              ...(x.askBracket ? { bracket: x.askBracket } : {}),
-            },
-          ])
-      );
-  }
+  if (recentSoldByOutput) plan.recentSoldByOutput = recentSoldByOutput;
+  if (recentAskByOutput) plan.recentAskByOutput = recentAskByOutput;
+  if (askBracketByOutput) plan.askBracketByOutput = askBracketByOutput;
+  if (advertising)
+    plan.recentOfferedByOutput = {
+      [`${advertising.commodity}|${advertising.book}`]: advertisingOffered,
+    };
   // Cost-plus asks price off last run's full operating cost per unit made.
   if (plan.outputs.some((output) => output.policy.kind === "costPlus")) {
     const last = sector.producerSettlement;
@@ -894,6 +906,7 @@ export function prepareProducerPhysicalSector(input: {
   const staffedShare =
     headcount.desiredWorkers > 0 ? headcount.workers / headcount.desiredWorkers : 0;
   const payroll = resolveSectorLabourEconomics({
+    payrollOnly: true,
     labour: input.wagesEnabledLabour ?? { ...env.labour, wagesEnabled: true },
     sector,
     sectorCountryId: countryId,
@@ -924,22 +937,25 @@ export function prepareProducerPhysicalSector(input: {
   const politicalBoard = lookups.politicalBoardByState?.get(sector.stateId);
   const politicalSoe = politicalBoard ? politicalSoeInputs(politicalBoard) : null;
   const soeMandate = stateOwned ? resolveSectorMandate(corp, sector) : null;
-  const regionalMetric = computeStateMetricMarginTotals({
-    sectorType: operatingType,
-    strategyId: sector.strategyId ?? "standard",
-    transitionFromStrategyId: sector.transitionFromStrategyId,
-    transitionProgress:
-      sector.transitionFromStrategyId && sector.transitionStartTurn != null
-        ? Math.min(
-            1,
-            Math.max(0, (currentTurn - sector.transitionStartTurn) / STRATEGY_TRANSITION_TURNS)
-          )
-        : 0,
-    stateMetrics: metrics ?? null,
-    countryId,
-    year: lookups.eraYear ?? null,
-    politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
-  });
+  const regionalMetric = computeStateMetricMarginTotals(
+    {
+      sectorType: operatingType,
+      strategyId: sector.strategyId ?? "standard",
+      transitionFromStrategyId: sector.transitionFromStrategyId,
+      transitionProgress:
+        sector.transitionFromStrategyId && sector.transitionStartTurn != null
+          ? Math.min(
+              1,
+              Math.max(0, (currentTurn - sector.transitionStartTurn) / STRATEGY_TRANSITION_TURNS)
+            )
+          : 0,
+      stateMetrics: metrics ?? null,
+      countryId,
+      year: lookups.eraYear ?? null,
+      politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
+    },
+    true
+  );
   const organisational = organisationalOutputFactor({
     regionalPp:
       regionalMetric.cappedTotal +
@@ -1064,8 +1080,6 @@ export function prepareProducerPhysicalSector(input: {
         plan.costPlusUnitCostByOutput,
         countryId
       );
-    if (plan.askBracketByOutput)
-      plan.askBracketByOutput = remapShadowLaneRecord(plan.askBracketByOutput, countryId);
   }
   return {
     prepared,

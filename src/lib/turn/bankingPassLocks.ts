@@ -2,8 +2,6 @@ import type { Db, ObjectId } from "mongodb";
 import type { Corporation, BankCharter } from "@/lib/db/types";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { getCountryIdForCurrency } from "@/lib/constants/currencies";
-import { getBankId } from "@/lib/centralBank/helpers";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 
@@ -37,11 +35,7 @@ export async function loadBankPassLocksAndDepositors(
   for (const { corp, charter } of depositTakers) {
     const currency = charter.currency as CurrencyCode;
     const bankId = corp._id.toString();
-    keys.set(bankId, [
-      `corporations:${bankId}`,
-      `centralBanks:${getBankId(getCountryIdForCurrency(currency))}`,
-      `depositInsuranceFunds:${currency}`,
-    ]);
+    keys.set(bankId, [`corporations:${bankId}`]);
     depositorsByBankKey.set(`${currency}:${bankId}`, []);
     bankIdsByCurrency.set(currency, [...(bankIdsByCurrency.get(currency) ?? []), bankId]);
   }

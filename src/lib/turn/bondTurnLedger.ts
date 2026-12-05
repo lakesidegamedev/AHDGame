@@ -40,7 +40,8 @@ export async function loadPriorBondInterest(
   db: Db,
   bondIds: ObjectId[],
   beforeTurn?: number,
-  settledOnly = false
+  settledOnly = false,
+  cadence = 1
 ): Promise<Array<{ _id: ObjectId; maxInterest: number }>> {
   if (bondIds.length === 0) return [];
   const collection = bondHistoryCollection<Document>(db);
@@ -48,38 +49,36 @@ export async function loadPriorBondInterest(
   let remainingIds = bondIds;
   // Fast path: every settled bond history row uses deterministic _id
   // `bond-history:${bondId}:${turn}` and stores cumulative settled interest,
-  // so looking up the previous turn by primary key avoids scanning the full
-  // bondHistory table for active bonds. Only bonds missing a prior-turn row
-  // (newly issued or resumed across a gap) fall back to the aggregate below.
+  // so looking up the prior snapshot by primary key avoids scanning the full
+  // bondHistory table for active bonds. Missing cadence rows probe the prior
+  // turn before the aggregate handles newly issued or resumed bonds.
   if (settledOnly && beforeTurn !== undefined && beforeTurn > 0) {
-    const prevTurn = beforeTurn - 1;
-    const prevKeys = bondIds.map((id) => `bond-history:${id.toString()}:${prevTurn}`);
-    const prevRows = await bondHistoryCollection<{
-      _id: string;
-      bondId?: ObjectId;
-      totalInterestPaid?: number;
-      interestPaidSource?: string;
-    }>(db)
-      .find(
-        {
-          _id: { $in: prevKeys },
-          interestPaidSource: "settlement",
-        },
-        { projection: { bondId: 1, totalInterestPaid: 1 } }
-      )
-      .toArray();
-    if (prevRows.length > 0) {
-      const foundIds = new Set<string>();
-      for (const row of prevRows) {
-        const bid = row.bondId as ObjectId | undefined;
-        if (!bid) continue;
-        const val = typeof row.totalInterestPaid === "number" ? row.totalInterestPaid : 0;
-        results.push({ _id: bid, maxInterest: val });
-        foundIds.add(bid.toString());
+    const probe = async (priorTurn: number) => {
+      if (priorTurn < 0 || remainingIds.length === 0) return;
+      const rows = await bondHistoryCollection<{
+        _id: string;
+        bondId?: ObjectId;
+        totalInterestPaid?: number;
+      }>(db)
+        .find(
+          {
+            _id: { $in: remainingIds.map((id) => `bond-history:${id}:${priorTurn}`) },
+            interestPaidSource: "settlement",
+          },
+          { projection: { bondId: 1, totalInterestPaid: 1 } }
+        )
+        .toArray();
+      const found = new Set<string>();
+      for (const row of rows) {
+        if (!row.bondId) continue;
+        results.push({ _id: row.bondId, maxInterest: row.totalInterestPaid ?? 0 });
+        found.add(row.bondId.toString());
       }
-      remainingIds = bondIds.filter((id) => !foundIds.has(id.toString()));
-      if (remainingIds.length === 0) return results;
-    }
+      remainingIds = remainingIds.filter((id) => !found.has(id.toString()));
+    };
+    await probe(beforeTurn - cadence);
+    if (cadence !== 1) await probe(beforeTurn - 1);
+    if (remainingIds.length === 0) return results;
   }
   const match = {
     $match: {
@@ -124,6 +123,7 @@ export async function snapshotBondHistory(args: {
   fxByCurrency: Map<CurrencyCode, number>;
   turn: number;
   now: Date;
+  cadence?: number;
 }): Promise<number> {
   const { db, turn, now } = args;
   const updatedBonds = args.activeBonds;
@@ -139,7 +139,8 @@ export async function snapshotBondHistory(args: {
     db,
     bondsWithPriorTurns.map((b) => b._id as ObjectId),
     turn,
-    true
+    true,
+    args.cadence ?? 1
   );
   const prevInterestMap = new Map(existingHistory.map((h) => [h._id.toString(), h.maxInterest]));
 

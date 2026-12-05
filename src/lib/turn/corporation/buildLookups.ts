@@ -9,6 +9,8 @@ import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { excludePendingFederationFirms } from "@/lib/world/succession/rules/pendingFirmActivity";
 import {
   HONEST_LOANS_STAGE,
+  corporateLoanDebtAnchorByCorpId,
+  loadCorporateLoanDebtRows,
   loadCorporateLoanDebtAnchorByCorpId,
 } from "@/lib/corporations/honestBalanceSheets";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
@@ -69,7 +71,10 @@ import { countBlockEmbargoes, tradeEligibilityScope } from "./rules/tradeEligibi
 import { loadBlockadeClosure } from "@/lib/turn/commodity/blockadeClosure";
 import { loadCorporationLookupInputs } from "./buildLookupsLoad";
 import { buildCommodityBalanceLookups } from "./buildLookupsCommodityBalances";
-import { buildExtractionAndPortfolioLookups } from "./buildLookupsExtraction";
+import {
+  buildExtractionAndPortfolioLookups,
+  startExtractionIndependentReads,
+} from "./buildLookupsExtraction";
 import { loadAutomationPolicies } from "@/lib/automationPolicy/policies";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
@@ -113,6 +118,7 @@ export async function buildCorporationLookups(
     moneyWiringEnabled?: boolean;
     /** Read product output maps only while the corporation product gate is on. */
     productLinesV2Enabled?: boolean;
+    funded?: boolean;
     /** Read durable media projects and receipts only while the feature gate is on. */
     mediaProductSlatesEnabled?: boolean;
     /**
@@ -147,6 +153,20 @@ export async function buildCorporationLookups(
       ? (options.gameConfig?.producerTariffStage ?? 0) >= 1
         ? loadBlockadeClosure(db)
         : Promise.resolve(undefined)
+      : undefined;
+  const earlyCorporateLoanRowsRead =
+    options?.gameConfig !== undefined &&
+    (options.gameConfig?.honestBalanceSheetsStage ?? 0) >= HONEST_LOANS_STAGE
+      ? loadCorporateLoanDebtRows(db)
+      : undefined;
+  const earlyExtractionReads =
+    options?.gameState !== undefined
+      ? startExtractionIndependentReads(
+          db,
+          options.gameState,
+          options.productionTurn,
+          options.productionTurn ?? options.gameState?.currentTurn ?? embargoTurn
+        )
       : undefined;
 
   const [
@@ -399,12 +419,12 @@ export async function buildCorporationLookups(
           .toArray()
       : Promise.resolve([]);
 
-  // Sum of `totalIssued` for each corp's active (non-defaulted) corporate bonds —
+  // Sum of `totalIssued` for each corp's active (non-defaulted) corporate bonds :
   // subtracted from balance-sheet equity in the share-price formula so issuing a
   // bond is neutral on share price (cash up, debt up, net zero). Natcorps are
   // exempt: their interest is government-subsidized (perTurnBondDragOnNetIncome=0)
   // and their principal is treated as sovereign-backed. Defaulted bonds are
-  // excluded — they no longer represent a payable obligation.
+  // excluded : they no longer represent a payable obligation.
   // Issued bond debt per corp, ₳-normalized. Each bond's `totalIssued` is
   // LOCAL in `bond.currencyCode` (Task-18B); for a same-currency issuer this
   // is a single-currency sum, but for corps whose bonds span currencies the
@@ -420,7 +440,7 @@ export async function buildCorporationLookups(
   const issuedBondDebtByCorpId = new Map<string, number>();
   for (const [corpId, bonds] of bondsByCorpId) {
     const issuer = corpById.get(corpId);
-    if (issuer?.countryOwnerId) continue; // natcorp — government backstops principal
+    if (issuer?.countryOwnerId) continue; // natcorp : government backstops principal
     let totalAnchor = 0;
     for (const b of bonds) {
       if (b.defaulted) continue;
@@ -455,7 +475,7 @@ export async function buildCorporationLookups(
   // would make IE sectors fall back to the configured default prime rate.
   const primeRateByCountry = buildPrimeRateByCountry(centralBanks);
   // EMA of the prime rate (fomcMeetingTurn advances it each turn). Consumed by
-  // the share-price formula ONLY — loans/coupons/growth costs stay on spot.
+  // the share-price formula ONLY : loans/coupons/growth costs stay on spot.
   const primeRateSmoothedByCountry = buildPrimeRateByCountry(
     centralBanks.map((b) => ({
       ...b,
@@ -473,7 +493,7 @@ export async function buildCorporationLookups(
   const macroDeficitByCountry = new Map<string, number>();
   // Per-country investor confidence (spec §12.4 feed 1). Absent ⇒ baseline.
   const investorConfidenceByCountry = new Map<string, number>();
-  // Per-country State Ownership Concentration Index (SOCI, 0–100). Absent ⇒ 0.
+  // Per-country State Ownership Concentration Index (SOCI, 0-100). Absent ⇒ 0.
   const stateOwnershipConcentrationByCountry = new Map<string, number>();
   // Domestic rate applies to corps HQ'd in the same country as the sector; foreign rate
   // applies to all other corps. Per-sector selection happens in sectorCalculations.ts.
@@ -517,7 +537,7 @@ export async function buildCorporationLookups(
   // local + global contagion contributions from every recovering country.
   //
   // FX FIX: federalBudget.gdp is denominated in the country's local currency
-  // (USD for US, JPY for JP, etc. — see budget.ts comment). Comparing
+  // (USD for US, JPY for JP, etc. : see budget.ts comment). Comparing
   // defaultingCountry.gdp / globalGdp without conversion mixes denominations
   // and skews the contagion factor by whichever currency has larger nominal
   // numbers (yen-denominated GDP would dominate a raw sum). Normalize each
@@ -757,7 +777,11 @@ export async function buildCorporationLookups(
       : 0;
   const corporateLoanDebtRead =
     honestBalanceSheetsStage >= HONEST_LOANS_STAGE
-      ? loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
+      ? earlyCorporateLoanRowsRead
+        ? earlyCorporateLoanRowsRead.then((rows) =>
+            corporateLoanDebtAnchorByCorpId(rows, exchangeRatesByCurrency)
+          )
+        : loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
       : Promise.resolve(new Map<string, number>());
   const automationPoliciesRead =
     (earlyAutomationPoliciesRead ? Promise.resolve(earlyAutomationPolicies) : undefined) ??
@@ -850,7 +874,7 @@ export async function buildCorporationLookups(
 
   // Market partition (era worlds only): scope each seller's clearing book to
   // the demand its home country can actually reach under the live trade graph
-  // (embargoes block, tariffs/geography drag, caps clamp — legislated autarky
+  // (embargoes block, tariffs/geography drag, caps clamp : legislated autarky
   // lands here as embargo/tariff walls). Modern worlds (eraUnitScale === 1)
   // keep the single worldwide book: postwar-integrated trade is the modern
   // baseline, and partitioning it would only re-derive the same world market
@@ -1032,7 +1056,7 @@ export async function buildCorporationLookups(
   // Extraction capacity utilization (sectorId → { utilization, bindingResource }).
   // Computed here, in the corp phase, because commodityPriceTurn (which computes
   // the identical clamp for market supply) runs AFTER sector income is
-  // calculated — the capacity revenue haircut needs these while processing
+  // calculated : the capacity revenue haircut needs these while processing
   // sectors. Mirrors the revenueBasedOutput construction in commodityPriceTurn.
   const [extractionLookups, corporateLoanDebtByCorpId, automationPolicyByCountry, ceoChars] =
     await Promise.all([
@@ -1040,6 +1064,7 @@ export async function buildCorporationLookups(
         allSectors,
         options,
         gameState: options?.gameState,
+        preloadedReads: earlyExtractionReads,
         db,
         eraUnitScale,
         corpById,
