@@ -157,12 +157,31 @@ describe("NPP sub-hour ticks", () => {
     mocks.attacks.mockRejectedValueOnce(new Error("attack failed"));
     const result = await runNppSubhourTick("groupB", now, db);
     expect(result?.steps.nppCorporateAttacks).toEqual({ error: "attack failed" });
-    expect(mocks.unions).not.toHaveBeenCalled();
+    expect(mocks.unions).toHaveBeenCalledExactlyOnceWith(db, 57);
     expect(mocks.sponsor).toHaveBeenCalledExactlyOnceWith({});
     expect(await state()).toMatchObject({
       subhourNppTurns: {
-        completed: { nppBillSponsorship: 57, nppBehavior: 57, nppActionProcessing: 57 },
+        completed: {
+          nppUnionBehavior: 57,
+          nppBillSponsorship: 57,
+          nppBehavior: 57,
+          nppActionProcessing: 57,
+        },
       },
+    });
+  });
+
+  it("runs union behavior when Group A attacks fail", async () => {
+    const { db, state } = world();
+    mocks.attacks.mockRejectedValueOnce(new Error("attack failed"));
+    const result = await runNppSubhourTick("groupA", now, db);
+    expect(result?.steps).toMatchObject({
+      nppCorporateAttacks: { error: "attack failed" },
+      nppUnionBehavior: { contractsSigned: 1 },
+    });
+    expect(mocks.unions).toHaveBeenCalledExactlyOnceWith(db, 57);
+    expect(await state()).toMatchObject({
+      subhourNppTurns: { completed: { nppUnionBehavior: 57 } },
     });
   });
 

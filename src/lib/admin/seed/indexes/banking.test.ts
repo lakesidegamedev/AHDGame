@@ -46,6 +46,14 @@ describe("seedBankingIndexes", () => {
           key: { status: 1, _id: 1 },
           options: expect.objectContaining({ name: "bankMoneyMoves_status_id" }),
         },
+        {
+          collection: "bankMoneyMoves",
+          key: { status: 1, turn: 1, createdAt: 1 },
+          options: {
+            name: "bankMoneyMoves_open_turn_createdAt",
+            partialFilterExpression: { status: { $in: ["open", "partial"] } },
+          },
+        },
       ])
     );
   });

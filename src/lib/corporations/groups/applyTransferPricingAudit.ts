@@ -5,7 +5,7 @@ import { afterCommit } from "@/lib/db/sessionDb";
  * agreements, and assess the ones that cross the threshold.
  *
  * Exposure lives on the agreement document (`transferPricingExposureAnchor`),
- * so a position that is unwound before it matures simply stops accruing — the
+ * so a position that is unwound before it matures simply stops accruing - the
  * player who prices aggressively for a few turns and then returns to market has
  * taken a real risk and got away with it, which is the intended shape.
  */
@@ -141,7 +141,6 @@ export async function applyTransferPricingAudit(
     .find(
       {
         $or: [
-          { _id: { $in: tracked.map(({ premium }) => new ObjectId(premium.agreementId)) } },
           { transferPricingPendingAssessment: { $exists: true } },
           {
             transferPricingExposureAnchor: { $gte: TRANSFER_PRICING_AUDIT_THRESHOLD_ANCHOR },
@@ -160,6 +159,20 @@ export async function applyTransferPricingAudit(
     .toArray();
   for (const candidate of due) {
     if (!candidate.transferPricingClaim && !candidate.transferPricingPendingAssessment) continue;
+    if (
+      !candidate.transferPricingPendingAssessment &&
+      (!candidate.transferPricingClaim ||
+        assessIfDue({
+          agreementId: candidate._id.toHexString(),
+          gainerCorpId: candidate.transferPricingClaim.liableCorpId,
+          claimantCountryId: candidate.transferPricingClaim.claimantCountryId,
+          accruedExposureAnchor: candidate.transferPricingExposureAnchor ?? 0,
+          effectiveTaxRate:
+            (corporateTaxRateByCountry.get(candidate.transferPricingClaim.claimantCountryId) ?? 0) /
+            100,
+        }) === null)
+    )
+      continue;
     try {
       const outcome = await withTurnValueSettlement(
         db,

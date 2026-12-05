@@ -40,6 +40,7 @@ export async function settleReservedConstruction(input: {
   bank: BankingSnapshot;
   borrower: BorrowerSnapshot;
   cashWitnessContext?: ConstructionCashWitnessContext | null;
+  admissionAlreadyAcquired?: boolean;
 }): Promise<Result> {
   if (!input.enabled) return { ok: false, error: "Construction finance is not enabled" };
   const { db, sectorId } = input;
@@ -81,6 +82,7 @@ export async function settleReservedConstruction(input: {
 
   if (
     claim.admissionToken &&
+    !input.admissionAlreadyAcquired &&
     !(await acquireConstructionAdmission(db, {
       token: claim.admissionToken,
       loanId: claim.loanId,
@@ -210,16 +212,7 @@ export async function settleReservedConstruction(input: {
       effects = await resumeSettlement(db, paidClaim.effects.transition.key);
     if (!complete(effects))
       return { ok: false, error: effects.error ?? "Construction effects are pending" };
-    const delivered = await sectors.findOne(
-      { _id: sectorId },
-      { projection: { constructionFinancing: 1 } }
-    );
-    if (
-      !delivered?.constructionFinancing ||
-      delivered.constructionFinancing.claimId !== claim.claimId
-    )
-      return { ok: false, error: "Construction effects changed ownership" };
-    Object.assign(paidClaim, delivered.constructionFinancing);
+    paidClaim.effectsPaid = true;
   }
   const paid = constructionPaidBuildTransition({
     enabled: true,

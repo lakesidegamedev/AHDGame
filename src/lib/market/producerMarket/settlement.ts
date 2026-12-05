@@ -607,6 +607,7 @@ function recordEconomyBreakdown(timings: StageTimings): void {
   const part = (key: string) => (typeof timings[key] === "number" ? (timings[key] as number) : 0);
   recordPhaseSubstep("producerMarket.advanceEconomy.setup", part("economySetupMs"));
   recordPhaseSubstep("producerMarket.advanceEconomy.finalClearing", part("finalClearingMs"));
+  recordPhaseSubstep("producerMarket.advanceEconomy.planningPasses", 0, part("planningPasses"));
   const passes = Array.isArray(timings.planningPassMs) ? timings.planningPassMs : [];
   passes.forEach((ms, i) =>
     recordPhaseSubstep(`producerMarket.advanceEconomy.pass${String(i + 1).padStart(2, "0")}`, ms)

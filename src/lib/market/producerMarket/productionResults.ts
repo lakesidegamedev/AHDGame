@@ -64,7 +64,8 @@ export function buildProducerOperatingResults({
   creditAccounts,
   heldForPayables,
   originalCash,
-  inputOrders,
+  orderResults,
+  buyerById,
   cashChanges,
 }: {
   market: ProducerMarketResult;
@@ -97,11 +98,12 @@ export function buildProducerOperatingResults({
   creditAccounts: Set<string>;
   heldForPayables: Map<string, number>;
   originalCash: Map<string, number>;
-  inputOrders: () => PurchaseOrder[];
+  orderResults: Map<string, ProducerMarketResult["orders"][number]>;
+  buyerById: Map<string, PurchaseOrder>;
   cashChanges: ProducerCashChanges;
 }) {
   const offersById = new Map(market.offers.map((o) => [o.id, o]));
-  const ordersById = new Map(market.orders.map((o) => [o.id, o]));
+  const ordersById = orderResults;
   // Own-site deliveries at market value, for plans that opt in (never Free or priced companies).
   const captiveValue = input.captiveMarketValue
     ? captiveMarketValue({
@@ -197,7 +199,6 @@ export function buildProducerOperatingResults({
       spendLeft: Math.min(cap, funds),
     };
   };
-  let tradeOrdersById: Map<string, PurchaseOrder> | null = null;
   // Indexed unfilled demands per book: grouped by shared eligible-set reference
   // and pre-sorted on maximumUnitPrice + effective budget ceiling so unservedByReason
   // runs in O(G log D) per unsold offer instead of scanning every order linearly.
@@ -343,9 +344,8 @@ export function buildProducerOperatingResults({
     return out;
   };
   const plantDemands = (ids: readonly string[]): UnfilledDemand[] => {
-    tradeOrdersById ??= new Map(market.tradeReceipt.orders.map((o) => [o.id, o]));
     return ids.flatMap((id) => {
-      const order = tradeOrdersById!.get(id);
+      const order = buyerById.get(id);
       const demand = order ? demandOf(order) : null;
       return demand ? [demand] : [];
     });
@@ -428,6 +428,10 @@ export function buildProducerOperatingResults({
             const rows = unsoldIdx.rows;
             for (let ri = 0; ri < rows.length; ri++) {
               const row = rows[ri];
+              if (row.unitPrice > recipe.maximumUnitPrice) {
+                nearest = Math.min(nearest, OFFER_MISS_PRIORITY.indexOf("price_above_limit"));
+                break;
+              }
               // Rounding dust left in the book is not supply.
               if (row.units <= dust) continue;
               const reason = bestMissReason(demands, row);
@@ -922,15 +926,15 @@ export function buildProducerOperatingResults({
     Math.abs(openingTotal - closingTotal) > Math.max(1e-7, Math.abs(openingTotal) * 1e-12)
   )
     throw new Error("Producer market cash did not reconcile");
+  const resultById = new Map(results.map((x) => [x.id, x]));
   // What the company's own sites asked for each good, shared across its plants
   // of that good by active capacity: the next run plan reads it so a plant that
   // supplies its own company ramps toward that demand (captiveDeliveryRules).
   {
-    const settledById = new Map(market.orders.map((o) => [o.id, o]));
     const asked = new Map<string, { units: number; bySite: Map<string, number> }>();
     for (const p of plans)
       for (const recipe of p.inputs) {
-        const o = settledById.get(JSON.stringify([p.id, "input", recipe.commodity]));
+        const o = ordersById.get(JSON.stringify([p.id, "input", recipe.commodity]));
         if (!o || !(o.requestedUnits > 0)) continue;
         const key = p.accountId + "|" + recipe.commodity;
         const row = asked.get(key) ?? { units: 0, bySite: new Map<string, number>() };
@@ -939,7 +943,6 @@ export function buildProducerOperatingResults({
         asked.set(key, row);
       }
     if (asked.size > 0) {
-      const resultById = new Map(results.map((x) => [x.id, x]));
       const weight = new Map<string, number>();
       const weightOf = (p: (typeof plans)[number], commodity: string) =>
         p.outputs
@@ -976,19 +979,24 @@ export function buildProducerOperatingResults({
   // under the ask), not at a market price below its cost
   // (captiveDeliveryRules, producerCaptiveDeliveryStage >= 2).
   if (input.captiveShortValue) {
-    const resultById = new Map(results.map((x) => [x.id, x]));
     const shortBid = new Map<string, number>();
     const markShort = (accountId: string, commodity: string, bid: number) => {
       const key = accountId + "|" + commodity;
       shortBid.set(key, Math.max(shortBid.get(key) ?? 0, bid));
     };
     // Short by the order: an own input order the book left partly unfilled.
-    const settledOrders = new Map(market.orders.map((o) => [o.id, o]));
-    for (const order of inputOrders()) {
-      const o = settledOrders.get(order.id);
-      if (o && o.requestedUnits > o.deliveredUnits * (1 + 1e-9) + 1e-9)
-        markShort(order.accountId, order.commodity, order.maximumUnitPrice);
-    }
+    for (const p of plans)
+      for (const recipe of p.inputs)
+        for (const id of orderIdsForInput(p.id, recipe.commodity)) {
+          const order = buyerById.get(id);
+          const settled = ordersById.get(id);
+          if (
+            order &&
+            settled &&
+            settled.requestedUnits > settled.deliveredUnits * (1 + 1e-9) + 1e-9
+          )
+            markShort(order.accountId, order.commodity, order.maximumUnitPrice);
+        }
     for (const p of plans) {
       const r = resultById.get(p.id);
       if (!r?.runCutBy?.includes("inputs") || !r.bindingInput) continue;

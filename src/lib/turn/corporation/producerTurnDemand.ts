@@ -97,6 +97,9 @@ import {
 import type { SpendingPowerPlant } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import { clampWageLevel } from "@/lib/labour/laborCost";
 import { producerWalletId } from "./producerWallets";
+import { createSectorTechEffectsResolver } from "./sectorTurn/sectorTechEffects";
+import { isolatedShadowEnv } from "./producerShadowEnv";
+export { isolatedShadowEnv } from "./producerShadowEnv";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -209,6 +212,20 @@ export async function buildProducerTurnDemand(
     [];
   const legacyBySectorId = legacyPnlBySectorId(input.sectorOps);
   const env = isolatedShadowEnv(input.env);
+  const techEffectsFor = createSectorTechEffectsResolver({
+    lookups: env.lookups,
+    techTreesEnabled: env.techTreesEnabled,
+    currentYear: env.currentYear,
+  });
+  const strategyRatesCache = new Map<
+    string,
+    NonNullable<
+      Parameters<typeof prepareProducerPhysicalSector>[0]["strategyRatesCache"]
+    > extends Map<string, infer Rates>
+      ? Rates
+      : never
+  >();
+  const walletIds = new Map<string, string>();
   // Consumer-driven economy switches: all opt-in (default 0) and independently toggleable.
   const consumerShare =
     (env.consumerEconomyStage ?? 0) >= 1
@@ -336,6 +353,9 @@ export async function buildProducerTurnDemand(
           sector: openedSector,
           inputPriceHeadroom: PRICE_HEADROOM,
           basePrices: base,
+          resolvedTechEffects:
+            env.currentYear != null ? techEffectsFor(corp, openedSector) : undefined,
+          strategyRatesCache,
         });
         const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
         const plan = shadowCountryBooks(prepared.plan, sectorCountry);
@@ -524,7 +544,12 @@ export async function buildProducerTurnDemand(
       stateId: String(s._id),
       currency,
     };
-    const accountId = producerWalletId(worldEpoch, scope);
+    const walletKey = `${scope.countryId}|${scope.stateId}|${scope.currency}`;
+    let accountId = walletIds.get(walletKey);
+    if (!accountId) {
+      accountId = producerWalletId(worldEpoch, scope);
+      walletIds.set(walletKey, accountId);
+    }
     if (householdWallets.has(accountId)) continue;
     householdWallets.set(accountId, { accountId, stateId: scope.stateId, countryId });
     walletScopes.push(scope);
@@ -1339,44 +1364,6 @@ export {
   legacyPnlBySectorId,
   shadowCountryBooks,
 } from "@/lib/market/producerMarket/shadowCarryRules";
-
-/**
- * Plant preparation records labour demand, wage and automation indexes and
- * strike events into the environment it is given. The live turn persists those
- * collectors later, so the shadow must never write into them: it works on
- * copies of the collectors it mutates and starts with no pending strikes.
- * Copying a collector is a shallow copy of its per-state accumulators, which is
- * the whole of their state, and is cheaper than a generic deep clone.
- */
-export function isolatedShadowEnv(env: ProducerPhysicalEnv): ProducerPhysicalEnv {
-  return {
-    ...env,
-    labourDemandByState: new Map(env.labourDemandByState),
-    labourDemandWageIndexByState: copyStateAccumulators(env.labourDemandWageIndexByState),
-    wageIndexByState: copyStateAccumulators(env.wageIndexByState),
-    automationIndexByState: copyStateAccumulators(env.automationIndexByState),
-    pendingStrikeEvents: [],
-    // The shadow measures the funded world, which buys advertising as an input.
-    advertisingInput: true,
-  };
-}
-
-/** A new map holding a copy of each state's accumulator, never the live one. */
-function copyStateAccumulators<T extends { weighted: number; workers: number }>(
-  source: ReadonlyMap<string, T>
-): Map<string, T>;
-function copyStateAccumulators<T extends { weighted: number; workers: number }>(
-  source: ReadonlyMap<string, T> | undefined
-): Map<string, T> | undefined;
-function copyStateAccumulators<T extends { weighted: number; workers: number }>(
-  source: ReadonlyMap<string, T> | undefined
-): Map<string, T> | undefined {
-  // structuredClone(undefined) was undefined; an absent collector stays absent.
-  if (!source) return undefined;
-  const copy = new Map<string, T>();
-  for (const [stateId, accumulator] of source) copy.set(stateId, { ...accumulator });
-  return copy;
-}
 
 /**
  * The live world has not had the producer opening conversion, so its sectors

@@ -126,17 +126,21 @@ describe("snapshotBondHistory", () => {
     } as unknown as Bond;
     memory.seed("bonds", [{ _id: bond._id, matured: false, marketPrice: bond.marketPrice }]);
     const bulkWrite = vi.spyOn(memory.collection("bondHistory"), "bulkWrite");
+    const bondRead = vi.spyOn(memory.collection("bonds"), "find");
 
     const written = await snapshotBondHistory({
       db: memory as unknown as Db,
       activeBonds: [bond],
+      priceByBondId: new Map([[bond._id.toString(), 1.03]]),
       fxByCurrency: new Map([["USD", 1]]),
       turn: 7,
       now: new Date(),
     });
 
     expect(written).toBe(1);
+    expect(bondRead).not.toHaveBeenCalled();
     expect(bulkWrite).toHaveBeenCalledTimes(1);
+    expect(memory.collection("bondHistory").docs[0].marketPrice).toBe(1.03);
     expect(bulkWrite.mock.calls[0]?.[0]).toEqual([
       expect.objectContaining({
         updateOne: expect.objectContaining({
@@ -157,7 +161,7 @@ it("does not compound the same turn or manufacture interest without a paid claim
   ]);
   const args = {
     db: memory as unknown as Db,
-    activeBonds: [] as Bond[],
+    activeBonds: [{ _id: id, marketPrice: 1, issuedAtTurn: 6 } as Bond],
     fxByCurrency: new Map(),
     turn: 7,
     now: new Date(),
@@ -185,7 +189,7 @@ it("excludes unverified historical contractual estimates from recorded payments"
   memory.seed("bondHistory", [{ bondId: id, turn: 6, totalInterestPaid: 999999 }]);
   await snapshotBondHistory({
     db: memory as unknown as Db,
-    activeBonds: [],
+    activeBonds: [{ _id: id, marketPrice: 1, issuedAtTurn: 6 } as Bond],
     fxByCurrency: new Map(),
     turn: 7,
     now: new Date(),

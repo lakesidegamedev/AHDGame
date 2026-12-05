@@ -7,7 +7,6 @@
  * with the unrelated `concentrationMultiplier` in `@/lib/economicModels`.)
  */
 import { ObjectId, type Db } from "mongodb";
-import type { CorporateSector } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
@@ -121,4 +120,58 @@ export async function computeCountryStateOwnershipConcentration(
   }
 
   return computeStateOwnershipConcentration({ stateRevenueAnchor, totalRevenueAnchor });
+}
+
+/** Compute every requested country from one revenue and owner snapshot. */
+export async function computeStateOwnershipConcentrations(
+  db: Db,
+  countryIds: readonly CountryId[],
+  fxByCurrency: ReadonlyMap<CurrencyCode, number>
+): Promise<Map<CountryId, number>> {
+  const sectors = await corporateSectorsCollection(db)
+    .find({ countryId: { $in: [...countryIds] } })
+    .project<{ countryId: CountryId; corporationId: ObjectId; revenue: number }>({
+      countryId: 1,
+      corporationId: 1,
+      revenue: 1,
+    })
+    .toArray();
+  const ids = [
+    ...new Map(
+      sectors.map((sector) => [String(sector.corporationId), sector.corporationId])
+    ).values(),
+  ];
+  const corps = ids.length
+    ? await corporationsCollection(db)
+        .find(
+          { _id: { $in: ids } },
+          { projection: { _id: 1, liquidCurrencyCode: 1, countryId: 1, countryOwnerId: 1 } }
+        )
+        .toArray()
+    : [];
+  const corpById = new Map(corps.map((corp) => [String(corp._id), corp]));
+  const revenueByCountry = new Map<CountryId, { state: number; total: number }>();
+  for (const sector of sectors) {
+    const corp = corpById.get(String(sector.corporationId));
+    if (!corp) continue;
+    const code = resolveCorpLiquidCurrencyCode(corp);
+    const rate = fxRateForCorpFromMap(corp, fxByCurrency);
+    const revenue = readCorpEconomicAnchor(sector.revenue, code, rate);
+    const sums = revenueByCountry.get(sector.countryId) ?? { state: 0, total: 0 };
+    sums.total += revenue;
+    if (corp.countryOwnerId === sector.countryId) sums.state += revenue;
+    revenueByCountry.set(sector.countryId, sums);
+  }
+  return new Map(
+    countryIds.map((countryId) => {
+      const sums = revenueByCountry.get(countryId) ?? { state: 0, total: 0 };
+      return [
+        countryId,
+        computeStateOwnershipConcentration({
+          stateRevenueAnchor: sums.state,
+          totalRevenueAnchor: sums.total,
+        }),
+      ];
+    })
+  );
 }

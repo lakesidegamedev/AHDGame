@@ -21,9 +21,16 @@ import { legacyTechContextFromLookups } from "./legacyTechContext";
  * purchases and no treasury-paired cash move, so a levy would have no payee.
  * The funded market collects them as a closing transfer to the treasury.
  */
-export function createSectorTechEffectsResolver(env: SectorTurnEnv) {
+export function createSectorTechEffectsResolver(
+  env: Pick<SectorTurnEnv, "techTreesEnabled" | "currentYear"> & {
+    lookups?: Pick<
+      SectorTurnEnv["lookups"],
+      "legacyTechStartingYear" | "legacyTechMode" | "energyTransition"
+    >;
+  }
+) {
   const { lookups, techTreesEnabled, currentYear } = env;
-  const legacy = legacyTechContextFromLookups(lookups);
+  const legacy = legacyTechContextFromLookups(lookups ?? {});
   const byCorp = new WeakMap<
     Corporation,
     Map<CorporateSector["sectorType"], AggregatedTechEffects>
@@ -48,7 +55,7 @@ export function createSectorTechEffectsResolver(env: SectorTurnEnv) {
     }
     return withEnergyTransition(
       effects,
-      lookups.energyTransition,
+      lookups?.energyTransition,
       sector,
       sector.sectorType,
       currentYear

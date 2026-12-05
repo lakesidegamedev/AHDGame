@@ -108,6 +108,7 @@ const ACTIVE_BOND_PROJECTION = {
   couponRate: 1,
   maturityTurn: 1,
   marketPrice: 1,
+  issuedAtTurn: 1,
   totalIssued: 1,
   publicFloat: 1,
   centralBankHoldings: 1,
@@ -1290,25 +1291,33 @@ async function processBondTurnInScope(
           }
         );
 
-        bondHistorySnapshots = await withTurnValueSettlement(db, "bond-history", turn, (tx) =>
-          snapshotBondHistory({
-            db: tx,
-            activeBonds,
-            fxByCurrency,
-            paidInterestAnchorByBond: new Map(settledCouponClaims),
-            turn,
-            now,
-          })
+        const priceByBondId = new Map(
+          activeBonds.map((bond) => [bond._id.toString(), bond.marketPrice])
         );
+        const maturedIds = new Set<string>();
+        for (const op of bondOps) {
+          const id = op.updateOne.filter._id as ObjectId | undefined;
+          const set = op.updateOne.update.$set as Record<string, unknown> | undefined;
+          if (!id || !set) continue;
+          if (typeof set.marketPrice === "number")
+            priceByBondId.set(id.toString(), set.marketPrice);
+          if (set.matured === true) maturedIds.add(id.toString());
+        }
+        for (const [bondId, entries] of settledSovereign) if (entries) maturedIds.add(bondId);
+        bondHistorySnapshots = await snapshotBondHistory({
+          db,
+          activeBonds: activeBonds.filter((bond) => !maturedIds.has(bond._id.toString())),
+          priceByBondId,
+          fxByCurrency,
+          paidInterestAnchorByBond: new Map(settledCouponClaims),
+          turn,
+          now,
+        });
       },
     ],
     [
       "tail.financialLog",
-      () =>
-        withTurnValueSettlement(db, "bond-financial-log", turn, async (tx) => {
-          await emitBondTurnLedger({ db: tx, txBondEntries, govCouponByCountry, turn, now });
-          return true;
-        }),
+      () => emitBondTurnLedger({ db, txBondEntries, govCouponByCountry, turn, now }),
     ],
     [
       "tail.couponFees",

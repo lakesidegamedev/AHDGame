@@ -538,58 +538,117 @@ export async function processAllStateDemographics(
   /** Scheduled calls supply the turn to settle all demographic effects once. Omit only in controlled simulations. */
   turn?: number
 ): Promise<number> {
+  const inputs = await loadStateDemographicInputs(db, knownLegislationTypes);
   if (turn !== undefined)
     return withTurnValueSettlement(db, "legislative-demographics", turn, (db) =>
-      processAllStateDemographicsWork(db, knownLegislationTypes, turn)
+      processAllStateDemographicsWork(db, inputs, turn)
     );
-  return processAllStateDemographicsWork(db, knownLegislationTypes);
+  return processAllStateDemographicsWork(db, inputs);
 }
+async function loadStateDemographicInputs(
+  db: Db,
+  knownLegislationTypes?: readonly LegislationType[]
+) {
+  const [states, allStatePolicies, allLegTypes, allDemographics, gameState, allDefaults, config] =
+    await Promise.all([
+      statesCollection(db)
+        .find({}, { projection: { _id: 1, countryId: 1 } })
+        .toArray(),
+      statePoliciesCollection(db)
+        .find<DemographicPolicy>(
+          {},
+          { projection: { _id: 0, stateId: 1, legislationTypeId: 1, economic: 1, social: 1 } }
+        )
+        .toArray(),
+      knownLegislationTypes
+        ? Promise.resolve(knownLegislationTypes)
+        : legislationTypesCollection(db)
+            .find<DemographicLegislation>({}, { projection: { _id: 1, demographicEffects: 1 } })
+            .toArray(),
+      stateDemographicsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              countryId: 1,
+              categoryWeights: 1,
+              cachedEconomicLean: 1,
+              cachedSocialLean: 1,
+              layer1PositionOverrides: 1,
+              layer1TurnoutOverrides: 1,
+              mediaOpinionPull: 1,
+            },
+          }
+        )
+        .toArray(),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        {
+          projection: {
+            preset: 1,
+            currentYear: 1,
+            startingYear: 1,
+            resetWorldId: 1,
+          },
+        }
+      ),
+      demographicDefaultsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              countryId: 1,
+              categoryWeights: 1,
+              layer1PositionOverrides: 1,
+              layer1TurnoutOverrides: 1,
+            },
+          }
+        )
+        .toArray(),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { mediaEditorialEnabled: 1 } }
+      ),
+    ]);
+  let slantByState = new Map<string, StateSlant>();
+  if (config?.mediaEditorialEnabled === true) slantByState = await loadAllStateSlants(db);
+
+  const programs = gameState?.resetWorldId
+    ? await resetLawProgramsCollection<ResetLawProgramDocument>(db)
+        .find(
+          { worldId: gameState.resetWorldId, scope: "regional" },
+          { projection: { regionId: 1, familyId: 1, choice: 1, scope: 1 } }
+        )
+        .toArray()
+    : [];
+  return {
+    states,
+    allStatePolicies,
+    allLegTypes,
+    allDemographics,
+    gameState,
+    allDefaults,
+    slantByState,
+    programs,
+  };
+}
+
 async function processAllStateDemographicsWork(
   db: Db,
-  knownLegislationTypes?: readonly LegislationType[],
+  inputs: Awaited<ReturnType<typeof loadStateDemographicInputs>>,
   turn?: number
 ): Promise<number> {
-  // Bulk-fetch ALL data upfront in parallel (eliminates per-state queries)
-  const [states, allStatePolicies, allLegTypes, allDemographics, gameState] = await Promise.all([
-    statesCollection(db)
-      .find({}, { projection: { _id: 1, countryId: 1 } })
-      .toArray(),
-    statePoliciesCollection(db)
-      .find<DemographicPolicy>(
-        {},
-        { projection: { _id: 0, stateId: 1, legislationTypeId: 1, economic: 1, social: 1 } }
-      )
-      .toArray(),
-    knownLegislationTypes
-      ? Promise.resolve(knownLegislationTypes)
-      : legislationTypesCollection(db)
-          .find<DemographicLegislation>({}, { projection: { _id: 1, demographicEffects: 1 } })
-          .toArray(),
-    stateDemographicsCollection(db).find({}).toArray(),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          preset: 1,
-          currentYear: 1,
-          startingYear: 1,
-          resetWorldId: 1,
-        },
-      }
-    ),
-  ]);
-
-  // The per-state seeded defaults carry the durable overlays the census reads.
-  const allDefaults = await demographicDefaultsCollection(db).find({}).toArray();
+  const {
+    states,
+    allStatePolicies,
+    allLegTypes,
+    allDemographics,
+    gameState,
+    allDefaults,
+    slantByState,
+    programs,
+  } = inputs;
   const defaultsByState = new Map(allDefaults.map((d) => [String(d._id), d]));
-  // Newsroom slant: two batched reads for every state, only with the media
-  // editorial flag on. Flag-off turns issue nothing extra.
-  let slantByState = new Map<string, StateSlant>();
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { mediaEditorialEnabled: 1 } }
-  );
-  if (config?.mediaEditorialEnabled === true) slantByState = await loadAllStateSlants(db);
 
   // Build legislation type map for O(1) lookups
   const legTypeMap = new Map<string, DemographicLegislation>();
@@ -600,13 +659,7 @@ async function processAllStateDemographicsWork(
   // Enacted regional reset-law programs push their region's lean like state
   // policies do. One bulk read, only in a reset world.
   let regionalFamilyPolicies = new Map<string, ActivePolicy[]>();
-  if (gameState?.resetWorldId) {
-    const programs = await resetLawProgramsCollection<ResetLawProgramDocument>(db)
-      .find(
-        { worldId: gameState.resetWorldId, scope: "regional" },
-        { projection: { regionId: 1, familyId: 1, choice: 1, scope: 1 } }
-      )
-      .toArray();
+  if (programs.length) {
     const { policiesByRegion, types } = regionalFamilyLeanPolicies(programs);
     regionalFamilyPolicies = policiesByRegion;
     for (const [id, type] of types) legTypeMap.set(id, type);

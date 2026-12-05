@@ -9,6 +9,54 @@ import {
   type FundedContractTrade,
 } from "./contractFundedDeliveries";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
+import { forEachProducerTradeFlowIndexed } from "@/lib/market/producerMarket/producerQuotes";
+
+it("keeps contract buyer flows and prices after skipping unrelated pooled buyers", () => {
+  const receipt = {
+    turn: 7,
+    offers: [
+      { id: "s1", accountId: "S", commodity: "steel", book: "global", units: 10, unitPrice: 5 },
+      { id: "s2", accountId: "T", commodity: "steel", book: "global", units: 10, unitPrice: 5 },
+    ],
+    orders: [
+      {
+        id: "x",
+        accountId: "X",
+        commodity: "steel",
+        book: "global",
+        units: 4,
+        maximumUnitPrice: 5,
+      },
+      {
+        id: "b",
+        accountId: "B",
+        commodity: "steel",
+        book: "global",
+        units: 6,
+        maximumUnitPrice: 5,
+      },
+    ],
+    fills: [
+      { orderId: "x", kind: "sale", unitPrice: 5, units: 4 },
+      { orderId: "b", kind: "sale", unitPrice: 5, units: 6 },
+    ],
+    tradeCount: 4,
+  } as ProducerTradeReceipt;
+  const collect = (buyers?: ReadonlySet<string>) => {
+    const flows: Array<[string, number, number]> = [];
+    forEachProducerTradeFlowIndexed(
+      receipt,
+      (_isSale, offerIdx, orderIdx, units, price) => {
+        if (receipt.orders[orderIdx]!.accountId === "B")
+          flows.push([receipt.offers[offerIdx]!.accountId, units, price]);
+      },
+      undefined,
+      buyers
+    );
+    return flows;
+  };
+  expect(collect(new Set(["B"]))).toEqual(collect());
+});
 
 const sale = (
   seller: string,

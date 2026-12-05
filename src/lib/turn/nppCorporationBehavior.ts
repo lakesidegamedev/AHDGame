@@ -133,6 +133,7 @@ import {
   loadNppConstructionFundingPool,
   NPP_CONSTRUCTION_FINANCE_TERM_TURNS,
   selectNppConstructionFundingContext,
+  createNppConstructionWorkingCapacity,
   type NppConstructionFinanceCandidate,
   type NppConstructionFinanceRequest,
 } from "@/lib/turn/npp/nppConstructionFinance";
@@ -1215,8 +1216,13 @@ async function processNppCorporationDecisions(
       ? boundedConstructionFinance.selected.length
       : 0);
   if (constructionFundingPool) {
+    const workingCapacity = createNppConstructionWorkingCapacity();
     for (const candidate of boundedConstructionFinance.selected) {
-      const selected = selectNppConstructionFundingContext(constructionFundingPool, candidate);
+      const selected = selectNppConstructionFundingContext(
+        constructionFundingPool,
+        candidate,
+        workingCapacity
+      );
       if (!selected) {
         constructionFinanceBacklogCount += 1;
         continue;

@@ -112,6 +112,7 @@ export async function processActionRefresh(
     orgHeadIds,
     partyChairOrgs,
     electedRows,
+    preloadedNpps,
   ] = await Promise.all([
     turnNumber === undefined
       ? gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } })
@@ -152,6 +153,23 @@ export async function processActionRefresh(
           )
           .toArray()
       : Promise.resolve([]),
+    getNppsCollection(db).then((col) =>
+      col
+        .find(
+          { retiredAt: null },
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              homeState: 1,
+              party: 1,
+              politicalInfluence: 1,
+              favorability: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
   ]);
 
   const preloadedRoles: PreloadedActionRefreshRoles = {
@@ -191,12 +209,17 @@ export async function processActionRefresh(
                   favorability: 1,
                   infamy: 1,
                   ceoNiTenure: 1,
+                  ceoNiTier: 1,
+                  roleActionBonus: 1,
+                  positionNiBonus: 1,
+                  politicalInfluenceDecayMultiplier: 1,
                   debateDecayAnchor: 1,
                 },
               }
             )
             .toArray();
     await refreshActorStats(txDb, fresh, config, now, turn, preloadedRoles);
+    await decayNppStats(txDb, executives, accountability, preloadedNpps);
   });
 }
 
@@ -478,6 +501,14 @@ async function refreshActorStats(
       setFields.debateDecayAnchor = debate.anchor;
     }
 
+    const changedStatFields = Object.fromEntries(
+      Object.entries(setFields).filter(([key, value]) => {
+        if (key === "updatedAt") return false;
+        return JSON.stringify(value) !== JSON.stringify(character[key as keyof Character]);
+      })
+    );
+    if (Object.keys(changedStatFields).length === 0) continue;
+
     ops.push({
       updateOne: {
         // Influence/stats still use optimistic concurrency so a mid-turn mutation
@@ -513,20 +544,28 @@ async function refreshActorStats(
   }
 
   if (ops.length > 0) {
-    await charactersCollection(db).bulkWrite(ops);
+    await charactersCollection(db).bulkWrite(ops, { ordered: false });
   }
 
   // Seat and chair achievements are awarded here, not on profile visits, so a
   // holder who never opens their profile (or leaves before they do) still earns them.
-  await afterCommit(db, () => awardOfficeHolderAchievements(unboundDb(db), characters));
-
-  await decayNppStats(db, executives, accountability);
+  await afterCommit(db, () =>
+    awardOfficeHolderAchievements(unboundDb(db), characters, { cabinetRows, chairRows })
+  );
 }
 
 async function decayNppStats(
   db: Db,
   executives: Map<CountryId, NationalExecutiveParty>,
-  accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>
+  accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>,
+  npps: Array<{
+    _id: ObjectId;
+    countryId?: string;
+    homeState?: string;
+    party?: string;
+    politicalInfluence?: number;
+    favorability?: number;
+  }>
 ): Promise<void> {
   const influenceDecayMultiplier = (countryId: string | undefined, party: string | undefined) => {
     const executive = countryId ? executives.get(countryId as CountryId) : undefined;
@@ -535,23 +574,6 @@ async function decayNppStats(
       : 1;
   };
   // NPP stat decay mirrors player decay and keeps both stats in the 0-100 range.
-  const npps = await (
-    await getNppsCollection(db)
-  )
-    .find(
-      { retiredAt: null },
-      {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          homeState: 1,
-          party: 1,
-          politicalInfluence: 1,
-          favorability: 1,
-        },
-      }
-    )
-    .toArray();
 
   const nppOps: {
     updateOne: { filter: { _id: ObjectId }; update: { $set: Record<string, number> } };

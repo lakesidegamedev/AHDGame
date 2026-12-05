@@ -10,6 +10,7 @@ import {
   producerMoveLedgerLegs,
 } from "@/lib/market/producerMarket/liveFundingRules";
 import { householdOpeningAlreadyApplied, reconcileAppliedFunding } from "./fundingRetryReconcile";
+import { runInLanes } from "../settlementLanes";
 
 class ProducerMoveDeliveryError extends Error {}
 
@@ -17,10 +18,95 @@ interface ProducerMoveOptions {
   tolerateRejected?: boolean;
   onApplied?: (move: MoneyMove) => void;
   statePublicBatchWorldEpoch?: string;
+  householdBankBatchWorldEpoch?: string;
 }
 
 export function producerMoveApplier(db: Db, turn: number) {
   const apply = async (moves: MoneyMove[], options: ProducerMoveOptions = {}) => {
+    const householdEpoch = options.householdBankBatchWorldEpoch;
+    if (
+      householdEpoch &&
+      moves.length > 1 &&
+      db.client &&
+      !boundSession(db) &&
+      (await assertTransactionSupportAtBoot())
+    ) {
+      const groups = new Map<string, MoneyMove[]>();
+      for (const move of moves) {
+        const bankLeg = move.legs.find((leg) => leg.collection === "centralBanks");
+        const key = `${move.kind}:${String(bankLeg?.filter?._id)}:${bankLeg?.valuation?.currencyCode}:${bankLeg?.valuation?.localPerAnchor}`;
+        const group = groups.get(key) ?? [];
+        group.push(move);
+        groups.set(key, group);
+      }
+      const groupsByBank = new Map<string, MoneyMove[][]>();
+      for (const group of groups.values()) {
+        const bankId = String(
+          group[0]!.legs.find((leg) => leg.collection === "centralBanks")!.filter?._id
+        );
+        const bankGroups = groupsByBank.get(bankId) ?? [];
+        bankGroups.push(group);
+        groupsByBank.set(bankId, bankGroups);
+      }
+      await runInLanes([...groupsByBank.values()], 10, async (bankGroups) => {
+        for (const group of bankGroups) {
+          const ordered = [...group].sort((a, b) => a.key.localeCompare(b.key));
+          const settleGroup = async (rows: MoneyMove[]): Promise<void> => {
+            if (rows.length === 1) {
+              await apply(rows, { ...options, householdBankBatchWorldEpoch: undefined });
+              return;
+            }
+            const bankLeg = rows[0]!.legs.find((leg) => leg.collection === "centralBanks")!;
+            const total = rows.reduce(
+              (sum, move) =>
+                sum + move.legs.find((leg) => leg.collection === "centralBanks")!.amount,
+              0
+            );
+            const mergedBankLeg = {
+              ...bankLeg,
+              amount: total,
+              filter:
+                bankLeg.kind === "debit"
+                  ? { _id: bankLeg.filter!._id, externalBroadMoney: { $gte: total } }
+                  : bankLeg.filter,
+            };
+            const merged = rows.map((move, index) => ({
+              ...move,
+              legs: [
+                ...move.legs.filter((leg) => leg.collection !== "centralBanks"),
+                ...(index === 0 ? [mergedBankLeg] : []),
+              ],
+            }));
+            const [batch] = batchProducerMoves(householdEpoch, turn, merged);
+            const digest = createHash("sha256")
+              .update(rows.map((move) => move.key).join("\n"))
+              .digest("hex")
+              .slice(0, 16);
+            try {
+              await withSessionDb(db, (transactionDb) =>
+                producerMoveApplier(
+                  transactionDb,
+                  turn
+                )([
+                  {
+                    ...batch,
+                    key: `producer-hh-bank:${householdEpoch}:${turn}:batch:${digest}`,
+                  },
+                ])
+              );
+              for (const move of rows) options.onApplied?.(move);
+            } catch (error) {
+              if (!(error instanceof ProducerMoveDeliveryError)) throw error;
+              const midpoint = Math.floor(rows.length / 2);
+              await settleGroup(rows.slice(0, midpoint));
+              await settleGroup(rows.slice(midpoint));
+            }
+          };
+          await settleGroup(ordered);
+        }
+      });
+      return;
+    }
     const epoch = options.statePublicBatchWorldEpoch;
     const funding = moves[0]?.kind === "producer_state_public_funding";
     if (

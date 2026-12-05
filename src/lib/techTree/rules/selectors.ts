@@ -199,8 +199,8 @@ export function getCommittedLane(corp: TechCorpView, decadeId: string): TechLane
 }
 
 /**
- * Highest slot of a lane's baseline (slots 1–9). Above it sit the v3
- * specialization entries (10–12) and their capstones (13–15).
+ * Highest slot of a lane's baseline (slots 1-9). Above it sit the v3
+ * specialization entries (10-12) and their capstones (13-15).
  */
 const BASELINE_MAX_SLOT = 9;
 
@@ -213,7 +213,7 @@ export function getNodePrereqId(node: TechTreeNode): string | null {
 
 /**
  * Prerequisite ids for a node, ANY of which satisfies the requirement. v3
- * nodes (slots 10+) carry explicit `prereqIds`; legacy slots 1–9 derive from
+ * nodes (slots 10+) carry explicit `prereqIds`; legacy slots 1-9 derive from
  * the fixed slot topology.
  */
 export function getNodePrereqIds(node: TechTreeNode): string[] {
@@ -289,7 +289,7 @@ export function canUnlock(
 
 /**
  * All node ids (generic + sector) for every decade strictly before the world's
- * current decade — auto-granted free at founding so late-era corps start with
+ * current decade - auto-granted free at founding so late-era corps start with
  * both the shared corporate tech and the sector-specific unlocks of bygone decades.
  * Sector unlocks in past decades make strategies that were available before the
  * tech tree was introduced remain accessible without requiring research.
@@ -298,7 +298,7 @@ export function autoGrantedNodeIds(corpType: OperatingSectorType, currentYear: n
   const researchable = new Set(getResearchableDecades(currentYear).map((d) => d.id));
   const ids: string[] = [];
   for (const node of getTreeForType(corpType)) {
-    // v3: only the BASELINE tree (slots 1–9) is granted for passed decades.
+    // v3: only the BASELINE tree (slots 1-9) is granted for passed decades.
     // Specializations and capstones were choices; history does not hand them
     // out free, and granting all three would violate their mutual exclusivity.
     if (!researchable.has(node.decadeId) && node.slot <= BASELINE_MAX_SLOT) ids.push(node.id);
@@ -306,7 +306,7 @@ export function autoGrantedNodeIds(corpType: OperatingSectorType, currentYear: n
   return ids;
 }
 
-/** @deprecated Use autoGrantedNodeIds — sector lane is now included. */
+/** @deprecated Use autoGrantedNodeIds - sector lane is now included. */
 export function autoGrantedCorporateNodeIds(currentYear: number): string[] {
   const researchable = new Set(getResearchableDecades(currentYear).map((d) => d.id));
   const ids: string[] = [];
@@ -342,7 +342,7 @@ export function getPassedDecadeIds(currentYear: number): string[] {
 
 /**
  * Whether a node's tier is still open for research. A lane's baseline (slots
- * 1–9) is always open. The specialization tier above it (slots 10–15) belongs to
+ * 1-9) is always open. The specialization tier above it (slots 10-15) belongs to
  * the decade it sits in, so once a decade is completed (`decadeCompleted`, i.e.
  * auto-granted) that tier is closed on BOTH tracks. The baseline
  * grant never covers specializations, so nothing above the baseline is
@@ -409,5 +409,13 @@ export function getSectorTechEffectsForYear(
   currentYear: number,
   legacy: LegacyTechContext
 ): AggregatedTechEffects {
-  return getSectorTechEffectBreakdown(corp, sectorType, currentYear, legacy).total;
+  const allowedIds = getActiveTechDecadeIds(currentYear);
+  const isPrimary = isPrimaryTechSector(corp, sectorType);
+  const nodes = getUnlockedNodes(corp).filter((node) => allowedIds.has(node.decadeId));
+  const layers = layerNodeEffects(nodes, isPrimary, legacy);
+  if (isPrimary) {
+    layers.researched.push(...frontierProgrammeEffects(corp.frontierProgrammes));
+    layers.researched.push(...frontierMethodEffects(corp.frontierMethods));
+  }
+  return totalFromLayers(layers, legacy);
 }

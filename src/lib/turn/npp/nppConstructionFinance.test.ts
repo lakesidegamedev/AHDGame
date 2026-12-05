@@ -7,6 +7,7 @@ import {
   boundNppConstructionFinanceCandidates,
   boundNppShortageGrowthFinanceCandidates,
   loadNppConstructionFundingPool,
+  createNppConstructionWorkingCapacity,
   selectNppConstructionFundingContext,
   type NppConstructionFinanceCandidate,
   type NppConstructionFundingPool,
@@ -111,7 +112,11 @@ function pool(lenders: NppConstructionLender[]): NppConstructionFundingPool {
     turn: 19,
     policy: BANKING_POLICY_ALL_ON,
     lendersByCurrency: new Map([["USD", lenders]]),
-    borrowersByCorpAndCurrency: new Map([[`${corp._id.toHexString()}:USD`, borrower]]),
+    borrowersByCorpAndCurrency: new Map<string, BorrowerSnapshot>(
+      ["000000000000000000000101", "000000000000000000000102"].map(
+        (id) => [`${id}:USD`, { ...borrower, id }] as const
+      )
+    ),
     fxByCurrency: new Map([["USD", 1]]),
   };
 }
@@ -154,6 +159,26 @@ describe("NPP construction funding cohort", () => {
 
     expect(selected?.context.bankCorporation.bankCharter?.requireApproval).toBe(true);
     expect(selected?.context.bankSnapshot.charter?.requireApproval).toBe(true);
+  });
+
+  it("spends working lender and borrower headroom before selecting the next request", () => {
+    const firstBank = lender("000000000000000000000301", false);
+    firstBank.snapshot.charter!.cashReserves = 80_000;
+    const secondBank = lender("000000000000000000000302", false);
+    const funding = pool([firstBank, secondBank]);
+    const working = createNppConstructionWorkingCapacity();
+    const first = selectNppConstructionFundingContext(funding, candidate(), working);
+    const second = selectNppConstructionFundingContext(
+      funding,
+      candidate({
+        corporation: corporation("000000000000000000000102"),
+        sector: { ...candidate().sector, _id: new ObjectId("000000000000000000000202") },
+      }),
+      working
+    );
+    expect(first?.bankId).toEqual(firstBank.bank._id);
+    expect(second?.bankId).toEqual(secondBank.bank._id);
+    expect(selectNppConstructionFundingContext(funding, candidate(), working)).toBeNull();
   });
 
   it("limits finance attempts and deterministically reports deferred candidates as backlog", () => {

@@ -78,6 +78,7 @@ export function feasibleProductionSparse(input: {
     activities: groupedActivities,
     constraints: groupedConstraints,
     maximumPivots: input.maximumPivots,
+    alreadyGrouped: true,
   });
   const result = new Array<number>(n);
   for (let gi = 0; gi < gCount; gi++) {
@@ -149,6 +150,7 @@ export function feasibleProduction(input: {
   activities: readonly { id: string; value: number }[];
   constraints: readonly { available: number; coefficients: readonly number[] }[];
   maximumPivots?: number;
+  alreadyGrouped?: boolean;
 }): number[] {
   const n = input.activities.length;
   const m = input.constraints.length;
@@ -193,45 +195,47 @@ export function feasibleProduction(input: {
   // the same fraction. This is an exact reduction, without rounded grouping.
   // Encode only non-zero entries per column to avoid allocating and
   // stringifying dense zero vectors across hundreds of constraints.
-  const groups = new Map<string, number[]>();
-  const colNonZeros: string[][] = Array.from({ length: n }, (_, j) => [
-    String(input.activities[j].value),
-  ]);
-  for (let i = 0; i < m; i++) {
-    const coeffs = input.constraints[i].coefficients;
-    for (let j = 0; j < n; j++) {
-      const v = coeffs[j];
-      if (v !== 0) colNonZeros[j].push(`${i}:${v}`);
+  if (!input.alreadyGrouped) {
+    const groups = new Map<string, number[]>();
+    const colNonZeros: string[][] = Array.from({ length: n }, (_, j) => [
+      String(input.activities[j].value),
+    ]);
+    for (let i = 0; i < m; i++) {
+      const coeffs = input.constraints[i].coefficients;
+      for (let j = 0; j < n; j++) {
+        const v = coeffs[j];
+        if (v !== 0) colNonZeros[j].push(`${i}:${v}`);
+      }
     }
-  }
-  for (let j = 0; j < n; j++) {
-    const key = colNonZeros[j].join("|");
-    const members = groups.get(key);
-    if (members) members.push(j);
-    else groups.set(key, [j]);
-  }
-  if (groups.size < n) {
-    const members = [...groups.values()];
-    const fractions = feasibleProduction({
-      activities: members.map((indices) => ({
-        id: input.activities[indices[0]].id,
-        value: input.activities[indices[0]].value * indices.length,
-      })),
-      constraints: input.constraints.map((constraint) => ({
-        available: constraint.available,
-        coefficients: members.map(
-          (indices) => constraint.coefficients[indices[0]] * indices.length
-        ),
-      })),
-      maximumPivots: input.maximumPivots,
-    });
-    const result = Array<number>(n);
-    members.forEach((indices, i) =>
-      indices.forEach((j) => {
-        result[j] = fractions[i];
-      })
-    );
-    return reconcileProduction(result, input.constraints);
+    for (let j = 0; j < n; j++) {
+      const key = colNonZeros[j].join("|");
+      const members = groups.get(key);
+      if (members) members.push(j);
+      else groups.set(key, [j]);
+    }
+    if (groups.size < n) {
+      const members = [...groups.values()];
+      const fractions = feasibleProduction({
+        activities: members.map((indices) => ({
+          id: input.activities[indices[0]].id,
+          value: input.activities[indices[0]].value * indices.length,
+        })),
+        constraints: input.constraints.map((constraint) => ({
+          available: constraint.available,
+          coefficients: members.map(
+            (indices) => constraint.coefficients[indices[0]] * indices.length
+          ),
+        })),
+        maximumPivots: input.maximumPivots,
+      });
+      const result = Array<number>(n);
+      members.forEach((indices, i) =>
+        indices.forEach((j) => {
+          result[j] = fractions[i];
+        })
+      );
+      return reconcileProduction(result, input.constraints);
+    }
   }
   const coefficients = rows.map((r) => r.row);
   const values = rows.map((r) => r.value);

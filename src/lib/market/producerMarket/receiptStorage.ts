@@ -41,44 +41,10 @@ const lookupGetter = Reflect.get(Object.prototype, "__lookupGetter__") as (
   key: string | number
 ) => (() => unknown) | undefined;
 
-function needsVisit(item: object, checkTraversal: () => void): boolean {
-  checkTraversal();
-  if (types.isProxy(item)) return true;
-  const array = Array.isArray(item);
-  const proto = Object.getPrototypeOf(item);
-  if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) return true;
-  if ("$producerReceiptArray" in item || "$producerReceiptVersion" in item || "toJSON" in item)
-    return true;
-  if (array) {
-    const len = item.length;
-    if (len > 128) return true;
-    let stringCharacters = len > 8 ? 2 : 0;
-    for (let index = 0; index < len; index++) {
-      if (lookupGetter.call(item, index)) return true;
-      const value: unknown = item[index];
-      if (typeof value === "string" && stringCharacters > 0) stringCharacters += value.length + 3;
-      else stringCharacters = 0;
-      if (value !== null && typeof value === "object" && needsVisit(value, checkTraversal))
-        return true;
-    }
-    return stringCharacters > 256 && stringCharacters <= ARRAY_CHUNK_BYTES;
-  }
-  const record = item as Record<string, unknown>;
-  for (const key in record) {
-    if (!Object.hasOwn(record, key)) continue;
-    if (
-      key === "__proto__" ||
-      (key[0] === "$" && key.startsWith("$producerReceipt")) ||
-      lookupGetter.call(record, key)
-    )
-      return true;
-    const value = record[key];
-    if (Array.isArray(value) && value.length > 8) return true;
-    if (value !== null && typeof value === "object" && needsVisit(value, checkTraversal))
-      return true;
-  }
-  return false;
-}
+const PLAIN_DIRECT = 0;
+const NEEDS_VISIT = 1;
+const EXOTIC = 2;
+type VisitClass = typeof PLAIN_DIRECT | typeof NEEDS_VISIT | typeof EXOTIC;
 
 function serializePlainPrimitiveObject(item: object): string | null {
   if (Object.getPrototypeOf(item) !== Object.prototype) return null;
@@ -122,25 +88,30 @@ function serializePlainPrimitiveObject(item: object): string | null {
 
 type RawChunk = { id: string; bytes: Buffer };
 
-function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<RawChunk, string> {
+function prepareReceipt(
+  value: unknown,
+  checkBudget?: () => void
+): { json: string; chunks: RawChunk[] } {
   const chunkIds = new Set<string>();
+  const chunks: RawChunk[] = [];
   const stringListChunks = new Map<string, { $producerReceiptArray: string[]; count: number }>();
-  function* saveChunk(json: string): Generator<RawChunk, string> {
+  function saveChunk(json: string): string {
     const bytes = Buffer.from(json);
     const id = hash(bytes);
     if (!chunkIds.has(id)) {
       chunkIds.add(id);
-      yield { id, bytes };
+      chunks.push({ id, bytes });
     }
     return id;
   }
   const arrays = new WeakMap<unknown[], unknown>();
-  function* saveStringList(json: string, count: number): Generator<RawChunk, unknown> {
+  function saveStringList(json: string, count: number): unknown {
     const cached = stringListChunks.get(json);
     if (cached) return cached;
-    const id = yield* saveChunk(json);
+    const id = saveChunk(json);
     const marker = { $producerReceiptArray: [id], count };
-    if (stringListChunks.size < 512) stringListChunks.set(json, marker);
+    if (stringListChunks.size >= 16_384) stringListChunks.clear();
+    stringListChunks.set(json, marker);
     return marker;
   }
   let visited = 0;
@@ -149,7 +120,50 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
     // batches rather than reading the host clock for every scalar.
     if ((visited++ & 1023) === 0) checkBudget?.();
   };
-  function* visit(item: object): Generator<RawChunk, unknown> {
+  function needsVisit(item: object): VisitClass {
+    checkTraversal();
+    if (types.isProxy(item)) return EXOTIC;
+    const array = Array.isArray(item);
+    const proto = Object.getPrototypeOf(item);
+    if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null)
+      return EXOTIC;
+    if ("$producerReceiptArray" in item || "$producerReceiptVersion" in item || "toJSON" in item)
+      return EXOTIC;
+    if (array) {
+      if (arrays.has(item as unknown[])) return NEEDS_VISIT;
+      const len = item.length;
+      if (len > 128) return NEEDS_VISIT;
+      let stringCharacters = len > 8 ? 2 : 0;
+      for (let index = 0; index < len; index++) {
+        const value: unknown = item[index];
+        if (typeof value === "string" && stringCharacters > 0) stringCharacters += value.length + 3;
+        else stringCharacters = 0;
+        if (value !== null && typeof value === "object" && needsVisit(value) !== PLAIN_DIRECT)
+          return NEEDS_VISIT;
+      }
+      return stringCharacters > 256 && stringCharacters <= ARRAY_CHUNK_BYTES
+        ? NEEDS_VISIT
+        : PLAIN_DIRECT;
+    }
+    const record = item as Record<string, unknown>;
+    for (const key in record) {
+      if (!Object.hasOwn(record, key)) continue;
+      if (
+        key === "__proto__" ||
+        (key[0] === "$" && key.startsWith("$producerReceipt")) ||
+        lookupGetter.call(record, key)
+      )
+        return EXOTIC;
+      const value = record[key];
+      if (value !== null && typeof value === "object") {
+        if (Array.isArray(value) && arrays.has(value)) return NEEDS_VISIT;
+        if (Array.isArray(value) && value.length > 8) return NEEDS_VISIT;
+        if (needsVisit(value) !== PLAIN_DIRECT) return NEEDS_VISIT;
+      }
+    }
+    return PLAIN_DIRECT;
+  }
+  function visit(item: object): unknown {
     checkTraversal();
     if (Array.isArray(item)) {
       const cached = arrays.get(item);
@@ -179,7 +193,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
           checkBudget?.();
           const json = JSON.stringify(item);
           if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
-            const marker = yield* saveStringList(json, len);
+            const marker = saveStringList(json, len);
             checkBudget?.();
             arrays.set(item, marker);
             return marker;
@@ -188,11 +202,11 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
         const ids: string[] = [];
         let rows: string[] = [],
           bytes = 2;
-        function* flush(): Generator<RawChunk, void> {
+        function flush(): void {
           if (!rows.length) return;
           checkBudget?.();
           const json = `[${rows.join(",")}]`;
-          const id = yield* saveChunk(json);
+          const id = saveChunk(json);
           checkBudget?.();
           ids.push(id);
           rows = [];
@@ -204,11 +218,12 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
           const row = item[index];
           let json: string | undefined;
           if (row !== null && typeof row === "object") {
-            if (!needsVisit(row, checkTraversal)) {
+            const classification = needsVisit(row);
+            if (classification === PLAIN_DIRECT) {
               json = JSON.stringify(row);
             } else {
-              const fast = serializePlainPrimitiveObject(row);
-              json = fast ?? JSON.stringify(yield* visit(row));
+              const fast = classification === EXOTIC ? serializePlainPrimitiveObject(row) : null;
+              json = fast ?? JSON.stringify(visit(row));
             }
           } else {
             json = JSON.stringify(row);
@@ -217,11 +232,11 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
           const size = (/^[\x00-\x7f]*$/.test(json) ? json.length : Buffer.byteLength(json)) + 1;
           if (size + 2 > ARRAY_CHUNK_BYTES)
             throw new Error("Producer receipt row exceeds chunk limit");
-          if (bytes + size > ARRAY_CHUNK_BYTES) yield* flush();
+          if (bytes + size > ARRAY_CHUNK_BYTES) flush();
           rows.push(json);
           bytes += size;
         }
-        yield* flush();
+        flush();
         const marker = { $producerReceiptArray: ids, count: len };
         arrays.set(item, marker);
         return marker;
@@ -243,7 +258,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
         if (allStrings && stringCharacters > 256 && stringCharacters <= ARRAY_CHUNK_BYTES) {
           const json = JSON.stringify(item);
           if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
-            const marker = yield* saveStringList(json, len);
+            const marker = saveStringList(json, len);
             arrays.set(item, marker);
             return marker;
           }
@@ -254,7 +269,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
       let copy: unknown[] | undefined;
       for (let i = 0; i < len; i++) {
         const el = item[i];
-        const next = el !== null && typeof el === "object" ? yield* visit(el) : el;
+        const next = el !== null && typeof el === "object" ? visit(el) : el;
         if (copy) copy[i] = next;
         else if (next !== el) {
           copy = item.slice(0, i);
@@ -273,7 +288,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
       const out: Record<string, unknown> = {};
       for (let i = 0; i < entries.length; i++) {
         const [key, entry] = entries[i];
-        out[key] = entry !== null && typeof entry === "object" ? yield* visit(entry) : entry;
+        out[key] = entry !== null && typeof entry === "object" ? visit(entry) : entry;
       }
       return out;
     }
@@ -282,8 +297,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
     for (const key in rec) {
       if (!Object.prototype.hasOwnProperty.call(rec, key)) continue;
       const original = rec[key];
-      const next =
-        original !== null && typeof original === "object" ? yield* visit(original) : original;
+      const next = original !== null && typeof original === "object" ? visit(original) : original;
       if (copy) {
         copy[key] = next;
       } else if (next !== original || key === "__proto__") {
@@ -307,7 +321,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
     }
     return copy ?? item;
   }
-  const root = value !== null && typeof value === "object" ? yield* visit(value) : value;
+  const root = value !== null && typeof value === "object" ? visit(value) : value;
   // One complete dependency manifest keeps decoding a single batched read,
   // even when a chunk contains references to another chunk.
   const json = JSON.stringify({
@@ -317,7 +331,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
   });
   if (Buffer.byteLength(json) > ROOT_DECODE_LIMIT)
     throw new Error("Producer receipt manifest exceeds limit");
-  return json;
+  return { json, chunks };
 }
 
 function finishReceipt(json: string, payload: string, chunks: ReceiptChunk[]): EncodedReceipt {
@@ -328,14 +342,8 @@ function finishReceipt(json: string, payload: string, chunks: ReceiptChunk[]): E
 
 export function encodeReceipt(value: unknown, checkBudget?: () => void): EncodedReceipt {
   const chunks: ReceiptChunk[] = [];
-  const receipt = prepareReceipt(value, checkBudget);
-  let step = receipt.next();
-  while (!step.done) {
-    const { id, bytes } = step.value;
-    chunks.push(newChunk(id, encode(bytes)));
-    step = receipt.next();
-  }
-  const json = step.value;
+  const { json, chunks: rawChunks } = prepareReceipt(value, checkBudget);
+  for (const { id, bytes } of rawChunks) chunks.push(newChunk(id, encode(bytes)));
   checkBudget?.();
   const payload = encode(json);
   checkBudget?.();
@@ -349,14 +357,12 @@ export async function encodeReceiptAsync(
   const chunks: ReceiptChunk[] = [];
   const pending = new Set<Promise<void>>();
   let failure: { index: number; error: unknown } | undefined;
-  let index = 0;
-  const receipt = prepareReceipt(value, checkBudget);
-  let step = receipt.next();
+  const { json, chunks: rawChunks } = prepareReceipt(value, checkBudget);
   try {
-    while (!step.done) {
-      const { id, bytes } = step.value;
+    for (let index = 0; index < rawChunks.length; index++) {
+      const { id, bytes } = rawChunks[index];
       checkBudget?.();
-      const slot = index++;
+      const slot = index;
       const job: Promise<void> = gzipAsync(bytes, GZIP_OPTIONS)
         .then((compressed) => {
           checkBudget?.();
@@ -369,14 +375,11 @@ export async function encodeReceiptAsync(
       pending.add(job);
       if (pending.size >= COMPRESSION_LANES) await Promise.race(pending);
       if (failure) break;
-      step = receipt.next();
     }
   } finally {
     await Promise.all(pending);
   }
   if (failure) throw failure.error;
-  if (!step.done) throw new Error("Incomplete producer receipt manifest");
-  const json = step.value;
   checkBudget?.();
   const payload = (await gzipAsync(json, GZIP_OPTIONS)).toString("base64");
   checkBudget?.();
