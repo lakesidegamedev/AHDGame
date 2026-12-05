@@ -77,7 +77,11 @@ interface PayoutReceipt {
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const idFor = (value: string) => new ObjectId(hash(value).slice(0, 24));
 
-export async function loadIncomePayoutReferenceContext(db: Db, credits: IncomeCredit[]) {
+export async function loadIncomePayoutReferenceContext(
+  db: Db,
+  credits: IncomeCredit[],
+  turn?: number
+) {
   const sellers = [
     ...new Map(
       credits.map((credit) => {
@@ -86,7 +90,7 @@ export async function loadIncomePayoutReferenceContext(db: Db, credits: IncomeCr
       })
     ).values(),
   ];
-  const [state, exchange, config, regularActors, imperialActors, medians, budgets] =
+  const [state, exchange, config, regularActors, imperialActors, medians, budgets, contexts] =
     await Promise.all([
       gameStateCollection(db).findOne(
         { _id: "current" },
@@ -129,6 +133,9 @@ export async function loadIncomePayoutReferenceContext(db: Db, credits: IncomeCr
       federalBudgetCollection(db)
         .find({}, { projection: { countryId: 1, priceIndex: 1 } })
         .toArray(),
+      turn === undefined
+        ? Promise.resolve(undefined)
+        : loadStockWithholdingContexts(db, sellers, turn, { income: true }),
     ]);
   return {
     state,
@@ -145,6 +152,7 @@ export async function loadIncomePayoutReferenceContext(db: Db, credits: IncomeCr
     priceIndexByCountry: new Map(
       budgets.map((row) => [String(row.countryId), resolvePriceIndex(row.priceIndex)])
     ),
+    contexts,
   };
 }
 
@@ -172,7 +180,7 @@ export async function creditIncomeAfterTax(
   if (!credits.length) return [];
   const fingerprint = hash(JSON.stringify(credits));
   const reference =
-    options.referenceContext ?? (await loadIncomePayoutReferenceContext(db, credits));
+    options.referenceContext ?? (await loadIncomePayoutReferenceContext(db, credits, turn));
   return runWithDbSession(
     db,
     async (session) => {
@@ -205,10 +213,9 @@ export async function creditIncomeAfterTax(
           })
         ).values(),
       ];
-      const contexts = await loadStockWithholdingContexts(db, sellers, turn, {
-        income: true,
-        session,
-      });
+      const contexts =
+        reference.contexts ??
+        (await loadStockWithholdingContexts(db, sellers, turn, { income: true, session }));
       const names = new Map([
         ...regularActors.map(
           (actor) => ["characters:" + actor._id.toHexString(), actor.name] as const

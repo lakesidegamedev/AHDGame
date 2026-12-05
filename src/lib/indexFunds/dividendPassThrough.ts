@@ -87,8 +87,9 @@ export type DividendPassThroughResult = {
 
 export async function loadFundDividendIncomeContext(
   db: Db,
-  accruals: readonly FundDividendAccrualInput[]
-): Promise<IncomePayoutReferenceContext> {
+  accruals: readonly FundDividendAccrualInput[],
+  turn?: number
+): Promise<IncomePayoutReferenceContext | undefined> {
   const fundIds = [...new Map(accruals.map((row) => [row.fundId.toString(), row.fundId])).values()];
   const positions = await indexFundPositionsCollection<IndexFundPosition>(db)
     .find(
@@ -111,7 +112,8 @@ export async function loadFundDividendIncomeContext(
         ]
       : [];
   });
-  return loadIncomePayoutReferenceContext(db, credits);
+  if (credits.length === 0) return undefined;
+  return loadIncomePayoutReferenceContext(db, credits, turn);
 }
 
 function actorsCover(
@@ -156,9 +158,11 @@ export async function processIndexFundDividend(
   const referenceContext =
     options?.referenceContext ??
     (!boundSession(db)
-      ? await loadFundDividendIncomeContext(db, [
-          { fundId, amountAnchor: grossDividendAnchor, corporationId, shares: sharesHeld },
-        ])
+      ? await loadFundDividendIncomeContext(
+          db,
+          [{ fundId, amountAnchor: grossDividendAnchor, corporationId, shares: sharesHeld }],
+          turn
+        )
       : undefined);
   return withTurnValueSettlement(db, `fund-dividend-${identity}`, turn, (db) =>
     processIndexFundDividendWork(db, fundId, grossDividendAnchor, corporationId, sharesHeld, {
@@ -552,7 +556,7 @@ export async function processIndexFundDividendsBatch(
   const turn = options?.turn ?? (await getCurrentTurn(db));
   const referenceContext =
     options?.referenceContext ??
-    (!boundSession(db) ? await loadFundDividendIncomeContext(db, accruals) : undefined);
+    (!boundSession(db) ? await loadFundDividendIncomeContext(db, accruals, turn) : undefined);
   return boundSession(db)
     ? processIndexFundDividendsBatchWork(db, accruals, { ...options, turn, referenceContext })
     : withTurnValueSettlement(db, "fund-dividends-batch", turn, (transactionDb) =>
@@ -1097,21 +1101,24 @@ async function payFundHolderIncome(
     entry.meta = { ...entry.meta, incomeTaxAtSource: true };
   }
   const credits = [...grouped.values()];
+  const regularIds = new Set(
+    preloadedContext?.regularActors.map((actor) => actor._id.toHexString()) ?? []
+  );
+  const imperialIds = new Set(
+    preloadedContext?.imperialActors.map((actor) => actor._id.toHexString()) ?? []
+  );
   const covered =
     preloadedContext &&
     credits.every((credit) =>
-      actorsCover(
-        [credit.characterId],
-        credit.ownerCollection === "characters"
-          ? preloadedContext.regularActors
-          : preloadedContext.imperialActors
+      (credit.ownerCollection === "characters" ? regularIds : imperialIds).has(
+        credit.characterId.toHexString()
       )
     );
   const referenceContext =
     covered && preloadedContext
       ? preloadedContext
       : credits.length
-        ? await loadIncomePayoutReferenceContext(db, credits)
+        ? await loadIncomePayoutReferenceContext(db, credits, turn)
         : undefined;
   await creditIncomeAfterTax(db, source, turn, now, credits, { referenceContext });
 }

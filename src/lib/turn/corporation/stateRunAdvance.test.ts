@@ -348,9 +348,9 @@ describe("state operating advance on a funded turn", () => {
   it("keeps per-company return keys when a country has an earlier return", async () => {
     const w = world(0);
     const firstId = w.state._id.toHexString();
-    const first = w.memory.collection("corporations").docs.find((corp) =>
-      String(corp._id) === firstId
-    )!;
+    const first = w.memory
+      .collection("corporations")
+      .docs.find((corp) => String(corp._id) === firstId)!;
     first.liquidCapital = 20;
     await returnStateRunAdvances(w.db, w.ctx, new Map([[firstId, 10]]));
     const other = makeCorporation({
@@ -371,9 +371,9 @@ describe("state operating advance on a funded turn", () => {
     );
     expect(w.budget().treasuryCashLocal).toBe(40);
     expect(
-      w.memory.collection("bankMoneyMoves").docs.filter((row) =>
-        String(row._id).startsWith("producer-state-advance-return-batch:")
-      )
+      w.memory
+        .collection("bankMoneyMoves")
+        .docs.filter((row) => String(row._id).startsWith("producer-state-advance-return-batch:"))
     ).toHaveLength(0);
   });
 });

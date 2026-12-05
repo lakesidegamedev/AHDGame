@@ -24,7 +24,7 @@ export async function settleFundDividendAccruals(
   const batchEnabled = workerConfig.batchFundDividends() !== "off";
   const referenceContext = batchEnabled
     ? await import("@/lib/indexFunds/dividendPassThrough").then((module) =>
-        module.loadFundDividendIncomeContext(db, fundDividendAccruals)
+        module.loadFundDividendIncomeContext(db, fundDividendAccruals, settledTurn)
       )
     : undefined;
   return withTurnValueSettlement(db, "fund-dividends", settledTurn, async (db) => {
