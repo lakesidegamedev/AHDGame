@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   challengers: vi.fn().mockResolvedValue(2),
   renewal: vi.fn().mockResolvedValue({ countries: 0 }),
   fundInvesting: vi.fn().mockResolvedValue({ nppsProcessed: 1, totalInvested: 10, errors: [] }),
+  autoDisaster: vi.fn().mockResolvedValue(undefined),
+  autoCrisis: vi.fn().mockResolvedValue(undefined),
   singleplayer: vi.fn().mockReturnValue(false),
 }));
 
@@ -26,6 +28,8 @@ vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/singleplayer", () => ({ isSingleplayer: mocks.singleplayer }));
 vi.mock("@/lib/turn/nppCorporateAttacks", () => ({ runNppCorporateAttacks: mocks.attacks }));
+vi.mock("@/lib/turn/autoDisasterTurn", () => ({ processAutoDisasterTurn: mocks.autoDisaster }));
+vi.mock("@/lib/turn/autoCrisisTurn", () => ({ processAutoCrisisTurn: mocks.autoCrisis }));
 vi.mock("@/lib/turn/unions/nppUnionBehavior", () => ({ processNppUnionBehavior: mocks.unions }));
 vi.mock("@/lib/turn/npp/context", () => ({ loadNPPContext: mocks.loadContext }));
 vi.mock("@/lib/turn/npp/billSponsorship", () => ({ processNppBillSponsorship: mocks.sponsor }));
@@ -224,8 +228,38 @@ describe("NPP sub-hour ticks", () => {
     const { db, state } = world();
     await runNppSubhourTick("preTurn", now, db);
     expect(mocks.fundInvesting).toHaveBeenCalledExactlyOnceWith(db, 57);
+    expect(mocks.autoDisaster).toHaveBeenCalledWith(
+      db,
+      57,
+      expect.objectContaining({ startingYear: 1991 })
+    );
+    expect(mocks.autoCrisis).toHaveBeenCalledExactlyOnceWith(db, 57, expect.any(Object));
+    expect((await state())?.subhourNppTurns).toMatchObject({
+      completed: { autoDisasterTurn: 57, autoCrisisTurn: 57, nppFundInvesting: 57 },
+    });
+  });
+
+  it("keeps disaster and crisis spawners paused with corporation actions", async () => {
+    const { db, state } = world({ corporationActionsPaused: true });
+    await runNppSubhourTick("preTurn", now, db);
+    expect(mocks.autoDisaster).not.toHaveBeenCalled();
+    expect(mocks.autoCrisis).not.toHaveBeenCalled();
     expect((await state())?.subhourNppTurns).toMatchObject({
       completed: { nppFundInvesting: 57 },
+    });
+  });
+
+  it("suppresses a founding crisis opening but still advances disaster upkeep", async () => {
+    const { db, state } = world({ preIteration: { active: true } });
+    await runNppSubhourTick("preTurn", now, db);
+    expect(mocks.autoDisaster).toHaveBeenCalledWith(
+      db,
+      57,
+      expect.objectContaining({ autoCrisisPaused: true })
+    );
+    expect(mocks.autoCrisis).not.toHaveBeenCalled();
+    expect((await state())?.subhourNppTurns).toMatchObject({
+      completed: { autoDisasterTurn: 57, nppFundInvesting: 57 },
     });
   });
 

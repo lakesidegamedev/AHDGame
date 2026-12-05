@@ -82,7 +82,30 @@ export async function executeTurnAdapters(input: {
   createIndependentRuntime: () => TurnPhaseRuntime;
   currentPhaseRef: { current: string | null };
 }): Promise<void> {
-  for (const [index, adapter] of input.adapters.entries()) {
+  for (let index = 0; index < input.adapters.length; index++) {
+    const adapter = input.adapters[index]!;
+    if (adapter.key === "financialTail") {
+      const political = input.adapters.slice(index + 1, index + 5);
+      if (
+        political.length !== 4 ||
+        political.some((entry) => !INDEPENDENT_POLITICAL_CHAIN.has(entry.key))
+      ) {
+        throw new Error("Financial tail requires the complete political chain");
+      }
+      // Banking, bonds and line of credit already settled character balances.
+      // The tail writes share prices and banks, so political transactions can
+      // now update characters without a competing balance writer.
+      const [tail, chain] = await Promise.allSettled([
+        adapter.execute(input.context, input.runtime),
+        (async () => {
+          for (const entry of political) await entry.execute(input.context, input.runtime);
+        })(),
+      ]);
+      if (tail.status === "rejected") throw tail.reason;
+      if (chain.status === "rejected") throw chain.reason;
+      index += political.length;
+      continue;
+    }
     try {
       await adapter.execute(input.context, input.runtime);
     } catch (error) {

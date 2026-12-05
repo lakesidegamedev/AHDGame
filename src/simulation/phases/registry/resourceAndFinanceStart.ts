@@ -107,11 +107,11 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
                   autoDisastersEnabled: gameState.autoDisastersEnabled,
                   startingYear: gameState.startingYear,
                 };
-                await runtime.runPhase("autoDisasterTurn", () =>
+                await runNppPhaseWithHourlyFallback(context, runtime, "autoDisasterTurn", () =>
                   processAutoDisasterTurn(context.db, newTurn, disasterConfig)
                 );
                 if (!pauseOpenings) {
-                  await runtime.runPhase("autoCrisisTurn", () =>
+                  await runNppPhaseWithHourlyFallback(context, runtime, "autoCrisisTurn", () =>
                     processAutoCrisisTurn(context.db, newTurn, gameState)
                   );
                 }
@@ -197,11 +197,26 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // starts after the corporation turn (SOE remittance/draws have settled
         // into the treasury before the budget's primary slice is applied).
         // caucusTax must NOT overlap nppFundGeneration below: both $inc npps.funds.
-        const [caucusTaxResult, treasuryResult] = await Promise.all([
+        const [
+          caucusTaxResult,
+          treasuryResult,
+          departmentProgramResult,
+          savingsInterestResult,
+          npcBankPolicyResult,
+        ] = await Promise.all([
           runtime.runPhase("caucusTax", () =>
             processCaucusTax(gameState.forexEnabled === true, newTurn)
           ),
           runtime.runPhase("treasuryTurn", () => processTreasuryTurn(newTurn)),
+          runtime.runPhase("departmentProgramSettlement", () =>
+            processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
+          ),
+          runtime.runPhase("savingsInterestTurn", () =>
+            processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
+          ),
+          runtime.runPhase("npcBankPolicyTurn", () =>
+            processNpcBankPolicyTurn(context.db, newTurn)
+          ),
         ]);
         if (caucusTaxResult) {
           phaseResults.caucusTax = {
@@ -249,23 +264,11 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           };
         }
 
-        const [departmentProgramResult, nppFundResult, savingsInterestResult, npcBankPolicyResult] =
-          await Promise.all([
-            runtime.runPhase("departmentProgramSettlement", () =>
-              processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
-            ),
-            runtime.runPhase("nppFundGeneration", () =>
-              processNppFundGeneration(context.db, newTurn, stateMap)
-            ),
-            runtime.runPhase("savingsInterestTurn", () =>
-              processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
-            ),
-            // NPC bank rate policy - BEFORE bankingTurn so mid-corridor offsets
-            // apply to this turn's deposit/loan pricing. Seeds run at bootstrap only.
-            runtime.runPhase("npcBankPolicyTurn", () =>
-              processNpcBankPolicyTurn(context.db, newTurn)
-            ),
-          ]);
+        // Banking waits for the savings and policy siblings above. NPP funding
+        // waits for caucusTax because both update npps.funds.
+        const nppFundResult = await runtime.runPhase("nppFundGeneration", () =>
+          processNppFundGeneration(context.db, newTurn, stateMap)
+        );
         if (departmentProgramResult) {
           phaseResults.departmentProgramSettlement = departmentProgramResult;
         }
@@ -525,40 +528,6 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           };
         }
 
-        await runtime.runPhase("recomputeSharePrices", () => recomputeTurnSharePrices(newTurn));
-
-        // Private-bank solvency/flight/contagion - AFTER recomputeSharePrices so
-        // prop-book marking (phase 7) can land against fresh prices with this
-        // phase already ordered correctly.
-        const solvencyResult = await runtime.runPhase("bankSolvencyTurn", () =>
-          processBankSolvencyTurn(context.db, newTurn)
-        );
-        if (solvencyResult) {
-          phaseResults.bankSolvencyTurn = {
-            banksEvaluated: solvencyResult.banksEvaluated,
-            fled: Math.round(solvencyResult.fled * 100) / 100,
-            failures: solvencyResult.failures,
-            contagionTriggered: solvencyResult.contagionTriggered,
-          };
-        }
-
-        // B7 supervision: capital adequacy, stress test, forced recap. Runs
-        // AFTER solvency so it reads the same turn's marked prop book and
-        // settled deposit aggregates. Distinct from solvency on purpose:
-        // solvency asks whether the bank can meet withdrawals today,
-        // supervision asks whether it holds enough capital for what it lent.
-        const supervisionResult = await runtime.runPhase("bankSupervision", () =>
-          processBankSupervision(context.db, newTurn)
-        );
-        if (supervisionResult) {
-          phaseResults.bankSupervision = {
-            banksAssessed: supervisionResult.banksAssessed,
-            stressed: supervisionResult.stressed,
-            undercapitalized: supervisionResult.undercapitalized,
-            chartersRevoked: supervisionResult.chartersRevoked,
-          };
-        }
-
         // financialSuspectScan runs after the turn commits (#2694, postTurnScans.ts).
 
         if (bondTurnResult) {
@@ -576,6 +545,51 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           phaseResults.commodityPrices = {
             commoditiesUpdated: commodityResult.commoditiesUpdated,
             statesWithActivity: commodityResult.statesWithActivity,
+          };
+        }
+      },
+    },
+  ];
+}
+
+/** Financial tail starts after all character balance settlement in the resource adapter. */
+export function getFinancialTailPhases(): TurnPhaseAdapter[] {
+  return [
+    {
+      key: "financialTail",
+      async execute(context, runtime) {
+        const { db, newTurn, phaseResults } = context;
+        await runtime.runPhase("recomputeSharePrices", () => recomputeTurnSharePrices(newTurn));
+
+        // Private-bank solvency/flight/contagion - AFTER recomputeSharePrices so
+        // prop-book marking (phase 7) can land against fresh prices with this
+        // phase already ordered correctly.
+        const solvencyResult = await runtime.runPhase("bankSolvencyTurn", () =>
+          processBankSolvencyTurn(db, newTurn)
+        );
+        if (solvencyResult) {
+          phaseResults.bankSolvencyTurn = {
+            banksEvaluated: solvencyResult.banksEvaluated,
+            fled: Math.round(solvencyResult.fled * 100) / 100,
+            failures: solvencyResult.failures,
+            contagionTriggered: solvencyResult.contagionTriggered,
+          };
+        }
+
+        // B7 supervision: capital adequacy, stress test, forced recap. Runs
+        // AFTER solvency so it reads the same turn's marked prop book and
+        // settled deposit aggregates. Distinct from solvency on purpose:
+        // solvency asks whether the bank can meet withdrawals today,
+        // supervision asks whether it holds enough capital for what it lent.
+        const supervisionResult = await runtime.runPhase("bankSupervision", () =>
+          processBankSupervision(db, newTurn)
+        );
+        if (supervisionResult) {
+          phaseResults.bankSupervision = {
+            banksAssessed: supervisionResult.banksAssessed,
+            stressed: supervisionResult.stressed,
+            undercapitalized: supervisionResult.undercapitalized,
+            chartersRevoked: supervisionResult.chartersRevoked,
           };
         }
       },

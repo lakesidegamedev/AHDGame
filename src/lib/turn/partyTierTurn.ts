@@ -109,6 +109,8 @@ export async function processPartyTierTurn(
       orgByRegion,
       regionCount,
       warningStartedTurn: party.majorDemotionWarning?.startedTurn ?? null,
+      // The rule subtracts stored turn numbers, so a four-turn slot advances
+      // the warning by four without a separate counter write.
       currentTurn,
       // Three of the UK's twelve regions makes the threshold usable for
       // parties with a strong nation-wide base without changing other countries.
