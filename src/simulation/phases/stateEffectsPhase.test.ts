@@ -75,6 +75,34 @@ function makeHarness(newTurn = 1000) {
 }
 
 describe("stateEffectsAndNationalAggregation phase ordering", () => {
+  it("runs scaled macro work on slot zero and at year start", async () => {
+    const slot = makeHarness(1000);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      slot.context as never,
+      slot.runtime as never
+    );
+    expect(slot.events).toContain("start:fiscalBaseGrowth");
+    expect(slot.events).toContain("start:economicModel");
+
+    const yearStart = makeHarness(1001);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      { ...yearStart.context, calendarTurn: 1 } as never,
+      yearStart.runtime as never
+    );
+    expect(yearStart.events).toContain("start:fiscalBaseGrowth");
+    expect(yearStart.events).toContain("start:economicModel");
+
+    const skipped = makeHarness(1002);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      skipped.context as never,
+      skipped.runtime as never
+    );
+    expect(skipped.runtime.markPhaseSkipped).toHaveBeenCalledWith(
+      "fiscalBaseGrowth",
+      "conditional",
+      "Skipped by scaled cadence."
+    );
+  });
   it("staggers state ownership concentration and allows an every-turn override", async () => {
     const skipped = makeHarness(1000);
     await stateEffectsAndNationalAggregationPhase.execute(
@@ -164,7 +192,7 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
     expect(harness.events).toContain("start:politicalMetricsDynamics");
   });
   it("serializes the stateMetrics writers: crisisTurn → ministerialOrders → policyEffects", async () => {
-    const { events, runtime, context } = makeHarness(1002);
+    const { events, runtime, context } = makeHarness(1000);
 
     await stateEffectsAndNationalAggregationPhase.execute(context as never, runtime as never);
 

@@ -168,6 +168,23 @@ describe("processPartyTierTurn", () => {
     expect(call[0].updateOne.update.$unset?.majorDemotionWarning).toBeDefined();
   });
 
+  it("counts skipped turns toward the demotion warning grace", async () => {
+    setParties(db, [
+      {
+        _id: new ObjectId(),
+        sequentialId: 1,
+        countryId: "UK",
+        tier: "major",
+        isDefault: true,
+        politicalStrength: 100,
+        majorDemotionWarning: { startedTurn: 50 },
+      },
+    ]);
+    setOrgRows(db, ukOrgRows("1", [["ENG", 15]]));
+    expect((await processPartyTierTurn(50 + MAJOR_DEMOTION_GRACE_TURNS - 4, now)).demoted).toBe(0);
+    expect((await processPartyTierTurn(50 + MAJOR_DEMOTION_GRACE_TURNS, now)).demoted).toBe(1);
+  });
+
   it("makes no write when nothing changes", async () => {
     const id = new ObjectId();
     setParties(db, [

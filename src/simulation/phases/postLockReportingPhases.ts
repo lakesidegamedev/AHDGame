@@ -38,6 +38,7 @@ import * as Sentry from "@sentry/nextjs";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { snapshotMoneySupply } from "@/lib/moneySupply/snapshot";
 
 export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
@@ -107,6 +108,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
       "interestRateSnapshot",
       "stockExchangeSnapshot",
       "wealthListSnapshot",
+      "moneySupplySnapshot",
       "economicVitalSigns",
       "metricHistory",
       "partyMemberCountReconcile",
@@ -156,6 +158,12 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
           return result;
         }),
       ]);
+      const currenciesProcessed = await runtime.runPhase("moneySupplySnapshot", () =>
+        snapshotMoneySupply(db, newTurn)
+      );
+      if (currenciesProcessed !== null) {
+        phaseResults.moneySupplySnapshot = { currenciesProcessed };
+      }
       const snapshot = await runtime.runPhase("economicVitalSigns", () =>
         snapshotEconomicVitalSigns(db, newTurn)
       );

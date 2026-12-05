@@ -91,7 +91,8 @@ function classifyAndTransition(
  */
 export async function processEconomicModelTurn(
   _turn: number,
-  startingYear?: number
+  startingYear?: number,
+  cadence = 1
 ): Promise<{ regionsProcessed: number; countriesProcessed: number }> {
   const db: Db = await getDb();
   // Era-specific seed identities (1991 vs 2019) cold-start a fresh game.
@@ -241,12 +242,10 @@ export async function processEconomicModelTurn(
       ),
     };
     const seed = resolveSeedEconomicModel(COUNTRY_CONFIGS[countryId]?.seedEconomicModel, era);
-    const next = classifyAndTransition(
-      metricsById.get(nationalId)?.economicModel,
-      input,
-      seed,
-      now
-    );
+    let next = classifyAndTransition(metricsById.get(nationalId)?.economicModel, input, seed, now);
+    for (let step = 1; step < cadence; step++) {
+      next = classifyAndTransition(next, input, seed, now);
+    }
     ops.push({
       updateOne: { filter: { _id: nationalId }, update: { $set: { economicModel: next } } },
     });
