@@ -1139,13 +1139,13 @@ describe("sector revenue and income calculation", () => {
     });
     const lookups = baseLookups([corp], [sector]);
     lookups.activeSubsidies = [
-      { scope: "national", countryId: "US" },
+      { scope: "national", countryId: "UK" },
     ] as CorporationLookups["activeSubsidies"];
 
     processSectors(lookups, 1, new Date());
 
     expect(getSubsidyMarginModifier).toHaveBeenCalledWith(
-      [],
+      [{ scope: "national", countryId: "UK" }],
       "US-CA",
       "manufacturing",
       "UK-ENG",

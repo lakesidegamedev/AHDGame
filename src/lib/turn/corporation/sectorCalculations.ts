@@ -149,6 +149,8 @@ function prepareProcessSectors(
     labour,
     market,
     isFunded: funded != null,
+    fundedReceiptsBySectorId: funded?.receiptsBySectorId,
+    fundedValuationBySectorId: funded ? new Map() : undefined,
     wageIndexByState,
     automationIndexByState,
     labourDemandByState,

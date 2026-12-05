@@ -85,6 +85,7 @@ import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPlusPricing/rules";
 
 import { shortagePolicyHeadroom } from "@/lib/market/commodityFixStages";
+import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 
 /** Process one sector and append its persisted update to the turn collectors. */
 function prepareProcessSector(
@@ -95,7 +96,8 @@ function prepareProcessSector(
   sectorCurrencyCode: CurrencyCode | undefined,
   sectorFxRate: number,
   hasFundedReceipt = false,
-  forceLegacyFundedRevenue = false
+  forceLegacyFundedRevenue = false,
+  fundedReceipt?: FundedReceipt
 ) {
   const {
     lookups,
@@ -115,6 +117,7 @@ function prepareProcessSector(
   } = env;
   // The ids are read by a dozen map lookups below; convert once per sector.
   const sectorId = sector._id.toString();
+  const sectorReceipt = fundedReceipt ?? env.fundedReceiptsBySectorId?.get(sectorId);
   const corpId = corp._id.toString();
   const operatingSectorType = sector.sectorType;
   const turnCache = getSectorTurnCache(env);
@@ -135,7 +138,8 @@ function prepareProcessSector(
     ) ?? false;
   const useTradeExposureEmbargo = lookups.embargoTradeExposureEnabled === true;
   const plantsEnabled = market.plantsEnabled;
-  const fundedReceiptPath = env.isFunded === true && hasFundedReceipt && plantsEnabled;
+  const fundedReceiptPath =
+    env.isFunded === true && (hasFundedReceipt || sectorReceipt != null) && plantsEnabled;
   const explicitPlantCostsEnabled = plantsEnabled && market.explicitPlantCostsEnabled === true;
   const {
     brakedTargetRate,
@@ -288,6 +292,22 @@ function prepareProcessSector(
     currentTurn,
     noBuyerPhaseOut
   );
+  const originalActivePercent = sector.activeCapacityPercent;
+  const autopilotOperationEligible = isAutopilotRun(corp);
+  const nppV6OperationEligible =
+    corp.ceoType === "npp" &&
+    !corp.caretakerCeo &&
+    !corp.suspended &&
+    !corp.ceoVacant &&
+    lookups.engineSixCountries?.has(corp.countryId) === true;
+  const operatingCapacityEligible =
+    plantsEnabled &&
+    (nppV6OperationEligible || autopilotOperationEligible) &&
+    sector.sectorType !== "media" &&
+    !isStateOwned(corp) &&
+    !corp.suspended &&
+    !corp.ceoVacant &&
+    corp.subsidiaryFormalizedAtTurn == null;
   // ─── Market-tier realization legs (clearing / throughput / capital) ──────
   // Pure computation in `sectorTurn/marketTiers.ts`; the orchestrator only
   // threads its inputs and consumes the legs. Names are unchanged, so every
@@ -305,6 +325,12 @@ function prepareProcessSector(
     newCapitalStock,
     capitalFactor,
   } = computeMarketTiers({
+    skipLegacyThroughput:
+      fundedReceiptPath &&
+      !operatingCapacityEligible &&
+      explicitPlantCostsEnabled &&
+      (lookups.fundedValuationStage ?? 0) >= 1 &&
+      !forceLegacyFundedRevenue,
     skipLegacyCapital:
       fundedReceiptPath &&
       explicitPlantCostsEnabled &&
@@ -331,22 +357,6 @@ function prepareProcessSector(
   // NPP V6 and owner-enabled autopilot share this reversible rule; ordinary player
   // operation remains manual. Autopilot is owner-opted-in, so it does not depend on
   // the country's NPP autonomy tier. Neither may strand a buyer behind parked capacity.
-  const originalActivePercent = sector.activeCapacityPercent;
-  const autopilotOperationEligible = isAutopilotRun(corp);
-  const nppV6OperationEligible =
-    corp.ceoType === "npp" &&
-    !corp.caretakerCeo &&
-    !corp.suspended &&
-    !corp.ceoVacant &&
-    lookups.engineSixCountries?.has(corp.countryId) === true;
-  const operatingCapacityEligible =
-    plantsEnabled &&
-    (nppV6OperationEligible || autopilotOperationEligible) &&
-    sector.sectorType !== "media" &&
-    !isStateOwned(corp) &&
-    !corp.suspended &&
-    !corp.ceoVacant &&
-    corp.subsidiaryFormalizedAtTurn == null;
   let operatingCapacityTarget: number | null = null;
   if (operatingCapacityEligible) {
     // One book per positive output leg. Built with a loop: the filter/map chain
@@ -451,6 +461,10 @@ function prepareProcessSector(
     plantsStartTurn,
     plantsRampLambda,
   } = computePlantsCapacity({
+    skipSettlementOwnedCapacity:
+      fundedReceiptPath &&
+      (lookups.fundedValuationStage ?? 0) >= 1 &&
+      (sector.capitalStock ?? 0) > 0,
     sector,
     corp,
     activeCapacityPercent: operatingCapacityTarget,
@@ -511,12 +525,13 @@ function prepareProcessSector(
     tariffMarket: turnCache.tariffMarketFor(sectorCountryId, operatingSectorType),
     subsidies: turnCache.subsidiesFor(sectorCountryId, sector.stateId),
     lookups,
+    turnCache,
     marginLevelTrimPp: turnCache.marginLevelTrimPp,
     disasterPenalty: turnCache.disasterPenaltyFor(sector),
     strategySupply: strategyRates.supply,
     strategyDemand: strategyRates.demand,
     strategyIsTransitioning: strategyRates.isTransitioning,
-    isFunded: env.isFunded === true && hasFundedReceipt,
+    isFunded: env.isFunded === true && (hasFundedReceipt || sectorReceipt != null),
     techEffects,
     sectorMarketSharePct,
     nationalDominanceSharePct,
@@ -685,7 +700,7 @@ function prepareProcessSector(
   // Whole plants: retirement is wear too, and it is the one path that may take
   // the last plant (a plant nobody buys from closes).
   const idleWholePlants =
-    plantWearUnits != null && plantLedger
+    !fundedReceiptPath && plantWearUnits != null && plantLedger
       ? applyPlantChange(
           {
             capitalStock: plantsOwnedCapacity,
@@ -702,7 +717,9 @@ function prepareProcessSector(
   const persistedOwnedCapacity = idleWholePlants
     ? idleWholePlants.capitalStock
     : plantsOwnedCapacity * retainedCapacityShare;
-  const idleCapacityRetiredUnits = plantsOwnedCapacity - persistedOwnedCapacity;
+  const idleCapacityRetiredUnits = fundedReceiptPath
+    ? plantsOwnedCapacity * idleRetirement.retireFraction
+    : plantsOwnedCapacity - persistedOwnedCapacity;
   const persistedCapacityBookAnchor =
     capacityBookAnchor * (idleWholePlants ? idleWholePlants.bookRetention : retainedCapacityShare);
   const persistedPlantLedger = idleWholePlants
@@ -710,7 +727,7 @@ function prepareProcessSector(
         plantCount: idleWholePlants.plantCount,
         plantUnitRemainder: idleWholePlants.plantUnitRemainder,
       }
-    : idleRetirement.retireFraction > 0
+    : !fundedReceiptPath && idleRetirement.retireFraction > 0
       ? seedPlantLedger(sector, persistedOwnedCapacity)
       : plantLedger;
   // A released product venture lifts realized revenue for a few days, after
@@ -1102,5 +1119,33 @@ export type ProcessSectorStageContext = Extract<
 
 export function processSector(...args: Parameters<typeof prepareProcessSector>): SectorTurnResult {
   const prepared = prepareProcessSector(...args);
-  return settleSectorAccounts(prepared.context, args[0].isFunded === true && args[6] === true);
+  const receipt = args[8] ?? args[0].fundedReceiptsBySectorId?.get(args[2]._id.toString());
+  return settleSectorAccounts(
+    prepared.context,
+    args[0].isFunded === true && (args[6] === true || receipt != null),
+    receipt,
+    args[0].fundedValuationBySectorId
+  );
+}
+
+export function processFundedSector(
+  env: SectorTurnEnv,
+  corp: Corporation,
+  sector: CorporateSector,
+  corpSectorCount: number,
+  sectorCurrencyCode: CurrencyCode | undefined,
+  sectorFxRate: number,
+  receipt: FundedReceipt
+): SectorTurnResult {
+  return processSector(
+    env,
+    corp,
+    sector,
+    corpSectorCount,
+    sectorCurrencyCode,
+    sectorFxRate,
+    true,
+    false,
+    receipt
+  );
 }

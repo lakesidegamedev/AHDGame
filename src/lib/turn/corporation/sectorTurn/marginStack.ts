@@ -55,6 +55,7 @@ import type { CorporateSector, Corporation } from "@/lib/db/types";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import type { CorporationLookups } from "../types";
 import type { CommodityType } from "@/lib/constants/commodities";
+import type { getSectorTurnCache } from "./turnCache";
 
 export interface MarginStackInput {
   corp: Pick<
@@ -120,6 +121,10 @@ export interface MarginStackInput {
    */
   marginLevelTrimPp: number;
   disasterPenalty?: ReturnType<typeof computeDisasterPenaltySplit>;
+  turnCache?: Pick<
+    ReturnType<typeof getSectorTurnCache>,
+    "stateMetricMarginFor" | "exportPremiumFor"
+  >;
 }
 
 export interface MarginStackResult {
@@ -276,15 +281,19 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
         ? tariffMarket.domesticMalus
         : 0;
   // Subsidy bonus: +7.5pp of margin per qualifying active subsidy (federal and state stack freely)
-  const subsidyMod = getSubsidyMarginModifier(
-    input.subsidies ?? lookups.activeSubsidies,
-    corp.headquartersState,
-    operatingSectorType,
-    sector.stateId,
-    sector.strategyId,
-    sectorCountryId,
-    corpCountry
-  );
+  const subsidies = input.subsidies ?? lookups.activeSubsidies;
+  const subsidyMod =
+    subsidies.length === 0
+      ? 0
+      : getSubsidyMarginModifier(
+          subsidies,
+          corp.headquartersState,
+          operatingSectorType,
+          sector.stateId,
+          sector.strategyId,
+          sectorCountryId,
+          corpCountry
+        );
   const { globalWeight, nationalWeight, localWeight } = tariffMarket.weights;
   const nationalBalances =
     lookups.nationalCommodityBalancesByCountry.get(sectorCountryId) ?? EMPTY_BALANCES;
@@ -302,7 +311,9 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // Tech production-method effects: scale specific commodity output up and
   // input (demand) down. No-op for commodities a node doesn't target.
   const effectiveSupply = scaleCommodityRates(baseSupply, techEffects.outputRateMult);
-  const effectiveDemand = scaleCommodityRates(strategyDemand ?? {}, techEffects.inputRateMult);
+  const effectiveDemand = isFunded
+    ? (strategyDemand ?? {})
+    : scaleCommodityRates(strategyDemand ?? {}, techEffects.inputRateMult);
   const { inputMod: commodityMod, surplusMod } = input.isFunded
     ? { inputMod: 0, surplusMod: 0 }
     : computeBlendedMarginModifiers(
@@ -320,10 +331,19 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // Under the trade-exposure embargo, remaining sales are domestic, so no export-reward premium.
   const exportPremiumMod = embargoTradeExposureActive
     ? 0
-    : computeExportPremium(
+    : (input.turnCache?.exportPremiumFor(
+        sectorCountryId,
+        operatingSectorType,
+        sector.strategyId ?? "standard",
+        effectiveSupply,
+        !strategyIsTransitioning &&
+          operatingSectorType !== "extraction" &&
+          Object.keys(techEffects.outputRateMult ?? {}).length === 0
+      ) ??
+      computeExportPremium(
         effectiveSupply,
         lookups.exportIntensityByCountry.get(sectorCountryId) ?? EMPTY_EXPORT_INTENSITY
-      );
+      ));
   // Home state +5%, home nation +2.5%, international 0%
   const homeLocationMod = getHomeLocationMarginBonus(
     sector.stateId,
@@ -378,7 +398,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       ? transitionProgress * STRATEGY_TRANSITION_MARGIN_PENALTY
       : STRATEGY_TRANSITION_MARGIN_PENALTY
     : 0;
-  const stateMetricMargin = computeStateMetricMarginTotals({
+  const stateMetricInput = {
     sectorType: operatingSectorType,
     strategyId: sector.strategyId ?? "standard",
     transitionFromStrategyId: sector.transitionFromStrategyId,
@@ -389,7 +409,10 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     year: lookups.eraYear ?? null,
     // SP4 §4a: political margin overlay for playable regions.
     politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
-  });
+  };
+  const stateMetricMargin = input.turnCache
+    ? input.turnCache.stateMetricMarginFor(sector.stateId, operatingSectorType, stateMetricInput)
+    : computeStateMetricMarginTotals(stateMetricInput);
   // Type switch penalty: -10% for 24 turns after switching primary/secondary type
   const typeSwitchPenaltyActive =
     corp.typeSwitchTurn != null &&
