@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { ObjectId, type Db, type Filter } from "mongodb";
+import { ObjectId, type Db, type Document, type Filter } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { loadBankingSnapshot } from "./snapshot";
@@ -354,7 +354,7 @@ export async function publishConstructionFinanceRequests(
       projection.pipelineUpdate
     )
       return [];
-    const loan = reviveObjectIds(projection.insert) as unknown as BankLoan;
+    const loan = reviveObjectIds(projection.insert);
     // Auto-approved claims must be discoverable by recovery as soon as the batch commits.
     if (!claim.approvalRequired) {
       claim.status = "funding";
@@ -398,11 +398,11 @@ export async function publishConstructionFinanceRequests(
       );
       if (reserved.matchedCount !== rows.length) throw new ConstructionBatchConflict();
 
-      await bankLoansCollection(db).insertMany(
+      await bankLoansCollection<Document>(db).insertMany(
         rows.map(({ loan }) => loan),
         { ordered: false }
       );
-      await bankMoneyMovesCollection(db).insertMany(
+      await bankMoneyMovesCollection<{ _id: string } & Record<string, unknown>>(db).insertMany(
         rows.map(({ transition, projection }) => ({
           _id: transition.key,
           kind: transition.kind,

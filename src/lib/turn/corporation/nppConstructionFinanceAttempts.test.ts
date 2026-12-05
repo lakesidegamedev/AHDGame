@@ -152,8 +152,8 @@ describe("NPP construction finance attempts", () => {
         requests.map(({ sector }) => ({ ...sector }))
       );
       memory.seed("corporations", [
-        bankCorporation,
-        ...requests.map(({ corporation }) => corporation),
+        { ...bankCorporation },
+        ...requests.map(({ corporation }) => ({ ...corporation })),
       ]);
       const fault = withInjectedCrash(memory, {
         collection: "bankMoneyMoves",

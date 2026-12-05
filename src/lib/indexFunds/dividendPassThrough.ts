@@ -14,7 +14,6 @@ import { creditIncomeAfterTax, type IncomeCredit } from "@/lib/budget/incomePayo
 import {
   anchorToCorpCapital,
   anchorToCorpLiquidCapital,
-  fxRateMapToRecord,
   resolveCorpLiquidCurrencyCode,
   loadFxRatesRecord,
 } from "@/lib/currency/corporationCapital";
@@ -52,7 +51,6 @@ import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
-import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
 
 /**
  * ₳ → fund-currency rate for a holder payout, matching what redeem applies.
@@ -529,10 +527,7 @@ async function processIndexFundDividendsBatchWork(
       )
       .toArray(),
     forexEnabled
-      ? exchangeRatesCollection(db)
-          .find({}, { projection: { currencyCode: 1, rate: 1 } })
-          .toArray()
-          .then((rows) => fxRateMapToRecord(authoritativeCurrencyRates(rows)))
+      ? loadFxRatesRecord(db)
       : Promise.resolve({} as Partial<Record<CurrencyCode, number>>),
   ]);
   const fundById = new Map<string, IndexFund>(fundDocs.map((f) => [f._id.toString(), f]));
