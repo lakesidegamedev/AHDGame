@@ -12,6 +12,8 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { getFundById, listPendingRedemptions } from "./fundQueries";
 import { sellFundHoldingsForRedemptionCash } from "./fundRedemptionLiquidity";
+import type { CorpQuoteRow } from "./fundRedemptionLiquidity";
+import type { EquityMarketPool } from "@/lib/db/types";
 import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";
 import { proRataRedemptionCashShare, quoteCashOnlyRedemption } from "./unitAccounting";
 import { remainingRedemptionUnits } from "./fundRedemptionQueue";
@@ -61,6 +63,10 @@ export interface QueuedRedemptionPassContext {
   nppCurrencyById: Map<string, CurrencyCode>;
   fxRateByCurrency: Map<CurrencyCode, { rate: number; ok: boolean }>;
   audit: Awaited<ReturnType<typeof loadQueuedPayoutAuditContext>>;
+  corps?: readonly CorpQuoteRow[];
+  equityPools?: Map<CurrencyCode, EquityMarketPool>;
+  fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
+  turn?: number;
 }
 
 /**
@@ -362,6 +368,38 @@ export async function processQueuedRedemptions(
       claimed: paired.filter((p) => wonClaimById.get(String(p.entry._id)) === p.claimId),
     };
   };
+
+  const budgetedUnits = ordered
+    .slice(0, budget.claimsLeft)
+    .reduce((sum, entry) => sum + (holderOf(entry) ? remainingRedemptionUnits(entry) : 0), 0);
+  const totalNeedAnchor = budgetedUnits * fundState.quotedNav - availableCash;
+  if (Number.isFinite(totalNeedAnchor) && totalNeedAnchor > 0) {
+    let remainingNeed = totalNeedAnchor;
+    if (fundState.holdings.length > 0) {
+      const equitySale = await sellFundHoldingsForRedemptionCash(db, fundState, remainingNeed, {
+        note: "Queued redemption liquidity",
+        corps: context.corps,
+        equityPools: context.equityPools,
+        fxByCurrency: context.fxByCurrency,
+        audit,
+        turn: context.turn ?? currentTurn,
+      });
+      remainingNeed = Math.max(0, remainingNeed - equitySale.cashRaisedAnchor);
+    }
+    if (remainingNeed > 0) {
+      await sellFundBondHoldingsForCash(db, fundState, remainingNeed, new Date(), {
+        turn: currentTurn,
+        thresholds: audit.thresholds,
+        operationKey: `redemption:${fund._id}:${currentTurn}`,
+        forexEnabled,
+        fxRates: context.fxByCurrency ? Object.fromEntries(context.fxByCurrency) : undefined,
+      });
+    }
+    holdingsLiquidityExhausted = true;
+    bondLiquidityExhausted = true;
+    fundState = (await getFundById(db, fund._id)) ?? fundState;
+    availableCash = fundState.cashAnchor;
+  }
 
   for (let idx = 0; idx < ordered.length; idx++) {
     if (budget.claimsLeft <= 0) break;

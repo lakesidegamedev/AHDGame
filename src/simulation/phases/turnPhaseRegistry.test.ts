@@ -214,21 +214,12 @@ describe("turn phase registry", () => {
     );
   });
 
-  it("keeps approval and interest snapshots in the locked phase", async () => {
+  it("runs approval and interest snapshots after the turn lock", async () => {
     const adapter = getTurnPhaseRegistry().find(
       (entry) => entry.key === "stateEffectsAndNationalAggregation"
     )!;
     const phases = ["approvalSnapshot", "interestRateSnapshot"];
-    const started: string[] = [];
-    const finished: string[] = [];
-    const runPhase = vi.fn(async (name: string) => {
-      if (phases.includes(name)) {
-        started.push(name);
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        finished.push(name);
-      }
-      return null;
-    });
+    const runPhase = vi.fn(async () => null);
     vi.stubEnv("AHD_REGIONAL_BUDGET_EVERY_TURNS", "4");
     try {
       await adapter.execute(
@@ -246,9 +237,10 @@ describe("turn phase registry", () => {
       vi.unstubAllEnvs();
     }
 
-    expect(finished).toEqual(phases);
+    expect(postLockReportingSteps[0]?.key).toBe("turnHealth");
+    expect(postLockReportingSteps[1]?.phases).toEqual(expect.arrayContaining(phases));
     for (const phase of phases) {
-      expect(runPhase).toHaveBeenCalledWith(phase, expect.any(Function));
+      expect(runPhase).not.toHaveBeenCalledWith(phase, expect.any(Function));
     }
   });
 
@@ -725,6 +717,7 @@ describe("independent phase overlaps", () => {
     expect(idx("start:caucusTax")).toBeLessThan(idx("end:treasuryTurn"));
     expect(idx("end:partyInfluenceTurn")).toBeLessThan(idx("start:caucusTax"));
     expect(idx("end:corporationTurn")).toBeLessThan(idx("start:treasuryTurn"));
+    expect(idx("start:macroCountryTurn")).toBeLessThan(idx("end:bankingTurn"));
     // Both $inc npps.funds: caucusTax must finish before nppFundGeneration.
     expect(idx("end:caucusTax")).toBeLessThan(idx("start:nppFundGeneration"));
     expect(idx("end:treasuryTurn")).toBeLessThan(idx("start:nppFundGeneration"));

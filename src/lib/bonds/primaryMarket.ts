@@ -340,6 +340,7 @@ export async function placeUnsoldBondUnits(
   // The pool docs read for the budgets double as the quote snapshot for the
   // pass; each placement's debit is mirrored onto them so later quotes see it.
   const poolByCurrency = new Map<CurrencyCode, BondPoolQuoteSnapshot>();
+  const touchedSovereignBudgets = new Set<string>();
   for (const bond of placing) {
     const currency = bondPoolCurrency(bond);
     let budget = budgetByCurrency.get(currency);
@@ -408,7 +409,7 @@ export async function placeUnsoldBondUnits(
         ],
         accounting
       );
-      await refreshSovereignDebtTerms(db, getNationalBudgetId(bond.countryId));
+      touchedSovereignBudgets.add(getNationalBudgetId(bond.countryId));
       advanceBondPoolSnapshot(poolByCurrency, currency, -paid);
       budget.shared -= paid;
       budget.sovereign -= paid;
@@ -530,6 +531,9 @@ export async function placeUnsoldBondUnits(
     result.bondsTouched++;
     result.unitsPlaced += settlement.unitsPlaced;
   }
+  await Promise.all(
+    [...touchedSovereignBudgets].map((budgetId) => refreshSovereignDebtTerms(db, budgetId))
+  );
   return result;
 }
 

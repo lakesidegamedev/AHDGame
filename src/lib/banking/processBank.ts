@@ -5,7 +5,7 @@ import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
 import type { ObjectId, Db } from "mongodb";
 
 import type { Corporation, CorporateSector } from "@/lib/db/types";
-import type { BankCharter } from "@/lib/db/types/bank";
+import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
@@ -62,6 +62,7 @@ export type DepositTaker = {
 };
 
 export type BankPassCaches = {
+  namedLoansByBank?: ReadonlyMap<string, readonly BankLoan[]>;
   eraUnitScale?: number;
   npcShareByBankId: Map<string, number>;
   premiumReceiptByKey: Map<string, FrozenInsurancePremiumReceipt>;
@@ -538,7 +539,8 @@ export async function processOneBank(
     corp,
     currency,
     charter.charteredTurn,
-    caches.txThresholds
+    caches.txThresholds,
+    caches.namedLoansByBank?.get(bankIdHex)
   );
   result.loanInterestCollected += namedBook.interestCollected;
   result.loanPrincipalRepaid += namedBook.principalRepaid;

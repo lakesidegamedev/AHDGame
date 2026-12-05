@@ -226,15 +226,20 @@ export async function recoverBankingSettlements(
     .sort({ createdAt: 1 })
     .limit(MAX_RECORDS_PER_PASS)
     .toArray();
-  for (const record of partial) {
+  const missingTargetsByRecord = await Promise.all(
+    partial.map((record) => {
+      if (estateKeys.has(record._id)) return [];
+      const special =
+        record.atomicDocument ||
+        record.legacyInterestBatch ||
+        record.locSettlement ||
+        record.treasuryReserveTransfer;
+      return !special && record.legs?.length ? missingSettlementTargets(db, record.legs) : [];
+    })
+  );
+  for (const [index, record] of partial.entries()) {
     if (estateKeys.has(record._id)) continue;
-    const special =
-      record.atomicDocument ||
-      record.legacyInterestBatch ||
-      record.locSettlement ||
-      record.treasuryReserveTransfer;
-    const missingTargets =
-      !special && record.legs?.length ? await missingSettlementTargets(db, record.legs) : [];
+    const missingTargets = missingTargetsByRecord[index]!;
     if (missingTargets.length > 0) {
       const first = missingTargets[0];
       summary.stillPartial.push({

@@ -31,6 +31,7 @@ import type { BankingTurnSummary } from "./bankingTurn";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { interbankLoansCollection } from "@/lib/db/repositories/interbankLoans";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { interleaveByKey, KeyedQueue, runInLanes } from "./settlementLanes";
 
 /**
  * Service interbank interest from borrower to lender, and central-bank
@@ -128,83 +129,91 @@ export async function serviceInterbankAndCbMargin(
       : [];
   const receiptByKey = new Map(receipts.map((receipt) => [receipt._id, receipt]));
 
-  for (const corp of marginBanks) {
-    const charter = corp.bankCharter;
-    if (!charter || charter.status !== "active") continue;
-    const currency = charter.currency as CurrencyCode;
-    const cbDocId = getBankId(getCountryIdForCurrency(currency));
-    const storedPrime = centralBanks.get(cbDocId)?.primeRate;
-    const prime = typeof storedPrime === "number" && Number.isFinite(storedPrime) ? storedPrime : 0;
-    let availableCash = getCashReserves(charter);
-    for (const facility of ["cbMargin", "discountWindow"] as const) {
-      const enabled = facility === "discountWindow" || propTrading;
-      // Injected liquidity is owed but interest-free (#1694).
-      const debt =
-        facility === "cbMargin"
-          ? interestBearingCbMarginDebt(charter)
-          : Math.max(0, charter.discountWindowDebt ?? 0);
-      const stamp =
-        facility === "cbMargin" ? charter.lastCbMarginTurn : charter.lastDiscountWindowTurn;
-      if (!enabled || debt <= 0 || stamp === turn) continue;
-      const key = turnMoveKey(
-        facility === "cbMargin" ? "cb-margin-interest" : "discount-window-interest",
-        corp._id.toString(),
-        turn
-      );
-      const prior = receiptByKey.get(key);
-      // Old interrupted primitive-only receipts do not prove their original
-      // charge. Leave them for explicit recovery instead of inventing arrears.
-      if (prior && !prior.projections)
-        throw new Error("Legacy facility receipt requires explicit recovery");
-      const transition: BankingTransition = prior
-        ? {
-            key,
-            kind: prior.kind,
-            turn: prior.turn,
-            currency: prior.currency,
-            legs: prior.legs,
-            projections: prior.projections!.map((row) => row.projection),
-            event: { kind: "loan.paid", command: "bank.turn.facilityInterest" },
-          }
-        : facilityInterestTransition({
-            key,
-            bankId: corp._id.toString(),
-            centralBankId: cbDocId,
-            currency,
-            turn,
-            facility,
-            debt,
-            ratePercent:
-              facility === "cbMargin"
-                ? cbMarginRatePercent(prime)
-                : discountWindowRatePercent(prime),
-            availableCash,
-          });
-      const amounts = facilityInterestAmounts(transition);
-      const result = await settleTransition(db, transition);
-      if (result.status === "partial" || result.status === "rejected" || result.error)
-        throw new Error(
-          `Facility interest settlement unfinished: ${result.error ?? result.status}`
+  const cbKey = (corp: (typeof marginBanks)[number]) =>
+    corp.bankCharter
+      ? getBankId(getCountryIdForCurrency(corp.bankCharter.currency as CurrencyCode))
+      : `bank:${corp._id}`;
+  const centralBankQueue = new KeyedQueue();
+  await runInLanes(interleaveByKey(marginBanks, cbKey), 8, (corp) =>
+    centralBankQueue.run([cbKey(corp)], async () => {
+      const charter = corp.bankCharter;
+      if (!charter || charter.status !== "active") return;
+      const currency = charter.currency as CurrencyCode;
+      const cbDocId = getBankId(getCountryIdForCurrency(currency));
+      const storedPrime = centralBanks.get(cbDocId)?.primeRate;
+      const prime =
+        typeof storedPrime === "number" && Number.isFinite(storedPrime) ? storedPrime : 0;
+      let availableCash = getCashReserves(charter);
+      for (const facility of ["cbMargin", "discountWindow"] as const) {
+        const enabled = facility === "discountWindow" || propTrading;
+        // Injected liquidity is owed but interest-free (#1694).
+        const debt =
+          facility === "cbMargin"
+            ? interestBearingCbMarginDebt(charter)
+            : Math.max(0, charter.discountWindowDebt ?? 0);
+        const stamp =
+          facility === "cbMargin" ? charter.lastCbMarginTurn : charter.lastDiscountWindowTurn;
+        if (!enabled || debt <= 0 || stamp === turn) continue;
+        const key = turnMoveKey(
+          facility === "cbMargin" ? "cb-margin-interest" : "discount-window-interest",
+          corp._id.toString(),
+          turn
         );
-      if (result.newlyAppliedProjections.includes(0))
-        emitBankingAuditEvent(
-          {
-            ...transition.event,
-            turn,
-            currency,
-            bankId: corp._id.toString(),
-            settlementId: key,
-            outcome: "ok",
-            amount: amounts.paid,
-          },
-          db
-        );
-      // A replay's debit is already present in the balance loaded above.
-      if (result.status === "applied") availableCash = Math.max(0, availableCash - amounts.paid);
-      if (facility === "cbMargin") {
-        summary.cbMarginInterestPaid += amounts.paid;
-        summary.cbMarginInterestShortfall += amounts.shortfall;
+        const prior = receiptByKey.get(key);
+        // Old interrupted primitive-only receipts do not prove their original
+        // charge. Leave them for explicit recovery instead of inventing arrears.
+        if (prior && !prior.projections)
+          throw new Error("Legacy facility receipt requires explicit recovery");
+        const transition: BankingTransition = prior
+          ? {
+              key,
+              kind: prior.kind,
+              turn: prior.turn,
+              currency: prior.currency,
+              legs: prior.legs,
+              projections: prior.projections!.map((row) => row.projection),
+              event: { kind: "loan.paid", command: "bank.turn.facilityInterest" },
+            }
+          : facilityInterestTransition({
+              key,
+              bankId: corp._id.toString(),
+              centralBankId: cbDocId,
+              currency,
+              turn,
+              facility,
+              debt,
+              ratePercent:
+                facility === "cbMargin"
+                  ? cbMarginRatePercent(prime)
+                  : discountWindowRatePercent(prime),
+              availableCash,
+            });
+        const amounts = facilityInterestAmounts(transition);
+        const result = await settleTransition(db, transition);
+        if (result.status === "partial" || result.status === "rejected" || result.error)
+          throw new Error(
+            `Facility interest settlement unfinished: ${result.error ?? result.status}`
+          );
+        if (result.newlyAppliedProjections.includes(0))
+          emitBankingAuditEvent(
+            {
+              ...transition.event,
+              turn,
+              currency,
+              bankId: corp._id.toString(),
+              settlementId: key,
+              outcome: "ok",
+              amount: amounts.paid,
+            },
+            db
+          );
+        // A replay's debit is already present in the balance loaded above.
+        if (result.status === "applied") availableCash = Math.max(0, availableCash - amounts.paid);
+        if (facility === "cbMargin") {
+          summary.cbMarginInterestPaid += amounts.paid;
+          summary.cbMarginInterestShortfall += amounts.shortfall;
+        }
       }
-    }
-  }
+    })
+  );
 }

@@ -7,6 +7,22 @@ const health = { severity: "ok" };
 
 vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/ledger/reconcile", () => ({ reconcileTurn: vi.fn() }));
+vi.mock("@/lib/utils/approvalSnapshotRun", () => ({
+  snapshotApprovalsForTurn: vi.fn(async (_db: unknown, turn: number) => {
+    calls.push({ phase: "approvalSnapshot", turn });
+    return { countriesProcessed: 1 };
+  }),
+}));
+vi.mock("@/lib/turn/interestRateSnapshot", () => ({
+  snapshotInterestRateHistory: vi.fn(async (_db: unknown, turn: number) => {
+    calls.push({ phase: "interestRateSnapshot", turn });
+  }),
+}));
+vi.mock("@/lib/banking/publishLoanInterest", () => ({
+  publishBankLoanInterestHistory: vi.fn(async (_db: unknown, turn: number) => {
+    calls.push({ phase: "bankLoanInterestHistory", turn });
+  }),
+}));
 vi.mock("@/lib/turn/gameHealthSnapshot", () => ({
   processGameHealthSnapshot: vi.fn(async (_db: unknown, turn: number, _y: number, ms: number) => {
     calls.push({ phase: "gameHealthSnapshot", turn });
@@ -107,6 +123,9 @@ describe("runCommittedTurnReporting", () => {
     expect(calls.map((c) => c.phase).sort()).toEqual(
       [
         "corpPortfolioSnapshot",
+        "approvalSnapshot",
+        "interestRateSnapshot",
+        "bankLoanInterestHistory",
         "gameHealthSnapshot",
         "investorRankingSnapshot",
         "portfolioSnapshot",

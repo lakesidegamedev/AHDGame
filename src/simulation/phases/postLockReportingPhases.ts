@@ -31,6 +31,10 @@ import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg";
 import { processTopSectorsRecompute } from "@/lib/turn/state/topSectorsRecompute";
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
 import { getSnapshotCadencePredicate } from "./snapshotCadence";
+import { snapshotApprovalsForTurn } from "@/lib/utils/approvalSnapshotRun";
+import { snapshotInterestRateHistory } from "@/lib/turn/interestRateSnapshot";
+import { publishBankLoanInterestHistory } from "@/lib/banking/publishLoanInterest";
+import * as Sentry from "@sentry/nextjs";
 
 export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
@@ -56,6 +60,8 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
     key: "closingReports",
     phases: [
+      "approvalSnapshot",
+      "interestRateSnapshot",
       "stockExchangeSnapshot",
       "wealthListSnapshot",
       "economicVitalSigns",
@@ -66,6 +72,24 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     async execute(context, runtime) {
       const { db, newTurn, gameNow, phaseResults } = context;
       await Promise.all([
+        runtime.runPhase("approvalSnapshot", async () => {
+          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const result = await snapshotApprovalsForTurn(
+            db,
+            newTurn,
+            longHorizonCtx ?? undefined,
+            context.config?.privateBankingEnabled === true,
+            context.config?.marketAdjustmentStage ?? 0
+          );
+          phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };
+        }),
+        runtime.runPhase("interestRateSnapshot", () => snapshotInterestRateHistory(db, newTurn)),
+        publishBankLoanInterestHistory(db, newTurn).catch((error: unknown) => {
+          Sentry.captureException(error, {
+            tags: { operation: "publish-bank-loan-interest" },
+            extra: { turn: newTurn },
+          });
+        }),
         runtime.runPhase("stockExchangeSnapshot", () =>
           generateStockExchangeSnapshots(newTurn, db)
         ),

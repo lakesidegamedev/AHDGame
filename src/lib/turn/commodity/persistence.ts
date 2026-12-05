@@ -234,7 +234,7 @@ export async function persistTurnOutputs(
       $set: {
         ...tradeSnapshot,
         books: serializeReachableBooks(reachableBooks),
-        ...(inputs.tradeLanes
+        ...(turn % 4 === 0 && inputs.tradeLanes
           ? {
               arbitrageShadow: computeArbitrageShadow({
                 countries,
@@ -254,23 +254,27 @@ export async function persistTurnOutputs(
 
   // The ledger is the sole authority for corporation commodity output. It has
   // now applied real plant production, extraction realization/capacity, output
-  // mixes, embargoes, policy, and diversions. Overwrite every current-turn row,
-  // including non-producers with {}, so retries cannot retain a stale snapshot.
+  // mixes, embargoes, policy, and diversions. Only producers have output to persist.
   const corpOutputTask =
     corporationIds.length > 0
       ? (async () => {
           // On a funded turn the settled market says what each company offered, per
           // turn, the same units the market screens show (perTurnUnits).
           const settled = await settledCompanyOutput(db, turn, inputs.worldEpoch);
+          const output = settled ?? supplyByCorporation;
+          const producingIds = corporationIds.filter((id) =>
+            [...(output.get(id.toString())?.values() ?? [])].some((units) => units > 0)
+          );
+          if (producingIds.length === 0) return;
           await corporationHistoryCollection(db).bulkWrite(
             settled
               ? buildCorporationCommodityOutputOps(
-                  corporationIds,
+                  producingIds,
                   settled,
                   turn,
                   "market-receipts-per-turn-v1"
                 )
-              : buildCorporationCommodityOutputOps(corporationIds, supplyByCorporation, turn),
+              : buildCorporationCommodityOutputOps(producingIds, supplyByCorporation, turn),
             {
               ordered: false,
             }

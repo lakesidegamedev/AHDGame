@@ -690,6 +690,7 @@ export async function markBankTreasury(
     redeemedBondIds?: ReadonlySet<string>;
     bonds?: Bond[];
     pools?: Awaited<ReturnType<typeof loadBondPoolsByCurrency>>;
+    skipWrite?: boolean;
   } = {}
 ): Promise<number> {
   const bonds =
@@ -731,6 +732,7 @@ export async function markBankTreasury(
       quotes[index]!.bidPerUnit;
   }
   mark = roundLocal(mark, charter.currency);
+  if (options.skipWrite || mark === (charter.sovereignTreasuryMarkValue ?? 0)) return mark;
   await corporationsCollection(db).updateOne(
     {
       _id: bankId,
@@ -763,7 +765,8 @@ export async function updateReceipt(
 export async function runReceipt(
   db: Db,
   receipt: BankTreasuryTradeReceipt,
-  policy: BankingPolicySnapshot
+  policy: BankingPolicySnapshot,
+  skipMark = false
 ): Promise<BankTreasuryTradeResult> {
   if (!policy.bankTreasury)
     return {
@@ -997,11 +1000,13 @@ export async function runReceipt(
       };
     }
   }
-  const current = await corporationsCollection<BankState>(db).findOne(
-    { _id: bankId },
-    { projection: { bankCharter: 1 } }
-  );
-  if (current?.bankCharter) await markBankTreasury(db, bankId, current.bankCharter, receipt.turn);
+  if (!skipMark) {
+    const current = await corporationsCollection<BankState>(db).findOne(
+      { _id: bankId },
+      { projection: { bankCharter: 1 } }
+    );
+    if (current?.bankCharter) await markBankTreasury(db, bankId, current.bankCharter, receipt.turn);
+  }
   await updateReceipt(db, receipt, "completed");
   return {
     status: "completed",

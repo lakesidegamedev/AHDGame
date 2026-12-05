@@ -27,6 +27,8 @@ import {
 import { getOrganizationFundsCollection } from "@/lib/db/collections";
 import { loadOrganizationDef } from "@/lib/internationalOrganizations/service";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { settleTransition } from "@/lib/banking/settlementJournal";
+import { fundedOrganizationCashWitnesses } from "./fundedCashWitness";
 
 /** Per-turn USD dues a member owes given its USD GDP + the org's annual rate. */
 export function memberDueUsd(gdpUsd: number, duesRateAnnual: number): number {
@@ -179,20 +181,117 @@ async function chargeOrganizationDuesWork(
         { upsert: true }
       );
     }
+    const memberBudgets = await budget
+      .find(
+        { countryId: { $in: memberGdpUsd.map((member) => member.countryId) } },
+        { projection: { _id: 1, countryId: 1, treasuryCashLocal: 1 } }
+      )
+      .toArray();
+    const budgetByCountry = new Map(memberBudgets.map((row) => [row.countryId, row]));
     const legacyDebitOps: AnyBulkWriteOperation<FederalBudget>[] = [];
-    const legacyCountries = !fundedCash
-      ? new Set(
-          (
-            await budget
-              .find(
-                { countryId: { $in: memberGdpUsd.map((member) => member.countryId) } },
-                { projection: { countryId: 1 } }
-              )
-              .toArray()
-          ).map((row) => row.countryId)
-        )
-      : new Set<CountryId>();
+    const legacyCountries = new Set(memberBudgets.map((row) => row.countryId));
+    const batchedCountries = new Set<CountryId>();
+    if (fundedCash && batch) {
+      const fundRate = organizationLocalPerAnchor(batch, currencyCountryId);
+      const members = memberGdpUsd.flatMap((member) => {
+        const dueUsd = memberDueUsd(member.gdpUsd, duesRateAnnual);
+        const dueLocal = Math.round(dueUsd / getGdpAnchorRate(member.countryId, preset));
+        const row = budgetByCountry.get(member.countryId);
+        if (!(dueLocal > 0) || !row || (row.treasuryCashLocal ?? 0) < dueLocal) return [];
+        const treasuryRate = organizationTreasuryLocalPerAnchor(batch, member.countryId);
+        return [
+          { member, row, dueLocal, treasuryRate, fundAmount: (dueLocal / treasuryRate) * fundRate },
+        ];
+      });
+      if (members.length > 0) {
+        const fundAmount = members.reduce((sum, member) => sum + member.fundAmount, 0);
+        const result = await settleTransition(db, {
+          key: `organization-dues:${batch.turn}:${organizationId}:batch`,
+          kind: "organization_dues",
+          turn: batch.turn,
+          currency: COUNTRY_CURRENCY_MAP[currencyCountryId] ?? "USD",
+          batchIndependentDebits: true,
+          legs: [
+            ...members.map(({ member, row, dueLocal, treasuryRate }) => ({
+              kind: "debit" as const,
+              amount: dueLocal,
+              valuation: {
+                currencyCode:
+                  batch.budgetCurrencies.get(member.countryId) ??
+                  COUNTRY_CURRENCY_MAP[member.countryId] ??
+                  "USD",
+                localPerAnchor: treasuryRate,
+              },
+              collection: "federalBudget",
+              filter: { _id: row._id, treasuryCashLocal: { $gte: dueLocal } },
+              path: "treasuryCashLocal",
+              note: "Fund organization dues from treasury cash",
+            })),
+            {
+              kind: "credit" as const,
+              amount: fundAmount,
+              valuation: {
+                currencyCode: COUNTRY_CURRENCY_MAP[currencyCountryId] ?? "USD",
+                localPerAnchor: fundRate,
+              },
+              collection: "organizationFunds",
+              filter: { organizationId },
+              path: "balanceLocal",
+              note: "Collect member dues",
+            },
+          ],
+          projections: members.flatMap(({ member, dueLocal, treasuryRate, fundAmount }) => [
+            ...fundedOrganizationCashWitnesses(
+              {
+                key: `organization-dues:${batch.turn}:${organizationId}:${member.countryId}`,
+                kind: "organization_dues",
+                source: {
+                  collection: "federalBudget",
+                  filter: { countryId: member.countryId },
+                  path: "treasuryCashLocal",
+                  amount: dueLocal,
+                  currencyCode:
+                    batch.budgetCurrencies.get(member.countryId) ??
+                    COUNTRY_CURRENCY_MAP[member.countryId] ??
+                    "USD",
+                  localPerAnchor: treasuryRate,
+                },
+                destination: {
+                  collection: "organizationFunds",
+                  filter: { organizationId },
+                  path: "balanceLocal",
+                  amount: fundAmount,
+                  currencyCode: COUNTRY_CURRENCY_MAP[currencyCountryId] ?? "USD",
+                  localPerAnchor: fundRate,
+                },
+                sourceTreasuryCountry: member.countryId,
+                command: "organization.dues.collect",
+              },
+              batch
+            ),
+            {
+              collection: "federalBudget",
+              filter: { countryId: member.countryId },
+              update: { $inc: { treasuryBalance: -dueLocal } },
+              note: "Update signed fiscal position after dues",
+            },
+          ]),
+          event: {
+            kind: "monetary.executed",
+            command: "organization.dues.collect",
+            amount: fundAmount,
+          },
+        });
+        if (result.status === "applied" || result.status === "replayed") {
+          totalFund += fundAmount;
+          for (const { member } of members) batchedCountries.add(member.countryId);
+        } else if (result.appliedLegs.length > 0 || result.appliedProjections.length > 0) {
+          throw new Error(result.error ?? "Organization dues batch remains partial");
+        }
+      }
+    }
     for (const m of memberGdpUsd) {
+      if (batchedCountries.has(m.countryId)) continue;
       const dueUsd = memberDueUsd(m.gdpUsd, duesRateAnnual);
       if (dueUsd <= 0) continue;
       const rate = getGdpAnchorRate(m.countryId, preset);
