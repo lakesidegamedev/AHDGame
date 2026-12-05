@@ -9,7 +9,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
  * income figure divided across 48 turns. Every archetype then allocates 40%
  * of that income to funds (broad vs sector mix and domestic bias vary).
  *
- * Called from the fund cron (Step 6), throttled by NPP_FUND_INVESTMENT_INTERVAL.
+ * Called from the fund cron for one staggered cohort each turn.
  */
 
 import {
@@ -32,6 +32,7 @@ import { emitLedgerEntries } from "@/lib/ledger/emit";
 import { isLedgerShadowEnabledFromConfig } from "@/lib/ledger/featureFlag";
 import type { LedgerEntryInput } from "@/lib/ledger/types";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { isStaggeredTurn } from "@/lib/turn/staggerPhase";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { indexFundTransactionsCollection } from "@/lib/db/repositories/indexFundTransactions";
@@ -271,7 +272,7 @@ export type NPPFundInvestingResult = {
 
 export async function processNPPFundInvestments(
   db: Db,
-  options?: { currentTurn?: number; budgetMultiplier?: number }
+  options?: { currentTurn?: number; budgetMultiplier?: number; cohortInterval?: number }
 ): Promise<NPPFundInvestingResult> {
   if ((options?.currentTurn ?? 0) <= 0)
     return {
@@ -341,7 +342,7 @@ async function processNPPFundInvestmentsWork(
   let redemptionsQueued = 0;
   let unitsRedeemed = 0;
 
-  const npps = await nppsCollection(db)
+  const allNpps = await nppsCollection(db)
     .find({ retiredAt: null })
     .project<ProjectedNPP>({
       _id: 1,
@@ -353,6 +354,10 @@ async function processNPPFundInvestmentsWork(
       lastIndexFundInvestmentTurn: 1,
     })
     .toArray();
+  const cohortInterval = Math.max(1, Math.floor(options?.cohortInterval ?? 1));
+  const npps = allNpps.filter(
+    (npp) => cohortInterval === 1 || isStaggeredTurn(String(npp._id), currentTurn, cohortInterval)
+  );
 
   // Archetypes for the gated autonomous redemption pass (Step 6b). Computed
   // once here from the roster already in hand - no extra NPP read.
@@ -364,7 +369,7 @@ async function processNPPFundInvestmentsWork(
   const positionsSnapshot = npps.length
     ? await indexFundPositionsCollection<IndexFundPosition>(db)
         .find(
-          { holderKind: "npp" },
+          { holderKind: "npp", nppId: { $in: npps.map((npp) => npp._id) } },
           { projection: { nppId: 1, fundId: 1, units: 1, avgNavAnchor: 1 } }
         )
         .toArray()

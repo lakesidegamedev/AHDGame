@@ -1,6 +1,4 @@
-import { publishBankLoanInterestHistory } from "@/lib/banking/publishLoanInterest";
 import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
-import * as Sentry from "@sentry/nextjs";
 import type { DepositTaker, BankPassCaches } from "@/lib/banking/processBank";
 import { processOneBank } from "@/lib/banking/processBank";
 import {
@@ -135,16 +133,7 @@ export async function processBankingTurn(
   // turn; batched, one write when the pass ends. Counts are unchanged.
   return withSettlementReadSnapshot(() =>
     withBankingTelemetryBatch(db, turn, async () => {
-      const summary = await runBankingTurn(db, turn, options);
-      try {
-        await publishBankLoanInterestHistory(db, turn);
-      } catch (error) {
-        Sentry.captureException(error, {
-          tags: { operation: "publish-bank-loan-interest" },
-          extra: { turn },
-        });
-      }
-      return summary;
+      return runBankingTurn(db, turn, options);
     })
   );
 }
@@ -365,6 +354,7 @@ async function runBankingTurn(
     }
     lockKeysByBank = locksAndDepositors.lockKeysByBank;
     passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
+    passCaches.namedLoansByBank = locksAndDepositors.namedLoansByBank;
     const byBank = new Map<string, CorporateSector[]>();
     for (const row of depositTakers) byBank.set(row.corp._id.toString(), []);
     for (const sector of sectors) {

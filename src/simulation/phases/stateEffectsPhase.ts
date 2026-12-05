@@ -1,6 +1,8 @@
 import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
+import { runtimeConfig } from "@/lib/config/runtime";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { processRegionalDebt } from "@/lib/budget/regionalDebtTurn";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 /**
  * The `stateEffectsAndNationalAggregation` turn-phase adapter, moved verbatim
  * out of turnPhaseRegistry.ts (pure code motion). getTurnPhaseRegistry splices
@@ -61,9 +63,7 @@ import { processCentralBankChairExecutiveRemoval } from "@/lib/turn/centralBankC
 import { processCentralBankChairSelection } from "@/lib/turn/centralBankChairSelection";
 import { processIndependenceDesireDrift } from "@/lib/turn/independenceDesireDrift";
 import { processReferendumLifecycle } from "@/lib/referendum/processReferendumLifecycle";
-import { snapshotApprovalsForTurn } from "@/lib/utils/approvalSnapshotRun";
 import { resolveLongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
-import { snapshotInterestRateHistory } from "@/lib/turn/interestRateSnapshot";
 import { processNppStanceDrift } from "@/lib/turn/nppStanceDrift";
 import { resetVicePresidentActions } from "@/lib/turn/vicePresidentActionReset";
 import { resetRunningMateSurrogateActions } from "@/lib/turn/runningMateSurrogateActionReset";
@@ -241,8 +241,17 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
       return Promise.all([
         policyEffectsPromise,
         runtime.runPhase("demographicEffects", async () => {
+          const cadence = Math.max(
+            1,
+            Math.floor(Number(runtimeConfig.demographicEveryTurns()) || 4)
+          );
+          const due = newTurn % cadence === 0 || context.calendarTurn % TURNS_PER_YEAR === 1;
           const legTypes = await getLegislationTypes();
-          const result = await processAllStateDemographics(db, legTypes, newTurn);
+          const yearProgress = (context.calendarTurn - 1) % TURNS_PER_YEAR;
+          const elapsed = Math.max(1, Math.min(cadence, yearProgress));
+          const result = due
+            ? await processAllStateDemographics(db, legTypes, newTurn, elapsed)
+            : null;
           try {
             await processEraCheckpointsTurn(db, newTurn, "US", legTypes);
           } catch (err) {
@@ -292,8 +301,20 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
           // Regional delivery factors are outcomes inputs. Wait outside runPhase
           // so politicalMetricsDynamics timing reflects its own work.
           await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
+          const cadence = Math.max(
+            1,
+            Math.floor(Number(runtimeConfig.politicalMetricsEveryTurns()) || 4)
+          );
+          if (newTurn % cadence !== 1 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
+            await runtime.markPhaseSkipped(
+              "politicalMetricsDynamics",
+              "conditional",
+              `Skipped until the next ${cadence}-turn political metrics update.`
+            );
+            return null;
+          }
           return runtime.runPhase("politicalMetricsDynamics", () =>
-            processPoliticalMetricsDynamics(db, newTurn)
+            processPoliticalMetricsDynamics(db, newTurn, cadence)
           );
         })(),
         // Phase key deliberately keeps its original CN-only name even though the step
@@ -308,9 +329,20 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
         runtime.runPhase("investorConfidenceDecay", () => processInvestorConfidenceDecay(newTurn)),
         // Appended after confidence decay; result (countriesUpdated) intentionally
         // not destructured. Recomputes SOCI from live corp revenue each turn.
-        runtime.runPhase("stateOwnershipConcentration", () =>
-          processStateOwnershipConcentration(newTurn)
-        ),
+        (async () => {
+          const cadence = Math.max(1, Number(runtimeConfig.sociEveryTurns()) || 4);
+          if (newTurn % cadence !== 3 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
+            await runtime.markPhaseSkipped(
+              "stateOwnershipConcentration",
+              "conditional",
+              `Skipped until the next ${cadence}-turn state ownership refresh.`
+            );
+            return null;
+          }
+          return runtime.runPhase("stateOwnershipConcentration", () =>
+            processStateOwnershipConcentration(newTurn)
+          );
+        })(),
         // Appended (result intentionally not destructured): accrue the seated
         // vice-president's self-serve action pool, +1 every VP_ACTION_ACCRUAL_TURNS (#67).
         runtime.runPhase("vicePresidentActionReset", () => resetVicePresidentActions(db, newTurn)),
@@ -702,21 +734,6 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
     // Durable long-horizon provenance, resolved once per turn and shared by
     // telemetry writers and history snapshots. Stays inside the lock because
     // game logic reads what it writes; pure reporting runs after lock release.
-    const longHorizonCtx = await runtime.runPhase("longHorizonContext", () =>
-      resolveLongHorizonContext(db, newTurn)
-    );
-    const approvalSnapshotResult = await runtime.runPhase("approvalSnapshot", () =>
-      snapshotApprovalsForTurn(
-        db,
-        newTurn,
-        longHorizonCtx ?? undefined,
-        context.config?.privateBankingEnabled === true,
-        context.config?.marketAdjustmentStage ?? 0
-      )
-    );
-    await runtime.runPhase("interestRateSnapshot", () => snapshotInterestRateHistory(db, newTurn));
-    phaseResults.approvalSnapshot = {
-      countriesProcessed: approvalSnapshotResult?.countriesProcessed ?? 0,
-    };
+    await runtime.runPhase("longHorizonContext", () => resolveLongHorizonContext(db, newTurn));
   },
 };

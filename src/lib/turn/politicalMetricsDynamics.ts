@@ -124,15 +124,17 @@ function flattenLegacy(nested: Record<string, unknown> | null): Record<string, n
 
 export async function processPoliticalMetricsDynamics(
   db: Db,
-  turnNumber: number
+  turnNumber: number,
+  cadence = 1
 ): Promise<{ countriesProcessed: number; regionsDrifted: number }> {
-  const inputs = await loadPoliticalMetricsInputs(db, turnNumber);
+  cadence = Math.max(1, Math.floor(cadence));
+  const inputs = await loadPoliticalMetricsInputs(db, turnNumber, cadence);
   if (!inputs) return { countriesProcessed: 0, regionsDrifted: 0 };
   const result = await withTurnValueSettlement(
     db,
     "political-metric-dynamics",
     turnNumber,
-    (txDb) => processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs)
+    (txDb) => processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs, cadence)
   );
   await Promise.all([
     result.allHistoryOps.length
@@ -147,7 +149,7 @@ export async function processPoliticalMetricsDynamics(
   return { countriesProcessed: result.countriesProcessed, regionsDrifted: result.regionsDrifted };
 }
 
-async function loadPoliticalMetricsInputs(db: Db, turnNumber: number) {
+async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 1) {
   // The regional boards define the country roster.
   const docsByCountry = new Map<PoliticalMetricsDoc["countryId"], PoliticalMetricsDoc[]>();
   const allDocs = await politicalMetricsCollection(db)
@@ -174,7 +176,7 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number) {
   }
   const countryIds = [...docsByCountry.keys()];
   if (!countryIds.length) return null;
-  const publishHistory = turnNumber % HISTORY_CADENCE_TURNS === 0;
+  const publishHistory = (turnNumber - (cadence > 1 ? 1 : 0)) % HISTORY_CADENCE_TURNS === 0;
   const catalogByCountry = new Map(countryIds.map((id) => [id, getCatalog(id)]));
   const allProgramLawIds = new Set<string>();
   for (const catalog of catalogByCountry.values())
@@ -264,7 +266,8 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number) {
 async function processPoliticalMetricsDynamicsWork(
   db: Db,
   turnNumber: number,
-  inputs: NonNullable<Awaited<ReturnType<typeof loadPoliticalMetricsInputs>>>
+  inputs: NonNullable<Awaited<ReturnType<typeof loadPoliticalMetricsInputs>>>,
+  cadence: number
 ) {
   let countriesProcessed = 0;
   let regionsDrifted = 0;
@@ -509,7 +512,8 @@ async function processPoliticalMetricsDynamicsWork(
               labourRelationsOf(id) +
               (nextConflict[id] ?? 0)
           );
-          const next = driftStep(value, target);
+          let next = value;
+          for (let step = 0; step < cadence; step++) next = driftStep(next, target);
           if (next !== value) {
             nextValues[id] = next;
             changed = true;

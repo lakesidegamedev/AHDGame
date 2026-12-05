@@ -53,6 +53,8 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import type { Document } from "mongodb";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
+import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreements";
+import { TRANSFER_PRICING_AUDIT_THRESHOLD_ANCHOR } from "@/lib/corporations/groups/transferPricing";
 import {
   CorporationTurnStepRefusedError,
   runJournaledStep,
@@ -367,35 +369,57 @@ export async function settleCorporationTurnPayouts({
       // what the contract priced. Best-effort.
       {
         try {
-          const { applyTransferPricingAudit } =
-            await import("@/lib/corporations/groups/applyTransferPricingAudit");
-          const tp = await applyTransferPricingAudit(
-            db,
-            settledPremiums,
-            lookups.domesticCorpTaxRateByCountry,
-            turn ?? 0,
-            now
-          );
-          if (tp.auditsAssessed > 0) {
-            console.log(
-              `[corporationTurn] transfer pricing: ${tp.auditsAssessed} assessment(s), ₳${Math.round(tp.totalAssessedAnchor).toLocaleString()} across ${tp.positionsTracked} tracked position(s)`
+          const due =
+            settledPremiums.length === 0
+              ? await supplyAgreementsCollection(db).findOne(
+                  {
+                    $or: [
+                      { transferPricingPendingAssessment: { $exists: true } },
+                      {
+                        transferPricingExposureAnchor: {
+                          $gte: TRANSFER_PRICING_AUDIT_THRESHOLD_ANCHOR,
+                        },
+                        transferPricingClaim: { $exists: true },
+                      },
+                    ],
+                  },
+                  { projection: { _id: 1 } }
+                )
+              : true;
+          if (due) {
+            const { applyTransferPricingAudit } =
+              await import("@/lib/corporations/groups/applyTransferPricingAudit");
+            const tp = await applyTransferPricingAudit(
+              db,
+              settledPremiums,
+              lookups.domesticCorpTaxRateByCountry,
+              turn ?? 0,
+              now
             );
-            corpAuditEntries.push({
-              source: "turn",
-              category: "corp",
-              action: "corp.transfer_pricing_sweep",
-              phase: "corporationTurn",
-              subject: { type: "corpBatch", name: "transfer pricing sweep" },
-              outcome: "ok",
-              meta: {
-                positionsTracked: tp.positionsTracked,
-                auditsAssessed: tp.auditsAssessed,
-                assessedAnchor: Math.round(tp.totalAssessedAnchor),
-              },
-            });
-          }
-          if (tp.errors.length > 0) {
-            console.error("[corporationTurn] transfer pricing errors:", tp.errors.slice(0, 5));
+            if (tp.auditsAssessed > 0) {
+              logger.info(
+                "corporationTurn",
+                `transfer pricing: ${tp.auditsAssessed} assessment(s), ₳${Math.round(tp.totalAssessedAnchor).toLocaleString()} across ${tp.positionsTracked} tracked position(s)`
+              );
+              corpAuditEntries.push({
+                source: "turn",
+                category: "corp",
+                action: "corp.transfer_pricing_sweep",
+                phase: "corporationTurn",
+                subject: { type: "corpBatch", name: "transfer pricing sweep" },
+                outcome: "ok",
+                meta: {
+                  positionsTracked: tp.positionsTracked,
+                  auditsAssessed: tp.auditsAssessed,
+                  assessedAnchor: Math.round(tp.totalAssessedAnchor),
+                },
+              });
+            }
+            if (tp.errors.length > 0) {
+              logger.warn("corporationTurn", "transfer pricing errors", {
+                errors: tp.errors.slice(0, 5),
+              });
+            }
           }
         } catch (err) {
           console.error("[corporationTurn] transfer pricing audit failed:", err);

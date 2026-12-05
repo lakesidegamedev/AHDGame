@@ -1,5 +1,188 @@
 /* @ts-self-types="./producer_market_wasm.d.ts" */
 
+class PreparedBinMarket {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PreparedBinMarketFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_preparedbinmarket_free(ptr, 0);
+    }
+    /**
+     * @param {Uint32Array} u32s
+     * @param {Float64Array} f64s
+     */
+    constructor(u32s, f64s) {
+        const ptr0 = passArray32ToWasm0(u32s, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(f64s, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_new(ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        PreparedBinMarketFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {Float64Array} cash
+     */
+    patch_cash(cash) {
+        const ptr0 = passArrayF64ToWasm0(cash, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_patch_cash(this.__wbg_ptr, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {Uint32Array} idxs
+     * @param {Float64Array} credit
+     */
+    patch_credit(idxs, credit) {
+        const ptr0 = passArray32ToWasm0(idxs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(credit, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_patch_credit(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {Uint32Array} idxs
+     * @param {Float64Array} avail
+     */
+    patch_offers(idxs, avail) {
+        const ptr0 = passArray32ToWasm0(idxs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(avail, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_patch_offers(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {Uint32Array} idxs
+     * @param {Float64Array} units
+     * @param {Float64Array} max_spend
+     */
+    patch_orders(idxs, units, max_spend) {
+        const ptr0 = passArray32ToWasm0(idxs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(units, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF64ToWasm0(max_spend, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_patch_orders(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {Uint32Array} idxs
+     * @param {Float64Array} max_units
+     */
+    patch_qty_groups(idxs, max_units) {
+        const ptr0 = passArray32ToWasm0(idxs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(max_units, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_patch_qty_groups(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {Uint32Array} idxs
+     * @param {Float64Array} max_spend
+     */
+    patch_spend_groups(idxs, max_spend) {
+        const ptr0 = passArray32ToWasm0(idxs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF64ToWasm0(max_spend, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_patch_spend_groups(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {Float64Array} units
+     */
+    patch_spillover(units) {
+        const ptr0 = passArrayF64ToWasm0(units, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_patch_spillover(this.__wbg_ptr, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @param {number} hflags
+     * @param {boolean} whole_units_enabled
+     */
+    set_flags(hflags, whole_units_enabled) {
+        wasm.preparedbinmarket_set_flags(this.__wbg_ptr, hflags, whole_units_enabled);
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    settle_credit() {
+        const ret = wasm.preparedbinmarket_settle_credit(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {number} flags
+     * @returns {Uint8Array}
+     */
+    settle_full(flags) {
+        const ret = wasm.preparedbinmarket_settle_full(this.__wbg_ptr, flags);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    settle_planning() {
+        const ret = wasm.preparedbinmarket_settle_planning(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    settle_store() {
+        const ret = wasm.preparedbinmarket_settle_store(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+}
+if (Symbol.dispose) PreparedBinMarket.prototype[Symbol.dispose] = PreparedBinMarket.prototype.free;
+exports.PreparedBinMarket = PreparedBinMarket;
+
 /**
  * @param {string} input_json
  * @returns {string}
@@ -27,22 +210,15 @@ function feasible_production_json(input_json) {
 exports.feasible_production_json = feasible_production_json;
 
 /**
- * @param {Uint32Array | number[]} u32s
- * @param {Float64Array | number[]} f64s
+ * @param {Uint32Array} u32s
+ * @param {Float64Array} f64s
  * @returns {Uint8Array}
  */
 function settle_producer_market_bin(u32s, f64s) {
-    let ptr0, len0, ptr1, len1;
-    try {
-        ptr0 = passArray32ToWasm0(u32s, wasm.__wbindgen_malloc);
-        len0 = WASM_VECTOR_LEN;
-        ptr1 = passArrayF64ToWasm0(f64s, wasm.__wbindgen_malloc);
-        len1 = WASM_VECTOR_LEN;
-    } catch (e) {
-        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
-        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
-        throw e;
-    }
+    const ptr0 = passArray32ToWasm0(u32s, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArrayF64ToWasm0(f64s, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
     const ret = wasm.settle_producer_market_bin(ptr0, len0, ptr1, len1);
     if (ret[3]) {
         throw takeFromExternrefTable0(ret[2]);
@@ -81,24 +257,37 @@ exports.settle_producer_market_json = settle_producer_market_json;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
-        __wbindgen_generic_0000000000000001: function(arg0, arg1) {
+        __wbg___wbindgen_throw_344f42d3211c4765: function(arg0, arg1) {
+            throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbindgen_cast_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Ref(String) -> Externref`.
             const ret = getStringFromWasm0(arg0, arg1);
             return ret;
         },
         __wbindgen_init_externref_table: function() {
             const table = wasm.__wbindgen_externrefs;
+            const offset = table.grow(4);
             table.set(0, undefined);
-            table.set(1024, undefined);
-            table.set(1025, null);
-            table.set(1026, true);
-            table.set(1027, false);
+            table.set(offset + 0, undefined);
+            table.set(offset + 1, null);
+            table.set(offset + 2, true);
+            table.set(offset + 3, false);
         },
     };
     return {
         __proto__: null,
         "./producer_market_wasm_bg.js": import0,
     };
+}
+
+const PreparedBinMarketFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_preparedbinmarket_free(ptr, 1));
+
+function getArrayF64FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat64ArrayMemory0().subarray(ptr / 8, ptr / 8 + len);
 }
 
 function getArrayU8FromWasm0(ptr, len) {
@@ -115,8 +304,7 @@ function getFloat64ArrayMemory0() {
 }
 
 function getStringFromWasm0(ptr, len) {
-    ptr = ptr >>> 0;
-    return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+    return decodeText(ptr >>> 0, len);
 }
 
 let cachedUint32ArrayMemory0 = null;
@@ -192,10 +380,10 @@ function takeFromExternrefTable0(idx) {
     return value;
 }
 
-let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
 cachedTextDecoder.decode();
-function decodeText(bytes) {
-    return cachedTextDecoder.decode(bytes);
+function decodeText(ptr, len) {
+    return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
 const cachedTextEncoder = new TextEncoder();

@@ -26,7 +26,7 @@ vi.mock("./withTurnValueSettlement", () => ({
 /**
  * Unit tests for processBondTurn — bond interest, maturity, and default handling.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
@@ -226,6 +226,7 @@ describe("processBondTurn", () => {
   }
 
   beforeEach(() => {
+    vi.stubEnv("AHD_BOND_HISTORY_EVERY_TURNS", "1");
     vi.clearAllMocks();
     // clearAllMocks retains implementations; a preceding all-corporate test
     // must not turn the next sovereign fixture into a corporate issuer.
@@ -240,6 +241,7 @@ describe("processBondTurn", () => {
     }
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
   });
+  afterEach(() => vi.unstubAllEnvs());
 
   it("returns zero counts when no active bonds exist", async () => {
     // bonds.find returns empty by default

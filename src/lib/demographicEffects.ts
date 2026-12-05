@@ -344,6 +344,20 @@ export function applyBaselineDecay(current: number, baseline: number): number {
   return current - distance * LEAN_TURNOUT_DECAY_RATE_PER_TURN;
 }
 
+function scaleDemographicShifts(shifts: DemographicShiftSet, cadence: number): DemographicShiftSet {
+  return {
+    economicLean: Object.fromEntries(
+      Object.entries(shifts.economicLean).map(([key, value]) => [key, value * cadence])
+    ),
+    socialLean: Object.fromEntries(
+      Object.entries(shifts.socialLean).map(([key, value]) => [key, value * cadence])
+    ),
+    turnout: Object.fromEntries(
+      Object.entries(shifts.turnout).map(([key, value]) => [key, value * cadence])
+    ),
+  };
+}
+
 /**
  * Build the `$set` field updates for one state's live demographics doc from a
  * shift set: the Layer-1 overlay drift for bucket-targeted laws, plus the
@@ -353,11 +367,18 @@ export function buildDemographicUpdates(
   demographics: StateDemographics,
   shifts: DemographicShiftSet,
   mediaPull: MediaPull | null = null,
-  pullBuckets: readonly string[] = []
+  pullBuckets: readonly string[] = [],
+  cadence = 1
 ): Record<string, number> {
   const updates: Record<string, number> = {};
-  addBucketDriftUpdates(demographics, shifts, updates);
-  if (mediaPull) addMediaPullUpdates(demographics, mediaPull, pullBuckets, updates);
+  addBucketDriftUpdates(demographics, shifts, updates, cadence);
+  if (mediaPull)
+    addMediaPullUpdates(
+      demographics,
+      { economic: mediaPull.economic * cadence, social: mediaPull.social * cadence },
+      pullBuckets,
+      updates
+    );
   return updates;
 }
 
@@ -409,7 +430,8 @@ function addMediaPullUpdates(
 function addBucketDriftUpdates(
   demographics: StateDemographics,
   shifts: DemographicShiftSet,
-  updates: Record<string, number>
+  updates: Record<string, number>,
+  cadence: number
 ): void {
   const leanAxes = [
     { axis: "economicLean" as const, shifts: shifts.economicLean },
@@ -437,7 +459,7 @@ function addBucketDriftUpdates(
               LEAN_ABS_MIN,
               LEAN_ABS_MAX
             )
-          : applyBaselineDecay(current, 0);
+          : current * Math.pow(1 - LEAN_TURNOUT_DECAY_RATE_PER_TURN, cadence);
       if (Math.abs(next - current) > MIN_CHANGE_THRESHOLD) {
         updates[`layer1PositionOverrides.${parts.dim}.${parts.bucket}.${axis}`] = next;
       }
@@ -466,7 +488,7 @@ function addBucketDriftUpdates(
             -TURNOUT_MAX_DEVIATION_FROM_BASELINE,
             TURNOUT_MAX_DEVIATION_FROM_BASELINE
           )
-        : applyBaselineDecay(current, 0);
+        : current * Math.pow(1 - LEAN_TURNOUT_DECAY_RATE_PER_TURN, cadence);
     if (Math.abs(next - current) > MIN_CHANGE_THRESHOLD) {
       updates[`layer1TurnoutOverrides.${parts.dim}.${parts.bucket}`] = next;
     }
@@ -536,14 +558,15 @@ export async function processAllStateDemographics(
   db: Db,
   knownLegislationTypes?: readonly LegislationType[],
   /** Scheduled calls supply the turn to settle all demographic effects once. Omit only in controlled simulations. */
-  turn?: number
+  turn?: number,
+  cadence = 1
 ): Promise<number> {
   const inputs = await loadStateDemographicInputs(db, knownLegislationTypes);
   if (turn !== undefined)
     return withTurnValueSettlement(db, "legislative-demographics", turn, (db) =>
-      processAllStateDemographicsWork(db, inputs, turn)
+      processAllStateDemographicsWork(db, inputs, turn, cadence)
     );
-  return processAllStateDemographicsWork(db, inputs);
+  return processAllStateDemographicsWork(db, inputs, turn, cadence);
 }
 async function loadStateDemographicInputs(
   db: Db,
@@ -636,7 +659,8 @@ async function loadStateDemographicInputs(
 async function processAllStateDemographicsWork(
   db: Db,
   inputs: Awaited<ReturnType<typeof loadStateDemographicInputs>>,
-  turn?: number
+  turn?: number,
+  cadence = 1
 ): Promise<number> {
   const {
     states,
@@ -735,8 +759,14 @@ async function processAllStateDemographicsWork(
     // ("permanent") subset is pulled out here so it stops going through the
     // capped/decaying temporary channel below and instead durably relocates
     // the base value via the shared mechanism (see `durableRealignment.ts`).
-    const shifts = calculateDemographicShiftsByTarget(policies, legTypeMap);
-    const durableShifts = calculateDurableDemographicShiftsByTarget(policies, legTypeMap);
+    const shifts = scaleDemographicShifts(
+      calculateDemographicShiftsByTarget(policies, legTypeMap),
+      cadence
+    );
+    const durableShifts = scaleDemographicShifts(
+      calculateDurableDemographicShiftsByTarget(policies, legTypeMap),
+      cadence
+    );
     const temporaryShifts = subtractDurableShifts(shifts, durableShifts);
 
     const stateDefaults = defaultsByState.get(state._id);
@@ -779,7 +809,8 @@ async function processAllStateDemographicsWork(
       demographics,
       temporaryShifts,
       mediaPull,
-      pullBuckets
+      pullBuckets,
+      cadence
     );
     // Record what the newsrooms are doing so the state page can say so. Only
     // written when it changes or a pull is applied, and only for slanted states

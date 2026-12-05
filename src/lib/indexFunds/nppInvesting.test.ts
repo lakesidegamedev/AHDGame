@@ -18,6 +18,7 @@ import {
 } from "./nppInvesting";
 import type { NPP } from "@/lib/db/types";
 import { ObjectId } from "mongodb";
+import { staggerPhase } from "@/lib/turn/staggerPhase";
 
 describe("nppInvesting", () => {
   const makeNPP = (overrides: Partial<NPP> = {}): NPP => ({
@@ -241,6 +242,24 @@ describe("nppInvesting", () => {
 
     beforeEach(() => {
       vi.clearAllMocks();
+    });
+
+    it("serves only the due cohort with four turns of budget", async () => {
+      const currentTurn = 10;
+      const due = makeNppDoc();
+      while (staggerPhase(String(due._id), 4) !== currentTurn % 4) due._id = new ObjectId();
+      const waiting = makeNppDoc();
+      while (staggerPhase(String(waiting._id), 4) === currentTurn % 4) waiting._id = new ObjectId();
+      const dbm = await setup([due, waiting], []);
+
+      const result = await processNPPFundInvestments(dbm as never, {
+        currentTurn,
+        budgetMultiplier: 4,
+        cohortInterval: 4,
+      });
+
+      expect(result.nppsProcessed).toBe(1);
+      expect(accrualIncsFrom(dbm)).toHaveLength(1);
     });
 
     it("accrues the full undamped budget at zero wealth (legacy behavior preserved)", async () => {

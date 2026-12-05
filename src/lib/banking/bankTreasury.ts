@@ -233,6 +233,7 @@ export async function tradeBankTreasuryBill(
     primary?: boolean;
     maxCostLocal?: number;
     automaticSweep?: boolean;
+    skipMark?: boolean;
   }
 ): Promise<BankTreasuryTradeResult> {
   if (!input.policy.bankTreasury || (input.primary && !input.policy.sovereignPrimary))
@@ -275,7 +276,7 @@ export async function tradeBankTreasuryBill(
         return { ...terminal, status: "pending", error: finished.error };
     }
     if (terminal) return terminal;
-    return runReceipt(db, prior, input.policy);
+    return runReceipt(db, prior, input.policy, input.skipMark);
   }
   const [bank, bond] = await Promise.all([
     corporationsCollection<BankState>(db).findOne(
@@ -551,9 +552,9 @@ export async function tradeBankTreasuryBill(
     }
     const terminal = terminalTradeResult(saved);
     if (terminal) return terminal;
-    return runReceipt(db, saved, input.policy);
+    return runReceipt(db, saved, input.policy, input.skipMark);
   }
-  return runReceipt(db, receipt, input.policy);
+  return runReceipt(db, receipt, input.policy, input.skipMark);
 }
 
 /** Resume open receipts before any new automatic sweep orders. */
@@ -681,15 +682,20 @@ export async function refreshBankTreasuryMark(
   bankId: ObjectId,
   policy: BankingPolicySnapshot,
   turn: number,
-  preloaded?: TreasuryReadSnapshot
+  preloaded?: TreasuryReadSnapshot,
+  bankCharter?: BankCharter
 ): Promise<number> {
   if (!policy.bankTreasury) return 0;
-  const bank = await corporationsCollection<BankState>(db).findOne(
-    { _id: bankId, "bankCharter.status": { $in: ["active", "failed"] } },
-    { projection: { bankCharter: 1 } }
-  );
-  if (!bank?.bankCharter) return 0;
-  return markBankTreasury(db, bankId, bank.bankCharter, turn, preloaded);
+  const charter =
+    bankCharter ??
+    (
+      await corporationsCollection<BankState>(db).findOne(
+        { _id: bankId, "bankCharter.status": { $in: ["active", "failed"] } },
+        { projection: { bankCharter: 1 } }
+      )
+    )?.bankCharter;
+  if (!charter) return 0;
+  return markBankTreasury(db, bankId, charter, turn, preloaded);
 }
 
 /**
@@ -785,11 +791,19 @@ export async function sweepBankTreasury(
       policy,
       tradeId,
       automaticSweep: true,
+      skipMark: true,
     });
     trades += 1;
     if (result.status === "completed") completed += 1;
     if (result.status === "pending") pending += 1;
     if (result.status === "rejected") break;
+  }
+  if (trades > 0) {
+    const current = await corporationsCollection<BankState>(db).findOne(
+      { _id: bankId },
+      { projection: { bankCharter: 1 } }
+    );
+    if (current?.bankCharter) await markBankTreasury(db, bankId, current.bankCharter, turn);
   }
   await corporationsCollection(db).updateOne(
     {
@@ -851,8 +865,38 @@ export async function processBankTreasuryTurn(
   }
   await boundedParallelMap([...byCurrency.entries()], 8, async ([currency, currencyBanks]) => {
     const preloaded = { bonds: bondsByCurrency.get(currency) ?? [], pools };
+    const marks = await Promise.all(
+      currencyBanks.map(async (bank) => ({
+        bank,
+        mark: await markBankTreasury(db, bank._id, bank.bankCharter!, turn, {
+          ...preloaded,
+          skipWrite: true,
+        }),
+      }))
+    );
+    const markOps = marks.flatMap(({ bank, mark }) =>
+      mark === (bank.bankCharter?.sovereignTreasuryMarkValue ?? 0)
+        ? []
+        : [
+            {
+              updateOne: {
+                filter: {
+                  _id: bank._id,
+                  "bankCharter.charteredTurn": bank.bankCharter!.charteredTurn,
+                },
+                update: {
+                  $set: {
+                    "bankCharter.sovereignTreasuryMarkValue": mark,
+                    "bankCharter.lastTreasuryMarkTurn": turn,
+                    updatedAt: new Date(),
+                  },
+                },
+              },
+            },
+          ]
+    );
+    if (markOps.length) await corporationsCollection(db).bulkWrite(markOps, { ordered: false });
     for (const bank of currencyBanks) {
-      await refreshBankTreasuryMark(db, bank._id, policy, turn, preloaded);
       if (bank.bankCharter?.sovereignTreasuryAutoSweep) {
         const sweep = await sweepBankTreasury(db, bank._id, policy, turn, preloaded);
         tradesCompleted += sweep.completed;
