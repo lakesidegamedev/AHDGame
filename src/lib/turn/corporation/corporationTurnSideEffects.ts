@@ -502,6 +502,7 @@ export async function runCorporationTurnSideEffects({
         backlogCount: nppConstructionFinanceBacklogCount,
       })
   );
+  mark("nppConstructionFinance");
   if (nppConstructionFinanceCandidateCount > 0) {
     corpAuditEntries.push({
       source: "turn",

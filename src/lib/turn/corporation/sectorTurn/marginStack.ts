@@ -29,8 +29,7 @@ import {
 import { computeBlendedMarginModifiers } from "@/lib/constants/commodities";
 import {
   getForeignTariffMarginModifier,
-  getDomesticTariffMalus,
-  getTariffBlendWeights,
+  type getTariffBlendWeights,
 } from "@/lib/tariffs/tariffEffects";
 import { getSubsidyMarginModifier } from "@/lib/subsidies/subsidyEffects";
 import { politicalSoeInputs } from "@/lib/politicalLegislation/marginAdapter";
@@ -83,6 +82,13 @@ export interface MarginStackInput {
     | "soeMandate"
   >;
   lookups: CorporationLookups;
+  sectorId: string;
+  corpId: string;
+  tariffMarket: {
+    tariffs: CorporationLookups["allTariffs"];
+    weights: ReturnType<typeof getTariffBlendWeights>;
+    domesticMalus: number;
+  };
   strategySupply: Partial<Record<CommodityType, number>> | undefined;
   strategyDemand: Partial<Record<CommodityType, number>> | undefined;
   strategyIsTransitioning: boolean;
@@ -189,6 +195,9 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     corp,
     sector,
     lookups,
+    sectorId,
+    corpId,
+    tariffMarket,
     strategySupply,
     strategyDemand,
     strategyIsTransitioning,
@@ -244,7 +253,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // reflecting that import costs push buyers toward domestic alternatives.
   const foreignTariffMod =
     getForeignTariffMarginModifier(
-      lookups.allTariffs,
+      tariffMarket.tariffs,
       sectorCountryId,
       operatingSectorType,
       corpCountry,
@@ -252,13 +261,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       lookups.activeFtaPairs
     ) *
     (1 - techEffects.tariffShield);
-  const domesticTariffMod = getDomesticTariffMalus(
-    lookups.allTariffs,
-    sectorCountryId,
-    operatingSectorType,
-    corpCountry,
-    lookups.ftaCoverage
-  );
+  const domesticTariffMod = sectorCountryId === corpCountry ? tariffMarket.domesticMalus : 0;
   // Subsidy bonus: +7.5pp of margin per qualifying active subsidy (federal and state stack freely)
   const subsidyMod = getSubsidyMarginModifier(
     lookups.activeSubsidies,
@@ -269,13 +272,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     sectorCountryId,
     corpCountry
   );
-  const { globalWeight, nationalWeight, localWeight } = getTariffBlendWeights(
-    lookups.allTariffs,
-    sectorCountryId,
-    operatingSectorType,
-    lookups.sectorPresenceKeys,
-    lookups.ftaCoverage
-  );
+  const { globalWeight, nationalWeight, localWeight } = tariffMarket.weights;
   const nationalBalances =
     lookups.nationalCommodityBalancesByCountry.get(sectorCountryId) ?? EMPTY_BALANCES;
   // Commodity shortage modifier: logarithmic penalty for input shortages.
@@ -350,7 +347,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   const deficitMod = lookups.macroDeficitByCountry.get(sectorCountryId) ?? 0;
   // Sovereign-default sector margin penalty (Phase 7) — local + global contagion
   // already aggregated per-corp in buildLookups. Defaults to 0 outside a crisis.
-  const sovereignDefaultMod = lookups.sovereignDefaultMarginByCorpId.get(corp._id.toString()) ?? 0;
+  const sovereignDefaultMod = lookups.sovereignDefaultMarginByCorpId.get(corpId) ?? 0;
   // Operating strategy: −5% margin penalty while transitioning between strategies.
   // Penalty scales with progress: no disruption at turn 0, full −5% at turn 12.
   // Falls back to full penalty if transitionStartTurn is missing (legacy safety).
@@ -396,13 +393,12 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // worlds a group keeps paying a share of the penalty while it holds the
   // market, measured on the control group's combined share.
   const running = lookups.dominanceRunningCost;
-  const sectorKey = sector._id.toString();
   const dominanceShares = running
     ? {
-        local: Math.max(sectorMarketSharePct, running.localShareBySectorId.get(sectorKey) ?? 0),
+        local: Math.max(sectorMarketSharePct, running.localShareBySectorId.get(sectorId) ?? 0),
         national: Math.max(
           nationalDominanceSharePct,
-          running.nationalShareBySectorId.get(sectorKey) ?? 0
+          running.nationalShareBySectorId.get(sectorId) ?? 0
         ),
       }
     : { local: sectorMarketSharePct, national: nationalDominanceSharePct };
