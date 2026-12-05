@@ -26,7 +26,12 @@ describe("delegated operator controls", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
   it("uses a separate credential and requires a Discord origin for writes", async () => {
+    vi.stubEnv("DISCORD_BOT_API_KEY", "ordinary-private-bot-key");
     expect((await GET(new Request(url))).status).toBe(403);
+    expect(
+      (await GET(new Request(url, { headers: { "X-Bot-Token": "ordinary-private-bot-key" } })))
+        .status
+    ).toBe(403);
     expect(
       (
         await POST(

@@ -1,7 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
+import { requireBotToken } from "@/lib/api/requireBotToken";
 import { z } from "zod";
 import { NextResponse } from "next/server";
-import { servicesConfig } from "@/lib/config/services";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import {
@@ -27,18 +26,11 @@ const surfaces = {
 const operation = z
   .object({ surface: z.enum(["features", "market"]), change: z.record(z.string(), z.unknown()) })
   .strict();
-function authorized(request: Request) {
-  const secret = servicesConfig.keirControlToken();
-  const actual = Buffer.from(request.headers.get("x-keir-control-token") ?? "");
-  if (!secret || secret.length < 32) return false;
-  const expected = Buffer.from(secret);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
 const route = "/api/discord-bot/operator-controls";
 const noCache = { headers: { "Cache-Control": "private, no-store" } };
 
 export async function GET(request: Request) {
-  if (!authorized(request)) return errorResponse(403, "Forbidden");
+  if (!requireBotToken(request, "keir-controls")) return errorResponse(403, "Forbidden");
   try {
     const tools = await Promise.all(
       Object.entries(surfaces).map(async ([name, surface]) => ({
@@ -54,7 +46,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!authorized(request)) return errorResponse(403, "Forbidden");
+  if (!requireBotToken(request, "keir-controls")) return errorResponse(403, "Forbidden");
   const actor = request.headers.get("x-discord-operator") ?? "";
   const origin = request.headers.get("x-discord-request") ?? "";
   if (!/^\d{17,20}$/.test(actor) || !/^\d{17,20}$/.test(origin))
