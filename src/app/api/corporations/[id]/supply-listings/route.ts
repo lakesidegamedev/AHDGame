@@ -45,14 +45,20 @@ async function access(context: Context) {
   if (denied) return { ok: false as const, response: denied };
   const config = await gameConfigCollection(db).findOne(
     { _id: "default" },
-    { projection: { supplyAgreementsEnabled: 1 } }
+    {
+      projection: {
+        supplyAgreementsEnabled: 1,
+        producerConsumerEconomyStage: 1,
+        producerConsumerEconomyStartTurn: 1,
+      },
+    }
   );
   if (!config?.supplyAgreementsEnabled)
     return {
       ok: false as const,
       response: errorResponse(403, "Supply agreements are not enabled."),
     };
-  return { ok: true as const, db, corp: resolved.corporation, userId: auth.user.userId };
+  return { ok: true as const, db, corp: resolved.corporation, userId: auth.user.userId, config };
 }
 
 /** Read only public advertisements, never private supply agreements. */
@@ -68,7 +74,7 @@ export async function GET(request: Request, context: Context) {
     if (!query.success) return errorResponse(400, "Invalid listing filter");
     const turn = await getCurrentTurn(a.db);
     const collection = supplyListingsCollection(a.db);
-    const [rows, own, viewerSectors, consumerConfig] = await Promise.all([
+    const [rows, own, viewerSectors] = await Promise.all([
       collection
         .find({
           expiresAtTurn: { $gt: turn },
@@ -85,10 +91,6 @@ export async function GET(request: Request, context: Context) {
       corporateSectorsCollection(a.db)
         .find({ corporationId: a.corp._id }, { projection: REACH_SECTOR_PROJECTION })
         .toArray(),
-      gameConfigCollection(a.db).findOne(
-        { _id: "default" },
-        { projection: { producerConsumerEconomyStage: 1, producerConsumerEconomyStartTurn: 1 } }
-      ),
     ]);
     const corps = await corporationsCollection(a.db)
       .find({ _id: { $in: [...rows, ...own].map((row) => row.corporationId) } })
@@ -108,8 +110,8 @@ export async function GET(request: Request, context: Context) {
           row.commodity,
           turn,
           consumerEconomyShare(
-            consumerConfig?.producerConsumerEconomyStage,
-            consumerConfig?.producerConsumerEconomyStartTurn,
+            a.config?.producerConsumerEconomyStage,
+            a.config?.producerConsumerEconomyStartTurn,
             turn
           )
         ),
