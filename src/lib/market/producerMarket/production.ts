@@ -103,14 +103,8 @@ export function advanceProducerEconomy(
     input.blockedAccountPairs?.map(([id, blocked]) => [id, new Set(blocked)])
   );
   const clock = stageClock(timings);
+  const setupClock = stageClock(timings);
   if (timings) timings.preparedRebuilds = 0;
-  let setupClock = performance.now();
-  const setupLap = (key: string) => {
-    if (!timings) return;
-    const now = performance.now();
-    addStageTiming(timings, key, now - setupClock);
-    setupClock = now;
-  };
   const carryRates: Readonly<Record<string, number>> =
     input.carryLossByCommodity ?? COMMODITY_SPOILAGE_PER_TURN;
   const countryOfProducer = input.countryOfProducer;
@@ -599,7 +593,7 @@ export function advanceProducerEconomy(
   }
   // Unmet local healthcare demand may buy from neighbouring states (stateServiceSpillRules).
   markStateServiceSpill(consumerOrders);
-  setupLap("setupPayablesHouseholdsMs");
+  setupClock.lap("setupPayablesHouseholdsMs");
   const orders = [...consumerOrders];
   const originalCash = new Map(input.accounts.map((a) => [a.id, a.cash]));
   const plannedById = new Map(
@@ -642,7 +636,7 @@ export function advanceProducerEconomy(
     inputCredit,
     offers,
   });
-  setupLap("setupInputOrdersMs");
+  setupClock.lap("setupInputOrdersMs");
   const postedOffers = new Map(offers.map((o) => [o.id, o]));
   // Posted prices are fixed from here, so one landed-price gate serves every pass.
   const landedGate = input.importTariffs ? landedPriceGate(offers, input.importTariffs) : null;
@@ -792,7 +786,7 @@ export function advanceProducerEconomy(
     offers
   );
   const preparedInputMeta = indexById(preparedSeedInputs);
-  setupLap("setupGateWideSortMs");
+  setupClock.lap("setupGateWideSortMs");
   const hasExcludedBuyers = excludedBuyers.size > 0;
   const buildTrialInput = (
     track: boolean,
@@ -1016,7 +1010,7 @@ export function advanceProducerEconomy(
       storeCapacityByState,
     });
     const { planPlanningInputs, orderIdsForInput } = tables;
-    setupLap("setupPlanningTablesMs");
+    setupClock.lap("setupPlanningTablesMs");
     clock.lap("economySetupMs");
     const storeResaleRunUnits = (
       costOf?: (id: string) => number | undefined,
