@@ -80,10 +80,18 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   }>(db).findOne({ _id: "current" }, { projection: { preset: 1, worldEpochId: 1 } });
   const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   const currencyFor = (countryId: CountryId) => homeCurrency(countryId, preset);
-  let banks = await centralBanksCollection(db).find({}).toArray();
+  const bankProjection = {
+    countryId: 1,
+    externalBroadMoney: 1,
+    reserveBalance: 1,
+    forexRevenue: 1,
+    spreadFeeReserveBalances: 1,
+    netMoneyCreatedLifetime: 1,
+  };
+  let banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
   if (banks.some((bank) => bank.externalBroadMoney == null)) {
     await seedMoneySupplyBaselines(db, preset);
-    banks = await centralBanksCollection(db).find({}).toArray();
+    banks = await centralBanksCollection(db).find({}, { projection: bankProjection }).toArray();
   }
   const [
     characters,
@@ -168,7 +176,10 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
       .find({}, { projection: { currencyCountryId: 1, balanceLocal: 1 } })
       .toArray(),
     bondsCollection(db)
-      .find({ issuerType: "sovereign", matured: false, defaulted: false })
+      .find(
+        { issuerType: "sovereign", matured: false, defaulted: false },
+        { projection: { countryId: 1, currencyCode: 1, totalIssued: 1, centralBankHoldings: 1 } }
+      )
       .toArray(),
     statesCollection<{ _id: string; countryId?: string; population?: number }>(db)
       .find({}, { projection: { countryId: 1, population: 1 } })
@@ -382,8 +393,10 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   }
 
   // New money paid to households, from the money-move ledger itself.
-  const newHouseholdIncome = await newHouseholdIncomeMinted(db, turn);
-  const spendingPower = await householdSpendingPowerMinted(db, turn);
+  const [newHouseholdIncome, spendingPower] = await Promise.all([
+    newHouseholdIncomeMinted(db, turn),
+    householdSpendingPowerMinted(db, turn),
+  ]);
 
   const now = new Date();
   let written = 0;
@@ -406,7 +419,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
         accountingVersion: MONEY_ACCOUNTING_VERSION,
         turn: { $lte: Math.max(0, turn - 12) },
       },
-      { sort: { turn: -1 } }
+      { sort: { turn: -1 }, projection: { turn: 1, m2: 1 } }
     );
     const doc: MoneySupplySnapshot = {
       _id: `${turn}:${currencyCode}`,
@@ -438,9 +451,15 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     written++;
   }
 
-  for (const bank of banks) {
-    await writeSnapshot(bank.countryId, bank._id, bank.netMoneyCreatedLifetime ?? 0);
-  }
+  const writesByCurrency = new Map<CurrencyCode, Array<() => Promise<void>>>();
+  const queueSnapshot = (countryId: CountryId, bankId: string, netMoneyCreatedLifetime: number) => {
+    const currencyCode = currencyFor(countryId);
+    const queue = writesByCurrency.get(currencyCode) ?? [];
+    queue.push(() => writeSnapshot(countryId, bankId, netMoneyCreatedLifetime));
+    writesByCurrency.set(currencyCode, queue);
+  };
+  for (const bank of banks)
+    queueSnapshot(bank.countryId, bank._id, bank.netMoneyCreatedLifetime ?? 0);
 
   // Countries with no central bank still accumulate real money-supply
   // components above, keyed by their own currency. The loop below writes a
@@ -457,8 +476,14 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     const currencyCode = currencyFor(countryId);
     if (writtenCurrencies.has(currencyCode)) continue;
     writtenCurrencies.add(currencyCode);
-    await writeSnapshot(countryId, countryId, 0);
+    queueSnapshot(countryId, countryId, 0);
   }
+
+  await Promise.all(
+    [...writesByCurrency.values()].map(async (queue) => {
+      for (const write of queue) await write();
+    })
+  );
 
   return written;
 }
