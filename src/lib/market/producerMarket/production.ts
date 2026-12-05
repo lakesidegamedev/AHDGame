@@ -833,7 +833,9 @@ export function advanceProducerEconomy(
     };
   };
   const usePrepared = canPrepareRustSettleProducerMarket(input);
-  let prepared: ReturnType<typeof bindPreparedProductionMarket> | null = null;
+  const preparedRef: { current: ReturnType<typeof bindPreparedProductionMarket> | null } = {
+    current: null,
+  };
   try {
     let preparedBuyers: readonly PurchaseOrder[] | undefined;
     let preparedSpillover: ReadonlyMap<string, number> | undefined;
@@ -849,15 +851,15 @@ export function advanceProducerEconomy(
       const spillover = spilloverUnits.size > 0 ? spilloverUnits : undefined;
       if (preparedBuyers !== buyerOrders || preparedSpillover !== spillover) {
         if (
-          prepared &&
+          preparedRef.current &&
           preparedSpillover === spillover &&
-          prepared.patchBuyerOrdersIfCompatible(buying(buyerOrders))
+          preparedRef.current.patchBuyerOrdersIfCompatible(buying(buyerOrders))
         ) {
           preparedBuyers = buyerOrders;
-          return prepared;
+          return preparedRef.current;
         }
-        prepared?.dispose();
-        prepared = null;
+        preparedRef.current?.dispose();
+        preparedRef.current = null;
         const trialInput = buildTrialInput(true, buyerOrders, false);
         const base = prepareRustSettleProducerMarket(
           trialInput,
@@ -865,7 +867,7 @@ export function advanceProducerEconomy(
         );
         if (base) {
           try {
-            prepared = bindPreparedProductionMarket(base, {
+            preparedRef.current = bindPreparedProductionMarket(base, {
               cash,
               credit: inputCredit,
               excludedBuyers,
@@ -884,7 +886,7 @@ export function advanceProducerEconomy(
         preparedBuyers = buyerOrders;
         preparedSpillover = spillover;
       }
-      return prepared;
+      return preparedRef.current;
     };
     const trial = (track = false, buyerOrders = consumerOrders, omitReceiptFills = false) => {
       trialRuns++;
@@ -1445,6 +1447,6 @@ export function advanceProducerEconomy(
       ),
     };
   } finally {
-    prepared?.dispose();
+    preparedRef.current?.dispose();
   }
 }
