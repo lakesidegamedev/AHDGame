@@ -127,7 +127,16 @@ export async function runNppSubhourTick(
       profileAllows?.(phase) !== false &&
       (phase !== "nppCorporateAttacks" || !state.corporationActionsPaused)
   );
-  if (!phases.length) return null;
+  const hasCatchup =
+    group === "groupB" &&
+    GROUP_PHASES.groupA.some(
+      (phase) =>
+        state.subhourNppTurns?.completed?.[phase] !== turn &&
+        economyAllows?.(phase) !== false &&
+        profileAllows?.(phase) !== false &&
+        (phase !== "nppCorporateAttacks" || !state.corporationActionsPaused)
+    );
+  if (!phases.length && !hasCatchup) return null;
 
   const generation = {
     _id: "current" as const,
@@ -150,7 +159,7 @@ export async function runNppSubhourTick(
       processingHoldReason: null,
       processingTargetTurn: null,
       resetAdmissionId: null,
-      ...(phases.includes("nppCorporateAttacks")
+      ...(group === "groupA" && phases.includes("nppCorporateAttacks")
         ? { corporationActionsPaused: { $ne: true } }
         : {}),
       [attempt]: { $ne: turn },
@@ -204,15 +213,40 @@ export async function runNppSubhourTick(
       });
       if (stamp.matchedCount !== 1) throw new Error("NPP sub-hour tick lost its processing lock");
     };
-    for (const phase of phases) {
-      try {
-        await complete(phase);
-      } catch (error) {
-        steps[phase] = { error: error instanceof Error ? error.message : String(error) };
-        Sentry.captureException(error, { tags: { component: "cron", job: "nppSubhour", phase } });
-        break;
+    const runPhases = async (groupPhases: readonly NppSubhourPhase[]) => {
+      for (const phase of groupPhases) {
+        try {
+          await complete(phase);
+        } catch (error) {
+          steps[phase] = { error: error instanceof Error ? error.message : String(error) };
+          Sentry.captureException(error, { tags: { component: "cron", job: "nppSubhour", phase } });
+          break;
+        }
+      }
+    };
+    if (group === "groupB") {
+      // Read completion stamps under the shared lock so a just-finished Group A
+      // tick cannot be repeated from the snapshot taken before this claim.
+      const lockedState = await collection.findOne(owned, {
+        projection: { subhourNppTurns: 1, corporationActionsPaused: 1 },
+      });
+      if (!lockedState) throw new Error("NPP sub-hour tick lost its processing lock");
+      const catchup = GROUP_PHASES.groupA.filter(
+        (phase) =>
+          lockedState.subhourNppTurns?.completed?.[phase] !== turn &&
+          economyAllows?.(phase) !== false &&
+          profileAllows?.(phase) !== false &&
+          (phase !== "nppCorporateAttacks" || !lockedState.corporationActionsPaused)
+      );
+      if (catchup.length > 0) {
+        const stamp = await collection.updateOne(owned, {
+          $set: { "subhourNppTurns.attempted.groupA": turn },
+        });
+        if (stamp.matchedCount !== 1) throw new Error("NPP sub-hour tick lost its processing lock");
+        await runPhases(catchup);
       }
     }
+    await runPhases(phases);
     return { turn, steps, ms: Date.now() - started };
   } finally {
     clearInterval(heartbeat);

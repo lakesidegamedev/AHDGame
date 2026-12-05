@@ -31,6 +31,7 @@ vi.mock("@/lib/economy/queries/privateEnterpriseGate", async (importOriginal) =>
 });
 import { partitionOpenMarkets } from "@/lib/economy/queries/privateEnterpriseGate";
 import { processNppCorporationDecisions } from "./nppCorporationBehavior";
+import { glutStaggerEligible } from "./npp/cohort";
 
 const CURRENT_YEAR = 1970;
 const TURN = 900;
@@ -130,6 +131,30 @@ describe("processNppCorporationDecisions - command economy", () => {
     await processNppCorporationDecisions(db, TURN, new Date());
 
     expect(partitionOpenMarkets).toHaveBeenCalledTimes(1);
+  });
+
+  it("evaluates a four-cohort corporation once per four turns on its entry slot", async () => {
+    const ru = makeCorp("RU", "CEN");
+    const sector = makeOwnedSector(ru, "CEN");
+    const state = makeState("RU", "CEN");
+    const db = makeDb({ corporations: [ru], corporateSectors: [sector], states: [state] });
+    const evaluated: number[] = [];
+
+    for (let turn = TURN; turn < TURN + 8; turn++) {
+      vi.mocked(partitionOpenMarkets).mockClear();
+      await processNppCorporationDecisions(db, turn, new Date(), false, {
+        corporations: [ru],
+        cohortParity: { modulus: 4, remainder: turn % 4 },
+        globalSectors: [sector],
+        states: [state],
+        issuerBondsByCorpId: new Map(),
+        heldBondsByCorpId: new Map(),
+      });
+      if (vi.mocked(partitionOpenMarkets).mock.calls.length > 0) evaluated.push(turn);
+    }
+
+    expect(evaluated).toHaveLength(2);
+    expect(evaluated.some((turn) => glutStaggerEligible(ru._id.toString(), turn))).toBe(true);
   });
 
   it("returns the real blocked set, so RU, CN and UKR are excluded from entry", async () => {

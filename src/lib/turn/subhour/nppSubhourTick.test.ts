@@ -72,6 +72,8 @@ describe("NPP sub-hour ticks", () => {
 
     const result = await runNppSubhourTick("groupB", now, db);
     expect(result?.steps).toEqual({
+      nppCorporateAttacks: { attacks: 1 },
+      nppUnionBehavior: { contractsSigned: 1 },
       nppBillSponsorship: { billsProposed: 0 },
       nppBehavior: { error: "vote failed" },
     });
@@ -85,8 +87,8 @@ describe("NPP sub-hour ticks", () => {
     expect(await state()).toMatchObject({
       isProcessing: false,
       subhourNppTurns: {
-        attempted: { groupB: 57 },
-        completed: { nppBillSponsorship: 57 },
+        attempted: { groupA: 57, groupB: 57 },
+        completed: { nppCorporateAttacks: 57, nppUnionBehavior: 57, nppBillSponsorship: 57 },
       },
     });
 
@@ -123,6 +125,57 @@ describe("NPP sub-hour ticks", () => {
     });
   });
 
+  it("catches up only unfinished Group A phases before Group B", async () => {
+    const { db, state } = world({
+      subhourNppTurns: {
+        attempted: { groupA: 57 },
+        completed: { nppCorporateAttacks: 57 },
+      },
+    });
+    await runNppSubhourTick("groupB", now, db);
+    expect(mocks.attacks).not.toHaveBeenCalled();
+    expect(mocks.unions).toHaveBeenCalledExactlyOnceWith(db, 57);
+    expect(mocks.unions).toHaveBeenCalledBefore(mocks.sponsor);
+    expect(await state()).toMatchObject({
+      subhourNppTurns: {
+        completed: { nppCorporateAttacks: 57, nppUnionBehavior: 57 },
+      },
+    });
+  });
+
+  it("does not repeat Group A after its tick completed", async () => {
+    const { db } = world();
+    await runNppSubhourTick("groupA", now, db);
+    await runNppSubhourTick("groupB", now, db);
+    expect(mocks.attacks).toHaveBeenCalledTimes(1);
+    expect(mocks.unions).toHaveBeenCalledTimes(1);
+    expect(mocks.sponsor).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs Group B when a Group A catch-up phase fails", async () => {
+    const { db, state } = world();
+    mocks.attacks.mockRejectedValueOnce(new Error("attack failed"));
+    const result = await runNppSubhourTick("groupB", now, db);
+    expect(result?.steps.nppCorporateAttacks).toEqual({ error: "attack failed" });
+    expect(mocks.unions).not.toHaveBeenCalled();
+    expect(mocks.sponsor).toHaveBeenCalledExactlyOnceWith({});
+    expect(await state()).toMatchObject({
+      subhourNppTurns: {
+        completed: { nppBillSponsorship: 57, nppBehavior: 57, nppActionProcessing: 57 },
+      },
+    });
+  });
+
+  it("keeps paused corporate attacks out of Group B catch-up", async () => {
+    const { db, state } = world({ corporationActionsPaused: true });
+    await runNppSubhourTick("groupB", now, db);
+    expect(mocks.attacks).not.toHaveBeenCalled();
+    expect(mocks.unions).toHaveBeenCalledTimes(1);
+    expect(await state()).toMatchObject({
+      subhourNppTurns: { completed: { nppUnionBehavior: 57 } },
+    });
+  });
+
   it.each([
     ["inactive", { isActive: false }],
     ["processing", { isProcessing: true }],
@@ -146,8 +199,10 @@ describe("NPP sub-hour ticks", () => {
 
   it("leaves all phases to sim sandboxes and local singleplayer", async () => {
     expect(await runNppSubhourTick("groupA", now, world({}, { simSandbox: true }).db)).toBeNull();
+    expect(await runNppSubhourTick("groupB", now, world({}, { simSandbox: true }).db)).toBeNull();
     mocks.singleplayer.mockReturnValue(true);
     expect(await runNppSubhourTick("groupA", now, world().db)).toBeNull();
+    expect(await runNppSubhourTick("groupB", now, world().db)).toBeNull();
     expect(mocks.attacks).not.toHaveBeenCalled();
   });
 
