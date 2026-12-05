@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
-import type { BoardBasis } from "@/lib/military/procurementBoard/rules";
+import type { BoardBasis, BoardUrgency } from "@/lib/military/procurementBoard/rules";
 
 /**
  * One posted requirement on a country's defence board.
@@ -31,6 +31,8 @@ export interface DefenceBoardOffer {
   minStanding: number;
   /** Why the ministry posted it. */
   basis: BoardBasis;
+  /** Absent on postings written before rush orders existed; read as standard. */
+  urgency?: BoardUrgency;
   /** Where the requirement came from, in plain text, for the board to explain itself. */
   note: string;
   postedTurn: number;

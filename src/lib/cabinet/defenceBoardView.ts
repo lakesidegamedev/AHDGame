@@ -1,4 +1,5 @@
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
+import type { BoardUrgency } from "@/lib/military/procurementBoard/rules";
 
 /**
  * One requirement the ministry is posting for its own country, as the defence seat sees it.
@@ -18,6 +19,10 @@ export interface DefenceBoardPostingView {
   value: number;
   /** Why the ministry posted it: arsenal shortfall, reserve requirement or re-equipment. */
   basisText: string;
+  /** Rush orders pay more and are due sooner. */
+  urgency?: BoardUrgency;
+  /** Turns from signing to the delivery deadline. */
+  windowTurns?: number;
   note: string;
   postedTurn: number;
   expiresTurn: number;

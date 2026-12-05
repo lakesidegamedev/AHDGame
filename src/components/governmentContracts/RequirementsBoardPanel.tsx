@@ -68,8 +68,12 @@ export function RequirementsBoardPanel({
                     {p.name} <span className="font-normal text-muted">{p.note}</span>
                   </p>
                   <p className="mt-0.5 text-body-sm text-muted">
+                    {p.urgency === "urgent" ? (
+                      <span className="font-semibold text-warning">Rush · </span>
+                    ) : null}
                     {p.basisText} · {DOMAIN_LABEL[p.component] ?? p.component} grade {p.grade} ·{" "}
                     {formatCount(p.lots)} lots at {money(p.pricePerLot)} per lot
+                    {p.windowTurns ? ` · ${p.windowTurns} turns to deliver` : null}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
