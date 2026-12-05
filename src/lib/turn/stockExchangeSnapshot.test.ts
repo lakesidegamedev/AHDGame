@@ -37,6 +37,7 @@ describe("stockExchangeSnapshot", () => {
   let mockCollection: ReturnType<typeof vi.fn<(name: string) => any>>;
   let mockUpdateOne: ReturnType<typeof vi.fn>;
   let intradayBulkWrite: ReturnType<typeof vi.fn>;
+  let snapshotBulkWrite: ReturnType<typeof vi.fn>;
 
   const createMockChain = (result: any[]) => ({
     find: vi.fn().mockReturnThis(),
@@ -55,12 +56,19 @@ describe("stockExchangeSnapshot", () => {
     resetCorpFxRateCacheForTests();
     mockUpdateOne = vi.fn();
     intradayBulkWrite = vi.fn().mockResolvedValue({ ok: 1 });
+    snapshotBulkWrite = vi.fn().mockImplementation(async (ops) => {
+      for (const op of ops) {
+        const { filter, update, upsert } = op.updateOne;
+        mockUpdateOne(filter, update, { upsert });
+      }
+      return { ok: 1 };
+    });
     // Default collection mock: returns an empty chain (find/sort/project/aggregate/toArray).
     // Individual tests override with `.mockReturnValueOnce(createMockChain([...]))` for the
     // collections they care about; any collection not covered falls through to this default
     // empty chain, so new upstream fetches (e.g. federalBudget for tax-rate lookups) don't
     // blow up pre-existing tests.
-    mockCollection = vi.fn().mockImplementation(() => ({
+    mockCollection = vi.fn().mockImplementation((name) => ({
       find: vi.fn().mockReturnThis(),
       sort: vi.fn().mockReturnThis(),
       project: vi.fn().mockReturnThis(),
@@ -70,7 +78,7 @@ describe("stockExchangeSnapshot", () => {
       findOne: vi.fn().mockResolvedValue(null),
       updateOne: mockUpdateOne,
       updateMany: vi.fn().mockResolvedValue({ matchedCount: 0, modifiedCount: 0 }),
-      bulkWrite: intradayBulkWrite,
+      bulkWrite: name === "stockExchangeSnapshots" ? snapshotBulkWrite : intradayBulkWrite,
     }));
 
     mockDb = {
@@ -511,7 +519,10 @@ describe("stockExchangeSnapshot", () => {
         states: createMockChain([createState()]),
         exchangeRates: createMockChain([]),
         corporateGroups: createMockChain([]),
-        stockExchangeSnapshots: Object.assign(createMockChain([]), { updateOne: mockUpdateOne }),
+        stockExchangeSnapshots: Object.assign(createMockChain([]), {
+          updateOne: mockUpdateOne,
+          bulkWrite: snapshotBulkWrite,
+        }),
         marketIndexIntraday: Object.assign(createMockChain([]), {
           bulkWrite: intradayBulkWrite,
         }),
@@ -721,6 +732,18 @@ describe("stockExchangeSnapshot", () => {
 
       await generateStockExchangeSnapshots(100, mockDb);
 
+      expect(snapshotBulkWrite).toHaveBeenCalledOnce();
+      expect(snapshotBulkWrite).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            updateOne: expect.objectContaining({ filter: { _id: "nyse" } }),
+          }),
+          expect.objectContaining({
+            updateOne: expect.objectContaining({ filter: { _id: "global" } }),
+          }),
+        ]),
+        { ordered: false }
+      );
       // One batched intraday write now covers all venues and global sectors.
       expect(mockUpdateOne).toHaveBeenCalledTimes(ALL_EXCHANGES.length + 1);
       expect(intradayBulkWrite).toHaveBeenCalledWith(
