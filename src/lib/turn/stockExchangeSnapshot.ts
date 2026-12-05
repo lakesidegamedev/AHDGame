@@ -352,7 +352,9 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       const stateCountryMap = new Map(allStates.map((s) => [s._id, s.countryId]));
 
       // SP4 §4a: political margin overlays for playable regions.
-      const politicalDocs = await politicalMetricsCollection(database).find({}).toArray();
+      const politicalDocs = await politicalMetricsCollection(database)
+        .find({}, { projection: { values: 1 } })
+        .toArray();
       const politicalBaseModifiersByState = new Map(
         politicalDocs.map((doc) => [String(doc._id), buildPoliticalBaseModifiers(doc.values)])
       );
@@ -373,7 +375,23 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       const imfFacilityInterestReceivedDailyByCorpId = new Map<string, number>();
 
       // Fetch outstanding bonds for interest cost calculation + coupon income from held bonds
-      const allBonds = await bondsCollection(database).find({ matured: false }).toArray();
+      const allBonds = await bondsCollection(database)
+        .find(
+          { matured: false },
+          {
+            projection: {
+              corporationId: 1,
+              countryId: 1,
+              currencyCode: 1,
+              couponRate: 1,
+              totalIssued: 1,
+              defaulted: 1,
+              "holders.corporationId": 1,
+              "holders.units": 1,
+            },
+          }
+        )
+        .toArray();
       const bondsByCorpId = new Map<string, Bond[]>();
       for (const bond of allBonds) {
         if (!bond.corporationId) continue;
@@ -958,7 +976,7 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       // Valuation, not settlement: this snapshot is what the market page renders and
       // what cross-corp ranking sorts on, so a currency with no rate row must fall
       // back to its authored era rate rather than to 1.0. See loadValuationFxRates.
-      const fxByCurrency = await loadValuationFxRates(database);
+      const fxByCurrency = fxByCurrencySnapshot;
       const currencyByCorpId = new Map<string, { code: CurrencyCode | undefined; rate: number }>();
       for (const corp of corporations) {
         currencyByCorpId.set(corp._id.toString(), {
@@ -1061,10 +1079,15 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
 
       // Upsert all snapshots
       const collection = stockExchangeSnapshotsCollection(database);
-      await Promise.all(
-        snapshots.map((snapshot) =>
-          collection.updateOne({ _id: snapshot._id }, { $set: snapshot }, { upsert: true })
-        )
+      await collection.bulkWrite(
+        snapshots.map((snapshot) => ({
+          updateOne: {
+            filter: { _id: snapshot._id },
+            update: { $set: snapshot },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
       );
 
       // Intraday index levels for real OHLC candles. Raw anchor market cap per

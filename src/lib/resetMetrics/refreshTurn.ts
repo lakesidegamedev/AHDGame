@@ -230,7 +230,7 @@ export async function refreshResetMetricSnapshotsTurn(input: {
           },
         };
       }),
-      { ordered: true }
+      { ordered: false }
     );
     if (written.matchedCount !== pending.length) {
       throw new Error("Reset metric turn lost its world-bound compare-and-swap");

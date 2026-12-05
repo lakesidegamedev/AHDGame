@@ -75,8 +75,9 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 /** Concurrent country settlements; a shared payee or pool still orders them. */
 const TREASURY_LANES = 8;
-/** Bank claims settle against shared bank escrows and insurance funds. */
-const BANK_CLAIMS_KEY = "bankSovereignClaims";
+/** Bank claims settle against bank escrows and currency insurance funds. */
+const bankClaimKey = (bankId: string) => `bankSovereignClaims:${bankId}`;
+const bankInsuranceKey = (currencyCode: string) => `bankInsurance:${currencyCode}`;
 
 /**
  * The fields this phase reads off a budget, and nothing else.
@@ -431,6 +432,12 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       ? await settleableSovereignCouponHolderKeys(db, couponCashBounds, receiptClaimIds)
       : new Map<string, Set<string>>();
   const bondHolderKeysByCountry = new Map<string, Set<string>>();
+  const budgetCurrencyByCountry = new Map(
+    allBudgets.map((budget) => [
+      String(budget.countryId ?? budget._id),
+      resolveCountryCurrencyCode(budget) ?? "USD",
+    ])
+  );
   for (const bond of sovereignBonds) {
     const country = String(bond.countryId);
     const set = bondHolderKeysByCountry.get(country) ?? new Set<string>();
@@ -441,7 +448,12 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       if (holder.corporationId) set.add(`corporations:${holder.corporationId.toHexString()}`);
       if (holder.fundId) set.add(`indexFunds:${holder.fundId.toHexString()}`);
       if (holder.nppId) set.add(`npps:${holder.nppId.toHexString()}`);
-      if (holder.bankId) set.add(BANK_CLAIMS_KEY);
+      if (holder.bankId) {
+        set.add(bankClaimKey(holder.bankId.toHexString()));
+        set.add(
+          bankInsuranceKey(bond.currencyCode ?? budgetCurrencyByCountry.get(country) ?? "USD")
+        );
+      }
     }
     bondHolderKeysByCountry.set(country, set);
   }
@@ -457,7 +469,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     if (b.sovereignCouponClaims?.length)
       for (const claim of b.sovereignCouponClaims)
         keys.push(`bondMarketPools:${claim.currencyCode}`);
-    if (b.bankSovereignClaims?.length) keys.push(BANK_CLAIMS_KEY);
+    for (const claim of b.bankSovereignClaims ?? []) {
+      keys.push(bankClaimKey(claim.bankId), bankInsuranceKey(claim.currencyCode));
+    }
     return keys;
   };
   // One preparation for the whole cohort. The queue read, the frozen-claim
@@ -616,7 +630,11 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       const currencyCode = resolveCountryCurrencyCode(b) ?? "USD";
       const valuation = valuationFor(b);
       const bankCouponPlan = bankTreasury
-        ? bankCouponPlanForCountry(sovereignBonds, String(b.countryId ?? b._id), currencyCode)
+        ? bankCouponPlanForCountry(
+            bondsByCountry.get(String(b.countryId ?? b._id)) ?? [],
+            String(b.countryId ?? b._id),
+            currencyCode
+          )
         : [];
       const bankCouponAmount = bankCouponPlan.reduce((sum, plan) => sum + plan.amountLocal, 0);
       const accrualInput = {
