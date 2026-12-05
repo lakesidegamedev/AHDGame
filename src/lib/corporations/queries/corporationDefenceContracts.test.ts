@@ -315,4 +315,45 @@ describe("loadCorporationDefenceContracts", () => {
 
     expect(v.board[0].turnsLeft).toBe(7);
   });
+
+  // The board must stay a market: one supplier holding the ceiling is offered nothing more,
+  // even though its plants and standing would otherwise qualify.
+  it("stops a supplier that already holds the board order cap", async () => {
+    const held = Array.from({ length: 6 }, () =>
+      contract({ boardOfferId: new ObjectId().toHexString(), status: "active" })
+    );
+    const v = await loadCorporationDefenceContracts(
+      stubDb({
+        contracts: held,
+        sectors: [sector()],
+        corp: { countryId: "US" },
+        board: [
+          {
+            _id: new ObjectId(),
+            countryId: "US",
+            name: "M48 Patton",
+            component: "ground",
+            grade: 0,
+            lots: 4,
+            pricePerLot: 1_000,
+            windowTurns: 6,
+            minStanding: 0,
+            basis: "deficit",
+            note: "Medium tank battalion",
+            postedTurn: 10,
+            expiresTurn: 18,
+            status: "open",
+          },
+        ],
+      }),
+      CORP_ID,
+      1953,
+      11
+    );
+
+    expect(v.liveBoardOrders).toBe(6);
+    expect(v.boardOrderCap).toBe(6);
+    expect(v.board[0].eligible).toBe(false);
+    expect(v.board[0].ineligibleReason).toContain("board orders");
+  });
 });
