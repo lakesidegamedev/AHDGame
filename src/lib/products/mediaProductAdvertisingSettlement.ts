@@ -613,21 +613,23 @@ export async function settleProductAdvertisingObligations(
   // resumed order that may still pay sellers directly, per seller.
   const lock = new KeyedQueue();
   const touchedByRow: string[][] = parsed.map(() => []);
-  const work = parsed.map((entry, index) => ({ entry, index }));
+  const work = parsed.map((entry, index) => {
+    const lockKeys = [`corporations:${entry.row._id.toHexString()}`];
+    entry.due.forEach((obligation, i) => {
+      lockKeys.push(`pool:${clearingPoolId(family, obligation.buyerCurrencyCode)}`);
+      if (!priorKeys.has(entry.keys[i])) return;
+      for (const seller of obligation.sellerAllocations)
+        lockKeys.push(`corporations:${seller.corporationId}`);
+    });
+    return { entry, index, lockKeys };
+  });
   const poolKey = (entry: (typeof parsed)[number]) =>
     entry.due[0] ? clearingPoolId(family, entry.due[0].buyerCurrencyCode) : "";
   await runInLanes(
     interleaveByKey(work, ({ entry }) => poolKey(entry)),
     PRODUCT_ADVERTISING_LANES,
-    async ({ entry, index }) => {
-      const keys = [`corporations:${entry.row._id.toHexString()}`];
-      entry.due.forEach((obligation, i) => {
-        keys.push(`pool:${clearingPoolId(family, obligation.buyerCurrencyCode)}`);
-        if (!priorKeys.has(entry.keys[i])) return;
-        for (const seller of obligation.sellerAllocations)
-          keys.push(`corporations:${seller.corporationId}`);
-      });
-      touchedByRow[index] = await lock.run(keys, () => settleRow(entry));
+    async ({ entry, index, lockKeys }) => {
+      touchedByRow[index] = await lock.run(lockKeys, () => settleRow(entry));
     }
   );
   for (const rowTouched of touchedByRow) for (const id of rowTouched) touchCorporation(id);

@@ -2,6 +2,7 @@ import { KeyedQueue } from "@/lib/turn/settlementLanes";
 import { serviceNpcBulkBook, type NpcBulkInput } from "@/lib/banking/npcBulkLoanService";
 
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
+import type { IncomePayoutReferenceContext } from "@/lib/budget/incomePayoutContext";
 
 import type { ObjectId, Db } from "mongodb";
 
@@ -41,7 +42,7 @@ import { playerDepositRatePercent } from "@/lib/banking/rates";
 import { depositCeilingFromSectors, getBankDepositCeiling } from "@/lib/banking/capacityAllocation";
 import { roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
 
-import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
@@ -63,6 +64,8 @@ export type DepositTaker = {
 };
 
 export type BankPassCaches = {
+  referenceContext?: IncomePayoutReferenceContext;
+  depositInterestEntries?: TxInput[];
   namedLoansByBank?: ReadonlyMap<string, readonly BankLoan[]>;
   eraUnitScale?: number;
   npcShareByBankId: Map<string, number>;
@@ -376,7 +379,8 @@ export async function processOneBank(
         income: paid,
         destination: "currencyBalances.savings." + currency,
         interest: { authoritative: true, bankId: corp._id },
-      }))
+      })),
+      { referenceContext: caches.referenceContext }
     );
     const withheld = settledIncome.reduce((sum, credit) => sum + credit.gross - credit.net, 0);
     for (const credit of settledIncome)
@@ -385,30 +389,29 @@ export async function processOneBank(
     cashReserves = Math.max(0, cashReserves - withheld);
     playerInterestSettled = playerInterestPaid;
     {
-      const thresholds = caches.txThresholds ?? (await loadTxThresholds(db));
-      await emitTxBulk(
-        db,
-        credits.map(({ pc, paid }) => ({
-          type: "bank_deposit_interest" as const,
-          turn,
-          createdAt: new Date(),
-          subjectType: "character" as const,
-          subjectId: pc.characterId,
-          subjectName: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
-          amount: paid,
-          currencyCode: currency,
-          counterpartyType: "corporation" as const,
-          counterpartyId: corp._id,
-          counterpartyName: corp.name,
-          meta: {
-            ratePercent: playerRatePercent,
-            retainedAsBacking: true,
-            incomeTaxAtSource: true,
-          },
-        })),
-        thresholds,
-        { turnLengthMinutes: caches.turnLengthMinutes }
-      );
+      const entries: TxInput[] = credits.map(({ pc, paid }) => ({
+        type: "bank_deposit_interest" as const,
+        turn,
+        createdAt: new Date(),
+        subjectType: "character" as const,
+        subjectId: pc.characterId,
+        subjectName: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
+        amount: paid,
+        currencyCode: currency,
+        counterpartyType: "corporation" as const,
+        counterpartyId: corp._id,
+        counterpartyName: corp.name,
+        meta: {
+          ratePercent: playerRatePercent,
+          retainedAsBacking: true,
+          incomeTaxAtSource: true,
+        },
+      }));
+      if (caches.depositInterestEntries) caches.depositInterestEntries.push(...entries);
+      else
+        await emitTxBulk(db, entries, caches.txThresholds ?? (await loadTxThresholds(db)), {
+          turnLengthMinutes: caches.turnLengthMinutes,
+        });
     }
   } else if (policy.savingsAccounts !== "authoritative") {
     const settled = await settleLegacyDepositInterest(

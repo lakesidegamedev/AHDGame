@@ -56,6 +56,8 @@ export interface ManufacturingDevelopmentCashSettlementArgs {
   /** Feature gate; disabled turns do not read or settle title advertising obligations. */
   mediaProductSlatesEnabled?: boolean;
   productLinesV2Enabled?: boolean;
+  /** Set when corporation rows include the advertising obligation and receipt fields. */
+  advertisingFieldsProjected?: boolean;
   /** Turn resume journal; absent or below stage 2 writes directly. */
   journal?: JournalContext;
 }
@@ -70,26 +72,75 @@ export async function applyOperatingCashThenDevelopmentCash(
   args: OperatingThenDevelopmentCashArgs
 ): Promise<{ paidReceipts: number; paidAmountAnchor: number }> {
   await args.applyOperatingCashWrites();
+  const missingMedia =
+    args.mediaProductSlatesEnabled &&
+    !args.advertisingFieldsProjected &&
+    args.corporations.some(
+      (corp) =>
+        corp.mediaProductAdvertisingObligationsV1 === undefined ||
+        corp.mediaProductAdvertisingReceiptV1 === undefined
+    );
+  const missingManufacturing =
+    args.productLinesV2Enabled &&
+    !args.advertisingFieldsProjected &&
+    args.corporations.some(
+      (corp) =>
+        corp.manufacturingProductAdvertisingObligationsV2 === undefined ||
+        corp.manufacturingProductAdvertisingReceiptV2 === undefined
+    );
+  const fallbackRows =
+    missingMedia || missingManufacturing
+      ? await corporationsCollection(args.db)
+          .find(
+            {
+              $or: [
+                ...(missingMedia
+                  ? [
+                      { "mediaProductAdvertisingObligationsV1.0": { $exists: true } },
+                      { "mediaProductAdvertisingReceiptV1.turn": args.turn },
+                    ]
+                  : []),
+                ...(missingManufacturing
+                  ? [
+                      { "manufacturingProductAdvertisingObligationsV2.0": { $exists: true } },
+                      { "manufacturingProductAdvertisingReceiptV2.turn": args.turn },
+                    ]
+                  : []),
+              ],
+            },
+            {
+              projection: {
+                _id: 1,
+                mediaProductAdvertisingObligationsV1: 1,
+                mediaProductAdvertisingReceiptV1: 1,
+                manufacturingProductAdvertisingObligationsV2: 1,
+                manufacturingProductAdvertisingReceiptV2: 1,
+              },
+            }
+          )
+          .toArray()
+      : [];
+  const fallbackById = new Map(fallbackRows.map((row) => [row._id.toString(), row]));
   const mediaCorporationIds = args.mediaProductSlatesEnabled
     ? args.corporations
-        .filter(
-          (corp) =>
-            corp.mediaProductAdvertisingObligationsV1 === undefined ||
-            corp.mediaProductAdvertisingReceiptV1 === undefined ||
-            corp.mediaProductAdvertisingObligationsV1.length > 0 ||
-            corp.mediaProductAdvertisingReceiptV1.turn === args.turn
-        )
+        .filter((corp) => {
+          const row = fallbackById.get(corp._id.toString()) ?? corp;
+          return (
+            (row.mediaProductAdvertisingObligationsV1?.length ?? 0) > 0 ||
+            row.mediaProductAdvertisingReceiptV1?.turn === args.turn
+          );
+        })
         .map((corp) => corp._id)
     : [];
   const manufacturingCorporationIds = args.productLinesV2Enabled
     ? args.corporations
-        .filter(
-          (corp) =>
-            corp.manufacturingProductAdvertisingObligationsV2 === undefined ||
-            corp.manufacturingProductAdvertisingReceiptV2 === undefined ||
-            corp.manufacturingProductAdvertisingObligationsV2.length > 0 ||
-            corp.manufacturingProductAdvertisingReceiptV2.turn === args.turn
-        )
+        .filter((corp) => {
+          const row = fallbackById.get(corp._id.toString()) ?? corp;
+          return (
+            (row.manufacturingProductAdvertisingObligationsV2?.length ?? 0) > 0 ||
+            row.manufacturingProductAdvertisingReceiptV2?.turn === args.turn
+          );
+        })
         .map((corp) => corp._id)
     : [];
   const [mediaAdvertisingIds, manufacturingAdvertisingIds] = await Promise.all([
