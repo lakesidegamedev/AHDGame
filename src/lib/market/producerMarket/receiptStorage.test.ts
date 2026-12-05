@@ -294,6 +294,85 @@ describe("chunked producer receipts", () => {
     sameContent(trusted, encodeReceipt(source));
   });
 
+  it("round-trips large primitive tables with optional fields and row key order", async () => {
+    const rows = Array.from({ length: 20_000 }, (_, id) =>
+      id % 3 === 0
+        ? { id, label: `row:${id}`, optional: undefined, active: true }
+        : id % 3 === 1
+          ? { active: false, id, optional: id / 7, label: null }
+          : { id, label: "日本", active: true }
+    );
+    const source = { rows };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    expect(encoded.chunks.length).toBeGreaterThan(1);
+    expect(
+      encoded.chunks.every((chunk) =>
+        decompress(chunk.payload).toString("utf8").includes('"$producerReceiptTable":1')
+      )
+    ).toBe(true);
+    const db = createInMemoryDb() as never;
+    await stageReceiptChunks(db, encoded.chunks);
+    const restored = (await decodeReceipt(db, encoded)) as {
+      rows: Record<string, unknown>[];
+    };
+    expect(restored).toEqual(JSON.parse(JSON.stringify(source)));
+    rows.forEach((row, index) => {
+      expect(Object.keys(restored.rows[index])).toEqual(
+        Object.keys(row).filter((key) => row[key as keyof typeof row] !== undefined)
+      );
+    });
+  });
+
+  it("decodes table, generic, gzip and zstd chunks in one receipt", async () => {
+    const source = {
+      flat: Array.from({ length: 1000 }, (_, id) => ({ id, amount: id / 2 })),
+      nested: Array.from({ length: 200 }, (_, id) => ({ id, data: { id } })),
+    };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    expect(
+      encoded.chunks.some(
+        (chunk) => !Array.isArray(JSON.parse(decompress(chunk.payload).toString()))
+      )
+    ).toBe(true);
+    expect(
+      encoded.chunks.some((chunk) =>
+        Array.isArray(JSON.parse(decompress(chunk.payload).toString()))
+      )
+    ).toBe(true);
+    const generic = encoded.chunks.find((chunk) =>
+      Array.isArray(JSON.parse(decompress(chunk.payload).toString()))
+    )!;
+    generic.payload = gzipSync(decompress(generic.payload)).toString("base64");
+    const db = createInMemoryDb() as never;
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toEqual(source);
+  });
+
+  it("rejects reserved fields in trusted tables and falls back for mixed rows", async () => {
+    await expect(
+      encodeReceiptAsync(
+        { rows: Array.from({ length: 200 }, () => ({ $producerReceiptTable: 1 })) },
+        undefined,
+        { trustedPlain: true }
+      )
+    ).rejects.toThrow("Reserved producer receipt field");
+    await expect(
+      encodeReceiptAsync(
+        { rows: Array.from({ length: 200 }, () => ({ $producerReceiptFuture: 1 })) },
+        undefined,
+        { trustedPlain: true }
+      )
+    ).rejects.toThrow("Reserved producer receipt field");
+    const rows = Array.from({ length: 200 }, (_, id) =>
+      id === 100 ? { id, nested: { value: 1 } } : { id }
+    );
+    const encoded = await encodeReceiptAsync({ rows }, undefined, { trustedPlain: true });
+    expect(JSON.parse(decompress(encoded.chunks[0].payload).toString())).toBeInstanceOf(Array);
+    const db = createInMemoryDb() as never;
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toEqual({ rows });
+  });
+
   it("rejects invalid rows and still checks the budget across async compression", async () => {
     const rows = new Array<number>(129).fill(0);
     await expect(

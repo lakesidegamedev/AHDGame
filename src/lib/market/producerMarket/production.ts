@@ -55,6 +55,7 @@ import { landedPriceGate } from "./tariffRules";
 import { buildProducerInputOrders } from "./productionInputOrders";
 import { buildProducerOperatingResults } from "./productionResults";
 import { settleWithinProducerCredit } from "./creditClearing";
+import { closePlanningCredit } from "./planningCreditClosure";
 import { storeRunNeedsReduction } from "./rules/storeRunAdjustment";
 import {
   bindPreparedProductionMarket,
@@ -1077,6 +1078,10 @@ export function advanceProducerEconomy(
         plannedById.set(p.id, planned);
       }
       if (planning.siteChanges.length > 0) changed = true;
+      if (changed && planning.siteChanges.length === 0 && ready && passResult)
+        closePlanningCredit(ready, inputCredit, cutCredit, () => {
+          trialRuns++;
+        });
       planning.passes = pass + 1;
       recordPlanningPass(timings, planning.passes);
       clock.lap("planningOtherMs");
