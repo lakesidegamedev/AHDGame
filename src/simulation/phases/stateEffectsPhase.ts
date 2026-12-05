@@ -1,4 +1,5 @@
 import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
+import { runtimeConfig } from "@/lib/config/runtime";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { processRegionalDebt } from "@/lib/budget/regionalDebtTurn";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -242,7 +243,7 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
         runtime.runPhase("demographicEffects", async () => {
           const cadence = Math.max(
             1,
-            Math.floor(Number(process.env.AHD_DEMOGRAPHIC_EVERY_TURNS) || 4)
+            Math.floor(Number(runtimeConfig.demographicEveryTurns()) || 4)
           );
           const due = newTurn % cadence === 0 || context.calendarTurn % TURNS_PER_YEAR === 1;
           const legTypes = await getLegislationTypes();
@@ -302,7 +303,7 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
           await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
           const cadence = Math.max(
             1,
-            Math.floor(Number(process.env.AHD_POLITICAL_METRICS_EVERY_TURNS) || 4)
+            Math.floor(Number(runtimeConfig.politicalMetricsEveryTurns()) || 4)
           );
           if (newTurn % cadence !== 1 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
             await runtime.markPhaseSkipped(
@@ -329,7 +330,7 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
         // Appended after confidence decay; result (countriesUpdated) intentionally
         // not destructured. Recomputes SOCI from live corp revenue each turn.
         (async () => {
-          const cadence = Math.max(1, Number(process.env.AHD_SOCI_EVERY_TURNS) || 4);
+          const cadence = Math.max(1, Number(runtimeConfig.sociEveryTurns()) || 4);
           if (newTurn % cadence !== 3 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
             await runtime.markPhaseSkipped(
               "stateOwnershipConcentration",

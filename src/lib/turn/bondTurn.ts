@@ -1,4 +1,5 @@
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { runtimeConfig } from "@/lib/config/runtime";
 import {
   bondSettlementComponents,
   packBondSettlementComponents,
@@ -1315,7 +1316,7 @@ async function processBondTurnInScope(
     [
       "tail.bondHistory",
       async () => {
-        const cadence = Math.max(1, Number(process.env.AHD_BOND_HISTORY_EVERY_TURNS) || 4);
+        const cadence = Math.max(1, Number(runtimeConfig.bondHistoryEveryTurns()) || 4);
         if (turn % cadence !== 0) return;
         const settledCouponClaims = await withTurnValueSettlement(
           db,
