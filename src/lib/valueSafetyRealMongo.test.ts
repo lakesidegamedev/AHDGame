@@ -617,13 +617,11 @@ describe.skipIf(!REAL_MONGO_ENABLED)("value safety on an owned Mongo replica set
       { _id: "NY", economic: { gdpGrowth: { value: 4 } } },
       { _id: "federal", economic: { gdpGrowth: { value: 4 } } },
     ]);
-    let writes = 0;
     const fault = intercept(db, "macroMetricsHistory", "bulkWrite", async (_args, run) => {
-      const result = await run();
-      if (++writes === 2) throw new Error("Lost national history acknowledgement");
-      return result;
+      await run();
+      throw new Error("Lost history acknowledgement");
     });
-    await expect(snapshotMetricHistory(fault, 100)).rejects.toThrow("Lost national history");
+    await expect(snapshotMetricHistory(fault, 100)).rejects.toThrow("Lost history acknowledgement");
     expect(await db.collection("macroMetricsHistory").countDocuments()).toBe(0);
     await snapshotMetricHistory(db, 100);
     expect(await db.collection("macroMetricsHistory").countDocuments()).toBe(2);

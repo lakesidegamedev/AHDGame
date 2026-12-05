@@ -9142,7 +9142,7 @@
       "narrativeLines": 1
     },
     "src/lib/indexFunds/fundCronRebalance.ts": {
-      "narrativeLines": 2
+      "narrativeLines": 1
     },
     "src/lib/indexFunds/fundFloatBuyBatch.integration.test.ts": {
       "narrativeLines": 1

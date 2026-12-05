@@ -208,9 +208,23 @@ export async function snapshotEconomicVitalSigns(
 ): Promise<EconomicVitalSigns> {
   const windowStart = Math.max(0, turn - ECONOMIC_VITAL_SIGNS_WINDOW_TURNS + 1);
   const shareOrdersPromise = Promise.all([
-    shareOrdersCollection(db).find({ status: "open" }).toArray(),
     shareOrdersCollection(db)
-      .find({ status: "filled" })
+      .find(
+        { status: "open" },
+        {
+          projection: {
+            status: 1,
+            corporationId: 1,
+            sharesRemaining: 1,
+            type: 1,
+            pricePerShare: 1,
+            liquidityProvider: 1,
+          },
+        }
+      )
+      .toArray(),
+    shareOrdersCollection(db)
+      .find({ status: "filled" }, { projection: { status: 1, createdAt: 1, updatedAt: 1 } })
       .sort({ updatedAt: -1 })
       .limit(5_000)
       .toArray(),
@@ -308,19 +322,64 @@ export async function snapshotEconomicVitalSigns(
         }
       )
       .toArray(),
-    stockExchangeSnapshotsCollection(db).findOne({ _id: "global" }),
+    stockExchangeSnapshotsCollection(db).findOne(
+      { _id: "global" },
+      {
+        projection: {
+          "listings._id": 1,
+          "listings.totalShares": 1,
+          "listings.publicFloat": 1,
+          "listings.marketCapAnchor": 1,
+          "listings.marketCap": 1,
+          "listings.totalRevenueAnchor": 1,
+          "listings.totalRevenue": 1,
+          "listings.incomeAnchor": 1,
+          "listings.income": 1,
+          "listings.sharePriceAnchor": 1,
+          "listings.sharePrice": 1,
+          "listings.priceChange48h": 1,
+        },
+      }
+    ),
     corporationHistoryCollection<{ corporationId: { toString(): string }; income: number }>(db)
       .find({ turn }, { projection: { corporationId: 1, income: 1 } })
       .toArray(),
     shareTradeHistoryCollection(db)
-      .find({ turn: { $gte: windowStart, $lte: turn } })
+      .find(
+        { turn: { $gte: windowStart, $lte: turn } },
+        { projection: { kind: 1, corporationId: 1, totalAnchor: 1, from: 1, to: 1 } }
+      )
       .toArray(),
     shareOrdersPromise,
-    bondsCollection(db).find({ matured: false }).toArray(),
-    wealthListSnapshotsCollection(db).findOne({ _id: "global" }),
+    bondsCollection(db)
+      .find(
+        { matured: false },
+        {
+          projection: {
+            matured: 1,
+            issuerType: 1,
+            totalIssued: 1,
+            maturityTurn: 1,
+            countryId: 1,
+            currencyCode: 1,
+            marketPrice: 1,
+            publicFloat: 1,
+            "holders.fundId": 1,
+            "holders.units": 1,
+          },
+        }
+      )
+      .toArray(),
+    wealthListSnapshotsCollection(db).findOne(
+      { _id: "global" },
+      { projection: { "entries.totalWealth": 1 } }
+    ),
     moneySupplySnapshotsCollection(db).find({ turn }).toArray(),
     ledgerReconciliationsCollection<LedgerReconciliation>(db).findOne({ turn }),
-    balanceSnapshotsCollection<BalanceSnapshot>(db).findOne({ turn }),
+    balanceSnapshotsCollection<BalanceSnapshot>(db).findOne(
+      { turn },
+      { projection: { balances: 1 } }
+    ),
     loadLedgerTurnover(db, windowStart, turn),
     ledgerEntriesCollection(db).countDocuments({ turn: { $gte: windowStart, $lte: turn } }),
     resolveFormalizedGroups(db),

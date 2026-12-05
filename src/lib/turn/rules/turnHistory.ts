@@ -7,7 +7,7 @@ export function appendTurnHistory<T extends { turn: number }>(
   if (!Number.isSafeInteger(point.turn) || point.turn < 0 || !Number.isSafeInteger(cap) || cap < 1)
     throw new Error("Invalid turn history boundary");
   const series = { $ifNull: [`$${path}`, []] };
-  const latest = { $max: { $map: { input: series, as: "point", in: "$$point.turn" } } };
+  const latest = { $max: `$${path}.turn` };
   return {
     $cond: [
       { $gte: [{ $ifNull: [latest, -1] }, point.turn] },
