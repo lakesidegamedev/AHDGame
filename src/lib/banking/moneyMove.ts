@@ -1,6 +1,5 @@
-import { preflightCashPrecision } from "./preflightCashPrecision";
 import { boundSession } from "@/lib/db/sessionDb";
-import { representedCashDelta } from "./rules/representedCashDelta";
+import { cashDeltaIsRepresented, representedCashDelta } from "./rules/representedCashDelta";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 /**
  * One way to move money across documents on a database with no transactions.
@@ -358,6 +357,75 @@ export async function completeMoneyMove(
  * Returns `replayed` without touching a balance when the key is already known,
  * which is what makes every caller safe to retry.
  */
+type CashPreflightRows = Map<string, Map<string, LegTarget>>;
+const cashTargetKey = (id: unknown) => `${typeof id}:${String(id)}`;
+
+async function preflightCashWithTargets(
+  db: Db,
+  legs: readonly MoneyMoveLeg[]
+): Promise<{ valid: boolean; rows: CashPreflightRows }> {
+  const groups = new Map<
+    string,
+    { ids: Map<string, string | number | ObjectId>; paths: Set<string>; legs: MoneyMoveLeg[] }
+  >();
+  for (const leg of legs) {
+    if (
+      (leg.kind !== "debit" && leg.kind !== "credit") ||
+      !leg.amount ||
+      !leg.collection ||
+      !leg.path ||
+      leg.filter?._id === undefined
+    )
+      continue;
+    const id = leg.filter._id;
+    if (typeof id !== "string" && typeof id !== "number" && !(id instanceof ObjectId)) continue;
+    let group = groups.get(leg.collection);
+    if (!group) {
+      group = { ids: new Map(), paths: new Set(), legs: [] };
+      groups.set(leg.collection, group);
+    }
+    group.ids.set(cashTargetKey(id), id);
+    group.paths.add(leg.path);
+    group.legs.push(leg);
+  }
+  const rows: CashPreflightRows = new Map();
+  const valid = await Promise.all(
+    [...groups].map(async ([name, group]) => {
+      const paths = [...group.paths].filter(
+        (path) => ![...group.paths].some((parent) => path.startsWith(`${parent}.`))
+      );
+      const found = await db
+        .collection<LegTarget>(name)
+        .find({ _id: { $in: [...group.ids.values()] } } as Filter<LegTarget>, {
+          projection: Object.fromEntries(
+            ["_id", ...paths, PENDING_LEG, LEG_REVISION].map((path) => [path, 1])
+          ),
+        })
+        .toArray();
+      const byId = new Map(found.map((row) => [cashTargetKey(row._id), row]));
+      rows.set(name, byId);
+      return group.legs.every((leg) => {
+        const row = byId.get(cashTargetKey(leg.filter!._id));
+        if (!row) return true;
+        const balance = leg
+          .path!.split(".")
+          .reduce<unknown>(
+            (value, part) =>
+              value && typeof value === "object"
+                ? (value as Record<string, unknown>)[part]
+                : undefined,
+            row
+          );
+        return cashDeltaIsRepresented(
+          balance == null ? 0 : typeof balance === "number" ? balance : NaN,
+          (leg.kind === "debit" ? -1 : 1) * leg.amount
+        );
+      });
+    })
+  );
+  return { valid: valid.every(Boolean), rows };
+}
+
 export async function applyMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMoveResult> {
   const valuationError = moneyMoveValuationError(move.legs);
   const invalid = move.legs.find((leg) => {
@@ -420,7 +488,8 @@ export async function applyMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMove
     }
   }
   // Delivery still checks each balance atomically against concurrent changes.
-  if (!(await preflightCashPrecision(db, prepared)))
+  const preflight = await preflightCashWithTargets(db, prepared);
+  if (!preflight.valid)
     bindingError ??= `Money move ${move.key} cannot represent its cash amount exactly enough.`;
   const readEpoch = settlementReadEpoch();
   const claim = await claimMoneyMove(db, {
@@ -457,7 +526,7 @@ export async function applyMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMove
     return { status: "rejected", applied: [], error: bindingError };
   }
   if (claim.legs.length === 0) return { status: "applied", applied: [] };
-  return executeMoneyMove(db, move.key, false, claim.record, readEpoch);
+  return executeMoneyMove(db, move.key, false, claim.record, readEpoch, preflight.rows);
 }
 
 /**
@@ -654,7 +723,7 @@ async function applyLeg(
     // The target's settled-key stamp is the durable delivery witness. It is
     // read in the same target round trip that already happened, so a leg that
     // another worker delivered while this one waited is recognised without a
-    // journal read — and, in particular, a fresh claim's first attempt cannot
+    // journal read, and a fresh claim's first attempt cannot
     // re-credit a target that a concurrent resume has already paid. The receipt
     // branch above runs first so a crash between delivery and acknowledgement
     // still finishes its journal/receipt bookkeeping.
@@ -750,6 +819,12 @@ async function applyLeg(
 /** Below this many eligible credit legs a move keeps the per-leg path. */
 export const BATCHED_CREDIT_MIN_LEGS = 2;
 
+interface BatchDelivery {
+  collection: string;
+  delivered: Set<number>;
+  receipts: Map<number, LegReceipt>;
+}
+
 /**
  * Deliver a run of independent cash legs in fixed round trips instead of
  * five per leg. Every write is the one {@link applyLeg} would make: the same
@@ -765,12 +840,16 @@ async function deliverCashLegsInBatch(
   key: string,
   indices: number[],
   legs: MoneyMoveRecordLeg[],
-  kind: "debit" | "credit"
-): Promise<Set<number>> {
+  kind: "debit" | "credit",
+  claimedRecord?: MoneyMoveRecord,
+  preflightRows?: CashPreflightRows
+): Promise<BatchDelivery> {
   const delivered = new Set<number>();
+  const receipts = new Map<number, LegReceipt>();
   // Only batch the next collection run. Finish its fallback legs before
   // touching another collection, so an earlier refusal still stops the move.
   const collection = legs[indices[0]]?.collection;
+  const result = () => ({ collection: collection ?? "", delivered, receipts });
   const group: number[] = [];
   const targetKey = (leg: MoneyMoveRecordLeg) =>
     `${leg.collection}\u0000${String(leg.filter?._id)}`;
@@ -800,16 +879,20 @@ async function deliverCashLegsInBatch(
     seen.add(targetKey(leg));
     group.push(i);
   }
-  if (!collection) return delivered;
-  if (group.length < BATCHED_CREDIT_MIN_LEGS) return delivered;
+  if (!collection) return result();
+  if (group.length < BATCHED_CREDIT_MIN_LEGS) return result();
 
   const targets = db.collection<LegTarget>(collection);
   const ids = group.map((i) => legs[i].filter!._id);
-  const rows = await targets
-    .find({ _id: { $in: ids } } as unknown as Filter<LegTarget>, {
-      projection: { [PENDING_LEG]: 1, [LEG_REVISION]: 1 },
-    })
-    .toArray();
+  const cached = preflightRows?.get(collection);
+  const rows =
+    cached && group.every((i) => cached.has(cashTargetKey(legs[i].filter!._id)))
+      ? [...cached.values()]
+      : await targets
+          .find({ _id: { $in: ids } } as unknown as Filter<LegTarget>, {
+            projection: { [PENDING_LEG]: 1, [LEG_REVISION]: 1 },
+          })
+          .toArray();
   const rowsById = new Map<string, LegTarget[]>();
   for (const row of rows) {
     const idKey = `${typeof row._id}:${String(row._id)}`;
@@ -828,20 +911,21 @@ async function deliverCashLegsInBatch(
   // The batch only needs each leg's applied/refusal mark. Projecting those
   // two subfields keeps array positions and count without decoding every
   // leg's selector, valuation and note on a large payout.
-  const record = await records.findOne(
-    { _id: key },
-    {
-      projection: {
-        status: 1,
-        genericMoneyMoveVersion: 1,
-        "legs.applied": 1,
-        "legs.refusal": 1,
-      },
-    }
-  );
-  if (record?.status !== "partial" || record.genericMoneyMoveVersion !== 2) return delivered;
+  const record =
+    claimedRecord ??
+    (await records.findOne(
+      { _id: key },
+      {
+        projection: {
+          status: 1,
+          genericMoneyMoveVersion: 1,
+          "legs.applied": 1,
+          "legs.refusal": 1,
+        },
+      }
+    ));
+  if (record?.status !== "partial" || record.genericMoneyMoveVersion !== 2) return result();
 
-  const receipts = new Map<number, LegReceipt>();
   const writes = [];
   for (const i of group) {
     const saved = record.legs[i];
@@ -880,61 +964,89 @@ async function deliverCashLegsInBatch(
       },
     });
   }
-  if (!writes.length) return delivered;
+  if (!writes.length) return result();
   const writeChunks: (typeof writes)[] = [];
   for (let start = 0; start < writes.length; start += 500)
     writeChunks.push(writes.slice(start, start + 500));
-  await runInLanes(writeChunks, 4, async (batch) => {
-    await targets.bulkWrite(batch, { ordered: false });
+  let allModified = true;
+  await runInLanes(writeChunks, 8, async (batch) => {
+    const written = await targets.bulkWrite(batch, { ordered: false });
+    if (written.modifiedCount !== batch.length) allModified = false;
   });
 
   // Which writes landed: the target now carries exactly our receipt.
-  const landed = await targets
-    .find(
-      {
-        _id: { $in: [...receipts.keys()].map((i) => legs[i].filter!._id) },
-        [`${PENDING_LEG}.key`]: key,
-      } as unknown as Filter<LegTarget>,
-      { projection: { [PENDING_LEG]: 1 } }
-    )
-    .toArray();
+  const landed = allModified
+    ? []
+    : await targets
+        .find(
+          {
+            _id: { $in: [...receipts.keys()].map((i) => legs[i].filter!._id) },
+            [`${PENDING_LEG}.key`]: key,
+          } as unknown as Filter<LegTarget>,
+          { projection: { [PENDING_LEG]: 1 } }
+        )
+        .toArray();
+  if (allModified) for (const i of receipts.keys()) delivered.add(i);
   for (const row of landed) {
     const receipt = row.pendingMoneyMoveReceipt;
     if (receipt && receipts.get(receipt.index)?.generation === receipt.generation)
       delivered.add(receipt.index);
   }
+  return result();
+}
+
+async function acknowledgeBatchedDeliveries(
+  db: Db,
+  key: string,
+  legs: MoneyMoveRecordLeg[],
+  batches: readonly BatchDelivery[]
+): Promise<Set<number>> {
+  const delivered = new Set(batches.flatMap((batch) => [...batch.delivered]));
   if (!delivered.size) return delivered;
+  const records = bankMoneyMovesCollection<MoneyMoveRecord>(db);
 
   // Acknowledge in the journal with one write. If anything moved underneath
   // (another worker acknowledged a leg first), fall back to the per-leg
   // acknowledgement, which verifies each outcome before releasing it.
   const filter: Record<string, unknown> = { _id: key, status: "partial" };
   const set: Record<string, boolean> = {};
-  for (const i of delivered) {
-    filter[`legs.${i}.collection`] = collection;
-    filter[`legs.${i}.filter._id`] = legs[i].filter!._id;
-    filter[`legs.${i}.applied`] = false;
-    filter[`legs.${i}.refusal`] = { $exists: false };
-    set[`legs.${i}.applied`] = true;
+  for (const batch of batches) {
+    for (const i of batch.delivered) {
+      filter[`legs.${i}.collection`] = batch.collection;
+      filter[`legs.${i}.filter._id`] = legs[i].filter!._id;
+      filter[`legs.${i}.applied`] = false;
+      filter[`legs.${i}.refusal`] = { $exists: false };
+      set[`legs.${i}.applied`] = true;
+    }
   }
   const acknowledged = await records.updateOne(filter as Filter<MoneyMoveRecord>, { $set: set });
   if (!acknowledged.matchedCount) {
-    for (const i of delivered)
-      await acknowledgeLeg(db, collection, legs[i].filter!._id, receipts.get(i)!);
+    for (const batch of batches)
+      for (const i of batch.delivered)
+        await acknowledgeLeg(db, batch.collection, legs[i].filter!._id, batch.receipts.get(i)!);
     return delivered;
   }
-  const unsets = [...delivered].map((i) => ({
-    updateOne: {
-      filter: { _id: legs[i].filter!._id, [PENDING_LEG]: receipts.get(i) } as Filter<LegTarget>,
-      update: { $unset: { [PENDING_LEG]: "" as const } },
-    },
-  }));
-  const unsetChunks: (typeof unsets)[] = [];
-  for (let start = 0; start < unsets.length; start += 500)
-    unsetChunks.push(unsets.slice(start, start + 500));
-  await runInLanes(unsetChunks, 4, async (batch) => {
-    await targets.bulkWrite(batch, { ordered: false });
-  });
+  await Promise.all(
+    batches.map(async (batch) => {
+      if (!batch.delivered.size) return;
+      const targets = db.collection<LegTarget>(batch.collection);
+      const unsets = [...batch.delivered].map((i) => ({
+        updateOne: {
+          filter: {
+            _id: legs[i].filter!._id,
+            [PENDING_LEG]: batch.receipts.get(i),
+          } as Filter<LegTarget>,
+          update: { $unset: { [PENDING_LEG]: "" as const } },
+        },
+      }));
+      const unsetChunks: (typeof unsets)[] = [];
+      for (let start = 0; start < unsets.length; start += 500)
+        unsetChunks.push(unsets.slice(start, start + 500));
+      await runInLanes(unsetChunks, 8, async (chunk) => {
+        await targets.bulkWrite(chunk, { ordered: false });
+      });
+    })
+  );
   return delivered;
 }
 
@@ -976,7 +1088,8 @@ async function executeMoneyMove(
   key: string,
   resuming: boolean,
   claimed?: MoneyMoveRecord,
-  claimedReadEpoch?: number
+  claimedReadEpoch?: number,
+  preflightRows?: CashPreflightRows
 ): Promise<MoneyMoveResult> {
   const records = bankMoneyMovesCollection<MoneyMoveRecord>(db);
   const readEpoch = claimed ? claimedReadEpoch : settlementReadEpoch();
@@ -1067,13 +1180,30 @@ async function executeMoneyMove(
       if (overlap) {
         const batches = await Promise.all(
           [...byCollection.values()].map((indices) =>
-            deliverCashLegsInBatch(db, key, indices, record.legs, cashKind)
+            deliverCashLegsInBatch(
+              db,
+              key,
+              indices,
+              record.legs,
+              cashKind,
+              resuming ? undefined : claimed,
+              preflightRows
+            )
           )
         );
-        batched = new Set(batches.flatMap((batch) => [...batch]));
+        batched = await acknowledgeBatchedDeliveries(db, key, record.legs, batches);
         batchThrough = phaseEnd;
       } else {
-        batched = await deliverCashLegsInBatch(db, key, order.slice(n), record.legs, leg.kind);
+        const batch = await deliverCashLegsInBatch(
+          db,
+          key,
+          order.slice(n),
+          record.legs,
+          leg.kind,
+          resuming ? undefined : claimed,
+          preflightRows
+        );
+        batched = await acknowledgeBatchedDeliveries(db, key, record.legs, [batch]);
         batchThrough = n;
         while (batchThrough + 1 < order.length) {
           const next = record.legs[order[batchThrough + 1]];

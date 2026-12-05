@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync, zstdDecompressSync } from "node:zlib";
-import type { Db } from "mongodb";
+import { Binary, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
   decodeReceipt,
@@ -10,8 +10,9 @@ import {
   stageReceiptChunks,
 } from "./receiptStorage";
 
-const decompress = (payload: string) => {
-  const bytes = Buffer.from(payload, "base64");
+const decompress = (payload: Binary | string) => {
+  const bytes =
+    typeof payload === "string" ? Buffer.from(payload, "base64") : Buffer.from(payload.buffer);
   return bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd
     ? zstdDecompressSync(bytes)
     : gunzipSync(bytes);
@@ -48,13 +49,26 @@ describe("chunked producer receipts", () => {
     const memory = createInMemoryDb();
     const chunks = encodeReceipt({ rows: Array.from({ length: 300 }, (_, id) => ({ id })) }).chunks;
     const reads = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "find");
-    const writes = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "bulkWrite");
+    const writes = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "insertMany");
     await stageReceiptChunks(memory as never, chunks);
     expect(reads).toHaveBeenCalledTimes(1);
     expect(writes).toHaveBeenCalledTimes(1);
     await stageReceiptChunks(memory as never, chunks);
     expect(reads).toHaveBeenCalledTimes(2);
     expect(writes).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts a duplicate chunk inserted by another writer", async () => {
+    const memory = createInMemoryDb();
+    const chunks = encodeReceipt({ rows: Array.from({ length: 300 }, (_, id) => ({ id })) }).chunks;
+    const collection = memory.collection("producerEconomyTurnChunks");
+    const insert = collection.insertMany.bind(collection);
+    vi.spyOn(collection, "insertMany").mockImplementationOnce(async (batch) => {
+      await insert(batch);
+      throw Object.assign(new Error("duplicate key"), { code: 11000 });
+    });
+    await expect(stageReceiptChunks(memory as never, chunks)).resolves.toBeUndefined();
+    expect(collection.docs).toHaveLength(chunks.length);
   });
 
   it("projects only selected arrays and loads their nested chunks without reading unrelated chunks", async () => {
@@ -290,8 +304,15 @@ describe("chunked producer receipts", () => {
     }));
     const source = { supplierOfferIds, rows };
     const trusted = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
-    expect(trusted).toEqual(await encodeReceiptAsync(source));
-    sameContent(trusted, encodeReceipt(source));
+    expect(trusted.chunks.some((chunk) => chunk.payload instanceof Binary)).toBe(true);
+    expect(
+      trusted.chunks.some((chunk) =>
+        decompress(chunk.payload).toString("utf8").includes('"$producerReceiptTable":1')
+      )
+    ).toBe(true);
+    const db = createInMemoryDb() as never;
+    await stageReceiptChunks(db, trusted.chunks);
+    expect(await decodeReceipt(db, trusted)).toEqual(source);
   });
 
   it("round-trips large primitive tables with optional fields and row key order", async () => {
@@ -321,6 +342,25 @@ describe("chunked producer receipts", () => {
         Object.keys(row).filter((key) => row[key as keyof typeof row] !== undefined)
       );
     });
+  });
+
+  it("packs array references into a columnar chunk beyond the JSON row limit", async () => {
+    const supplierOfferIds = Array.from({ length: 60 }, (_, i) => `supplier:${i}`);
+    const source = {
+      fills: Array.from({ length: 8192 }, (_, i) => ({
+        id: `fill:${i}:${"x".repeat(125)}`,
+        supplierOfferIds,
+      })),
+    };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const table = encoded.chunks.find((chunk) =>
+      decompress(chunk.payload).toString("utf8").includes('"$producerReceiptTable":1')
+    );
+    expect(table?.payload).toBeInstanceOf(Binary);
+    expect(decompress(table!.payload).length).toBeGreaterThan(1024 * 1024);
+    const db = createInMemoryDb() as never;
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toEqual(source);
   });
 
   it("decodes table, generic, gzip and zstd chunks in one receipt", async () => {
@@ -483,7 +523,11 @@ describe("chunked producer receipts", () => {
     expect(encoded.chunks.length).toBeGreaterThan(20);
     expect(Buffer.byteLength(encoded.payload)).toBeLessThan(1024 * 1024);
     for (const chunk of encoded.chunks)
-      expect(Buffer.byteLength(chunk.payload)).toBeLessThan(12 * 1024 * 1024);
+      expect(
+        chunk.payload instanceof Binary
+          ? chunk.payload.buffer.length
+          : Buffer.byteLength(chunk.payload)
+      ).toBeLessThan(12 * 1024 * 1024);
     await stageReceiptChunks(db, encoded.chunks);
     await stageReceiptChunks(db, encoded.chunks);
     expect(memory.collection("producerEconomyTurnChunks").docs).toHaveLength(encoded.chunks.length);

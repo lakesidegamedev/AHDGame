@@ -292,16 +292,32 @@ export function withWideEconomyFallback(
 ): PurchaseOrder[] {
   if (offers.length === 0) return [...orders];
   const prefix = wideEconomyFillBook("");
-  const byLane = new Map<string, ProducerOffer[]>();
+  const byLane = new Map<string, Map<string, ProducerOffer[]>>();
   const worldByLane = new Map<string, ProducerOffer[]>();
   const sellers = new Set<string>();
   for (const offer of offers) {
     sellers.add(offer.accountId);
     const book = offer.book.slice(prefix.length);
     const lane = laneKey(offer.commodity, book);
-    const key = JSON.stringify([lane, offer.countryId]);
-    byLane.set(key, [...(byLane.get(key) ?? []), offer]);
-    if (book === "world") worldByLane.set(lane, [...(worldByLane.get(lane) ?? []), offer]);
+    let countries = byLane.get(lane);
+    if (!countries) {
+      countries = new Map();
+      byLane.set(lane, countries);
+    }
+    let countryOffers = countries.get(offer.countryId);
+    if (!countryOffers) {
+      countryOffers = [];
+      countries.set(offer.countryId, countryOffers);
+    }
+    countryOffers.push(offer);
+    if (book === "world") {
+      let worldOffers = worldByLane.get(lane);
+      if (!worldOffers) {
+        worldOffers = [];
+        worldByLane.set(lane, worldOffers);
+      }
+      worldOffers.push(offer);
+    }
   }
   return orders.map((o) => {
     if (!o.countryId || o.afterMarket || sellers.has(o.accountId)) return o;
@@ -313,7 +329,7 @@ export function withWideEconomyFallback(
         .map((offer) => offer.id);
       return ids.length > 0 ? { ...o, fallbackOfferIds: ids } : o;
     }
-    const ids = (byLane.get(JSON.stringify([lane, o.countryId])) ?? [])
+    const ids = (byLane.get(lane)?.get(o.countryId) ?? [])
       .filter((offer) => o.maximumUnitPrice >= offer.unitPrice)
       .map((offer) => offer.id);
     return ids.length > 0 ? { ...o, fallbackOfferIds: ids } : o;
@@ -352,9 +368,11 @@ export function wideEconomyLaneShortage(input: {
   laneKey: (commodity: string, book: string) => string;
 }): Record<string, number> {
   const prefix = wideEconomyFillBook("");
-  const orderById = new Map(input.orders.map((o) => [o.id, o]));
-  const spilloverIds = new Set(input.outcomes.flatMap((o) => o.spilloverOrderId ?? []));
+  const spilloverIds = new Set<string>();
+  for (const outcome of input.outcomes)
+    if (outcome.spilloverOrderId) spilloverIds.add(outcome.spilloverOrderId);
   const seededByOrder = new Map<string, number>();
+  const seededByRealOrder = new Map<string, number>();
   const seededByLane = new Map<string, number>();
   for (const f of input.fills) {
     if (!f.spillBook?.startsWith(prefix)) continue;
@@ -363,10 +381,15 @@ export function wideEconomyLaneShortage(input: {
       seededByOrder.set(f.orderId, (seededByOrder.get(f.orderId) ?? 0) + units);
       continue;
     }
-    const o = orderById.get(f.orderId);
-    if (!o) continue;
-    const lane = input.laneKey(o.commodity, o.book);
+    seededByRealOrder.set(f.orderId, (seededByRealOrder.get(f.orderId) ?? 0) + units);
+  }
+  for (let i = input.orders.length - 1; i >= 0; i--) {
+    const order = input.orders[i];
+    const units = seededByRealOrder.get(order.id);
+    if (units === undefined) continue;
+    const lane = input.laneKey(order.commodity, order.book);
     seededByLane.set(lane, (seededByLane.get(lane) ?? 0) + units);
+    seededByRealOrder.delete(order.id);
   }
   const asked = new Map<string, number>();
   const got = new Map<string, number>();

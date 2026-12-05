@@ -163,11 +163,8 @@ describe("prepared WASM market", () => {
       orders: [buyer, residual],
       trackCountryBooks: true,
     };
-    const prepared = preparedMarket.prepareRustSettleProducerMarket(
-      base,
-      ["buyer", "residual"],
-      ["residual"]
-    )!;
+    const prepared = preparedMarket.prepareRustSettleProducerMarket(base, ["buyer"], ["residual"])!;
+    expect(prepared.patchBuyerOrdersIfCompatible([buyer])).toBe(true);
     expect(prepared.settleFullPass()).toStrictEqual(
       runRustSettleProducerMarket({ ...base, orders: [buyer] })
     );

@@ -85,7 +85,7 @@ export class PreparedRustMarket {
   ) {
     this.wasmMarket = new Kernel(packed.u32s, packed.f64s);
     this.spilloverUnitsByOrder = input.spilloverUnitsByOrder;
-    this.buyerIds = new Set(buyerOrderIds);
+    this.buyerIds = new Set([...buyerOrderIds, ...templateOrderIds]);
     this.templateIds = new Set(templateOrderIds);
     this.baseFlags = packed.u32s[0] & ~(HF_TRACK_COUNTRY_BOOKS | HF_OMIT_RECEIPT_FILLS);
     this.offerUnits = Float64Array.from(input.offers, (offer) => offer.units);

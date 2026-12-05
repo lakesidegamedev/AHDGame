@@ -38,7 +38,7 @@ export function feasibleProductionSparse(input: {
   if (n === 0) return [];
   if (m === 0) return Array<number>(n).fill(1);
   if (rustProducerMarketMode() === "on") {
-    const columns: Array<Array<[number, number]>> = Array.from({ length: n }, () => []);
+    const counts = new Uint32Array(n);
     const available = new Float64Array(m);
     for (let i = 0; i < m; i++) {
       const constraint = input.constraints[i];
@@ -48,18 +48,21 @@ export function feasibleProductionSparse(input: {
       for (const [j, value] of constraint.entries) {
         if (!Number.isInteger(j) || j < 0 || j >= n || !Number.isFinite(value))
           throw new Error("Invalid production resource constraint");
-        if (value !== 0) columns[j].push([i, value]);
+        if (value !== 0) counts[j]++;
       }
     }
     const colPtr = new Uint32Array(n + 1);
-    for (let j = 0; j < n; j++) colPtr[j + 1] = colPtr[j] + columns[j].length;
+    for (let j = 0; j < n; j++) colPtr[j + 1] = colPtr[j] + counts[j];
     const rowIdx = new Uint32Array(colPtr[n]);
     const vals = new Float64Array(colPtr[n]);
-    for (let j = 0; j < n; j++) {
-      let k = colPtr[j];
-      for (const [i, value] of columns[j]) {
-        rowIdx[k] = i;
-        vals[k++] = value;
+    const next = colPtr.slice(0, n);
+    for (let i = 0; i < m; i++) {
+      for (const [j, value] of input.constraints[i].entries) {
+        if (value !== 0) {
+          const k = next[j]++;
+          rowIdx[k] = i;
+          vals[k] = value;
+        }
       }
     }
     const rust = runRustFeasibleProductionSparse({

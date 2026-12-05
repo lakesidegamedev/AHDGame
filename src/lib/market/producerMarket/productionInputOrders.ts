@@ -20,6 +20,15 @@ import {
   quoteVolumesExcept,
 } from "./productionPlan";
 
+const inputLookupKey = (producerId: string, commodity: string) =>
+  `${producerId.length}:${producerId}${commodity}`;
+export const inputOrderId = (producerId: string, commodity: string) =>
+  `[${JSON.stringify(producerId)},"input",${JSON.stringify(commodity)}]`;
+export const inputReservationId = (orderId: string, reservationId: string) =>
+  `[${JSON.stringify(orderId)},"reservation",${JSON.stringify(reservationId)}]`;
+const outputOfferId = (producerId: string, commodity: string) =>
+  `[${JSON.stringify(producerId)},"output",${JSON.stringify(commodity)}]`;
+
 /** Finds a physically feasible run mix and builds the input orders for it. */
 export function buildProducerInputOrders({
   plans,
@@ -53,7 +62,7 @@ export function buildProducerInputOrders({
     }
     const points = [...boundaries].sort((a, b) => a - b);
     return points.slice(1).map((to, j) => ({
-      id: JSON.stringify([p.id, j]),
+      id: `[${JSON.stringify(p.id)},${j}]`,
       plan: p,
       owned,
       from: points[j] * maximum,
@@ -187,16 +196,18 @@ export function buildProducerInputOrders({
     const plan = plansById.get(reservation.producerId);
     if (!plan?.inputs.some((recipe) => recipe.commodity === reservation.commodity))
       throw new Error("Input reservation has no matching recipe");
-    const key = JSON.stringify([reservation.producerId, "input", reservation.commodity]);
+    const key = inputLookupKey(reservation.producerId, reservation.commodity);
     const rows = reservations.get(key) ?? [];
     rows.push(reservation);
     reservations.set(key, rows);
   }
   const orderIdsForInput = (producerId: string, commodity: string) => {
-    const id = JSON.stringify([producerId, "input", commodity]);
+    const id = inputOrderId(producerId, commodity);
     return [
       id,
-      ...(reservations.get(id) ?? []).map((r) => JSON.stringify([id, "reservation", r.id])),
+      ...(reservations.get(inputLookupKey(producerId, commodity)) ?? []).map((r) =>
+        inputReservationId(id, r.id)
+      ),
     ];
   };
   const internalAccountingAccounts = new Set(
@@ -218,7 +229,7 @@ export function buildProducerInputOrders({
     const country = countryOfProducer?.(p.id);
     const internalAccounting = internalAccountingAccounts.has(p.accountId);
     return p.inputs.map((recipe) => {
-      const id = JSON.stringify([p.id, "input", recipe.commodity]);
+      const id = inputOrderId(p.id, recipe.commodity);
       const publicEligible = input.eligibleOffersByOrder?.[id];
       const basePublicOrder: PurchaseOrder = {
         id,
@@ -234,19 +245,21 @@ export function buildProducerInputOrders({
         ...(country ? { countryId: country } : {}),
         ...(p.stateId ? { stateId: p.stateId } : {}),
       };
-      const reserved = (reservations.get(id) ?? []).map((reservation) => {
-        const reservedId = JSON.stringify([id, "reservation", reservation.id]);
-        const baseReservedOrder: PurchaseOrder = {
-          ...basePublicOrder,
-          id: reservedId,
-          units: 0,
-          maximumUnitPrice: reservation.unitPrice,
-          contractUnitPrice: reservation.unitPrice,
-          supplierOfferId: reservation.supplierOfferId,
-          eligibleOfferIds: input.eligibleOffersByOrder?.[reservedId] ?? publicEligible,
-        };
-        return { reservation, baseReservedOrder };
-      });
+      const reserved = (reservations.get(inputLookupKey(p.id, recipe.commodity)) ?? []).map(
+        (reservation) => {
+          const reservedId = inputReservationId(id, reservation.id);
+          const baseReservedOrder: PurchaseOrder = {
+            ...basePublicOrder,
+            id: reservedId,
+            units: 0,
+            maximumUnitPrice: reservation.unitPrice,
+            contractUnitPrice: reservation.unitPrice,
+            supplierOfferId: reservation.supplierOfferId,
+            eligibleOfferIds: input.eligibleOffersByOrder?.[reservedId] ?? publicEligible,
+          };
+          return { reservation, baseReservedOrder };
+        }
+      );
       totalInputOrderCount += 1 + reserved.length;
       return {
         planId: p.id,
@@ -432,7 +445,7 @@ export function buildProducerInputOrders({
             }
           : null;
       if (costPlus)
-        costPlusAsks.set(JSON.stringify([p.id, "output", output.commodity]), {
+        costPlusAsks.set(outputOfferId(p.id, output.commodity), {
           markup: costPlus.markup,
           ...(costPlus.basis === "cost" ? { unitCost: costPlusUnitCost } : {}),
           ...(costPlus.capped ? { capped: true as const } : {}),
@@ -478,7 +491,7 @@ export function buildProducerInputOrders({
           reference: output.referenceUnitPrice,
         },
         offer: {
-          id: JSON.stringify([p.id, "output", output.commodity]),
+          id: outputOfferId(p.id, output.commodity),
           accountId: p.accountId,
           commodity: output.commodity,
           book: output.book,

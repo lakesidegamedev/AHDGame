@@ -52,7 +52,11 @@ import {
   type StageTimings,
 } from "./stageTimings";
 import { landedPriceGate } from "./tariffRules";
-import { buildProducerInputOrders } from "./productionInputOrders";
+import {
+  buildProducerInputOrders,
+  inputOrderId,
+  inputReservationId,
+} from "./productionInputOrders";
 import { buildProducerOperatingResults } from "./productionResults";
 import { settleWithinProducerCredit } from "./creditClearing";
 import { closePlanningCredit } from "./planningCreditClosure";
@@ -99,6 +103,14 @@ export function advanceProducerEconomy(
     input.blockedAccountPairs?.map(([id, blocked]) => [id, new Set(blocked)])
   );
   const clock = stageClock(timings);
+  if (timings) timings.preparedRebuilds = 0;
+  let setupClock = performance.now();
+  const setupLap = (key: string) => {
+    if (!timings) return;
+    const now = performance.now();
+    addStageTiming(timings, key, now - setupClock);
+    setupClock = now;
+  };
   const carryRates: Readonly<Record<string, number>> =
     input.carryLossByCommodity ?? COMMODITY_SPOILAGE_PER_TURN;
   const countryOfProducer = input.countryOfProducer;
@@ -587,6 +599,7 @@ export function advanceProducerEconomy(
   }
   // Unmet local healthcare demand may buy from neighbouring states (stateServiceSpillRules).
   markStateServiceSpill(consumerOrders);
+  setupLap("setupPayablesHouseholdsMs");
   const orders = [...consumerOrders];
   const originalCash = new Map(input.accounts.map((a) => [a.id, a.cash]));
   const plannedById = new Map(
@@ -629,6 +642,7 @@ export function advanceProducerEconomy(
     inputCredit,
     offers,
   });
+  setupLap("setupInputOrdersMs");
   const postedOffers = new Map(offers.map((o) => [o.id, o]));
   // Posted prices are fixed from here, so one landed-price gate serves every pass.
   const landedGate = input.importTariffs ? landedPriceGate(offers, input.importTariffs) : null;
@@ -778,6 +792,7 @@ export function advanceProducerEconomy(
     offers
   );
   const preparedInputMeta = indexById(preparedSeedInputs);
+  setupLap("setupGateWideSortMs");
   const hasExcludedBuyers = excludedBuyers.size > 0;
   const buildTrialInput = (
     track: boolean,
@@ -845,7 +860,7 @@ export function advanceProducerEconomy(
     let preparedBuyers: readonly PurchaseOrder[] | undefined;
     const reservedUnitsById = new Map(
       input.inputReservations?.map((r) => [
-        JSON.stringify([JSON.stringify([r.producerId, "input", r.commodity]), "reservation", r.id]),
+        inputReservationId(inputOrderId(r.producerId, r.commodity), r.id),
         r.units,
       ])
     );
@@ -861,6 +876,7 @@ export function advanceProducerEconomy(
           preparedRef.current.patchSpilloverUnits(spilloverUnits);
           return preparedRef.current;
         }
+        if (preparedRef.current) addStageTiming(timings, "preparedRebuilds", 1);
         preparedRef.current?.dispose();
         preparedRef.current = null;
         const residualTemplates = (input.residualOrders ?? [])
@@ -1000,6 +1016,7 @@ export function advanceProducerEconomy(
       storeCapacityByState,
     });
     const { planPlanningInputs, orderIdsForInput } = tables;
+    setupLap("setupPlanningTablesMs");
     clock.lap("economySetupMs");
     const storeResaleRunUnits = (
       costOf?: (id: string) => number | undefined,

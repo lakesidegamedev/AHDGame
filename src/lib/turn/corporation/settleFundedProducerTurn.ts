@@ -95,7 +95,6 @@ import { fundedLowSaleStreakStep, fundedTakenShare } from "@/lib/turn/npp/rules/
 
 import { returnStateRunAdvances } from "@/lib/turn/corporation/stateRunAdvance";
 import { backgroundTradeOutcomes } from "@/lib/market/producerMarket/backgroundTradeRules";
-import { producerFillSpend } from "@/lib/market/producerMarket/rules";
 import { recordBackgroundTrade } from "@/lib/turn/corporation/backgroundTraders";
 import { runCorporationProducerMarket } from "@/lib/turn/corporation/producerMarketPhase";
 
@@ -107,6 +106,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { partitionBulkOpsById } from "@/lib/turn/corporation/partitionedBulkWrite";
 import { runInLanes } from "@/lib/turn/settlementLanes";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
 import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPublicCarry";
@@ -138,7 +138,8 @@ export async function writeFundedTurnBatches<T extends Document>(
 }
 
 export async function settleFundedProducerTurn(
-  context: RunFundedProducerTurnStageContext
+  context: RunFundedProducerTurnStageContext,
+  defer: typeof deferAfterTurn = deferAfterTurn
 ): Promise<FundedProducerTurnResult> {
   // The funded host already created these wallets. Let the market reject any missing rate.
   const walletsWithoutRates = context.walletScopes.filter(({ currency }) => {
@@ -289,7 +290,7 @@ export async function settleFundedProducerTurn(
 
   const publishedAt = performance.now();
   try {
-    return await publishFundedProducerTurn(context, settled);
+    return await publishFundedProducerTurn(context, settled, defer);
   } finally {
     recordPhaseSubstep("fundedProducer.postMarket", performance.now() - publishedAt);
   }
@@ -360,7 +361,8 @@ export type FundedPublicationContext = Pick<
 
 export async function publishFundedProducerTurn(
   context: FundedPublicationContext,
-  settled: PublishedProducerMarket
+  settled: PublishedProducerMarket,
+  defer: typeof deferAfterTurn = deferAfterTurn
 ): Promise<FundedProducerTurnResult> {
   let tailAt = performance.now();
   const markTail = (name: string) => {
@@ -926,6 +928,21 @@ export async function publishFundedProducerTurn(
       : undefined;
   // What each background country sold and bought, read back by its macro
   // kernel so its capacity follows the trade it really did.
+  const backgroundAccountIds = new Set(context.traders.map((trader) => trader.accountId));
+  const backgroundOrderAccount = new Map(
+    settled.result.tradeReceipt.orders
+      .filter((order) => backgroundAccountIds.has(order.accountId))
+      .map((order) => [order.id, order.accountId])
+  );
+  const backgroundSpend = new Map<string, number>();
+  for (const fill of settled.result.tradeReceipt.fills) {
+    const accountId = backgroundOrderAccount.get(fill.orderId);
+    if (accountId) {
+      const amount = fill.units * fill.unitPrice;
+      if (amount > 0)
+        backgroundSpend.set(accountId, (backgroundSpend.get(accountId) ?? 0) + amount);
+    }
+  }
   const backgroundTrade =
     context.traders.length > 0
       ? backgroundTradeOutcomes({
@@ -937,7 +954,7 @@ export async function publishFundedProducerTurn(
           closingCash: new Map(
             settled.result.accounts.map((a) => [a.id, a.cash + (tariffPaidBy[a.id] ?? 0)])
           ),
-          fills: producerFillSpend(settled.result.tradeReceipt),
+          spentByAccount: backgroundSpend,
         })
       : null;
   const {
@@ -1149,36 +1166,29 @@ export async function publishFundedProducerTurn(
     const companyBooks = producerMarketCompanyBooksCollection<ProducerMarketCompanyBooksDoc>(
       context.db
     );
-    if (byCommodity.size > 0)
-      outcomeWrites.push(() =>
-        timedTail("producerMarketCompanyBooks", () =>
-          writeFundedTurnBatches(
-            companyBooks,
-            [...byCommodity].map(([commodity, rows]) => {
-              const _id = companyBooksId(context.worldEpoch, context.turn, commodity);
-              return {
-                replaceOne: {
-                  filter: { _id },
-                  replacement: {
-                    _id,
-                    worldEpoch: context.worldEpoch,
-                    turn: context.turn,
-                    commodity,
-                    rows,
-                  },
-                  upsert: true,
-                },
-              };
-            })
-          )
-        )
-      );
-    outcomeWrites.push(() =>
-      companyBooks.deleteMany({
+    const companyBookOps = [...byCommodity].map(([commodity, rows]) => {
+      const _id = companyBooksId(context.worldEpoch, context.turn, commodity);
+      return {
+        replaceOne: {
+          filter: { _id },
+          replacement: {
+            _id,
+            worldEpoch: context.worldEpoch,
+            turn: context.turn,
+            commodity,
+            rows,
+          },
+          upsert: true,
+        },
+      };
+    });
+    defer("producerMarketCompanyBooks", async () => {
+      if (companyBookOps.length > 0) await writeFundedTurnBatches(companyBooks, companyBookOps);
+      await companyBooks.deleteMany({
         worldEpoch: context.worldEpoch,
         turn: { $lte: context.turn - COMPANY_BOOKS_KEPT_TURNS },
-      })
-    );
+      });
+    });
   }
 
   const outcomes = Promise.allSettled(outcomeWrites.map(async (write) => write()));
