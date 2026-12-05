@@ -89,6 +89,51 @@ describe("CommoditiesPanel balance", () => {
     ]);
     expect(screen.getByText("Surplus")).toBeTruthy();
   });
+
+  it("does not label a carried-stock glut as Short when new output is below orders", () => {
+    renderPanel([
+      row({
+        commodity: "steel",
+        label: "Steel",
+        globalSupply: 200,
+        globalDemand: 100,
+        carriedStock: 160,
+      }),
+    ]);
+    const cell = screen.getByText("Old stock left");
+    expect(cell.getAttribute("title")).toContain(
+      "New output is below orders, but unsold stock still exceeds demand."
+    );
+    expect(cell.getAttribute("title")).toContain("unsold stock from earlier turns");
+    expect(screen.queryByText("Short")).toBeNull();
+  });
+
+  it("labels total supply matching demand as Balanced even when carried stock fills the gap", () => {
+    renderPanel([
+      row({
+        commodity: "chemicals",
+        label: "Industrial Chemicals",
+        globalSupply: 100,
+        globalDemand: 100,
+        carriedStock: 40,
+      }),
+    ]);
+    expect(screen.getByText("Balanced")).toBeTruthy();
+    expect(screen.queryByText("Short")).toBeNull();
+  });
+
+  it("still labels Short when total supply including carried stock is below demand", () => {
+    renderPanel([
+      row({
+        commodity: "copper",
+        label: "Copper",
+        globalSupply: 80,
+        globalDemand: 100,
+        carriedStock: 20,
+      }),
+    ]);
+    expect(screen.getByText("Short")).toBeTruthy();
+  });
 });
 
 it("shows a rising last-turn price alongside a negative annualized change", () => {
