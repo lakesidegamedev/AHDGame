@@ -35,9 +35,9 @@ import { getPublicShareQuote, getRoundedPublicMarketCap } from "@/lib/corporatio
 describe("stockExchangeSnapshot", () => {
   let mockDb: Db;
   let mockCollection: ReturnType<typeof vi.fn<(name: string) => any>>;
-  let mockUpdateOne: ReturnType<typeof vi.fn>;
-  let intradayBulkWrite: ReturnType<typeof vi.fn>;
-  let snapshotBulkWrite: ReturnType<typeof vi.fn>;
+  let mockUpdateOne: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
+  let intradayBulkWrite: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
+  let snapshotBulkWrite: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
 
   const createMockChain = (result: any[]) => ({
     find: vi.fn().mockReturnThis(),
