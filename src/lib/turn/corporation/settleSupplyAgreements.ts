@@ -1,3 +1,4 @@
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { supplyCashLegs } from "./rules/supplyCashLegs";
 import {
   prepareSupplyCashPlan,
@@ -228,12 +229,23 @@ export function computeSupplyAgreementSettlements(args: {
     );
   }
 
-  // Total contracted volume per (supplier, commodity), so a supplier's actually-
-  // cleared units divide across its agreements pro-rata by their caps.
   const capByGroup = new Map<string, number>();
-  for (const a of agreements) {
-    const key = `${a.supplierCorpId}:${scopeOf(a)}`;
-    capByGroup.set(key, (capByGroup.get(key) ?? 0) + a.volumeCap);
+  const obligationBySupplierCommodity = args.buyerDemandByCorpCommodity
+    ? new Map<string, Map<string, number>>()
+    : undefined;
+  for (const agreement of agreements) {
+    const scope = scopeOf(agreement);
+    const supplier = agreement.supplierCorpId;
+    const key = `${supplier}:${scope}`;
+    capByGroup.set(key, (capByGroup.get(key) ?? 0) + agreement.volumeCap);
+    if (obligationBySupplierCommodity) {
+      let byScope = obligationBySupplierCommodity.get(supplier);
+      if (!byScope) {
+        byScope = new Map();
+        obligationBySupplierCommodity.set(supplier, byScope);
+      }
+      byScope.set(scope, (byScope.get(scope) ?? 0) + Math.max(0, agreement.volumeCap));
+    }
   }
 
   const deltaByCorp = new Map<string, number>();
@@ -257,21 +269,14 @@ export function computeSupplyAgreementSettlements(args: {
         buyerDemandByCorpCommodity: args.buyerDemandByCorpCommodity,
       })
     : null;
-  const obligationBySupplierCommodity = new Map<string, Map<string, number>>();
-  for (const agreement of agreements) {
-    const byKey =
-      obligationBySupplierCommodity.get(agreement.supplierCorpId) ?? new Map<string, number>();
-    const key = scopeOf(agreement);
-    byKey.set(key, (byKey.get(key) ?? 0) + Math.max(0, agreement.volumeCap));
-    obligationBySupplierCommodity.set(agreement.supplierCorpId, byKey);
-  }
-  const obligationAllocations = args.buyerDemandByCorpCommodity
-    ? allocateDeliveriesToBuyers({
-        agreements,
-        contractSettlementByCorp: obligationBySupplierCommodity,
-        buyerDemandByCorpCommodity: args.buyerDemandByCorpCommodity,
-      })
-    : null;
+  const obligationAllocations =
+    args.buyerDemandByCorpCommodity && obligationBySupplierCommodity
+      ? allocateDeliveriesToBuyers({
+          agreements,
+          contractSettlementByCorp: obligationBySupplierCommodity,
+          buyerDemandByCorpCommodity: args.buyerDemandByCorpCommodity,
+        })
+      : null;
   type DamageAllocation = {
     achievableUnits?: number;
     creditedProductionUnits: number;
@@ -334,8 +339,9 @@ export function computeSupplyAgreementSettlements(args: {
   for (let agreementIndex = 0; agreementIndex < agreements.length; agreementIndex++) {
     const a = agreements[agreementIndex]!;
     if (a.volumeCap <= 0) continue;
-    const filled = contractSettlementByCorp.get(a.supplierCorpId)?.get(scopeOf(a)) ?? 0;
-    const totalCap = capByGroup.get(`${a.supplierCorpId}:${scopeOf(a)}`) ?? 0;
+    const scope = scopeOf(a);
+    const filled = contractSettlementByCorp.get(a.supplierCorpId)?.get(scope) ?? 0;
+    const totalCap = capByGroup.get(`${a.supplierCorpId}:${scope}`) ?? 0;
     if (totalCap <= 0) continue;
     const capShare = a.volumeCap / totalCap;
 
@@ -360,7 +366,7 @@ export function computeSupplyAgreementSettlements(args: {
           ? {
               buyerConsumptionUnits: Math.max(
                 0,
-                args.buyerDemandByCorpCommodity.get(a.buyerCorpId)?.get(scopeOf(a)) ?? 0
+                args.buyerDemandByCorpCommodity.get(a.buyerCorpId)?.get(scope) ?? 0
               ),
             }
           : {}),
@@ -408,7 +414,7 @@ export function computeSupplyAgreementSettlements(args: {
     let damagesUnitPriceAnchor = unitPriceAnchor;
     let premiumAnchor = priced ? qty * unitPriceAnchor * a.pricePremium : 0;
     if (newMode) {
-      const realised = args.realisedSupplierPrices?.get(a.supplierCorpId)?.get(scopeOf(a));
+      const realised = args.realisedSupplierPrices?.get(a.supplierCorpId)?.get(scope);
       if (typeof realised === "number" && Number.isFinite(realised) && realised > 0) {
         marketUnitPrice = realised;
         marketPriceSource = "realised";
@@ -700,22 +706,26 @@ export async function settleSupplyAgreements(args: {
 
   if (!args.pendingProjectionsResumed)
     await resumePendingSupplyProjections(db, args.thresholds, now);
-  const manifest = await prepareSupplyCashPlan(db, turn, now, async (db) => {
-    // Income, dividends and other corporation-turn writes have already landed in
-    // MongoDB, while `lookups.corpById` is the pre-turn snapshot. The solvency
-    // floor must use the balance that actually exists at settlement time. Using
-    // the stale lookup made damages depend on whether the player spent yesterday's
-    // cash, exactly the behavior reported in ticket #1147.
-    const participantIds = [
-      ...new Set(
-        agreements.flatMap((agreement) => [agreement.supplierCorpId, agreement.buyerCorpId])
-      ),
-    ].filter(ObjectId.isValid);
-    const freshCorporationsById = new Map<string, Corporation>();
-    if (participantIds.length > 0) {
-      const currentBalances = await corporationsCollection<Corporation>(db)
+  const prepare = async (db: Db) => {
+    // The solvency floor uses the cash after other corporation-turn writes.
+    const participantIds = new Set<string>();
+    for (const agreement of agreements) {
+      participantIds.add(agreement.supplierCorpId);
+      participantIds.add(agreement.buyerCorpId);
+    }
+    const ids = [...participantIds].filter(ObjectId.isValid).map((id) => new ObjectId(id));
+    type FreshCorporation = Pick<Corporation, "_id"> &
+      Partial<
+        Pick<
+          Corporation,
+          "liquidCapital" | "liquidCurrencyCode" | "countryId" | "ceoType" | "ceoId"
+        >
+      >;
+    const freshCorporationsById = new Map<string, FreshCorporation>();
+    if (ids.length > 0) {
+      const currentBalances = await corporationsCollection<FreshCorporation>(db)
         .find(
-          { _id: { $in: participantIds.map((id) => new ObjectId(id)) } },
+          { _id: { $in: ids } },
           {
             projection: {
               liquidCapital: 1,
@@ -763,7 +773,14 @@ export async function settleSupplyAgreements(args: {
         const current = freshCorporationsById.get(corpId);
         const prior = lookups.corpById.get(corpId);
         if (!current || !prior) return undefined;
-        const corp = { ...prior, ...current };
+        const corp = {
+          name: prior.name,
+          liquidCurrencyCode: prior.liquidCurrencyCode,
+          countryId: prior.countryId,
+          ceoType: prior.ceoType,
+          ceoId: prior.ceoId,
+          ...current,
+        };
         const ccy = resolveCorpLiquidCurrencyCode(corp);
         const fxRate = fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency);
         const info = {
@@ -822,10 +839,17 @@ export async function settleSupplyAgreements(args: {
       damages,
       cashClosings,
     };
+  };
+  let freshParts: SupplyPlanPart[] | undefined;
+  const manifest = await prepareSupplyCashPlan(db, turn, now, prepare, (parts) => {
+    freshParts = parts;
   });
   step.mark("settle.corpWrites");
-  const parts = await replaySupplyPlan(db, manifest, (db, part) =>
-    publishSupplyProjectionPart(db, part, args.thresholds, now)
+  const parts = await replaySupplyPlan(
+    db,
+    manifest,
+    supplyProjectionPublisher(db, args.thresholds, now),
+    freshParts
   );
   if (manifest.cashClosings.length) {
     const current = await corporationsCollection(db)
@@ -858,18 +882,28 @@ export async function resumePendingSupplyProjections(
   now: Date
 ): Promise<void> {
   const pending = await pendingSupplyCashPlans(db);
-  for (const manifest of pending) {
-    await replaySupplyPlan(db, manifest, (db, part) =>
-      publishSupplyProjectionPart(db, part, thresholds, now)
+  const publish = supplyProjectionPublisher(db, thresholds, now);
+  for (const manifest of pending) await replaySupplyPlan(db, manifest, publish);
+}
+
+function supplyProjectionPublisher(db: Db, thresholds: TxThresholds, now: Date) {
+  let turnLength: Promise<number> | undefined;
+  return (transactionDb: Db, part: SupplyPlanPart) =>
+    publishSupplyProjectionPart(
+      transactionDb,
+      part,
+      thresholds,
+      now,
+      () => (turnLength ??= loadTurnLengthMinutes(db))
     );
-  }
 }
 
 async function publishSupplyProjectionPart(
   db: Db,
   part: SupplyPlanPart,
   thresholds: TxThresholds,
-  now: Date
+  now: Date,
+  turnLength: () => Promise<number>
 ): Promise<void> {
   const { deliveries, txEntries } = part;
   if (deliveries.length > 0) {
@@ -969,7 +1003,8 @@ async function publishSupplyProjectionPart(
       await supplyAgreementsCollection(db).bulkWrite(deliveryOps, { ordered: false });
     }
   }
-  if (txEntries.length > 0) await emitTxBulk(db, txEntries, thresholds);
+  if (txEntries.length > 0)
+    await emitTxBulk(db, txEntries, thresholds, { turnLengthMinutes: await turnLength() });
 }
 
 /**

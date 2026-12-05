@@ -37,6 +37,7 @@ export interface MarketTiersInput {
     | "retoolRescaleApplied"
   >;
   market: MarketContext;
+  sectorId?: string;
   priceRealization?: number;
   priceRatioByCommodity: CorporationLookups["priceRatioByCommodity"];
   stateInputAvailabilityByState: CorporationLookups["stateInputAvailabilityByState"];
@@ -94,9 +95,8 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // (soldFraction × (1+posture) × price leg) SUBSUMES plain realization —
   // when clearing is on it replaces the Tier-1 multiplier, ramped in per
   // sector so posture/volume shocks fade in like every other constraint.
-  const clearing = market.clearingEnabled
-    ? market.clearingBySectorId?.get(sector._id.toString())
-    : undefined;
+  const sectorId = input.sectorId ?? sector._id.toString();
+  const clearing = market.clearingEnabled ? market.clearingBySectorId?.get(sectorId) : undefined;
   const clearingStartTurn =
     market.clearingEnabled && clearing && clearing.factor < 1
       ? (sector.clearingStartTurn ?? currentTurn)
@@ -120,54 +120,18 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // and lagged global balances otherwise. A throttled sector therefore cannot
   // deepen the shortage that throttled it within the same turn. Ramped in per
   // sector over the same 240-turn window as the capacity haircut.
-  const coordinated = market.groupSupplyAvailabilityBySector?.get(sector._id.toString());
-  const priorityAvailability =
-    coordinated ?? market.internalInputAvailabilityBySectorId?.get(sector._id.toString());
-  // Internal/group supply can only RAISE availability: its book residual is
-  // country-wide, so overwriting a state-local delivery figure with it could
-  // throttle a plant whose own state market fully covers its input.
-  const localAvailability = stateInputAvailabilityByState.get(stateId);
-  // The merge only needs a copy when a second source has to be folded in.
-  // Copying the state map per sector was one full map allocation per sector
-  // for the common case of a plain local read.
-  let mergedAvailability: ReadonlyMap<CommodityType, number> | undefined = localAvailability;
-  // The private copy, once one is needed; null means `mergedAvailability` is
-  // still the shared state lookup and must not be written.
-  let ownedAvailability: Map<CommodityType, number> | null = null;
-  if (market.throughputEnabled && priorityAvailability?.size) {
-    ownedAvailability = new Map<CommodityType, number>(localAvailability ?? []);
-    for (const [commodity, value] of priorityAvailability) {
-      const local = ownedAvailability.get(commodity);
-      ownedAvailability.set(commodity, typeof local === "number" ? Math.max(local, value) : value);
-    }
-    mergedAvailability = ownedAvailability;
-  }
-  // State-scoped inputs (freight and local services) have no freight class, so
-  // freight settlement writes no state-local availability for them and they
-  // would fall back to the country book. They trade only in their own state,
-  // so read availability from that state's balance when one exists. An
-  // internal-supply value for such an input is a country-wide residual, so it
-  // can only raise the state figure, never replace it.
-  if (market.throughputEnabled && stateBalances && strategyDemand) {
-    for (const commodity of Object.keys(strategyDemand) as CommodityType[]) {
-      if (!isStateScopedCommodity(commodity)) continue;
-      if (localAvailability?.has(commodity)) continue;
-      const stateBalance = stateBalances.get(commodity);
-      if (!stateBalance) continue;
-      const stateAvail = inputAvailability(stateBalance);
-      if (!ownedAvailability) {
-        ownedAvailability = new Map<CommodityType, number>(mergedAvailability ?? []);
-        mergedAvailability = ownedAvailability;
-      }
-      const existing = ownedAvailability.get(commodity);
-      ownedAvailability.set(
-        commodity,
-        typeof existing === "number" ? Math.max(existing, stateAvail) : stateAvail
-      );
-    }
-  }
   const throughputRaw = market.throughputEnabled
-    ? computeThroughput(strategyDemand ?? {}, wideCommodityBalances, mergedAvailability)
+    ? computeThroughput(
+        strategyDemand ?? {},
+        wideCommodityBalances,
+        resolveInputAvailability(
+          strategyDemand,
+          stateInputAvailabilityByState.get(stateId),
+          market.groupSupplyAvailabilityBySector?.get(sectorId) ??
+            market.internalInputAvailabilityBySectorId?.get(sectorId),
+          stateBalances
+        )
+      )
     : { throughput: 1, bindingInput: null };
   const throughputStartTurn =
     market.throughputEnabled && throughputRaw.throughput < 1
@@ -253,4 +217,45 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
     newCapitalStock,
     capitalFactor,
   };
+}
+
+/** Project availability onto this recipe only when another book contributes. */
+function resolveInputAvailability(
+  demand: MarketTiersInput["strategyDemand"],
+  local: ReadonlyMap<CommodityType, number> | undefined,
+  priority: ReadonlyMap<CommodityType, number> | undefined,
+  state: MarketTiersInput["stateBalances"]
+): ReadonlyMap<CommodityType, number> | undefined {
+  if (!demand || (!priority?.size && !state?.size)) return local;
+  let overrides: Map<CommodityType, number> | undefined;
+  for (const key in demand) {
+    if (!Object.hasOwn(demand, key)) continue;
+    const commodity = key as CommodityType;
+    if ((demand[commodity] ?? 0) <= 0) continue;
+    const coordinated = priority?.get(commodity);
+    const balance =
+      state && isStateScopedCommodity(commodity) && !local?.has(commodity)
+        ? state.get(commodity)
+        : undefined;
+    if (coordinated === undefined && !balance) continue;
+    let value = local?.get(commodity);
+    if (coordinated !== undefined)
+      value = typeof value === "number" ? Math.max(value, coordinated) : coordinated;
+    if (balance) {
+      const stateValue = inputAvailability(balance);
+      value = typeof value === "number" ? Math.max(value, stateValue) : stateValue;
+    }
+    if (value !== undefined) (overrides ??= new Map()).set(commodity, value);
+  }
+  if (!overrides) return local;
+  if (local?.size) {
+    for (const key in demand) {
+      if (!Object.hasOwn(demand, key)) continue;
+      const commodity = key as CommodityType;
+      if (overrides.has(commodity)) continue;
+      const value = local.get(commodity);
+      if (value !== undefined) overrides.set(commodity, value);
+    }
+  }
+  return overrides;
 }

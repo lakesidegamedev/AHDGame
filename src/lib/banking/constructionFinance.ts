@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type Db, type Filter } from "mongodb";
+import type { BankLoan } from "@/lib/db/types/bank";
 import type { Corporation, CorporateSector, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { loadBankingSnapshot } from "./snapshot";
 import { loadBorrowerSnapshot } from "./lending";
@@ -8,7 +9,7 @@ import {
   isValidConstructionBuildClaim,
   type ConstructionBuildClaim,
 } from "./rules/constructionBuild";
-import { settleTransition } from "./settlementJournal";
+import { reviveObjectIds, settleTransition } from "./settlementJournal";
 import { oid } from "./rules/boundary";
 import { settleReservedConstruction } from "./constructionSettlement";
 import { prepareConstructionBuildEffects } from "./constructionBuildEffects";
@@ -28,6 +29,10 @@ import {
 import { unprotectedConstructionPropertyFilter } from "./rules/constructionProperty";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { isDuplicateKeyError } from "@/lib/api/errors";
 
 export type {
   ConstructionFundingBankCorporation,
@@ -37,8 +42,7 @@ export type {
 export type ConstructionFinanceResult =
   { ok: true; pending: boolean; loanId: string; claimId: string } | { ok: false; error: string };
 
-/** Called after the command has authenticated the borrower and priced its build. */
-export async function requestConstructionFinance(input: {
+interface ConstructionFinanceRequest {
   db: Db;
   enabled: boolean;
   sector: CorporateSector;
@@ -58,7 +62,16 @@ export async function requestConstructionFinance(input: {
   buildContext?: {
     destinationCurrency: CurrencyCode | null;
   };
-}): Promise<ConstructionFinanceResult> {
+}
+
+type RequestFailure = Extract<ConstructionFinanceResult, { ok: false }>;
+type PreparedConstruction =
+  | RequestFailure
+  | { ok: true; claim: ConstructionBuildClaim; reservation?: Filter<CorporateSector> };
+
+async function prepareConstructionRequest(
+  input: ConstructionFinanceRequest
+): Promise<PreparedConstruction> {
   if (!input.enabled) return { ok: false, error: "Construction finance is not enabled" };
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(input.requestId))
     return { ok: false, error: "A valid construction request ID is required" };
@@ -198,16 +211,10 @@ export async function requestConstructionFinance(input: {
     };
     if (!isValidConstructionBuildClaim(claim))
       return { ok: false, error: "Construction quote is incomplete" };
-    if (
-      !(await acquireConstructionAdmission(db, {
-        token: claim.admissionToken!,
-        loanId: claim.loanId,
-        turn: bankSnapshot.turn,
-      }))
-    )
-      return { ok: false, error: "Construction admission is disabled or closing" };
-    const reserved = await corporateSectorsCollection(db).updateOne(
-      {
+    return {
+      ok: true,
+      claim,
+      reservation: {
         _id: sector._id,
         corporationId: corporation._id,
         stateId: sector.stateId,
@@ -239,8 +246,32 @@ export async function requestConstructionFinance(input: {
           },
         ],
       },
-      { $set: { constructionFinancing: claim } }
-    );
+    };
+  }
+  return { ok: true, claim };
+}
+
+/** Called after the command has authenticated the borrower and priced its build. */
+export async function requestConstructionFinance(
+  input: ConstructionFinanceRequest
+): Promise<ConstructionFinanceResult> {
+  const prepared = await prepareConstructionRequest(input);
+  if (!prepared.ok) return prepared;
+  const { db, corporation } = input;
+  const { claim, reservation } = prepared;
+  const { claimId } = claim;
+  if (reservation) {
+    if (
+      !(await acquireConstructionAdmission(db, {
+        token: claim.admissionToken!,
+        loanId: claim.loanId,
+        turn: claim.requestTransition!.turn,
+      }))
+    )
+      return { ok: false, error: "Construction admission is disabled or closing" };
+    const reserved = await corporateSectorsCollection(db).updateOne(reservation, {
+      $set: { constructionFinancing: claim },
+    });
     if (reserved.matchedCount !== 1) {
       await releaseConstructionAdmission(db, claim.admissionToken);
       return { ok: false, error: "The sector changed while reserving construction finance" };
@@ -275,6 +306,162 @@ export async function requestConstructionFinance(input: {
   );
 }
 
+class ConstructionBatchConflict extends Error {}
+
+/** Atomically publish each fresh sector claim, pending loan and request journal. */
+export async function publishConstructionFinanceRequests(
+  db: Db,
+  requests: readonly ConstructionFinanceRequest[]
+): Promise<Map<ConstructionFinanceRequest, () => Promise<ConstructionFinanceResult>>> {
+  const published = new Map<ConstructionFinanceRequest, () => Promise<ConstructionFinanceResult>>();
+  // Fallback callers may already own a transaction. A refused batch must roll back independently.
+  if (!db.client || boundSession(db)) return published;
+  const seen = new Set<string>();
+  const eligible = requests.filter((request) => {
+    const sectorId = String(request.sector._id);
+    const first = !seen.has(sectorId);
+    seen.add(sectorId);
+    return (
+      first &&
+      request.preloadedFundingContext &&
+      request.preloadedExistingClaim &&
+      request.preloadedExistingClaim.constructionFinancing?.claimId !==
+        `${sectorId}:${request.requestId}` &&
+      request.constructionCostLocal === request.collateralCostLocal
+    );
+  });
+  const prepared = await Promise.all(eligible.map(prepareConstructionRequest));
+  const rows = prepared.flatMap((result, index) => {
+    const request = eligible[index]!;
+    if (!result.ok) {
+      published.set(request, async () => result);
+      return [];
+    }
+    const { claim, reservation } = result;
+    const transition = claim.requestTransition;
+    const projection = transition?.projections[0];
+    if (
+      !reservation ||
+      !transition ||
+      transition.kind !== "named_loan_request" ||
+      transition.legs.length !== 0 ||
+      transition.projections.length !== 1 ||
+      projection?.collection !== "bankLoans" ||
+      !projection.insert ||
+      projection.filter ||
+      projection.update ||
+      projection.inserts ||
+      projection.pipelineUpdate
+    )
+      return [];
+    const loan = reviveObjectIds(projection.insert) as unknown as BankLoan;
+    // Auto-approved claims must be discoverable by recovery as soon as the batch commits.
+    if (!claim.approvalRequired) {
+      claim.status = "funding";
+      loan.constructionDecision = "approve";
+    }
+    return [{ request, claim, reservation, transition, projection, loan }];
+  });
+  if (!rows.length) return published;
+
+  try {
+    await withSessionDb(db, async (db) => {
+      const now = new Date();
+      const config = gameConfigCollection(db);
+      const admitted = await config.updateOne(
+        {
+          _id: "default",
+          privateBankingEnabled: true,
+          treasuryCashLedgerEnabled: true,
+          bankConstructionFinanceEnabled: true,
+          bankConstructionAdmissionClosing: { $ne: true },
+        },
+        {
+          $push: {
+            bankConstructionAdmissions: {
+              $each: rows.map(({ claim, transition }) => ({
+                token: claim.admissionToken!,
+                loanId: claim.loanId,
+                turn: transition.turn,
+              })),
+            },
+          },
+        }
+      );
+      if (admitted.matchedCount !== 1) throw new ConstructionBatchConflict();
+
+      const reserved = await corporateSectorsCollection(db).bulkWrite(
+        rows.map(({ reservation, claim }) => ({
+          updateOne: { filter: reservation, update: { $set: { constructionFinancing: claim } } },
+        })),
+        { ordered: false }
+      );
+      if (reserved.matchedCount !== rows.length) throw new ConstructionBatchConflict();
+
+      await bankLoansCollection(db).insertMany(
+        rows.map(({ loan }) => loan),
+        { ordered: false }
+      );
+      await bankMoneyMovesCollection(db).insertMany(
+        rows.map(({ transition, projection }) => ({
+          _id: transition.key,
+          kind: transition.kind,
+          transitionKind: transition.kind,
+          turn: transition.turn,
+          currency: transition.currency,
+          event: transition.event,
+          status: "applied",
+          legs: [],
+          projections: [
+            {
+              receiptProtocol: "protected_v1",
+              collection: projection.collection,
+              note: projection.note,
+              claimedAt: now,
+              appliedAt: now,
+              applied: true,
+              projection,
+            },
+          ],
+          createdAt: now,
+          completedAt: now,
+          projectionsCompletedAt: now,
+        })),
+        { ordered: false }
+      );
+      const pendingTokens = rows.flatMap(({ claim }) =>
+        claim.approvalRequired ? [claim.admissionToken!] : []
+      );
+      if (pendingTokens.length) {
+        await config.updateOne(
+          { _id: "default" },
+          { $pull: { bankConstructionAdmissions: { token: { $in: pendingTokens } } } }
+        );
+      }
+    });
+  } catch (error) {
+    if (!(error instanceof ConstructionBatchConflict) && !isDuplicateKeyError(error)) throw error;
+    // Open claims or decisions owned by a concurrent command use the ordinary replay path.
+    return published;
+  }
+
+  for (const { request, claim, loan } of rows) {
+    published.set(request, async () =>
+      claim.approvalRequired
+        ? { ok: true, pending: true, loanId: claim.loanId, claimId: claim.claimId }
+        : approveReservedConstructionFinance(
+            db,
+            request.bankId,
+            loan,
+            request.sector._id,
+            claim,
+            request.preloadedFundingContext
+          )
+    );
+  }
+  return published;
+}
+
 /** Approval and rejection share an exclusive loan decision before any funding. */
 export async function approveConstructionFinance(
   db: Db,
@@ -301,6 +488,24 @@ export async function approveConstructionFinance(
     claim.bankId !== bankId.toHexString()
   )
     return { ok: false, error: "The construction site no longer has this claim" };
+  return approveReservedConstructionFinance(
+    db,
+    bankId,
+    loan,
+    sector._id,
+    claim,
+    preloadedFundingContext
+  );
+}
+
+async function approveReservedConstructionFinance(
+  db: Db,
+  bankId: ObjectId,
+  loan: BankLoan,
+  sectorId: ObjectId,
+  claim: ConstructionBuildClaim,
+  preloadedFundingContext?: PreloadedConstructionFundingContext
+): Promise<ConstructionFinanceResult> {
   if (claim.status === "building") {
     if (!(await releaseCompletedConstructionFunding(db, claim)))
       return { ok: false, error: "Construction funding is incomplete" };
@@ -338,25 +543,27 @@ export async function approveConstructionFinance(
     borrowerSnapshot = borrower.snapshot;
   }
   if (!loan.constructionDecision) {
-    const claimed = await loans.updateOne(
-      { _id: loanId, status: "pending", constructionDecision: { $exists: false } },
+    const claimed = await bankLoansCollection(db).updateOne(
+      { _id: loan._id, status: "pending", constructionDecision: { $exists: false } },
       { $set: { constructionDecision: "approve" } }
     );
     if (claimed.matchedCount !== 1)
       return { ok: false, error: "Another construction loan decision already owns this request" };
   }
-  await corporateSectorsCollection(db).updateOne(
-    {
-      _id: sector._id,
-      "constructionFinancing.claimId": claim.claimId,
-      "constructionFinancing.status": "awaiting_approval",
-    },
-    { $set: { "constructionFinancing.status": "funding" } }
-  );
+  if (claim.status === "awaiting_approval") {
+    await corporateSectorsCollection(db).updateOne(
+      {
+        _id: sectorId,
+        "constructionFinancing.claimId": claim.claimId,
+        "constructionFinancing.status": "awaiting_approval",
+      },
+      { $set: { "constructionFinancing.status": "funding" } }
+    );
+  }
   const result = await settleReservedConstruction({
     db,
     enabled: true,
-    sectorId: sector._id,
+    sectorId,
     bank: loaded.snapshot,
     borrower: borrowerSnapshot,
     cashWitnessContext: preloadedFundingContext?.cashWitnessContext,
