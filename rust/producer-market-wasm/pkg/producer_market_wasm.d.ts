@@ -17,6 +17,7 @@ export class PreparedBinMarket {
     settle_full(flags: number): Uint8Array;
     settle_planning(): Float64Array;
     settle_store(): Float64Array;
+    trade_flow_summary(order_kinds: Uint32Array, kind_count: number): Float64Array;
     wide_seeded_fills(): Float64Array;
 }
 

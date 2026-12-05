@@ -73,6 +73,7 @@ export interface PreparedBinMarketBinding {
   settle_credit(): Float64Array;
   settle_store(): Float64Array;
   settle_full(flags: number): Uint8Array;
+  trade_flow_summary(orderKinds: Uint32Array, kindCount: number): Float64Array;
   wide_seeded_fills(): Float64Array;
 }
 

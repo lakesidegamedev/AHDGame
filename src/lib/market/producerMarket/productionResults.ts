@@ -5,10 +5,13 @@ import type { AskBracket } from "./autoAskRules";
 import { buildInputReceipt, type InputReceipt } from "./rules/inputReceipt";
 import {
   OFFER_MISS_PRIORITY,
+  OFFER_MISS_RANK,
   bestMissReason,
+  indexedMissRank,
   unservedByReason,
   type OfferMissReason,
   type UnfilledDemand,
+  type UnsoldEligibilitySplit,
 } from "./rules/unfilledReasons";
 import { eligibleSetOf } from "./producerQuotes";
 import { summarizeProducerTradeFlows } from "./tradeFlowSummary";
@@ -37,6 +40,7 @@ import type { ProducerCashChanges } from "./cashChangesRules";
 /** Fills the operating results for each producer and returns the closing accounts. */
 export function buildProducerOperatingResults({
   market,
+  offerResults,
   input,
   postedOffers,
   askBrackets,
@@ -69,6 +73,7 @@ export function buildProducerOperatingResults({
   cashChanges,
 }: {
   market: ProducerMarketResult;
+  offerResults?: ReadonlyMap<string, ProducerMarketResult["offers"][number]>;
   input: ProducerEconomyInput;
   postedOffers: Map<string, ProducerOffer>;
   /** Ask bracket each automatic offer was posted under (autoAskRules); stored on the receipt. */
@@ -102,8 +107,7 @@ export function buildProducerOperatingResults({
   buyerById: Map<string, PurchaseOrder>;
   cashChanges: ProducerCashChanges;
 }) {
-  const offersById = new Map<string, ProducerMarketResult["offers"][number]>();
-  for (const offer of market.offers) offersById.set(offer.id, offer);
+  const offersById = offerResults ?? new Map(market.offers.map((offer) => [offer.id, offer]));
   const ordersById = orderResults;
   // Own-site deliveries at market value, for plans that opt in (never Free or priced companies).
   const captiveValue = input.captiveMarketValue
@@ -179,6 +183,10 @@ export function buildProducerOperatingResults({
     }
     return prefixUnits[lo];
   };
+  const unsoldByEligibility = new Map<
+    string,
+    Map<ReadonlySet<string> | null, UnsoldEligibilitySplit>
+  >();
   // What buyers still wanted at close, per book, read only when a short plant or
   // an unsold product needs a reason. Spend left is the order's own cap and the
   // account's closing funds, so a buyer that spent its way dry reads as one.
@@ -429,21 +437,35 @@ export function buildProducerOperatingResults({
           let nearest = OFFER_MISS_PRIORITY.length;
           if (unsoldIdx) {
             const dust = 1e-9 * Math.max(1, need);
-            const rows = unsoldIdx.rows;
-            for (let ri = 0; ri < rows.length; ri++) {
-              const row = rows[ri];
-              if (row.unitPrice > recipe.maximumUnitPrice) {
-                nearest = Math.min(nearest, OFFER_MISS_PRIORITY.indexOf("price_above_limit"));
-                break;
+            if (demands.length === 1 && !demands[0].supplierOfferId) {
+              let bySet = unsoldByEligibility.get(bookId);
+              if (!bySet) {
+                bySet = new Map();
+                unsoldByEligibility.set(bookId, bySet);
               }
-              // Rounding dust left in the book is not supply.
-              if (row.units <= dust) continue;
-              const reason = bestMissReason(demands, row);
-              if (reason) {
-                const idx = OFFER_MISS_PRIORITY.indexOf(reason);
-                if (idx < nearest) {
-                  nearest = idx;
-                  if (nearest === 0) break;
+              nearest = indexedMissRank(
+                unsoldIdx.rows,
+                demands[0],
+                recipe.maximumUnitPrice,
+                dust,
+                bySet
+              );
+            } else {
+              const rows = unsoldIdx.rows;
+              for (let ri = 0; ri < rows.length; ri++) {
+                const row = rows[ri];
+                if (row.unitPrice > recipe.maximumUnitPrice) {
+                  nearest = Math.min(nearest, OFFER_MISS_RANK.price_above_limit);
+                  break;
+                }
+                if (row.units <= dust) continue;
+                const reason = bestMissReason(demands, row);
+                if (reason) {
+                  const idx = OFFER_MISS_RANK[reason];
+                  if (idx < nearest) {
+                    nearest = idx;
+                    if (nearest === 0) break;
+                  }
                 }
               }
             }
@@ -663,7 +685,8 @@ export function buildProducerOperatingResults({
       unsoldShare = 0;
     const products: ProducerOperatingResult["products"] = [];
     const outputStock = p.outputs.map((output) => {
-      const sold = offersById.get(JSON.stringify([p.id, "output", output.commodity]))!;
+      const offerId = JSON.stringify([p.id, "output", output.commodity]);
+      const sold = offersById.get(offerId)!;
       const marketValue = captiveValue?.incomeByOffer.get(sold.id) ?? 0;
       revenue += sold.revenue;
       internalSupplyIncome += (sold.internalValue ?? 0) + marketValue;
@@ -730,7 +753,6 @@ export function buildProducerOperatingResults({
       // The written-down units leave stock without a second charge: their
       // production cost was expensed in `consumed`, labour and site bills on the
       // turn they were made, and finished stock is not capitalized.
-      const offerId = JSON.stringify([p.id, "output", output.commodity]);
       const askBracket = askBrackets?.get(offerId);
       const costPlus = costPlusAsks?.get(offerId);
       products.push({

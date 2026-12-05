@@ -1328,8 +1328,6 @@ export function advanceProducerEconomy(
     );
     let market = settlement.market;
     let { spillover } = settlement;
-    // Residual buyers use stock left by real buyers. Retail runs and wages
-    // depend on real purchases, so settle residual demand after those runs reconcile.
     const wideBuyers = residualWideEconomyBuyers({
       buyerLines: input.residualOrders ?? [],
       plantOffers: offers,
@@ -1352,8 +1350,10 @@ export function advanceProducerEconomy(
       spillover = settlement.spillover;
     }
     const wideSellers = [...wideOffers, ...wideBoostOffers];
-    market = withWideEconomyFills(market, wideSellers);
-    const wideSales = wideSellers.length > 0 ? wideEconomySales(market, wideSellers) : [];
+    const offerResults = indexById(market.offers);
+    market = withWideEconomyFills(market, wideSellers, offerResults);
+    const wideSales =
+      wideSellers.length > 0 ? wideEconomySales(market, wideSellers, offerResults) : [];
     const orderResults = indexById(market.orders);
     let finalInputs: PurchaseOrder[] | undefined;
     // Who every unit of the country books came from and went to.
@@ -1362,7 +1362,7 @@ export function advanceProducerEconomy(
           orders: market.tradeReceipt.orders,
           offers: market.tradeReceipt.offers,
           orderResults: orderResults!,
-          offerResults: indexById(market.offers),
+          offerResults,
           kindOf: marketAccountKind,
         })
       : null;
@@ -1379,6 +1379,7 @@ export function advanceProducerEconomy(
     clock.lap("attributionMs");
     const { closingAccounts, resultById } = buildProducerOperatingResults({
       market,
+      offerResults,
       input,
       postedOffers,
       askBrackets,
@@ -1408,7 +1409,6 @@ export function advanceProducerEconomy(
       creditAccounts,
       heldForPayables,
       originalCash,
-
       cashChanges,
     });
     for (const plan of plans) {
