@@ -232,43 +232,6 @@ function finite(value: unknown): number | undefined {
  * unemployment (golden-master gated, R2). Skips NATIONAL_SCOPE synthetic docs.
  */
 async function prepareRunMetricEngine(db: Db, turn: number) {
-  // Era envelopes: live year for the metric era catalog's engine clamps.
-  const eraGameState = await gameStateCollection<import("@/lib/db/types").GameState>(db).findOne(
-    { _id: "current" },
-    {
-      projection: {
-        currentYear: 1,
-        currentTurn: 1,
-        startingYear: 1,
-        preset: 1,
-        resetWorldId: 1,
-        resetVersionSeeds: 1,
-        metricsSystemVersion: 1,
-        legislationSystemVersion: 1,
-        cabinetSystemVersion: 1,
-      },
-    }
-  );
-  const eraYear = eraGameState ? resolveGameYear(eraGameState) : null;
-  const armedConflicts = await livingConflictsCollection<LivingConflictState>(db)
-    .find(
-      {
-        defKey: { $in: ["yugoslav_dissolution", "russia_ukraine_security", "arab_uprisings"] },
-      },
-      {
-        projection: {
-          defKey: 1,
-          hasOpened: 1,
-          status: 1,
-          tracks: 1,
-          representedActors: 1,
-          arabRegional: 1,
-          realizedInfrastructureDamage: 1,
-        },
-      }
-    )
-    .toArray();
-
   // SP5: prev values live in TWO stores post-split — macroMetrics carries
   // economic/population (+ economicModel) for every country; stateMetrics
   // carries the political categories for non-playables. Both are projected
@@ -319,13 +282,52 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     countryGameStates,
     warDamageByCountryId,
     capacityObligations,
+    directiveNudgesByCountry,
+    postureNudgesByCountry,
+    agencyNudgesByCountry,
+    fxByCurrency,
+    budgets,
+    eraGameState,
+    armedConflicts,
   ] = await Promise.all([
-    statesCollection(db).find({}).toArray(),
+    statesCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            population: 1,
+            votingEligiblePopulation: 1,
+            workingAgePopulation: 1,
+            militaryServicePopulation: 1,
+            gdp: 1,
+            capitalStock: 1,
+            corpGrowthInvestmentAnchor: 1,
+            corpGrowthInvestmentTurn: 1,
+            outputGap: 1,
+            legacyOutputGap: 1,
+            outputTrendGrowth: 1,
+            realOutputStartTurn: 1,
+            conflictCapacityApplied: 1,
+            sectorRealizedRevenue: 1,
+            sectorRealizedRevenueTurn: 1,
+            sectorRealizedRevenueUnit: 1,
+            sectorRevenueEma: 1,
+            sectorRevenueSnapshots: 1,
+            sectorOutputEma: 1,
+            sectorOutputSnapshots: 1,
+          },
+        }
+      )
+      .toArray(),
     macroMetricsCollection(db).find({}).project<PrevMetricsDoc>(PREV_PROJECTION).toArray(),
     sectorRevenueTaxProvider(db, turn),
     // Per-country prime rate drives capital investment (P1c-0). Batched here so
     // there is no per-region round trip.
-    centralBanksCollection<{ _id: string; primeRate?: number }>(db).find({}).toArray(),
+    centralBanksCollection<{ _id: string; primeRate?: number }>(db)
+      .find({}, { projection: { _id: 1, primeRate: 1 } })
+      .toArray(),
     // Per-region per-capita budget spend by category (P2 spending backbone). One
     // batched provider read; nodes consume it via {spending} inputs.
     spendingProvider(db),
@@ -371,7 +373,63 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     warDamageProvider(db),
     // Destroyed conflict capital and its funded repair, folded into the stock below.
     loadRepairingCapacityObligations(db, turn),
+    loadActiveDirectiveNudgesByCountry(db),
+    loadActivePostureNudgesByCountry(db),
+    loadActiveAgencyNudgesByCountry(db, turn),
+    loadValuationFxRates(db),
+    getFederalBudgetCollection(db).then((collection) =>
+      collection
+        .find(
+          {},
+          {
+            projection: {
+              countryId: 1,
+              stateOwnershipConcentration: 1,
+              priceIndex: 1,
+              gdp: 1,
+              gdpSmoothed: 1,
+              "economicFactors.inflationRate": 1,
+            },
+          }
+        )
+        .toArray()
+    ),
+    gameStateCollection<import("@/lib/db/types").GameState>(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          currentYear: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          preset: 1,
+          resetWorldId: 1,
+          resetVersionSeeds: 1,
+          metricsSystemVersion: 1,
+          legislationSystemVersion: 1,
+          cabinetSystemVersion: 1,
+        },
+      }
+    ),
+    livingConflictsCollection<LivingConflictState>(db)
+      .find(
+        {
+          defKey: { $in: ["yugoslav_dissolution", "russia_ukraine_security", "arab_uprisings"] },
+        },
+        {
+          projection: {
+            defKey: 1,
+            hasOpened: 1,
+            status: 1,
+            tracks: 1,
+            representedActors: 1,
+            arabRegional: 1,
+            realizedInfrastructureDamage: 1,
+          },
+        }
+      )
+      .toArray(),
   ]);
+  const eraYear = eraGameState ? resolveGameYear(eraGameState) : null;
   const capacityByRegion = new Map<string, ConflictCapacityObligation[]>();
   for (const obligation of capacityObligations) {
     const list = capacityByRegion.get(obligation.regionId) ?? [];
@@ -432,30 +490,28 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
 
   // V2 programs are the relief owner, including laws passed before this fix.
   // No per-region reads and no assumption that a missing settlement is funded.
-  const povertyPolicies = await loadPovertyPolicyInputs(db, {
-    worldId: eraGameState?.resetWorldId ?? "",
-    turn,
-    regions: realStates.filter(
-      (state) =>
-        resetSystemVersionsForCountry(eraGameState, RESET_V2_READY, state.countryId).legislation ===
-        "v2"
-    ),
-  });
-
-  const employmentPolicies = await loadEmploymentPolicies(db, turn, realStates, {
-    national: true,
-    regional: true,
-    year: eraYear ?? undefined,
-    baselineYear: eraGameState?.startingYear,
-  });
-
-  // 2027 world: enacted zoning and wage insurance laws, one read for all countries.
   const societyOn = presetUsesSocietyPressures(eraGameState?.preset ?? undefined);
-  const societyLaws = societyOn
-    ? await loadSocietyLawPositions(db, [...new Set(realStates.map((s) => s.countryId))])
-    : new Map<string, typeof NO_SOCIETY_LAWS>();
-  // 2027 world: the US and UK automation laws that speed re-employment.
-  const automationPolicies = societyOn ? await loadAutomationPolicies(db) : undefined;
+  const [povertyPolicies, employmentPolicies, societyLaws, automationPolicies] = await Promise.all([
+    loadPovertyPolicyInputs(db, {
+      worldId: eraGameState?.resetWorldId ?? "",
+      turn,
+      regions: realStates.filter(
+        (state) =>
+          resetSystemVersionsForCountry(eraGameState, RESET_V2_READY, state.countryId)
+            .legislation === "v2"
+      ),
+    }),
+    loadEmploymentPolicies(db, turn, realStates, {
+      national: true,
+      regional: true,
+      year: eraYear ?? undefined,
+      baselineYear: eraGameState?.startingYear,
+    }),
+    societyOn
+      ? loadSocietyLawPositions(db, [...new Set(realStates.map((s) => s.countryId))])
+      : Promise.resolve(new Map<string, typeof NO_SOCIETY_LAWS>()),
+    societyOn ? loadAutomationPolicies(db) : Promise.resolve(undefined),
+  ]);
 
   // One in-memory pass over the political boards already loaded above. This
   // avoids a country-by-country query loop on the multiplayer turn path.
@@ -552,44 +608,12 @@ async function prepareRunMetricEngine(db: Db, turn: number) {
     };
   }> = [];
 
-  // Active organization directives nudge a curated metric across every member
-  // state (Phase 2A-ii). Loaded once here, then merged into each member's
-  // `targetNudges` below. Empty map when no directives are active → the merge is
-  // a no-op (parity / golden-master fast path).
-  // Security-alliance alert posture and funded agency programmes apply the same
-  // kind of member-wide nudge (Phase 2B). The three loads are independent, so
-  // they run as one parallel round-trip instead of three serial ones.
-  const [directiveNudgesByCountry, postureNudgesByCountry, agencyNudgesByCountry] =
-    await Promise.all([
-      loadActiveDirectiveNudgesByCountry(db),
-      loadActivePostureNudgesByCountry(db),
-      loadActiveAgencyNudgesByCountry(db, turn),
-    ]);
-
   // ── Macro-growth v1 (design §4): per-country convergence + openness inputs ──
   // Computed once per turn, applied to every region's potential in the loop.
   // fxByCurrency is shared by O2 (per-capita anchor normalization) and O1c
   // (₳→local corp investment).
-  const fxByCurrency = await loadValuationFxRates(db);
   // National state-ownership concentration (SOCI) per country — lagged command signal.
   const sociByCountry = new Map<string, number>();
-  const budgets = await (
-    await getFederalBudgetCollection(db)
-  )
-    .find(
-      {},
-      {
-        projection: {
-          countryId: 1,
-          stateOwnershipConcentration: 1,
-          priceIndex: 1,
-          gdp: 1,
-          gdpSmoothed: 1,
-          "economicFactors.inflationRate": 1,
-        },
-      }
-    )
-    .toArray();
   // Price level per country: `state.gdp` is nominal (real output times the index).
   // The index before this turn deflates it for the real economy; the index after
   // inflates the compounded real output back.

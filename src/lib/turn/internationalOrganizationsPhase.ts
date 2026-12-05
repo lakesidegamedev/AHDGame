@@ -134,8 +134,10 @@ async function legislatingMembers(
   organizationId: string,
   players?: CountryId[]
 ): Promise<CountryId[]> {
-  const enabled = players ?? (await votingMembers(db, organizationId));
-  const governed = await nppGovernedMembers(db, () => getMembers(db, organizationId));
+  const [enabled, governed] = await Promise.all([
+    players ?? votingMembers(db, organizationId),
+    nppGovernedMembers(db, () => getMembers(db, organizationId)),
+  ]);
   return Array.from(new Set([...enabled, ...governed]));
 }
 
@@ -312,12 +314,11 @@ async function chargeAllOrganizationContributions(
   cashContext: OrganizationCashContext | null
 ): Promise<{ duesCharged: number; tributeCharged: number }> {
   const membershipsCol = await getOrganizationMembershipsCollection(db);
-  const memberships = await membershipsCol
-    .find({}, { projection: { _id: 0, countryId: 1, organizationId: 1 } })
-    .toArray();
+  const [memberships, access] = await Promise.all([
+    membershipsCol.find({}, { projection: { _id: 0, countryId: 1, organizationId: 1 } }).toArray(),
+    getAllCountryAccess(db),
+  ]);
   if (memberships.length === 0) return { duesCharged: 0, tributeCharged: 0 };
-
-  const access = await getAllCountryAccess(db);
   const orgIds = new Set<string>();
   const votersByOrg = new Map<string, CountryId[]>();
   const nonVotersByOrg = new Map<string, CountryId[]>();
