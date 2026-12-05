@@ -754,6 +754,7 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
             ]);
             for (const write of writes) if (write.status === "rejected") throw write.reason;
             steps.mark("metricArrays+macroTelemetry");
+            return writes[0].status === "fulfilled" ? writes[0].value : 0;
           },
         ],
         [

@@ -1274,7 +1274,7 @@ describe("cron jobs", () => {
     });
     mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
     const { initializeCronJobs, restartCronWithSchedule, stopCronJobs } = await import("./cron");
-    const schedules = ["19 * * * *", "39 * * * *"];
+    const schedules = ["19,26 * * * *", "39 * * * *"];
 
     await initializeCronJobs();
     for (const schedule of schedules) await findScheduledCallback(schedule)();
@@ -1415,7 +1415,7 @@ describe("cron jobs with TURN_CRON_MINUTE=30", () => {
     expect(expressions.filter((e) => e === "30 * * * *")).toHaveLength(2); // turn + fog of war
     expect(expressions).toContain("0 * * * *"); // backup tick
     expect(expressions).toContain(MARKET_TICK_SCHEDULE);
-    expect(expressions).toContain("49 * * * *");
+    expect(expressions).toContain("49,56 * * * *");
     expect(expressions).toContain("9 * * * *");
     expect(MARKET_TICK_SCHEDULE).toBe("15,45 * * * *");
   }, 30_000);
