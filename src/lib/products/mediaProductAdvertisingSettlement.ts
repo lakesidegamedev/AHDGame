@@ -371,6 +371,9 @@ export async function settleProductAdvertisingObligations(
             {
               projection: {
                 _id: 1,
+                liquidCapital: 1,
+                liquidCurrencyCode: 1,
+                countryId: 1,
                 [obligationsField]: 1,
                 [receiptField]: 1,
               },
@@ -378,7 +381,6 @@ export async function settleProductAdvertisingObligations(
           )
           .toArray();
   const journal = bankMoneyMovesCollection<{ _id: string }>(db);
-  const pools = new Set<string>();
 
   const parsed = rows.map((row) => {
     const fields = row as unknown as Record<string, unknown>;
@@ -406,6 +408,48 @@ export async function settleProductAdvertisingObligations(
           await journal.find({ _id: { $in: candidateKeys } }, { projection: { _id: 1 } }).toArray()
         ).map((record) => record._id)
   );
+  const rejectedKeys = new Set<string>();
+  const rejectedOrders = parsed.flatMap((entry) => {
+    const witnessMatches = (obligation: ProductAdvertisingObligation) => {
+      const witness = obligation.buyerDenomination;
+      if (!witness) return false;
+      return (
+        witness.liquidCurrencyCodePresent === (entry.row.liquidCurrencyCode !== undefined) &&
+        witness.liquidCurrencyCode === (entry.row.liquidCurrencyCode ?? null) &&
+        witness.countryIdPresent === (entry.row.countryId !== undefined) &&
+        witness.countryId === (entry.row.countryId ?? null)
+      );
+    };
+    const rejected = entry.due.filter((obligation, index) => {
+      const key = entry.keys[index];
+      const refuse =
+        !entry.receipt &&
+        !priorKeys.has(key) &&
+        ((entry.row.liquidCapital ?? 0) < obligation.buyerAmountLocal ||
+          !witnessMatches(obligation));
+      if (refuse) rejectedKeys.add(key);
+      return refuse;
+    });
+    return rejected.map((order) => ({
+      updateOne: {
+        filter: { _id: entry.row._id },
+        update: { $pull: { [obligationsField]: { projectId: order.projectId, turn: order.turn } } },
+      },
+    }));
+  });
+  if (rejectedOrders.length > 0) {
+    await corporationsCollection(db).bulkWrite(rejectedOrders);
+  }
+  const currencies = new Set(
+    parsed.flatMap((entry) =>
+      entry.due.flatMap((order, index) =>
+        !entry.receipt && !rejectedKeys.has(entry.keys[index]) && !priorKeys.has(entry.keys[index])
+          ? [order.buyerCurrencyCode]
+          : []
+      )
+    )
+  );
+  await Promise.all([...currencies].map((currency) => ensureClearingPool(db, family, currency)));
   const attemptedKeys = new Set<string>();
   const hasPrior = async (key: string) =>
     attemptedKeys.has(key)
@@ -469,6 +513,7 @@ export async function settleProductAdvertisingObligations(
     let chosen = -1;
     let resumes = false;
     for (let i = 0; i < entry.due.length; i += 1) {
+      if (rejectedKeys.has(entry.keys[i])) continue;
       // A prior record resumes, and whether its row then reaches a new order
       // depends on that resume's outcome. Those rows write their own table.
       if (priorKeys.has(entry.keys[i])) {
@@ -507,6 +552,7 @@ export async function settleProductAdvertisingObligations(
     const preselectedKey = preselected.get(row._id.toHexString());
     for (const obligation of due) {
       const key = productAdvertisingSettlementKey(row._id.toHexString(), obligation, family);
+      if (rejectedKeys.has(key)) continue;
       const prior = await hasPrior(key);
       if (
         !prior &&
@@ -517,11 +563,6 @@ export async function settleProductAdvertisingObligations(
         continue;
       }
       if (!prior) {
-        const poolId = clearingPoolId(family, obligation.buyerCurrencyCode);
-        if (!pools.has(poolId)) {
-          await ensureClearingPool(db, family, obligation.buyerCurrencyCode);
-          pools.add(poolId);
-        }
         // The pass pre-wrote the row's preselected order. Anything reached
         // after a resumed order (a refusal it pulled) writes its own table.
         if (key !== preselectedKey)

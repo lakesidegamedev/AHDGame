@@ -36,27 +36,35 @@ describe("readStandingPressureSnapshot", () => {
     const db = createMockDb();
     const conflicts = db.collection("conflicts");
     vi.mocked(getConflictsCollection).mockReturnValue(conflicts as never);
+    conflicts.find.mockReturnValue({
+      toArray: async () => [
+        { _id: "hot", intensity: 85, limitedWarSinceTurn: 400 },
+        { _id: "cool", intensity: 70 },
+        { _id: "stable", intensity: 70, limitedWarSinceTurn: 420 },
+      ],
+    } as never);
+
+    await syncLimitedWarPressureClocks(db as unknown as Db, 436);
+    expect(conflicts.bulkWrite).toHaveBeenCalledWith([
+      { updateOne: { filter: { _id: "hot" }, update: { $unset: { limitedWarSinceTurn: "" } } } },
+      { updateOne: { filter: { _id: "cool" }, update: { $set: { limitedWarSinceTurn: 436 } } } },
+    ]);
+  });
+
+  it("does not write unchanged limited-war clocks", async () => {
+    const db = createMockDb();
+    const conflicts = db.collection("conflicts");
+    vi.mocked(getConflictsCollection).mockReturnValue(conflicts as never);
+    conflicts.find.mockReturnValue({
+      toArray: async () => [
+        { _id: "hot", intensity: 85 },
+        { _id: "cool", intensity: 70, limitedWarSinceTurn: 420 },
+      ],
+    } as never);
 
     await syncLimitedWarPressureClocks(db as unknown as Db, 436);
 
-    expect(conflicts.updateMany).toHaveBeenNthCalledWith(
-      1,
-      {
-        status: { $ne: "resolved" },
-        intensity: { $gte: 85 },
-        limitedWarSinceTurn: { $exists: true },
-      },
-      { $unset: { limitedWarSinceTurn: "" } }
-    );
-    expect(conflicts.updateMany).toHaveBeenNthCalledWith(
-      2,
-      {
-        status: { $ne: "resolved" },
-        intensity: { $lt: 85 },
-        limitedWarSinceTurn: { $exists: false },
-      },
-      { $set: { limitedWarSinceTurn: 436 } }
-    );
+    expect(conflicts.bulkWrite).not.toHaveBeenCalled();
   });
 
   it("keeps Vietnam separate and counts every active crisis and live war", async () => {

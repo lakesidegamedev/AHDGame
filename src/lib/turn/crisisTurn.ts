@@ -218,13 +218,14 @@ export async function processCrisisTurn(
     }
   }
 
-  await finalizeResolvedCrises(db, toResolve, turn, {
-    year: effectiveYear,
-    allStateIds,
-    statesByCountry,
-  });
-
-  const expiredInteractions = await getExpiredInteractions(db);
+  const [expiredInteractions] = await Promise.all([
+    getExpiredInteractions(db),
+    finalizeResolvedCrises(db, toResolve, turn, {
+      year: effectiveYear,
+      allStateIds,
+      statesByCountry,
+    }),
+  ]);
   for (const interaction of expiredInteractions) {
     try {
       await autoResolveCrisisInteraction(db, interaction._id);
