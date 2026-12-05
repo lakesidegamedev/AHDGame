@@ -21,6 +21,7 @@ import { EMPTY_ARSENAL_STOCK } from "@/lib/db/types/nationalArsenal";
 import {
   BOARD_OFFER_LIFETIME_TURNS,
   arsenalReadiness,
+  boardBasePrice,
   arsenalTargetLots,
   boardLateFee,
   emptyBoardArsenal,
@@ -41,8 +42,11 @@ import { getGameConfigCollection } from "@/lib/db/collections/gameConfig";
  */
 
 /**
- * The base lot price a country's board posts at: the same anchored figure a tender uses.
- * A programme's grade is applied on top, exactly as `lotPriceBand` scales a bid's anchor.
+ * The anchored TENDER price a country's board is sized from.
+ *
+ * A posting quotes `BOARD_PRICE_SHARE` of it, so everything that turns the defence line into
+ * lots (the reserve target, the procurement window) converts through `boardBasePrice` and
+ * never through this figure.
  */
 export function boardPricePerLot(budget: BoardBudget | null, countryId: string): number {
   const anchor = militaryPriceAnchor(budget?.gdp ?? null, budget?.militaryPriceBaselineGdp ?? null);
@@ -200,7 +204,7 @@ export function boardReadinessFor(input: {
   const out = new Map<string, BoardReadiness>();
   for (const countryId of input.countryIds) {
     const budget = input.budgetByCountry.get(countryId) ?? null;
-    const pricePerLot = boardPricePerLot(budget, countryId);
+    const pricePerLot = boardBasePrice(boardPricePerLot(budget, countryId));
     if (!(pricePerLot > 0)) continue;
     const target = perDomainTarget(arsenalTargetLots(resolveDefenseLineFrom(budget), pricePerLot));
     const readiness = arsenalReadiness({
@@ -257,11 +261,13 @@ export async function refreshDefenceBoards(
     if (!(pricePerLot > 0)) return;
 
     const defenceLine = resolveDefenseLineFrom(budget);
-    const target = perDomainTarget(arsenalTargetLots(defenceLine, pricePerLot));
+    const boardPrice = boardBasePrice(pricePerLot);
+    if (!(boardPrice > 0)) return;
+    const target = perDomainTarget(arsenalTargetLots(defenceLine, boardPrice));
     if (target <= 0) return;
 
     const existing = openByCountry.get(countryId) ?? [];
-    const windowLots = defenceContractLotCaps(defenceLine, pricePerLot).countryLots;
+    const windowLots = defenceContractLotCaps(defenceLine, boardPrice).countryLots;
     const outstandingLots = existing.reduce((sum, o) => sum + o.lots, 0);
 
     const drafts = generateBoardOffers({

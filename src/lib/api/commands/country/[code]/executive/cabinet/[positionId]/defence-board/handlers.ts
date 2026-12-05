@@ -25,6 +25,7 @@ import {
   BOARD_MAX_LOTS_PER_OFFER,
   BOARD_MAX_OPEN_PER_COUNTRY,
   BOARD_OFFER_LIFETIME_TURNS,
+  boardBasePrice,
   manualBoardOffer,
   type ManualPostingRefusal,
 } from "@/lib/military/procurementBoard/rules";
@@ -53,7 +54,8 @@ const REFUSAL_TEXT: Record<ManualPostingRefusal, string> = {
  * The automatic sweep already posts the shortfall every turn; this exists for the case the
  * ministry knows something the arsenal arithmetic does not, and wants more of one arm now.
  * It goes through the same rules as an automatic posting, so a hand-written order carries
- * the same anchored price, delivery window and standing bar as one the board wrote itself.
+ * the same discounted price, delivery window and standing bar as one the board wrote
+ * itself. The price is not the minister's to set.
  */
 export async function POST(request: Request, { params }: RouteParams) {
   try {
@@ -95,7 +97,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       anchorPrice: pricePerLot,
       openCount: open.length,
       outstandingLots: open.reduce((sum, offer) => sum + offer.lots, 0),
-      windowLots: defenceContractLotCaps(defenceLine, pricePerLot).countryLots,
+      windowLots: defenceContractLotCaps(defenceLine, boardBasePrice(pricePerLot)).countryLots,
     });
     if (!result.ok) return errorResponse(409, REFUSAL_TEXT[result.reason]);
 
