@@ -70,16 +70,25 @@ export async function applyOperatingCashThenDevelopmentCash(
   args: OperatingThenDevelopmentCashArgs
 ): Promise<{ paidReceipts: number; paidAmountAnchor: number }> {
   await args.applyOperatingCashWrites();
-  const corporationIds =
-    args.mediaProductSlatesEnabled || args.productLinesV2Enabled
-      ? args.corporations.map((corp) => corp._id)
-      : [];
-  const mediaAdvertisingIds = args.mediaProductSlatesEnabled
-    ? await settleMediaProductAdvertisingObligations(args.db, corporationIds, args.turn)
+  const mediaCorporationIds = args.mediaProductSlatesEnabled
+    ? args.corporations.map((corp) => corp._id)
     : [];
-  const manufacturingAdvertisingIds = args.productLinesV2Enabled
-    ? await settleProductAdvertisingObligations(args.db, corporationIds, args.turn, "manufacturing")
+  const manufacturingCorporationIds = args.productLinesV2Enabled
+    ? args.corporations.map((corp) => corp._id)
     : [];
+  const [mediaAdvertisingIds, manufacturingAdvertisingIds] = await Promise.all([
+    mediaCorporationIds.length
+      ? settleMediaProductAdvertisingObligations(args.db, mediaCorporationIds, args.turn)
+      : Promise.resolve([]),
+    manufacturingCorporationIds.length
+      ? settleProductAdvertisingObligations(
+          args.db,
+          manufacturingCorporationIds,
+          args.turn,
+          "manufacturing"
+        )
+      : Promise.resolve([]),
+  ]);
   return settleManufacturingDevelopmentCash(args, [
     ...mediaAdvertisingIds,
     ...manufacturingAdvertisingIds,

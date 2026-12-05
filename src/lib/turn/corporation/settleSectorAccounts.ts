@@ -100,6 +100,7 @@ export function settleSectorAccounts(
     prevCapitalBookAnchor: context.sector.capitalBookAnchor,
     freightNetHourly: context.freightBilling.credit - context.freightBilling.charge,
   };
+  const fundedValuationOwnsNpv = isFunded && (context.lookups.fundedValuationStage ?? 0) >= 1;
   const {
     plantsPhysicalEnabled,
     plantsPolicyPp,
@@ -109,7 +110,18 @@ export function settleSectorAccounts(
     sectorNPV,
     capitalBookAnchor,
     inputUnitsByCommodity,
-  } = decomposePhysicalCosts(physicalCostInput);
+  } = fundedValuationOwnsNpv
+    ? {
+        plantsPhysicalEnabled: false,
+        plantsPolicyPp: 0,
+        plantsPolicyNeutralBasis: 0,
+        solvedOtherOpexPerUnit: null,
+        physicalPnl: null,
+        sectorNPV: 0,
+        capitalBookAnchor: context.sector.capitalBookAnchor ?? 0,
+        inputUnitsByCommodity: new Map<CommodityType, number>(),
+      }
+    : decomposePhysicalCosts(physicalCostInput);
 
   const productProject = context.lookups.productLinesV2Enabled
     ? context.lookups.manufacturingProductByCorpId?.get(context.corpId)
@@ -172,6 +184,7 @@ export function settleSectorAccounts(
   // `realizedRevenue` and the result's `hourlyRevenue` (taxed and aggregated
   // like operating income), carry into the result's `costs`.
   const inventoryTurn =
+    !isFunded &&
     context.plantsEnabled &&
     context.market.clearingEnabled &&
     context.clearing &&
@@ -362,19 +375,20 @@ export function settleSectorAccounts(
     // turn from the post-delivery queue.
     // Keep an independent capital-mode counterfactual so a plants rollback
     // restores the old compounding series instead of a plants-derived value.
-    Object.assign(
-      sectorUpdate,
-      legacyRevenueShadowTelemetry({
-        sector: context.sector,
-        isFlipTurn: context.isFlipTurn,
-        preFlipNameplateRevenue: context.preFlipNameplateRevenue,
-        brakedTargetRate: context.brakedTargetRate,
-        newCurrentGrowthRate: context.newCurrentGrowthRate,
-        embargoLegacyMothball: context.embargoLegacyMothball,
-        sectorCurrencyCode: context.sectorCurrencyCode,
-        sectorFxRate: context.sectorFxRate,
-      })
-    );
+    if (!isFunded)
+      Object.assign(
+        sectorUpdate,
+        legacyRevenueShadowTelemetry({
+          sector: context.sector,
+          isFlipTurn: context.isFlipTurn,
+          preFlipNameplateRevenue: context.preFlipNameplateRevenue,
+          brakedTargetRate: context.brakedTargetRate,
+          newCurrentGrowthRate: context.newCurrentGrowthRate,
+          embargoLegacyMothball: context.embargoLegacyMothball,
+          sectorCurrencyCode: context.sectorCurrencyCode,
+          sectorFxRate: context.sectorFxRate,
+        })
+      );
     // Legacy growth fields are vestigial under plants: capacity is the only
     // thing that moves output, and the flip credit above compensates any
     // in-flight paid ramp. Zeroing the target lets `currentGrowthRate` trend to
@@ -393,19 +407,20 @@ export function settleSectorAccounts(
     // while the turn is running would have the toggle silently reverted. The
     // flag is owned by the build command alone.
   }
-  Object.assign(
-    sectorUpdate,
-    marketTelemetry({
-      clearingEnabled: context.market.clearingEnabled,
-      clearing: context.clearing,
-      clearingFactor: context.clearingFactor,
-      currentTurn: context.currentTurn,
-      clearingStartTurn: context.clearingStartTurn,
-      mothballed: context.mothballed,
-      sector: context.sector,
-      inventoryTurn: inventoryTurn ?? undefined,
-    })
-  );
+  if (!isFunded)
+    Object.assign(
+      sectorUpdate,
+      marketTelemetry({
+        clearingEnabled: context.market.clearingEnabled,
+        clearing: context.clearing,
+        clearingFactor: context.clearingFactor,
+        currentTurn: context.currentTurn,
+        clearingStartTurn: context.clearingStartTurn,
+        mothballed: context.mothballed,
+        sector: context.sector,
+        inventoryTurn: inventoryTurn ?? undefined,
+      })
+    );
   // Throughput telemetry + ramp anchor (display + next turn's fade-in).
   if (context.market.throughputEnabled) {
     sectorUpdate.throughputFactor = Math.round(context.throughputFactor * 1000) / 1000;
@@ -503,7 +518,7 @@ export function settleSectorAccounts(
   const reportedEffectiveMargin = marginIsRealized
     ? (physicalPnl as NonNullable<typeof physicalPnl>).derivedMarginPct
     : context.effectiveMargin;
-  sectorUpdate.effectiveMarginModelled = !marginIsRealized;
+  sectorUpdate.effectiveMarginModelled = fundedValuationOwnsNpv ? false : !marginIsRealized;
   if (context.market.plantsEnabled)
     sectorUpdate.internalSupplyReceipt = {
       ...(context.market.internalSupplyReceiptsBySectorId?.get(context.sectorId) ?? {
@@ -534,6 +549,7 @@ export function settleSectorAccounts(
     sectorUpdate.otherOpexPerUnitAnchor = context.healedOpex.otherOpexPerUnitAnchor;
   }
   if (
+    !isFunded &&
     context.explicitPlantCostsEnabled &&
     physicalPnl &&
     supportsCostPlusPricing(context.sector.sectorType)
@@ -620,7 +636,7 @@ export function settleSectorAccounts(
   // C4: CIP is written absolutely from the queue result each turn, repairing
   // stale and negative stored values without a sequence of rounded increments.
   const sectorUpdateDoc: SectorUpdateOp["updateOne"]["update"] = { $set: sectorUpdate };
-  if (context.plantsEnabled) {
+  if (context.plantsEnabled && !isFunded) {
     // A smooth order releases CIP every turn it delivers, not only on the turn
     // it fully lands. The `$pull` still only fires when an order actually came due.
     if (context.landedOrderCount > 0) {
@@ -681,7 +697,7 @@ export function settleSectorAccounts(
   // Shortage build speed-up: positional per-order updates, after the `$pull`
   // above (bulkWrite is ordered), matched by order identity so an order placed
   // during this phase is never touched.
-  if (context.plantsEnabled) {
+  if (context.plantsEnabled && !isFunded) {
     context.sectorOps.push(
       ...(shortageBuildSpeedupOps({
         sectorId: context.sector._id,
@@ -699,7 +715,7 @@ export function settleSectorAccounts(
   // `buildQueue` path with the `$pull` above. bulkWrite is ordered by default,
   // so this always lands after the pull. `$push` is additive, so it cannot
   // clobber a concurrently placed order either.
-  if (context.plantsEnabled && context.flipGrowthCreditOrder) {
+  if (context.plantsEnabled && !isFunded && context.flipGrowthCreditOrder) {
     context.sectorOps.push({
       updateOne: {
         filter: { _id: context.sector._id },

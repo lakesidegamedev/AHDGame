@@ -144,7 +144,43 @@ const SECTOR_TURN_BASE_PROJECTION = {
   producerCapacity: 1,
   producerInventory: 1,
   producerQuotes: 1,
-  producerSettlement: 1,
+  "producerSettlement.worldEpoch": 1,
+  "producerSettlement.turn": 1,
+  "producerSettlement.activeUnits": 1,
+  "producerSettlement.capacityUnits": 1,
+  "producerSettlement.plannedRunShare": 1,
+  "producerSettlement.plannedUnits": 1,
+  "producerSettlement.billedRunShare": 1,
+  "producerSettlement.runCutBy": 1,
+  "producerSettlement.bindingInput": 1,
+  "producerSettlement.priorGlutTurns": 1,
+  "producerSettlement.restartProbeFailures": 1,
+  "producerSettlement.producedUnits": 1,
+  "producerSettlement.offeredUnits": 1,
+  "producerSettlement.soldUnits": 1,
+  "producerSettlement.deliveredUnits": 1,
+  "producerSettlement.revenue": 1,
+  "producerSettlement.profit": 1,
+  "producerSettlement.inputsConsumed": 1,
+  "producerSettlement.minorInputPremium": 1,
+  "producerSettlement.labourPaid": 1,
+  "producerSettlement.labourArrears": 1,
+  "producerSettlement.otherOperatingPaid": 1,
+  "producerSettlement.otherOperatingArrears": 1,
+  "producerSettlement.idleOperatingCost": 1,
+  "producerSettlement.internalSupplyIncome": 1,
+  "producerSettlement.products.commodity": 1,
+  "producerSettlement.products.book": 1,
+  "producerSettlement.products.producedUnits": 1,
+  "producerSettlement.products.offeredUnits": 1,
+  "producerSettlement.products.soldUnits": 1,
+  "producerSettlement.products.deliveredUnits": 1,
+  "producerSettlement.products.internalDeliveredUnits": 1,
+  "producerSettlement.products.revenue": 1,
+  "producerSettlement.products.askingUnitPrice": 1,
+  "producerSettlement.products.askBracket": 1,
+  "producerSettlement.products.captiveUnitValue": 1,
+  "producerSettlement.products.ownSiteDemandUnits": 1,
   producerZeroSalesTurns: 1,
   productLineOutputTurn: 1,
   productLineOutputUnitsByCommodity: 1,
@@ -204,6 +240,7 @@ export async function loadCorporationLookupInputs({
   options,
   embargoTurn,
   gameState,
+  reconciliation,
 }: {
   db: Db;
   gameState?: GameState | null;
@@ -222,6 +259,7 @@ export async function loadCorporationLookupInputs({
       }
     | undefined;
   embargoTurn: number;
+  reconciliation?: Promise<void>;
 }) {
   const [
     loadedCorporations,
@@ -259,6 +297,11 @@ export async function loadCorporationLookupInputs({
             // corporation, decoded by every turn read.
             politicalMediaReceipts: 0,
             groupSupplyBasis: 0,
+            priceHistory: 0,
+            revenueHistory: 0,
+            dividendHistory: 0,
+            auditLog: 0,
+            lastTurnBreakdown: 0,
             ...(options?.mediaEditorialEnabled === true ? {} : { editorialStance: 0 }),
             ...(options?.productLinesV2Enabled === true
               ? {}
@@ -436,23 +479,25 @@ export async function loadCorporationLookupInputs({
         }
       )
       .toArray(),
-    tariffsCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            countryId: 1,
-            scopeType: 1,
-            targetSectorType: 1,
-            targetOriginCountryId: 1,
-            targetCorporationId: 1,
-            rate: 1,
-            sourceBillId: 1,
-          },
-        }
-      )
-      .toArray(),
+    (reconciliation ?? Promise.resolve()).then(() =>
+      tariffsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              scopeType: 1,
+              targetSectorType: 1,
+              targetOriginCountryId: 1,
+              targetCorporationId: 1,
+              rate: 1,
+              sourceBillId: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
     getActiveSubsidies(db),
     statesCollection(db)
       .find(
@@ -513,26 +558,28 @@ export async function loadCorporationLookupInputs({
     organizationMembershipsCollection(db)
       .find({}, { projection: { countryId: 1, organizationId: 1 } })
       .toArray(),
-    tradeEmbargoesCollection(db)
-      .find(
-        {
-          $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: embargoTurn } }],
-        },
-        {
-          projection: {
-            _id: 1,
-            sourceCountry: 1,
-            targetCountry: 1,
-            commodity: 1,
-            direction: 1,
-            mode: 1,
-            cap: 1,
-            origin: 1,
-            expiresTurn: 1,
+    (reconciliation ?? Promise.resolve()).then(() =>
+      tradeEmbargoesCollection(db)
+        .find(
+          {
+            $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: embargoTurn } }],
           },
-        }
-      )
-      .toArray(),
+          {
+            projection: {
+              _id: 1,
+              sourceCountry: 1,
+              targetCountry: 1,
+              commodity: 1,
+              direction: 1,
+              mode: 1,
+              cap: 1,
+              origin: 1,
+              expiresTurn: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
     gameState !== undefined
       ? Promise.resolve(resolvePresetIdFromGameState(gameState))
       : loadWorldPreset(db),

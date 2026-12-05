@@ -146,6 +146,77 @@ function run(mode: "capital" | "plants", sector: CorporateSector, currentTurn = 
   return { result, update: sectorUpdateOf(env), env };
 }
 
+describe("funded receipt sector accounting", () => {
+  it("preserves staffing, growth and funded pricing legs", () => {
+    const sector = makeSector({ capitalStock: 1000, plantsStartTurn: 900 });
+    const legacyEnv = makeEnv("plants", 1000);
+    const fundedEnv = makeEnv("plants", 1000);
+    legacyEnv.isFunded = true;
+    fundedEnv.isFunded = true;
+    const legacy = processSector(legacyEnv, makeCorp(), sector, 1, undefined, 1, false);
+    const funded = processSector(fundedEnv, makeCorp(), sector, 1, undefined, 1, true);
+    for (const key of [
+      "workers",
+      "newCurrentGrowthRate",
+      "fundedSizeCostPp",
+      "fundedRegulatoryBurdenRate",
+      "fundedRevenueLegs",
+      "fundedSubsidyPp",
+      "fundedDominancePenaltyPp",
+      "fundedDominanceCostPct",
+      "nameplateHourlyGrowthCost",
+      "nameplateHourlyRevenue",
+      "npvContribution",
+    ] as const) {
+      expect(funded[key], key).toEqual(legacy[key]);
+    }
+    for (const key of [
+      "workers",
+      "workersDesired",
+      "labourStaffingFactor",
+      "unionization",
+      "wagePerWorker",
+      "workerExpectationIndex",
+      "strikeStartedAtTurn",
+      "strikeCooldownUntilTurn",
+    ]) {
+      expect(sectorUpdateOf(fundedEnv)[key], key).toEqual(sectorUpdateOf(legacyEnv)[key]);
+    }
+  });
+
+  it("keeps landed capacity in the nameplate while funded valuation owns the queue", () => {
+    const sector = makeSector({
+      capitalStock: 1000,
+      plantsStartTurn: 900,
+      buildQueue: [
+        {
+          unitsOrdered: 200,
+          costPaidAnchor: 4000,
+          startTurn: 999,
+          onlineTurn: 1000,
+          deliveryBaseFraction: 0,
+        },
+      ],
+    });
+    const legacyEnv = makeEnv("plants", 1000);
+    const fundedEnv = makeEnv("plants", 1000);
+    legacyEnv.isFunded = true;
+    fundedEnv.isFunded = true;
+    legacyEnv.lookups.fundedValuationStage = 1;
+    fundedEnv.lookups.fundedValuationStage = 1;
+    const legacy = processSector(legacyEnv, makeCorp(), sector, 1, undefined, 1, false);
+    const funded = processSector(fundedEnv, makeCorp(), sector, 1, undefined, 1, true);
+    expect(funded.nameplateHourlyRevenue).toBe(legacy.nameplateHourlyRevenue);
+    expect(funded.nameplateHourlyGrowthCost).toBe(legacy.nameplateHourlyGrowthCost);
+    expect(funded.workers).toBe(legacy.workers);
+    expect(sectorUpdateOf(fundedEnv).operatingCapacityUnits).toBe(
+      sectorUpdateOf(legacyEnv).operatingCapacityUnits
+    );
+    expect(sectorUpdateOf(fundedEnv).effectiveMarginModelled).toBe(false);
+    expect(fundedEnv.sectorOps).toHaveLength(1);
+  });
+});
+
 const SUPPLY = getEffectiveStrategyRates("manufacturing", "standard", undefined, undefined, 0)
   .supply as Partial<Record<CommodityType, number>>;
 /** Nameplate revenue the pre-plants chain uses this turn (one turn of growth). */

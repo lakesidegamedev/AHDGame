@@ -230,6 +230,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
     // the book ~7× in aggregate and every seller's fill collapses (~0.13
     // corporate mean fill in a market whose flows cleared 88%).
     const clearingInputs: SectorClearingInput[] = [];
+    const contractSupplyRatesBySectorId = new Map<string, Partial<Record<CommodityType, number>>>();
     const supplyAgreementDemandSectors: Array<SupplyAgreementDemandSector & { sectorId: string }> =
       [];
     // Market partition (era worlds): each sector clears in its HOME COUNTRY's
@@ -311,6 +312,33 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
             lookups.stateResourceCapacityByState.get(sector.stateId)
           ),
         };
+        if (
+          fundedProducerTurn &&
+          sector.sectorType !== "media" &&
+          !supplyAgreementsEnabled &&
+          !internalSupplyEnabled
+        ) {
+          if (brandLoyaltyEnabled) {
+            const sectorId = sector._id.toString();
+            const hostCode = resolveSectorHostCurrencyCode(sector, corp);
+            const hostRate = fxRateForSectorHostFromMap(
+              sector,
+              corp,
+              lookups.exchangeRatesByCurrency
+            );
+            loyaltySectorMeta.set(sectorId, {
+              corpId,
+              revenueAnchor: readCorpEconomicAnchor(sector.revenue, hostCode, hostRate),
+              commodities: Object.keys(rates.supply ?? {}).filter(
+                (commodity) => (rates.supply?.[commodity as CommodityType] ?? 0) > 0
+              ),
+              ...(fundedLoyaltyEpoch
+                ? { fundedFill: fundedTakenShare(sector, fundedLoyaltyEpoch, turn ?? 0) }
+                : {}),
+            });
+          }
+          continue;
+        }
         // The output mix's weights are one table per sector, and the era price
         // table is one per world. Rebuilding either inside the commodity loops
         // below made every offer leg recompute the whole mix.
@@ -393,6 +421,8 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           ? scaleManufacturedSectorOutput(exactProductOutput, productOfferScale)
           : null;
         const sectorId = sector._id.toString();
+        if (supplyAgreementsEnabled)
+          contractSupplyRatesBySectorId.set(sectorId, rates.supply ?? {});
         // countryId is backfilled onto every sector in buildLookups (from
         // stateCountryMap, "US" fallback), so the cast is total in practice.
         if (clearingGroupBySector) {
@@ -497,6 +527,20 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
           // Only a sector that contributed an entry publishes the corp's book;
           // a corp with none keeps the map as it found it.
           if (producedByKey.size > 0) producedByCorpCommodity.set(corpId, producedByKey);
+        }
+        if (fundedProducerTurn && sector.sectorType !== "media") {
+          if (brandLoyaltyEnabled)
+            loyaltySectorMeta.set(sectorId, {
+              corpId,
+              revenueAnchor,
+              commodities: Object.keys(rates.supply ?? {}).filter(
+                (commodity) => (rates.supply?.[commodity as CommodityType] ?? 0) > 0
+              ),
+              ...(fundedLoyaltyEpoch
+                ? { fundedFill: fundedTakenShare(sector, fundedLoyaltyEpoch, turn ?? 0) }
+                : {}),
+            });
+          continue;
         }
         const clearingInput: SectorClearingInput = {
           sectorId,
@@ -679,10 +723,6 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
         buyerDemandByCorpCommodity,
       });
       if (market.plantsEnabled && contractedByCorpCommodity.size > 0) {
-        const supplyRatesBySectorId = new Map<string, Partial<Record<CommodityType, number>>>();
-        for (const input of clearingInputs) {
-          supplyRatesBySectorId.set(input.sectorId, input.supplyRates);
-        }
         market.contractProductionTargetBySectorId = computeContractProductionTargets({
           reservations: contractedByCorpCommodity,
           sectors: [...lookups.sectorsByCorp.values()].flatMap((sectors) =>
@@ -691,7 +731,7 @@ export function runClearingPrePass(input: ClearingPrePassInput): ClearingPrePass
               corporationId: sector.corporationId.toString(),
               stateId: sector.stateId,
               capacityUnits: sector.operatingCapacityUnits ?? sector.capitalStock,
-              supplyRates: supplyRatesBySectorId.get(sector._id.toString()) ?? {},
+              supplyRates: contractSupplyRatesBySectorId.get(sector._id.toString()) ?? {},
               mothballed: sector.mothballed,
             }))
           ),

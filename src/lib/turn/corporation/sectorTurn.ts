@@ -44,7 +44,7 @@ import { accumulateMarginModifiers } from "./sectorTurn/marginStack";
 import { resolvePlantsRevenue } from "./sectorTurn/plantsRevenue";
 import { computeGrowthAndRegulatory } from "./sectorTurn/sectorCosts";
 import { getSectorTurnCache } from "./sectorTurn/turnCache";
-import { resolveBuildQueueTurn } from "./sectorBuildQueueTurn";
+import { resolveBuildQueueTurn, resolveFundedBuildQueueUnits } from "./sectorBuildQueueTurn";
 
 import { resolveSectorGrowthPolicy } from "./sectorGrowthPolicy";
 import {
@@ -93,7 +93,8 @@ function prepareProcessSector(
   sector: CorporateSector,
   corpSectorCount: number,
   sectorCurrencyCode: CurrencyCode | undefined,
-  sectorFxRate: number
+  sectorFxRate: number,
+  hasFundedReceipt = false
 ) {
   const {
     lookups,
@@ -133,6 +134,7 @@ function prepareProcessSector(
     ) ?? false;
   const useTradeExposureEmbargo = lookups.embargoTradeExposureEnabled === true;
   const plantsEnabled = market.plantsEnabled;
+  const fundedReceiptPath = env.isFunded === true && hasFundedReceipt && plantsEnabled;
   const explicitPlantCostsEnabled = plantsEnabled && market.explicitPlantCostsEnabled === true;
   const {
     brakedTargetRate,
@@ -394,7 +396,11 @@ function prepareProcessSector(
     flipGrowthCreditOrder,
     constructionInProgressAnchor,
     capacityUnitPriceAnchor,
-  } = resolveBuildQueueTurn({
+  } = (
+    fundedReceiptPath && (lookups.fundedValuationStage ?? 0) >= 1
+      ? resolveFundedBuildQueueUnits
+      : resolveBuildQueueTurn
+  )({
     sector,
     currentTurn,
     plantsEnabled,
@@ -499,10 +505,11 @@ function prepareProcessSector(
     subsidies: turnCache.subsidiesFor(sectorCountryId, sector.stateId),
     lookups,
     marginLevelTrimPp: turnCache.marginLevelTrimPp,
+    disasterPenalty: turnCache.disasterPenaltyFor(sector),
     strategySupply: strategyRates.supply,
     strategyDemand: strategyRates.demand,
     strategyIsTransitioning: strategyRates.isTransitioning,
-    isFunded: env.isFunded,
+    isFunded: env.isFunded === true && hasFundedReceipt,
     techEffects,
     sectorMarketSharePct,
     nationalDominanceSharePct,
@@ -913,23 +920,29 @@ function prepareProcessSector(
   //
   // See `ownerIdleUnits` / `idleUpkeepUnitPrice` for the full rationale.
   const { plantsUpkeepCost, plantsUpkeepMarginBasisLive, plantsUpkeepMarginBasisAnchor } =
-    computeIdleUpkeep({
-      sector,
-      activeCapacityPercent: operatingCapacityTarget,
-      plantsEnabled,
-      mothballed,
-      effectiveMargin,
-      plantsMixPrice,
-      plantsCapacity,
-      producedUnits,
-      plantsRampLambda,
-      disasterOutputFactor,
-      nationalizationTransition,
-      plantsExtractionHardMin,
-      throughputFactor,
-      labourOutputFactor,
-      demandThrottleFactor,
-    });
+    fundedReceiptPath
+      ? {
+          plantsUpkeepCost: 0,
+          plantsUpkeepMarginBasisLive: sector.plantsUpkeepMarginBasisAnchor ?? 0,
+          plantsUpkeepMarginBasisAnchor: sector.plantsUpkeepMarginBasisAnchor ?? 0,
+        }
+      : computeIdleUpkeep({
+          sector,
+          activeCapacityPercent: operatingCapacityTarget,
+          plantsEnabled,
+          mothballed,
+          effectiveMargin,
+          plantsMixPrice,
+          plantsCapacity,
+          producedUnits,
+          plantsRampLambda,
+          disasterOutputFactor,
+          nationalizationTransition,
+          plantsExtractionHardMin,
+          throughputFactor,
+          labourOutputFactor,
+          demandThrottleFactor,
+        });
 
   // Canonical freight billing (issue #897, gameConfig gate, default off):
   // last turn's state-scoped shipping money as this sector's own named legs,
@@ -942,15 +955,17 @@ function prepareProcessSector(
   const shippingCostMultiplier = isStateOwned(corp)
     ? 1
     : getLogisticsShippingMultiplier(corp.logisticsStrength);
-  const freightBilling = resolveSectorFreightBillingLegs({
-    market,
-    sector,
-    embargoLegacyMothball,
-    currentTurn,
-    sectorCurrencyCode,
-    sectorFxRate,
-    shippingCostMultiplier,
-  });
+  const freightBilling = fundedReceiptPath
+    ? { charge: 0, credit: 0, sectorUpdate: {} }
+    : resolveSectorFreightBillingLegs({
+        market,
+        sector,
+        embargoLegacyMothball,
+        currentTurn,
+        sectorCurrencyCode,
+        sectorFxRate,
+        shippingCostMultiplier,
+      });
   return {
     kind: "context" as const,
     context: {
@@ -1075,5 +1090,5 @@ export type ProcessSectorStageContext = Extract<
 
 export function processSector(...args: Parameters<typeof prepareProcessSector>): SectorTurnResult {
   const prepared = prepareProcessSector(...args);
-  return settleSectorAccounts(prepared.context, args[0].isFunded === true);
+  return settleSectorAccounts(prepared.context, args[0].isFunded === true && args[6] === true);
 }

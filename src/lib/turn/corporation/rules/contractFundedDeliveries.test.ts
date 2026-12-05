@@ -10,6 +10,7 @@ import {
 } from "./contractFundedDeliveries";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
 import { forEachProducerTradeFlowIndexed } from "@/lib/market/producerMarket/producerQuotes";
+import { summarizeProducerTradeFlows } from "@/lib/market/producerMarket/tradeFlowSummary";
 
 it("keeps contract buyer flows and prices after skipping unrelated pooled buyers", () => {
   const receipt = {
@@ -217,12 +218,12 @@ describe("fundedContractTradesOf", () => {
           commodity: "steel",
           book: "global",
           units: 4,
-          maxUnitPrice: 10,
+          maximumUnitPrice: 10,
         },
       ],
       fills: [{ orderId: "d1", kind: "sale", unitPrice: 5, units: 4 }],
       tradeCount: 1,
-    } as unknown as ProducerTradeReceipt;
+    } as ProducerTradeReceipt;
     const trades = [...fundedContractTradesOf(receipt)];
     expect(trades).toEqual([
       {
@@ -235,6 +236,51 @@ describe("fundedContractTradesOf", () => {
         sellerStateId: "TX",
       },
     ]);
+  });
+});
+
+describe("fundedSupplySettlementSummary", () => {
+  it("caches each receipt and only records state lanes requested by agreements", async () => {
+    const { fundedSupplySettlementSummary } = await import("./contractFundedDeliveries");
+    const receipt = {
+      turn: 7,
+      offers: [
+        {
+          id: "o1",
+          accountId: "S",
+          commodity: "steel",
+          book: "global",
+          units: 10,
+          unitPrice: 5,
+          stateId: "TX",
+          countryId: "US",
+        },
+      ],
+      orders: [
+        {
+          id: "d1",
+          accountId: "B",
+          commodity: "steel",
+          book: "global",
+          units: 4,
+          maximumUnitPrice: 10,
+        },
+      ],
+      fills: [{ orderId: "d1", kind: "sale", unitPrice: 5, units: 4 }],
+      tradeCount: 1,
+    } as ProducerTradeReceipt;
+    const agreements = [
+      { supplierCorpId: "S", buyerCorpId: "B", commodity: "steel", volumeCap: 5 },
+    ];
+    const first = fundedSupplySettlementSummary(receipt, agreements);
+    expect(first.pairFlows.get(fundedPairFlowKey("S", "B", "steel"))).toBe(4);
+    expect(first.pairFlows.has(fundedPairFlowKey("S", "B", "steel@TX"))).toBe(false);
+    expect(first.realisedPrices).toEqual(
+      summarizeProducerTradeFlows(receipt).realisedSupplierPrices
+    );
+    expect(fundedSupplySettlementSummary(receipt, agreements)).toBe(first);
+    const scoped = fundedSupplySettlementSummary(receipt, [{ ...agreements[0], stateId: "TX" }]);
+    expect(scoped.pairFlows.get(fundedPairFlowKey("S", "B", "steel@TX"))).toBe(4);
   });
 });
 
