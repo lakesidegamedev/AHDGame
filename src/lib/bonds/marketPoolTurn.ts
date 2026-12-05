@@ -218,6 +218,7 @@ export async function processBondMarketPoolTurn(
 
   return withBondPoolLedgerBatch(db, context, async (batch) => {
     const metadataOps: import("mongodb").AnyBulkWriteOperation<BondMarketPool>[] = [];
+    const sweeps: Array<Promise<{ currency: CurrencyCode; ok: boolean; amount: number }>> = [];
     for (const [index, pool] of pools.entries()) {
       const currency = pool._id;
       const latest = latestByCurrency.get(currency);
@@ -241,10 +242,11 @@ export async function processBondMarketPoolTurn(
 
       const moves = planPoolCashMoves({ cashLocal: pool.cashLocal, targetCashLocal });
       if (moves.sweep > 0) {
-        const debit = await debitBondPoolGated(db, currency, moves.sweep, "sweepOut", now, {
-          ledgerContext: batch,
-        });
-        if (debit.ok) result.sweptLocalByCurrency[currency] = moves.sweep;
+        sweeps.push(
+          debitBondPoolGated(db, currency, moves.sweep, "sweepOut", now, {
+            ledgerContext: batch,
+          }).then((debit) => ({ currency, ok: debit.ok, amount: moves.sweep }))
+        );
       }
 
       const appetiteByCountry: Partial<Record<CountryId, number>> = {};
@@ -279,6 +281,12 @@ export async function processBondMarketPoolTurn(
         },
       });
       result.poolsProcessed++;
+    }
+    const settledSweeps = await Promise.allSettled(sweeps);
+    for (const outcome of settledSweeps) {
+      if (outcome.status === "rejected") throw outcome.reason;
+      if (outcome.value.ok)
+        result.sweptLocalByCurrency[outcome.value.currency] = outcome.value.amount;
     }
     if (metadataOps.length) {
       await bondMarketPoolsCollection<BondMarketPool>(db).bulkWrite(metadataOps, {

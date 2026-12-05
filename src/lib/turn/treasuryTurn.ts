@@ -443,6 +443,11 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   for (const bond of treasuryCashLedgerEnabled ? sovereignBonds : []) {
     const country = String(bond.countryId);
     const set = bondHolderKeysByCountry.get(country) ?? new Set<string>();
+    if (bond.publicFloat > 0) {
+      set.add(
+        `bondMarketPools:${bond.currencyCode ?? budgetCurrencyByCountry.get(country) ?? "USD"}`
+      );
+    }
     for (const holder of bond.holders ?? []) {
       if (holder.characterId) set.add(`characters:${holder.characterId.toHexString()}`);
       if (holder.imperialCharacterId)
@@ -465,7 +470,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       `federalBudget:${String(b._id)}`,
       ...(treasuryCashLedgerEnabled
         ? [
-            `bondMarketPools:${resolveCountryCurrencyCode(b) ?? "USD"}`,
             ...(settleableClaimKeys.get(String(b._id)) ?? []),
             ...(bondHolderKeysByCountry.get(country) ?? []),
             ...(b.sovereignCouponClaims ?? []).flatMap(sovereignCouponHolderKeys),

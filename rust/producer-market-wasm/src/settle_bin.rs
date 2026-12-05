@@ -446,6 +446,20 @@ struct StaticTopology {
     deferred_freight_by_prio: FxHashMap<u64, Vec<u32>>,
 }
 
+#[derive(Default)]
+struct RunScratch {
+    spillover_by_order: FxHashMap<u32, f64>,
+    opening_budget: Vec<f64>,
+    group_asked: Vec<f64>,
+    group_counted: Vec<bool>,
+    group_left: Vec<f64>,
+    ran_deferred_prio: FxHashSet<u64>,
+    deferred: Vec<u32>,
+    waiting_state_freight: FxHashMap<u64, Vec<u32>>,
+    waiting_prios: Vec<f64>,
+    after_market: Vec<u32>,
+}
+
 impl BinMarket {
     fn reset(
         &mut self,
@@ -2904,6 +2918,7 @@ impl BinMarket {
         spillover_units: &[f64],
         qty_group_max: &[f64],
         topology: &StaticTopology,
+        scratch: &mut RunScratch,
     ) -> Result<(), String> {
         // Tracked opening country books: supply, demand, fundedDemandByCountry
         if self.tracked {
@@ -2927,12 +2942,19 @@ impl BinMarket {
                 }
             }
             // fundedDemandByCountry
-            let mut sp_map: FxHashMap<u32, f64> = FxHashMap::default();
+            let sp_map = &mut scratch.spillover_by_order;
+            sp_map.clear();
             for (&oi, &u) in spillover_order_idxs.iter().zip(spillover_units.iter()) {
-                if u > 0.0 { sp_map.insert(oi, u); }
+                if u > 0.0 {
+                    sp_map.insert(oi, u);
+                }
             }
-            let mut opening_budget = self.budgets.clone();
-            let mut group_asked = vec![0.0_f64; qty_group_max.len()];
+            let opening_budget = &mut scratch.opening_budget;
+            opening_budget.clear();
+            opening_budget.extend_from_slice(&self.budgets);
+            let group_asked = &mut scratch.group_asked;
+            group_asked.resize(qty_group_max.len(), 0.0);
+            group_asked.fill(0.0);
             for oi in 0..self.num_orders {
                 if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 {
                     continue;
@@ -2942,10 +2964,13 @@ impl BinMarket {
                     group_asked[qg as usize] += self.order_units[oi];
                 }
             }
-            let mut group_counted = vec![false; qty_group_max.len()];
-            let mut group_left = qty_group_max.to_vec();
-            let sorted = self.sorted_orders.clone();
-            for order_idx in sorted {
+            let group_counted = &mut scratch.group_counted;
+            group_counted.resize(qty_group_max.len(), false);
+            group_counted.fill(false);
+            let group_left = &mut scratch.group_left;
+            group_left.clear();
+            group_left.extend_from_slice(qty_group_max);
+            for &order_idx in &topology.sorted_orders {
                 let oi = order_idx as usize;
                 if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
                     continue;
@@ -3221,11 +3246,15 @@ impl BinMarket {
                 && this.order_state[oi] != NONE
                 && (of & OF_AFTER_MARKET) == 0
         };
-        let mut ran_deferred_prio: FxHashSet<u64> = FxHashSet::default();
-        let mut deferred: Vec<u32> = Vec::new();
+        let ran_deferred_prio = &mut scratch.ran_deferred_prio;
+        ran_deferred_prio.clear();
+        let deferred = &mut scratch.deferred;
+        deferred.clear();
         let mut max_deferred_freight_prio = f64::NEG_INFINITY;
-        let mut waiting_state_freight: FxHashMap<u64, Vec<u32>> = FxHashMap::default();
-        let mut after_market: Vec<u32> = Vec::new();
+        let waiting_state_freight = &mut scratch.waiting_state_freight;
+        waiting_state_freight.clear();
+        let after_market = &mut scratch.after_market;
+        after_market.clear();
 
         macro_rules! run_state_freight_pass {
             ($orders:expr) => {{
@@ -3280,8 +3309,7 @@ impl BinMarket {
                 let gidx = order_fair_group[oidx as usize];
                 if gidx != NONE {
                     if fair_groups[gidx as usize][0] == oidx {
-                        let grp = fair_groups[gidx as usize].clone();
-                        self.clear_fair_group(&grp)?;
+                        self.clear_fair_group(&fair_groups[gidx as usize])?;
                     }
                 } else {
                     self.clear_single_order(oidx)?;
@@ -3303,8 +3331,7 @@ impl BinMarket {
                     && deferred_freight_by_prio.contains_key(&pb)
                     && ran_deferred_prio.insert(pb)
                 {
-                    let list = deferred_freight_by_prio[&pb].clone();
-                    run_state_freight_pass!(&list);
+                    run_state_freight_pass!(&deferred_freight_by_prio[&pb]);
                 }
                 if wait_for_def && is_deferred_state_freight(oi, self) {
                     waiting_state_freight.entry(pb).or_default().push(order_idx);
@@ -3326,17 +3353,16 @@ impl BinMarket {
         }
 
         if waiting_state_freight.is_empty() {
-            for &order_idx in &deferred {
+            for &order_idx in deferred.iter() {
                 clear_order_dispatch!(order_idx);
             }
         } else {
-            let mut waiting_prios: Vec<f64> = waiting_state_freight
-                .keys()
-                .map(|&b| f64::from_bits(b))
-                .collect();
+            let waiting_prios = &mut scratch.waiting_prios;
+            waiting_prios.clear();
+            waiting_prios.extend(waiting_state_freight.keys().map(|&b| f64::from_bits(b)));
             waiting_prios.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
             let mut def_idx = 0usize;
-            for p in waiting_prios {
+            for &p in waiting_prios.iter() {
                 while def_idx < deferred.len()
                     && self.order_priority[deferred[def_idx] as usize] > p
                 {
@@ -3345,11 +3371,11 @@ impl BinMarket {
                     clear_order_dispatch!(oidx);
                 }
                 let pb = p.to_bits();
-                let waiting = waiting_state_freight[&pb].clone();
+                let waiting = &waiting_state_freight[&pb];
                 if ran_deferred_prio.insert(pb) {
-                    run_state_freight_pass!(&waiting);
+                    run_state_freight_pass!(waiting);
                 }
-                for order_idx in waiting {
+                for &order_idx in waiting {
                     let acct = self.order_acct[order_idx as usize] as usize;
                     if self.market_first[acct] || outside_first_accts[acct] {
                         deferred.push(order_idx);
@@ -3502,7 +3528,7 @@ impl BinMarket {
         }
 
         // Phase 5: After-market orders
-        for &order_idx in &after_market {
+        for &order_idx in after_market.iter() {
             clear_order_dispatch!(order_idx);
         }
 
@@ -4139,6 +4165,7 @@ pub fn settle_producer_market_bin(u32s: &[u32], f64s: &[f64]) -> Result<Vec<u8>,
         spillover_units,
         qty_group_max,
         &topology,
+        &mut RunScratch::default(),
     )?;
     Ok(market.encode_output())
 }
@@ -4147,6 +4174,7 @@ pub fn settle_producer_market_bin(u32s: &[u32], f64s: &[f64]) -> Result<Vec<u8>,
 pub struct PreparedBinMarket {
     market: BinMarket,
     topology: StaticTopology,
+    scratch: RunScratch,
     cash_open: Vec<f64>,
     credit_open: Vec<f64>,
     qty_group_max: Vec<f64>,
@@ -4180,6 +4208,7 @@ impl PreparedBinMarket {
                 &self.spillover_units,
                 &self.qty_group_max,
                 &self.topology,
+                &mut self.scratch,
             )
             .map_err(|e| JsValue::from_str(&e))
     }
@@ -4322,6 +4351,7 @@ impl PreparedBinMarket {
         Ok(Self {
             market,
             topology,
+            scratch: RunScratch::default(),
             cash_open,
             credit_open,
             qty_group_max,

@@ -607,15 +607,9 @@ export async function processMinisterialOrders(
   // losses → rebuild — a formation mauled above starts rebuilding here, in place,
   // still under its own general. Deliberately covers EVERY country, not just those
   // with a defense seat — simulated nations must sustain their forces too.
-  const reinforcementUnitsByCountry = new Map<string, MilitaryUnit[]>();
-  for (const unit of await militaryUnitsCollection(db).find({}).toArray()) {
-    const units = reinforcementUnitsByCountry.get(unit.countryId) ?? [];
-    units.push(unit);
-    reinforcementUnitsByCountry.set(unit.countryId, units);
-  }
   await Promise.all(
     Object.keys(DEFENSE_POSITION_BY_COUNTRY).map((cid) =>
-      applyReinforcement(db, cid, reinforcementUnitsByCountry.get(cid) ?? [], currentTurn)
+      applyReinforcement(db, cid, undefined, currentTurn)
     )
   );
 

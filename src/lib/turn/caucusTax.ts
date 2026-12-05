@@ -29,7 +29,6 @@ import {
 } from "@/lib/campaigns/rules/gdpBaseline";
 import type { ObjectId } from "mongodb";
 import { charactersCollection } from "@/lib/db/repositories/characters";
-import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { caucusesCollection } from "@/lib/db/repositories/caucuses";
@@ -55,26 +54,31 @@ export async function processCaucusTax(
   turnNumber: number
 ): Promise<CaucusTaxResult> {
   const db = await getDb();
-  const campaignRates = await loadCampaignCurrencyRates(db);
-  const priceLevel = await loadCampaignPriceLevel(db);
   // GDP-baseline era for income math: the world's reset preset, so historical
   // worlds tax against their own denomination (issue #798).
-  const preset = await getGameStatePresetOrDefault(db);
-  const nationalGdpIndex = campaignGdpPerCapitaIndex(
-    await (
-      await getStatesCollection(db)
-    )
-      .find({}, { projection: { countryId: 1, gdp: 1, population: 1 } })
-      .toArray(),
-    { live: await isLiveWorldSwitchOn(db, "campaignLiveGdpBasisEnabled"), preset }
-  );
+  const [campaignRates, priceLevel, preset, states, liveGdpBasis] = await Promise.all([
+    loadCampaignCurrencyRates(db),
+    loadCampaignPriceLevel(db),
+    getGameStatePresetOrDefault(db),
+    getStatesCollection(db).then((collection) =>
+      collection.find({}, { projection: { _id: 1, countryId: 1, gdp: 1, population: 1 } }).toArray()
+    ),
+    isLiveWorldSwitchOn(db, "campaignLiveGdpBasisEnabled"),
+  ]);
+  const nationalGdpIndex = campaignGdpPerCapitaIndex(states, { live: liveGdpBasis, preset });
+  const stateMap = new Map(states.map((state) => [state._id, state]));
 
   const taxedCaucuses = await caucusesCollection(db)
-    .find({ disbandedAt: null, taxRate: { $gt: 0 } })
+    .find({ disbandedAt: null, taxRate: { $gt: 0 } }, { projection: { _id: 1 } })
     .toArray();
   if (taxedCaucuses.length === 0) {
     return { caucusesProcessed: 0, membersTaxed: 0, totalTaxed: 0 };
   }
+  const nppEconomyConfig = await gameConfigCollection(db).findOne(
+    { _id: "default" },
+    { projection: { nppEconomyEnabled: 1 } }
+  );
+  let txThresholds: ReturnType<typeof loadTxThresholds> | undefined;
 
   let membersTaxed = 0,
     totalTaxed = 0;
@@ -155,19 +159,6 @@ export async function processCaucusTax(
                 .toArray()
             : Promise.resolve([] as NPP[]),
         ]);
-        const homeStateIds = [
-          ...new Set([...characters.map((c) => c.homeState), ...npps.map((n) => n.homeState)]),
-        ];
-        const stateDocs = homeStateIds.length
-          ? await statesCollection(db)
-              .find(
-                { _id: { $in: homeStateIds } },
-                { projection: { countryId: 1, population: 1, gdp: 1 } }
-              )
-              .toArray()
-          : [];
-        const stateMap = new Map(stateDocs.map((s) => [s._id, s]));
-
         let caucusInflow = 0;
 
         // Player members — tax a percentage of per-turn income, not total balance.
@@ -260,10 +251,6 @@ export async function processCaucusTax(
         // NPP members use the same income-tax basis as player members. Taxing the
         // accumulated funds balance each turn compounds into a rapid wealth drain.
         if (npps.length > 0) {
-          const config = await gameConfigCollection(db).findOne(
-            { _id: "default" },
-            { projection: { nppEconomyEnabled: 1 } }
-          );
           const nppDebits: { npp: NPP; tax: number }[] = [];
           for (const n of npps) {
             if (n.countryId && n.countryId !== caucus.countryId) continue;
@@ -276,7 +263,7 @@ export async function processCaucusTax(
               population: state.population,
               donorBaseLevel: n.donorBaseLevel ?? 0,
               currentFundsLocal: currentFundsAnchor,
-              nppEconomyEnabled: config?.nppEconomyEnabled !== false,
+              nppEconomyEnabled: nppEconomyConfig?.nppEconomyEnabled !== false,
             });
             const incomeLocal = campaignAnchorToLocal(
               incomeAnchor * priceLevel,
@@ -334,7 +321,10 @@ export async function processCaucusTax(
           });
         }
 
-        if (debitTxEntries.length) await emitTxBulk(db, debitTxEntries, await loadTxThresholds(db));
+        if (debitTxEntries.length) {
+          txThresholds ??= loadTxThresholds(db);
+          await emitTxBulk(db, debitTxEntries, await txThresholds);
+        }
         return { membersTaxed, totalTaxed };
       });
       membersTaxed += result.membersTaxed;
