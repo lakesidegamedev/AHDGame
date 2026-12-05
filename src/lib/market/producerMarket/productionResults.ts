@@ -102,7 +102,8 @@ export function buildProducerOperatingResults({
   buyerById: Map<string, PurchaseOrder>;
   cashChanges: ProducerCashChanges;
 }) {
-  const offersById = new Map(market.offers.map((o) => [o.id, o]));
+  const offersById = new Map<string, ProducerMarketResult["offers"][number]>();
+  for (const offer of market.offers) offersById.set(offer.id, offer);
   const ordersById = orderResults;
   // Own-site deliveries at market value, for plans that opt in (never Free or priced companies).
   const captiveValue = input.captiveMarketValue
@@ -181,7 +182,8 @@ export function buildProducerOperatingResults({
   // What buyers still wanted at close, per book, read only when a short plant or
   // an unsold product needs a reason. Spend left is the order's own cap and the
   // account's closing funds, so a buyer that spent its way dry reads as one.
-  const closingFunds = new Map(market.accounts.map((a) => [a.id, a.cash]));
+  const closingFunds = new Map<string, number>();
+  for (const account of market.accounts) closingFunds.set(account.id, account.cash);
   const demandOf = (order: PurchaseOrder): UnfilledDemand | null => {
     const result = ordersById.get(order.id);
     const missingUnits = result ? result.requestedUnits - result.deliveredUnits : 0;
@@ -344,11 +346,13 @@ export function buildProducerOperatingResults({
     return out;
   };
   const plantDemands = (ids: readonly string[]): UnfilledDemand[] => {
-    return ids.flatMap((id) => {
+    const demands: UnfilledDemand[] = [];
+    for (const id of ids) {
       const order = buyerById.get(id);
       const demand = order ? demandOf(order) : null;
-      return demand ? [demand] : [];
-    });
+      if (demand) demands.push(demand);
+    }
+    return demands;
   };
   /** Buyers' unfilled units by why this product's ask missed them; only when some stayed unsold. */
   const unservedFields = (
@@ -503,7 +507,7 @@ export function buildProducerOperatingResults({
   };
   // The run's sales pay the wages and site bills it deferred, pro rata, before
   // close; what they cannot cover stays owed as an ordinary payable.
-  const settledCash = new Map(market.accounts.map((a) => [a.id, a.cash]));
+  const settledCash = new Map(closingFunds);
   const unpaidBills = (p: ProductionPlan) => {
     const paid = payments.get(p.id)!;
     return (
@@ -566,31 +570,29 @@ export function buildProducerOperatingResults({
     let internalSupplyCharge = 0;
     let valuationCharge = 0;
     for (const recipe of p.inputs) {
-      const bought = orderIdsForInput(p.id, recipe.commodity).reduce(
-        (total, id) => {
-          const order = ordersById.get(id)!;
-          return {
-            deliveredUnits: total.deliveredUnits + order.deliveredUnits,
-            cost: total.cost + order.cost,
-            internalCost:
-              total.internalCost +
-              (order.internalCost ?? 0) +
-              (captiveValue?.chargeByOrder.get(id) ?? 0),
-          };
-        },
-        { deliveredUnits: 0, cost: 0, internalCost: 0 }
-      );
+      const ids = orderIdsForInput(p.id, recipe.commodity);
+      let boughtUnits = 0;
+      let boughtCost = 0;
+      let boughtInternalCost = 0;
+      for (const id of ids) {
+        const order = ordersById.get(id)!;
+        boughtUnits += order.deliveredUnits;
+        boughtCost += order.cost;
+        boughtInternalCost =
+          boughtInternalCost +
+          (order.internalCost ?? 0) +
+          (captiveValue?.chargeByOrder.get(id) ?? 0);
+      }
       const stock = stocks.get(recipe.commodity) ?? {
         commodity: recipe.commodity,
         units: 0,
         value: 0,
       };
-      stock.units += bought.deliveredUnits;
-      stock.value += bought.cost;
-      purchases += bought.cost;
-      internalSupplyCharge += bought.internalCost;
-      for (const id of orderIdsForInput(p.id, recipe.commodity))
-        valuationCharge += valuationValue?.chargeByOrder.get(id) ?? 0;
+      stock.units += boughtUnits;
+      stock.value += boughtCost;
+      purchases += boughtCost;
+      internalSupplyCharge += boughtInternalCost;
+      for (const id of ids) valuationCharge += valuationValue?.chargeByOrder.get(id) ?? 0;
       stocks.set(recipe.commodity, stock);
     }
     // Make do: the plant produces its settled plan and uses up to what it has
