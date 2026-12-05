@@ -312,6 +312,7 @@ export type QuoteVolumes = Map<
   {
     levels: Map<number, number>;
     owners: Map<string, Map<number, number>>;
+    sortedPrices: number[];
   }
 >;
 
@@ -327,13 +328,15 @@ export function indexQuoteVolumes(
   const books: QuoteVolumes = new Map();
   for (const row of rows) {
     const key = laneKeyOf(row.commodity, row.book);
-    const book = books.get(key) ?? { levels: new Map(), owners: new Map() };
+    const book = books.get(key) ?? { levels: new Map(), owners: new Map(), sortedPrices: [] };
     book.levels.set(row.unitPrice, (book.levels.get(row.unitPrice) ?? 0) + row.units);
     const owned = book.owners.get(row.ownerId) ?? new Map<number, number>();
     owned.set(row.unitPrice, (owned.get(row.unitPrice) ?? 0) + row.units);
     book.owners.set(row.ownerId, owned);
     books.set(key, book);
   }
+  for (const book of books.values())
+    book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
   return books;
 }
 
@@ -346,9 +349,9 @@ export function quoteVolumesExcept(
   const book = books.get(laneKeyOf(commodity, bookId));
   if (!book) return [];
   const owned = book.owners.get(ownerId);
-  return [...book.levels].map(([unitPrice, total]) => ({
+  return book.sortedPrices.map((unitPrice) => ({
     unitPrice,
-    units: Math.max(0, total - (owned?.get(unitPrice) ?? 0)),
+    units: Math.max(0, book.levels.get(unitPrice)! - (owned?.get(unitPrice) ?? 0)),
   }));
 }
 

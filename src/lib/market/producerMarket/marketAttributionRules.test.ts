@@ -205,8 +205,8 @@ describe("old stock per country book", () => {
       ],
       (id) => (id === "p3" ? "CA" : "US")
     );
-    expect(stock.get(JSON.stringify(["US", "steel"]))).toBeCloseTo(30, 9);
-    expect(stock.has(JSON.stringify(["US", "advertising"]))).toBe(false);
-    expect(stock.get(JSON.stringify(["CA", "steel"]))).toBeCloseTo(5, 9);
+    expect(stock.get("US\0steel")).toBeCloseTo(30, 9);
+    expect(stock.has("US\0advertising")).toBe(false);
+    expect(stock.get("CA\0steel")).toBeCloseTo(5, 9);
   });
 });

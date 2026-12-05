@@ -14,6 +14,7 @@ import {
   ensurePerpetualElections,
   cleanupStaleElectionCandidates,
 } from "@/lib/elections/scheduling";
+import { runNppPhaseWithHourlyFallback } from "@/lib/turn/subhour/nppSubhourTick";
 import {
   resolveExpiredLeadershipElections,
   vacateLeadershipForLostSeats,
@@ -266,7 +267,9 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
               ]),
           ...countryElections,
           runtime.runPhase("leadershipElections", () => resolveExpiredLeadershipElections(db)),
-          runtime.runPhase("staleCandidateCleanup", () => cleanupStaleElectionCandidates(gameNow)),
+          runNppPhaseWithHourlyFallback(context, runtime, "staleCandidateCleanup", () =>
+            cleanupStaleElectionCandidates(gameNow)
+          ),
           runtime.runPhase("internationalOrganizations", () =>
             processInternationalOrganizationsTurn(db, newTurn)
           ),

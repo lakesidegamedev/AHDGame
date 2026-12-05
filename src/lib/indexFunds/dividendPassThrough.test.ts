@@ -410,13 +410,11 @@ describe("dividendPassThrough", () => {
       const inserted = db.collectionMocks["indexFundTransactions"]!.insertMany.mock.calls.flatMap(
         ([docs]) => docs as { corporationId?: ObjectId }[]
       );
-      // Two rows per accrual (reinvest + pass-through), attributed per corp.
-      expect(inserted.length).toBe(4);
-      const byCorp = new Set(inserted.map((d) => d.corporationId?.toString()));
-      expect(byCorp).toEqual(new Set([corporationId.toString(), otherCorp.toString()]));
+      expect(inserted).toHaveLength(2);
+      expect(inserted.every((row) => row.corporationId === undefined)).toBe(true);
     });
 
-    it("writes one NPP holder row per fund for the turn, keeping player rows per corporation (#2693)", async () => {
+    it("writes one holder row per fund for the turn", async () => {
       const otherCorp = new ObjectId();
       const nppId = new ObjectId();
       db.collectionMocks["corporations"]!.find.mockReturnValue(
@@ -451,11 +449,12 @@ describe("dividendPassThrough", () => {
         .filter((d) => d.type === "index_fund_dividend");
       const nppRows = rows.filter((d) => d.subjectType === "npp");
       const playerRows = rows.filter((d) => d.subjectType === "character");
-      expect(playerRows).toHaveLength(2);
+      expect(playerRows).toHaveLength(1);
       expect(nppRows).toHaveLength(1);
       const meta = nppRows[0].meta as Record<string, unknown>;
       expect(meta.corporationCount).toBe(2);
       expect(meta).not.toHaveProperty("corporationId");
+      expect((playerRows[0].meta as Record<string, unknown>).corporationCount).toBe(2);
       // Same total as the two per-corporation rows it replaces, and as the
       // NPP's credited balance.
       const perHolderTotal = (1_000_000 + 2_000_000) * 0.25 * (500 / 1000);

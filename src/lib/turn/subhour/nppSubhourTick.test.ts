@@ -11,6 +11,13 @@ const mocks = vi.hoisted(() => ({
   sponsor: vi.fn().mockResolvedValue(0),
   behavior: vi.fn().mockResolvedValue({ entered: 1 }),
   actions: vi.fn().mockResolvedValue({ actionsExecuted: 1 }),
+  supply: vi.fn().mockResolvedValue({ accepted: 1, cancelled: 0, proposed: 0 }),
+  ceo: vi.fn().mockResolvedValue({ completed: true }),
+  equity: vi.fn().mockResolvedValue({ quotePairs: 1, depthAnchor: 10 }),
+  stale: vi.fn().mockResolvedValue(undefined),
+  challengers: vi.fn().mockResolvedValue(2),
+  renewal: vi.fn().mockResolvedValue({ countries: 0 }),
+  fundInvesting: vi.fn().mockResolvedValue({ nppsProcessed: 1, totalInvested: 10, errors: [] }),
   singleplayer: vi.fn().mockReturnValue(false),
 }));
 
@@ -23,6 +30,17 @@ vi.mock("@/lib/turn/npp/context", () => ({ loadNPPContext: mocks.loadContext }))
 vi.mock("@/lib/turn/npp/billSponsorship", () => ({ processNppBillSponsorship: mocks.sponsor }));
 vi.mock("@/lib/turn/nppBehavior", () => ({ processNPPTurn: mocks.behavior }));
 vi.mock("@/lib/turn/nppActionProcessing", () => ({ processNppActions: mocks.actions }));
+vi.mock("@/lib/turn/npp/nppSupplyAgreements", () => ({ processNppSupplyAgreements: mocks.supply }));
+vi.mock("@/lib/turn/corporation/nppCeoPay", () => ({ runNppCeoCareerSubhour: mocks.ceo }));
+vi.mock("@/lib/indexFunds/fundCron", () => ({
+  runEquityLiquiditySubhour: mocks.equity,
+  runNppFundInvestingSubhour: mocks.fundInvesting,
+}));
+vi.mock("@/lib/elections/scheduling", () => ({ cleanupStaleElectionCandidates: mocks.stale }));
+vi.mock("@/lib/turn/npp/challengerSupply", () => ({
+  processChallengerGeneration: mocks.challengers,
+}));
+vi.mock("@/lib/parties/partyRenewal", () => ({ processPartyRenewal: mocks.renewal }));
 
 const now = new Date("2026-10-09T20:19:00Z");
 
@@ -74,6 +92,7 @@ describe("NPP sub-hour ticks", () => {
     expect(result?.steps).toEqual({
       nppCorporateAttacks: { attacks: 1 },
       nppUnionBehavior: { contractsSigned: 1 },
+      generateChallengers: { generated: 2 },
       nppBillSponsorship: { billsProposed: 0 },
       nppBehavior: { error: "vote failed" },
     });
@@ -116,12 +135,38 @@ describe("NPP sub-hour ticks", () => {
   it("runs sponsorship before voting and actions when Group B completes", async () => {
     const { db, state } = world();
     await runNppSubhourTick("groupB", now, db);
+    expect(mocks.challengers).toHaveBeenCalledBefore(mocks.behavior);
     expect(mocks.sponsor).toHaveBeenCalledBefore(mocks.behavior);
     expect(mocks.behavior).toHaveBeenCalledBefore(mocks.actions);
+    expect(mocks.behavior).toHaveBeenCalledBefore(mocks.renewal);
     expect(await state()).toMatchObject({
       subhourNppTurns: {
         completed: { nppBillSponsorship: 57, nppBehavior: 57, nppActionProcessing: 57 },
       },
+    });
+  });
+
+  it("stamps post-turn work and leaves failed steps for the hourly fallback", async () => {
+    const { db, state } = world();
+    mocks.ceo.mockRejectedValueOnce(new Error("career failed"));
+    const tick = await runNppSubhourTick("postTurn", now, db);
+    expect(tick?.steps).toMatchObject({
+      nppSupplyAgreements: { accepted: 1 },
+      nppCeoCareerPasses: { error: "career failed" },
+      equityLiquidity: { quotePairs: 1 },
+      staleCandidateCleanup: { completed: true },
+    });
+    expect((await state())?.subhourNppTurns).toMatchObject({
+      completed: { nppSupplyAgreements: 57, equityLiquidity: 57, staleCandidateCleanup: 57 },
+    });
+  });
+
+  it("stamps the NPP fund cohort in the pre-turn slot", async () => {
+    const { db, state } = world();
+    await runNppSubhourTick("preTurn", now, db);
+    expect(mocks.fundInvesting).toHaveBeenCalledExactlyOnceWith(db, 57);
+    expect((await state())?.subhourNppTurns).toMatchObject({
+      completed: { nppFundInvesting: 57 },
     });
   });
 

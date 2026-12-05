@@ -24,6 +24,8 @@ export interface DefenceBoardActivityView {
   lots: number;
   value: number;
   basisText: string;
+  /** Rush orders pay more and were due sooner. */
+  urgency?: string;
   postedTurn: number;
   /** Corporation that signed it. Absent when no one did. */
   corporationName?: string;
@@ -100,6 +102,7 @@ export async function loadRecentBoardActivity(
       lots: offer.lots,
       value: offer.lots * offer.pricePerLot,
       basisText: BOARD_BASIS_TEXT[offer.basis],
+      urgency: offer.urgency ?? "standard",
       postedTurn: offer.postedTurn,
       ...(corporation?.name ? { corporationName: corporation.name } : {}),
       ...(offer.takenTurn != null ? { signedTurn: offer.takenTurn } : {}),

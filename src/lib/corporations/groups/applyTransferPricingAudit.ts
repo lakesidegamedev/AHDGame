@@ -14,6 +14,7 @@ import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { CountryId } from "@/lib/constants/countries";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { SettledPremium } from "@/lib/turn/corporation/settleSupplyAgreements";
 import {
   anchorToCorpLiquidCapital,
@@ -30,6 +31,7 @@ import {
 import { createNotification } from "@/lib/notifications";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { resolveFormalizedGroups } from "./groupMembership";
+import type { GroupMembership } from "./groupMembership";
 import {
   assessIfDue,
   TRANSFER_PRICING_AUDIT_THRESHOLD_ANCHOR,
@@ -52,7 +54,12 @@ export async function applyTransferPricingAudit(
   settledPremiums: SettledPremium[],
   corporateTaxRateByCountry: ReadonlyMap<string, number>,
   currentTurn: number,
-  now: Date
+  now: Date,
+  preloaded?: {
+    membership?: GroupMembership;
+    corporations?: ReadonlyMap<string, Corporation>;
+    ratesByCurrency?: ReadonlyMap<CurrencyCode, number>;
+  }
 ): Promise<TransferPricingResult> {
   const result: TransferPricingResult = {
     positionsTracked: 0,
@@ -61,22 +68,31 @@ export async function applyTransferPricingAudit(
     errors: [],
   };
 
-  const membership = await resolveFormalizedGroups(db);
+  const membership = preloaded?.membership ?? (await resolveFormalizedGroups(db));
 
   const corpIds = new Set<string>();
   for (const p of settledPremiums) {
     corpIds.add(p.supplierCorpId);
     corpIds.add(p.buyerCorpId);
   }
-  const corps = await corporationsCollection(db)
-    .find({ _id: { $in: [...corpIds].map((id) => new ObjectId(id)) } })
-    .project<Pick<Corporation, "_id" | "name" | "countryId" | "userId" | "liquidCurrencyCode">>({
-      name: 1,
-      countryId: 1,
-      userId: 1,
-      liquidCurrencyCode: 1,
-    })
-    .toArray();
+  const corps = preloaded?.corporations
+    ? [...corpIds].flatMap((id) => {
+        const corp = preloaded.corporations?.get(id);
+        return corp ? [corp] : [];
+      })
+    : corpIds.size > 0
+      ? await corporationsCollection(db)
+          .find({ _id: { $in: [...corpIds].map((id) => new ObjectId(id)) } })
+          .project<
+            Pick<Corporation, "_id" | "name" | "countryId" | "userId" | "liquidCurrencyCode">
+          >({
+            name: 1,
+            countryId: 1,
+            userId: 1,
+            liquidCurrencyCode: 1,
+          })
+          .toArray()
+      : [];
   const corpById = new Map(corps.map((c) => [c._id.toString(), c]));
 
   const tracked: Array<{
@@ -207,7 +223,9 @@ export async function applyTransferPricingAudit(
               }
             );
           }
-          const fxRate = await getCorpFxRate(tx, liable);
+          const currency = resolveCorpLiquidCurrencyCode(liable);
+          const preloadedRate = currency ? preloaded?.ratesByCurrency?.get(currency) : 1;
+          const fxRate = preloadedRate ?? (await getCorpFxRate(tx, liable));
           const localAmount = Math.round(
             anchorToCorpLiquidCapital(assessment.assessmentAnchor, liable, fxRate)
           );

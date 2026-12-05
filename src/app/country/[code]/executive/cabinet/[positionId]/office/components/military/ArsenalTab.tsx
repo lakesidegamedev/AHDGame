@@ -115,7 +115,7 @@ export function ArsenalTab({
     options?: { pricePerLot?: number; gradeCeiling?: number; component?: string }
   ) => Promise<boolean>;
   /** Post one requirement by hand, on top of the automatic postings. */
-  onPostRequirement?: (component: string, lots: number) => Promise<boolean>;
+  onPostRequirement?: (component: string, lots: number, urgent?: boolean) => Promise<boolean>;
   onCancelContract: (contractId: string) => void;
 }) {
   // Compatibility hook; the current acting policy leaves this capability open.
@@ -164,11 +164,12 @@ export function ArsenalTab({
   const [postingOpen, setPostingOpen] = useState(false);
   const [postComponent, setPostComponent] = useState<UnitDomain>("ground");
   const [postLots, setPostLots] = useState(2);
+  const [postUrgent, setPostUrgent] = useState(false);
 
   async function submitPosting(event: FormEvent) {
     event.preventDefault();
     if (!onPostRequirement) return;
-    if (await onPostRequirement(postComponent, postLots)) setPostingOpen(false);
+    if (await onPostRequirement(postComponent, postLots, postUrgent)) setPostingOpen(false);
   }
 
   return (
@@ -255,6 +256,15 @@ export function ArsenalTab({
                 className="tabular mt-1 block w-20 rounded-lg border border-card-border bg-background px-2 py-1.5 text-body text-foreground"
               />
             </label>
+            <label className="flex items-center gap-2 pb-1.5 text-body-sm text-muted">
+              <input
+                type="checkbox"
+                checked={postUrgent}
+                onChange={(e) => setPostUrgent(e.target.checked)}
+                className="size-4 rounded border-card-border"
+              />
+              Rush: pays more, due sooner
+            </label>
             <button
               type="submit"
               disabled={
@@ -306,9 +316,13 @@ export function ArsenalTab({
                         {p.name} <span className="font-normal text-muted">{p.note}</span>
                       </div>
                       <div className="text-body-sm text-muted">
+                        {p.urgency === "urgent" ? (
+                          <span className="font-semibold text-[var(--warning)]">Rush · </span>
+                        ) : null}
                         {p.basisText} · {domainLabel} grade {p.grade} ·{" "}
                         {p.lots.toLocaleString("en-US")} lots at{" "}
                         {fmtMoneyAbs(currencySymbol, p.pricePerLot)} per lot
+                        {p.windowTurns ? ` · ${p.windowTurns} turns to deliver` : null}
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
@@ -356,6 +370,9 @@ export function ArsenalTab({
                         {a.name} <span className="font-normal text-muted">{a.note}</span>
                       </div>
                       <div className="text-body-sm text-muted">
+                        {a.urgency === "urgent" ? (
+                          <span className="font-semibold text-[var(--warning)]">Rush · </span>
+                        ) : null}
                         {a.basisText} · {domainLabel} grade {a.grade} ·{" "}
                         {a.lots.toLocaleString("en-US")} lots ·{" "}
                         {a.corporationName ? `Signed by ${a.corporationName}` : "Nobody signed it"}

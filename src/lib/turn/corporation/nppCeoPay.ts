@@ -30,6 +30,10 @@ import {
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { recordNppCeoTrackRecords } from "./nppCeoTrackRecord";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { isSingleplayer } from "@/lib/singleplayer";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import type { Document } from "mongodb";
@@ -356,6 +360,19 @@ export async function runNppCeoCareerPasses(
   lookups: Pick<CorporationLookups, "corporations" | "sectorsByCorp" | "nppCeoPayStartTurn">,
   turn: number
 ): Promise<void> {
+  if (!isSingleplayer()) {
+    const [state, config] = await Promise.all([
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { fastMode: 1, subhourNppTurns: 1 } }
+      ),
+      gameConfigCollection(db).findOne({ _id: "default" }, { projection: { simSandbox: 1 } }),
+    ]);
+    const completed = (
+      state as typeof state & { subhourNppTurns?: { completed?: { nppCeoCareerPasses?: number } } }
+    )?.subhourNppTurns?.completed?.nppCeoCareerPasses;
+    if (completed === turn && !state?.fastMode && !config?.simSandbox) return;
+  }
   try {
     await recordAutopilotAssistants(db, lookups, turn);
   } catch (error) {
@@ -364,11 +381,49 @@ export async function runNppCeoCareerPasses(
   try {
     await recordNppCeoTrackRecords(db, lookups, turn);
   } catch (error) {
-    console.error("[corporationTurn] NPP CEO track record pass failed", error);
+    logger.error("corporationTurn", "NPP CEO track record pass failed", error);
   }
   try {
     await processNppCeoPay(db, lookups, turn, lookups.nppCeoPayStartTurn);
   } catch (error) {
-    console.error("[corporationTurn] NPP CEO pay pass failed", error);
+    logger.error("corporationTurn", "NPP CEO pay pass failed", error);
   }
+}
+
+export async function runNppCeoCareerSubhour(db: Db, turn: number): Promise<{ completed: true }> {
+  const [corporations, sectors, state] = await Promise.all([
+    corporationsCollection(db).find({}).toArray(),
+    corporateSectorsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            corporationId: 1,
+            countryId: 1,
+            sectorType: 1,
+            revenue: 1,
+            realizedRevenue: 1,
+            profitMargin: 1,
+            effectiveProfitMargin: 1,
+            mothballed: 1,
+            plantsPnl: 1,
+            plantCount: 1,
+          },
+        }
+      )
+      .toArray(),
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { nppCeoPayStartTurn: 1 } }),
+  ]);
+  const sectorsByCorp = new Map<string, typeof sectors>();
+  for (const sector of sectors) {
+    const key = sector.corporationId.toString();
+    const group = sectorsByCorp.get(key) ?? [];
+    group.push(sector);
+    sectorsByCorp.set(key, group);
+  }
+  const lookups = { corporations, sectorsByCorp };
+  await recordAutopilotAssistants(db, lookups, turn);
+  await recordNppCeoTrackRecords(db, lookups, turn);
+  await processNppCeoPay(db, lookups, turn, state?.nppCeoPayStartTurn);
+  return { completed: true };
 }

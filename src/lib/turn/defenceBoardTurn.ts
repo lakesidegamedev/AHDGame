@@ -304,6 +304,7 @@ export async function refreshDefenceBoards(
         windowTurns: draft.windowTurns,
         minStanding: draft.minStanding,
         basis: draft.basis,
+        urgency: draft.urgency,
         note: draft.note,
         postedTurn: input.turn,
         expiresTurn: input.turn + BOARD_OFFER_LIFETIME_TURNS,

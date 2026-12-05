@@ -654,10 +654,12 @@ describe("sovereign maturity wave", () => {
     const waveReceipts = wave.memory
       .collection("bankMoneyMoves")
       .docs.filter((doc) => String(doc._id).startsWith("sovereign-maturity-wave:"));
-    // One funding move and one payout chunk for each of the two plain countries.
+    // One funding move and one payout chunk for each funded country.
     expect(waveReceipts.map((doc) => String(doc._id)).sort()).toEqual([
       "sovereign-maturity-wave:DE:48:fund",
       "sovereign-maturity-wave:DE:48:payout:0",
+      "sovereign-maturity-wave:UK:48:fund",
+      "sovereign-maturity-wave:UK:48:payout:0",
       "sovereign-maturity-wave:US:48:fund",
       "sovereign-maturity-wave:US:48:payout:0",
     ]);
@@ -669,18 +671,42 @@ describe("sovereign maturity wave", () => {
     const wave = await loadSovereignMaturityWave(world.db, world.bonds);
     const plans = world.plans;
     const { waves, perBond } = planSovereignMaturityCountryWaves(world.bonds, plans, wave);
-    expect(waves.map((row) => row.countryId).sort()).toEqual(["DE", "US"]);
-    // The mixed country is settled wholly per bond, not half and half.
-    expect(perBond.map((bond) => bond.countryId)).toEqual(perBond.map(() => "UK"));
+    expect(waves.map((row) => row.countryId).sort()).toEqual(["DE", "UK", "US"]);
+    expect(perBond).toHaveLength(3);
+    expect(perBond.map((bond) => bond.countryId)).toEqual(["UK", "UK", "UK"]);
     const reasons = perBond.map((bond) =>
       sovereignMaturityWaveIneligibility(bond, plans.get(bond._id.toHexString())!, wave, "UK")
     );
-    // The plain bonds of that country are eligible on their own; the three
-    // shapes the batch refuses are what keep the whole country per bond.
+    // The three shapes remain on the per-bond path while plain bonds share a wave.
     expect(new Set(reasons.filter((reason) => reason !== undefined))).toEqual(
       new Set(["public-float", "bank-lots", "forced-rollover"])
     );
   }, 60_000);
+
+  it("keeps open bank claims funded alongside a country wave", async () => {
+    const world = seedWorld(waveFixture());
+    const wave = await loadSovereignMaturityWave(world.db, world.bonds);
+    const total = world.bonds
+      .filter((bond) => bond.countryId === "US")
+      .reduce(
+        (sum, bond) => sum + world.plans.get(bond._id.toHexString())!.nonBankRepaymentLocal,
+        0
+      );
+    wave.budgetsWithBankClaims.add("federal");
+    wave.openBankClaimsLocal?.set("federal", 100);
+    wave.phaseStartTreasuryCash.set("federal", total + 99);
+    expect(
+      planSovereignMaturityCountryWaves(world.bonds, world.plans, wave).waves.some(
+        (country) => country.countryId === "US"
+      )
+    ).toBe(false);
+    wave.phaseStartTreasuryCash.set("federal", total + 100);
+    expect(
+      planSovereignMaturityCountryWaves(world.bonds, world.plans, wave).waves.some(
+        (country) => country.countryId === "US"
+      )
+    ).toBe(true);
+  });
 
   it("settles a 700-bond wave in about a tenth of the per-bond round trips", async () => {
     const specs: BondSpec[] = [];

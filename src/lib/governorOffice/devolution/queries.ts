@@ -8,7 +8,6 @@ import type { Db } from "mongodb";
 import type { StateMetrics } from "@/lib/db/types";
 import { resolveGameYear } from "@/lib/era/era";
 import type { DevolutionPolicy, GovernorOfficeState } from "@/lib/db/types/governorOfficeState";
-import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import {
   sovereigntyCountryIds,
@@ -104,12 +103,13 @@ export async function loadIndependenceDesireSnapshots(
   // Live year for era-aware scoring; null while the flag is off (legacy path).
   const year = gameStateDoc ? resolveGameYear(gameStateDoc) : null;
 
-  const perRegion: IndependenceDesireDriftPerRegion[] = [];
-  for (const countryId of seeded) {
-    const stateIds = stateRows.filter((row) => row.countryId === countryId).map((row) => row._id);
-    perRegion.push(...(await loadCountrySnapshots(db, countryId, stateIds, preset, year)));
-  }
-  return perRegion;
+  const perCountry = await Promise.all(
+    seeded.map((countryId) => {
+      const stateIds = stateRows.filter((row) => row.countryId === countryId).map((row) => row._id);
+      return loadCountrySnapshots(db, countryId, stateIds, preset, year);
+    })
+  );
+  return perCountry.flat();
 }
 
 async function loadCountrySnapshots(
@@ -122,7 +122,25 @@ async function loadCountrySnapshots(
   const regionIds = sovereigntyRegionIds(countryId);
   // SP5: regions live on macroMetrics; merge back to the legacy doc shape.
   const macroDocs = await macroMetricsCollection<MacroMetricsDoc>(db)
-    .find({ _id: { $in: stateIds } })
+    .find(
+      { _id: { $in: stateIds } },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          economic: 1,
+          education: 1,
+          healthcare: 1,
+          infrastructure: 1,
+          publicSafety: 1,
+          environment: 1,
+          social: 1,
+          governance: 1,
+          population: 1,
+          mediaInformation: 1,
+        },
+      }
+    )
     .toArray();
   const metrics = macroDocs
     .map((doc) => mergeRegionMetrics(doc))
@@ -135,8 +153,14 @@ async function loadCountrySnapshots(
   // National approval from the last snapshot. One-turn lag is acceptable for a
   // slowly changing constitutional preference.
   const [approvalDoc, budget, officeStates, groupsByState, bases] = await Promise.all([
-    governmentApprovalsCollection(db).findOne({ _id: countryId }),
-    federalBudgetCollection(db).findOne({ _id: getNationalBudgetId(countryId) }),
+    governmentApprovalsCollection(db).findOne(
+      { _id: countryId },
+      { projection: { approvalRating: 1 } }
+    ),
+    federalBudgetCollection(db).findOne(
+      { _id: getNationalBudgetId(countryId) },
+      { projection: { "economicFactors.inflationRate": 1 } }
+    ),
     // Regional and national policies together, without another round trip.
     governorOfficeStateCollection(db)
       .find({ countryId, stateId: { $in: [...regionIds, nationalStateId] } })

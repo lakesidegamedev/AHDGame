@@ -12,6 +12,7 @@ import { computePriceRealization } from "@/lib/market/priceRealization";
 import type { SectorTurnEnv } from "../sectorTurnTypes";
 import type { CorporationLookups } from "../types";
 import { createSectorTechEffectsResolver } from "./sectorTechEffects";
+import { computeDisasterPenaltySplit } from "@/lib/crises/disasterMarginPenalty";
 
 interface StrategyMarketData {
   rates: EffectiveStrategyRates;
@@ -31,6 +32,7 @@ function createTurnCache(env: SectorTurnEnv) {
   const nationalSubsidies = new Map<CountryId, CorporationLookups["activeSubsidies"]>();
   const stateSubsidies = new Map<string, CorporationLookups["activeSubsidies"]>();
   const subsidiesByMarket = new Map<string, CorporationLookups["activeSubsidies"]>();
+  const disasterPenalties = new Map<string, ReturnType<typeof computeDisasterPenaltySplit>>();
   for (const subsidy of lookups.activeSubsidies) {
     if (subsidy.scope === "state") {
       const stateId = subsidy.stateId;
@@ -147,6 +149,21 @@ function createTurnCache(env: SectorTurnEnv) {
     };
   }
 
+  function disasterPenaltyFor(sector: CorporateSector) {
+    const key = `${sector.stateId}|${sector.sectorType}|${sector.strategyId ?? ""}`;
+    let penalty = disasterPenalties.get(key);
+    if (!penalty) {
+      penalty = computeDisasterPenaltySplit(
+        lookups.activeDisasterEffectsByState.get(sector.stateId) ?? [],
+        { sectorType: sector.sectorType, strategyId: sector.strategyId ?? null },
+        env.currentTurn,
+        market.plantsEnabled
+      );
+      disasterPenalties.set(key, penalty);
+    }
+    return penalty;
+  }
+
   const countries = new Map<CountryId, ReturnType<typeof resolveCountry>>();
   function countryFor(country: CountryId) {
     let data = countries.get(country);
@@ -163,6 +180,7 @@ function createTurnCache(env: SectorTurnEnv) {
     countryFor,
     tariffMarketFor,
     subsidiesFor,
+    disasterPenaltyFor,
     marginLevelTrimPp: stagedMarginTrimPp(lookups.marginLevelTrimPp, market.marketRecoveryStage),
     techEffectsFor: createSectorTechEffectsResolver(env),
   };

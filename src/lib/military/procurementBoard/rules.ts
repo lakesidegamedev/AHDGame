@@ -16,14 +16,14 @@ import { programmesFor, type BoardProgramme } from "./programmes";
  */
 
 /** Open offers a country's board may hold at once. The list is meant to read long. */
-export const BOARD_MAX_OPEN_PER_COUNTRY = 80;
+export const BOARD_MAX_OPEN_PER_COUNTRY = 48;
 /**
  * New offers posted in one turn, per country.
  *
  * A posting is a small order, so one turn writes many of them: the board is meant to read as
  * a market with work on it, not as one contract a quarter.
  */
-export const BOARD_NEW_OFFERS_PER_TURN = 20;
+export const BOARD_NEW_OFFERS_PER_TURN = 12;
 /**
  * Turns an unsigned offer stays on the board. Turns are hourly, so this is half a day:
  * long enough for a player to find it after work, short enough that stale work clears.
@@ -36,9 +36,26 @@ export const BOARD_OFFER_LIFETIME_TURNS = 12;
  * roughly a third of the procurement notional across a year, so the board can never
  * demand more than the country can actually buy.
  */
-export const BOARD_RESERVE_SHARE_OF_DEFENCE_LINE = 0.2;
+export const BOARD_RESERVE_SHARE_OF_DEFENCE_LINE = 0.1;
 /** Lots a single posted order may ask for. Small orders keep the list long and shared. */
 export const BOARD_MAX_LOTS_PER_OFFER = 6;
+
+/** Standard or rush. A rush order is the supplier's trade: more money, less time. */
+export type BoardUrgency = "standard" | "urgent";
+
+/** A rush order pays this multiple of the posted lot price. */
+export const BOARD_URGENT_PRICE_MULTIPLIER = 1.5;
+
+/** Turns of slack on a rush order: enough to build, not enough to sit on. */
+export const BOARD_URGENT_SLACK_TURNS = 6;
+
+/**
+ * How far under its target an arm has to be before the ministry rushes its orders.
+ *
+ * Routine buying keeps the board busy; an arm at half its reserve or worse is the case
+ * worth paying a premium to close, which is what makes the premium mean something.
+ */
+export const BOARD_URGENT_SHORTFALL_SHARE = 0.5;
 /**
  * Turns of slack added to every deadline on top of the requested build rate.
  *
@@ -67,7 +84,7 @@ export const BOARD_RESERVE_HEADROOM = 1.5;
  * player wallets and a share of listed value. A lot is therefore always a slice of a
  * balance sheet the world actually has, in any era and at any nominal price level.
  */
-export const BOARD_LOT_SHARE_OF_WEALTH = 0.001;
+export const BOARD_LOT_SHARE_OF_WEALTH = 0.0025;
 
 /** Listed value is wealth, not cash, so only this share of it backs a lot's price. */
 export const BOARD_MARKET_CAP_WEIGHT = 0.25;
@@ -79,7 +96,7 @@ export const BOARD_MARKET_CAP_WEIGHT = 0.25;
  * the target could demand more work than the list can ever hold, leaving the army short
  * forever through arithmetic rather than neglect.
  */
-export const BOARD_MAX_TARGET_LOTS = 240;
+export const BOARD_MAX_TARGET_LOTS = 120;
 
 /**
  * Share of the anchored TENDER price a posted requirement pays.
@@ -132,11 +149,13 @@ export function boardBasePrice(tenderPrice: number, liquidity?: BoardLiquidity |
 export function boardLotPrice(
   tenderPrice: number,
   grade: number,
-  liquidity?: BoardLiquidity | null
+  liquidity?: BoardLiquidity | null,
+  urgency: BoardUrgency = "standard"
 ): number {
   const base = boardBasePrice(tenderPrice, liquidity);
   if (!(base > 0)) return 1;
-  return Math.max(1, Math.round(base * GRADE_PRICE_SCALE[normalizeGrade(grade)]));
+  const premium = urgency === "urgent" ? BOARD_URGENT_PRICE_MULTIPLIER : 1;
+  return Math.max(1, Math.round(base * premium * GRADE_PRICE_SCALE[normalizeGrade(grade)]));
 }
 
 /**
@@ -165,6 +184,8 @@ export interface BoardOfferDraft {
   /** Supplier standing (0..100) required to sign. */
   minStanding: number;
   basis: BoardBasis;
+  /** Rush orders pay more and are due sooner. */
+  urgency: BoardUrgency;
   note: string;
 }
 
@@ -256,9 +277,10 @@ export function boardRequirements(input: {
  * Measured from SIGNING rather than posting: an offer that sat on the board for a week
  * must not hand its buyer a deadline they never had a chance to plan against.
  */
-export function offerWindowTurns(lots: number): number {
+export function offerWindowTurns(lots: number, urgency: BoardUrgency = "standard"): number {
   const build = Math.ceil(Math.max(1, lots) / BOARD_PLANNED_LOTS_PER_TURN);
-  return Math.max(4, build + BOARD_DEADLINE_SLACK_TURNS);
+  const slack = urgency === "urgent" ? BOARD_URGENT_SLACK_TURNS : BOARD_DEADLINE_SLACK_TURNS;
+  return Math.max(4, build + slack);
 }
 
 /** Turn a contract falls due. */
@@ -375,6 +397,12 @@ export function generateBoardOffers(input: {
 
     const seed = hash(`${input.countryId}:${input.turn}:${req.domain}:${i}`);
     const programme: BoardProgramme = pool[seed % pool.length];
+    // An arm badly under its reserve is worth rushing; a routine shortfall is not.
+    const urgency: BoardUrgency =
+      req.basis === "deficit" &&
+      req.deficitLots >= Math.max(1, Math.ceil(target * BOARD_URGENT_SHORTFALL_SHARE))
+        ? "urgent"
+        : "standard";
 
     // A deficit order sizes itself from the shortfall; a modernisation order is a full
     // re-equipment tranche, because the store is already full of the old kit.
@@ -395,10 +423,11 @@ export function generateBoardOffers(input: {
       lots,
       // Priced off the same anchor and grade scale as a tender, less the board's share: the
       // order is uncontested, and that convenience is what the discount pays for.
-      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade, input.liquidity),
-      windowTurns: offerWindowTurns(lots),
+      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade, input.liquidity, urgency),
+      windowTurns: offerWindowTurns(lots, urgency),
       minStanding: minStandingForGrade(programme.grade),
       basis: req.basis,
+      urgency,
       note: programme.note,
     });
   }
@@ -475,6 +504,8 @@ export function manualBoardOffer(input: {
   anchorPrice: number;
   /** What the country's money can back; absent prices off the anchored share alone. */
   liquidity?: BoardLiquidity | null;
+  /** A minister can pay for speed; the order is due sooner for it. */
+  urgent?: boolean;
   openCount: number;
   /** Lots already requested by offers still open, so the quota is not over-posted. */
   outstandingLots: number;
@@ -498,6 +529,7 @@ export function manualBoardOffer(input: {
     return { ok: false, reason: "quota" };
   }
 
+  const urgency: BoardUrgency = input.urgent ? "urgent" : "standard";
   return {
     ok: true,
     draft: {
@@ -506,10 +538,11 @@ export function manualBoardOffer(input: {
       component: programme.domain,
       grade: programme.grade,
       lots,
-      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade, input.liquidity),
-      windowTurns: offerWindowTurns(lots),
+      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade, input.liquidity, urgency),
+      windowTurns: offerWindowTurns(lots, urgency),
       minStanding: minStandingForGrade(programme.grade),
       basis: "manual",
+      urgency,
       note: programme.note,
     },
   };

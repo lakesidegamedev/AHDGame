@@ -1,5 +1,5 @@
 import { dividendRemainder, cappedUnitDividend } from "./rules/dividendRemainder";
-import { boundSession } from "@/lib/db/sessionDb";
+import { afterCommit, boundSession, unboundDb } from "@/lib/db/sessionDb";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { createHash } from "node:crypto";
 import { creditIncomeAfterTax, type IncomeCredit } from "@/lib/budget/incomePayout";
@@ -475,9 +475,11 @@ export async function processIndexFundDividendsBatch(
 ): Promise<void> {
   if (accruals.length === 0) return;
   const turn = options?.turn ?? (await getCurrentTurn(db));
-  return withTurnValueSettlement(db, "fund-dividends-batch", turn, (db) =>
-    processIndexFundDividendsBatchWork(db, accruals, { turn })
-  );
+  return boundSession(db)
+    ? processIndexFundDividendsBatchWork(db, accruals, { turn })
+    : withTurnValueSettlement(db, "fund-dividends-batch", turn, (transactionDb) =>
+        processIndexFundDividendsBatchWork(transactionDb, accruals, { turn })
+      );
 }
 async function processIndexFundDividendsBatchWork(
   db: Db,
@@ -595,6 +597,27 @@ async function processIndexFundDividendsBatchWork(
   const fundCashInc = new Map<string, { id: ObjectId; amt: number }>();
   const nppInc = new Map<string, { id: ObjectId; amt: number }>();
   const holderTxEntries: ReturnType<typeof buildIndexFundDividendTxEntry>[] = [];
+  const holderTxRows = new Map<string, ReturnType<typeof buildIndexFundDividendTxEntry>>();
+  const addHolderTx = (
+    fundKey: string,
+    kind: string,
+    id: ObjectId,
+    entry: ReturnType<typeof buildIndexFundDividendTxEntry>
+  ) => {
+    const key = `${fundKey}:${kind}:${id}`;
+    const current = holderTxRows.get(key);
+    if (current) {
+      current.amount += entry.amount;
+      current.anchorAmount = (current.anchorAmount ?? 0) + (entry.anchorAmount ?? 0);
+      current.meta = {
+        ...current.meta,
+        corporationCount: Number(current.meta?.corporationCount ?? 1) + 1,
+      };
+    } else {
+      entry.meta = { ...entry.meta, corporationCount: 1 };
+      holderTxRows.set(key, entry);
+    }
+  };
   const nppDividendRows = new Map<
     string,
     {
@@ -606,6 +629,17 @@ async function processIndexFundDividendsBatchWork(
     }
   >();
   const fundTxDocs: Omit<IndexFundTransaction, "_id">[] = [];
+  const retainedRows = new Map<string, ReturnType<typeof buildIndexFundRetainedDividendTxEntry>>();
+  const fundTxTotals = new Map<
+    string,
+    {
+      fund: IndexFund;
+      distributed: number;
+      retained: number;
+      holders: number;
+      corporationIds: Set<string>;
+    }
+  >();
 
   const addAmt = (map: Map<string, { id: ObjectId; amt: number }>, id: ObjectId, amt: number) => {
     const key = id.toString();
@@ -641,7 +675,10 @@ async function processIndexFundDividendsBatchWork(
         if (fundFxRate == null) continue;
         const holderName = charNameById.get(position.characterId.toString());
         if (!holderName) continue;
-        holderTxEntries.push(
+        addHolderTx(
+          fundKey,
+          "character",
+          position.characterId,
           buildIndexFundDividendTxEntry({
             fund,
             holder: { holderKind: "character", holderId: position.characterId, holderName },
@@ -660,7 +697,10 @@ async function processIndexFundDividendsBatchWork(
         if (fundFxRate == null) continue;
         const holderName = impNameById.get(position.imperialCharacterId.toString());
         if (!holderName) continue;
-        holderTxEntries.push(
+        addHolderTx(
+          fundKey,
+          "imperial_character",
+          position.imperialCharacterId,
           buildIndexFundDividendTxEntry({
             fund,
             holder: {
@@ -686,7 +726,10 @@ async function processIndexFundDividendsBatchWork(
         if (!rate || !Number.isFinite(rate) || rate <= 0) continue;
         const native = anchorToCorpCapital(holderDividend, currency, rate);
         addAmt(corporateInc, corp._id, native);
-        holderTxEntries.push(
+        addHolderTx(
+          fundKey,
+          "corporation",
+          corp._id,
           buildIndexFundDividendTxEntry({
             fund,
             holder: {
@@ -737,37 +780,77 @@ async function processIndexFundDividendsBatchWork(
     const undistributedPassThrough = dividendRemainder(split.passThroughAnchor, distributedAnchor);
     const retainedAnchor = split.reinvestAnchor + undistributedPassThrough;
     addAmt(fundCashInc, accrual.fundId, retainedAnchor);
-    if (retainedAnchor > 0)
-      holderTxEntries.push(
-        buildIndexFundRetainedDividendTxEntry({
+    if (retainedAnchor > 0) {
+      const retained = retainedRows.get(fundKey);
+      if (retained) {
+        retained.amount += retainedAnchor;
+        retained.anchorAmount = (retained.anchorAmount ?? 0) + retainedAnchor;
+        retained.meta = {
+          ...retained.meta,
+          corporationCount: Number(retained.meta?.corporationCount ?? 1) + 1,
+        };
+      } else {
+        const entry = buildIndexFundRetainedDividendTxEntry({
           fund,
           amountAnchor: retainedAnchor,
           corporationId: accrual.corporationId,
           turn,
           createdAt: now,
-        })
-      );
+        });
+        entry.meta = { ...entry.meta, corporationCount: 1 };
+        retainedRows.set(fundKey, entry);
+      }
+    }
+    const total = fundTxTotals.get(fundKey) ?? {
+      fund,
+      distributed: 0,
+      retained: 0,
+      holders: 0,
+      corporationIds: new Set<string>(),
+    };
+    total.distributed += distributedAnchor;
+    total.retained += retainedAnchor;
+    total.holders += holdersPaid;
+    total.corporationIds.add(accrual.corporationId.toString());
+    fundTxTotals.set(fundKey, total);
+  }
 
+  for (const row of holderTxRows.values()) {
+    const count = Number(row.meta?.corporationCount ?? 1);
+    if (count > 1) {
+      const meta = { ...row.meta };
+      delete meta.corporationId;
+      delete meta.corporationName;
+      row.meta = meta;
+    }
+    holderTxEntries.push(row);
+  }
+  for (const row of retainedRows.values()) {
+    if (Number(row.meta?.corporationCount ?? 1) > 1) {
+      const meta = { ...row.meta };
+      delete meta.corporationId;
+      row.meta = meta;
+    }
+    holderTxEntries.push(row);
+  }
+  for (const total of fundTxTotals.values()) {
+    const corporationCount = total.corporationIds.size;
     fundTxDocs.push({
-      fundId: accrual.fundId,
+      fundId: total.fund._id,
       kind: "dividend_pass_through",
-      corporationId: accrual.corporationId,
-      shares: accrual.shares,
-      navAnchor: fund.quotedNav,
-      amountAnchor: distributedAnchor,
-      note: `Dividend pass-through: ${distributedAnchor.toFixed(2)}₳ to ${holdersPaid} holders`,
+      navAnchor: total.fund.quotedNav,
+      amountAnchor: total.distributed,
+      note: `Dividend pass-through: ${total.distributed.toFixed(2)}₳ to ${total.holders} holders from ${corporationCount} corporations`,
       createdAt: now,
-    } as Omit<IndexFundTransaction, "_id">);
+    });
     fundTxDocs.push({
-      fundId: accrual.fundId,
+      fundId: total.fund._id,
       kind: "dividend_reinvest",
-      corporationId: accrual.corporationId,
-      shares: accrual.shares,
-      navAnchor: fund.quotedNav,
-      amountAnchor: retainedAnchor,
-      note: `Dividend retained: ${retainedAnchor.toFixed(2)}₳ to fund cash`,
+      navAnchor: total.fund.quotedNav,
+      amountAnchor: total.retained,
+      note: `Dividend retained: ${total.retained.toFixed(2)}₳ from ${corporationCount} corporations`,
       createdAt: now,
-    } as Omit<IndexFundTransaction, "_id">);
+    });
   }
 
   for (const row of nppDividendRows.values()) {
@@ -832,8 +915,8 @@ async function processIndexFundDividendsBatchWork(
       nppOps.length
   )
     throw new Error("Dividend NPP recipients changed");
-  await logIndexFundDividendBulk(db, holderTxEntries);
   await insertFundTransactionsBulk(db, fundTxDocs, { ordered: false });
+  await afterCommit(db, () => logIndexFundDividendBulk(unboundDb(db), holderTxEntries));
 }
 
 async function loadBatchFundPayoutRates(

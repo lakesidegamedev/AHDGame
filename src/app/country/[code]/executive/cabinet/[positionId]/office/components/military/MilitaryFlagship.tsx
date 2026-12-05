@@ -153,7 +153,11 @@ export function MilitaryFlagship({
   }
 
   /** Put one requirement on the board by hand, beside the automatic postings. */
-  async function postRequirement(component: string, lots: number): Promise<boolean> {
+  async function postRequirement(
+    component: string,
+    lots: number,
+    urgent = false
+  ): Promise<boolean> {
     setBusy(true);
     setContractError(null);
     try {
@@ -162,7 +166,7 @@ export function MilitaryFlagship({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ component, lots }),
+          body: JSON.stringify({ component, lots, urgent }),
         }
       );
       if (!res.ok) {

@@ -27,6 +27,8 @@ export async function loadCountryRequirements(
         pricePerLot: offer.pricePerLot,
         value: offer.pricePerLot * offer.lots,
         basisText: BOARD_BASIS_TEXT[offer.basis],
+        urgency: offer.urgency ?? "standard",
+        windowTurns: offer.windowTurns,
         note: offer.note,
         postedTurn: offer.postedTurn,
         expiresTurn: offer.expiresTurn,

@@ -35,6 +35,9 @@ import { snapshotApprovalsForTurn } from "@/lib/utils/approvalSnapshotRun";
 import { snapshotInterestRateHistory } from "@/lib/turn/interestRateSnapshot";
 import { publishBankLoanInterestHistory } from "@/lib/banking/publishLoanInterest";
 import * as Sentry from "@sentry/nextjs";
+import { RESET_V2_READY } from "@/lib/resetVersions/availability";
+import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
@@ -55,6 +58,46 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         )
       );
       if (healthResult) context.phaseResults.gameHealthSnapshot = healthResult;
+    },
+  },
+  {
+    key: "resetMetricRefresh",
+    phases: ["resetMetricRefresh"],
+    async execute(context, runtime) {
+      const { db, newTurn, currentYear } = context;
+      if (
+        !RESET_V2_COUNTRIES.some(
+          (country) =>
+            resetSystemVersionsForCountry(context.gameState, RESET_V2_READY, country).metrics ===
+            "v2"
+        )
+      ) {
+        await runtime.markPhaseSkipped(
+          "resetMetricRefresh",
+          "featureDisabled",
+          "Skipped because the reset metrics v2 gate is inactive."
+        );
+        return;
+      }
+      const gameState = await gameStateCollection(db).findOne({
+        _id: "current",
+        currentTurn: newTurn,
+      });
+      if (!gameState) throw new Error("Committed game state is unavailable for reset metrics");
+      const [{ collectResetMetricOwnerReadings }, { refreshResetMetricSnapshotsTurn }] =
+        await Promise.all([
+          import("@/lib/resetMetrics/collectOwnerReadings"),
+          import("@/lib/resetMetrics/refreshTurn"),
+        ]);
+      await runtime.runPhase("resetMetricRefresh", () =>
+        refreshResetMetricSnapshotsTurn({
+          db,
+          gameState,
+          turn: newTurn,
+          ownerReadings: (boards) =>
+            collectResetMetricOwnerReadings(db, boards, newTurn, currentYear),
+        })
+      );
     },
   },
   {
