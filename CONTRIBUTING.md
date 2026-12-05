@@ -179,7 +179,7 @@ The required `custom-rules` check enforces these rules on contributor PRs:
 
 - The "Conflict of interest" section stays in the description with exactly one box ticked.
 - A change to economy or turn-processing code (markets, banking, trade, budgets, corporations, the turn engine and the other folders listed in `scripts/ci/pr_governance.py`) needs a maintainer's approving review before it can merge. Test files do not count. An approval keeps counting after later pushes as long as those pushes do not change economy code again; a push that does needs a fresh approval.
-- `HyawiiGithub` and `TheSimonella` may merge their own economy or turn-processing PRs into `development` after disclosing any conflict, completing the `Affects:` line, and passing the required checks. On other branches a disclosed conflict requires independent approval. Changes to CI or governance files require an independent maintainer approval on the current commit.
+- Repository admins `HyawiiGithub` and `TheSimonella` can merge their own PRs across all code areas, including CI and governance, once the disclosure and required checks pass. Use the PR’s merge control. GitHub disables **Approve** for the author’s own PR. Other contributors need independent maintainer approval for CI and governance changes.
 
 Disclosures help reviewers weigh the impact on other players. The same disclosure requirements apply to staff contributors.
 
