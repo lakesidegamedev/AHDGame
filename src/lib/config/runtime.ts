@@ -24,6 +24,8 @@ export const runtimeConfig = {
   bondHistoryEveryTurns: () => process.env.AHD_BOND_HISTORY_EVERY_TURNS,
   demographicEveryTurns: () => process.env.AHD_DEMOGRAPHIC_EVERY_TURNS,
   demographicFlowsEveryTurns: () => process.env.AHD_DEMOGRAPHIC_FLOWS_EVERY_TURNS,
+  demographicEffectsEveryTurns: () => process.env.AHD_DEMOGRAPHIC_EFFECTS_EVERY_TURNS,
+  independenceDesireEveryTurns: () => process.env.AHD_INDEPENDENCE_DESIRE_EVERY_TURNS,
   politicalMetricsEveryTurns: () => process.env.AHD_POLITICAL_METRICS_EVERY_TURNS,
   sociEveryTurns: () => process.env.AHD_SOCI_EVERY_TURNS,
 } as const;

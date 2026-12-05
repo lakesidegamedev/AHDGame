@@ -176,7 +176,7 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
   }
   const countryIds = [...docsByCountry.keys()];
   if (!countryIds.length) return null;
-  const publishHistory = (turnNumber - (cadence > 1 ? 1 : 0)) % HISTORY_CADENCE_TURNS === 0;
+  const publishHistory = (turnNumber - (cadence > 1 ? 3 : 0)) % HISTORY_CADENCE_TURNS === 0;
   const catalogByCountry = new Map(countryIds.map((id) => [id, getCatalog(id)]));
   const allProgramLawIds = new Set<string>();
   for (const catalog of catalogByCountry.values())
@@ -401,7 +401,13 @@ async function processPoliticalMetricsDynamicsWork(
       const prevBySource: CabinetResidualsBySource =
         doc.cabinetResidualsBySource ??
         seedBySourceFromLegacy(doc.cabinetResiduals ?? {}, contributionBySource);
-      const nextCabinetBySource = foldCabinetResidualsBySource(prevBySource, contributionBySource);
+      let nextCabinetBySource = prevBySource;
+      for (let step = 0; step < cadence; step++) {
+        nextCabinetBySource = foldCabinetResidualsBySource(
+          nextCabinetBySource,
+          contributionBySource
+        );
+      }
       const nextCabinet = sumCabinetResiduals(nextCabinetBySource) as Record<
         PoliticalMetricId,
         number

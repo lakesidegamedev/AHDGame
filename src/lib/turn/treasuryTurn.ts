@@ -248,13 +248,15 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   }
   const couponBooks = sovereignCouponBooksByCountry(sovereignBonds);
   const corporationIds = [
-    ...new Set(
-      sovereignBonds.flatMap((bond) =>
-        (bond.holders ?? []).flatMap((holder) =>
-          holder.corporationId ? [holder.corporationId] : []
+    ...new Map(
+      sovereignBonds
+        .flatMap((bond) => bond.holders ?? [])
+        .flatMap((holder) =>
+          holder.corporationId
+            ? [[holder.corporationId.toHexString(), holder.corporationId] as const]
+            : []
         )
-      )
-    ),
+    ).values(),
   ];
   const corporationQuotes = new Map<string, SovereignCouponCorporationQuote>();
   if (treasuryCashLedgerEnabled && corporationIds.length > 0) {
@@ -438,7 +440,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       resolveCountryCurrencyCode(budget) ?? "USD",
     ])
   );
-  for (const bond of sovereignBonds) {
+  for (const bond of treasuryCashLedgerEnabled ? sovereignBonds : []) {
     const country = String(bond.countryId);
     const set = bondHolderKeysByCountry.get(country) ?? new Set<string>();
     for (const holder of bond.holders ?? []) {
@@ -461,12 +463,16 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const country = String(b.countryId ?? b._id);
     const keys = [
       `federalBudget:${String(b._id)}`,
-      `bondMarketPools:${resolveCountryCurrencyCode(b) ?? "USD"}`,
-      ...(settleableClaimKeys.get(String(b._id)) ?? []),
-      ...(bondHolderKeysByCountry.get(country) ?? []),
-      ...(b.sovereignCouponClaims ?? []).flatMap(sovereignCouponHolderKeys),
+      ...(treasuryCashLedgerEnabled
+        ? [
+            `bondMarketPools:${resolveCountryCurrencyCode(b) ?? "USD"}`,
+            ...(settleableClaimKeys.get(String(b._id)) ?? []),
+            ...(bondHolderKeysByCountry.get(country) ?? []),
+            ...(b.sovereignCouponClaims ?? []).flatMap(sovereignCouponHolderKeys),
+          ]
+        : []),
     ];
-    if (b.sovereignCouponClaims?.length)
+    if (treasuryCashLedgerEnabled && b.sovereignCouponClaims?.length)
       for (const claim of b.sovereignCouponClaims)
         keys.push(`bondMarketPools:${claim.currencyCode}`);
     for (const claim of b.bankSovereignClaims ?? []) {

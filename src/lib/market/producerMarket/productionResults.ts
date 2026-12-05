@@ -918,9 +918,8 @@ export function buildProducerOperatingResults({
     ...account,
     cash: (freeCash.get(account.id) ?? account.cash) + (heldForPayables.get(account.id) ?? 0),
   }));
-  const closingCash = new Map(closingAccounts.map((a) => [a.id, a.cash]));
   const openingTotal = [...originalCash.values()].reduce((n, v) => n + v, 0);
-  const closingTotal = [...closingCash.values()].reduce((n, v) => n + v, 0);
+  const closingTotal = closingAccounts.reduce((n, account) => n + account.cash, 0);
   if (
     !Number.isFinite(closingTotal) ||
     Math.abs(openingTotal - closingTotal) > Math.max(1e-7, Math.abs(openingTotal) * 1e-12)
@@ -1020,5 +1019,5 @@ export function buildProducerOperatingResults({
         }
       }
   }
-  return { closingAccounts };
+  return { closingAccounts, resultById };
 }

@@ -42,14 +42,9 @@ export function buildProducerInputOrders({
 }) {
   const segments = plans.flatMap((p) => {
     const maximum = plannedById.get(p.id)!;
-    const owned = new Map(
-      p.inputs.map((r) => [
-        r.commodity,
-        p.inputStock
-          .filter((s) => s.commodity === r.commodity)
-          .reduce((sum, s) => sum + s.units, 0),
-      ])
-    );
+    const owned = new Map<string, number>();
+    for (const stock of p.inputStock)
+      owned.set(stock.commodity, (owned.get(stock.commodity) ?? 0) + stock.units);
     const boundaries = new Set([0, 1]);
     for (const r of p.inputs) {
       const required = maximum * r.unitsPerOutput;
@@ -142,15 +137,19 @@ export function buildProducerInputOrders({
     const row = realOnlyRow(commodity, book);
     if (row) row.available += units;
   };
-  for (const p of plans)
+  for (const p of plans) {
+    const stockByLane = new Map<string, number>();
+    for (const stock of p.outputStock) {
+      const lane = laneKeyOf(stock.commodity, stock.book);
+      stockByLane.set(lane, (stockByLane.get(lane) ?? 0) + stock.units);
+    }
     for (const output of p.outputs)
       addAvailable(
         output.commodity,
         output.book,
-        p.outputStock
-          .filter((s) => s.commodity === output.commodity && s.book === output.book)
-          .reduce((sum, s) => sum + s.units, 0)
+        stockByLane.get(laneKeyOf(output.commodity, output.book)) ?? 0
       );
+  }
   for (const offer of input.externalOffers ?? [])
     addAvailable(
       offer.commodity,

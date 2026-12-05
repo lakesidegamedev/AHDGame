@@ -94,7 +94,8 @@ function prepareProcessSector(
   corpSectorCount: number,
   sectorCurrencyCode: CurrencyCode | undefined,
   sectorFxRate: number,
-  hasFundedReceipt = false
+  hasFundedReceipt = false,
+  forceLegacyFundedRevenue = false
 ) {
   const {
     lookups,
@@ -304,6 +305,12 @@ function prepareProcessSector(
     newCapitalStock,
     capitalFactor,
   } = computeMarketTiers({
+    skipLegacyCapital:
+      fundedReceiptPath &&
+      explicitPlantCostsEnabled &&
+      (lookups.fundedValuationStage ?? 0) >= 1 &&
+      !forceLegacyFundedRevenue &&
+      (sector.capitalStock ?? 0) > 0,
     sector,
     sectorId,
     market,
@@ -574,6 +581,11 @@ function prepareProcessSector(
     hourlyRevenue: realizedHourlyRevenue,
     capacityBindingEvent,
   } = resolvePlantsRevenue({
+    skipLegacyRevenue:
+      fundedReceiptPath &&
+      explicitPlantCostsEnabled &&
+      (lookups.fundedValuationStage ?? 0) >= 1 &&
+      !forceLegacyFundedRevenue,
     restartRunShare,
     lossRunShare: lossRun.share,
     sector,

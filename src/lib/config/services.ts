@@ -1,6 +1,7 @@
 /** Credentials and endpoints for services outside the game server. */
 
 export const servicesConfig = {
+  keirControlToken: () => process.env.KEIR_GAME_CONTROL_TOKEN,
   gitToken: () => process.env.GIT_TOKEN,
   githubRepo: () => process.env.GITHUB_REPO,
 

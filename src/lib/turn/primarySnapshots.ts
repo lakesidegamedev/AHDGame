@@ -215,14 +215,17 @@ export async function recordPrimarySnapshots(
         .toArray(),
       uniqueSnapshotRegionKeys.size > 0
         ? (await getStatesCollection(db))
-            .find({
-              $or: [...uniqueSnapshotRegionKeys].map((key) => {
-                const [countryId, regionId] = key.split(":");
-                return countryId === regionId
-                  ? { countryId: countryId as CountryId }
-                  : { _id: regionId, countryId: countryId as CountryId };
-              }),
-            })
+            .find(
+              {
+                $or: [...uniqueSnapshotRegionKeys].map((key) => {
+                  const [countryId, regionId] = key.split(":");
+                  return countryId === regionId
+                    ? { countryId: countryId as CountryId }
+                    : { _id: regionId, countryId: countryId as CountryId };
+                }),
+              },
+              { projection: { countryId: 1, population: 1, votingEligiblePopulation: 1 } }
+            )
             .toArray()
         : Promise.resolve([] as State[]),
       // Ballot-accrual inputs: the same demographic turnout machinery the

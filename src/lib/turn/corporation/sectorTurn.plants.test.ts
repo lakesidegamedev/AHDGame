@@ -24,6 +24,11 @@ import { retoolRescaleFields } from "@/lib/corporations/retoolRescale";
 import { TURNS_PER_DAY, GROWTH_RATE_TURNS_PER_YEAR } from "@/lib/constants/corporations";
 import type { CorporationLookups } from "./types";
 import { processSector, type SectorTurnEnv } from "./sectorTurn";
+import {
+  fundedSectorOpsAll,
+  fundedSectorResult,
+} from "@/lib/market/producerMarket/fundedSectorRules";
+import { fundedSectorValuation } from "./fundedSectorValuation";
 import { DEMAND_PROBE_MARGIN, DEMAND_THROTTLE_FLOOR } from "./demandThrottle";
 
 /**
@@ -147,6 +152,72 @@ function run(mode: "capital" | "plants", sector: CorporateSector, currentTurn = 
 }
 
 describe("funded receipt sector accounting", () => {
+  it.each([
+    makeSector({ capitalStock: 1000, plantsStartTurn: 900 }),
+    makeSector({
+      capitalStock: 1000,
+      plantsStartTurn: 900,
+      producedUnits: 120,
+      soldUnits: 42,
+      demandIdleTurns: 8,
+      activeCapacityPercent: 70,
+    }),
+    makeSector({ capitalStock: 1000, plantsStartTurn: 900, mothballed: true }),
+    makeSector({ capitalStock: 0, plantsStartTurn: 900, activeCapacityPercent: 0 }),
+  ])("matches the complete funded result and persisted sector ops", (sector) => {
+    const receipt = {
+      turn: 1000,
+      revenue: 1750,
+      profit: 235,
+      producedUnits: 35,
+      soldUnits: 21,
+      labour: 420,
+      inputsConsumed: 600,
+      siteOperating: 495,
+    };
+    const referenceEnv = makeEnv("plants", 1000);
+    const fastEnv = makeEnv("plants", 1000);
+    for (const env of [referenceEnv, fastEnv]) {
+      env.isFunded = true;
+      env.lookups.fundedValuationStage = 1;
+      env.market.explicitPlantCostsEnabled = true;
+    }
+    const reference = processSector(referenceEnv, makeCorp(), sector, 1, undefined, 1, true, true);
+    const fast = processSector(fastEnv, makeCorp(), sector, 1, undefined, 1, true);
+    const settledReference = fundedSectorResult(reference, receipt);
+    const settledFast = fundedSectorResult(fast, receipt);
+    expect(settledFast).toEqual(settledReference);
+    expect(
+      fundedSectorValuation({
+        sector,
+        receipt,
+        result: settledFast,
+        currentTurn: 1000,
+        currentYear: 2000,
+        eraUnitScale: 1,
+      })
+    ).toEqual(
+      fundedSectorValuation({
+        sector,
+        receipt,
+        result: settledReference,
+        currentTurn: 1000,
+        currentYear: 2000,
+        eraUnitScale: 1,
+      })
+    );
+    const daily = (value: number) => value * TURNS_PER_DAY;
+    const saved = (env: SectorTurnEnv, result: typeof settledFast) =>
+      fundedSectorOpsAll(
+        env.sectorOps as Parameters<typeof fundedSectorOpsAll>[0],
+        new Map([[sector._id.toString(), { receipt, result, daily }]]),
+        TURNS_PER_DAY
+      );
+    expect(saved(fastEnv, settledFast)).toEqual(saved(referenceEnv, settledReference));
+    expect(fastEnv.pendingCapacityBindingEvents).toEqual(referenceEnv.pendingCapacityBindingEvents);
+    expect(fastEnv.pendingStrikeEvents).toEqual(referenceEnv.pendingStrikeEvents);
+    expect(fastEnv.labourDemandByState).toEqual(referenceEnv.labourDemandByState);
+  });
   it("preserves staffing, growth and funded pricing legs", () => {
     const sector = makeSector({ capitalStock: 1000, plantsStartTurn: 900 });
     const legacyEnv = makeEnv("plants", 1000);

@@ -51,6 +51,8 @@ export interface MarketTiersInput {
   preFlipNameplateRevenue: number;
   perTurnGrowthRate: number;
   eraUnitScale: CorporationLookups["eraUnitScale"];
+  /** Funded plants valuation uses the settled capacity ledger. */
+  skipLegacyCapital?: boolean;
 }
 
 export interface MarketTiersResult {
@@ -163,22 +165,26 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // this whole block is byte-identical outside plants; under plants it computes
   // the pre-flip baseline the governor anchors on, and the authoritative plants
   // capacity is derived from it just below.
-  const nameplateUnits = impliedOutputUnits(
-    preFlipNameplateRevenue,
-    strategySupply ?? {},
-    COMMODITY_BASE_PRICES,
-    eraUnitScale
-  );
+  const nameplateUnits = input.skipLegacyCapital
+    ? 0
+    : impliedOutputUnits(
+        preFlipNameplateRevenue,
+        strategySupply ?? {},
+        COMMODITY_BASE_PRICES,
+        eraUnitScale
+      );
   const impliedUnits = market.capitalEnabled ? nameplateUnits : 0;
-  const newCapitalStock = market.capitalEnabled
-    ? advanceCapitalStock({
-        prevStock:
-          typeof sector.capitalStock === "number"
-            ? sector.capitalStock
-            : nameplateUnits * CAPITAL_SEED_HEADROOM,
-        currentGrowthRate: perTurnGrowthRate,
-      })
-    : 0;
+  const newCapitalStock = input.skipLegacyCapital
+    ? 0
+    : market.capitalEnabled
+      ? advanceCapitalStock({
+          prevStock:
+            typeof sector.capitalStock === "number"
+              ? sector.capitalStock
+              : nameplateUnits * CAPITAL_SEED_HEADROOM,
+          currentGrowthRate: perTurnGrowthRate,
+        })
+      : 0;
   // Ticket 1424: mid-retool, owned stock sits on the DESTINATION strategy's
   // units while `impliedUnits` is measured on the BLENDED recipe. Comparing
   // them raw read a standard to vehicle_assembly plant as ~2% utilized (2.26
@@ -188,7 +194,10 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // same blended units the plants tier operates (1 off-transition and for any
   // stock not yet converted, so non-retool sectors are byte-identical).
   const capitalStockOnImpliedBasis =
-    market.capitalEnabled && market.plantsEnabled && sector.retoolRescaleApplied === true
+    !input.skipLegacyCapital &&
+    market.capitalEnabled &&
+    market.plantsEnabled &&
+    sector.retoolRescaleApplied === true
       ? newCapitalStock *
         retoolOperatingCapacityRatio({
           sectorType: sector.sectorType,
@@ -199,9 +208,11 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
           currentTurn,
         })
       : newCapitalStock;
-  const capitalFactor = market.capitalEnabled
-    ? capitalUtilizationFactor(capitalStockOnImpliedBasis, impliedUnits)
-    : 1;
+  const capitalFactor = input.skipLegacyCapital
+    ? 1
+    : market.capitalEnabled
+      ? capitalUtilizationFactor(capitalStockOnImpliedBasis, impliedUnits)
+      : 1;
 
   return {
     clearing,
