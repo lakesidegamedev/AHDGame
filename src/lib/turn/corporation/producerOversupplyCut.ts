@@ -20,6 +20,13 @@ export function applyOversupplyCut(
 ): Map<string, number> {
   const scales = new Map<string, number>();
   if (plans.length === 0) return scales;
+  const plansByCommodity = new Map<string, Set<ProductionPlan>>();
+  for (const plan of plans)
+    for (const output of plan.outputs) {
+      const group = plansByCommodity.get(output.commodity) ?? new Set<ProductionPlan>();
+      group.add(plan);
+      plansByCommodity.set(output.commodity, group);
+    }
   const { fixedBills, variableNeed } = producerRunBudget(plans);
   const cover = new Map<string, number>();
   const coverOf = (accountId: string) => {
@@ -36,7 +43,7 @@ export function applyOversupplyCut(
   };
   for (const [commodity, seen] of last) {
     let planned = 0;
-    for (const p of plans)
+    for (const p of plansByCommodity.get(commodity) ?? [])
       for (const o of p.outputs)
         if (o.commodity === commodity)
           planned +=
@@ -54,7 +61,7 @@ export function applyOversupplyCut(
     });
     scales.set(commodity, scale);
     if (!(scale < 1)) continue;
-    for (const p of plans) {
+    for (const p of plansByCommodity.get(commodity) ?? []) {
       if (healthyPlantCommodities?.has(`${p.id}|${commodity}`)) continue;
       if (!p.outputs.some((o) => o.commodity === commodity && o.unitsPerOutput > 0)) continue;
       const only = p.outputs.every((o) => o.commodity === commodity || !(o.unitsPerOutput > 0));

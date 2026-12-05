@@ -47,6 +47,7 @@ import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
  */
 
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
+import { logger } from "@/lib/observability/logger";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
 import type { CommodityType } from "@/lib/constants/commodities";
@@ -119,7 +120,7 @@ export {
 } from "@/lib/corporations/groups/rules/inputDemand";
 
 /**
- * Pure settlement computation — no I/O. Given the active agreements, the units
+ * Pure settlement computation - no I/O. Given the active agreements, the units
  * that actually cleared per (supplier, commodity), lagged price ratios, and each
  * corp's currency/fx, returns the per-corp liquidCapital deltas and the ledger
  * rows. Cash conserves in ₳ by construction (equal-and-opposite legs).
@@ -219,7 +220,7 @@ export function computeSupplyAgreementSettlements(args: {
       : undefined;
   if (args.producedByCorpCommodity && args.plantsEnabled !== true) {
     throw new Error(
-      "computeSupplyAgreementSettlements: producedByCorpCommodity requires plantsEnabled — " +
+      "computeSupplyAgreementSettlements: producedByCorpCommodity requires plantsEnabled - " +
         "outside plants those units are the post-normalization revenue nameplate, not production."
     );
   }
@@ -360,6 +361,8 @@ export function computeSupplyAgreementSettlements(args: {
         commodity: a.commodity,
         contractedUnits: a.volumeCap,
         deliveredUnits: qty,
+        previousMarketUnitPrice: a.lastMarketUnitPrice,
+        previousContractUnitPrice: a.lastContractUnitPrice,
         ...(fundedDeliveries ? { deliveryBasis: "funded" as const } : {}),
         turn,
         ...(args.buyerDemandByCorpCommodity
@@ -473,7 +476,7 @@ export function computeSupplyAgreementSettlements(args: {
       }
       if (damage) deliveryRecord.creditedProductionUnits = damage.creditedProductionUnits;
     }
-    // C6 — DAMAGES ARE CAPPED AT A FRACTION OF THE CONTRACT'S OWN NOTIONAL.
+    // C6 - DAMAGES ARE CAPPED AT A FRACTION OF THE CONTRACT'S OWN NOTIONAL.
     // Uncapped, this line is an unbounded wire between two consenting corps:
     // the pair that signs the contract also sets `volumeCap`, so two colluding
     // players could move any amount of cash, in either direction, every turn,
@@ -504,7 +507,7 @@ export function computeSupplyAgreementSettlements(args: {
     const buyer = corpInfo(a.buyerCorpId);
     if (!supplier || !buyer) continue;
 
-    // C6 — SOLVENCY FLOOR. Whichever side is NET PAYING pays what it has and no
+    // C6 - SOLVENCY FLOOR. Whichever side is NET PAYING pays what it has and no
     // more; the unpaid remainder is logged, not wired. `paidByCorp` tracks the
     // running spend inside this settlement so a corp with ten contracts cannot
     // pay its whole balance ten times over.
@@ -675,7 +678,7 @@ export async function settleSupplyAgreements(args: {
   producedByCorpCommodity?: ByCorpScope;
   /** Plants tier: supplier corpId -> commodity -> involuntary-constraint ceiling (#1147). */
   achievableByCorpCommodity?: AchievableByCorpCommodity;
-  /** Required alongside `producedByCorpCommodity` — see the guard in the pure fn. */
+  /** Required alongside `producedByCorpCommodity` - see the guard in the pure fn. */
   plantsEnabled?: boolean;
   /** Funded turns only: settled sales between contract pairs. */
   fundedPairFlows?: FundedPairFlows;
@@ -920,7 +923,9 @@ async function publishSupplyProjectionPart(
         (delivery.unpaidSettlementAnchor ?? 0) === 0 &&
         delivery.previousDeliveredUnits === 0 &&
         delivery.previousTurn !== undefined &&
-        delivery.marketUnitPrice === undefined
+        (delivery.marketUnitPrice === undefined ||
+          (delivery.marketUnitPrice === delivery.previousMarketUnitPrice &&
+            delivery.contractUnitPrice === delivery.previousContractUnitPrice))
       )
         continue;
       const setFields = {
@@ -1088,7 +1093,7 @@ async function notifySupplyAgreementDamages(args: {
     const { createNotifications } = await import("@/lib/notifications");
     await createNotifications(notifications);
   } catch (err) {
-    console.error("[settleSupplyAgreements] damage notifications failed:", err);
+    logger.error("settleSupplyAgreements", "Damage notifications failed", err);
     return;
   }
   // Stamp the cooldown only after the notices actually went out, so a failed
@@ -1101,6 +1106,6 @@ async function notifySupplyAgreementDamages(args: {
       { $set: { lastDamagesNoticeTurn: args.turn } }
     );
   } catch (err) {
-    console.error("[settleSupplyAgreements] damage notice cooldown stamp failed:", err);
+    logger.error("settleSupplyAgreements", "Damage notice cooldown stamp failed", err);
   }
 }
