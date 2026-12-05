@@ -6,11 +6,6 @@ import { workerConfig } from "@/lib/config/worker";
 type FundDividendAccruals =
   import("@/lib/indexFunds/dividendPassThrough").FundDividendAccrualInput[];
 
-/**
- * Phase 3c-fund: constituent corp dividends to index funds (75% reinvest /
- * 25% pass-through). Moved out of the corporation turn unchanged; see the
- * comments below for the batching and equivalence evidence.
- */
 export async function settleFundDividendAccruals(
   db: Db,
   fundDividendAccruals: FundDividendAccruals,
@@ -20,19 +15,11 @@ export async function settleFundDividendAccruals(
   const settledTurn = turn ?? (await getCurrentTurn(db));
   return withTurnValueSettlement(db, "fund-dividends", settledTurn, async (db) => {
     if (fundDividendAccruals.length > 0) {
-      // I/O batching: this step is ~42% of corporationTurn, dominated by ~5k
-      // serial DB round-trips per turn against remote Mongo. The batch path
-      // collapses them (4513 to 110 at 500 accruals). Equivalence is proved by
-      // scripts/perf/dividend-equivalence.ts diffing all six written
-      // collections over adversarial input, and pinned by
-      // dividendPassThrough.test.ts. The paths are not bit-identical (double
-      // addition order); worst drift is 1.5e-8 absolute, far below the cent
-      // flooring discards. Set AHD_BATCH_FUND_DIVIDENDS=off to fall back.
       if (workerConfig.batchFundDividends() !== "off") {
         const { processIndexFundDividendsBatch } =
           await import("@/lib/indexFunds/dividendPassThrough");
         await processIndexFundDividendsBatch(db, fundDividendAccruals, {
-          turn: typeof turn === "number" ? turn : undefined,
+          turn: settledTurn,
         });
       } else {
         const { processIndexFundDividend } = await import("@/lib/indexFunds/dividendPassThrough");
@@ -74,7 +61,7 @@ export async function settleFundDividendAccruals(
                 accrual.corporationId,
                 accrual.shares,
                 {
-                  turn: typeof turn === "number" ? turn : undefined,
+                  turn: settledTurn,
                   prefetch,
                   payoutKey: String(index),
                 }

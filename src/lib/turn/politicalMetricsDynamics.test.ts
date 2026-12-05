@@ -822,6 +822,7 @@ function matchesCountry(
   country: string | undefined,
   condition: string | { $in: string[] } | undefined
 ): boolean {
+  if (condition === undefined) return true;
   return typeof condition === "object"
     ? condition.$in.includes(country ?? "")
     : country === condition;

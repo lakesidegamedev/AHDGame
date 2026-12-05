@@ -85,7 +85,6 @@ import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPlusPricing/rules";
 
 import { shortagePolicyHeadroom } from "@/lib/market/commodityFixStages";
-import { stagedMarginTrimPp } from "@/lib/market/marketRecoveryStages";
 
 /** Process one sector and append its persisted update to the turn collectors. */
 function prepareProcessSector(
@@ -304,6 +303,7 @@ function prepareProcessSector(
     capitalFactor,
   } = computeMarketTiers({
     sector,
+    sectorId,
     market,
     priceRealization: strategy.priceRealization,
     priceRatioByCommodity: lookups.priceRatioByCommodity,
@@ -442,6 +442,7 @@ function prepareProcessSector(
     corp,
     activeCapacityPercent: operatingCapacityTarget,
     plantsEnabled,
+    plantsMixPriceYield: strategy.plantsMixPriceYield,
     isFlipTurn,
     preFlipNameplateRevenue,
     strategySupply: strategyRates.supply,
@@ -492,10 +493,11 @@ function prepareProcessSector(
   } = accumulateMarginModifiers({
     corp,
     sector,
-    // Market recovery stage 2 lowers the flat margin trim (marketRecoveryStages.ts).
-    // Resolved here, once per sector, instead of copying the whole lookups object.
+    sectorId,
+    corpId,
+    tariffMarket: turnCache.tariffMarketFor(sectorCountryId, operatingSectorType),
     lookups,
-    marginLevelTrimPp: stagedMarginTrimPp(lookups.marginLevelTrimPp, market.marketRecoveryStage),
+    marginLevelTrimPp: turnCache.marginLevelTrimPp,
     strategySupply: strategyRates.supply,
     strategyDemand: strategyRates.demand,
     strategyIsTransitioning: strategyRates.isTransitioning,

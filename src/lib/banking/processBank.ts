@@ -1,4 +1,4 @@
-import { serviceNpcBulkBook } from "@/lib/banking/npcBulkLoanService";
+import { serviceNpcBulkBook, type NpcBulkInput } from "@/lib/banking/npcBulkLoanService";
 
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
 
@@ -81,6 +81,7 @@ export type BankPassCaches = {
   /** Batched mode: the turn's transaction-log thresholds, read once. */
   txThresholds?: TxThresholds;
   turnLengthMinutes?: number;
+  npcBulkInputsByBank?: ReadonlyMap<string, NpcBulkInput>;
   legacyInterestReceipts?: Awaited<ReturnType<typeof loadLegacyInterestReceipts>>;
   loadLegacyInterestAudit?: () => ReturnType<typeof loadLegacyInterestAudit>;
   /** Batched mode: player depositors keyed by `<currency>:<bankIdHex>`, preloaded with lock keys. */
@@ -531,7 +532,14 @@ export async function processOneBank(
   stageDone("insurancePremium");
 
   // (d) Named loan servicing. Shared with the loan-book-only pass below.
-  const namedBook = await serviceNamedLoanBook(db, turn, corp, currency, charter.charteredTurn);
+  const namedBook = await serviceNamedLoanBook(
+    db,
+    turn,
+    corp,
+    currency,
+    charter.charteredTurn,
+    caches.txThresholds
+  );
   result.loanInterestCollected += namedBook.interestCollected;
   result.loanPrincipalRepaid += namedBook.principalRepaid;
   result.defaultsWrittenOff += namedBook.writtenOff;
@@ -564,7 +572,9 @@ export async function processOneBank(
       requiredReserves:
         (npcDeposits + premiumBasis.playerCashDeposits) * premiumBasis.reserveRatioRequired,
       lendingProfile: live.bankCharter.lendingProfile,
-    }
+    },
+    caches.npcBulkInputsByBank?.get(bankIdHex),
+    caches.txThresholds
   );
   cashReserves = bulkResult.cashReserves;
   totalLoans = bulkResult.totalLoans;

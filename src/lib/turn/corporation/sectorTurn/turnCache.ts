@@ -4,14 +4,19 @@ import {
   getEffectiveStrategyRates,
   type EffectiveStrategyRates,
 } from "@/lib/constants/sectorStrategies";
+import { unitYieldForSupply } from "@/lib/constants/capacityEconomy";
+import { stagedMarginTrimPp } from "@/lib/market/marketRecoveryStages";
+import { getTariffBlendWeights, getDomesticTariffMalus } from "@/lib/tariffs/tariffEffects";
 import type { CorporateSector } from "@/lib/db/types";
 import { computePriceRealization } from "@/lib/market/priceRealization";
 import type { SectorTurnEnv } from "../sectorTurnTypes";
+import type { CorporationLookups } from "../types";
 import { createSectorTechEffectsResolver } from "./sectorTechEffects";
 
 interface StrategyMarketData {
   rates: EffectiveStrategyRates;
   priceRealization: number;
+  plantsMixPriceYield: number;
   mixWeights?: ReadonlyMap<CommodityType, number>;
 }
 
@@ -21,6 +26,44 @@ function createTurnCache(env: SectorTurnEnv) {
   const { lookups, market, turn } = env;
   const basePrices = eraScaledBasePrices(lookups.eraUnitScale);
   const strategies = new Map<string, Map<string, StrategyMarketData>>();
+  const tariffByCountry = new Map<CountryId, CorporationLookups["allTariffs"]>();
+  const tariffByMarket = new Map<string, ReturnType<typeof resolveTariffMarket>>();
+  for (const tariff of lookups.allTariffs) {
+    const list = tariffByCountry.get(tariff.countryId);
+    if (list) list.push(tariff);
+    else tariffByCountry.set(tariff.countryId, [tariff]);
+  }
+
+  function resolveTariffMarket(country: CountryId, sectorType: CorporateSector["sectorType"]) {
+    const tariffs = tariffByCountry.get(country) ?? [];
+    return {
+      tariffs,
+      weights: getTariffBlendWeights(
+        tariffs,
+        country,
+        sectorType,
+        lookups.sectorPresenceKeys,
+        lookups.ftaCoverage
+      ),
+      domesticMalus: getDomesticTariffMalus(
+        tariffs,
+        country,
+        sectorType,
+        country,
+        lookups.ftaCoverage
+      ),
+    };
+  }
+
+  function tariffMarketFor(country: CountryId, sectorType: CorporateSector["sectorType"]) {
+    const key = `${country}:${sectorType}`;
+    let data = tariffByMarket.get(key);
+    if (!data) {
+      data = resolveTariffMarket(country, sectorType);
+      tariffByMarket.set(key, data);
+    }
+    return data;
+  }
 
   function resolveStrategy(sector: CorporateSector, strategyId: string): StrategyMarketData {
     const rates = getEffectiveStrategyRates(
@@ -34,6 +77,9 @@ function createTurnCache(env: SectorTurnEnv) {
     );
     return {
       rates,
+      plantsMixPriceYield: market.plantsEnabled
+        ? unitYieldForSupply(rates.supply ?? {}, lookups.eraUnitScale)
+        : 0,
       priceRealization:
         market.realizationEnabled && !market.clearingEnabled
           ? computePriceRealization(rates.supply, lookups.priceRatioByCommodity)
@@ -86,6 +132,8 @@ function createTurnCache(env: SectorTurnEnv) {
     basePrices,
     strategyFor,
     countryFor,
+    tariffMarketFor,
+    marginLevelTrimPp: stagedMarginTrimPp(lookups.marginLevelTrimPp, market.marketRecoveryStage),
     techEffectsFor: createSectorTechEffectsResolver(env),
   };
 }

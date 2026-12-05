@@ -9,9 +9,12 @@
  * reason with different amounts lands in one bucket.
  */
 import type { Db } from "mongodb";
-import { requestConstructionFinance } from "@/lib/banking/constructionFinance";
+import {
+  publishConstructionFinanceRequests,
+  requestConstructionFinance,
+} from "@/lib/banking/constructionFinance";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { KeyedQueue, runInLanes } from "../settlementLanes";
+import { runInLanes } from "../settlementLanes";
 
 type FinanceRequest = Omit<
   Parameters<typeof requestConstructionFinance>[0],
@@ -59,37 +62,48 @@ export async function attemptNppConstructionFinance(input: {
     .find({ _id: { $in: [...ids.values()] } }, { projection: { _id: 1, constructionFinancing: 1 } })
     .toArray();
   const existingBySector = new Map(sectors.map((sector) => [sector._id.toHexString(), sector]));
-  const queue = new KeyedQueue();
   const visited = new Set<string>();
-  const results: Awaited<ReturnType<typeof requestConstructionFinance>>[] = [];
-  const tasks = input.requests.map((candidate, index) => ({ index, candidate }));
-  await runInLanes(tasks, 10, async ({ index, candidate }) => {
-    const { costLocal, ...rest } = candidate;
+  const requests = input.requests.map(({ costLocal, ...candidate }) => {
     const sectorId = candidate.sector._id.toHexString();
-    // Bank and borrower writes can touch the same corporation in different roles.
-    const keys = [
-      `corp:${candidate.bankId}`,
-      `corp:${candidate.corporation._id}`,
-      `sector:${sectorId}`,
-    ];
-    results[index] = await queue.run(keys, () => {
-      // Another request for this sector may already have changed the claim.
-      const preloadedExistingClaim = visited.has(sectorId)
-        ? undefined
-        : (existingBySector.get(sectorId) ?? {});
-      visited.add(sectorId);
-      return requestConstructionFinance({
-        ...rest,
-        preloadedExistingClaim,
-        db: input.db,
-        enabled: true,
-        requestId: `npp-${input.turn}-${sectorId}`,
-        constructionCostLocal: costLocal,
-        collateralCostLocal: costLocal,
-        maximumCostLocal: costLocal,
-      });
-    });
+    const preloadedExistingClaim = visited.has(sectorId)
+      ? undefined
+      : (existingBySector.get(sectorId) ?? {});
+    visited.add(sectorId);
+    return {
+      ...candidate,
+      preloadedExistingClaim,
+      db: input.db,
+      enabled: true,
+      requestId: `npp-${input.turn}-${sectorId}`,
+      constructionCostLocal: costLocal,
+      collateralCostLocal: costLocal,
+      maximumCostLocal: costLocal,
+    };
   });
+  const published = await publishConstructionFinanceRequests(input.db, requests);
+
+  // Keep the original order for every shared lender, borrower or site.
+  const nextWaveByTarget = new Map<string, number>();
+  const waves: number[][] = [];
+  requests.forEach((request, index) => {
+    const targets = [
+      `corp:${request.bankId}`,
+      `corp:${request.corporation._id}`,
+      `sector:${request.sector._id}`,
+    ];
+    const wave = Math.max(...targets.map((target) => nextWaveByTarget.get(target) ?? 0));
+    (waves[wave] ??= []).push(index);
+    for (const target of targets) nextWaveByTarget.set(target, wave + 1);
+  });
+
+  const results: Awaited<ReturnType<typeof requestConstructionFinance>>[] = [];
+  for (const wave of waves) {
+    await runInLanes(wave, 10, async (index) => {
+      const request = requests[index]!;
+      const finish = published.get(request);
+      results[index] = finish ? await finish() : await requestConstructionFinance(request);
+    });
+  }
   for (const result of results) {
     if (!result.ok) {
       failed += 1;

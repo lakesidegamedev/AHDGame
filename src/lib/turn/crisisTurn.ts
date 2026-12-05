@@ -70,19 +70,20 @@ export async function processCrisisTurn(
   currentYear?: number | null,
   { pauseOpenings = false }: { pauseOpenings?: boolean } = {}
 ): Promise<number> {
-  // Aid-bill resolution + penalty reversal run independently of whether any
-  // crisis is currently active, so they must execute before the early return.
-  await processCrisisAidResolutions(db, turn);
-  await reverseCrisisAidPenalties(db, turn);
-
-  // Chained families open on the world clock, not on a crisis being active, so
-  // this runs before the early return. The war clock behind the Vietnam ladder
-  // advances every turn the war is being fought, which is what makes prolonging
-  // it progressively more expensive in approval.
-  const gameState = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { currentYear: 1, livingConflictsEnabled: 1 } }
-  );
+  // Penalty reversal follows aid finalization. The year and feature flag are independent.
+  const [gameStateRead, aidSweep] = await Promise.allSettled([
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { currentYear: 1, livingConflictsEnabled: 1 } }
+    ),
+    (async () => {
+      await processCrisisAidResolutions(db, turn);
+      await reverseCrisisAidPenalties(db, turn);
+    })(),
+  ]);
+  if (aidSweep.status === "rejected") throw aidSweep.reason;
+  if (gameStateRead.status === "rejected") throw gameStateRead.reason;
+  const gameState = gameStateRead.value;
   // Prefer the caller's authoritative calendar year: gameState.currentYear is
   // only stamped at turn end, so on the first turn of a new year it still holds
   // the prior year. Non-turn callers omit it and use the persisted value.
@@ -693,22 +694,34 @@ async function applyProfitMarginEffects(
 ): Promise<void> {
   if (effects.length === 0) return;
 
+  const updates: Array<{ filter: Record<string, unknown>; update: Document[] }> = [];
   for (const effect of effects) {
     if (effect.effectType === "decay") continue;
     const filter: Record<string, unknown> = { stateId: { $in: targetStateIds } };
-    if (effect.sectorType) Object.assign(filter, { sectorType: effect.sectorType });
+    if (effect.sectorType) filter.sectorType = effect.sectorType;
     if (effect.strategyId) filter.strategyId = effect.strategyId;
 
-    // Aggregation pipeline update to clamp profitMargin to [0, 100]
-    await corporateSectorsCollection<Document>(db).updateMany(filter, [
-      {
-        $set: {
-          profitMargin: {
-            $max: [0, { $min: [100, { $add: ["$profitMargin", effect.value] }] }],
+    updates.push({
+      filter,
+      update: [
+        {
+          $set: {
+            profitMargin: {
+              $max: [0, { $min: [100, { $add: ["$profitMargin", effect.value] }] }],
+            },
           },
         },
-      },
-    ]);
+      ],
+    });
+  }
+  if (updates.length === 1) {
+    await corporateSectorsCollection<Document>(db).updateMany(updates[0].filter, updates[0].update);
+  } else if (updates.length > 1) {
+    // Overlapping effects clamp in order, even when they target the same sector.
+    await corporateSectorsCollection<Document>(db).bulkWrite(
+      updates.map((updateMany) => ({ updateMany })),
+      { ordered: true }
+    );
   }
 }
 

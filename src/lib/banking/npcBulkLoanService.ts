@@ -13,6 +13,7 @@ import { settleTransition } from "@/lib/banking/settlementJournal";
 import { oid, type TransitionLeg, type TransitionProjection } from "@/lib/banking/rules/boundary";
 
 import { emitTx } from "@/lib/financialTxLog/emit";
+import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 
 import { getCashReserves } from "@/lib/banking/bankCash";
 
@@ -63,6 +64,73 @@ export type NpcBulkResult = {
   shortfall: number;
 };
 
+type NpcBulkReceipt = {
+  _id: string;
+  legs: TransitionLeg[];
+  projections?: { projection: TransitionProjection }[];
+  event?: { meta?: { originationFees?: number; interestPaid?: number; writtenOff?: number } };
+};
+
+const NPC_BULK_RECEIPT_PROJECTION = { legs: 1, projections: 1, "event.meta": 1 } as const;
+
+const npcBulkReceiptKey = (bankId: ObjectId, charteredTurn: number, turn: number) =>
+  turnMoveKey("npc-book-settlement", `${bankId.toHexString()}:${charteredTurn}`, turn);
+
+export type NpcBulkInput = {
+  receipt: NpcBulkReceipt | null;
+  loans: readonly BankLoan[];
+};
+
+export async function loadNpcBulkInputs(
+  db: Db,
+  turn: number,
+  banks: readonly { bankId: ObjectId; charteredTurn: number }[]
+): Promise<Map<string, NpcBulkInput>> {
+  if (!banks.length) return new Map();
+  const [receipts, loans] = await Promise.all([
+    bankMoneyMovesCollection<NpcBulkReceipt>(db)
+      .find(
+        {
+          _id: {
+            $in: banks.map(({ bankId, charteredTurn }) =>
+              npcBulkReceiptKey(bankId, charteredTurn, turn)
+            ),
+          },
+        },
+        { projection: NPC_BULK_RECEIPT_PROJECTION }
+      )
+      .toArray(),
+    bankLoansCollection(db)
+      .find({
+        bankCorporationId: { $in: banks.map(({ bankId }) => bankId) },
+        borrowerType: "npcBulk",
+        status: { $in: ["current", "arrears"] },
+      })
+      .toArray(),
+  ]);
+  const receiptsByKey = new Map(receipts.map((receipt) => [receipt._id, receipt]));
+  const loansByBank = new Map<string, BankLoan[]>();
+  for (const loan of loans) {
+    const id = loan.bankCorporationId.toString();
+    const book = loansByBank.get(id) ?? [];
+    book.push(loan);
+    loansByBank.set(id, book);
+  }
+  return new Map(
+    banks.map(({ bankId, charteredTurn }) => [
+      bankId.toHexString(),
+      {
+        receipt: receiptsByKey.get(npcBulkReceiptKey(bankId, charteredTurn, turn)) ?? null,
+        loans: (loansByBank.get(bankId.toHexString()) ?? []).filter((loan) =>
+          loan.charteredTurn === undefined
+            ? loan.originatedTurn >= charteredTurn
+            : loan.charteredTurn === charteredTurn
+        ),
+      },
+    ])
+  );
+}
+
 export /**
  * Service the household book, one tranche per credit band.
  *
@@ -86,20 +154,18 @@ async function serviceNpcBulkBook(
   charteredTurn: number,
   currency: CurrencyCode,
   lendingRatePercent: number,
-  state: NpcBulkState
+  state: NpcBulkState,
+  preloaded?: NpcBulkInput,
+  txThresholds?: TxThresholds
 ): Promise<NpcBulkResult> {
   const bankIdHex = bankCorporationId.toString();
-  const settlementKey = turnMoveKey("npc-book-settlement", `${bankIdHex}:${charteredTurn}`, turn);
-  const recorded = await bankMoneyMovesCollection<{
-    _id: string;
-    legs: TransitionLeg[];
-    projections?: { projection: TransitionProjection }[];
-    event?: { meta?: { originationFees?: number; interestPaid?: number; writtenOff?: number } };
-  }>(db)
-    // A finished settlement re-arms from its own quote (legs, projections,
-    // event meta). Its receipt history and stamps are never read here and are
-    // most of the record's bytes.
-    .findOne({ _id: settlementKey }, { projection: { legs: 1, projections: 1, "event.meta": 1 } });
+  const settlementKey = npcBulkReceiptKey(bankCorporationId, charteredTurn, turn);
+  const recorded = preloaded
+    ? preloaded.receipt
+    : await bankMoneyMovesCollection<NpcBulkReceipt>(db).findOne(
+        { _id: settlementKey },
+        { projection: NPC_BULK_RECEIPT_PROJECTION }
+      );
   if (recorded) {
     // The original quote owns the cash AND the book. A retry can see a pool
     // already debited by that quote, so it must finish the recorded writes
@@ -163,14 +229,16 @@ async function serviceNpcBulkBook(
   let writtenOff = 0;
   let shortfall = 0;
 
-  const existing = await bankLoansCollection(db)
-    .find({
-      bankCorporationId,
-      borrowerType: "npcBulk",
-      status: { $in: ["current", "arrears"] },
-      ...loanCharterEpochFilter(charteredTurn),
-    })
-    .toArray();
+  const existing =
+    preloaded?.loans ??
+    (await bankLoansCollection(db)
+      .find({
+        bankCorporationId,
+        borrowerType: "npcBulk",
+        status: { $in: ["current", "arrears"] },
+        ...loanCharterEpochFilter(charteredTurn),
+      })
+      .toArray());
 
   // Idempotency: the whole book is stamped together, so one processed tranche
   // means the pass already ran for this bank this turn.
@@ -394,30 +462,47 @@ async function serviceNpcBulkBook(
     if (settled.status === "partial" || settled.status === "rejected" || settled.error) {
       throw new Error(settled.error ?? "Household loan book could not settle");
     }
+    if (settled.status === "replayed" && preloaded) {
+      return serviceNpcBulkBook(
+        db,
+        turn,
+        bankCorporationId,
+        charteredTurn,
+        currency,
+        lendingRatePercent,
+        state,
+        undefined,
+        txThresholds
+      );
+    }
     cashReserves = state.cashReserves - netToPool;
     if (state.cb) state.cb.externalBroadMoney = openingPool + netToPool;
   }
 
   // The book's interest belongs to ring-fenced reserves, not parent-company cash.
   if (interestCollected > 0) {
-    await emitTx(db, {
-      type: "bank_npc_loan_interest",
-      turn,
-      createdAt: now,
-      subjectType: "corporation",
-      subjectId: bankCorporationId,
-      subjectName: state.bankName,
-      amount: interestCollected,
-      currencyCode: currency,
-      counterpartyType: "system",
-      counterpartyName: "NPC households",
-      meta: {
-        borrowerType: "npcBulk",
-        bankVaultMovement: true,
-        tranches: work.length,
-        lendingProfile: state.lendingProfile ?? DEFAULT_LENDING_PROFILE,
+    await emitTx(
+      db,
+      {
+        type: "bank_npc_loan_interest",
+        turn,
+        createdAt: now,
+        subjectType: "corporation",
+        subjectId: bankCorporationId,
+        subjectName: state.bankName,
+        amount: interestCollected,
+        currencyCode: currency,
+        counterpartyType: "system",
+        counterpartyName: "NPC households",
+        meta: {
+          borrowerType: "npcBulk",
+          bankVaultMovement: true,
+          tranches: work.length,
+          lendingProfile: state.lendingProfile ?? DEFAULT_LENDING_PROFILE,
+        },
       },
-    });
+      txThresholds
+    );
   }
 
   return { cashReserves, totalLoans, interestCollected, feesCollected, writtenOff, shortfall };

@@ -47,7 +47,7 @@ import {
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { computeTechAssetValueAnchor } from "@/lib/corporations/techAssetValue";
 import { corporateCashArrearsAnchor, isCorporateIssuerBond } from "@/lib/bonds/corporateCredit";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
@@ -123,11 +123,48 @@ type ProjectedSharePriceSector = Pick<
 
 async function loadSharePriceRecomputeLookups(
   database: Db,
-  gameState: Awaited<ReturnType<typeof getGameState>>
+  gameState: Promise<Awaited<ReturnType<typeof getGameStateCore>>>
 ) {
   const [rawCorporations, allSectors, activeBonds, centralBanks, exchangeRateDocs, cfg] =
     await Promise.all([
-      corporationsCollection(database).find({}).toArray(),
+      corporationsCollection(database)
+        .find(
+          {},
+          {
+            projection: {
+              countryId: 1,
+              countryOwnerId: 1,
+              federationPendingHeadquartersId: 1,
+              type: 1,
+              liquidCurrencyCode: 1,
+              liquidCapital: 1,
+              sharePrice: 1,
+              fundamentalSharePrice: 1,
+              totalShares: 1,
+              isPrivate: 1,
+              lastShareStructureTurn: 1,
+              ceoType: 1,
+              ceoId: 1,
+              shareholders: 1,
+              subsidiaryFormalizedAtTurn: 1,
+              superShareMultiplier: 1,
+              publicFloat: 1,
+              pendingShareIssuance: 1,
+              pendingIpoShares: 1,
+              earningsHistory: 1,
+              unlockedTechNodeIds: 1,
+              techDecadeLane: 1,
+              bankCharter: 1,
+              imfBailoutActive: 1,
+              imfBailoutImfCorporationId: 1,
+              imfFacilityPrincipalOutstanding: 1,
+              "producerPayables.claims": 1,
+              operatingCashArrearsByCurrency: 1,
+              federalTaxArrearsAnchorByCountry: 1,
+            },
+          }
+        )
+        .toArray(),
       corporateSectorsCollection(database)
         .find(
           {},
@@ -144,7 +181,24 @@ async function loadSharePriceRecomputeLookups(
           }
         )
         .toArray(),
-      bondsCollection(database).find({ matured: false }).toArray(),
+      bondsCollection(database)
+        .find(
+          { matured: false },
+          {
+            projection: {
+              issuerType: 1,
+              corporationId: 1,
+              countryId: 1,
+              currencyCode: 1,
+              defaulted: 1,
+              totalIssued: 1,
+              marketPrice: 1,
+              "holders.corporationId": 1,
+              "holders.units": 1,
+            },
+          }
+        )
+        .toArray(),
       centralBanksCollection(database)
         .find(
           {},
@@ -176,7 +230,7 @@ async function loadSharePriceRecomputeLookups(
   const exchangeRatesByCurrency = new Map<CurrencyCode, number>(
     exchangeRateDocs.map((r) => [r.currencyCode as CurrencyCode, r.rate])
   );
-  const worldPreset = resolvePresetIdFromGameState(gameState);
+  const worldPreset = resolvePresetIdFromGameState(await gameState);
   withAuthoredEraRates(exchangeRatesByCurrency, worldPreset);
 
   const bondsByCorpId = new Map<string, Bond[]>();
@@ -272,21 +326,9 @@ export async function recomputeSharePricesAfterBondTurn(
 ): Promise<RecomputeSharePricesResult> {
   const intraHour = options?.intraHour === true;
   const database = db ?? (await getDb());
-  const [gameState, marketMode] = await Promise.all([
-    getGameState(database),
-    getMarketSystemModeForDb(database),
-  ]);
-  const lookups = await loadSharePriceRecomputeLookups(database, gameState);
-  options?.onLoadedSectors?.(lookups.sectors);
-  const currentYear = gameState?.currentYear;
-  const plantsEnabled = marketAtLeast(marketMode, "plants");
-  // Funded valuation: growth is read from real output sold, so a price climb
-  // on the same sales (or on no sales) earns no growth premium.
-  const realGrowth = (lookups.fundedValuationStage ?? 0) >= 1;
-
-  if (lookups.corporations.length === 0) {
-    return { corpsRepriced: 0, corpsSkipped: 0 };
-  }
+  const gameStateRead = getGameStateCore(database);
+  const lookupsRead = loadSharePriceRecomputeLookups(database, gameStateRead);
+  const marketModeRead = getMarketSystemModeForDb(database);
 
   // Pull this turn's snapshots in one query — we need sectorNPV, incomePreDividends,
   // perTurnBondCouponIncome, perTurnBondDragOnNetIncome (none of which change in
@@ -299,7 +341,7 @@ export async function recomputeSharePricesAfterBondTurn(
   // placeholder. Pulling turn-1 gives the true prior. The wider window feeds
   // the plants trailing-growth estimator (sectorNPV history); still one query,
   // no per-corp reads.
-  const [histRows, prevHistRows] = await Promise.all([
+  const historiesRead = Promise.all([
     corporationHistoryCollection(database)
       .find({ turn })
       // Snapshot rows carry the full shareholder register and the SOE backing
@@ -343,6 +385,18 @@ export async function recomputeSharePricesAfterBondTurn(
       })
       .toArray(),
   ]);
+  const [gameState, marketMode, lookups, [histRows, prevHistRows]] = await Promise.all([
+    gameStateRead,
+    marketModeRead,
+    lookupsRead,
+    historiesRead,
+  ]);
+  options?.onLoadedSectors?.(lookups.sectors);
+  if (lookups.corporations.length === 0) return { corpsRepriced: 0, corpsSkipped: 0 };
+
+  const currentYear = gameState?.currentYear;
+  const plantsEnabled = marketAtLeast(marketMode, "plants");
+  const realGrowth = lookups.fundedValuationStage >= 1;
   const histByCorpId = new Map(histRows.map((h) => [h.corporationId.toString(), h]));
   const priorsByCorpId = new Map<
     string,
