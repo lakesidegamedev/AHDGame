@@ -316,7 +316,12 @@ export async function settleCorporationTurnPayouts({
   // because they touch the same fund cash/positions and ordering must be exact.
   mark("rdInnovations");
   await runJournaledStep(journal, "fundDividends", "refuse", () =>
-    settleFundDividendAccruals(db, fundDividendAccruals, turn)
+    settleFundDividendAccruals(db, fundDividendAccruals, turn, {
+      forexEnabled,
+      exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+      corpById: lookups.corpById,
+      thresholds,
+    })
   );
   mark("fundDividends");
   // Phase 3c: Credit dividends to corporate shareholders, see

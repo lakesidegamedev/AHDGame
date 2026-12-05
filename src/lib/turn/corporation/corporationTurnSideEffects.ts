@@ -89,6 +89,9 @@ import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { loadProducerPath } from "@/lib/market/producerMarket/liveMode";
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import { logger } from "@/lib/observability/logger";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { snapshotTreasuryCurrency } from "@/lib/ledger/balanceSnapshot";
+import type { TreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
 
 const nppSubhourJournalTurn = (targetTurn: number) => targetTurn + 0.5;
 
@@ -672,11 +675,29 @@ export async function runCorporationTurnSideEffects({
         mark("corpCashWrites");
         if (treasuryCashLedgerEnabled) {
           const { settleCorporateOperatingCash } = await import("./operatingCashSettlement");
+          const treasuryContext: TreasuryCashContext = {
+            turn: turn ?? gameState?.currentTurn ?? 1,
+            preset: gameState?.preset ?? DEFAULT_SEED_PRESET,
+            ledgerShadowEnabled: marketGovernorConfig?.ledgerShadow === true,
+            treasuryCashLedgerEnabled: true,
+            rates: lookups.exchangeRatesByCurrency,
+            treasuryCurrencies: new Map(
+              lookups.federalBudgets.map((budget) => [
+                String(budget.countryId),
+                snapshotTreasuryCurrency({
+                  countryId: String(budget.countryId),
+                  currencyCode: budget.currencyCode as CurrencyCode | undefined,
+                }),
+              ])
+            ),
+          };
           await settleCorporateOperatingCash(
             db,
             corpSnapshots,
             turn ?? gameState?.currentTurn ?? 1,
-            now
+            now,
+            undefined,
+            treasuryContext
           );
           mark("operatingCashSettlement");
         }
