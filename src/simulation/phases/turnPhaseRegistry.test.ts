@@ -719,7 +719,7 @@ describe("independent phase overlaps", () => {
       expect(i, `${event} must be recorded`).toBeGreaterThanOrEqual(0);
       return i;
     };
-    return { runtime: { runPhase, markPhaseSkipped } as never, idx };
+    return { runtime: { runPhase, markPhaseSkipped } as never, idx, runPhase };
   }
 
   function adapter(key: string) {
@@ -789,7 +789,7 @@ describe("independent phase overlaps", () => {
   it("staggered party work keeps campaign decay on every turn", async () => {
     const party = adapter("demographicsAndPartySetup");
     for (const turn of [2, 3]) {
-      const { runtime } = recordingRuntime();
+      const { runtime, runPhase } = recordingRuntime();
       await party.execute(
         {
           stateMap: new Map(),
@@ -803,7 +803,7 @@ describe("independent phase overlaps", () => {
         } as never,
         runtime
       );
-      const names = vi.mocked(runtime.runPhase).mock.calls.map(([name]) => name);
+      const names = runPhase.mock.calls.map(([name]) => name);
       expect(names).toContain("campaignBoostDecay");
       expect(names).toContain("supportDecay");
       expect(names.includes("partyTierTurn")).toBe(turn === 2);

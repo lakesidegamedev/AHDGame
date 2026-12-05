@@ -235,7 +235,7 @@ describe("computeDecayDeltas", () => {
 describe("planStateRegDriftDecay", () => {
   it("scales passive registration movement on a four-turn slot", () => {
     const input = {
-      countryId: "US",
+      countryId: "US" as const,
       stateId: "CA",
       parties: [makeRow("1", 40, 20)],
       pool: makePool(30, 50),
