@@ -1071,11 +1071,11 @@ export async function buildProducerTurnDemand(
         refPrice,
         priceHeadroom: PRICE_HEADROOM,
       });
-  // Household transit, like public transit, waits for factory freight inputs to
-  // clear before taking its own state's freight.
+  const buyerHeadroom =
+    (env.fundedBookStage ?? 0) >= 1 ? FUNDED_BUYER_PRICE_HEADROOM : PRICE_HEADROOM;
   const householdsWithCeiling = withHouseholdBidCeiling(
     householdSpecs,
-    FUNDED_BUYER_PRICE_HEADROOM / PRICE_HEADROOM
+    buyerHeadroom / PRICE_HEADROOM
   );
   const households = publicTransitOn
     ? householdsWithCeiling.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
@@ -1087,14 +1087,14 @@ export async function buildProducerTurnDemand(
       lines: f.lines,
     })),
     bookRefPrice,
-    FUNDED_BUYER_PRICE_HEADROOM
+    buyerHeadroom
   );
   const statePublicBuyerOrders = buildStatePublicBuyerOrders({
     stateTransportFunding,
     statePublicAccountId,
     tagCountry,
     referencePrice: refPrice,
-    priceHeadroom: FUNDED_BUYER_PRICE_HEADROOM,
+    priceHeadroom: buyerHeadroom,
   });
   // Public buyers clear their own country's sellers first (publicHomeFirstRules).
   if (publicHomeFirstOn(env.publicHomeFirstStage)) {
@@ -1113,7 +1113,7 @@ export async function buildProducerTurnDemand(
       lines: f.lines,
     })),
     bookRefPrice,
-    FUNDED_BUYER_PRICE_HEADROOM
+    buyerHeadroom
   );
   // Corporate advertising from funded marketing budgets, paid from the
   // corporation's own account (only corporations with plants hold one).
@@ -1142,14 +1142,14 @@ export async function buildProducerTurnDemand(
       ...tagCountry(corpCountry.get(b.accountId)),
     })),
     (c) => refPrice(c as CommodityType, ""),
-    FUNDED_BUYER_PRICE_HEADROOM
+    buyerHeadroom
   ).map((o) => ({ ...o, id: `marketing:${o.accountId}` }));
   // Background countries (#5702): their macro supply and demand as offers and
   // orders on the world book, priced like every other buyer's references.
   const background = backgroundTradeLines({
     economies: input.backgroundEconomies ?? [],
     referencePrice: (c) => refPrice(c as CommodityType, ""),
-    priceHeadroom: FUNDED_BUYER_PRICE_HEADROOM,
+    priceHeadroom: buyerHeadroom,
     unitsPerTurnDivisor: TURNS_PER_DAY,
   });
   const backgroundOffers = background.offers;
