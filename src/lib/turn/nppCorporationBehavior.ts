@@ -429,7 +429,7 @@ async function processNppCorporationDecisions(
       loadNppPlacementSignals(
         db,
         turn,
-        preloaded?.globalSectors ?? allSectors,
+        [...(preloaded?.globalSectors ?? allSectors)],
         statePriceRatioOf,
         preloaded?.globalSectors,
         preloaded?.corporations,

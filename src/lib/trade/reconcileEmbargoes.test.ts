@@ -36,8 +36,8 @@ describe("resolveLegislatedEmbargoes", () => {
     db.collectionMocks.bills.find.mockReturnValue({
       sort: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([signed]) }),
     });
-    await reconcileSignedEmbargoBills(db as Db, 10);
-    await reconcileSignedEmbargoBills(db as Db, 11);
+    await reconcileSignedEmbargoBills(db as never, 10);
+    await reconcileSignedEmbargoBills(db as never, 11);
     expect(db.collectionMocks.tradeEmbargoes.deleteMany).toHaveBeenCalledTimes(1);
     expect(db.collectionMocks.tradeEmbargoes.insertMany).toHaveBeenCalledTimes(1);
   });

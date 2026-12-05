@@ -120,7 +120,7 @@ describe("reconcileSignedTariffBills", () => {
     expect(ops[0].updateOne.update.$set.rate).toBe(20);
     expect(ops[1].updateOne.update.$set.rate).toBe(40);
     expect(ops[1].updateOne.update.$set.sourceBillId).toStrictEqual(laterBillId);
-    await reconcileSignedTariffBills(db as Db, "US");
+    await reconcileSignedTariffBills(db as never, "US");
     expect(db.collectionMocks.tariffs.bulkWrite).toHaveBeenCalledTimes(1);
   });
 

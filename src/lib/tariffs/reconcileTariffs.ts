@@ -35,20 +35,20 @@ async function ensureBaselineEconomyWideTariffs(db: Db, countryId?: CountryId): 
       BASELINE_TARIFF_COUNTRIES.includes(candidate)
   );
   if (countries.length === 0) return;
-  const [existing, budgets] = await Promise.all([
-    tariffsCollection(db)
-      .find(
-        { countryId: { $in: countries }, scopeType: "economy_wide" },
-        { projection: { countryId: 1 } }
-      )
-      .toArray(),
-    federalBudgetCollection(db)
-      .find(
-        { _id: { $in: countries.map(getNationalBudgetId) } },
-        { projection: { _id: 1, "taxRates.tariffs": 1 } }
-      )
-      .toArray(),
-  ]);
+  const existingCursor = tariffsCollection(db).find(
+    { countryId: { $in: countries }, scopeType: "economy_wide" },
+    { projection: { countryId: 1 } }
+  );
+  const existing =
+    "toArray" in existingCursor && typeof existingCursor.toArray === "function"
+      ? await existingCursor.toArray()
+      : await existingCursor.sort({ _id: 1 }).toArray();
+  const budgets = await federalBudgetCollection(db)
+    .find(
+      { _id: { $in: countries.map(getNationalBudgetId) } },
+      { projection: { _id: 1, "taxRates.tariffs": 1 } }
+    )
+    .toArray();
   const existingCountries = new Set(existing.map((tariff) => tariff.countryId));
   const budgetById = new Map(budgets.map((budget) => [budget._id, budget]));
   const pending: AnyBulkWriteOperation<Tariff>[] = [];
