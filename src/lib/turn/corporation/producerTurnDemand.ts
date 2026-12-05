@@ -59,7 +59,6 @@ import {
   parseBookLocation,
   plantEconomyShare,
   shadowBook,
-  shadowCountryBooks,
   type ShadowAccountRole,
   type ShadowCarryState,
   type ShadowPlantCarry,
@@ -226,6 +225,24 @@ export async function buildProducerTurnDemand(
       : never
   >();
   const walletIds = new Map<string, string>();
+  const marketBaseCache = new Map<
+    string,
+    {
+      book: string;
+      referenceUnitPrice: number;
+      cleared?: number;
+    }
+  >();
+  const disasterCache = new Map<
+    string,
+    NonNullable<Parameters<typeof prepareProducerPhysicalSector>[0]["disasterCache"]> extends Map<
+      string,
+      infer Value
+    >
+      ? Value
+      : never
+  >();
+  const wagesEnabledLabour = { ...env.labour, wagesEnabled: true };
   // Consumer-driven economy switches: all opt-in (default 0) and independently toggleable.
   const consumerShare =
     (env.consumerEconomyStage ?? 0) >= 1
@@ -356,9 +373,14 @@ export async function buildProducerTurnDemand(
           resolvedTechEffects:
             env.currentYear != null ? techEffectsFor(corp, openedSector) : undefined,
           strategyRatesCache,
+          marketBaseCache,
+          disasterCache,
+          walletIds,
+          wagesEnabledLabour,
+          countryBook: true,
         });
         const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
-        const plan = shadowCountryBooks(prepared.plan, sectorCountry);
+        const plan = prepared.plan;
         if (extractionCeilingFactor !== undefined)
           extractionCeilingBySector.set(sectorId, extractionCeilingFactor);
         const freightGap = input.freightGapsByCountry?.get(sectorCountry);
@@ -544,7 +566,7 @@ export async function buildProducerTurnDemand(
       stateId: String(s._id),
       currency,
     };
-    const walletKey = `${scope.countryId}|${scope.stateId}|${scope.currency}`;
+    const walletKey = `${scope.kind}|${scope.countryId}|${scope.stateId}|${scope.currency}`;
     let accountId = walletIds.get(walletKey);
     if (!accountId) {
       accountId = producerWalletId(worldEpoch, scope);

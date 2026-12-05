@@ -90,17 +90,19 @@ type RawChunk = { id: string; bytes: Buffer };
 
 function prepareReceipt(
   value: unknown,
-  checkBudget?: () => void
+  checkBudget?: () => void,
+  options?: { trustedPlain?: boolean; onChunk?: (id: string, bytes: Buffer) => void }
 ): { json: string; chunks: RawChunk[] } {
   const chunkIds = new Set<string>();
   const chunks: RawChunk[] = [];
   const stringListChunks = new Map<string, { $producerReceiptArray: string[]; count: number }>();
-  function saveChunk(json: string): string {
-    const bytes = Buffer.from(json);
+  function saveChunk(json: string, encoded?: Buffer): string {
+    const bytes = encoded ?? Buffer.from(json, "utf8");
     const id = hash(bytes);
     if (!chunkIds.has(id)) {
       chunkIds.add(id);
-      chunks.push({ id, bytes });
+      if (options?.onChunk) options.onChunk(id, bytes);
+      else chunks.push({ id, bytes });
     }
     return id;
   }
@@ -108,7 +110,9 @@ function prepareReceipt(
   function saveStringList(json: string, count: number): unknown {
     const cached = stringListChunks.get(json);
     if (cached) return cached;
-    const id = saveChunk(json);
+    const bytes = Buffer.from(json, "utf8");
+    if (bytes.length + 1 > ARRAY_CHUNK_BYTES) return undefined;
+    const id = saveChunk(json, bytes);
     const marker = { $producerReceiptArray: [id], count };
     if (stringListChunks.size >= 16_384) stringListChunks.clear();
     stringListChunks.set(json, marker);
@@ -192,8 +196,8 @@ function prepareReceipt(
         if (allStringsFit) {
           checkBudget?.();
           const json = JSON.stringify(item);
-          if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
-            const marker = saveStringList(json, len);
+          const marker = saveStringList(json, len);
+          if (marker) {
             checkBudget?.();
             arrays.set(item, marker);
             return marker;
@@ -218,18 +222,22 @@ function prepareReceipt(
           const row = item[index];
           let json: string | undefined;
           if (row !== null && typeof row === "object") {
-            const classification = needsVisit(row);
-            if (classification === PLAIN_DIRECT) {
-              json = JSON.stringify(row);
+            if (options?.trustedPlain) {
+              json = JSON.stringify(visit(row));
             } else {
-              const fast = classification === EXOTIC ? serializePlainPrimitiveObject(row) : null;
-              json = fast ?? JSON.stringify(visit(row));
+              const classification = needsVisit(row);
+              if (classification === PLAIN_DIRECT) {
+                json = JSON.stringify(row);
+              } else {
+                const fast = classification === EXOTIC ? serializePlainPrimitiveObject(row) : null;
+                json = fast ?? JSON.stringify(visit(row));
+              }
             }
           } else {
             json = JSON.stringify(row);
           }
           if (json === undefined) throw new Error("Unserializable producer receipt row");
-          const size = (/^[\x00-\x7f]*$/.test(json) ? json.length : Buffer.byteLength(json)) + 1;
+          const size = Buffer.byteLength(json, "utf8") + 1;
           if (size + 2 > ARRAY_CHUNK_BYTES)
             throw new Error("Producer receipt row exceeds chunk limit");
           if (bytes + size > ARRAY_CHUNK_BYTES) flush();
@@ -257,8 +265,8 @@ function prepareReceipt(
         }
         if (allStrings && stringCharacters > 256 && stringCharacters <= ARRAY_CHUNK_BYTES) {
           const json = JSON.stringify(item);
-          if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
-            const marker = saveStringList(json, len);
+          const marker = saveStringList(json, len);
+          if (marker) {
             arrays.set(item, marker);
             return marker;
           }
@@ -279,6 +287,24 @@ function prepareReceipt(
       const out = copy ?? item;
       arrays.set(item, out);
       return out;
+    }
+    if (options?.trustedPlain) {
+      const rec = item as Record<string, unknown>;
+      let copy: Record<string, unknown> | undefined;
+      for (const key of Object.keys(rec)) {
+        const original = rec[key];
+        const next =
+          original !== null && typeof original === "object"
+            ? Array.isArray(original) && arrays.has(original)
+              ? arrays.get(original)
+              : visit(original)
+            : original;
+        if (next !== original) {
+          copy ??= { ...rec };
+          copy[key] = next;
+        }
+      }
+      return copy ?? item;
     }
     if ("$producerReceiptArray" in item || "$producerReceiptVersion" in item)
       throw new Error("Reserved producer receipt field");
@@ -352,30 +378,36 @@ export function encodeReceipt(value: unknown, checkBudget?: () => void): Encoded
 
 export async function encodeReceiptAsync(
   value: unknown,
-  checkBudget?: () => void
+  checkBudget?: () => void,
+  options?: { trustedPlain?: boolean }
 ): Promise<EncodedReceipt> {
   const chunks: ReceiptChunk[] = [];
-  const pending = new Set<Promise<void>>();
+  const pending: Promise<void>[] = [];
+  const lanes: Promise<void>[] = Array.from({ length: COMPRESSION_LANES }, () => Promise.resolve());
   let failure: { index: number; error: unknown } | undefined;
-  const { json, chunks: rawChunks } = prepareReceipt(value, checkBudget);
+  let json: string;
   try {
-    for (let index = 0; index < rawChunks.length; index++) {
-      const { id, bytes } = rawChunks[index];
-      checkBudget?.();
-      const slot = index;
-      const job: Promise<void> = gzipAsync(bytes, GZIP_OPTIONS)
-        .then((compressed) => {
-          checkBudget?.();
-          chunks[slot] = newChunk(id, compressed.toString("base64"));
-        })
-        .catch((error: unknown) => {
-          if (!failure || slot < failure.index) failure = { index: slot, error };
-        })
-        .finally(() => pending.delete(job));
-      pending.add(job);
-      if (pending.size >= COMPRESSION_LANES) await Promise.race(pending);
-      if (failure) break;
-    }
+    ({ json } = prepareReceipt(value, checkBudget, {
+      trustedPlain: options?.trustedPlain,
+      onChunk: (id, bytes) => {
+        const slot = pending.length;
+        const lane = slot % COMPRESSION_LANES;
+        const compression =
+          slot < COMPRESSION_LANES
+            ? gzipAsync(bytes, GZIP_OPTIONS)
+            : lanes[lane]!.then(() => gzipAsync(bytes, GZIP_OPTIONS));
+        const job = compression
+          .then((compressed) => {
+            checkBudget?.();
+            chunks[slot] = newChunk(id, compressed.toString("base64"));
+          })
+          .catch((error: unknown) => {
+            if (!failure || slot < failure.index) failure = { index: slot, error };
+          });
+        lanes[lane] = job;
+        pending.push(job);
+      },
+    }));
   } finally {
     await Promise.all(pending);
   }

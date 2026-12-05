@@ -8,6 +8,7 @@ import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
 import { producerPayableId } from "@/lib/market/producerMarket/payablesRules";
 import { prepareProducerSector } from "./producerSectorPlan";
 import {
+  createProducerWallets,
   producerWalletId,
   LIVE_MARKET_EXECUTION_BUDGET_MS,
   liveMarketExecutionBudgetMs,
@@ -97,6 +98,17 @@ function fixture() {
 }
 
 describe("corporation producer market phase", () => {
+  it("writes only wallets missing from the projected id read", async () => {
+    const { db, memory, input } = fixture();
+    const accounts = memory.collection("producerEconomyAccounts");
+    const writes = vi.spyOn(accounts, "bulkWrite");
+    await createProducerWallets(db, "world", input.walletScopes);
+    expect(writes).toHaveBeenCalledTimes(1);
+    await createProducerWallets(db, "world", input.walletScopes);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(accounts.docs).toHaveLength(2);
+  });
+
   it.each([false, true])(
     "replays a retained-stock sale and its historical quote memo after a crash, afterWrite=%s",
     async (afterWrite) => {

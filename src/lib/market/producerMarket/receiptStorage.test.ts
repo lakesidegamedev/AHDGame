@@ -247,6 +247,20 @@ describe("chunked producer receipts", () => {
     expect(restored.rows[0].shortList).toBe(restored.shortList);
   });
 
+  it("keeps v2 bytes for trusted plain rows with shared supplier lists", async () => {
+    const supplierOfferIds = Array.from({ length: 180 }, (_, i) => `supplier:${i}`);
+    const rows = Array.from({ length: 240 }, (_, id) => ({
+      id,
+      supplierOfferIds,
+      eligibleOfferIds: supplierOfferIds,
+      amount: id / 7,
+    }));
+    const source = { supplierOfferIds, rows };
+    const trusted = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    expect(trusted).toEqual(await encodeReceiptAsync(source));
+    expect(trusted).toEqual(encodeReceipt(source));
+  });
+
   it("rejects invalid rows and still checks the budget across async compression", async () => {
     const rows = new Array<number>(129).fill(0);
     await expect(

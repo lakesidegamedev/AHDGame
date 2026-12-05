@@ -7,7 +7,10 @@ import {
   pendingSupplyCashPlans,
   replaySupplyPlan,
 } from "./supplyAgreementPlan";
-import type { SupplyAgreementSettlements } from "./settleSupplyAgreementsAllocation";
+import type {
+  SupplyAgreementDelivery,
+  SupplyAgreementSettlements,
+} from "./settleSupplyAgreementsAllocation";
 
 function fixture() {
   const fixture = createTransactionalMemoryDb();
@@ -28,11 +31,11 @@ function plan(): SupplyAgreementSettlements & {
       ["seller", 100],
     ]),
     txEntries: [],
-    settledCount: 2500,
+    settledCount: 3001,
     totalPremiumAnchor: 100,
     settledPremiums: [],
     damages: [],
-    deliveries: Array.from({ length: 2500 }, () => ({
+    deliveries: Array.from({ length: 3001 }, () => ({
       agreementId: new ObjectId().toString(),
       supplierCorpId: "seller",
       buyerCorpId: "buyer",
@@ -85,8 +88,8 @@ describe("frozen supply cash and bounded receipt tails", () => {
     expect(memory.collection("bankMoneyMoves").docs).toHaveLength(0);
     expect(freshPartCount).toBeUndefined();
     const manifest = await run();
-    expect(freshPartCount).toBe(3);
-    expect(manifest.chunkKeys).toHaveLength(3);
+    expect(freshPartCount).toBe(2);
+    expect(manifest.chunkKeys).toHaveLength(2);
     expect(memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual([
       900, 100,
     ]);
@@ -124,13 +127,50 @@ describe("frozen supply cash and bounded receipt tails", () => {
     };
     await expect(replaySupplyPlan(fault.db, manifest, apply, freshParts)).rejects.toThrow();
     expect(fault.crashed).toBe(true);
-    expect(memory.collection("projectionCount").docs[0].count).toBeGreaterThanOrEqual(1024);
-    expect(memory.collection("projectionCount").docs[0].count).toBeLessThan(2500);
+    expect(memory.collection("projectionCount").docs[0].count).toBeGreaterThanOrEqual(3000);
+    expect(memory.collection("projectionCount").docs[0].count).toBeLessThan(3001);
     expect(await pendingSupplyCashPlans(db)).toEqual([manifest]);
     await replaySupplyPlan(fault.db, manifest, apply);
-    expect(memory.collection("projectionCount").docs[0].count).toBe(2500);
+    expect(memory.collection("projectionCount").docs[0].count).toBe(3001);
     expect(await pendingSupplyCashPlans(db)).toEqual([]);
     await replaySupplyPlan(fault.db, manifest, apply);
-    expect(memory.collection("projectionCount").docs[0].count).toBe(2500);
+    expect(memory.collection("projectionCount").docs[0].count).toBe(3001);
+  });
+  it("omits repeat-zero projections but keeps the initial zero transition", async () => {
+    const { db, memory } = fixture();
+    const base: SupplyAgreementDelivery = {
+      agreementId: new ObjectId().toString(),
+      supplierCorpId: "seller",
+      buyerCorpId: "buyer",
+      commodity: "food",
+      contractedUnits: 10,
+      deliveredUnits: 0,
+      turn: 5,
+    };
+    const repeated = { ...base, previousDeliveredUnits: 0, previousTurn: 4 };
+    const initial = { ...base, agreementId: new ObjectId().toString() };
+    const repriced = {
+      ...repeated,
+      agreementId: new ObjectId().toString(),
+      marketUnitPrice: 3,
+      previousMarketUnitPrice: 2,
+      contractUnitPrice: 4,
+      previousContractUnitPrice: 4,
+    };
+    const manifest = await prepareSupplyCashPlan(db, 5, new Date(0), async () => ({
+      deltaByCorp: new Map(),
+      txEntries: [],
+      settledCount: 0,
+      totalPremiumAnchor: 0,
+      settledPremiums: [],
+      deliveries: [repeated, initial, repriced],
+      damages: [],
+      cashClosings: [],
+    }));
+    expect(manifest.chunkKeys).toHaveLength(1);
+    const chunk = memory
+      .collection("bankMoneyMoves")
+      .docs.find((row) => row.phase === "supply-agreement-plan-chunk");
+    expect(chunk?.result).toMatchObject({ deliveries: [initial, repriced] });
   });
 });

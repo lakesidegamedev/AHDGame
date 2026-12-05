@@ -62,9 +62,16 @@ export async function createProducerWallets(
   const unique = new Map(scopes.map((scope) => [producerWalletId(worldEpoch, scope), scope]));
   const entries = [...unique];
   if (entries.length === 0) return;
-  // One unordered bulk write; the driver splits it into server-sized batches.
-  await producerEconomyAccountsCollection(db).bulkWrite(
-    entries.map(([_id, scope]) => ({
+  const collection = producerEconomyAccountsCollection(db);
+  const existing = await collection
+    .find({ _id: { $in: entries.map(([_id]) => _id) } }, { projection: { _id: 1 } })
+    .toArray();
+  const existingIds = new Set(existing.map((wallet) => wallet._id));
+  const missing = entries.filter(([_id]) => !existingIds.has(_id));
+  if (missing.length === 0) return;
+  // Upserts cover another turn host creating a wallet after the projected read.
+  await collection.bulkWrite(
+    missing.map(([_id, scope]) => ({
       updateOne: {
         filter: {
           _id,

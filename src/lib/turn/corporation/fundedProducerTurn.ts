@@ -705,34 +705,38 @@ async function prepareRunFundedProducerTurn(
   // the outlay being minted. Unspent funding returns to it at close.
   if (treasuryReady.status === "rejected") throw treasuryReady.reason;
   const treasuryFunded = treasuryReady.value;
-  if (treasuryFunded)
-    await apply(
-      treasuryPublicFundingMoves(
-        worldEpoch,
-        turn,
-        publicFundingRows.flatMap((row) => {
-          const budget = treasuryFunded.get(row.countryId);
-          if (!budget) return [];
-          return [
-            {
-              ...row,
-              budgetId: budget.budgetId,
-              amountLocal: treasuryPublicFunding({
-                requestedLocal: row.amountLocal,
-                bookPrimarySpendingPerTurn: budget.bookPrimaryPerTurn,
-                scale: budget.scale,
-                treasuryCashLocal: budget.cashLocal,
-              }),
-            },
-          ];
-        })
-      ),
-      { tolerateRejected: true }
-    );
-  else
-    await apply(
-      batchProducerMoves(worldEpoch, turn, publicFundingMoves(worldEpoch, turn, publicFundingRows))
-    );
+  const publicFunding = () =>
+    treasuryFunded
+      ? apply(
+          treasuryPublicFundingMoves(
+            worldEpoch,
+            turn,
+            publicFundingRows.flatMap((row) => {
+              const budget = treasuryFunded.get(row.countryId);
+              if (!budget) return [];
+              return [
+                {
+                  ...row,
+                  budgetId: budget.budgetId,
+                  amountLocal: treasuryPublicFunding({
+                    requestedLocal: row.amountLocal,
+                    bookPrimarySpendingPerTurn: budget.bookPrimaryPerTurn,
+                    scale: budget.scale,
+                    treasuryCashLocal: budget.cashLocal,
+                  }),
+                },
+              ];
+            })
+          ),
+          { tolerateRejected: true }
+        )
+      : apply(
+          batchProducerMoves(
+            worldEpoch,
+            turn,
+            publicFundingMoves(worldEpoch, turn, publicFundingRows)
+          )
+        );
   const { statePublicFunded, moves: statePublicMoves } = planStatePublicFundingMoves({
     worldEpoch,
     turn,
@@ -801,6 +805,7 @@ async function prepareRunFundedProducerTurn(
   const investmentBatch = batchProducerMoves(worldEpoch, turn, investmentMoves);
   const backgroundBatch = batchProducerMoves(worldEpoch, turn, backgroundMoves);
   const funding = await Promise.allSettled([
+    publicFunding(),
     statePublicMoves.length > 0
       ? apply(statePublicMoves, {
           tolerateRejected: true,
