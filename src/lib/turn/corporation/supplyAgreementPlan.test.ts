@@ -6,6 +6,7 @@ import {
   prepareSupplyCashPlan,
   pendingSupplyCashPlans,
   replaySupplyPlan,
+  loadSupplyPlanParts,
 } from "./supplyAgreementPlan";
 import type {
   SupplyAgreementDelivery,
@@ -90,6 +91,9 @@ describe("frozen supply cash and bounded receipt tails", () => {
     const manifest = await run();
     expect(freshPartCount).toBe(2);
     expect(manifest.chunkKeys).toHaveLength(2);
+    expect(
+      (await loadSupplyPlanParts(fault.db, manifest)).flatMap((part) => part.deliveries)
+    ).toHaveLength(3001);
     expect(memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual([
       900, 100,
     ]);
@@ -157,13 +161,19 @@ describe("frozen supply cash and bounded receipt tails", () => {
       contractUnitPrice: 4,
       previousContractUnitPrice: 4,
     };
+    const paid = { ...repriced, agreementId: new ObjectId().toString(), buyerCashDeltaLocal: -1 };
+    const penalized = {
+      ...repriced,
+      agreementId: new ObjectId().toString(),
+      penaltyAnchor: 1,
+    };
     const manifest = await prepareSupplyCashPlan(db, 5, new Date(0), async () => ({
       deltaByCorp: new Map(),
       txEntries: [],
       settledCount: 0,
       totalPremiumAnchor: 0,
       settledPremiums: [],
-      deliveries: [repeated, initial, repriced],
+      deliveries: [repeated, initial, repriced, paid, penalized],
       damages: [],
       cashClosings: [],
     }));
@@ -171,6 +181,6 @@ describe("frozen supply cash and bounded receipt tails", () => {
     const chunk = memory
       .collection("bankMoneyMoves")
       .docs.find((row) => row.phase === "supply-agreement-plan-chunk");
-    expect(chunk?.result).toMatchObject({ deliveries: [initial, repriced] });
+    expect(chunk?.result).toMatchObject({ deliveries: [initial, paid, penalized] });
   });
 });

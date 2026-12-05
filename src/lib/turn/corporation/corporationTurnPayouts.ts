@@ -4,6 +4,7 @@ import type { GameState } from "@/lib/db/types";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { type SettleableSupplyAgreement, settleSupplyAgreements } from "./settleSupplyAgreements";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { fundedSupplySettlementSummary } from "./rules/contractFundedDeliveries";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
@@ -370,6 +371,7 @@ export async function settleCorporationTurnPayouts({
             now,
             thresholds,
             pendingProjectionsResumed: supplyProjectionsResumed,
+            defer: deferAfterTurn,
           });
           return { settledCount: settled.settledCount, settledPremiums: settled.settledPremiums };
         }
