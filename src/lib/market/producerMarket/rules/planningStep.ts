@@ -12,8 +12,11 @@ export function tightenProducerPlanningOscillation(
   if (!reversed && reversalCount < 2) return undefined;
   return {
     reversalCount: reversed ? Math.min(255, reversalCount + 1) : reversalCount,
-    // Keep tightening after a second reversal, even through same-direction steps.
-    oscillationBound: reversalCount === 0 ? Math.abs(previousDelta) : oscillationBound * 0.5,
+    // Contract persistent cycles on every step, including same-direction steps.
+    oscillationBound:
+      reversalCount === 0
+        ? Math.abs(previousDelta)
+        : oscillationBound * (reversalCount >= 2 ? 0.25 : 0.5),
   };
 }
 

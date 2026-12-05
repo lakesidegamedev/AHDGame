@@ -140,6 +140,19 @@ export class PreparedRustMarket {
     return this.planning;
   }
 
+  settleCreditPass() {
+    this.setWholeUnits(true);
+    const { u32s, f64s } = this.packed;
+    u32s[0] = this.baseFlags | HF_OMIT_RECEIPT_FILLS;
+    const bytes = this.settle(u32s, f64s);
+    const values = new Float64Array(
+      bytes.buffer,
+      bytes.byteOffset + MARKET_OUTPUT_HEADER_BYTES,
+      this.creditStart
+    );
+    return { accountCash: (index: number) => values[index] };
+  }
+
   settleFullPass({
     trackCountryBooks = this.input.trackCountryBooks,
     omitReceiptFills = this.input.omitReceiptFills,
@@ -274,6 +287,12 @@ export function bindPreparedProductionMarket(
       let index = 0;
       for (const value of cash.values()) market.setAccountCash(index++, value);
       return market.settleFullPass(options);
+    },
+    settleCreditPass: () => {
+      patch();
+      let index = 0;
+      for (const value of cash.values()) market.setAccountCash(index++, value);
+      return market.settleCreditPass();
     },
     orderIndex: (id: string) => market.orderIndex(id),
     creditAccounts,
