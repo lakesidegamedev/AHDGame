@@ -20,6 +20,7 @@ import {
   buildNppMarketEntryDiagnostic,
 } from "@/lib/turn/npp/entryDiagnostics";
 import { bucketKey } from "@/lib/market/marketBuckets";
+import { isPhysicallyShort } from "@/lib/turn/npp/rules/marketSaturation";
 import { ORDINARY_ENTRY_MIN_SHORTAGE } from "@/lib/turn/npp/nppCorporationTuning";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { MarketCandidate } from "@/lib/turn/npp/marketCandidates";
@@ -157,7 +158,17 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
       )
     : undefined;
   const expansionShortageScore = entryCandidateShortageScore ?? 1;
-  const criticalShortage = expansionShortageScore >= ESSENTIAL_SHORTAGE_SCORE;
+  // Require a confirmed physical shortage (unmet demand > 0), not just a high
+  // nominal price ratio from cumulative inflation, so AI corps never pile into
+  // glutted goods (e.g. -64% building_materials or -31% consumer_goods).
+  const entryCandidatePhysicallyShort =
+    entryCandidate != null
+      ? isPhysicallyShort(placementSignals?.unmetDemandUnitsOf, () =>
+          placementSignals!.unmetDemandUnitsOf!(entryCandidate, { aggregate: "max" })
+        )
+      : false;
+  const criticalShortage =
+    expansionShortageScore >= ESSENTIAL_SHORTAGE_SCORE && entryCandidatePhysicallyShort;
   // A measured critical shortage is demand evidence in its own right. Let it
   // bypass the backward-looking profit and margin screen, but none of the
   // entry rails below: cohort, logistics, cash, build sizing and queue pacing
