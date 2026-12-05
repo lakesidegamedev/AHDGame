@@ -256,7 +256,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/lib/banking/moneyMove.ts",
     owner: "deliverCashLegsInBatch",
     argument: "collection",
-    scopeHash: "9881de4b74281f23433283837c3919123372613a5a1782f5bf585b03d25ccb7c",
+    scopeHash: "5ccc1da09109abb8b5721094e92dc7946d81e7756f0c7ca218d3ed1ba6cb6051",
     count: 1,
     reason: "The persisted transaction or recovery record carries its destination collection.",
   },

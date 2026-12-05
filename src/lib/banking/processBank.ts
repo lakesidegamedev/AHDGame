@@ -71,6 +71,15 @@ export type BankPassCaches = {
   >;
   /** Batched mode: the turn's transaction-log thresholds, read once. */
   txThresholds?: TxThresholds;
+  /** Batched mode: player depositors keyed by `<currency>:<bankIdHex>`, preloaded with lock keys. */
+  depositorsByBankKey?: ReadonlyMap<
+    string,
+    readonly {
+      _id: ObjectId;
+      name?: string;
+      currencyBalances?: { savings?: Partial<Record<CurrencyCode, number>> };
+    }[]
+  >;
 };
 
 export type BankPassResult = {
@@ -133,15 +142,19 @@ export async function processOneBank(
   const playerDepositsAreLiabilities = savingsReadsAuthoritative(policy, currency);
   const sheetOptions = { playerDepositsAreLiabilities };
 
-  // (a) Player depositors, loaded once — the total here and the interest pass
+  // (a) Player depositors, loaded once. The total here and the interest pass
   // in (c) below use the same rows (NPC flow in (b) does not touch player
-  // savings, so reading them up front is equivalent).
-  const depositors = await charactersCollection(db)
-    .find({ [`currencyBalances.savingsHolder.${currency}`]: bankIdHex })
-    // `name` is projected for the interest ledger legs in (c): the alternative
-    // is one lookup per depositor per bank per turn.
-    .project({ _id: 1, name: 1, [`currencyBalances.savings.${currency}`]: 1 })
-    .toArray();
+  // savings, so reading them up front is equivalent). When the pass already
+  // preloaded depositors alongside lock keys, reuse that snapshot directly.
+  const preloadedDepositors = caches.depositorsByBankKey?.get(`${currency}:${bankIdHex}`);
+  const depositors =
+    preloadedDepositors ??
+    (await charactersCollection(db)
+      .find({ [`currencyBalances.savingsHolder.${currency}`]: bankIdHex })
+      // `name` is projected for the interest ledger legs in (c): the alternative
+      // is one lookup per depositor per bank per turn.
+      .project({ _id: 1, name: 1, [`currencyBalances.savings.${currency}`]: 1 })
+      .toArray());
   const depositorNameById = new Map(
     depositors.map((ch) => [ch._id.toString(), ch.name ?? "Depositor"])
   );

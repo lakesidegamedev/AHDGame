@@ -144,17 +144,21 @@ export function runRustSettleProducerMarket(
   };
   const laneComm: number[] = [];
   const laneBook: number[] = [];
-  const laneMap = new Map<string, number>();
+  const lanesByCommodity = new Map<number, Map<number, number>>();
   const internLane = (c: string, b: string): { lane: number; ci: number; bi: number } => {
     const ci = internComm(c);
     const bi = internBook(b);
-    const k = `${ci}\0${bi}`;
-    let lane = laneMap.get(k);
+    let lanes = lanesByCommodity.get(ci);
+    if (!lanes) {
+      lanes = new Map();
+      lanesByCommodity.set(ci, lanes);
+    }
+    let lane = lanes.get(bi);
     if (lane === undefined) {
       lane = laneComm.length;
       laneComm.push(ci);
       laneBook.push(bi);
-      laneMap.set(k, lane);
+      lanes.set(bi, lane);
     }
     return { lane, ci, bi };
   };
@@ -720,6 +724,7 @@ export function runRustSettleProducerMarket(
   ru += outTotalSupElems;
 
   const fills: ProducerTradeReceipt["fills"] = new Array(outNumFills);
+  const inputOrdersArr = input.orders;
   for (let i = 0; i < outNumFills; i++) {
     const unitPrice = outF64[rf++];
     const units = outF64[rf++];
@@ -733,19 +738,21 @@ export function runRustSettleProducerMarket(
     const sb = outU32[ub + 5];
     const supSetIdx = outU32[ub + 6];
     const fill: ProducerTradeReceipt["fills"][number] = {
-      orderId: input.orders[oi].id,
+      orderId: inputOrdersArr[oi].id,
       kind: (fl & FL_INTERNAL) !== 0 ? "internalTransfer" : "sale",
       unitPrice,
       units,
     };
-    if (!Number.isNaN(reservedUnits)) fill.reservedUnits = reservedUnits;
+    if (reservedUnits === reservedUnits) fill.reservedUnits = reservedUnits;
     if (sc !== NONE) fill.sellerCountry = countryList[sc];
     if (bc !== NONE) fill.buyerCountry = countryList[bc];
     if (ss !== NONE) fill.sellerState = stateList[ss];
     if ((fl & FL_HOME_COUNTRY) !== 0) fill.homeCountry = true;
     if (sb !== NONE) fill.spillBook = bookList[sb];
-    if ((fl & FL_HAS_OWN_TIER) !== 0) fill.ownTier = ((fl >> 4) & 3) as 0 | 1 | 2;
-    if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
+    if (fl !== 0) {
+      if ((fl & FL_HAS_OWN_TIER) !== 0) fill.ownTier = ((fl >> 4) & 3) as 0 | 1 | 2;
+      if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
+    }
     if (supSetIdx !== NONE) fill.supplierOfferIds = supSetTable[supSetIdx];
     fills[i] = fill;
   }

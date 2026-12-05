@@ -239,7 +239,8 @@ describe("commodityPriceTurn", () => {
               }),
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
