@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
+import type { CountryId } from "@/lib/constants/countries";
 import { stubMarketizationDb } from "@/lib/test-utils/stubMarketizationDb";
 
 // Spied rather than stubbed: the assertion that the sweep CONSULTS the gate is
@@ -76,7 +77,7 @@ function makeOwnedSector(corp: Corporation, stateId: string): CorporateSector {
   } as unknown as CorporateSector;
 }
 
-function makeState(countryId: string, stateId: string) {
+function makeState(countryId: CountryId, stateId: string) {
   return { _id: stateId, countryId };
 }
 
@@ -84,7 +85,7 @@ function makeState(countryId: string, stateId: string) {
 function makeDb(rows: {
   corporations: Corporation[];
   corporateSectors: CorporateSector[];
-  states: { _id: string; countryId: string }[];
+  states: { _id: string; countryId: CountryId }[];
 }): Db {
   const find = (docs: unknown[]) => ({
     toArray: async () => docs,
