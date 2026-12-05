@@ -186,6 +186,8 @@ export async function emitBondTurnLedger(args: {
   govCouponByCountry: Map<string, { total: number; currency: CurrencyCode }>;
   turn: number;
   now: Date;
+  corpNameById?: ReadonlyMap<string, string>;
+  charNameById?: ReadonlyMap<string, string>;
 }): Promise<void> {
   const { db, txBondEntries, govCouponByCountry, turn, now } = args;
   if (txBondEntries.length > 0 || govCouponByCountry.size > 0) {
@@ -201,7 +203,7 @@ export async function emitBondTurnLedger(args: {
           .map((e) => e.charId)
           .filter(Boolean)
       ),
-    ];
+    ].filter((id) => !args.charNameById?.has(id!));
     const imperialCharIds = [
       ...new Set(
         txBondEntries
@@ -216,7 +218,7 @@ export async function emitBondTurnLedger(args: {
           .filter((e) => e.subjectType === "corporation" && e.subjectId)
           .map((e) => e.subjectId!.toString())
       ),
-    ];
+    ].filter((id) => !args.corpNameById?.has(id));
     const fundSubjectIds = [
       ...new Set(
         txBondEntries
@@ -253,11 +255,13 @@ export async function emitBondTurnLedger(args: {
     const regularNameById = new Map(
       regularNameDocs.map((c) => [c._id.toString(), c.name as string])
     );
+    for (const [id, name] of args.charNameById ?? []) regularNameById.set(id, name);
     const imperialNameById = new Map(
       imperialNameDocs.map((c) => [c._id.toString(), c.name as string])
     );
 
     const corpNameById = new Map(corpNameDocs.map((c) => [c._id.toString(), c.name as string]));
+    for (const [id, name] of args.corpNameById ?? []) corpNameById.set(id, name);
 
     const fundNameById = new Map(
       fundNameDocs.map((f) => [f._id.toString(), (f.name ?? "") as string])

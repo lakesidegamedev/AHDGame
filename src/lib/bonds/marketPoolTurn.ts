@@ -124,9 +124,36 @@ export async function sovereignFaceMaturingSoonByCurrency(
  */
 export async function latestMoneySupplyByCurrency(
   db: Db,
-  currencies: readonly CurrencyCode[]
+  currencies: readonly CurrencyCode[],
+  turn?: number
 ): Promise<Map<string, { m2?: number; turn: number; accountingVersion?: number }>> {
   if (currencies.length === 0) return new Map();
+  const requested = [...new Set(currencies)];
+  const previous = Number.isSafeInteger(turn)
+    ? await moneySupplySnapshotsCollection<{
+        currencyCode: string;
+        m2?: number;
+        turn: number;
+        accountingVersion?: number;
+      }>(db)
+        .find(
+          { currencyCode: { $in: requested }, turn: { $in: [turn!, turn! - 1] } },
+          { projection: { currencyCode: 1, m2: 1, turn: 1, accountingVersion: 1 } }
+        )
+        .toArray()
+    : [];
+  const found = new Map<
+    string,
+    { currencyCode?: string; m2?: number; turn: number; accountingVersion?: number }
+  >();
+  for (const row of previous) {
+    const existing = found.get(row.currencyCode);
+    if (!existing || row.turn > existing.turn) {
+      found.set(row.currencyCode, row);
+    }
+  }
+  const missing = requested.filter((currency) => !found.has(currency));
+  if (missing.length === 0) return found;
   const rows = await moneySupplySnapshotsCollection<{
     currencyCode: string;
     m2?: number;
@@ -134,7 +161,7 @@ export async function latestMoneySupplyByCurrency(
     accountingVersion?: number;
   }>(db)
     .aggregate<{ _id: string; m2?: number; turn: number; accountingVersion?: number }>([
-      { $match: { currencyCode: { $in: [...new Set(currencies)] } } },
+      { $match: { currencyCode: { $in: missing } } },
       { $sort: { currencyCode: 1, turn: -1 } },
       {
         $group: {
@@ -146,7 +173,15 @@ export async function latestMoneySupplyByCurrency(
       },
     ])
     .toArray();
-  return new Map(rows.map((row) => [row._id, row]));
+  for (const row of rows) {
+    found.set(row._id, {
+      currencyCode: row._id,
+      m2: row.m2,
+      turn: row.turn,
+      accountingVersion: row.accountingVersion,
+    });
+  }
+  return found;
 }
 
 export async function processBondMarketPoolTurn(
@@ -174,13 +209,15 @@ export async function processBondMarketPoolTurn(
   const [latestByCurrency, rolloverByCurrency, snapshotByCountry] = await Promise.all([
     latestMoneySupplyByCurrency(
       db,
-      pools.map((pool) => pool._id)
+      pools.map((pool) => pool._id),
+      turn
     ),
     sovereignFaceMaturingSoonByCurrency(db, turn),
     loadCountrySovereignSnapshots(db, countriesByPool.flat(), turn),
   ]);
 
   return withBondPoolLedgerBatch(db, context, async (batch) => {
+    const metadataOps: import("mongodb").AnyBulkWriteOperation<BondMarketPool>[] = [];
     for (const [index, pool] of pools.entries()) {
       const currency = pool._id;
       const latest = latestByCurrency.get(currency);
@@ -221,25 +258,32 @@ export async function processBondMarketPoolTurn(
         }
       }
 
-      await bondMarketPoolsCollection<BondMarketPool>(db).updateOne(
-        { _id: currency },
-        {
-          $set: {
-            targetCashLocal,
-            liquidityTargetLocal: liquidityTarget,
-            appetiteByCountry,
-            lastTurn: turn,
-            updatedAt: now,
-            ...(calibration.m2Local !== undefined
-              ? {
-                  m2Local: calibration.m2Local,
-                  poolAccountingVersion: calibration.poolAccountingVersion,
-                }
-              : {}),
+      metadataOps.push({
+        updateOne: {
+          filter: { _id: currency },
+          update: {
+            $set: {
+              targetCashLocal,
+              liquidityTargetLocal: liquidityTarget,
+              appetiteByCountry,
+              lastTurn: turn,
+              updatedAt: now,
+              ...(calibration.m2Local !== undefined
+                ? {
+                    m2Local: calibration.m2Local,
+                    poolAccountingVersion: calibration.poolAccountingVersion,
+                  }
+                : {}),
+            },
           },
-        }
-      );
+        },
+      });
       result.poolsProcessed++;
+    }
+    if (metadataOps.length) {
+      await bondMarketPoolsCollection<BondMarketPool>(db).bulkWrite(metadataOps, {
+        ordered: false,
+      });
     }
     return result;
   });

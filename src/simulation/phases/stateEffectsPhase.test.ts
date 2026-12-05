@@ -249,6 +249,7 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
     // Pure reporting runs after the lock is released (postLockReportingPhases.ts).
     for (const phase of [
       "gameHealthSnapshot",
+      "resetMetricRefresh",
       "partyHistorySnapshot",
       "researchTelemetry",
       "portfolioSnapshot",

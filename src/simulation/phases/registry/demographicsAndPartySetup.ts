@@ -190,7 +190,9 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
           runNppPhaseWithHourlyFallback(context, runtime, "nppBillSponsorship", () =>
             runNppBillSponsorshipForTurn(db, gameNow, realNow, newTurn)
           ),
-          runtime.runPhase("generateChallengers", () => processChallengerGeneration(gameNow)),
+          runNppPhaseWithHourlyFallback(context, runtime, "generateChallengers", () =>
+            processChallengerGeneration(gameNow)
+          ),
         ]);
 
         const nppResult = await runNppPhaseWithHourlyFallback(context, runtime, "nppBehavior", () =>
@@ -210,8 +212,11 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
 
         // Party renewal (#5704): after a national general election, NPP-run
         // parties may splinter, found or fold. Gated by the game-state flag.
-        const renewalResult = await runtime.runPhase("nppPartyRenewal", () =>
-          processPartyRenewal(db, newTurn)
+        const renewalResult = await runNppPhaseWithHourlyFallback(
+          context,
+          runtime,
+          "nppPartyRenewal",
+          () => processPartyRenewal(db, newTurn)
         );
         if (renewalResult) phaseResults.nppPartyRenewal = renewalResult;
       },

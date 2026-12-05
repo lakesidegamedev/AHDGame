@@ -9,11 +9,9 @@ import {
 } from "@/lib/db/collections/intelligence";
 import type { CountryId } from "@/lib/constants/countries";
 import type { IntelligenceAgency, IntelligenceNetwork } from "@/lib/db/types/intelligence";
+import type { FederalBudget } from "@/lib/db/types/federalBudget";
 import { OP_SLOTS_PER_TURN, TRADECRAFT_DEFAULT } from "@/lib/intelligence/config";
-import {
-  applyIntelligenceSettlement,
-  getIntelligenceAppropriation,
-} from "@/lib/db/collections/intelligenceAppropriation";
+import { getIntelligenceAppropriation } from "@/lib/db/collections/intelligenceAppropriation";
 import {
   intelligenceAccrualPerTurn,
   resolveIntelligenceLineFrom,
@@ -75,12 +73,22 @@ async function processIntelligenceTurnInTransaction(
   const budgetDocs = await (
     await getFederalBudgetCollection(db)
   )
-    .find({
-      $or: [
-        { "spending.byCategory.intelligence": { $gt: 0 } },
-        { countryId: { $in: [...networkOwners] } },
-      ],
-    })
+    .find(
+      {
+        $or: [
+          { "spending.byCategory.intelligence": { $gt: 0 } },
+          { countryId: { $in: [...networkOwners] } },
+        ],
+      },
+      {
+        projection: {
+          countryId: 1,
+          gdp: 1,
+          "spending.byCategory.intelligence": 1,
+          intelligenceAppropriation: 1,
+        },
+      }
+    )
     .toArray();
   const budgetByCountry = new Map(budgetDocs.map((b) => [b.countryId, b]));
   const owners = [...new Set([...budgetByCountry.keys(), ...networkOwners])];
@@ -88,6 +96,7 @@ async function processIntelligenceTurnInTransaction(
   const fundedNetworkIds = new Set<string>();
   let countriesAccrued = 0;
   let networksStalled = 0;
+  const budgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];
 
   for (const owner of owners) {
     const budget = budgetByCountry.get(owner) ?? null;
@@ -131,9 +140,27 @@ async function processIntelligenceTurnInTransaction(
 
     // ONE guarded write for accrual and upkeep together. Splitting them would leave
     // the upkeep leg unguarded, and a replayed turn would charge it twice.
-    if (await applyIntelligenceSettlement(db, owner, turn, accrual - upkeepPaid)) {
-      countriesAccrued += 1;
-    }
+    if (!budget) continue;
+    budgetOps.push({
+      updateOne: {
+        filter: {
+          countryId: owner as CountryId,
+          "intelligenceAppropriation.accruedThroughTurn": { $lt: turn },
+        },
+        update: {
+          $inc: { "intelligenceAppropriation.balance": Math.round(accrual - upkeepPaid) },
+          $set: { "intelligenceAppropriation.accruedThroughTurn": turn },
+        },
+      },
+    });
+  }
+  if (budgetOps.length) {
+    const settled = await (
+      await getFederalBudgetCollection(db)
+    ).bulkWrite(budgetOps, { ordered: false });
+    if (settled.matchedCount !== budgetOps.length)
+      throw new Error("Intelligence appropriation changed during settlement");
+    countriesAccrued = settled.modifiedCount;
   }
 
   const networkOps: AnyBulkWriteOperation<IntelligenceNetwork>[] = [];

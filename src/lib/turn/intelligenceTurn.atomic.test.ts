@@ -44,7 +44,7 @@ function fixture() {
 }
 describe("intelligence funding and network delivery", () => {
   it.each([
-    { collection: "federalBudget", op: "updateOne" as const },
+    { collection: "federalBudget", op: "bulkWrite" as const },
     { collection: "intelligenceNetworks", op: "bulkWrite" as const },
     { collection: "intelligenceAgencies", op: "bulkWrite" as const },
     { collection: "bankMoneyMoves", op: "insertOne" as const },

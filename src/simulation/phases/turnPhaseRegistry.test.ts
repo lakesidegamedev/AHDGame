@@ -238,7 +238,8 @@ describe("turn phase registry", () => {
     }
 
     expect(postLockReportingSteps[0]?.key).toBe("turnHealth");
-    expect(postLockReportingSteps[1]?.phases).toEqual(expect.arrayContaining(phases));
+    expect(postLockReportingSteps[1]?.key).toBe("resetMetricRefresh");
+    expect(postLockReportingSteps[2]?.phases).toEqual(expect.arrayContaining(phases));
     for (const phase of phases) {
       expect(runPhase).not.toHaveBeenCalledWith(phase, expect.any(Function));
     }

@@ -1,12 +1,22 @@
 import { ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
+import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 
 const calls: Array<{ phase: string; turn: number }> = [];
 const health = { severity: "ok" };
 
 vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/ledger/reconcile", () => ({ reconcileTurn: vi.fn() }));
+vi.mock("@/lib/resetMetrics/refreshTurn", () => ({
+  refreshResetMetricSnapshotsTurn: vi.fn(async ({ turn }: { turn: number }) => {
+    calls.push({ phase: "resetMetricRefresh", turn });
+    return { boards: 0, advanced: 0, replayed: 0 };
+  }),
+}));
+vi.mock("@/lib/resetMetrics/collectOwnerReadings", () => ({
+  collectResetMetricOwnerReadings: vi.fn(async () => ({})),
+}));
 vi.mock("@/lib/utils/approvalSnapshotRun", () => ({
   snapshotApprovalsForTurn: vi.fn(async (_db: unknown, turn: number) => {
     calls.push({ phase: "approvalSnapshot", turn });
@@ -108,6 +118,32 @@ describe("runCommittedTurnReporting", () => {
     vi.stubEnv("AHD_ANOMALY_SCAN_EVERY_TURNS", "");
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("refreshes v2 metrics from the committed game state before closing reports", async () => {
+    const receipt = {
+      worldId: "test-world",
+      revision: RESET_V2_SEED_REVISION.metrics,
+      sourceTurn: 1,
+      completedAt: "2026-01-01T00:00:00.000Z",
+      verificationHash: "test",
+      countries: ["US"],
+    };
+    const v2 = {
+      resetWorldId: "test-world",
+      metricsSystemVersion: "v2",
+      resetVersionSeeds: { metrics: receipt },
+    };
+    const { context } = harness({ currentTurn: 552, isProcessing: false, ...v2 });
+    Object.assign(context.gameState, v2);
+    await runCommittedTurnReporting({
+      context: context as never,
+      committedDurationMs: 80_000,
+      turnLogId: null,
+    });
+    expect(calls[0]?.phase).toBe("gameHealthSnapshot");
+    expect(calls[1]?.phase).toBe("resetMetricRefresh");
+    expect(calls.findIndex((call) => call.phase === "interestRateSnapshot")).toBeGreaterThan(1);
+  });
 
   it("grades health first, stamps every phase with the committed turn, and merges into the turn log", async () => {
     const { context, updateOne, collection } = harness({ currentTurn: 552, isProcessing: false });

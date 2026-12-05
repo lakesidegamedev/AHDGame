@@ -7,7 +7,6 @@
  */
 
 import type { Db } from "mongodb";
-import type { SovereignCrisisDecision } from "@/lib/db/types/sovereignCrisisDecision";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { applyRepudiateResolution } from "./resolution/repudiate";
 import type { CountryId } from "@/lib/constants/countries";
@@ -40,18 +39,21 @@ export async function processCrisisAutoActions(
   // Disabled countries are gated from entering crisisPending (crisisDetection.ts
   // access guard), so scanning all is safe.
   const budgets = await federalBudgetCollection(db)
-    .find({
-      sovereignCrisisState: "crisisPending",
-      // Turn-first expiry (freezes on pause) with a wall-clock fallback for any
-      // crisis fired before `crisisAutoActionAt.turn` existed.
-      $or: [
-        { "crisisAutoActionAt.turn": { $lte: currentTurn } },
-        {
-          "crisisAutoActionAt.turn": { $exists: false },
-          "crisisAutoActionAt.realtimeMs": { $lte: realtimeMs },
-        },
-      ],
-    })
+    .find(
+      {
+        sovereignCrisisState: "crisisPending",
+        // Turn-first expiry (freezes on pause) with a wall-clock fallback for any
+        // crisis fired before `crisisAutoActionAt.turn` existed.
+        $or: [
+          { "crisisAutoActionAt.turn": { $lte: currentTurn } },
+          {
+            "crisisAutoActionAt.turn": { $exists: false },
+            "crisisAutoActionAt.realtimeMs": { $lte: realtimeMs },
+          },
+        ],
+      },
+      { projection: { _id: 1, countryId: 1, crisisAutoActionAt: 1 } }
+    )
     .toArray();
 
   report.countriesChecked = budgets.length;
