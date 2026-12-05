@@ -17,6 +17,7 @@ import { unsoldReadingsFor } from "@/lib/corporations/rules/unsoldReason";
 import { fundedClearingReading } from "@/lib/corporations/fundedClearingReading";
 import { fundedSaleRecord } from "@/lib/corporations/rules/fundedSaleRecord";
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
+import { applyPrecursorRecipePull } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { buildMarketContext } from "@/lib/market/marketContext";
 import { getMarketSystemMode } from "@/lib/market/featureFlag";
 import { billedInputUnitPrice } from "@/lib/corporations/rules/inputBoughtUnits";
@@ -270,6 +271,8 @@ export async function buildSectorCommoditySections(args: {
   laneClearingTurn?: number;
   /** Last settled turn's market-wide orders by buyer kind, for naming who bought. */
   buyerDemand?: readonly FundedBuyerDemandRow[];
+  /** Active consumer-economy share (0..1) so UI demand flows match turn-engine precursor inputs. */
+  consumerShare?: number;
 }) {
   const {
     sector,
@@ -303,9 +306,37 @@ export async function buildSectorCommoditySections(args: {
       commodity: commodity as CommodityType,
       rate: rate as number,
     }));
-  const demandFlows = Object.entries(effectiveRates.demand).map(([commodity, rate]) => ({
-    commodity: commodity as CommodityType,
-    rate: rate as number,
+  // Apply the exact same precursor recipe overlay the turn engine bills so
+  // inputs like oil/steel for logistics are visible in the sector UI.
+  const effectiveDemandMap =
+    (args.consumerShare ?? 0) > 0
+      ? applyPrecursorRecipePull(sectorType, effectiveRates.demand, args.consumerShare ?? 0)
+      : effectiveRates.demand;
+  const demandFlowMap = new Map<CommodityType, number>();
+  for (const [commodity, rate] of Object.entries(effectiveDemandMap)) {
+    if (typeof rate === "number" && rate > 0) {
+      demandFlowMap.set(commodity as CommodityType, rate);
+    }
+  }
+  // Also union any input present in this plant's fresh settled receipt so no
+  // billed input can ever disappear from the UI shopping list.
+  const freshReceipt = fundedSaleRecord(sector.producerSettlement, args.currentTurn);
+  if (freshReceipt?.inputReceipts) {
+    for (const row of freshReceipt.inputReceipts) {
+      const c = row.commodity as CommodityType;
+      if (!demandFlowMap.has(c) && (row.neededUnits > 0 || row.arrivedUnits > 0)) {
+        const bp = COMMODITY_BASE_PRICES[c];
+        const impliedRate =
+          sectorRevenueAnchor > 0 && bp > 0
+            ? Math.max(0.001, (row.neededUnits * 24 * bp) / sectorRevenueAnchor)
+            : 0.01;
+        demandFlowMap.set(c, impliedRate);
+      }
+    }
+  }
+  const demandFlows = [...demandFlowMap.entries()].map(([commodity, rate]) => ({
+    commodity,
+    rate,
   }));
   const totalSupplyRate = supplyFlows.reduce((sum, f) => sum + f.rate, 0);
   const totalDemandRate = demandFlows.reduce((sum, f) => sum + f.rate, 0);

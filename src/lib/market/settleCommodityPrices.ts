@@ -546,11 +546,13 @@ export async function settleCommodityPrices(
   );
 
   let fundedBookRows: readonly FundedCountryBookRow[] | undefined;
+  let fundedLaneClearingPrices: Readonly<Record<string, number>> | undefined;
   if (context.producerPath === "funded") {
     const outcomes = await producerMarketOutcomesCollection<{
       _id: string;
       rows: FundedLedgerRow[];
       books?: FundedCountryBookRow[];
+      laneClearingPrices?: Record<string, number>;
     }>(context.db).findOne({ _id: `${context.presetState?.worldEpochId}:${context.turn}` });
     if (!outcomes) throw new Error(`Funded turn ${context.turn} has no settled supply and demand`);
     const funded = fundedLedgers(outcomes.rows);
@@ -569,6 +571,7 @@ export async function settleCommodityPrices(
     ))
       byCountry.set(countryId, m);
     fundedBookRows = outcomes.books;
+    fundedLaneClearingPrices = outcomes.laneClearingPrices;
   }
   // The funded market already knows which country's buyers ordered and which
   // units actually crossed a border. Price from that measured book when the
@@ -587,6 +590,7 @@ export async function settleCommodityPrices(
     scarcityDriftEnabled,
     commodityFixStage: context.commodityFixStage,
     fundedPricing: context.producerPath === "funded",
+    laneClearingPrices: fundedLaneClearingPrices,
     fundedPricePace: {
       maxMove: context.fixStageCfg?.producerPriceMaxMove,
       scarcityMaxMove: context.fixStageCfg?.producerScarcityMaxMove,
