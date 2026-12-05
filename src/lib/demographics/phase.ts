@@ -346,7 +346,8 @@ export async function runDemographicFlows(
   let v2Opening: Awaited<ReturnType<typeof resetCohortOpeningCalibration>> | undefined;
   let migrationLaws: Awaited<ReturnType<typeof loadMigrationLawPositions>> | undefined;
   if (v2Countries.size > 0) {
-    if (!gameState?.resetWorldId) throw new Error("V2 cohorts lack their reset world identity");
+    if (typeof gameState?.resetWorldId !== "string" || !gameState.resetWorldId)
+      throw new Error("V2 cohorts lack their reset world identity");
     const healthBoardsQuery = resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
       .find(
         {

@@ -1,5 +1,5 @@
 import { writeCrisisApprovalPressure } from "@/lib/approval/nationalCrisisApproval";
-import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
+import { ObjectId, type Db, type Document } from "mongodb";
 import { logWireEvent } from "@/lib/wireEvent";
 import { createNotifications } from "@/lib/notifications";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
@@ -694,30 +694,35 @@ async function applyProfitMarginEffects(
 ): Promise<void> {
   if (effects.length === 0) return;
 
-  const ops: AnyBulkWriteOperation<Document>[] = [];
+  const updates: Array<{ filter: Record<string, unknown>; update: Document[] }> = [];
   for (const effect of effects) {
     if (effect.effectType === "decay") continue;
     const filter: Record<string, unknown> = { stateId: { $in: targetStateIds } };
     if (effect.sectorType) filter.sectorType = effect.sectorType;
     if (effect.strategyId) filter.strategyId = effect.strategyId;
 
-    ops.push({
-      updateMany: {
-        filter,
-        update: [
-          {
-            $set: {
-              profitMargin: {
-                $max: [0, { $min: [100, { $add: ["$profitMargin", effect.value] }] }],
-              },
+    updates.push({
+      filter,
+      update: [
+        {
+          $set: {
+            profitMargin: {
+              $max: [0, { $min: [100, { $add: ["$profitMargin", effect.value] }] }],
             },
           },
-        ],
-      },
+        },
+      ],
     });
   }
-  // Overlapping effects clamp in order, even when they target the same sector.
-  if (ops.length) await corporateSectorsCollection<Document>(db).bulkWrite(ops, { ordered: true });
+  if (updates.length === 1) {
+    await corporateSectorsCollection<Document>(db).updateMany(updates[0].filter, updates[0].update);
+  } else if (updates.length > 1) {
+    // Overlapping effects clamp in order, even when they target the same sector.
+    await corporateSectorsCollection<Document>(db).bulkWrite(
+      updates.map((updateMany) => ({ updateMany })),
+      { ordered: true }
+    );
+  }
 }
 
 /**
