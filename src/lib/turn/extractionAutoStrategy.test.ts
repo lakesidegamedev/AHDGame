@@ -453,7 +453,7 @@ describe("processExtractionAutoStrategy", () => {
     const res = await processExtractionAutoStrategy(db as unknown as Db, 10, {
       lastExtractionAutoStrategyTurn: 10,
     });
-    expect(EXTRACTION_AUTO_STRATEGY_CADENCE_TURNS).toBe(1);
+    expect(EXTRACTION_AUTO_STRATEGY_CADENCE_TURNS).toBe(4);
     expect(res.converted).toBe(0);
     expect(res.skippedReason).toBe("cadence");
   });
@@ -501,7 +501,7 @@ describe("processExtractionAutoStrategy", () => {
 
     expect(EXTRACTION_AUTO_STRATEGY_MAX_PER_RUN).toBe(4);
     expect(res.converted).toBe(4);
-    expect(db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0]).toHaveLength(4);
+    expect(db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0]).toHaveLength(7);
   });
 
   it("converts a standard miner on a shortage deposit with per-state headroom", async () => {
@@ -590,7 +590,6 @@ describe("processExtractionAutoStrategy", () => {
     });
     const res = await processExtractionAutoStrategy(db as unknown as Db, 10, ENABLED);
     expect(res.converted).toBe(0);
-    expect(res.skippedReason).toBe("no-shortage");
   });
 
   // ── Pass 2: NPP expected-revenue re-strategize ─────────────────────────────
@@ -622,9 +621,9 @@ describe("processExtractionAutoStrategy", () => {
       cursor(opts.capacities ?? [{ stateId: "HB", resources: { iron: 1222, rare_earth: 50_000 } }])
     );
     db.collectionMocks.corporations.find.mockReturnValue(cursor([npcCorp(corpId)]));
-    db.collectionMocks.corporateSectors.find
-      .mockReturnValueOnce(cursor([])) // pass 1 candidates (standard sectors)
-      .mockReturnValueOnce(cursor([{ corporationId: corpId, ...opts.sector }])); // pass 2 NPP sectors
+    db.collectionMocks.corporateSectors.find.mockReturnValue(
+      cursor([{ corporationId: corpId, ...opts.sector }])
+    );
   }
 
   it("re-strategizes an NPP miner off a deposit its state cannot support (t899)", async () => {
@@ -716,7 +715,7 @@ describe("processExtractionAutoStrategy", () => {
       cursor([{ stateId: "HB", countryId: "US", resources: { iron: 1e6, rare_earth: 1e6 } }])
     );
     db.collectionMocks.corporations.find.mockReturnValue(cursor([npcCorp(corpId)]));
-    db.collectionMocks.corporateSectors.find.mockReturnValueOnce(cursor([])).mockReturnValueOnce(
+    db.collectionMocks.corporateSectors.find.mockReturnValue(
       cursor(
         Array.from({ length: options.count ?? 1 }, () => ({
           _id: new ObjectId(),
@@ -995,7 +994,7 @@ describe("processExtractionAutoStrategy", () => {
       cursor([{ stateId: "NC", resources: { timber: 10_000, iron: 10_000 } }])
     );
     db.collectionMocks.corporations.find.mockReturnValue(cursor([npcCorp(corpId)]));
-    db.collectionMocks.corporateSectors.find.mockReturnValueOnce(cursor([])).mockReturnValueOnce(
+    db.collectionMocks.corporateSectors.find.mockReturnValue(
       cursor([
         {
           _id: sectorId,

@@ -45,6 +45,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { stateMetricsCollection } from "@/lib/db/repositories/stateMetrics";
+import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 
 type DisasterFiscalLoss = Pick<Crisis, "_id" | "countryIds" | "autoDisasterFiscalCost">;
 type ExistingDisaster = DisasterFiscalLoss & Pick<Crisis, "templateKey" | "startTurn">;
@@ -55,15 +56,23 @@ interface ResilienceRow {
 }
 
 /** Accrue the whole loss once; only actually funded payments leave spendable cash. */
-export async function chargeDisasterFiscalLoss(db: Db, crisis: DisasterFiscalLoss): Promise<void> {
+export async function chargeDisasterFiscalLoss(
+  db: Db,
+  crisis: DisasterFiscalLoss,
+  treasuryCashLedgerEnabled?: boolean
+): Promise<void> {
   const amount = crisis.autoDisasterFiscalCost;
   if (!amount || amount <= 0) return;
   if (!Number.isFinite(amount)) throw new Error("Invalid disaster fiscal loss");
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { treasuryCashLedgerEnabled: 1 } }
-  );
-  if (config?.treasuryCashLedgerEnabled !== true) {
+  const ledgerEnabled =
+    treasuryCashLedgerEnabled ??
+    (
+      await gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { treasuryCashLedgerEnabled: 1 } }
+      )
+    )?.treasuryCashLedgerEnabled;
+  if (ledgerEnabled !== true) {
     await federalBudgetCollection(db).updateOne(
       {
         countryId: crisis.countryIds[0] as FederalBudget["countryId"],
@@ -181,7 +190,10 @@ export async function chargeDisasterFiscalLoss(db: Db, crisis: DisasterFiscalLos
   });
 }
 
-export async function settlePendingDisasterFiscalLosses(db: Db): Promise<void> {
+export async function settlePendingDisasterFiscalLosses(
+  db: Db,
+  treasuryCashLedgerEnabled?: boolean
+): Promise<void> {
   const pending = await crisesCollection(db)
     .find(
       { autoDisasterFiscalUnfundedCost: { $gt: 0 } },
@@ -189,7 +201,39 @@ export async function settlePendingDisasterFiscalLosses(db: Db): Promise<void> {
     )
     .limit(64)
     .toArray();
-  for (const crisis of pending) await chargeDisasterFiscalLoss(db, crisis);
+  if (pending.length === 0) return;
+  const countryIds = [...new Set(pending.flatMap((crisis) => crisis.countryIds))];
+  const [config, budgets] = await Promise.all([
+    treasuryCashLedgerEnabled === undefined
+      ? gameConfigCollection(db).findOne(
+          { _id: "default" },
+          { projection: { treasuryCashLedgerEnabled: 1 } }
+        )
+      : { treasuryCashLedgerEnabled },
+    federalBudgetCollection(db)
+      .find(
+        { countryId: { $in: countryIds as CountryId[] } },
+        { projection: { countryId: 1, treasuryCashLocal: 1 } }
+      )
+      .toArray(),
+  ]);
+  const cashByCountry = new Map(
+    budgets.map((budget) => [String(budget.countryId), budget.treasuryCashLocal ?? 0])
+  );
+  const pendingByCountry = new Map<string, typeof pending>();
+  for (const crisis of pending) {
+    const countryId = String(crisis.countryIds[0]);
+    if (config?.treasuryCashLedgerEnabled === true && (cashByCountry.get(countryId) ?? 0) <= 0)
+      continue;
+    const group = pendingByCountry.get(countryId) ?? [];
+    group.push(crisis);
+    pendingByCountry.set(countryId, group);
+  }
+  await boundedParallelMap([...pendingByCountry.values()], 8, async (group) => {
+    for (const crisis of group) {
+      await chargeDisasterFiscalLoss(db, crisis, config?.treasuryCashLedgerEnabled === true);
+    }
+  });
 }
 
 function chooseCandidate<T extends { key: string; region: Pick<State, "_id"> }>(
@@ -335,6 +379,9 @@ export async function processAutoDisasterSpawn(
      * stays due and lands on the first turn it fits.
      */
     director?: SpawnDirector;
+    beforeReserve?: () => Promise<void>;
+    treasuryCashLedgerEnabled?: boolean;
+    fiscalBudget?: { gdp?: number; gdpSmoothed?: number } | null;
   }
 ): Promise<void> {
   if (opts?.enabled !== true) return;
@@ -367,7 +414,7 @@ export async function processAutoDisasterSpawn(
           $or: [{ status: "active" }, { startTurn: currentTurn }],
         });
   if (existing) {
-    await chargeDisasterFiscalLoss(db, existing);
+    await chargeDisasterFiscalLoss(db, existing, opts?.treasuryCashLedgerEnabled);
     if (existing.templateKey) {
       const existingCooldowns = await loadCooldownMap(db);
       await stampCooldown(
@@ -446,6 +493,7 @@ export async function processAutoDisasterSpawn(
     }
   }
   const { region, key, template } = chooseCandidate(candidates, seed, pressure, resilienceByRegion);
+  await opts?.beforeReserve?.();
   if (
     opts.director &&
     !opts.director.allow({
@@ -474,10 +522,13 @@ export async function processAutoDisasterSpawn(
 
   let fiscalCost = 0;
   if (WEATHER_DISASTER_KEYS.has(key)) {
-    const budget = await federalBudgetCollection(db).findOne(
-      { countryId },
-      { projection: { gdp: 1, gdpSmoothed: 1 } }
-    );
+    const budget =
+      opts?.fiscalBudget !== undefined
+        ? opts.fiscalBudget
+        : await federalBudgetCollection(db).findOne(
+            { countryId },
+            { projection: { gdp: 1, gdpSmoothed: 1 } }
+          );
     const gdp = budget?.gdpSmoothed && budget.gdpSmoothed > 0 ? budget.gdpSmoothed : budget?.gdp;
     // Worlds with broader climate effects also shift uninsured loss onto the
     // budget as insurers retreat from exposed regions.
@@ -533,7 +584,7 @@ export async function processAutoDisasterSpawn(
   };
 
   await crisesCollection(db).insertOne(crisis);
-  await chargeDisasterFiscalLoss(db, crisis);
+  await chargeDisasterFiscalLoss(db, crisis, opts?.treasuryCashLedgerEnabled);
   await stampCooldown(db, cooldowns, key, countryId, currentTurn);
   await countryGameStatesCollection(db).updateOne(
     { _id: countryId },

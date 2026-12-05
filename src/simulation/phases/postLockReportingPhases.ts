@@ -20,12 +20,21 @@ import { processCountryBriefs } from "@/lib/country/background/countryBriefs";
 import { isLedgerShadowEnabledFromConfig } from "@/lib/ledger/featureFlag";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
 import { attachVitalSignsReconciliation } from "@/lib/turn/economicVitalSigns";
+import { snapshotEconomicVitalSigns } from "@/lib/economy/economicVitalSigns";
+import {
+  generateStockExchangeSnapshots,
+  generateWealthListSnapshots,
+} from "@/lib/turn/stockExchangeSnapshot";
+import { snapshotMetricHistory } from "@/lib/metricHistory";
+import { appendMacroTelemetry } from "@/lib/telemetry/longHorizon/telemetry";
+import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg";
+import { processTopSectorsRecompute } from "@/lib/turn/state/topSectorsRecompute";
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
 import { getSnapshotCadencePredicate } from "./snapshotCadence";
 
 export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
-    // Grade the committed turn's complete phase statuses and warnings.
+    // Grade the committed turn's complete phase statuses and warnings first.
     key: "turnHealth",
     phases: ["gameHealthSnapshot"],
     async execute(context, runtime) {
@@ -42,6 +51,61 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         )
       );
       if (healthResult) context.phaseResults.gameHealthSnapshot = healthResult;
+    },
+  },
+  {
+    key: "closingReports",
+    phases: [
+      "stockExchangeSnapshot",
+      "wealthListSnapshot",
+      "economicVitalSigns",
+      "metricHistory",
+      "partyMemberCountReconcile",
+      "topSectorsRecompute",
+    ],
+    async execute(context, runtime) {
+      const { db, newTurn, gameNow, phaseResults } = context;
+      await Promise.all([
+        runtime.runPhase("stockExchangeSnapshot", () =>
+          generateStockExchangeSnapshots(newTurn, db)
+        ),
+        runtime.runPhase("wealthListSnapshot", () => generateWealthListSnapshots(newTurn, db)),
+        runtime.runPhase("metricHistory", async () => {
+          const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
+          const [snapshotsTaken] = await Promise.all([
+            snapshotMetricHistory(db, newTurn),
+            longHorizonCtx ? appendMacroTelemetry(db, longHorizonCtx, newTurn) : Promise.resolve(),
+          ]);
+          phaseResults.metricHistory = { snapshotsTaken };
+        }),
+        runtime.runPhase("partyMemberCountReconcile", async () => {
+          const result = await reconcilePartyMemberCounts(db);
+          if (result?.partiesUpdated) phaseResults.partyMemberCountReconcile = result;
+          return result;
+        }),
+        runtime.runPhase("topSectorsRecompute", async () => {
+          const result = await processTopSectorsRecompute(db, newTurn, gameNow);
+          phaseResults.topSectorsRecompute = result ?? null;
+          return result;
+        }),
+      ]);
+      const snapshot = await runtime.runPhase("economicVitalSigns", () =>
+        snapshotEconomicVitalSigns(db, newTurn)
+      );
+      if (snapshot) {
+        phaseResults.economicVitalSigns = {
+          snapshotTurn: snapshot.turn,
+          domainsAvailable: [
+            snapshot.goods.pooledFillRate,
+            snapshot.trade.intentFulfillmentRate,
+            snapshot.production.physicalSellThrough,
+            snapshot.firms.marketCapHhi,
+            snapshot.securities.activeTradedListingShare,
+            snapshot.households.wealthGini,
+            snapshot.money.medianAnnualizedM2GrowthPct,
+          ].filter((item) => item.value !== null).length,
+        };
+      }
     },
   },
   {

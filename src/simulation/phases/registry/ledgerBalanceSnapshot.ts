@@ -3,8 +3,6 @@ import { writeBalanceSnapshot } from "@/lib/ledger/balanceSnapshot";
 import { snapshotMoneySupply } from "@/lib/moneySupply/snapshot";
 import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 
-import { snapshotEconomicVitalSigns } from "@/lib/economy/economicVitalSigns";
-
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 
 export function getLedgerBalanceSnapshotPhases(): TurnPhaseAdapter[] {
@@ -42,29 +40,6 @@ export function getLedgerBalanceSnapshotPhases(): TurnPhaseAdapter[] {
         }
         if (accountsSnapshotted !== null) {
           phaseResults.ledgerBalanceSnapshot = { accountsSnapshotted };
-        }
-      },
-    },
-
-    {
-      key: "economicVitalSigns",
-      async execute(context, runtime) {
-        const snapshot = await runtime.runPhase("economicVitalSigns", () =>
-          snapshotEconomicVitalSigns(context.db, context.newTurn)
-        );
-        if (snapshot) {
-          context.phaseResults.economicVitalSigns = {
-            snapshotTurn: snapshot.turn,
-            domainsAvailable: [
-              snapshot.goods.pooledFillRate,
-              snapshot.trade.intentFulfillmentRate,
-              snapshot.production.physicalSellThrough,
-              snapshot.firms.marketCapHhi,
-              snapshot.securities.activeTradedListingShare,
-              snapshot.households.wealthGini,
-              snapshot.money.medianAnnualizedM2GrowthPct,
-            ].filter((item) => item.value !== null).length,
-          };
         }
       },
     },

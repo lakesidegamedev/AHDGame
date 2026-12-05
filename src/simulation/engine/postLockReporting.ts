@@ -7,10 +7,8 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 /**
  * Reporting phases that run after the turn commits and releases its lock.
  *
- * These phases only write their own history and snapshot records, and nothing
- * in the turn or next turn's simulation reads them. Running them in-lock only
- * kept players waiting on routes that reject during a turn. Running them
- * straight after commit is safe because:
+ * These phases report on a committed turn after its lock is released.
+ * The runner guards each step because:
  *
  * - every phase is stamped with the turn it snapshots, passed in explicitly,
  *   never read back from `gameState`, so a late or retried run cannot land on

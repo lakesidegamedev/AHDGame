@@ -144,7 +144,7 @@ function capacityRescaleUpdate(
  * `nppCorporationBehavior` section 2e re-scores the same sector on reachable
  * prices. Generic retools belong to 2e.
  */
-export const EXTRACTION_AUTO_STRATEGY_CADENCE_TURNS = 1;
+export const EXTRACTION_AUTO_STRATEGY_CADENCE_TURNS = 4;
 // Seven direct shortage retools plus the existing three expected-revenue
 // retools cap fleet changes at ten per turn. That can unwind a chronic shortage
 // without making a 1959 mining fleet change trades all at once.
@@ -360,6 +360,12 @@ export async function processExtractionAutoStrategy(
     | "capitalStock"
     | "buildQueue"
     | "otherOpexPerUnitAnchor"
+    | "countryId"
+    | "soldFraction"
+    | "producerSettlement"
+    | "clearingStartTurn"
+    | "throughputStartTurn"
+    | "mothballed"
   >;
   const [corporations, corporateSectors] = await Promise.all([
     getCorporationsCollection(db),
@@ -418,6 +424,16 @@ export async function processExtractionAutoStrategy(
         capitalStock: 1,
         buildQueue: 1,
         otherOpexPerUnitAnchor: 1,
+        countryId: 1,
+        soldFraction: 1,
+        "producerSettlement.worldEpoch": 1,
+        "producerSettlement.turn": 1,
+        "producerSettlement.offeredUnits": 1,
+        "producerSettlement.soldUnits": 1,
+        "producerSettlement.products.internalDeliveredUnits": 1,
+        clearingStartTurn: 1,
+        throughputStartTurn: 1,
+        mothballed: 1,
       })
       .toArray(),
     corporations
@@ -605,51 +621,13 @@ export async function processExtractionAutoStrategy(
   const nppCountryById = new Map(npcCorps.map((c) => [c._id.toString(), c.countryId]));
   if (npcCorps.length > 0) {
     const alreadyChosen = new Set(chosen.map((p) => p.sector._id.toString()));
-    type NppSector = Pick<
-      CorporateSector,
-      | "_id"
-      | "corporationId"
-      | "countryId"
-      | "stateId"
-      | "strategyId"
-      | "soldFraction"
-      | "producerSettlement"
-      | "transitionCooldownUntilTurn"
-      | "parentDirectedStrategy"
-      | "capitalStock"
-      | "buildQueue"
-      | "otherOpexPerUnitAnchor"
-      | "clearingStartTurn"
-      | "throughputStartTurn"
-    >;
-    const nppSectors = await corporateSectors
-      .find({
-        sectorType: "extraction",
-        corporationId: { $in: npcCorps.map((c) => c._id as ObjectId) },
-        transitionFromStrategyId: { $in: [null, undefined] },
-        mothballed: { $ne: true },
-      })
-      .project<NppSector>({
-        _id: 1,
-        corporationId: 1,
-        countryId: 1,
-        stateId: 1,
-        strategyId: 1,
-        soldFraction: 1,
-        "producerSettlement.worldEpoch": 1,
-        "producerSettlement.turn": 1,
-        "producerSettlement.offeredUnits": 1,
-        "producerSettlement.soldUnits": 1,
-        "producerSettlement.products.internalDeliveredUnits": 1,
-        transitionCooldownUntilTurn: 1,
-        parentDirectedStrategy: 1,
-        capitalStock: 1,
-        buildQueue: 1,
-        otherOpexPerUnitAnchor: 1,
-        clearingStartTurn: 1,
-        throughputStartTurn: 1,
-      })
-      .toArray();
+    const nppIds = new Set(npcCorps.map((corp) => String(corp._id)));
+    const nppSectors = candidates.filter(
+      (sector) =>
+        nppIds.has(String(sector.corporationId)) &&
+        sector.transitionFromStrategyId == null &&
+        sector.mothballed !== true
+    );
 
     // One bounded projected snapshot read for the entire NPP cohort, never per mine.
     const reachableBooks =
@@ -667,7 +645,7 @@ export async function processExtractionAutoStrategy(
     };
 
     type Switch = {
-      sector: NppSector;
+      sector: (typeof nppSectors)[number];
       strategyId: string;
       improvement: number;
       deadDeposit: boolean;
@@ -829,19 +807,13 @@ export async function processExtractionAutoStrategy(
   // labour, and state companies are exempt from every other mothball path, so
   // this is the only exit. Mothballed, never retooled; a minister can restart.
   if (stateCompanies.length > 0) {
-    const stateCompanySectors = await corporateSectors
-      .find({
-        sectorType: "extraction",
-        corporationId: { $in: stateCompanies.map((c) => c._id as ObjectId) },
-        mothballed: { $ne: true },
-      })
-      .project<Pick<CorporateSector, "_id" | "stateId" | "strategyId" | "capitalStock">>({
-        _id: 1,
-        stateId: 1,
-        strategyId: 1,
-        capitalStock: 1,
-      })
-      .toArray();
+    const stateCompanyIds = new Set(stateCompanies.map((corp) => String(corp._id)));
+    const stateCompanySectors = candidates.filter(
+      (sector) =>
+        stateCompanyIds.has(String(sector.corporationId)) &&
+        !nppCorpIds.has(String(sector.corporationId)) &&
+        sector.mothballed !== true
+    );
     for (const sector of stateCompanySectors) {
       const stateRes = capByState.get(sector.stateId);
       const recipe = (SECTOR_STRATEGIES.extraction ?? []).find(

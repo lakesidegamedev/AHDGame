@@ -248,7 +248,7 @@ describe("nppInvesting", () => {
       const result = await processNPPFundInvestments(dbm as never, { currentTurn: 10 });
       expect(result.nppsProcessed).toBe(1);
       const incs = accrualIncsFrom(dbm);
-      expect(incs).toContain(666); // floor(80000/48 × 0.4)
+      expect(incs).toContain(266); // 666 accrued less 400 invested
     });
 
     it("records the NPP investment-cash accrual in the reconciliation ledger", async () => {
@@ -298,7 +298,7 @@ describe("nppInvesting", () => {
       const dbm = await setup([makeNppDoc({ nppInvestmentCashAnchor: 80_000 })], []);
       await processNPPFundInvestments(dbm as never, { currentTurn: 10 });
       const incs = accrualIncsFrom(dbm);
-      expect(incs).toContain(333); // floor(666 × 0.5)
+      expect(incs).toContain(133); // 333 accrued less 200 invested
     });
 
     it("skips a saturated NPP entirely — no accrual, no debit, no subscriptions", async () => {
@@ -415,7 +415,7 @@ describe("nppInvesting", () => {
 
       // Subscriptions are exactly the documented pre-flag behavior: undamped
       // accrual of 666 and a fresh 4-unit position.
-      expect(accrualIncsFrom(dbm)).toContain(666);
+      expect(accrualIncsFrom(dbm)).toContain(266);
       const summary = writeSummary(dbm);
       expect(summary.positions).toEqual([{ units: 4, avgNavAnchor: 100 }]);
       expect(summary.txs).toEqual([{ kind: "subscription", units: 4, amountAnchor: 400 }]);

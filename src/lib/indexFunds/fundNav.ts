@@ -12,7 +12,7 @@ import {
 } from "./fundAllocation";
 import { getFundById, listFundsByIds, updateFundNav } from "./fundQueries";
 import { loadOpenOrdersEscrowByFundId, loadQueuedRedemptionUnitsByFundId } from "./fundValuation";
-import { cancelFundShareOrder } from "./fundShareOrders";
+import { cancelFundShareOrdersBatch } from "./fundShareOrders";
 import { sellFundBondHoldingsForCash } from "@/lib/bonds/sellFundBondUnits";
 import { sumFundBondHoldingsValueAnchor } from "@/lib/bonds/fundBondHoldings";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
@@ -187,16 +187,26 @@ export async function restoreFundCashBuffer(
       .find({ placerFundId: fund._id, type: "buy", status: "open" })
       .toArray());
   let released = 0;
+  const selected: Pick<ShareOrder, "_id" | "escrowAnchor">[] = [];
   for (const bid of bids) {
     if (released * (1 - INDEX_FUND_RESERVE_CASH_BUFFER_FRACTION) >= shortfall) break;
-    await cancelFundShareOrder(db, bid._id, currentTurn, {
-      fund,
-      ...(preloaded && {
-        thresholds: preloaded.thresholds,
-        turnLengthMinutes: preloaded.turnLengthMinutes,
-      }),
-    });
+    selected.push(bid);
     released += bid.escrowAnchor ?? 0;
+  }
+  if (selected.length > 0) {
+    await cancelFundShareOrdersBatch(
+      db,
+      fund,
+      selected.map((bid) => bid._id),
+      currentTurn,
+      {
+        ledgerSink: [],
+        ...(preloaded && {
+          thresholds: preloaded.thresholds,
+          turnLengthMinutes: preloaded.turnLengthMinutes,
+        }),
+      }
+    );
   }
   if (released > 0) {
     workingFund = (await getFundById(db, fund._id)) ?? fund;

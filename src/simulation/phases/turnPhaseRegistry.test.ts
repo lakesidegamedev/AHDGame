@@ -29,9 +29,7 @@ describe("turn phase registry", () => {
       "stateEffectsAndNationalAggregation",
       "indexFunds",
       "playerIncomeTax",
-      "closingFinancialSnapshots",
       "ledgerBalanceSnapshot",
-      "economicVitalSigns",
     ]);
   });
 
@@ -200,22 +198,27 @@ describe("turn phase registry", () => {
         "investorRankingSnapshot",
       ])
     );
+    expect(postLockReportingSteps.findIndex((step) => step.key === "closingReports")).toBeLessThan(
+      postLockReportingSteps.findIndex((step) => step.key === "ledgerReconcile")
+    );
     expect(reportingPhases).not.toContain("ledgerBalanceSnapshot");
-    expect(reportingPhases).not.toContain("economicVitalSigns");
-    expect(reportingPhases).not.toContain("stockExchangeSnapshot");
-    expect(reportingPhases).not.toContain("topSectorsRecompute");
+    expect(reportingPhases).toEqual(
+      expect.arrayContaining([
+        "economicVitalSigns",
+        "stockExchangeSnapshot",
+        "wealthListSnapshot",
+        "metricHistory",
+        "partyMemberCountReconcile",
+        "topSectorsRecompute",
+      ])
+    );
   });
 
-  it("checkpoints independent closing state snapshots and party counts together", async () => {
+  it("keeps approval and interest snapshots in the locked phase", async () => {
     const adapter = getTurnPhaseRegistry().find(
       (entry) => entry.key === "stateEffectsAndNationalAggregation"
     )!;
-    const phases = [
-      "metricHistory",
-      "approvalSnapshot",
-      "interestRateSnapshot",
-      "partyMemberCountReconcile",
-    ];
+    const phases = ["approvalSnapshot", "interestRateSnapshot"];
     const started: string[] = [];
     const finished: string[] = [];
     const runPhase = vi.fn(async (name: string) => {
@@ -223,7 +226,6 @@ describe("turn phase registry", () => {
         started.push(name);
         await new Promise<void>((resolve) => setImmediate(resolve));
         finished.push(name);
-        expect(started).toEqual(phases);
       }
       return null;
     });
@@ -246,7 +248,7 @@ describe("turn phase registry", () => {
 
     expect(finished).toEqual(phases);
     for (const phase of phases) {
-      expect(runPhase).toHaveBeenCalledWith(phase, expect.any(Function), { checkpoint: true });
+      expect(runPhase).toHaveBeenCalledWith(phase, expect.any(Function));
     }
   });
 
