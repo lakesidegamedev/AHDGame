@@ -472,6 +472,22 @@ export function prepareProducerPhysicalSector(input: {
   const inputYieldSupply = scaledCommodityRates(recipe.supply, tech.outputRateMult);
   const prices = input.basePrices ?? eraScaledBasePrices(lookups.eraUnitScale);
   const commodities = producerRecipeCommodities(recipe, sector);
+  // Economic willingness to pay: estimate expected revenue per unit of recipe
+  // output at current references so a profitable factory is not hard-blocked
+  // from buying a needed input (e.g. freight) by a stale 1.25x local reference.
+  let expectedOutputValuePerAnchor = 0;
+  for (const [k, rate] of Object.entries(outputYield > 0 ? supply : recipe.supply)) {
+    if (typeof rate !== "number" || !(rate > 0)) continue;
+    const c = producerCommodity(k);
+    const r = isStateScopedCommodity(c)
+      ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(c)
+      : lookups.reachablePriceRatioByCountry?.get(countryId)?.get(c);
+    expectedOutputValuePerAnchor += rate * (r ?? lookups.priceRatioByCommodity.get(c) ?? 1);
+  }
+  const totalDemandRate = Object.values(demand).reduce<number>(
+    (sum, r) => sum + (typeof r === "number" && r > 0 ? r : 0),
+    0
+  );
   const markets = new Map(
     [...commodities].map((key) => {
       const commodity = producerCommodity(key);
@@ -480,11 +496,16 @@ export function prepareProducerPhysicalSector(input: {
         : lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity);
       const reference =
         prices[commodity] * (ratio ?? lookups.priceRatioByCommodity.get(commodity) ?? 1);
-      // Only the buying limit follows the clearing price. Keep output references
-      // independent, and allow the same headroom over either buying anchor.
+      // Uniform clearing-price follow for ALL commodities (including freight,
+      // construction, healthcare, real estate — no scope special-case).
       const cleared =
-        (env.clearingReferenceStage ?? 0) >= 1 && !isStateScopedCommodity(commodity)
+        (env.clearingReferenceStage ?? 0) >= 1
           ? env.lastClearingPriceByCommodity?.get(commodity)
+          : undefined;
+      const inputRate = demand[commodity] ?? 0;
+      const economicCapUnitPrice =
+        inputRate > 0 && totalDemandRate > 0 && expectedOutputValuePerAnchor > 0
+          ? prices[commodity] * ((expectedOutputValuePerAnchor * 0.85) / totalDemandRate)
           : undefined;
       return [
         commodity,
@@ -495,6 +516,7 @@ export function prepareProducerPhysicalSector(input: {
             referenceUnitPrice: reference,
             headroom: input.inputPriceHeadroom,
             clearingUnitPrice: cleared,
+            economicCapUnitPrice,
           }),
         },
       ] as const;
