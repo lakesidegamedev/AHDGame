@@ -462,6 +462,14 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // and followed with each settled purchase, instead of one scan per fund.
   const bondCandidates = lazyFundBondCandidates(db);
   let bondPools: Map<CurrencyCode, BondMarketPool> | undefined;
+  let bondFxRates: Promise<Partial<Record<CurrencyCode, number>>> | undefined;
+  const loadBondFxRates = () =>
+    (bondFxRates ??= loadFxRatesByCurrency(db)
+      .then((rates) => Object.fromEntries(rates))
+      .catch((error) => {
+        bondFxRates = undefined;
+        throw error;
+      }));
   const pendingNavRefreshes: BondDeploymentNavRefresh[] = [];
   const bondLedgerEntries: TxInput[] = [];
   for (const preparation of navPreparations) {
@@ -491,6 +499,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
             settleInTransaction: bondSettleInTransaction,
             bondCandidates,
             bondPools,
+            fxRates: loadBondFxRates,
             ledgerSink: bondLedgerEntries,
           }
         );
@@ -533,7 +542,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // Publish every deployed fund's NAV in one read and one bulk write.
   if (bondLedgerEntries.length > 0) {
     try {
-      await emitTxBulk(db, bondLedgerEntries, bondDeployThresholds);
+      await emitTxBulk(db, bondLedgerEntries, bondDeployThresholds, { turnLengthMinutes });
     } catch (err) {
       result.errors.push(
         `Bond deployment ledger: ${err instanceof Error ? err.message : String(err)}`

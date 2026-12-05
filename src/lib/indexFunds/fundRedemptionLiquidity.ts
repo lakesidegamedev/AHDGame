@@ -217,25 +217,27 @@ export async function sellFundHoldingsForRedemptionCash(
 
   const corpIds = holdingsToSell.map((h) => h.corporationId);
   const settlementDb = fundSettlementDb(db, options?.session);
-  const corps = (await corporationsCollection<CorpQuoteRow>(settlementDb)
-    .find({ _id: { $in: corpIds } })
-    .project({
-      _id: 1,
-      name: 1,
-      sharePrice: 1,
-      fundamentalSharePrice: 1,
-      publicFloat: 1,
-      totalShares: 1,
-      liquidCurrencyCode: 1,
-      countryId: 1,
-      shareBuybackMode: 1,
-    })
-    .toArray()) as CorpQuoteRow[];
+  const [corps, pools, audit, fxByCurrency] = await Promise.all([
+    corporationsCollection<CorpQuoteRow>(settlementDb)
+      .find({ _id: { $in: corpIds } })
+      .project({
+        _id: 1,
+        name: 1,
+        sharePrice: 1,
+        fundamentalSharePrice: 1,
+        publicFloat: 1,
+        totalShares: 1,
+        liquidCurrencyCode: 1,
+        countryId: 1,
+        shareBuybackMode: 1,
+      })
+      .toArray(),
+    loadEquityPoolsByCurrency(settlementDb),
+    loadFloatAuditContext(settlementDb, options?.session),
+    loadFxRatesByCurrency(settlementDb),
+  ]);
   const corpMap = new Map(corps.map((c) => [c._id.toString(), c]));
 
-  const pools = await loadEquityPoolsByCurrency(settlementDb);
-  const audit = await loadFloatAuditContext(settlementDb, options?.session);
-  const fxByCurrency = await loadFxRatesByCurrency(settlementDb);
   const pricedHoldings: HoldingSaleInput[] = [];
   for (const holding of holdingsToSell) {
     const corp = corpMap.get(holding.corporationId.toString());
@@ -277,7 +279,6 @@ export async function sellFundHoldingsForRedemptionCash(
   let salesExecuted = 0;
   const saleUndos: Array<() => Promise<void>> = [];
   const turn = await getCurrentTurn(settlementDb);
-
   for (const sale of plan) {
     if (cashRaisedAnchor >= cashNeededAnchor) break;
 
@@ -433,9 +434,8 @@ async function executeOneHoldingSale(
 
 /**
  * Sell exactly `min(maxShares, held)` shares of ONE corporation back to the
- * public float. Uses the same issuer-settlement body as
- * `sellFundHoldingsForRedemptionCash` via the shared `executeOneHoldingSale`
- * helper, so behaviour is identical — only the share cap differs.
+ * public float. The share cap applies before the same settlement used by
+ * `sellFundHoldingsForRedemptionCash`.
  */
 export async function sellFundHoldingShares(
   db: Db,
