@@ -293,8 +293,11 @@ async function processNppCorporationDecisions(
       ).filter((corp) => corp.ceoType === "npp" || isAutopilotRun(corp));
   const parity = preloaded?.cohortParity;
   const nppCorps = parity
-    ? eligibleNppCorps.filter(
-        (corp) => staggerPhase(corp._id.toString(), parity.modulus) === parity.remainder
+    ? eligibleNppCorps.filter((corp) =>
+        parity.modulus === 4
+          ? glutStaggerEligible(corp._id.toString(), parity.remainder) ||
+            glutStaggerEligible(corp._id.toString(), parity.remainder + 4)
+          : staggerPhase(corp._id.toString(), parity.modulus) === parity.remainder
       )
     : eligibleNppCorps;
 
