@@ -2,7 +2,7 @@ import { readTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /** Post-market side effects of the corporation turn: shadow phase, media, ventures, contracts, FX spreads and strike pulses. */
 import { runFundedProducerTurn } from "./fundedProducerTurn";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { GameState } from "@/lib/db/types";
+import type { GameState, State } from "@/lib/db/types";
 import type { CorporationTurnOptions } from "./corporationTurnOptions";
 import { type AnyBulkWriteOperation, ObjectId } from "mongodb";
 import type { LabourContext } from "@/lib/labour/laborCost";
@@ -29,7 +29,6 @@ import {
 } from "./resume/journal";
 import { resilienceStageOf } from "./resume/rules";
 import { applyOperatingCashThenDevelopmentCash } from "./manufacturingDevelopmentCashSettlement";
-import { mergeCorporationCashOps } from "./mergeCorporationCashOps";
 import { applyCorporationCashWrites } from "@/lib/turn/npp/foundingCashLedger";
 import { startNppVentures } from "@/lib/products/venture/nppStart";
 import { getNppCashFloorAnchor } from "@/lib/turn/npp/nppCashReserve";
@@ -76,6 +75,7 @@ import type { CorpLoyaltyUpdate } from "@/lib/turn/corporation/brandLoyaltyTurn"
 import type { VentureDomain } from "@/lib/products/venture/types";
 import type { PoliticalMediaSettlementPlan } from "@/lib/politicalMedia/journal";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import type { Document } from "mongodb";
 import { commodityQualityCollection } from "@/lib/db/repositories/commodityQuality";
@@ -230,9 +230,11 @@ export async function runCorporationTurnSideEffects({
   } = await runJournaledStepWithOutput(
     journal,
     "nppCorporationDecisions",
-    options.batchNppMarketEntryCredit &&
-      (await readTurnValueSettlement(db, "npp-relocation-plan", turn ?? 0)).applied
-      ? "rerun"
+    options.batchNppMarketEntryCredit
+      ? async () =>
+          (await readTurnValueSettlement(db, "npp-relocation-plan", turn ?? 0)).applied
+            ? "rerun"
+            : "refuse"
       : "refuse",
     () =>
       processNppCorporationDecisions(db, turn ?? 0, now, techTreesEnabled, {
@@ -256,6 +258,10 @@ export async function runCorporationTurnSideEffects({
         issuerBondsByCorpId: lookups.bondsByCorpId,
         heldBondsByCorpId: lookups.bondsHeldByCorpId,
         globalSectors: [...lookups.sectorsByCorp.values()].flat(),
+        states: [...lookups.stateCountryMap].map(([_id, countryId]) => ({
+          _id,
+          countryId: countryId as State["countryId"],
+        })),
         ...(options.batchNppMarketEntryCredit ? { batchRelocationCredit: true } : {}),
       })
   );
@@ -348,9 +354,17 @@ export async function runCorporationTurnSideEffects({
   // Phase 3: Bulk write sector and corp updates
   // Every op is keyed by its sector `_id`; ops on one sector (the flip-turn
   // `$push` after the main update) stay together and in order.
-  await applyJournaledOps(journal, "sectorWrites", sectorOps as Document[], (chunk) =>
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    partitionedBulkWrite(corporateSectorsCollection<Document>(db), chunk as any[])
+  await applyJournaledOps(
+    journal,
+    "sectorWrites",
+    sectorOps,
+    (chunk) =>
+      partitionedBulkWrite(
+        corporateSectorsCollection<Document>(db),
+        chunk,
+        journal.stage >= 2 ? 1 : 4
+      ),
+    { parallelById: true }
   );
   // After the sector writes, which carry each sector's own stamp: a sector
   // founded before the next run catches its builds up from this turn.
@@ -379,18 +393,20 @@ export async function runCorporationTurnSideEffects({
       journal,
       applyOperatingCashWrites: async () => {
         if (corpOps.length === 0) return;
-        // Merged first so the per-document merge still sees plain `_id` filters;
-        // the journal then stamps the merged ops.
-        const plan = journal.stage >= 2 ? mergeCorporationCashOps(corpOps) : corpOps;
-        await applyJournaledOps(journal, "corporationCash", plan as Document[], (chunk) =>
-          applyCorporationCashWrites(
-            db,
-            // bulkWrite op array type does not satisfy AnyBulkWriteOperation narrowing, runtime shape is valid.
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            chunk as any[],
-            foundingCashWitnesses,
-            reinvestmentCashWitnesses
-          ).then(() => undefined)
+        await applyCorporationCashWrites(
+          db,
+          corpOps,
+          foundingCashWitnesses,
+          reinvestmentCashWitnesses,
+          (plan) =>
+            applyJournaledOps(
+              journal,
+              "corporationCash",
+              plan,
+              (chunk) =>
+                partitionedBulkWrite(corporationsCollection(db), chunk, journal.stage >= 2 ? 1 : 4),
+              { parallelById: true }
+            )
         );
         mark("corpCashWrites");
         if (treasuryCashLedgerEnabled) {
@@ -629,7 +645,10 @@ export async function runCorporationTurnSideEffects({
   // Contracts read the post-bulkWrite snapshot, so this turn's mothball and
   // production-policy writes are visible to matching.
   await runJournaledStep(journal, "nppSupplyAgreements", "refuse", () =>
-    processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled)
+    processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled, {
+      config: marketGovernorConfig ?? null,
+      gameState,
+    })
   );
   mark("nppSupplyAgreements");
 

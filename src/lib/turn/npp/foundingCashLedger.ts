@@ -12,7 +12,7 @@ import type { NppCorpDecision } from "./corpDecisionTypes";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { accountId, mintSinkAccount } from "@/lib/ledger/accounts";
 import { isAnchorBalanced } from "@/lib/ledger/epsilon";
-import type { LedgerEntry, LedgerEntryInput } from "@/lib/ledger/types";
+import type { LedgerEntryInput } from "@/lib/ledger/types";
 
 import {
   flushNppReinvestmentCashWitnesses,
@@ -191,21 +191,25 @@ export async function flushNppFoundingCashWitnesses(
 }
 
 /** The real corporation cash writer and observer share the same failure boundary. */
-export async function applyCorporationCashWrites(
+export async function applyCorporationCashWrites<T extends Document>(
   db: Db,
-  operations: AnyBulkWriteOperation<Document>[],
+  operations: AnyBulkWriteOperation<T>[],
   pending: readonly NppFoundingCashWitness[],
-  reinvestments: readonly NppReinvestmentCashWitness[] = []
+  reinvestments: readonly NppReinvestmentCashWitness[] = [],
+  applyPlan?: (plan: AnyBulkWriteOperation<T>[]) => Promise<unknown>
 ) {
   try {
-    // Every op rewrites a 20 KB corporation document, so collapse the unguarded
-    // writes per document into one update before the bulk call.
-    return await corporationsCollection<Document>(db).bulkWrite(
-      mergeCorporationCashOps(operations)
-    );
+    const plan = mergeCorporationCashOps(operations);
+    if (applyPlan) {
+      await applyPlan(plan);
+      return;
+    }
+    return await corporationsCollection<T>(db).bulkWrite(plan);
   } finally {
-    // Ordered failures may have landed earlier debits. Atomic stamps prove them.
-    await flushNppFoundingCashWitnesses(db, pending);
-    await flushNppReinvestmentCashWitnesses(db, reinvestments);
+    // A partial write may have landed debits. Atomic stamps prove them.
+    await Promise.all([
+      flushNppFoundingCashWitnesses(db, pending),
+      flushNppReinvestmentCashWitnesses(db, reinvestments),
+    ]);
   }
 }

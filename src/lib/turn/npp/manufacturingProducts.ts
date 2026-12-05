@@ -21,7 +21,7 @@ export async function loadNppProductProjectsV2(
 ): Promise<{
   plantsEnabled: boolean;
   productLinesEnabled: boolean;
-  activeProjectByCorporationId: Map<string, ManufacturingProductProject>;
+  activeProjectByCorporationId: Map<string, Pick<ManufacturingProductProject, "corporationId">>;
 }> {
   const config = await gameConfigCollection(db).findOne(
     { _id: "default" },
@@ -29,35 +29,17 @@ export async function loadNppProductProjectsV2(
   );
   const plantsEnabled = marketAtLeast(await getMarketSystemMode(config), "plants");
   const productLinesEnabled = plantsEnabled && config?.productLinesV2Enabled === true;
-  const activeProjectByCorporationId = new Map<string, ManufacturingProductProject>();
+  const activeProjectByCorporationId = new Map<
+    string,
+    Pick<ManufacturingProductProject, "corporationId">
+  >();
   if (productLinesEnabled) {
     const activeProjects =
       await manufacturingProductProjectsV2Collection<ManufacturingProductProject>(db)
-        .find<ManufacturingProductProject>({
-          activeCorporationId: { $in: nppCorporations.map((corp) => corp._id.toString()) },
-        })
-        .project<ManufacturingProductProject>({
-          _id: 1,
-          corporationId: 1,
-          activeCorporationId: 1,
-          kindId: 1,
-          stage: 1,
-          stageStartedTurn: 1,
-          allocations: 1,
-          startedTurn: 1,
-          lastProcessedTurn: 1,
-          lastDevelopmentReceiptTurn: 1,
-          advertisingAllocationShare: 1,
-          developmentAdvertisingAnchor: 1,
-          developmentAdvertisingTurns: 1,
-          lastAdvertisingReceiptTurn: 1,
-          productBrand: 1,
-          developmentCompletedTurn: 1,
-          developmentPaidAnchor: 1,
-          paidThresholdAnchor: 1,
-          elapsedDevelopmentTurns: 1,
-          elapsedThresholdTurns: 1,
-        })
+        .find(
+          { activeCorporationId: { $in: nppCorporations.map((corp) => corp._id.toString()) } },
+          { projection: { _id: 0, corporationId: 1 } }
+        )
         .toArray();
     for (const project of activeProjects) {
       activeProjectByCorporationId.set(project.corporationId, project);

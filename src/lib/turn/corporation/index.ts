@@ -66,7 +66,6 @@ import { placePendingShareIssuances } from "@/lib/equities/primaryMarket";
 import {
   loadPoliticalMediaOrdersForClearing,
   savePoliticalMediaSettlementPlans,
-  type PoliticalMediaOrderForClearing,
 } from "@/lib/politicalMedia/journal";
 import { applyMediaEditorialEffects } from "@/lib/mediaEditorial/applyEffects";
 import { loadVentureBoostBySectorId } from "@/lib/products/venture/turn";
@@ -118,7 +117,7 @@ export async function processCorporationTurn(
         projection: CORPORATION_TURN_GAME_CONFIG_PROJECTION,
       }
     ),
-    getGameState(),
+    getGameState(db),
   ]);
   mark("preamble");
   // Stage 2 journals each whole-call write step so an interrupted turn skips what
@@ -129,8 +128,10 @@ export async function processCorporationTurn(
     turn: turn ?? gameState?.currentTurn ?? 0,
     worldEpoch: gameState?.worldEpochId,
   };
+  let supplyProjectionsResumed = false;
   try {
     await resumePendingSupplyProjections(db, thresholds, now);
+    supplyProjectionsResumed = true;
   } catch (error) {
     logger.error("corporationTurn", "Frozen supply receipt tail remains pending", error);
   }
@@ -238,12 +239,15 @@ export async function processCorporationTurn(
       lookups.mediaProductProjectsBySectorId = bySector;
     }
   }
-  // Product ventures reuse the existing product flags: media titles follow the
-  // slates flag, manufactured lines follow product lines v2. Read through the same helper the venture routes use. The governor
-  // projection above does not carry mediaProductSlatesEnabled, so reading it
-  // from there left every media venture unprocessed while players could start
-  // them.
-  const productVentureDomainsEnabled = await ventureDomainsEnabled(db);
+  const politicalMediaMarketEnabled = marketGovernorConfig?.politicalMediaMarketEnabled === true;
+  const [productVentureDomainsEnabled, politicalMediaOrders, advertisingEfficacyByCorpId] =
+    await Promise.all([
+      ventureDomainsEnabled(db),
+      politicalMediaMarketEnabled ? loadPoliticalMediaOrdersForClearing(db, turn ?? 0) : [],
+      mediaOperatingModelsEnabled
+        ? loadAdvertisingEfficacyByCorp(db, (turn ?? gameState?.currentTurn ?? 0) - 1)
+        : new Map<string, { turn: number; factor: number }>(),
+    ]);
   if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
     lookups.productVentureBoostBySectorId = await loadVentureBoostBySectorId(db, {
       turn: turn ?? 1,
@@ -251,15 +255,6 @@ export async function processCorporationTurn(
       enabled: productVentureDomainsEnabled,
     });
   }
-  const politicalMediaMarketEnabled = marketGovernorConfig?.politicalMediaMarketEnabled === true;
-  const politicalMediaOrders: PoliticalMediaOrderForClearing[] = politicalMediaMarketEnabled
-    ? await loadPoliticalMediaOrdersForClearing(db, turn ?? 0)
-    : [];
-  // Coverage efficacy earned by last turn's advertising agreements. Empty when
-  // the gate is off, which leaves product brand formation neutral.
-  const advertisingEfficacyByCorpId = mediaOperatingModelsEnabled
-    ? await loadAdvertisingEfficacyByCorp(db, (turn ?? gameState?.currentTurn ?? 0) - 1)
-    : new Map<string, { turn: number; factor: number }>();
   if (lookups.productLinesV2Enabled && lookups.manufacturingProductByCorpId) {
     const manufacturingProjects = lookups.manufacturingProductByCorpId;
     await runJournaledStep(journal, "manufacturingReceipts", "refuse", () =>
@@ -870,6 +865,7 @@ export async function processCorporationTurn(
       corpDividendTaxedAtSourceAnchorByCorpId,
       thresholds,
       supplyAgreementsEnabled,
+      supplyProjectionsResumed,
       settleableAgreements,
       contractSettlementByCorp,
       buyerDemandByCorpCommodity,
