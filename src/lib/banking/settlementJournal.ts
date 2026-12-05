@@ -730,7 +730,7 @@ async function finishProjections(
       { _id: transition.key },
       {
         $set: { ...insertMarks, projectionsCompletedAt: new Date(), status: "applied" },
-        $unset: { error: "" },
+        $unset: { error: "", ackRevision: "" },
       }
     );
   } else if (Object.keys(insertMarks).length) {

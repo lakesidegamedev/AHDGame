@@ -353,7 +353,7 @@ export async function completeMoneyMove(
         ...(error ? { error } : {}),
         ...appliedFields,
       },
-      $inc: { ackRevision: 1 },
+      ...(status === "partial" ? { $inc: { ackRevision: 1 } } : { $unset: { ackRevision: "" } }),
     }
   );
 }
@@ -1359,7 +1359,10 @@ export async function listUnfinishedMoneyMoves(
 export async function closeMoneyMove(db: Db, key: string, note: string): Promise<boolean> {
   const res = await bankMoneyMovesCollection<MoneyMoveRecord>(db).updateOne(
     { _id: key, status: "partial" },
-    { $set: { status: "applied", completedAt: new Date(), error: `repaired: ${note}` } }
+    {
+      $set: { status: "applied", completedAt: new Date(), error: `repaired: ${note}` },
+      $unset: { ackRevision: "" },
+    }
   );
   return res.matchedCount === 1;
 }

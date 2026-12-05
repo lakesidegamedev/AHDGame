@@ -400,9 +400,9 @@ async function verifyPhysicalTargets(
             sectorType: 1,
             producerInventory: 1,
           },
+          batchSize: 10000,
         }
       )
-      .batchSize(10000)
       .toArray(),
     corporationsCollection(db)
       .find(
@@ -418,9 +418,8 @@ async function verifyPhysicalTargets(
             ].map((id) => new ObjectId(id)),
           },
         },
-        { projection: { _id: 1 } }
+        { projection: { _id: 1 }, batchSize: 5000 }
       )
-      .batchSize(5000)
       .toArray(),
   ]);
   const byId = new Map(existing.map((sector) => [sector._id.toHexString(), sector]));
