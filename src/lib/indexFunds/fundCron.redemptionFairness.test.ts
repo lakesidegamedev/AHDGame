@@ -6,12 +6,13 @@
  * Every pass stays inside the budget, and every fund is eventually served.
  */
 import { describe, expect, it, vi } from "vitest";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type Db, type Document, type UpdateOneModel } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 const createInMemoryDb = () => createTransactionalMemoryDb().memory;
 import { getDb } from "@/lib/mongodb";
 import type { IndexFund, IndexFundRedemptionQueueEntry } from "@/lib/db/types";
 import { runIndexFundCron } from "./fundCron";
+import { orderQueuedRedemptionFunds } from "./rules/queuedRedemptionRotation";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/db/transactionSupport", () => ({
@@ -56,7 +57,7 @@ function world() {
   memory.seed("exchangeRates", [{ currencyCode: "USD", rate: 1 }]);
   memory.seed("gameState", [{ _id: "current", currentTurn: 1 }]);
   vi.mocked(getDb).mockResolvedValue(db);
-  return { db, funds, npps };
+  return { db, funds, npps, memory };
 }
 
 /** One fresh request per fund, as holders keep redeeming turn after turn. */
@@ -129,6 +130,61 @@ describe("index fund cron queued-redemption fairness", () => {
     // Snapshots still cover every fund on every turn.
     const snapshots = await w.db.collection("indexFundSnapshots").countDocuments({});
     expect(snapshots).toBe(FUNDS * turns);
+  });
+
+  it("starts the next disjoint payout while the first payout is in flight", async () => {
+    const w = world();
+    const turn = 25;
+    await queueOnePerFund(w, turn);
+    const [first, second] = orderQueuedRedemptionFunds(
+      w.funds.map((fund) => String(fund._id)),
+      BUDGET,
+      turn
+    );
+    const queue = w.memory.collection("indexFundRedemptionQueue");
+    const entryIdByFund = new Map(
+      queue.docs.map((entry) => [String(entry.fundId), String(entry._id)])
+    );
+    let releaseFirst!: () => void;
+    const waitForRelease = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let firstFrozen = false;
+    let secondFrozen = false;
+    const write = queue.bulkWrite.bind(queue);
+    vi.spyOn(queue, "bulkWrite").mockImplementation(async (ops) => {
+      for (const op of ops) {
+        const updateOne = op.updateOne as UpdateOneModel<Document> | undefined;
+        if (!updateOne || Array.isArray(updateOne.update) || !updateOne.update.$set?.payoutBatch)
+          continue;
+        const { filter } = updateOne;
+        if (String(filter._id) === entryIdByFund.get(first)) {
+          firstFrozen = true;
+          await waitForRelease;
+        }
+        if (String(filter._id) === entryIdByFund.get(second)) secondFrozen = true;
+      }
+      return write(ops);
+    });
+
+    const run = runIndexFundCron(w.db, {
+      currentTurn: turn,
+      queuedRedemptionClaimsPerPass: BUDGET,
+    });
+    try {
+      await vi.waitFor(
+        () => {
+          expect(firstFrozen).toBe(true);
+          expect(secondFrozen).toBe(true);
+        },
+        { timeout: 5000 }
+      );
+    } finally {
+      releaseFirst();
+      const result = await run;
+      expect(result.errors).toEqual([]);
+      expect(result.redemptionsPaid).toBe(BUDGET);
+    }
   });
 
   it("snapshots the funds a redemption pass touched from one batched read", async () => {

@@ -89,6 +89,7 @@ function facilityDb(
           find: findShareOrders,
         };
       }
+      if (name === "indexFunds") return { find: () => ({ toArray: async () => [] }) };
       if (name === "equityLiquidityFacilitySnapshots") return { replaceOne };
       throw new Error(`Unexpected collection ${name}`);
     }),
@@ -401,7 +402,7 @@ describe("refreshEquityLiquidityFacility", () => {
     ]);
   });
 
-  it("preloads existing ask reservations for quote placement", async () => {
+  it("leaves ask reservation reads to the order transaction", async () => {
     const corporationId = new ObjectId();
     const provider = fund([corporationId]);
     const { db, findShareOrders } = facilityDb(
@@ -420,8 +421,8 @@ describe("refreshEquityLiquidityFacility", () => {
       totalListings: 10,
     });
 
-    expect(findShareOrders).toHaveBeenCalledTimes(2);
-    expect(orderMocks.placeFundShareSellOrder.mock.calls[0][1].reservedOpenShares).toBe(25);
+    expect(findShareOrders).toHaveBeenCalledTimes(1);
+    expect(orderMocks.placeFundShareSellOrder).toHaveBeenCalledOnce();
   });
 
   it("flushes one receipt batch and one journal batch for every quoting fund", async () => {

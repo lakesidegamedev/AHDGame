@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation, IndexFund, IndexFundTransaction, ShareOrder } from "@/lib/db/types";
-import { insertFundTransactionsBulk } from "@/lib/indexFunds/fundQueries";
+import { insertFundTransactionsBulk, listFundsByIds } from "@/lib/indexFunds/fundQueries";
 import { computeHoldingsValueAnchor } from "@/lib/indexFunds/fundAllocation";
 import { loadOpenOrdersEscrowByFundId } from "@/lib/indexFunds/fundValuation";
 import {
@@ -153,33 +153,44 @@ export async function refreshEquityLiquidityFacility(input: {
   totalListings: number;
   /** Present on the cron path so quote bids cannot consume the bond/cash reserve. */
   bondValueByFundId?: Map<string, number>;
+  thresholds?: TxThresholds;
+  turnLengthMinutes?: number;
 }): Promise<EquityLiquidityFacilitySnapshot> {
   const { db, turn } = input;
   const priorQuotes = await shareOrdersCollection(db)
-    .find({ liquidityProvider: true, status: "open" })
+    .find({ liquidityProvider: true, status: "open" }, { projection: { placerFundId: 1 } })
     .toArray();
   const fundById = new Map(input.funds.map((fund) => [fund._id.toString(), fund]));
-  // Preload the ledger thresholds and the turn cadence once for the whole
-  // refresh so per-quote rows reuse them instead of reading per row.
-  let thresholds: TxThresholds | null = null;
-  let turnLengthMinutes: number | undefined;
+  let thresholds = input.thresholds;
+  let turnLengthMinutes = input.turnLengthMinutes;
+  const missingFundIds = new Map(
+    priorQuotes.flatMap(({ placerFundId }) =>
+      placerFundId && !fundById.has(String(placerFundId))
+        ? [[String(placerFundId), placerFundId] as const]
+        : []
+    )
+  );
+  const cancellationFunds = new Map(fundById);
   if (priorQuotes.length > 0 || input.enabled) {
-    try {
-      thresholds = await loadTxThresholds(db);
-    } catch {
-      // Keep quote settlement running if the optional ledger threshold read fails.
-      // The single-row emitter below will retry and report any remaining error.
-    }
-    try {
-      turnLengthMinutes = await loadTurnLengthMinutes(db);
-    } catch {
-      // Same non-fatal fallback as the thresholds above: per-row emission
-      // reloads the cadence when the preload is unavailable.
-    }
+    const [txThresholds, cadence, otherFunds] = await Promise.all([
+      thresholds ?? loadTxThresholds(db).catch(() => undefined),
+      turnLengthMinutes ?? loadTurnLengthMinutes(db).catch(() => undefined),
+      missingFundIds.size
+        ? indexFundsCollection(db)
+            .find(
+              { _id: { $in: [...missingFundIds.values()] } },
+              { projection: { name: 1, anchorCurrencyCode: 1 } }
+            )
+            .toArray()
+        : [],
+    ]);
+    thresholds = txThresholds;
+    turnLengthMinutes = cadence;
+    for (const fund of otherFunds) cancellationFunds.set(String(fund._id), fund);
   }
   const flushLedgerEntries = async (entries: TxInput[]): Promise<void> => {
     if (entries.length === 0) return;
-    if (thresholds) await emitTxBulk(db, entries, thresholds);
+    if (thresholds) await emitTxBulk(db, entries, thresholds, { turnLengthMinutes });
     else for (const entry of entries) await emitTx(db, entry);
   };
   const cancellationsByFund = new Map<string, ShareOrder[]>();
@@ -206,14 +217,14 @@ export async function refreshEquityLiquidityFacility(input: {
             fund,
             orders.map((order) => order._id),
             turn,
-            { ledgerSink: ledgerEntries }
+            { ledgerSink: ledgerEntries, thresholds, turnLengthMinutes }
           ));
         if (!batched) {
           for (const order of orders) {
             await cancelFundShareOrder(db, order._id, turn, {
               thresholds: thresholds ?? undefined,
               turnLengthMinutes,
-              fund: fundById.get(order.placerFundId?.toString() ?? ""),
+              fund: cancellationFunds.get(order.placerFundId?.toString() ?? ""),
               ledgerSink: ledgerEntries,
             });
           }
@@ -252,10 +263,11 @@ export async function refreshEquityLiquidityFacility(input: {
       const ids = input.funds.map((fund) => fund._id);
       // Prior facility orders have just been cancelled. Read their refunded
       // cash and any other open bid escrow before budgeting fresh quotes.
-      quoteFunds = await indexFundsCollection(db)
-        .find({ _id: { $in: ids } })
-        .toArray();
-      const openEscrow = await loadOpenOrdersEscrowByFundId(db, ids);
+      const [refreshedFunds, openEscrow] = await Promise.all([
+        listFundsByIds(db, ids),
+        loadOpenOrdersEscrowByFundId(db, ids),
+      ]);
+      quoteFunds = refreshedFunds;
       bidHeadroomByFundId = new Map(
         quoteFunds.map((fund) => {
           const id = fund._id.toString();
@@ -287,36 +299,6 @@ export async function refreshEquityLiquidityFacility(input: {
       group.push(plan);
       plansByFund.set(key, group);
     }
-    // Existing non-facility asks still reserve inventory. Read them once for
-    // all quoted funds; each fund worker advances its own running reservation
-    // after a successful ask instead of querying the order book per quote.
-    const openAsks =
-      plansByFund.size > 0
-        ? await shareOrdersCollection(db)
-            .find(
-              {
-                placerFundId: { $in: [...plansByFund.keys()].map((id) => new ObjectId(id)) },
-                type: "sell",
-                status: "open",
-              },
-              { projection: { placerFundId: 1, corporationId: 1, sharesRemaining: 1 } }
-            )
-            .toArray()
-        : [];
-    const reservedSharesByFundCorp = new Map<string, number>();
-    const askKey = (fundId: ObjectId, corporationId: ObjectId) =>
-      `${fundId.toString()}:${corporationId.toString()}`;
-    for (const ask of openAsks) {
-      if (!ask.placerFundId) continue;
-      const key = askKey(ask.placerFundId, ask.corporationId);
-      reservedSharesByFundCorp.set(
-        key,
-        (reservedSharesByFundCorp.get(key) ?? 0) + ask.sharesRemaining
-      );
-    }
-    // One fund's quotes in a fixed number of round trips. Returns false, with
-    // nothing written, when the fund's cash moved underneath; the per-quote
-    // loop then places them exactly as before.
     const placeFundPlansBatch = async (
       fundPlans: EquityLiquidityQuotePlan[],
       outcome: {
@@ -336,11 +318,6 @@ export async function refreshEquityLiquidityFacility(input: {
       if (!fund) return false;
       const placeable = fundPlans.filter((plan) => listingById.has(plan.corporationId.toString()));
       const missing = fundPlans.length - placeable.length;
-      const reservedByCorp = new Map<string, number>();
-      for (const plan of placeable) {
-        const key = askKey(plan.fundId, plan.corporationId);
-        reservedByCorp.set(plan.corporationId.toString(), reservedSharesByFundCorp.get(key) ?? 0);
-      }
       const placements = placeable.map((plan) => {
         const listing = listingById.get(plan.corporationId.toString())!;
         const liquidityQuote = { turn, referencePrice: plan.referencePriceLocal };
@@ -353,6 +330,8 @@ export async function refreshEquityLiquidityFacility(input: {
             fxRate: listing.fxRate,
             turn,
             liquidityQuote,
+            thresholds,
+            turnLengthMinutes,
           },
           ...(plan.askShares > 0
             ? {
@@ -366,7 +345,7 @@ export async function refreshEquityLiquidityFacility(input: {
             : {}),
         };
       });
-      const placed = await placeFundQuotesBatch(db, fund, placements, reservedByCorp);
+      const placed = await placeFundQuotesBatch(db, fund, placements, new Map());
       if (!placed) return false;
       transactions.push(...placed.escrowTxs);
       ledgerEntries.push(...placed.ledgerEntries);
@@ -392,10 +371,6 @@ export async function refreshEquityLiquidityFacility(input: {
         outcome.stressLossAtRiskAnchor += plan.stressLossAnchor;
         outcome.participatingFundId = plan.fundId.toString();
       });
-      for (const plan of placeable) {
-        const key = askKey(plan.fundId, plan.corporationId);
-        reservedSharesByFundCorp.set(key, reservedByCorp.get(plan.corporationId.toString()) ?? 0);
-      }
       return true;
     };
     // One receipt and one journal write for the whole pass. Quote placement is
@@ -463,22 +438,17 @@ export async function refreshEquityLiquidityFacility(input: {
               outcome.bidDepthAnchor += (plan.bidShares * plan.bidPriceLocal) / listing.fxRate;
 
               if (plan.askShares > 0) {
-                const reservationKey = askKey(plan.fundId, plan.corporationId);
                 const ask = await placeFundShareSellOrder(db, {
                   fund,
                   corp: listing.corporation,
                   shares: plan.askShares,
                   limitPriceLocal: plan.askPriceLocal,
                   liquidityQuote,
-                  reservedOpenShares: reservedSharesByFundCorp.get(reservationKey) ?? 0,
+                  reservedOpenShares: 0,
                 });
                 if (!ask.ok) {
                   outcome.quotePairsFailed++;
                 } else {
-                  reservedSharesByFundCorp.set(
-                    reservationKey,
-                    (reservedSharesByFundCorp.get(reservationKey) ?? 0) + plan.askShares
-                  );
                   outcome.quotePairsPlaced++;
                   outcome.askQuotesPlaced++;
                   outcome.askDepthAnchor += (plan.askShares * plan.askPriceLocal) / listing.fxRate;

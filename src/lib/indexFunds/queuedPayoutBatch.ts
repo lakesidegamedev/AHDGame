@@ -23,6 +23,7 @@ import { redemptionEntryStatusAfterPayout } from "./fundRedemptionQueue";
 import {
   payoutReceiptDocs,
   payoutReceiptIds,
+  queuedRedemptionHolderKey,
   type ClaimedRedemption,
   type HolderCreditTarget,
   type QueuedPayoutAuditContext,
@@ -74,13 +75,6 @@ type MarkedEntry = Pick<
 > & {
   payoutBatch: PayoutBatchMarker;
 };
-
-/** The balance a member's payout credits, as a collection-qualified key. */
-function memberHolderKey(entry: MarkedEntry): string {
-  if (entry.characterId) return `characters:${String(entry.characterId)}`;
-  if (entry.imperialCharacterId) return `imperialCharacters:${String(entry.imperialCharacterId)}`;
-  return `npps:${String(entry.nppId)}`;
-}
 
 type BatchJournalRecord = {
   _id: string;
@@ -329,11 +323,13 @@ async function undeliverableCredits(db: Db, record: BatchJournalRecord) {
     open.some((leg) => !BATCH_CREDIT_COLLECTIONS.has(leg.collection as BatchCreditCollection))
   )
     return undefined;
-  for (const collection of BATCH_CREDIT_COLLECTIONS) {
-    const ids = open.filter((leg) => leg.collection === collection).map((leg) => leg.filter?._id);
-    if (!ids.length) continue;
-    if (await inFlightCreditReceipts(db, collection, ids, record._id)) return undefined;
-  }
+  const inFlight = await Promise.all(
+    [...BATCH_CREDIT_COLLECTIONS].map((collection) => {
+      const ids = open.filter((leg) => leg.collection === collection).map((leg) => leg.filter?._id);
+      return ids.length > 0 && inFlightCreditReceipts(db, collection, ids, record._id);
+    })
+  );
+  if (inFlight.some(Boolean)) return undefined;
   return open;
 }
 
@@ -358,8 +354,8 @@ async function compensateRefusals(
     refused.set(key, (refused.get(key) ?? 0) + leg.amount);
   }
   const debit = record.legs.find((leg) => leg.kind === "debit")!;
-  const paid = members.filter((m) => !refused.has(memberHolderKey(m)));
-  const unpaid = members.filter((m) => refused.has(memberHolderKey(m)));
+  const paid = members.filter((m) => !refused.has(queuedRedemptionHolderKey(m)));
+  const unpaid = members.filter((m) => refused.has(queuedRedemptionHolderKey(m)));
   const keep = new Set(paid.flatMap((m) => payoutReceiptIds(`${record._id}:${m._id}`)));
   const receipts = (record.projections ?? []).flatMap(({ projection }) => {
     const rows = (projection.inserts ?? []).filter((row) => keep.has(String(row._id)));
@@ -371,7 +367,7 @@ async function compensateRefusals(
   // whose queue row is gone falls back to its own amount.
   const refundByHolder = new Map<string, number>();
   for (const member of unpaid) {
-    const holderKey = memberHolderKey(member);
+    const holderKey = queuedRedemptionHolderKey(member);
     refundByHolder.set(
       holderKey,
       (refundByHolder.get(holderKey) ?? 0) + member.payoutBatch.paidAmount

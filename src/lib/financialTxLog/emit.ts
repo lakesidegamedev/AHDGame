@@ -344,13 +344,14 @@ export function buildTxDocs(
 export async function emitTxBulk(
   db: Db,
   entries: TxInput[],
-  thresholds: TxThresholds
+  thresholds: TxThresholds,
+  options?: { turnLengthMinutes?: number }
 ): Promise<void> {
   if (entries.length === 0) return;
   try {
     // Load turn cadence once per call instead of per-entry — emitTxBulk is on
     // the hot path of bondTurn / corporationTurn (~hundreds of entries/turn).
-    const turnLengthMinutes = await loadTurnLengthMinutes(db);
+    const turnLengthMinutes = options?.turnLengthMinutes ?? (await loadTurnLengthMinutes(db));
     const ratesByCurrency = await loadAnchorRateMap(db, entries);
     const docs = buildTxDocs(entries, thresholds, turnLengthMinutes, ratesByCurrency);
     if (
