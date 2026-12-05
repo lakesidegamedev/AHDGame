@@ -356,6 +356,12 @@ describe("prepared WASM market", () => {
     expect(planning).toHaveBeenCalledTimes(fast.result.planning!.passes);
     expect(fast.result.planning!.passes).toBeGreaterThan(1);
     expect(full.mock.calls.length).toBeGreaterThan(1);
+    expect(
+      full.mock.calls.some(
+        ([options]) => options.omitReceiptFills && options.skipPrices && !options.trackCountryBooks
+      )
+    ).toBe(true);
+    expect(full.mock.calls.filter(([options]) => !options.omitReceiptFills)).toHaveLength(1);
     const creditLines = credit.mock.calls.map(([, line]) => line);
     expect(creditLines[0]).toBeGreaterThan(0);
     expect(creditLines.some((line) => line < creditLines[0])).toBe(true);
@@ -381,6 +387,28 @@ describe("prepared WASM market", () => {
     expect(storeSales?.stores[0].goodsBoughtWholesale).toBeGreaterThan(0);
     expect(spillover?.extraRequested).toBeGreaterThan(0);
     expect(fast.timings.residualTrialRuns).toBeGreaterThan(0);
+  });
+
+  it("builds one complete receipt when residual demand has no matching supply", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const input = producerEconomy();
+    input.residualOrders = [{ ...input.residualOrders![0], commodity: "missing-commodity" }];
+    const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
+    const fast = advanceProducerEconomy(input);
+    expect(
+      full.mock.calls.some(([options]) => options.omitReceiptFills && options.skipPrices)
+    ).toBe(true);
+    expect(full.mock.calls.filter(([options]) => !options.omitReceiptFills)).toHaveLength(1);
+    const withoutPreparation = vi
+      .spyOn(preparedMarket, "canPrepareRustSettleProducerMarket")
+      .mockReturnValue(false);
+    const baselineInput = producerEconomy();
+    baselineInput.residualOrders = [
+      { ...baselineInput.residualOrders[0], commodity: "missing-commodity" },
+    ];
+    const baseline = advanceProducerEconomy(baselineInput);
+    withoutPreparation.mockRestore();
+    expect(fast).toStrictEqual(baseline);
   });
 
   it("keeps the existing budget check at final clearing and skips unsupported modes", () => {

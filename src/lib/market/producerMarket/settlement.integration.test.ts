@@ -486,6 +486,9 @@ describe("frozen producer turn settlement", () => {
       request: { maximumPlanningPasses: number };
     };
     expect(frozen.request.maximumPlanningPasses).toBe(1);
+    expect(frozen.request).not.toHaveProperty("households");
+    expect(frozen.request).toHaveProperty("accounts");
+    expect(frozen.request).toHaveProperty("producers");
     const settled = JSON.stringify(memory.collection("corporateSectors").docs);
     const repeated = await settleProducerTurn(db, { ...input, planningBudgetMs: 30_000 });
     expect(repeated).toEqual(first);
