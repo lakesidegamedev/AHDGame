@@ -2,6 +2,7 @@ import { logger } from "@/lib/observability/logger";
 import { withPendingOrganizationResolution } from "@/lib/internationalOrganizations/resolvePendingResolution";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import type { OrganizationLegislation } from "@/lib/db/types/internationalOrganization";
+import type { CountryHistoryEvent } from "@/lib/db/types/countryHistoryEvent";
 import { captureServerGameEvent } from "@/lib/analytics/serverPosthog";
 import {
   loadOrganizationCashContext,
@@ -12,13 +13,14 @@ import {
   reconcileEuropeanTreatyLive,
 } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { withEuropeanInstitution } from "@/lib/internationalOrganizations/europeanIntegration/definition";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import {
   getOrganizationLeadershipCollection,
   getOrganizationLeadershipElectionsCollection,
   getOrganizationLegislationCollection,
   getOrganizationMembershipsCollection,
   getOrganizationProposalsCollection,
+  getCountryHistoryCollection,
 } from "@/lib/db/collections";
 import {
   getMembers,
@@ -272,6 +274,7 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
   const countries = await countryGameStatesCollection<{ _id: CountryId }>(db)
     .find({ enabledForPlayers: true }, { projection: { _id: 1 } })
     .toArray();
+  const foundingHistory: AnyBulkWriteOperation<CountryHistoryEvent>[] = [];
 
   for (const def of missing) {
     const id = def.id;
@@ -288,14 +291,24 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
     });
 
     for (const c of countries) {
-      await recordOrgHistoryEvent(
-        db,
-        c._id,
-        currentTurn,
-        `${def.name} has been founded. Countries may now apply for membership.`,
-        { organizationId: id, foundedYear: def.foundedYear }
-      );
+      foundingHistory.push({
+        insertOne: {
+          document: {
+            _id: new ObjectId(),
+            countryId: c._id,
+            turn: currentTurn,
+            timestamp: new Date(),
+            eventType: "international_relations",
+            title: `${def.name} has been founded. Countries may now apply for membership.`,
+            details: { organizationId: id, foundedYear: def.foundedYear },
+          },
+        },
+      });
     }
+  }
+  if (foundingHistory.length > 0) {
+    const historyCol = await getCountryHistoryCollection(db);
+    await historyCol.bulkWrite(foundingHistory);
   }
   return missing.length;
 }

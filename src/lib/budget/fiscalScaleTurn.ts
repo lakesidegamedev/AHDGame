@@ -214,7 +214,7 @@ export async function collectFiscalTaxes(
   const collected = new Map<string, number>();
   const worldEpoch = input.worldEpoch;
   if (!worldEpoch) return collected;
-  const wallets = await producerEconomyAccountsCollection<{
+  const walletsRead = producerEconomyAccountsCollection<{
     _id: string;
     countryId: string;
     cash: number;
@@ -225,13 +225,7 @@ export async function collectFiscalTaxes(
       { projection: { countryId: 1, cash: 1, currency: 1 } }
     )
     .toArray();
-  const walletsByCountry = new Map<string, typeof wallets>();
-  for (const w of wallets) {
-    const list = walletsByCountry.get(w.countryId) ?? [];
-    list.push(w);
-    walletsByCountry.set(w.countryId, list);
-  }
-  const priorMoves = await bankMoneyMovesCollection<{
+  const priorMovesRead = bankMoneyMovesCollection<{
     _id: string;
     kind: string;
     turn: number;
@@ -251,6 +245,13 @@ export async function collectFiscalTaxes(
       { projection: { kind: 1, turn: 1, status: 1, legs: 1 } }
     )
     .toArray();
+  const [wallets, priorMoves] = await Promise.all([walletsRead, priorMovesRead]);
+  const walletsByCountry = new Map<string, typeof wallets>();
+  for (const w of wallets) {
+    const list = walletsByCountry.get(w.countryId) ?? [];
+    list.push(w);
+    walletsByCountry.set(w.countryId, list);
+  }
   const priorById = new Map(priorMoves.map((move) => [move._id, move]));
   const entries: LedgerEntry[] = [];
   const summary: string[] = [];
