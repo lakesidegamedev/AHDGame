@@ -93,11 +93,17 @@ export async function prepareQueuedRedemptionPass(
     pendingByFundId.set(key, list);
   }
 
-  const nppIds = pending.flatMap((entry) => (entry.nppId ? [entry.nppId] : []));
-  const characterIds = pending.flatMap((entry) => (entry.characterId ? [entry.characterId] : []));
-  const imperialCharacterIds = pending.flatMap((entry) =>
-    entry.imperialCharacterId ? [entry.imperialCharacterId] : []
-  );
+  const holderIds = (field: "nppId" | "characterId" | "imperialCharacterId") => {
+    const ids = new Map<string, ObjectId>();
+    for (const entry of pending) {
+      const id = entry[field];
+      if (id) ids.set(String(id), id);
+    }
+    return [...ids.values()];
+  };
+  const nppIds = holderIds("nppId");
+  const characterIds = holderIds("characterId");
+  const imperialCharacterIds = holderIds("imperialCharacterId");
   const currencies = [...new Set(funds.map((fund) => fund.anchorCurrencyCode))];
   type HolderRow = { _id: ObjectId; name?: string };
   const loadHolders = (collection: (db: Db) => Collection<HolderRow>, ids: ObjectId[]) =>
@@ -290,7 +296,12 @@ export async function processQueuedRedemptions(
         allowFractionalUnits: fundState.mandate?.mode === "picked_stocks",
         cashAnchor: cashSlice,
       });
-      if (quote.redeemableUnits <= 0) break;
+      if (quote.redeemableUnits <= 0) {
+        if (!noMoreLiquidation) break;
+        candidates.push(cand);
+        simUnserved = Math.max(0, simUnserved - owedUnits);
+        continue;
+      }
       const redeemFxRate = cand.redeemFxRate ?? 1;
       const paidNative = forexEnabled
         ? quote.paidAmountAnchor * redeemFxRate

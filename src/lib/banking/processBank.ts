@@ -2,7 +2,7 @@ import { serviceNpcBulkBook } from "@/lib/banking/npcBulkLoanService";
 
 import { creditIncomeAfterTax } from "@/lib/budget/incomePayout";
 
-import { ObjectId, type Db } from "mongodb";
+import type { ObjectId, Db } from "mongodb";
 
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { BankCharter } from "@/lib/db/types/bank";
@@ -29,7 +29,11 @@ import {
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
 import { npcFlowDelta, perTurnInterest } from "@/lib/banking/rules/loans";
 import { npcBulkCashUnit, truncateNpcBulkCash } from "@/lib/banking/rules/npcBulkCash";
-import { settleLegacyDepositInterest } from "@/lib/banking/legacyDepositInterest";
+import {
+  settleLegacyDepositInterest,
+  type loadLegacyInterestAudit,
+  type loadLegacyInterestReceipts,
+} from "@/lib/banking/legacyDepositInterest";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { oid } from "@/lib/banking/rules/boundary";
 import { playerDepositRatePercent } from "@/lib/banking/rates";
@@ -45,6 +49,7 @@ import { getCashReserves, bankEquity } from "@/lib/banking/bankCash";
 
 import { serviceNamedLoanBook } from "@/lib/banking/namedLoanBook";
 
+import { defaultReserveRequirement } from "@/lib/banking/rules/reserves";
 import { turnMoveKey } from "@/lib/banking/moneyMove";
 
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -60,9 +65,13 @@ export type BankPassCaches = {
   eraUnitScale?: number;
   npcShareByBankId: Map<string, number>;
   premiumReceiptByKey: Map<string, FrozenInsurancePremiumReceipt>;
+  initializedInsuranceFunds?: Set<CurrencyCode>;
   cbById: Map<
     string,
-    Pick<CentralBank, "_id" | "primeRate" | "inflationHistory" | "externalBroadMoney">
+    Pick<
+      CentralBank,
+      "_id" | "primeRate" | "inflationHistory" | "externalBroadMoney" | "bankReserveRequirement"
+    >
   >;
   /** Batched mode: financial sectors per deposit taker, read once for the cohort. */
   depositCeilingSectorsByBankId?: ReadonlyMap<
@@ -71,6 +80,9 @@ export type BankPassCaches = {
   >;
   /** Batched mode: the turn's transaction-log thresholds, read once. */
   txThresholds?: TxThresholds;
+  turnLengthMinutes?: number;
+  legacyInterestReceipts?: Awaited<ReturnType<typeof loadLegacyInterestReceipts>>;
+  loadLegacyInterestAudit?: () => ReturnType<typeof loadLegacyInterestAudit>;
   /** Batched mode: player depositors keyed by `<currency>:<bankIdHex>`, preloaded with lock keys. */
   depositorsByBankKey?: ReadonlyMap<
     string,
@@ -180,8 +192,8 @@ export async function processOneBank(
       });
   // Capacity sizes the ceiling, but a bank may only anchor a deposit base it has
   // the capital to stand behind. Cap the ceiling at a leverage multiple of book
-  // equity so an undercapitalized bank (little/negative equity) cannot grow — or
-  // keep — a base far larger than its capital. Negative equity drives this to 0,
+  // equity so an undercapitalized bank cannot grow or maintain a base far
+  // larger than its capital. Negative equity drives this to 0,
   // and the normal per-turn NPC outflow then unwinds the excess gradually.
   const depositCeiling = equityCappedDepositCeiling(
     capacityCeiling,
@@ -319,27 +331,11 @@ export async function processOneBank(
     result.depositInterestShortfall += totalInterestDue - cashReserves;
   }
 
-  const creditOps: {
-    updateOne: { filter: object; update: object };
-  }[] = [];
-  let playerInterestPaid = 0;
-  for (const pc of playerCredits) {
+  const credits = playerCredits.flatMap((pc) => {
     const paid = roundSavingsAmount(pc.interest * interestScale, currency);
-    if (paid <= 0) continue;
-    playerInterestPaid += paid;
-    creditOps.push({
-      updateOne: {
-        filter: { _id: pc.characterId },
-        update: {
-          $inc: {
-            [`currencyBalances.savings.${currency}`]: paid,
-            [`currencyBalances.interestEarned.${currency}`]: paid,
-          },
-          $set: { updatedAt: new Date() },
-        },
-      },
-    });
-  }
+    return paid > 0 ? [{ pc, paid }] : [];
+  });
+  const playerInterestPaid = credits.reduce((sum, { paid }) => sum + paid, 0);
   // Persist the original allocation before paying any legacy saver. The shell
   // keeps recipient writes batched and recovery verifies every target receipt.
   const interestMoveKey = turnMoveKey("deposit-interest", bankIdHex, turn);
@@ -350,11 +346,7 @@ export async function processOneBank(
   let legacyNewCredits = new Map<string, number>();
   let npcInterestPaid = roundSavingsAmount(npcInterestDue * interestScale, currency);
 
-  if (
-    playerInterestPaid > 0 &&
-    creditOps.length > 0 &&
-    policy.savingsAccounts === "authoritative"
-  ) {
+  if (playerInterestPaid > 0 && credits.length > 0 && policy.savingsAccounts === "authoritative") {
     // Under the account model the interest does not leave the vault: the
     // depositor's claim grows, the bank's liability grows by the same amount,
     // and the cash stays where it is as that claim's backing. Paying it out of
@@ -363,9 +355,6 @@ export async function processOneBank(
     // interest. So this is a settlement with no legs and a projection per
     // account, each stamped, so a crash part-way finishes on the next attempt
     // and a replay credits nothing twice.
-    const credits = playerCredits
-      .map((pc) => ({ pc, paid: roundSavingsAmount(pc.interest * interestScale, currency) }))
-      .filter(({ paid }) => paid > 0);
     const settledIncome = await creditIncomeAfterTax(
       db,
       "bank-interest:" + bankIdHex,
@@ -409,28 +398,36 @@ export async function processOneBank(
             incomeTaxAtSource: true,
           },
         })),
-        thresholds
+        thresholds,
+        { turnLengthMinutes: caches.turnLengthMinutes }
       );
     }
   } else if (policy.savingsAccounts !== "authoritative") {
-    const settled = await settleLegacyDepositInterest(db, {
-      key: interestMoveKey,
-      bankId: corp._id,
-      bankName: corp.name,
-      currency,
-      charteredTurn: charter.charteredTurn,
-      turn,
-      npcInterestPaid,
-      ratePercent: playerRatePercent,
-      shortfall: interestShortfall,
-      credits: playerCredits
-        .map((pc) => ({
+    const settled = await settleLegacyDepositInterest(
+      db,
+      {
+        key: interestMoveKey,
+        bankId: corp._id,
+        bankName: corp.name,
+        currency,
+        charteredTurn: charter.charteredTurn,
+        turn,
+        npcInterestPaid,
+        ratePercent: playerRatePercent,
+        shortfall: interestShortfall,
+        credits: credits.map(({ pc, paid }) => ({
           characterId: pc.characterId,
-          amount: roundSavingsAmount(pc.interest * interestScale, currency),
+          amount: paid,
           name: depositorNameById.get(pc.characterId.toString()) ?? "Depositor",
-        }))
-        .filter((credit) => credit.amount > 0),
-    });
+        })),
+      },
+      {
+        receipt: caches.legacyInterestReceipts
+          ? (caches.legacyInterestReceipts.get(interestMoveKey) ?? null)
+          : undefined,
+        loadAudit: caches.loadLegacyInterestAudit,
+      }
+    );
     playerInterestSettled = settled.paid;
     playerInterestWithheld = settled.withheld ?? 0;
     legacyInterestDebit = settled.newlyDebited;
@@ -477,12 +474,8 @@ export async function processOneBank(
   // (c2) Deposit insurance premium - after interest, before loan servicing.
   // insuredDeposits ≈ Σ min(playerBal, cap) + npcDeposits (NPC fully insured).
   const paidByCharId = new Map<string, number>();
-  for (const op of creditOps) {
-    const id = String((op.updateOne.filter as { _id: ObjectId })._id);
-    const paid =
-      (op.updateOne.update as { $inc?: Record<string, number> }).$inc?.[
-        `currencyBalances.savings.${currency}`
-      ] ?? 0;
+  for (const { pc, paid } of credits) {
+    const id = pc.characterId.toString();
     paidByCharId.set(
       id,
       policy.savingsAccounts === "authoritative"
@@ -490,6 +483,13 @@ export async function processOneBank(
         : (legacyNewCredits.get(id) ?? 0)
     );
   }
+  const storedReserveRatio = cb?.bankReserveRequirement;
+  const reserveRatioRequired =
+    caches.eraUnitScale === undefined
+      ? undefined
+      : typeof storedReserveRatio === "number" && Number.isFinite(storedReserveRatio)
+        ? storedReserveRatio
+        : defaultReserveRequirement(caches.eraUnitScale);
   const premiumBasis = await insurancePremiumBasisForTurn(db, {
     currency,
     depositorSavings: depositors.map((ch) => ({
@@ -502,6 +502,7 @@ export async function processOneBank(
     playerDeposits,
     playerInterestSettled: playerInterestSettled - playerInterestWithheld,
     cashReserves,
+    reserveRatioRequired,
   });
   const premium = await settleInsurancePremiumForTurn(
     db,
@@ -518,7 +519,8 @@ export async function processOneBank(
     },
     caches.premiumReceiptByKey.get(
       insurancePremiumReceiptKey(corp._id, live.bankCharter.charteredTurn ?? 0, turn)
-    ) ?? null
+    ) ?? null,
+    caches.initializedInsuranceFunds
   );
   result.premiumShortfall += premium.shortfall;
   cashReserves = premium.cashReservesAfter ?? Math.max(0, cashReserves - premium.cashDebited);

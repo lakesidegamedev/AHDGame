@@ -13,7 +13,7 @@
  * so rather than reporting the price it paid.
  */
 
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { IndexFund, IndexFundPosition } from "@/lib/db/types/indexFund";
 import type { PensionScheme } from "@/lib/db/types/pensionScheme";
 import { pensionSchemesCollection } from "@/lib/db/repositories/pensionSchemes";
@@ -94,7 +94,7 @@ export async function refreshSchemeInvestedValues(db: Db): Promise<number> {
   );
 
   const now = new Date();
-  let updated = 0;
+  const updates: AnyBulkWriteOperation<PensionScheme>[] = [];
   for (const scheme of schemes) {
     const next = valueByScheme.get(scheme._id.toString()) ?? 0;
     const current = scheme.investedValueAnchor ?? 0;
@@ -102,11 +102,14 @@ export async function refreshSchemeInvestedValues(db: Db): Promise<number> {
     // same stored numbers, so a scheme whose units and NAV did not move
     // produces a byte-identical figure and is correctly skipped.
     if (next === current) continue;
-    await pensionSchemesCollection<PensionScheme>(db).updateOne(
-      { _id: scheme._id },
-      { $set: { investedValueAnchor: next, updatedAt: now } }
-    );
-    updated += 1;
+    updates.push({
+      updateOne: {
+        filter: { _id: scheme._id },
+        update: { $set: { investedValueAnchor: next, updatedAt: now } },
+      },
+    });
   }
-  return updated;
+  if (updates.length)
+    await pensionSchemesCollection<PensionScheme>(db).bulkWrite(updates, { ordered: false });
+  return updates.length;
 }
