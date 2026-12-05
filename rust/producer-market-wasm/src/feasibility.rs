@@ -42,40 +42,145 @@ pub fn feasible_production_sparse(
 ) -> Result<Vec<f64>, String> {
     let n = values.len();
     let m = available.len();
-    if col_ptr.len() != n + 1 || row_idx.len() != vals.len() || col_ptr[0] != 0
+    if col_ptr.len() != n + 1
+        || row_idx.len() != vals.len()
+        || col_ptr[0] != 0
         || col_ptr[n] as usize != vals.len()
     {
         return Err("Invalid sparse production shape".into());
     }
-    let mut constraints: Vec<Constraint> = available.iter().map(|&a| Constraint {
-        available: a,
-        coefficients: vec![0.0; n],
-    }).collect();
+    if available.iter().any(|a| !a.is_finite() || *a < 0.0) {
+        return Err("Invalid production resource constraint".into());
+    }
+    let mut groups: FxHashMap<(u64, Vec<(usize, u64)>), usize> = FxHashMap::default();
+    let mut members: Vec<Vec<usize>> = Vec::new();
+    let mut group_values: Vec<f64> = Vec::new();
     for j in 0..n {
+        if !values[j].is_finite() || values[j] < 0.0 {
+            return Err("Invalid production activity".into());
+        }
         let start = col_ptr[j] as usize;
         let end = col_ptr[j + 1] as usize;
         if start > end || end > vals.len() {
             return Err("Invalid sparse production column".into());
         }
+        let mut key_col = Vec::with_capacity(end - start);
         for k in start..end {
             let i = row_idx[k] as usize;
             if i >= m || !vals[k].is_finite() {
                 return Err("Invalid sparse production entry".into());
             }
-            constraints[i].coefficients[j] += vals[k];
+            if vals[k] != 0.0 {
+                key_col.push((i, vals[k].to_bits()));
+            }
+        }
+        let key = (values[j].to_bits(), key_col);
+        if let Some(&gi) = groups.get(&key) {
+            members[gi].push(j);
+        } else {
+            let gi = members.len();
+            groups.insert(key, gi);
+            members.push(vec![j]);
+            group_values.push(values[j]);
         }
     }
-    let input = FeasibilityInput {
-        activities: values.iter().enumerate().map(|(j, &value)| Activity {
-            id: j.to_string(), value,
-        }).collect(),
-        constraints,
-        maximum_pivots: if max_pivots == 0 { None } else { Some(max_pivots as usize) },
-    };
-    let output = feasible_production(&input)?;
-    let mut result = output.values;
-    result.push(if output.non_converged { 1.0 } else { 0.0 });
+    if n == 0 {
+        return Ok(vec![0.0]);
+    }
+    if m == 0 {
+        let mut result = vec![1.0; n];
+        result.push(0.0);
+        return Ok(result);
+    }
+    let g = members.len();
+    let width = g + m;
+    let mut tableau = vec![0.0; m * width];
+    let mut row_scale = vec![1e-12_f64; m];
+    let mut sparse_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); m];
+    for j in 0..n {
+        for k in col_ptr[j] as usize..col_ptr[j + 1] as usize {
+            if vals[k] != 0.0 {
+                sparse_rows[row_idx[k] as usize].push((j, vals[k]));
+            }
+        }
+    }
+    for (gi, cols) in members.iter().enumerate() {
+        let j = cols[0];
+        let count = cols.len() as f64;
+        group_values[gi] *= count;
+        for k in col_ptr[j] as usize..col_ptr[j + 1] as usize {
+            let i = row_idx[k] as usize;
+            let coefficient = vals[k] * count;
+            tableau[i * width + gi] += coefficient;
+            row_scale[i] = row_scale[i].max(coefficient.abs());
+        }
+    }
+    let mut rhs = vec![0.0; m];
+    for i in 0..m {
+        for gi in 0..g {
+            tableau[i * width + gi] /= row_scale[i];
+        }
+        tableau[i * width + g + i] = 1.0;
+        rhs[i] = available[i] / row_scale[i];
+    }
+    let (fractions, non_converged) = solve_tableau(
+        g,
+        m,
+        tableau,
+        rhs,
+        &group_values,
+        if max_pivots == 0 {
+            None
+        } else {
+            Some(max_pivots as usize)
+        },
+    )?;
+    let mut result = vec![0.0; n];
+    for (gi, cols) in members.iter().enumerate() {
+        for &j in cols {
+            result[j] = fractions[gi];
+        }
+    }
+    reconcile_production_sparse(&mut result, available, &sparse_rows);
+    result.push(if non_converged { 1.0 } else { 0.0 });
     Ok(result)
+}
+
+fn reconcile_production_sparse(result: &mut [f64], available: &[f64], rows: &[Vec<(usize, f64)>]) {
+    for value in result.iter_mut() {
+        if !value.is_finite() || *value < 0.0 {
+            *value = 0.0;
+        } else if *value > 1.0 {
+            *value = 1.0;
+        }
+    }
+    for _pass in 0..8 {
+        let mut worst_ratio = 1.0_f64;
+        for (i, row) in rows.iter().enumerate() {
+            let mut net = 0.0_f64;
+            let mut pos = 0.0_f64;
+            for &(j, coefficient) in row {
+                let term = coefficient * result[j];
+                net += term;
+                if term > 0.0 {
+                    pos += term;
+                }
+            }
+            let excess = net - available[i];
+            if excess > 1e-9 * available[i].max(1.0) && pos > 0.0 {
+                let ratio = ((pos - excess) / pos).clamp(0.0, 1.0);
+                if ratio < worst_ratio {
+                    worst_ratio = ratio;
+                }
+            }
+        }
+        if worst_ratio >= 1.0 - 1e-12 {
+            break;
+        }
+        for value in result.iter_mut() {
+            *value *= worst_ratio;
+        }
+    }
 }
 
 fn reconcile_production(mut result: Vec<f64>, constraints: &[Constraint]) -> Vec<f64> {
@@ -192,7 +297,7 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
         });
     }
 
-    let mut coefficients: Vec<Vec<f64>> = Vec::with_capacity(m);
+    let mut coefficients = vec![0.0_f64; m * width];
     let mut values: Vec<f64> = Vec::with_capacity(m);
     for (i, c) in input.constraints.iter().enumerate() {
         let mut scale = 1e-12_f64;
@@ -202,15 +307,41 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
                 scale = av;
             }
         }
-        let mut row = vec![0.0_f64; width];
         for j in 0..n {
-            row[j] = c.coefficients[j] / scale;
+            coefficients[i * width + j] = c.coefficients[j] / scale;
         }
-        row[n + i] = 1.0;
-        coefficients.push(row);
+        coefficients[i * width + n + i] = 1.0;
         values.push(c.available / scale);
     }
 
+    let objectives: Vec<f64> = input
+        .activities
+        .iter()
+        .map(|activity| activity.value)
+        .collect();
+    let (result, non_converged) = solve_tableau(
+        n,
+        m,
+        coefficients,
+        values,
+        &objectives,
+        input.maximum_pivots,
+    )?;
+    Ok(FeasibilityOutput {
+        values: reconcile_production(result, &input.constraints),
+        non_converged,
+    })
+}
+
+fn solve_tableau(
+    n: usize,
+    m: usize,
+    mut coefficients: Vec<f64>,
+    mut values: Vec<f64>,
+    objectives: &[f64],
+    maximum_pivots: Option<usize>,
+) -> Result<(Vec<f64>, bool), String> {
+    let width = n + m;
     let mut basic: Vec<usize> = (0..m).map(|i| n + i).collect();
     let mut is_basic = vec![false; width];
     for &j in &basic {
@@ -219,17 +350,17 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
     let mut nonbasic = vec![0.0_f64; width];
     let mut reduced = vec![0.0_f64; width];
     let mut obj_scale = 1.0_f64;
-    for a in &input.activities {
-        if a.value > obj_scale {
-            obj_scale = a.value;
+    for &value in objectives {
+        if value > obj_scale {
+            obj_scale = value;
         }
     }
     for j in 0..n {
-        reduced[j] = input.activities[j].value / obj_scale;
+        reduced[j] = objectives[j] / obj_scale;
     }
 
     let tolerance = 1e-10_f64;
-    let limit = input.maximum_pivots.unwrap_or_else(|| 1024.max(10 * (n + m)));
+    let limit = maximum_pivots.unwrap_or_else(|| 1024.max(10 * (n + m)));
     let upper = |j: usize| if j < n { 1.0 } else { f64::INFINITY };
 
     let mut degenerate_streak = 0usize;
@@ -262,16 +393,13 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
                     result[basic[i]] = values[i];
                 }
             }
-            return Ok(FeasibilityOutput {
-                values: reconcile_production(result, &input.constraints),
-                non_converged: false,
-            });
+            return Ok((result, false));
         };
 
         let mut step = upper(ent);
         let mut leaving: Option<usize> = None;
         for i in 0..m {
-            let movement = coefficients[i][ent] * direction;
+            let movement = coefficients[i * width + ent] * direction;
             let available = if movement > tolerance {
                 values[i] / movement
             } else if movement < -tolerance {
@@ -296,7 +424,7 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
         }
         let entering_value = nonbasic[ent] + direction * step;
         for i in 0..m {
-            values[i] -= coefficients[i][ent] * direction * step;
+            values[i] -= coefficients[i * width + ent] * direction * step;
         }
         let Some(lv) = leaving else {
             nonbasic[ent] = entering_value;
@@ -309,42 +437,32 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
             upper(old_basic)
         };
 
-        let pivot_value = coefficients[lv][ent];
+        let pivot_value = coefficients[lv * width + ent];
         nz_cols.clear();
-        {
-            let prow = &mut coefficients[lv];
-            for j in 0..width {
-                let v = prow[j];
-                if v != 0.0 {
-                    prow[j] = v / pivot_value;
-                    nz_cols.push(j);
-                }
+        for j in 0..width {
+            let pos = lv * width + j;
+            let v = coefficients[pos];
+            if v != 0.0 {
+                coefficients[pos] = v / pivot_value;
+                nz_cols.push(j);
             }
         }
         for i in 0..m {
             if i == lv {
                 continue;
             }
-            let factor = coefficients[i][ent];
+            let factor = coefficients[i * width + ent];
             if factor.abs() < 1e-15 {
                 continue;
             }
-            let (row_i, prow) = if i < lv {
-                let (a, b) = coefficients.split_at_mut(lv);
-                (&mut a[i], &b[0])
-            } else {
-                let (a, b) = coefficients.split_at_mut(i);
-                (&mut b[0], &a[lv])
-            };
             for &j in &nz_cols {
-                row_i[j] -= factor * prow[j];
+                coefficients[i * width + j] -= factor * coefficients[lv * width + j];
             }
         }
         let cost = reduced[ent];
         if cost != 0.0 {
-            let prow = &coefficients[lv];
             for &j in &nz_cols {
-                reduced[j] -= cost * prow[j];
+                reduced[j] -= cost * coefficients[lv * width + j];
             }
         }
         values[lv] = entering_value;
@@ -360,8 +478,5 @@ pub fn feasible_production(input: &FeasibilityInput) -> Result<FeasibilityOutput
             result[basic[i]] = values[i];
         }
     }
-    Ok(FeasibilityOutput {
-        values: reconcile_production(result, &input.constraints),
-        non_converged: true,
-    })
+    Ok((result, true))
 }

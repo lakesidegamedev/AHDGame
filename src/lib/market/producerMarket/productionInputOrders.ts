@@ -1,6 +1,8 @@
 /** Feasible run segments and the input orders producers place before clearing. */
 import type { ProducerEconomyInput } from "./productionTypes";
 import { type PurchaseOrder, type ProducerOffer, quoteProducer } from "./rules";
+import { quoteProducerOnLaneBook } from "./laneQuoteBook";
+import { compileLaneQuoteBooks } from "./laneQuoteBook";
 import { minorInputs } from "./makeDoRules";
 import { feasibleProductionSparse } from "./productionFeasibilityRules";
 import { laneKeyOf } from "./laneKey";
@@ -51,6 +53,17 @@ export function buildProducerInputOrders({
 }) {
   const segments = plans.flatMap((p) => {
     const maximum = plannedById.get(p.id)!;
+    if (p.inputStock.length === 0)
+      return [
+        {
+          id: `[${JSON.stringify(p.id)},0]`,
+          plan: p,
+          owned: new Map<string, number>(),
+          from: 0,
+          to: maximum,
+          units: maximum,
+        },
+      ];
     const owned = new Map<string, number>();
     for (const stock of p.inputStock)
       owned.set(stock.commodity, (owned.get(stock.commodity) ?? 0) + stock.units);
@@ -462,12 +475,7 @@ export function buildProducerInputOrders({
             : (output.retainedUnitCost ?? 0),
         fixedCost: fixed * weight,
         offeredUnits: units,
-        demand:
-          output.policy.kind === "automatic" && !costPlus
-            ? quoteVolumesExcept(demandBooks, output.commodity, output.book, p.accountId).map(
-                (level) => ({ units: level.units, maximumUnitPrice: level.unitPrice })
-              )
-            : [],
+        demand: [] as { units: number; maximumUnitPrice: number }[],
         competitors: [],
         demandSorted: true,
         competitorsSorted: true,
@@ -513,20 +521,38 @@ export function buildProducerInputOrders({
   const supplyBooks = indexQuoteVolumes(
     openingOffers.map((offer) => ({ ...offer, ownerId: offer.id }))
   );
+  const compiledQuoteBooks = compileLaneQuoteBooks(demandBooks, supplyBooks);
   for (const pending of pendingQuotes) {
-    const quote = quoteProducer({
-      ...pending.quote,
-      priceOnly: true,
-      competitors:
-        pending.quote.policy.kind === "automatic"
-          ? quoteVolumesExcept(
-              supplyBooks,
-              pending.offer.commodity,
-              pending.offer.book,
-              pending.offer.id
-            )
-          : [],
-    });
+    const lane = laneKeyOf(pending.offer.commodity, pending.offer.book);
+    const book = compiledQuoteBooks.get(lane);
+    const exact = () =>
+      quoteProducer({
+        ...pending.quote,
+        priceOnly: true,
+        demand: quoteVolumesExcept(
+          demandBooks,
+          pending.offer.commodity,
+          pending.offer.book,
+          pending.offer.accountId
+        ).map((level) => ({ units: level.units, maximumUnitPrice: level.unitPrice })),
+        competitors: quoteVolumesExcept(
+          supplyBooks,
+          pending.offer.commodity,
+          pending.offer.book,
+          pending.offer.id
+        ),
+      });
+    const quote =
+      pending.quote.policy.kind === "automatic"
+        ? quoteProducerOnLaneBook(
+            { ...pending.quote, priceOnly: true },
+            book,
+            pending.offer.accountId,
+            pending.offer.unitPrice,
+            pending.offer.units,
+            exact
+          )
+        : quoteProducer({ ...pending.quote, priceOnly: true });
     const candidatePrice = markedDownAsk(
       quote.unitPrice,
       pending.markdown.reference,
@@ -546,10 +572,19 @@ export function buildProducerInputOrders({
     // Under resilient profitability, automatic sellers pass through acute input
     // cost spikes to a modest margin floor (bounded by buyer bids and headroom)
     // so shortages compress margins rather than forcing prolonged below-cost sales.
-    const highestBuyerBid = pending.quote.demand.reduce<number>(
-      (max, d) => (d.units > 0 && d.maximumUnitPrice > max ? d.maximumUnitPrice : max),
-      0
-    );
+    const demandBook = demandBooks.get(lane);
+    const ownedDemand = demandBook?.owners.get(pending.offer.accountId);
+    let highestBuyerBid = book?.maxPositiveDemandPrice ?? 0;
+    if (ownedDemand && demandBook) {
+      highestBuyerBid = 0;
+      for (let i = demandBook.sortedPrices.length - 1; i >= 0; i--) {
+        const price = demandBook.sortedPrices[i];
+        if (demandBook.levels.get(price)! - (ownedDemand.get(price) ?? 0) > 0) {
+          highestBuyerBid = price;
+          break;
+        }
+      }
+    }
     const postedPrice =
       input.resilientProfitability && pending.quote.policy.kind === "automatic"
         ? costPassthroughAskFloor({
@@ -578,6 +613,12 @@ export function buildProducerInputOrders({
   return {
     inputOrders,
     orderIdsForInput,
+    inputOrderRows: inputOrderTemplates.map((t) => ({
+      planId: t.planId,
+      commodity: t.basePublicOrder.commodity,
+      stock: t.stock,
+      orderIds: [t.id, ...t.reserved.map((r) => r.baseReservedOrder.id)],
+    })),
     internalAccountingAccounts,
     minorByPlan,
     proposedById,

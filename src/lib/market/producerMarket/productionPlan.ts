@@ -1,7 +1,7 @@
 /** Producer plan and operating result shapes, with the small helpers shared across the production steps. */
 import type { AskBracket, AskBracketReading } from "./autoAskRules";
 import type { InternalTransferPricing } from "./internalTransferPricingRules";
-import type { ProducerQuotePolicy } from "./rules";
+import type { ProducerQuotePolicy, PurchaseOrder } from "./rules";
 import { laneKeyOf } from "./laneKey";
 import type { InputReceipt } from "./rules/inputReceipt";
 import type { OfferMissReason } from "./rules/unfilledReasons";
@@ -353,6 +353,44 @@ export function quoteVolumesExcept(
     unitPrice,
     units: Math.max(0, book.levels.get(unitPrice)! - (owned?.get(unitPrice) ?? 0)),
   }));
+}
+
+export function patchDirtyConsumerOrders<Household extends { accountId: string }>(
+  orders: PurchaseOrder[],
+  householdsById: ReadonlyMap<string, Household>,
+  orderPositions: ReadonlyMap<string, readonly number[]>,
+  dirtyHouseholds: ReadonlySet<string>,
+  makeOrders: (household: Household) => PurchaseOrder[]
+): PurchaseOrder[] | null {
+  const updated: PurchaseOrder[] = [];
+  for (const id of dirtyHouseholds) {
+    const household = householdsById.get(id);
+    const positions = orderPositions.get(id);
+    if (!household || !positions) return null;
+    const next = makeOrders(household);
+    if (next.length !== positions.length) return null;
+    for (let i = 0; i < next.length; i++) if (orders[positions[i]].id !== next[i].id) return null;
+    for (let i = 0; i < next.length; i++) {
+      orders[positions[i]] = next[i];
+      updated.push(next[i]);
+    }
+  }
+  return updated;
+}
+
+export function indexHouseholdOrderPositions(
+  orders: readonly PurchaseOrder[],
+  householdIds: ReadonlySet<string>
+): Map<string, number[]> {
+  const positionsById = new Map<string, number[]>();
+  for (let i = 0; i < orders.length; i++) {
+    const id = orders[i].accountId;
+    if (!householdIds.has(id)) continue;
+    const positions = positionsById.get(id) ?? [];
+    positions.push(i);
+    positionsById.set(id, positions);
+  }
+  return positionsById;
 }
 
 /**
