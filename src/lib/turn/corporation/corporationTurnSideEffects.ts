@@ -23,6 +23,7 @@ import {
   applyJournaledOps,
   runJournaledStep,
   runJournaledStepWithOutput,
+  readJournal,
   CorporationTurnStepRefusedError,
   type JournalContext,
 } from "./resume/journal";
@@ -81,6 +82,218 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import type { Document } from "mongodb";
 import { commodityQualityCollection } from "@/lib/db/repositories/commodityQuality";
+import { insertNppNewSectors } from "./corporationTurnPayouts";
+import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
+import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
+import { loadProducerPath } from "@/lib/market/producerMarket/liveMode";
+import { recordAuditBulk } from "@/lib/audit/recordAudit";
+import { logger } from "@/lib/observability/logger";
+
+const nppSubhourJournalTurn = (targetTurn: number) => targetTurn + 0.5;
+
+export async function nppDecisionsHandledSubhour(
+  db: Db,
+  journal: JournalContext,
+  turn: number | undefined,
+  gameState: GameState | null,
+  config: WithId<GameConfig> | null
+): Promise<boolean> {
+  const completedCandidate =
+    typeof turn === "number" &&
+    gameState !== null &&
+    nppPhaseCompletedSubhour({ gameState, config, newTurn: turn }, "nppCorpDecisions");
+  if (
+    completedCandidate &&
+    (await gameConfigCollection(db).findOne({ _id: "default" }, { projection: { simSandbox: 1 } }))
+      ?.simSandbox !== true
+  )
+    return true;
+  if (typeof turn !== "number" || !gameState) return false;
+  const subhourState = gameState as GameState & {
+    subhourNppTurns?: { attempted?: { postTurn?: number } };
+  };
+  if (subhourState.subhourNppTurns?.attempted?.postTurn !== turn) return false;
+  const subhourJournal = await readJournal({
+    ...journal,
+    stage: 2,
+    turn: nppSubhourJournalTurn(turn),
+  });
+  if (!subhourJournal) return false;
+  const complete = [
+    "nppCorporationDecisions",
+    "nppManufacturingProjects",
+    "nppDivestment",
+    "nppSectorUpdates",
+    "nppCorporationCash",
+    "nppConstructionFinance",
+    "nppTechLedger",
+    "nppNewSectors",
+  ].every((phase) => subhourJournal.phases?.[phase] === "done");
+  if (!complete) throw new CorporationTurnStepRefusedError("nppCorpDecisions sub-hour incomplete");
+  await gameStateCollection(db).updateOne(
+    { _id: "current", currentTurn: turn - 1 },
+    { $set: { "subhourNppTurns.completed.nppCorpDecisions": turn } }
+  );
+  return true;
+}
+
+/** Run next turn's NPP decisions after the previous turn's accounts have committed. */
+export async function runNppCorporationDecisionsSubhour(
+  db: Db,
+  targetTurn: number,
+  now: Date,
+  worldEpoch: string | null | undefined
+): Promise<{ completed: boolean; corporations: number; sectors: number }> {
+  if (targetTurn <= 2) return { completed: false, corporations: 0, sectors: 0 };
+  const [config, nppCorporations] = await Promise.all([
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { producerMarketLiveFromTurn: 1 } }
+    ),
+    corporationsCollection(db).countDocuments({ ceoType: "npp" }),
+  ]);
+  const path = await loadProducerPath(db, {
+    turn: targetTurn,
+    worldEpoch,
+    liveFromTurn: config?.producerMarketLiveFromTurn,
+  });
+  const previousTurn = targetTurn - 1;
+  if (path === "funded") {
+    const settled = await producerEconomyTurnsCollection<{ _id: string; status: string }>(
+      db
+    ).findOne(
+      { worldEpoch, turn: previousTurn, status: "settled" },
+      { projection: { _id: 1, status: 1 } }
+    );
+    if (!settled) return { completed: false, corporations: 0, sectors: 0 };
+  }
+  const history =
+    path === "funded"
+      ? await corporationHistoryCollection(db)
+          .find(
+            { turn: previousTurn },
+            {
+              projection: {
+                corporationId: 1,
+                revenue: 1,
+                incomePreDividends: 1,
+                currencyCode: 1,
+                fxRateAtWrite: 1,
+              },
+            }
+          )
+          .toArray()
+      : [];
+  if (path === "funded" && history.length === 0)
+    return { completed: false, corporations: 0, sectors: 0 };
+  const settledBudgetBasisByCorpId = new Map(
+    history.map((row) => [
+      row.corporationId.toString(),
+      {
+        revenue: readCorpEconomicAnchor(row.revenue, row.currencyCode, row.fxRateAtWrite ?? 1),
+        incomePreDividends: readCorpEconomicAnchor(
+          row.incomePreDividends ?? 0,
+          row.currencyCode,
+          row.fxRateAtWrite ?? 1
+        ),
+      },
+    ])
+  );
+  // The half-turn key survives the hourly journal clear and its age pruning.
+  const journal: JournalContext = {
+    db,
+    stage: 2,
+    turn: nppSubhourJournalTurn(targetTurn),
+    worldEpoch,
+  };
+  const result = await runJournaledStepWithOutput(
+    journal,
+    "nppCorporationDecisions",
+    async () =>
+      (await readTurnValueSettlement(db, "npp-relocation-plan", targetTurn)).applied
+        ? "rerun"
+        : "refuse",
+    () =>
+      processNppCorporationDecisions(db, targetTurn, now, true, undefined, {
+        cohortParity: {
+          modulus: nppCorporations >= 16 ? 4 : 2,
+          remainder: targetTurn % (nppCorporations >= 16 ? 4 : 2),
+        },
+        ...(path === "funded" ? { settledBudgetBasisByCorpId } : {}),
+      })
+  );
+  await runJournaledStep(journal, "nppManufacturingProjects", "refuse", () =>
+    persistNppManufacturingProjects(db, result.manufacturingProductProjects)
+  );
+  await runJournaledStep(journal, "nppDivestment", "refuse", () =>
+    deleteDivestedNppSectors(db, result.divestedSectorIds)
+  );
+  await runJournaledStep(journal, "nppSectorUpdates", "refuse", async () => {
+    if (result.sectorUpdates.length > 0)
+      await corporateSectorsCollection<Document>(db).bulkWrite(
+        result.sectorUpdates.map(({ filter, update }) => ({
+          updateOne: { filter, update },
+        })) as AnyBulkWriteOperation<Document>[]
+      );
+  });
+  await runJournaledStep(journal, "nppCorporationCash", "refuse", () =>
+    applyCorporationCashWrites(
+      db,
+      result.corpUpdates.map(({ filter, update }) => ({ updateOne: { filter, update } })),
+      result.foundingCashWitnesses ?? [],
+      result.reinvestmentCashWitnesses ?? []
+    )
+  );
+  const finance = await runJournaledStepWithOutput(
+    journal,
+    "nppConstructionFinance",
+    "refuse",
+    () =>
+      attemptNppConstructionFinance({
+        db,
+        turn: targetTurn,
+        requests: result.constructionFinanceRequests,
+        backlogCount: result.constructionFinanceBacklogCount,
+      })
+  );
+  await runJournaledStep(journal, "nppTechLedger", "refuse", async () => {
+    if (result.techLedger.length > 0) {
+      const flushed = await flushNppTechUnlockLedger(db, result.techLedger);
+      const audit = buildTechUnlockFlushAudit(flushed);
+      if (audit) recordAuditBulk([audit]);
+    }
+  });
+  if (result.newSectors.length > 0) await insertNppNewSectors(db, journal, result.newSectors);
+  else await runJournaledStep(journal, "nppNewSectors", "refuse", async () => undefined);
+  if (result.constructionFinanceCandidateCount > 0)
+    await runJournaledStep(journal, "nppFinanceAudit", "refuse", async () =>
+      recordAuditBulk([
+        {
+          source: "turn",
+          category: "corp",
+          action: "corp.npp_construction_finance",
+          phase: "corporationTurn",
+          subject: { type: "corpBatch", name: "NPP private-sector construction" },
+          outcome: "ok",
+          meta: {
+            candidates: result.constructionFinanceCandidateCount,
+            attempted: result.constructionFinanceRequests.length,
+            funded: finance.funded,
+            pendingApproval: finance.pending,
+            deferredOrRejected: finance.failed,
+            failureReasons: finance.failureReasons,
+            turn: targetTurn,
+          },
+        },
+      ])
+    );
+  return {
+    completed: true,
+    corporations: result.corpUpdates.length,
+    sectors: result.newSectors.length,
+  };
+}
 
 /** Runs the side effects that follow sector processing and the bulk writes; returns the NPP sectors founded this turn. */
 export async function runCorporationTurnSideEffects({
@@ -215,6 +428,13 @@ export async function runCorporationTurnSideEffects({
 
   // Phase 2b: NPP corporation AI decisions, budgets, expansion, dividends
   // Run before bulk writes so NPP decisions are applied this turn.
+  const nppCompletedSubhour = await nppDecisionsHandledSubhour(
+    db,
+    journal,
+    turn,
+    gameState,
+    marketGovernorConfig
+  );
   const {
     corpUpdates: nppCorpUpdates,
     sectorUpdates: nppSectorUpdates,
@@ -227,72 +447,85 @@ export async function runCorporationTurnSideEffects({
     constructionFinanceRequests: nppConstructionFinanceRequests,
     constructionFinanceCandidateCount: nppConstructionFinanceCandidateCount,
     constructionFinanceBacklogCount: nppConstructionFinanceBacklogCount,
-  } = await runJournaledStepWithOutput(
-    journal,
-    "nppCorporationDecisions",
-    async () =>
-      (await readTurnValueSettlement(db, "npp-relocation-plan", turn ?? 0)).applied
-        ? "rerun"
-        : "refuse",
-    async () => {
-      const liveTurn =
-        turn !== undefined &&
-        turn > 2 &&
-        gameState?.isActive &&
-        gameState.isProcessing &&
-        gameState.processingKind === "turn" &&
-        !isSingleplayer();
-      const mode = liveTurn
-        ? await gameConfigCollection(db).findOne(
-            { _id: "default" },
-            { projection: { simSandbox: 1 } }
-          )
-        : null;
-      const cohortModulus =
-        lookups.corporations.filter((corp) => corp.ceoType === "npp").length >= 16 ? 4 : 2;
-      return processNppCorporationDecisions(db, turn ?? 0, now, techTreesEnabled, {
-        groupMembership,
-        ...(liveTurn && !mode?.simSandbox
-          ? {
-              cohortParity: {
-                modulus: cohortModulus,
-                remainder: turn % cohortModulus,
-              },
-            }
-          : {}),
-        corporations: corporationsWithReservedTaxCash(
-          lookups.corporations,
-          corpSnapshots,
-          lookups.exchangeRatesByCurrency,
-          treasuryCashLedgerEnabled
-        ),
-        ...(funded
-          ? {
-              settledBudgetBasisByCorpId: new Map(
-                corpSnapshots.map(({ corpId, revenue, incomePreDividends }) => [
-                  corpId.toString(),
-                  { revenue, incomePreDividends },
-                ])
-              ),
-            }
-          : {}),
-        issuerBondsByCorpId: lookups.bondsByCorpId,
-        heldBondsByCorpId: lookups.bondsHeldByCorpId,
-        globalSectors: [...lookups.sectorsByCorp.values()].flat(),
-        fxByCurrency: lookups.exchangeRatesByCurrency,
-        states: [...lookups.stateCountryMap].map(([_id, countryId]) => ({
-          _id,
-          countryId: countryId as State["countryId"],
-        })),
-        batchRelocationCredit: true,
-      });
-    }
-  );
+  } = nppCompletedSubhour
+    ? {
+        corpUpdates: [],
+        sectorUpdates: [],
+        newSectors: [],
+        divestedSectorIds: [],
+        techLedger: [],
+        manufacturingProductProjects: [],
+        constructionFinanceRequests: [],
+        constructionFinanceCandidateCount: 0,
+        constructionFinanceBacklogCount: 0,
+      }
+    : await runJournaledStepWithOutput(
+        journal,
+        "nppCorporationDecisions",
+        async () =>
+          (await readTurnValueSettlement(db, "npp-relocation-plan", turn ?? 0)).applied
+            ? "rerun"
+            : "refuse",
+        async () => {
+          const liveTurn =
+            turn !== undefined &&
+            turn > 2 &&
+            gameState?.isActive &&
+            gameState.isProcessing &&
+            gameState.processingKind === "turn" &&
+            !isSingleplayer();
+          const mode = liveTurn
+            ? await gameConfigCollection(db).findOne(
+                { _id: "default" },
+                { projection: { simSandbox: 1 } }
+              )
+            : null;
+          const cohortModulus =
+            lookups.corporations.filter((corp) => corp.ceoType === "npp").length >= 16 ? 4 : 2;
+          return processNppCorporationDecisions(db, turn ?? 0, now, techTreesEnabled, {
+            groupMembership,
+            ...(liveTurn && !mode?.simSandbox
+              ? {
+                  cohortParity: {
+                    modulus: cohortModulus,
+                    remainder: turn % cohortModulus,
+                  },
+                }
+              : {}),
+            corporations: corporationsWithReservedTaxCash(
+              lookups.corporations,
+              corpSnapshots,
+              lookups.exchangeRatesByCurrency,
+              treasuryCashLedgerEnabled
+            ),
+            ...(funded
+              ? {
+                  settledBudgetBasisByCorpId: new Map(
+                    corpSnapshots.map(({ corpId, revenue, incomePreDividends }) => [
+                      corpId.toString(),
+                      { revenue, incomePreDividends },
+                    ])
+                  ),
+                }
+              : {}),
+            issuerBondsByCorpId: lookups.bondsByCorpId,
+            heldBondsByCorpId: lookups.bondsHeldByCorpId,
+            globalSectors: [...lookups.sectorsByCorp.values()].flat(),
+            fxByCurrency: lookups.exchangeRatesByCurrency,
+            states: [...lookups.stateCountryMap].map(([_id, countryId]) => ({
+              _id,
+              countryId: countryId as State["countryId"],
+            })),
+            batchRelocationCredit: true,
+          });
+        }
+      );
   mark("nppCorpDecisions");
 
-  await runJournaledStep(journal, "nppManufacturingProjects", "refuse", () =>
-    persistNppManufacturingProjects(db, nppManufacturingProductProjects)
-  );
+  if (!nppCompletedSubhour)
+    await runJournaledStep(journal, "nppManufacturingProjects", "refuse", () =>
+      persistNppManufacturingProjects(db, nppManufacturingProductProjects)
+    );
   mark("nppManufacturingProjects");
 
   corpOps.push(...groupForecastWriteOps(market, lookups));
@@ -474,7 +707,7 @@ export async function runCorporationTurnSideEffects({
       );
     } catch (error) {
       if (error instanceof CorporationTurnStepRefusedError) throw error;
-      console.error("[corporationTurn] NPP product venture start failed", error);
+      logger.error("corporationTurn", "NPP product venture start failed", error);
     }
     mark("nppVentureStarts");
     try {
@@ -491,22 +724,20 @@ export async function runCorporationTurnSideEffects({
     } catch (error) {
       if (error instanceof CorporationTurnStepRefusedError) throw error;
       // A venture fault must never stop the corporation turn.
-      console.error("[corporationTurn] product venture processing failed", error);
+      logger.error("corporationTurn", "product venture processing failed", error);
     }
     mark("productVentures");
   }
-  const constructionFinance = await runJournaledStepWithOutput(
-    journal,
-    "nppConstructionFinance",
-    "refuse",
-    () =>
-      attemptNppConstructionFinance({
-        db,
-        turn: turn ?? 0,
-        requests: nppConstructionFinanceRequests,
-        backlogCount: nppConstructionFinanceBacklogCount,
-      })
-  );
+  const constructionFinance = nppCompletedSubhour
+    ? { funded: 0, pending: 0, failed: 0, failureReasons: {} }
+    : await runJournaledStepWithOutput(journal, "nppConstructionFinance", "refuse", () =>
+        attemptNppConstructionFinance({
+          db,
+          turn: turn ?? 0,
+          requests: nppConstructionFinanceRequests,
+          backlogCount: nppConstructionFinanceBacklogCount,
+        })
+      );
   mark("nppConstructionFinance");
   if (nppConstructionFinanceCandidateCount > 0) {
     corpAuditEntries.push({
