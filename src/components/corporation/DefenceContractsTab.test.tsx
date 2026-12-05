@@ -472,4 +472,31 @@ describe("DefenceContractsTab — requirements board", () => {
       sectorId: "plant1",
     });
   });
+
+  it("shows the earned revenue on each order card", () => {
+    setup();
+    const orderBook = screen.getByText("Order book").closest("section")!;
+    expect(within(orderBook).getByText("Earned")).toBeTruthy();
+    // 40 lots delivered x $1,000 struck price.
+    expect(within(orderBook).getAllByText("$40,000").length).toBeGreaterThan(0);
+  });
+
+  it("renders the earnings ledger with per-contract rows", () => {
+    setup();
+    const ledger = screen.getByText("Earnings ledger").closest("section")!;
+    expect(within(ledger).getByText("ground")).toBeTruthy();
+    expect(within(ledger).getByText("active")).toBeTruthy();
+    expect(within(ledger).getByText("40 / 100")).toBeTruthy();
+    // earned $40,000 and net $24,000 are scoped to the ledger rows.
+    expect(within(ledger).getAllByText("$40,000").length).toBeGreaterThan(0);
+    expect(within(ledger).getByText("$24,000")).toBeTruthy();
+  });
+
+  it("shows an empty state in the earnings ledger when there are no contracts", () => {
+    setup({
+      defence: defence({ contracts: [], totalEarned: 0, totalNetMargin: 0, totalEncumbered: 0 }),
+    });
+    expect(screen.getByText("Earnings ledger")).toBeTruthy();
+    expect(screen.getByText(/No contracts on the books yet/)).toBeTruthy();
+  });
 });
