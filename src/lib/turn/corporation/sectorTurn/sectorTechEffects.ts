@@ -35,6 +35,7 @@ export function createSectorTechEffectsResolver(
     Corporation,
     Map<CorporateSector["sectorType"], AggregatedTechEffects>
   >();
+  const adjustedByBase = new WeakMap<AggregatedTechEffects, Map<string, AggregatedTechEffects>>();
   return (corp: Corporation, sector: CorporateSector): AggregatedTechEffects => {
     let effects = NEUTRAL_TECH_EFFECTS;
     if (techTreesEnabled) {
@@ -51,14 +52,32 @@ export function createSectorTechEffectsResolver(
             : getSectorTechEffects(corp, sector.sectorType, legacy);
         byType.set(sector.sectorType, base);
       }
-      effects = withSunsetPenalty(base, sector.sectorType, sector.strategyId, currentYear);
+      effects = base;
     }
-    return withEnergyTransition(
-      effects,
+    let adjusted = adjustedByBase.get(effects);
+    if (!adjusted) {
+      adjusted = new Map();
+      adjustedByBase.set(effects, adjusted);
+    }
+    const key = JSON.stringify([
+      sector.sectorType,
+      sector.strategyId,
+      sector.countryId,
+      sector.capacityVintageYear,
+    ]);
+    const cached = adjusted.get(key);
+    if (cached) return cached;
+    const sunset = techTreesEnabled
+      ? withSunsetPenalty(effects, sector.sectorType, sector.strategyId, currentYear)
+      : effects;
+    const result = withEnergyTransition(
+      sunset,
       lookups?.energyTransition,
       sector,
       sector.sectorType,
       currentYear
     );
+    adjusted.set(key, result);
+    return result;
   };
 }

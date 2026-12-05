@@ -79,9 +79,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   embargoExportExposure: 1,
   embargoSuspended: 1,
   foldedCapitalStock: 1,
-  foldedGrowthCost: 1,
-  foldedRevenue: 1,
-  foldedWorkers: 1,
   forSale: 1,
   formerCapitalStock: 1,
   formerCorporationId: 1,
@@ -93,7 +90,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   fundedLowSaleTurns: 1,
   growthRate: 1,
   idleCapacityRetiredUnits: 1,
-  internalSupplyReceipt: 1,
   inventoryDrainedUnits: 1,
   inventorySpoiledUnits: 1,
   inventoryUnits: 1,
@@ -102,9 +98,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   laborCost: 1,
   labourStaffingFactor: 1,
   lastDecommission: 1,
-  legacyGrowthRateShadow: 1,
-  legacyRevenueShadow: 1,
-  legacyTargetGrowthRateShadow: 1,
   lossRunShare: 1,
   lossRunStreak: 1,
   lowFillTurns: 1,
@@ -113,14 +106,12 @@ const SECTOR_TURN_BASE_PROJECTION = {
   militaryDivertedFraction: 1,
   militaryDivertedTurn: 1,
   mothballed: 1,
-  nationalizationProvenance: 1,
   nationalizationSiteKey: 1,
   nationalizationTransitionMultiplier: 1,
   nationalizedAtTurn: 1,
   negativeProductionSustainedTurns: 1,
   nppFoundedTurn: 1,
   nppPickup: 1,
-  nppPickupReceipts: 1,
   onlineTurn: 1,
   operatingCapacityTurn: 1,
   operatingCapacityUnits: 1,
@@ -185,7 +176,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   productLineOutputTurn: 1,
   productLineOutputUnitsByCommodity: 1,
   productLineProjectId: 1,
-  productLineQualityByCommodity: 1,
   productLineSoldUnitsByCommodity: 1,
   productionPolicy: 1,
   productionPolicyLevel: 1,
@@ -194,7 +184,6 @@ const SECTOR_TURN_BASE_PROJECTION = {
   representingUnionId: 1,
   retoolRescaleApplied: 1,
   revenue: 1,
-  revenueShareByCommodity: 1,
   sectorNationalizationCarveFraction: 1,
   sectorNationalizationScope: 1,
   sectorType: 1,
@@ -252,6 +241,7 @@ export async function loadCorporationLookupInputs({
         productionTurn?: number;
         moneyWiringEnabled?: boolean;
         productLinesV2Enabled?: boolean;
+        funded?: boolean;
         mediaProductSlatesEnabled?: boolean;
         canonicalFreightBillingEnabled?: boolean;
         mediaEditorialEnabled?: boolean;
@@ -330,6 +320,21 @@ export async function loadCorporationLookupInputs({
         {
           projection: {
             ...SECTOR_TURN_BASE_PROJECTION,
+            ...(options?.funded
+              ? {}
+              : {
+                  foldedGrowthCost: 1,
+                  foldedRevenue: 1,
+                  foldedWorkers: 1,
+                  internalSupplyReceipt: 1,
+                  legacyGrowthRateShadow: 1,
+                  legacyRevenueShadow: 1,
+                  legacyTargetGrowthRateShadow: 1,
+                  nationalizationProvenance: 1,
+                  nppPickupReceipts: 1,
+                  productLineQualityByCommodity: 1,
+                  revenueShareByCommodity: 1,
+                }),
             ...(options?.explicitPlantCostsEnabled === true
               ? { pricingMode: 1, costPlusCostBasis: 1 }
               : {}),
@@ -384,7 +389,7 @@ export async function loadCorporationLookupInputs({
     centralBanksCollection(db)
       .find({}, { projection: { countryId: 1, primeRate: 1, primeRateSmoothed: 1 } })
       .toArray() as Promise<CentralBank[]>,
-    // All active bonds — sovereigns included. Issuer-side filtering (corporate-only)
+    // All active bonds : sovereigns included. Issuer-side filtering (corporate-only)
     // happens in the bondsByCorpId loop below; holder-side keeps everything so
     // sovereign bonds held by corps contribute to portfolio anchor / share price.
     bondsCollection(db)
@@ -437,7 +442,7 @@ export async function loadCorporationLookupInputs({
             // GDP_DOMESTIC/FOREIGN_CORPORATE_FACTOR constants. Must be
             // projected here or it silently reads undefined for every budget.
             taxBaseGdpShareBaseline: 1,
-            // Labour system (v1 minimum wage, v3 Phase 7b union-law bias) —
+            // Labour system (v1 minimum wage, v3 Phase 7b union-law bias) :
             // both read via lookups.federalBudgets in turn/corporation/index.ts
             // (buildMinWageRatioByCountry / buildUnionLawBiasByCountry). Must
             // be projected here or those builders silently see every budget
