@@ -61,6 +61,31 @@ describe("chunked producer receipts", () => {
     expect(restored.fills[999].supplierOfferIds).toBe(restored.eligibility.a);
   });
 
+  it("keeps manifest bytes for separately allocated equal supplier lists", async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `supplier:${i.toString().padStart(3, "0")}`);
+    const rows = Array.from({ length: 129 }, (_, id) => ({ id, supplierOfferIds: [...ids] }));
+    const listJson = JSON.stringify(ids);
+    const listId = createHash("sha256").update(listJson).digest("hex");
+    const rowJson = JSON.stringify(
+      rows.map((row) => ({
+        id: row.id,
+        supplierOfferIds: { $producerReceiptArray: [listId], count: ids.length },
+      }))
+    );
+    const rowId = createHash("sha256").update(rowJson).digest("hex");
+    const manifest = JSON.stringify({
+      $producerReceiptVersion: 2,
+      chunks: [listId, rowId],
+      value: { rows: { $producerReceiptArray: [rowId], count: rows.length } },
+    });
+    const encoded = await encodeReceiptAsync({ rows });
+    expect(encoded.chunks.map((chunk) => chunk._id)).toEqual([listId, rowId]);
+    expect(encoded.digest).toBe(createHash("sha256").update(manifest).digest("hex"));
+    const db = createInMemoryDb() as unknown as Db;
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toEqual({ rows });
+  });
+
   it("accepts existing chunks encoded at another gzip level with the same content hash", async () => {
     const memory = createInMemoryDb();
     const original = { rows: Array.from({ length: 300 }, (_, id) => ({ id, value: id / 7 })) };
