@@ -57,7 +57,7 @@ describe("processBondMarketPoolTurn", () => {
     db.collectionMocks.moneySupplySnapshots.find.mockReturnValue({
       toArray: async () => [{ currencyCode: "GBP", m2: 12_000, turn: 583 }],
     });
-    const latest = await latestMoneySupplyByCurrency(db as Db, ["GBP"], 584);
+    const latest = await latestMoneySupplyByCurrency(db as never, ["GBP"], 584);
     expect(latest.get("GBP")?.m2).toBe(12_000);
     expect(db.collectionMocks.moneySupplySnapshots.aggregate).not.toHaveBeenCalled();
   });
@@ -120,13 +120,12 @@ describe("processBondMarketPoolTurn", () => {
       ...countriesForCurrency("GBP"),
       ...countriesForCurrency("USD"),
     ]);
-    const appetites = db.collectionMocks.bondMarketPools.bulkWrite.mock.calls[0]![0].map(
-      ({
-        updateOne,
-      }: {
-        updateOne: { filter: unknown; update: { $set?: Record<string, unknown> } };
-      }) => [updateOne.filter, updateOne.update.$set]
-    ).filter(([, set]) => set?.appetiteByCountry);
+    const ops = db.collectionMocks.bondMarketPools.bulkWrite.mock.calls[0]![0] as Array<{
+      updateOne: { filter: unknown; update: { $set?: Record<string, unknown> } };
+    }>;
+    const appetites = ops
+      .map(({ updateOne }) => [updateOne.filter, updateOne.update.$set] as const)
+      .filter(([, set]) => set?.appetiteByCountry);
     const expected = (currency: "GBP" | "USD") =>
       Object.fromEntries(
         countriesForCurrency(currency).map((code) => [code, code === "UK" ? 0.5 : 0.9])

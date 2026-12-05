@@ -137,12 +137,21 @@ export async function latestMoneySupplyByCurrency(
         accountingVersion?: number;
       }>(db)
         .find(
-          { currencyCode: { $in: requested }, turn: turn! - 1 },
+          { currencyCode: { $in: requested }, turn: { $in: [turn!, turn! - 1] } },
           { projection: { currencyCode: 1, m2: 1, turn: 1, accountingVersion: 1 } }
         )
         .toArray()
     : [];
-  const found = new Map(previous.map((row) => [row.currencyCode, row]));
+  const found = new Map<
+    string,
+    { currencyCode?: string; m2?: number; turn: number; accountingVersion?: number }
+  >();
+  for (const row of previous) {
+    const existing = found.get(row.currencyCode);
+    if (!existing || row.turn > existing.turn) {
+      found.set(row.currencyCode, row);
+    }
+  }
   const missing = requested.filter((currency) => !found.has(currency));
   if (missing.length === 0) return found;
   const rows = await moneySupplySnapshotsCollection<{
@@ -164,7 +173,14 @@ export async function latestMoneySupplyByCurrency(
       },
     ])
     .toArray();
-  for (const row of rows) found.set(row._id, row);
+  for (const row of rows) {
+    found.set(row._id, {
+      currencyCode: row._id,
+      m2: row.m2,
+      turn: row.turn,
+      accountingVersion: row.accountingVersion,
+    });
+  }
   return found;
 }
 
