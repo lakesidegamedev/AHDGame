@@ -8,9 +8,8 @@ import { substepMarker } from "@/lib/observability/phaseSubsteps";
  * extraction depletion from realized output (realizedOutputFraction). A naval
  * blockade closes a country's seaborne trade lanes for the turn.
  *
- * Orchestration only: every DB read/write stays here, in the original order,
- * so the turn's query count and positional fetch sequence are unchanged. Phase
- * logic lives in ./commodity/.
+ * Orchestration only: DB reads stay here, while pricing logic lives in
+ * ./commodity/.
  */
 
 import { getDb } from "@/lib/mongodb";
@@ -83,7 +82,7 @@ import {
   buildSlidingDepositContextForState,
   sumActiveCorporateDailyAnchorByCountry,
 } from "@/lib/extraction/slidingDepositContext";
-import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { resolveCommodityNominalIndices } from "@/lib/market/commodityNominalIndex";
 
@@ -467,7 +466,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
 
   // Plants tier: the world ledger reads real production instead of the revenue
   // nameplate. Resolved once and reused by the flow-ledger block below.
-  const worldPreset = await loadWorldPreset(db);
+  const worldPreset = resolvePresetIdFromGameState(presetState);
   const ledgerEraUnitScale = getEraUnitScale(worldPreset);
   // The WHOLE ledger runs on the era base-price table: unit conversions scale,
   // mix-weight ratios cancel, and computed price LEVELS land on the same era
@@ -534,13 +533,34 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   // Pre-compute extraction capacity multipliers
   const extractionSectors = sectorData.filter((s) => s.sectorType === "extraction");
   let extractionMultipliers: Map<string, Partial<Record<ExtractableResource, number>>> | undefined;
+  const modifierReads = Promise.allSettled([
+    loadActiveSectorDemandModifierPctMap(db, turn),
+    loadActiveSectorOutputDemandModifierPctMap(db, turn),
+  ]);
 
   if (extractionSectors.length > 0) {
     const stateIds = [...new Set(extractionSectors.map((s) => s.stateId))];
     const [capacityDocs, activeContracts] = await Promise.all([
-      (await getStateResourceCapacityCollection(db)).find({ stateId: { $in: stateIds } }).toArray(),
+      (await getStateResourceCapacityCollection(db))
+        .find(
+          { stateId: { $in: stateIds } },
+          {
+            projection: {
+              stateId: 1,
+              countryId: 1,
+              resources: 1,
+              extractedUnits: 1,
+              extractionDepletionTurn: 1,
+              extractionOpeningUnits: 1,
+            },
+          }
+        )
+        .toArray(),
       (await getExtractionContractsCollection(db))
-        .find({ stateId: { $in: stateIds }, ...activeExtractionContractFilter() })
+        .find(
+          { stateId: { $in: stateIds }, ...activeExtractionContractFilter() },
+          { projection: { stateId: 1, corporationId: 1, resource: 1, share: 1 } }
+        )
         .toArray(),
     ]);
 
@@ -624,10 +644,11 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
 
   // World Events v1 Phase 1: active sectorDemandModifier world-event
   // effects (e.g. royal-event's tourism bump), batch-loaded once per turn.
-  const [sectorDemandModifierPct, sectorOutputDemandModifierPct] = await Promise.all([
-    loadActiveSectorDemandModifierPctMap(db, turn),
-    loadActiveSectorOutputDemandModifierPctMap(db, turn),
-  ]);
+  const [demandModifierResult, outputModifierResult] = await modifierReads;
+  if (demandModifierResult.status === "rejected") throw demandModifierResult.reason;
+  if (outputModifierResult.status === "rejected") throw outputModifierResult.reason;
+  const sectorDemandModifierPct = demandModifierResult.value;
+  const sectorOutputDemandModifierPct = outputModifierResult.value;
 
   // EXTRACTION SUPPLY = REAL RATIONED OUTPUT (plants); see the ledger note in
   // the original — depletion is booked on nameplate × rationing ×

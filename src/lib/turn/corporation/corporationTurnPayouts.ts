@@ -64,6 +64,7 @@ import {
   type JournalContext,
 } from "./resume/journal";
 import { resilienceStageOf } from "./resume/rules";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 
 // Optional sim-run salt, same convention as nppActionProcessing.ts's RNG.
 export const CORP_TURN_RNG_SALT = workerConfig.simRngSalt() ? `:${workerConfig.simRngSalt()}` : "";
@@ -172,7 +173,8 @@ export async function settleCorporationTurnPayouts({
     turn: turn ?? gameState?.currentTurn ?? 0,
     worldEpoch: gameState?.worldEpochId,
   };
-  if (capacityBindingEvents.length > 0) {
+  const capacityNotificationTask = (async () => {
+    if (capacityBindingEvents.length === 0) return;
     const capacityNotifications = capacityBindingEvents.flatMap((ev) => {
       const corp = lookups.corpById.get(ev.corporationId);
       if (!corp?.userId || corp.countryOwnerId) return [];
@@ -203,7 +205,7 @@ export async function settleCorporationTurnPayouts({
         createNotifications(capacityNotifications)
       );
     }
-  }
+  })();
 
   // Insert any new NPP sectors.
   //
@@ -214,7 +216,7 @@ export async function settleCorporationTurnPayouts({
   // restates `revenue` from capacity next tick. Below plants the nameplate is
   // the operative figure. The quantity that matters is written by the builder,
   // not here.
-  await insertNppNewSectors(db, journal, nppNewSectors);
+  const newSectorsTask = insertNppNewSectors(db, journal, nppNewSectors);
 
   // Business Acumen use-growth: each turn, every active player CEO accrues
   // Business Acumen XP (flushed by the action-refresh phase). Mirrors how
@@ -233,7 +235,8 @@ export async function settleCorporationTurnPayouts({
       }
     }
   }
-  if (ceoBestMarginById.size > 0) {
+  const businessAcumenTask = (async () => {
+    if (ceoBestMarginById.size === 0) return;
     const acumenOps = [...ceoBestMarginById.values()].map(({ id, margin }) => ({
       updateOne: {
         filter: { _id: id, stats: { $exists: true } },
@@ -249,7 +252,8 @@ export async function settleCorporationTurnPayouts({
         .bulkWrite(acumenOps)
         .then(() => undefined)
     );
-  }
+  })();
+  await Promise.all([capacityNotificationTask, newSectorsTask, businessAcumenTask]);
 
   // Phase 3a/3a': SOE loss backing plus profit remittance (spec §11.1/§11.2,
   // spec P6g §5.1), folded into snapshots before history persistence. See
@@ -280,23 +284,25 @@ export async function settleCorporationTurnPayouts({
       market.plantsEnabled,
       seedDepositLookup(gameState?.preset)
     );
-    if (sectorBoostOps.length > 0) {
-      await runJournaledStep(journal, "rdSectorBoosts", "refuse", () =>
-        corporateSectorsCollection<Document>(db)
-          // bulkWrite op array type doesn't satisfy AnyBulkWriteOperation narrowing, runtime shape is valid
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .bulkWrite(sectorBoostOps as any[])
-          .then(() => undefined)
-      );
-    }
-    if (capacityBoostOps.length > 0) {
-      await runJournaledStep(journal, "rdCapacityBoosts", "refuse", () =>
-        stateResourceCapacityCollection<Document>(db)
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .bulkWrite(capacityBoostOps as any[])
-          .then(() => undefined)
-      );
-    }
+    await Promise.all([
+      sectorBoostOps.length > 0
+        ? runJournaledStep(journal, "rdSectorBoosts", "refuse", () =>
+            corporateSectorsCollection<Document>(db)
+              // bulkWrite op array type doesn't satisfy AnyBulkWriteOperation narrowing, runtime shape is valid
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              .bulkWrite(sectorBoostOps as any[])
+              .then(() => undefined)
+          )
+        : Promise.resolve(),
+      capacityBoostOps.length > 0
+        ? runJournaledStep(journal, "rdCapacityBoosts", "refuse", () =>
+            stateResourceCapacityCollection<Document>(db)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              .bulkWrite(capacityBoostOps as any[])
+              .then(() => undefined)
+          )
+        : Promise.resolve(),
+    ]);
     if (innovationsTriggered > 0) {
       console.log(
         `[corp-turn] R&D innovations: ${innovationsTriggered} breakthrough(s) on turn ${turn}`
@@ -530,7 +536,7 @@ export async function settleCorporationTurnPayouts({
   // bases (75% GDP-derived floor + 25% actual annualised corp income), see
   // updateCorporateTaxBases for the currency convention (v0.2.6 locked
   // decision #3) and the per-turn income-split diagnostic log.
-  await runJournaledStep(journal, "corporateTaxBases", "refuse", () =>
+  const corporateTaxBasesTask = runJournaledStep(journal, "corporateTaxBases", "refuse", () =>
     updateCorporateTaxBases({
       db,
       lookups,
@@ -544,7 +550,8 @@ export async function settleCorporationTurnPayouts({
   // O1c (design §5): persist paid growth investment per operating state, turn-
   // tagged so the metric engine only counts THIS turn's flow (fresh-or-zero).
   // Stored in ₳; the metric engine converts + caps.
-  if (growthInvestmentByOperatingState.size > 0) {
+  const growthInvestmentTask = (async () => {
+    if (growthInvestmentByOperatingState.size === 0) return;
     const investTurn = turn ?? 0;
     const stateInvestOps = Array.from(growthInvestmentByOperatingState, ([stateId, anchor]) => ({
       updateOne: {
@@ -559,7 +566,8 @@ export async function settleCorporationTurnPayouts({
         .bulkWrite(stateInvestOps)
         .then(() => undefined)
     );
-  }
+  })();
+  await Promise.all([corporateTaxBasesTask, growthInvestmentTask]);
 
   mark("taxBases(fed+state)");
   // Phase 5: Refresh national budget revenue (public-enterprise corps feed back into budgets)
@@ -709,22 +717,22 @@ export async function settleCorporationTurnPayouts({
   // "imperial:" prefix convention and were already separated into imperialPayments above.
   if (forexEnabled && dividendPayments.size > 0 && typeof turn === "number") {
     // Filter to only non-imperial, non-npp dividend entries
-    const divCharIds = [...dividendPayments.keys()]
-      .filter((id) => !id.startsWith("imperial:") && !id.startsWith("npp:"))
-      .map((id) => new ObjectId(id));
+    const regularDividendPayments = [...dividendPayments].filter(
+      ([id]) => !id.startsWith("imperial:") && !id.startsWith("npp:")
+    );
+    const divCharIds = regularDividendPayments.map(([id]) => new ObjectId(id));
     const divChars =
       divCharIds.length > 0
         ? await charactersCollection(db)
-            .find({ _id: { $in: divCharIds } })
+            .find({ _id: { $in: divCharIds } }, { projection: { countryId: 1 } })
             .toArray()
         : [];
     const charById = new Map(divChars.map((c) => [c._id.toString(), c]));
     const quoteContext = await loadConversionQuoteContext(db, gameState?.euroMonetaryUnion);
 
-    for (const [charIdStr, currMap] of dividendPayments) {
-      if (charIdStr.startsWith("imperial:") || charIdStr.startsWith("npp:")) continue;
+    await runInLanes(regularDividendPayments, 8, async ([charIdStr, currMap]) => {
       const char = charById.get(charIdStr);
-      if (!char) continue;
+      if (!char) return;
       const homeCurrency = getHomeCurrency(char);
       for (const [currency, amount] of currMap) {
         if (currency === homeCurrency || amount <= 0) continue;
@@ -739,7 +747,7 @@ export async function settleCorporationTurnPayouts({
           quoteContext,
         });
       }
-    }
+    });
   }
 
   mark("marketMakerDividendConv");

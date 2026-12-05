@@ -364,21 +364,24 @@ export async function recomputeSharePricesAfterBondTurn(
     lookupsRead,
     historiesRead,
   ]);
-  const histRows = historyRows.filter((row) => row.turn === turn);
-  const prevHistRows = historyRows.filter((row) => row.turn < turn);
   options?.onLoadedSectors?.(lookups.sectors);
   if (lookups.corporations.length === 0) return { corpsRepriced: 0, corpsSkipped: 0 };
 
   const currentYear = gameState?.currentYear;
   const plantsEnabled = marketAtLeast(marketMode, "plants");
   const realGrowth = lookups.fundedValuationStage >= 1;
-  const histByCorpId = new Map(histRows.map((h) => [h.corporationId.toString(), h]));
+  const histByCorpId = new Map<string, (typeof historyRows)[number]>();
   const priorsByCorpId = new Map<
     string,
     { turn: number; sharePrice: number; sectorNPV?: number; realOutputAnchor?: number }[]
   >();
-  for (const h of prevHistRows) {
+  for (const h of historyRows) {
     const key = h.corporationId.toString();
+    if (h.turn === turn) {
+      histByCorpId.set(key, h);
+      continue;
+    }
+    if (h.turn >= turn) continue;
     const list = priorsByCorpId.get(key);
     if (list) list.push(h);
     else priorsByCorpId.set(key, [h]);
@@ -395,8 +398,10 @@ export async function recomputeSharePricesAfterBondTurn(
   // documents reflect the post-corp-turn state.
   const baseEarningsMap = new Map<string, number>();
   const totalSharesById = new Map<string, number>();
+  const corpById = new Map<string, (typeof lookups.corporations)[number]>();
   for (const corp of lookups.corporations) {
     const id = corp._id.toString();
+    corpById.set(id, corp);
     const charter = corp.bankCharter?.status === "active" ? corp.bankCharter : null;
     const bankIncomeAnchor = charter
       ? bankIncomeIncludingUnbookedSovereignAssets(charter) /
@@ -589,7 +594,6 @@ export async function recomputeSharePricesAfterBondTurn(
   const fundamentalPrices = new Map<string, number>();
   const histOps: AnyBulkWriteOperation<CorporationHistory>[] = [];
   const now = new Date();
-  const corpById = new Map(lookups.corporations.map((c) => [c._id.toString(), c]));
   for (const input of inputs) {
     const oid = new ObjectId(input.corpId);
     const anchorPrice = newPrices.get(input.corpId);

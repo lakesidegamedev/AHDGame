@@ -124,33 +124,36 @@ async function settlePendingShareOrders(
   const corpIds = [...ordersByCorp.keys()].map((k) => new ObjectId(k));
   // Keep the full shareholder array for live holding caps. Other corporation
   // payload fields are not read by this matcher.
-  const corpDocs = await corporationsCollection(db)
-    .find(
-      { _id: { $in: corpIds } },
-      {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          liquidCurrencyCode: 1,
-          fundamentalSharePrice: 1,
-          publicFloat: 1,
-          sharePrice: 1,
-          totalShares: 1,
-          liquidCapital: 1,
-          shareholders: 1,
-          poolSellAbsorbedTurn: 1,
-          poolSellAbsorbedLocal: 1,
-        },
-      }
-    )
-    .toArray();
+  const [corpDocs, fxByCurrency, equityPools] = await Promise.all([
+    corporationsCollection(db)
+      .find(
+        { _id: { $in: corpIds } },
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            liquidCurrencyCode: 1,
+            fundamentalSharePrice: 1,
+            publicFloat: 1,
+            sharePrice: 1,
+            totalShares: 1,
+            liquidCapital: 1,
+            shareholders: 1,
+            poolSellAbsorbedTurn: 1,
+            poolSellAbsorbedLocal: 1,
+          },
+        }
+      )
+      .toArray(),
+    loadFxRatesByCurrency(db),
+    loadEquityPoolsByCurrency(db),
+  ]);
   const corpMap = new Map(corpDocs.map((c) => [c._id.toString(), c]));
 
   // Pre-load FX rates once so we can normalize each fill's local-currency
   // amount to ₳ before aggregating (Option B — order.pricePerShare and
   // order.escrowAmount are in each target corp's liquidCurrencyCode, and
   // adjustments here batch across corps of different currencies).
-  const fxByCurrency = await loadFxRatesByCurrency(db);
 
   // All maps below store ₳. Each contribution converts from target-corp-local
   // to ₳ at attribution time; payout converts ₳ → payee's home currency.
@@ -200,7 +203,6 @@ async function settlePendingShareOrders(
   }
 
   // One pool document per currency; read them once for the whole loop.
-  const equityPools = await loadEquityPoolsByCurrency(db);
   const marketQuotesByCorp = new Map<string, Awaited<ReturnType<typeof loadEquityQuote>>>();
   const sellDemands: EquityPoolSellDemand[] = [];
 
