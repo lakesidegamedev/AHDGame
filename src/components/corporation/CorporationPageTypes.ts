@@ -184,6 +184,10 @@ export interface CorporationDefenceView {
   totalNetMargin: number;
   /** Local currency governments still have committed against this corporation's orders. */
   totalEncumbered: number;
+  /** Board requirements this corporation is still building. */
+  liveBoardOrders?: number;
+  /** Board requirements it may hold at once. */
+  boardOrderCap?: number;
 }
 
 export interface CorporationDetail {

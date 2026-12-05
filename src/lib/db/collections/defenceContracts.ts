@@ -45,6 +45,20 @@ export async function listContractsForCorp(
   return contracts(db).find({ corporationId }).sort({ awardedTurn: -1 }).toArray();
 }
 
+/**
+ * Board-sourced orders a supplier is still running.
+ *
+ * This is what the per-corporation board cap counts. A tender awarded by a minister is not
+ * board work, so it never runs a contractor into the ceiling.
+ */
+export async function countLiveBoardOrders(db: Db, corporationId: ObjectId): Promise<number> {
+  return contracts(db).countDocuments({
+    corporationId,
+    status: { $in: ["pending", "active"] },
+    boardOfferId: { $exists: true },
+  });
+}
+
 export async function awardContract(
   db: Db,
   input: {

@@ -17,7 +17,11 @@ import {
   releaseEncumbrance,
   uncommittedFrom,
 } from "@/lib/db/collections/defenseAppropriation";
-import { awardContract, listContractsForCorp } from "@/lib/db/collections/defenceContracts";
+import {
+  awardContract,
+  countLiveBoardOrders,
+  listContractsForCorp,
+} from "@/lib/db/collections/defenceContracts";
 import { releaseDefenceContractLots } from "@/lib/db/collections/defenceProcurementAllocations";
 import {
   attachBoardOfferContract,
@@ -27,7 +31,7 @@ import {
 } from "@/lib/db/collections/defenceBoardOffers";
 import { isProcurementBlocked } from "@/lib/military/procurementGate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { standingFrom } from "./rules";
+import { BOARD_MAX_LIVE_ORDERS_PER_CORPORATION, boardOrderRoom, standingFrom } from "./rules";
 import { defenceProcurementAllocationsCollection } from "@/lib/db/repositories/defenceProcurementAllocations";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -114,6 +118,19 @@ export async function signBoardOffer(
       error:
         `This programme needs supplier standing ${offer.minStanding} and this corporation is at ` +
         `${standing}. Deliver existing orders on time to rebuild it.`,
+    };
+  }
+
+  // Checked before money is touched: a supplier at its ceiling should not strip a posting off
+  // the board only to fail on quota.
+  const liveBoardOrders = await countLiveBoardOrders(db, corp._id);
+  if (boardOrderRoom(liveBoardOrders) === 0) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        `This corporation is already holding ${BOARD_MAX_LIVE_ORDERS_PER_CORPORATION} board ` +
+        "orders. Deliver one before signing another.",
     };
   }
 

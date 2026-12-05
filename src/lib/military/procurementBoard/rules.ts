@@ -40,6 +40,15 @@ export const BOARD_RESERVE_SHARE_OF_DEFENCE_LINE = 0.1;
 /** Lots a single posted order may ask for. Small orders keep the list long and shared. */
 export const BOARD_MAX_LOTS_PER_OFFER = 6;
 
+/**
+ * Board orders one corporation may hold at once.
+ *
+ * The posting caps say what the ministry puts up, not who takes it. Without a per-supplier
+ * ceiling, a contractor with several plants can sign most of a turn's postings before anyone
+ * else sees them, and the board stops being a market.
+ */
+export const BOARD_MAX_LIVE_ORDERS_PER_CORPORATION = 6;
+
 /** Standard or rush. A rush order is the supplier's trade: more money, less time. */
 export type BoardUrgency = "standard" | "urgent";
 
@@ -298,6 +307,19 @@ export function offerDueTurn(signedTurn: number, windowTurns: number): number {
  */
 export function offerTurnsLeft(expiresTurn: number, turn: number): number {
   return Math.max(0, Math.floor(expiresTurn) - Math.floor(turn));
+}
+
+/**
+ * Board orders a corporation may still sign, given what it already holds.
+ *
+ * Counted over live contracts, not postings: a signed posting leaves the board, so the thing
+ * one supplier can corner is the work, and that is what this bounds.
+ */
+export function boardOrderRoom(
+  liveOrders: number,
+  cap = BOARD_MAX_LIVE_ORDERS_PER_CORPORATION
+): number {
+  return Math.max(0, Math.floor(cap) - Math.max(0, Math.floor(liveOrders)));
 }
 
 /** Supplier standing required to sign a programme of this grade. */
