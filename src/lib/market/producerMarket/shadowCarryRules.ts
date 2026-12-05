@@ -16,6 +16,7 @@
  *
  * Pure: plain data in, plain data out.
  */
+import type { ProductionPlan } from "./production";
 import { isCountryBookCommodity } from "@/lib/market/rules/commodityMarketScope";
 import { distributeProfits, type ProfitOwnerKind } from "./profitDistributionRules";
 import type { MarketAccount } from "./rules";
@@ -266,6 +267,26 @@ export function parseBookLocation(book: string): { stateId: string; countryId?: 
   return {
     stateId: book.startsWith("state:") ? book.slice(6) : "",
     countryId: book.startsWith("country:") ? book.slice(8) : undefined,
+  };
+}
+
+/** Freight (and any other country-scoped shadow commodity) trades on one book per country. */
+export function shadowCountryBooks(plan: ProductionPlan, countryId: string): ProductionPlan {
+  const remap = <T extends { book: string; commodity: string }>(rows: readonly T[]): T[] =>
+    rows.map((r) => ({ ...r, book: shadowBook(r.book, r.commodity, countryId) }));
+  return {
+    ...plan,
+    inputs: remap(plan.inputs),
+    outputs: remap(plan.outputs),
+    outputStock: remap(plan.outputStock),
+    ...(plan.costPlusUnitCostByOutput
+      ? {
+          costPlusUnitCostByOutput: remapShadowLaneRecord(plan.costPlusUnitCostByOutput, countryId),
+        }
+      : {}),
+    ...(plan.askBracketByOutput
+      ? { askBracketByOutput: remapShadowLaneRecord(plan.askBracketByOutput, countryId) }
+      : {}),
   };
 }
 

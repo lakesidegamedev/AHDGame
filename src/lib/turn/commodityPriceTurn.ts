@@ -177,6 +177,25 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
           commodityNominalPriceIndexTurn: 1,
           stateGdpAnchorPhaseStartTurn: 1,
           tradeConvergenceFullStartTurn: 1,
+          householdConsumptionPerCapita: 1,
+          commodityScarcityDriftEnabled: 1,
+          stockCoverCapEnabled: 1,
+          producerFundedBookStage: 1,
+          canonicalFreightBillingEnabled: 1,
+          shortageResponsiveSourcingEnabled: 1,
+          freightSettlementRampStartTurn: 1,
+          freightSettlementRampTurns: 1,
+          ownFreightFirstStage: 1,
+          extractionOutputScaleEnabled: 1,
+          demographicsDemandEnabled: 1,
+          householdConsumptionEnabled: 1,
+          commodityFixStage: 1,
+          marketRecoveryStage: 1,
+          inputDemandRealPhaseStartTurn: 1,
+          producerPriceMaxMove: 1,
+          producerScarcityMaxMove: 1,
+          producerPriceMaxMultiplier: 1,
+          producerSoftPriceCeilingStage: 1,
         },
       }
     ),
@@ -473,24 +492,13 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   // Structural extraction-shortage stabilizer (audit t873): boosts extraction
   // supply per-resource. Read once and threaded into both the capacity-check
   // input (below) and the raw S/D accumulation so the two stay consistent.
-  const extractionOutputScaleEnabled = await getExtractionOutputScaleEnabled();
-  const demographicsDemandEnabled = await getDemographicsDemandEnabled();
-  const householdConsumptionEnabled = await getHouseholdConsumptionEnabled();
-  // Commodity treadmill fix stage (0..6), advanced one per turn by an operator.
-  const fixStageCfg = await gameConfigCollection(db).findOne(
-    { _id: "default" } as Record<string, unknown>,
-    {
-      projection: {
-        commodityFixStage: 1,
-        marketRecoveryStage: 1,
-        inputDemandRealPhaseStartTurn: 1,
-        producerPriceMaxMove: 1,
-        producerScarcityMaxMove: 1,
-        producerPriceMaxMultiplier: 1,
-        producerSoftPriceCeilingStage: 1,
-      },
-    }
-  );
+  const [extractionOutputScaleEnabled, demographicsDemandEnabled, householdConsumptionEnabled] =
+    await Promise.all([
+      getExtractionOutputScaleEnabled(ledgerConfig),
+      getDemographicsDemandEnabled(ledgerConfig),
+      getHouseholdConsumptionEnabled(ledgerConfig),
+    ]);
+  const fixStageCfg = ledgerConfig;
   const inputDemandRealPhase = inputDemandRealPhaseProgress(
     inputDemandRealPhaseStartTurnFrom(fixStageCfg),
     turn

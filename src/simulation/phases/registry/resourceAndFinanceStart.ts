@@ -57,6 +57,7 @@ import { selectPhaseImplementation } from "@/simulation/engine/turnEngine";
 import { processCorporationTurnV2 } from "@/simulation/engine/v2/corporationTurn";
 import { processBankingTurnV2 } from "@/simulation/engine/v2/bankingTurn";
 
+import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
   return [
@@ -180,17 +181,17 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // same turn (via unionizationDriftTarget), sequencing after keeps the
         // read using last turn's persisted value, consistent with the rest of
         // the labour system's one-turn lag.
-        await Promise.all([
-          (async () => {
-            await runtime.runPhase("unionsTurn", () => processUnionsTurn(context.db, newTurn));
-            await runtime.runPhase("nppUnionBehavior", () =>
-              processNppUnionBehavior(context.db, newTurn)
-            );
-          })(),
-          runtime.runPhase("partyInfluenceTurn", () =>
-            processPartyInfluenceTurn(characters, config, gameNow, newTurn)
-          ),
-        ]);
+        await runtime.runPhase("unionsTurn", () => processUnionsTurn(context.db, newTurn));
+        // Dues may write character documents also updated by party influence.
+        // NPP bargaining uses the settled union roster and its own writes.
+        await runParallelPhases(
+          runtime,
+          ["nppUnionBehavior", () => processNppUnionBehavior(context.db, newTurn)],
+          [
+            "partyInfluenceTurn",
+            () => processPartyInfluenceTurn(characters, config, gameNow, newTurn),
+          ]
+        );
 
         // Decolonization. Runs on the in-game year boundary only.
         await runtime.runPhase("decolonization", () =>
@@ -492,29 +493,36 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           expireGovernmentTenders(context.db, newTurn)
         );
 
-        await runtime.runPhase("governmentContractMaximaRefresh", () =>
-          refreshOpenDefenceTenderMaxima(context.db, context.realNow)
+        // Tender reservations change appropriations; LOC settles private balances.
+        const [, lineOfCreditResult] = await runParallelPhases(
+          runtime,
+          [
+            "governmentContractMaximaRefresh",
+            () => refreshOpenDefenceTenderMaxima(context.db, context.realNow),
+          ],
+          [
+            "lineOfCreditTurn",
+            async () => {
+              // Currency income comes only from this turn's corporationTurn result.
+              // When that phase ran but left no result (it failed, or a crash resume
+              // skipped it), the income is unknown, not zero: stop before auto-pay
+              // can size anything from an empty map. A paused corporation turn truly
+              // earned nothing.
+              if (gameState.forexEnabled === true && !corpActionsPaused && !corpTurnResults) {
+                throw new Error(
+                  "lineOfCreditTurn needs this turn's corporationTurn currency income, which is unavailable"
+                );
+              }
+              return processLineOfCreditTurn(
+                context.db,
+                newTurn,
+                corpTurnResults?.currencyIncomeInternalByCharacterId ?? new Map(),
+                corpTurnResults?.currencyIncomeFaceByCharacterId ?? new Map(),
+                gameState.forexEnabled === true
+              );
+            },
+          ]
         );
-
-        const lineOfCreditResult = await runtime.runPhase("lineOfCreditTurn", async () => {
-          // Currency income comes only from this turn's corporationTurn result.
-          // When that phase ran but left no result (it failed, or a crash resume
-          // skipped it), the income is unknown, not zero: stop before auto-pay
-          // can size anything from an empty map. A paused corporation turn truly
-          // earned nothing.
-          if (gameState.forexEnabled === true && !corpActionsPaused && !corpTurnResults) {
-            throw new Error(
-              "lineOfCreditTurn needs this turn's corporationTurn currency income, which is unavailable"
-            );
-          }
-          return processLineOfCreditTurn(
-            context.db,
-            newTurn,
-            corpTurnResults?.currencyIncomeInternalByCharacterId ?? new Map(),
-            corpTurnResults?.currencyIncomeFaceByCharacterId ?? new Map(),
-            gameState.forexEnabled === true
-          );
-        });
         if (lineOfCreditResult) {
           phaseResults.lineOfCreditTurn = {
             charactersProcessed: lineOfCreditResult.charactersProcessed,

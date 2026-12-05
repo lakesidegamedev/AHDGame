@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { ObjectId } from "mongodb";
+import { createMockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/banking/constructionFinance", () => ({
   requestConstructionFinance: vi.fn(async (input: { principal: number }) =>
@@ -14,12 +16,13 @@ import {
   attemptNppConstructionFinance,
   financeFailureReason,
 } from "./nppConstructionFinanceAttempts";
+import { requestConstructionFinance } from "@/lib/banking/constructionFinance";
 
 const candidate = (principal: number) =>
   ({
-    sector: { _id: { toHexString: () => `s${principal}` } },
-    corporation: {},
-    bankId: "b",
+    sector: { _id: new ObjectId() },
+    corporation: { _id: new ObjectId() },
+    bankId: new ObjectId(),
     principal,
     termTurns: 48,
     costLocal: principal,
@@ -35,12 +38,21 @@ describe("NPP construction finance attempts", () => {
   });
 
   it("counts funded, pending and failed, and tallies why the failures failed", async () => {
+    const db = createMockDb();
+    const requests = [candidate(10), candidate(60), candidate(200), candidate(300)];
     const result = await attemptNppConstructionFinance({
-      db: {} as never,
+      db: db as never,
       turn: 734,
-      requests: [candidate(10), candidate(60), candidate(200), candidate(300)],
+      requests,
       backlogCount: 5,
     });
+    expect(db.collection("corporateSectors").find).toHaveBeenCalledTimes(1);
+    expect(db.collection("corporateSectors").findOne).not.toHaveBeenCalled();
+    expect(
+      vi
+        .mocked(requestConstructionFinance)
+        .mock.calls.map(([request]) => request.preloadedExistingClaim)
+    ).toEqual([{}, {}, {}, {}]);
     expect(result).toEqual({
       funded: 1,
       pending: 1,

@@ -2,7 +2,7 @@ import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEc
 import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
-import type { CommodityPrice } from "@/lib/db/types";
+import type { CommodityPrice, GameConfig } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Tariff } from "@/lib/db/types/tariff";
 import { marketAtLeast } from "@/lib/market/featureFlag";
@@ -21,13 +21,20 @@ import type { DemandUsesByState } from "@/lib/logistics/rules/purchaseExposure";
 import type { SourcingOwnRoute } from "@/lib/logistics/sourcing";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import type { CountryLedger, GlobalLedger, StateLedger } from "./ledgerTypes";
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { commoditySourcingFlowsCollection } from "@/lib/db/repositories/commoditySourcingFlows";
 import type { Document } from "mongodb";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
 
 export interface FreightSettlementInputs {
   worldEpoch?: string;
+  config: Pick<
+    GameConfig,
+    | "canonicalFreightBillingEnabled"
+    | "shortageResponsiveSourcingEnabled"
+    | "freightSettlementRampStartTurn"
+    | "freightSettlementRampTurns"
+    | "ownFreightFirstStage"
+  > | null;
   marketSystemMode: Parameters<typeof marketAtLeast>[0];
   allStates: Pick<State, "_id" | "countryId">[];
   stateToCountry: Map<string, string>;
@@ -89,19 +96,8 @@ export async function runFreightSettlementPhase(
     ownRoutes,
     ownFreightCapacityByState,
     ownFreightMarketSupply,
+    config: freightSettlementConfig,
   } = inputs;
-  const freightSettlementConfig = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    {
-      projection: {
-        canonicalFreightBillingEnabled: 1,
-        shortageResponsiveSourcingEnabled: 1,
-        freightSettlementRampStartTurn: 1,
-        freightSettlementRampTurns: 1,
-        ownFreightFirstStage: 1,
-      },
-    }
-  );
   // Gradual freight-settlement ramp: fade the effect in over a
   // configured window instead of a hard balance step. R scales the cap here and
   // the persisted billing money below; unset window → 1 (instant, unchanged).
@@ -112,17 +108,17 @@ export async function runFreightSettlementPhase(
   const canonicalFreightBillingEnabled =
     freightSettlementConfig?.canonicalFreightBillingEnabled === true;
   let freightSettlement: FreightSettlement | null = null;
-  const frozen = inputs.worldEpoch
-    ? await producerEconomyTurnsCollection<{
-        _id: string;
-        electricityNetwork?: ElectricityNetwork;
-      }>(db).findOne(
-        { _id: `${inputs.worldEpoch}:${turn}` },
-        { projection: { electricityNetwork: 1 } }
-      )
-    : null;
 
   if (marketAtLeast(marketSystemMode, "ledger")) {
+    const frozen = inputs.worldEpoch
+      ? await producerEconomyTurnsCollection<{
+          _id: string;
+          electricityNetwork?: ElectricityNetwork;
+        }>(db).findOne(
+          { _id: `${inputs.worldEpoch}:${turn}` },
+          { projection: { electricityNetwork: 1 } }
+        )
+      : null;
     const sourcingStates = allStates
       .filter((s) => !NATIONAL_SCOPE_IDS.has(s._id) && stateToCountry.has(s._id))
       .map((s) => ({ stateId: s._id, countryId: s.countryId as CountryId }));

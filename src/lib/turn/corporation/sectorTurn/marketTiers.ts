@@ -10,11 +10,11 @@ import { computePriceRealization } from "@/lib/market/priceRealization";
 import { computeThroughput, inputAvailability } from "@/lib/market/throughput";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
+  CAPITAL_SEED_HEADROOM,
   MARKET_REALIZATION_DEVIATION_CAP,
   advanceCapitalStock,
   capitalUtilizationFactor,
   impliedOutputUnits,
-  seedCapitalStock,
 } from "@/lib/market/capital";
 import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
 import type { CorporateSector } from "@/lib/db/types";
@@ -37,6 +37,7 @@ export interface MarketTiersInput {
     | "retoolRescaleApplied"
   >;
   market: MarketContext;
+  priceRealization?: number;
   priceRatioByCommodity: CorporationLookups["priceRatioByCommodity"];
   stateInputAvailabilityByState: CorporationLookups["stateInputAvailabilityByState"];
   strategySupply: Partial<Record<CommodityType, number>> | undefined;
@@ -109,9 +110,10 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
       : capacityHaircutFactor(clearing.factor, clearingStartTurn, currentTurn)
     : 1;
   const priceRealization =
-    market.realizationEnabled && !market.clearingEnabled
+    input.priceRealization ??
+    (market.realizationEnabled && !market.clearingEnabled
       ? computePriceRealization(strategySupply ?? {}, priceRatioByCommodity)
-      : 1;
+      : 1);
   // Throughput coupling (marketSystemMode >= "clearing", audit t806 D1):
   // realized output is throttled by the scarcest available input (Leontief),
   // using lagged local delivery availability when freight settlement is active
@@ -132,7 +134,7 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // The private copy, once one is needed; null means `mergedAvailability` is
   // still the shared state lookup and must not be written.
   let ownedAvailability: Map<CommodityType, number> | null = null;
-  if (priorityAvailability) {
+  if (market.throughputEnabled && priorityAvailability?.size) {
     ownedAvailability = new Map<CommodityType, number>(localAvailability ?? []);
     for (const [commodity, value] of priorityAvailability) {
       const local = ownedAvailability.get(commodity);
@@ -146,8 +148,8 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // so read availability from that state's balance when one exists. An
   // internal-supply value for such an input is a country-wide residual, so it
   // can only raise the state figure, never replace it.
-  if (stateBalances) {
-    for (const commodity of Object.keys(strategyDemand ?? {}) as CommodityType[]) {
+  if (market.throughputEnabled && stateBalances && strategyDemand) {
+    for (const commodity of Object.keys(strategyDemand) as CommodityType[]) {
       if (!isStateScopedCommodity(commodity)) continue;
       if (localAvailability?.has(commodity)) continue;
       const stateBalance = stateBalances.get(commodity);
@@ -209,12 +211,7 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
         prevStock:
           typeof sector.capitalStock === "number"
             ? sector.capitalStock
-            : seedCapitalStock(
-                preFlipNameplateRevenue,
-                strategySupply ?? {},
-                COMMODITY_BASE_PRICES,
-                eraUnitScale
-              ),
+            : nameplateUnits * CAPITAL_SEED_HEADROOM,
         currentGrowthRate: perTurnGrowthRate,
       })
     : 0;

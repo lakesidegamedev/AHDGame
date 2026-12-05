@@ -52,8 +52,6 @@ import { processByElectionsWithFill } from "@/lib/elections/resolution/byElectio
 import { processCommonsByElectionWatcher } from "@/lib/turn/commonsByElections";
 import { detectPreIterationComplete } from "@/lib/turn/preIterationLifecycle";
 
-import { snapshotMoneySupply } from "@/lib/moneySupply/snapshot";
-
 import { runAutoReelectionEntry } from "@/lib/turn/autoReelectionEntry";
 import { withdrawInactiveCandidates } from "@/lib/turn/withdrawInactiveCandidates";
 import { stateEffectsAndNationalAggregationPhase } from "@/simulation/phases/stateEffectsPhase";
@@ -425,17 +423,5 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
     },
 
     closingFinancialSnapshotsPhase,
-
-    {
-      key: "moneySupplySnapshot",
-      async execute(context, runtime) {
-        const count = await runtime.runPhase("moneySupplySnapshot", () =>
-          snapshotMoneySupply(context.db, context.newTurn)
-        );
-        if (count !== null) {
-          context.phaseResults.moneySupplySnapshot = { currenciesProcessed: count };
-        }
-      },
-    },
   ];
 }

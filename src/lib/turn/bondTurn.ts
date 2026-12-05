@@ -98,6 +98,29 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 
 /** Concurrent sovereign maturity settlements; one Treasury still runs one at a time. */
 const SOVEREIGN_MATURITY_LANES = 8;
+const CORPORATE_SETTLEMENT_LANES = 4;
+
+const ACTIVE_BOND_PROJECTION = {
+  _id: 1,
+  issuerType: 1,
+  corporationId: 1,
+  countryId: 1,
+  issuerName: 1,
+  couponRate: 1,
+  maturityTurn: 1,
+  marketPrice: 1,
+  totalIssued: 1,
+  publicFloat: 1,
+  centralBankHoldings: 1,
+  qeSupportRatio: 1,
+  // Maturity claims compare the full original holder array against the live bond.
+  holders: 1,
+  defaulted: 1,
+  matured: 1,
+  sovereignMaturityClaim: 1,
+  currencyCode: 1,
+  restructureHaircutPercent: 1,
+} satisfies Partial<Record<keyof Bond, 1>>;
 
 export type { BondTurnResult } from "./bondTurnTypes";
 
@@ -223,7 +246,7 @@ async function processBondTurnInScope(
 
   const activeBonds = await frozenBondTurnInput(db, "bonds", turn, (tx) =>
     bondsCollection(tx)
-      .find({ matured: false }, { projection: SETTLEMENT_HISTORY_EXCLUDED })
+      .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 })
       .toArray()
   );
   steps.mark("load.frozenActiveBonds");
@@ -643,8 +666,13 @@ async function processBondTurnInScope(
     });
   }
   if (corpDeltaOps.length > 0) {
-    await settleBondTurnBatches(db, "corporations", turn, corpDeltaOps, (tx, ops) =>
-      corporationsCollection(tx).bulkWrite(ops)
+    await settleBondTurnBatches(
+      db,
+      "corporations",
+      turn,
+      corpDeltaOps,
+      (tx, ops) => corporationsCollection(tx).bulkWrite(ops),
+      CORPORATE_SETTLEMENT_LANES
     );
   }
 
@@ -671,13 +699,20 @@ async function processBondTurnInScope(
       holders: [...flow.holderCorpCreditsAnchor.keys()],
     }))
   );
-  for (const ids of packBondSettlementComponents(components)) {
+  const issuerIds = new Set(corpIds);
+  const defaultBatches = packBondSettlementComponents(components).map((ids, index) => ({
+    ids,
+    index,
+  }));
+  const defaultsByBatch: string[][] = [];
+  // A connected component includes every issuer and holder a rollback can write.
+  await runInLanes(defaultBatches, CORPORATE_SETTLEMENT_LANES, async ({ ids, index }) => {
     const component = new Set(ids);
-    const componentIssuers = corpIds.filter((id) => component.has(id));
+    const componentIssuers = ids.filter((id) => issuerIds.has(id) && !natcorpIds.has(id));
     const componentFlows = bondMaturityFlows.filter((flow) =>
       component.has(String(flow.bond.corporationId))
     );
-    const settledDefaults = await withTurnValueSettlement(
+    defaultsByBatch[index] = await withTurnValueSettlement(
       db,
       "bond-default-cascade",
       turn,
@@ -692,7 +727,10 @@ async function processBondTurnInScope(
           const updatedCorps = await (
             await getCorporationsCollection(db)
           )
-            .find({ _id: { $in: componentIssuers.map((id) => new ObjectId(id)) } })
+            .find({
+              _id: { $in: componentIssuers.map((id) => new ObjectId(id)) },
+              liquidCapital: { $lt: 0 },
+            })
             .project<{ _id: ObjectId; liquidCapital: number; shareEscrowBalance?: number }>({
               _id: 1,
               liquidCapital: 1,
@@ -750,8 +788,8 @@ async function processBondTurnInScope(
       },
       { sourceKey: `${turn}:${ids[0]}` }
     );
-    for (const id of settledDefaults) defaultedCorps.add(id);
-  }
+  });
+  for (const ids of defaultsByBatch) for (const id of ids) defaultedCorps.add(id);
   steps.mark("couponsAndMaturities");
 
   // ── Phase 3.6: Apply credit penalty to all defaulted corps ────────────────
@@ -803,18 +841,22 @@ async function processBondTurnInScope(
     notifications,
   }));
 
-  for (const issuerCorpId of newlyDefaultedIssuerCorpIds) {
-    await withTurnValueSettlement(
-      db,
-      "bond-default-sentiment",
-      turn,
-      async (tx) => {
-        await fireBondDefaultPulse(tx, issuerCorpId);
-        return true;
-      },
-      { sourceKey: `${turn}:${issuerCorpId}` }
-    );
-  }
+  await runInLanes(
+    [...newlyDefaultedIssuerCorpIds],
+    CORPORATE_SETTLEMENT_LANES,
+    async (issuerCorpId) => {
+      await withTurnValueSettlement(
+        db,
+        "bond-default-sentiment",
+        turn,
+        async (tx) => {
+          await fireBondDefaultPulse(tx, issuerCorpId);
+          return true;
+        },
+        { sourceKey: `${turn}:${issuerCorpId}` }
+      );
+    }
+  );
 
   // ── Phase 5: Settle matured bonds ─────────────────────────────────────────
   // Sovereign maturities settle first. A country's whole wave of maturing bonds
@@ -987,8 +1029,13 @@ async function processBondTurnInScope(
         },
       }));
     if (fundPaymentOps.length > 0) {
-      await settleBondTurnBatches(db, "funds", turn, fundPaymentOps, (tx, ops) =>
-        indexFundsCollection<Document>(tx).bulkWrite(ops)
+      await settleBondTurnBatches(
+        db,
+        "funds",
+        turn,
+        fundPaymentOps,
+        (tx, ops) => indexFundsCollection<Document>(tx).bulkWrite(ops),
+        CORPORATE_SETTLEMENT_LANES
       );
     }
   }
@@ -998,8 +1045,13 @@ async function processBondTurnInScope(
   // NOT campaign funds. Isolated bulkWrite — no LoC garnish / national
   // accounting (mirrors the NPP investment-account isolation).
   if (nppPaymentsAnchor.size > 0)
-    await settleBondTurnBatches(db, "npp-holders", turn, [...nppReturnKinds], (tx, rows) =>
-      payNppBondReturns(tx, new Map(rows), turn, now)
+    await settleBondTurnBatches(
+      db,
+      "npp-holders",
+      turn,
+      [...nppReturnKinds],
+      (tx, rows) => payNppBondReturns(tx, new Map(rows), turn, now),
+      CORPORATE_SETTLEMENT_LANES
     );
 
   // Coupons are taxable earnings; maturity principal is neither taxed nor

@@ -618,12 +618,12 @@ export function advanceProducerEconomy(
   // routes are fixed for the turn (only units change per trial), so both
   // landed-price gating and wide-economy fallback lists are computed once per
   // input order id instead of rebuilt on every trial.
-  let inputIds: Set<string> | undefined;
+  const seedInputOrders = inputOrders();
+  const inputIds = new Set(seedInputOrders.map((o) => o.id));
   const finalBuyerFallback = new WeakMap<PurchaseOrder, PurchaseOrder>();
   const plantInputFallbackById = new Map<string, readonly string[] | undefined>();
   const withWideFallback = (orders: readonly PurchaseOrder[]) => {
     if (wideOffers.length + wideBoostOffers.length === 0) return [...orders];
-    inputIds ??= new Set(inputOrders().map((o) => o.id));
     const plantInputs: PurchaseOrder[] = [];
     const others: PurchaseOrder[] = [];
     const unseenOthers: PurchaseOrder[] = [];
@@ -675,7 +675,6 @@ export function advanceProducerEconomy(
   const gatedEligibleByInputId = new Map<string, readonly string[] | undefined>();
   const gateOrders = (orders: readonly PurchaseOrder[]) => {
     if (!landedGate) return [...orders];
-    inputIds ??= new Set(inputOrders().map((o) => o.id));
     const unseenRef: PurchaseOrder[] = [];
     const unseenInput: PurchaseOrder[] = [];
     for (let i = 0; i < orders.length; i++) {
@@ -739,24 +738,24 @@ export function advanceProducerEconomy(
       });
     }
   }
-  // Pre-gate and pre-fallback buyer order arrays by array reference so repeated
-  // planning/provisional trials skip scanning 58k orders.
-  const preparedBuyerCache = new WeakMap<readonly PurchaseOrder[], PurchaseOrder[]>();
-  const prepareBuyerOrders = (buyerOrders: readonly PurchaseOrder[]): PurchaseOrder[] => {
-    let cached = preparedBuyerCache.get(buyerOrders);
-    if (!cached) {
-      cached = withWideFallback(buying(gateOrders(buyerOrders)));
-      preparedBuyerCache.set(buyerOrders, cached);
-    }
-    return cached;
-  };
   const compareTrialOrders = (a: PurchaseOrder, b: PurchaseOrder) =>
     (b.priority ?? 0) - (a.priority ?? 0) ||
     Number(!!b.supplierOfferId) - Number(!!a.supplierOfferId) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const preparedBuyerCache = new WeakMap<readonly PurchaseOrder[], PurchaseOrder[]>();
+  const prepareBuyerOrders = (buyerOrders: readonly PurchaseOrder[]): PurchaseOrder[] => {
+    let cached = preparedBuyerCache.get(buyerOrders);
+    if (!cached) {
+      cached = withWideFallback(buying(gateOrders(buyerOrders))).sort(compareTrialOrders);
+      preparedBuyerCache.set(buyerOrders, cached);
+    }
+    return cached;
+  };
+  // Input orders are emitted in the same template order on every trial.
+  const sortedInputIndices = seedInputOrders
+    .map((_, i) => i)
+    .sort((a, b) => compareTrialOrders(seedInputOrders[a], seedInputOrders[b]));
   // Pre-compute static gated/fallback attributes for every input order id once.
-  const seedInputOrders = inputOrders();
-  inputIds = new Set(seedInputOrders.map((o) => o.id));
   const preparedSeedInputs = withWideFallback(buying(gateOrders(seedInputOrders)));
   const preparedInputMeta = new Map<
     string,
@@ -789,11 +788,9 @@ export function advanceProducerEconomy(
     }
     const preparedBuyers = prepareBuyerOrders(buyerOrders);
     const rawInputs = inputOrders();
-    const combinedOrders: PurchaseOrder[] = new Array(preparedBuyers.length + rawInputs.length);
-    let cw = 0;
-    for (let i = 0; i < preparedBuyers.length; i++) combinedOrders[cw++] = preparedBuyers[i];
-    for (let i = 0; i < rawInputs.length; i++) {
-      const o = rawInputs[i];
+    const sortedInputs: PurchaseOrder[] = [];
+    for (const index of sortedInputIndices) {
+      const o = rawInputs[index];
       if (hasExcludedBuyers && excludedBuyers.has(o.accountId)) continue;
       const meta = preparedInputMeta.get(o.id);
       if (meta) {
@@ -801,10 +798,21 @@ export function advanceProducerEconomy(
           o.eligibleOfferIds = meta.eligibleOfferIds;
         if (meta.fallbackOfferIds !== undefined) o.fallbackOfferIds = meta.fallbackOfferIds;
       }
-      combinedOrders[cw++] = o;
+      sortedInputs.push(o);
     }
-    combinedOrders.length = cw;
-    combinedOrders.sort(compareTrialOrders);
+    const combinedOrders: PurchaseOrder[] = new Array(preparedBuyers.length + sortedInputs.length);
+    let bi = 0;
+    let ii = 0;
+    let cw = 0;
+    // Buyers precede inputs on equal keys to preserve stable settlement order.
+    while (bi < preparedBuyers.length && ii < sortedInputs.length) {
+      combinedOrders[cw++] =
+        compareTrialOrders(preparedBuyers[bi], sortedInputs[ii]) <= 0
+          ? preparedBuyers[bi++]
+          : sortedInputs[ii++];
+    }
+    while (bi < preparedBuyers.length) combinedOrders[cw++] = preparedBuyers[bi++];
+    while (ii < sortedInputs.length) combinedOrders[cw++] = sortedInputs[ii++];
     const accountList: Array<{ id: string; cash: number }> = [];
     for (const [id, value] of cash) accountList.push({ id, cash: value });
     return settleProducerMarket({
@@ -964,7 +972,7 @@ export function advanceProducerEconomy(
     const bought = new Map<string, number>();
     for (let i = 0; i < market.orders.length; i++) {
       const o = market.orders[i];
-      bought.set(o.id, o.deliveredUnits);
+      if (inputIds.has(o.id)) bought.set(o.id, o.deliveredUnits);
     }
     const storeResale = storeResaleRunUnits(market);
     let changed = cutShortCredit(market);
