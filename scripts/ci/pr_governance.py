@@ -7,7 +7,8 @@ For a PR opened by anyone other than a maintainer account or a bot:
    the "Conflict of interest" section must say who the change affects (an `Affects:` line).
    Test files never count as economy code. An approval on an earlier commit still counts
    when no economy file changed between that commit and the current head.
-3. Trusted contributors skip the economy approval, unless they ticked the conflict box.
+3. Trusted contributors may self-merge a disclosed economy change into development.
+   On other base branches a disclosed conflict still requires an independent review.
    CI and governance files always need a maintainer approval on the current commit.
 
 Exemptions and alternatives:
@@ -36,8 +37,7 @@ BOTS = {"dependabot[bot]", "github-actions[bot]"}
 # Operator bots can approve another author's economy change on the exact revision.
 # Their approval comments continue to relay maintainer decisions.
 OPERATOR_BOTS = {"keir-bot"}
-# Contributors with a clean record in economy code. Their economy PRs merge on the normal
-# gate unless they disclose a conflict; a conflicted PR always needs a maintainer.
+# These two contributors can merge their disclosed economy changes into development.
 TRUSTED = {"HyawiiGithub", "TheSimonella"}
 PROMOTE_PAIRS = {("development", "staging"), ("staging", "main")}
 APPROVE_COMMENT = re.compile(r"\A\s*/approve\s+([0-9a-fA-F]{7,40})(?![0-9a-zA-Z])")
@@ -174,7 +174,7 @@ def evaluate(pr, files, fetch_approvals, guard_only=False, changed_since=None):
     coi = None if guard_only else coi_problem(pr.get("body"), economy=bool(economy))
     if coi:
         problems.append(coi)
-    if economy and author in TRUSTED and not declares_conflict(pr.get("body")):
+    if economy and author in TRUSTED and (pr.get("base", {}).get("ref") == "development" or not declares_conflict(pr.get("body"))):
         economy = []
     rules = [f for f in files if GOVERNANCE.search(f)]
     if economy or rules:
