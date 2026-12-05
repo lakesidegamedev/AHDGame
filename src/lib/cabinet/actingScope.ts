@@ -47,6 +47,7 @@ export const CABINET_ROUTE_SCOPES: Record<string, CabinetLeverScope | "operation
   "intelligence/operation": "stance",
 
   "defence-contracts": "procurement",
+  "defence-board": "procurement",
   "debt-operation": "treasury",
   "bond-profile": "treasury",
 

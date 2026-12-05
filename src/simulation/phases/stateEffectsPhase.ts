@@ -1,3 +1,4 @@
+import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { processRegionalDebt } from "@/lib/budget/regionalDebtTurn";
 /**
@@ -127,16 +128,12 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
       const crisisV2Result = await runtime.runPhase("crisisV2Turn", () =>
         processCrisisV2Turn(db, newTurn, { pauseOpenings: pauseCrisisOpenings })
       );
-      // Winners and licences write approval through the same state writers.
-      await runtime.runPhase("frontierRaces", () => processFrontierRaces(db, newTurn));
-      // Intelligence upkeep resolves before navair, so a later phase's sabotage
-      // lands on the dispositions this turn actually fights on. Note the honest
-      // limit: navair RECOMPUTES sea control and air superiority from live units
-      // every pass, and front supply is derived from `supplyBaseA`/`supplyBaseB`,
-      // so anything written straight to those readings is recomputed away in the
-      // same pass. Readiness and the seeded supply bases are the durable targets.
-      const intelligenceResult = await runtime.runPhase("intelligenceTurn", () =>
-        processIntelligenceTurn(db, newTurn)
+      // Frontier awards write approval and research. Intelligence writes
+      // intelligence budgets, agencies and networks before naval operations.
+      const [, intelligenceResult] = await runParallelPhases(
+        runtime,
+        ["frontierRaces", () => processFrontierRaces(db, newTurn)],
+        ["intelligenceTurn", () => processIntelligenceTurn(db, newTurn)]
       );
       // Naval and air operations resolve BEFORE ministerial orders, because
       // `ministerialOrders` is what resolves battle declarations and a battle reads the
@@ -489,12 +486,11 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
       ...(metricActivationResult?.healed ? { healed: true } : {}),
     };
 
-    // Cabinet year crossing: seat unlocks/renames/retirements vs the live
-    // year. State reconcile (succession auto-transfer) always runs when year
-    // data exists. First run
-    // self-heals quietly (no news burst).
-    const cabinetYearResult = await runtime.runPhase("cabinetYearCrossing", () =>
-      runCabinetYearCrossing(db, currentYear)
+    // Cabinet seats and military branches have separate year markers and rosters.
+    const [cabinetYearResult, militaryBranchResult] = await runParallelPhases(
+      runtime,
+      ["cabinetYearCrossing", () => runCabinetYearCrossing(db, currentYear)],
+      ["militaryBranchYearCrossing", () => runMilitaryBranchYearCrossing(db, currentYear)]
     );
     phaseResults.cabinetYearCrossing = {
       ran: cabinetYearResult?.ran ?? false,
@@ -502,15 +498,6 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
       posted: cabinetYearResult?.posted.length ?? 0,
       ...(cabinetYearResult?.healed ? { healed: true } : {}),
     };
-
-    // Military branch year crossing: stand up a service whose founding year the
-    // world has now reached (the NVA in 1956, the Bundesheer in 1955). Without
-    // this the bootstrap seeder's one-shot skip is permanent and the country
-    // never gets an army at all. First run stands up active-but-empty branches
-    // silently; later runs post one item per service raised.
-    const militaryBranchResult = await runtime.runPhase("militaryBranchYearCrossing", () =>
-      runMilitaryBranchYearCrossing(db, currentYear)
-    );
     phaseResults.militaryBranchYearCrossing = {
       ran: militaryBranchResult?.ran ?? false,
       branchesRaised: militaryBranchResult?.raised.length ?? 0,
@@ -809,13 +796,10 @@ export const closingFinancialSnapshotsPhase: TurnPhaseAdapter = {
   key: "closingFinancialSnapshots",
   async execute(context, runtime) {
     const { newTurn } = context;
-    await Promise.all([
-      runtime.runPhase("stockExchangeSnapshot", () =>
-        generateStockExchangeSnapshots(newTurn, context.db)
-      ),
-      runtime.runPhase("wealthListSnapshot", () =>
-        generateWealthListSnapshots(newTurn, context.db)
-      ),
-    ]);
+    await runParallelPhases(
+      runtime,
+      ["stockExchangeSnapshot", () => generateStockExchangeSnapshots(newTurn, context.db)],
+      ["wealthListSnapshot", () => generateWealthListSnapshots(newTurn, context.db)]
+    );
   },
 };

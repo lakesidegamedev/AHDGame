@@ -20,6 +20,24 @@ export async function listOpenBoardOffers(db: Db, countryId: string): Promise<De
     .toArray();
 }
 
+/**
+ * Postings that have left the board: signed by a corporation, or withdrawn unsigned.
+ *
+ * Sorted by posting turn rather than closing turn: every posting lives the same fixed
+ * number of turns, so the newest posting is the newest outcome on either path.
+ */
+export async function listClosedBoardOffers(
+  db: Db,
+  countryId: string,
+  limit: number
+): Promise<DefenceBoardOffer[]> {
+  return defenceBoardOffersCollection(db)
+    .find({ countryId: countryId as CountryId, status: { $in: ["taken", "expired"] } })
+    .sort({ postedTurn: -1 })
+    .limit(Math.max(1, Math.floor(limit)))
+    .toArray();
+}
+
 /** Open requirements across many countries, for one board build. */
 export async function listOpenBoardOffersForCountries(
   db: Db,

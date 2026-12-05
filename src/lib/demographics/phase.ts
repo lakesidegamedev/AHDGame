@@ -14,11 +14,7 @@ import {
 } from "@/lib/livingConflict/rules/refugeeReception";
 import { pandemicMortality } from "@/lib/livingConflict/rules/pandemic";
 import type { Db } from "mongodb";
-import type { GameState } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
-import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { RegionDemographics } from "@/lib/db/types/regionDemographics";
 import {
   freezeAndApplyDemographicFlowPlan,
   resumeDemographicFlowReceipt,
@@ -97,7 +93,6 @@ import {
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { Document } from "mongodb";
 import { statesCollection } from "@/lib/db/repositories/states";
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
@@ -260,38 +255,65 @@ export async function runDemographicFlows(
     "economic.labourWageIndex.value": 1,
     "economic.labourTightness.value": 1,
   } as Record<string, 1>;
-  const [demos, states, macroMetrics, gameState, politicalInputs, euMemberships] =
-    await Promise.all([
-      regionDemographicsCollection(db).find({}).toArray(),
-      statesCollection(db).find({}).toArray(),
-      macroMetricsCollection<Document>(db)
-        .find({})
-        .project<MetricsDoc>(METRICS_PROJECTION)
-        .toArray(),
-      gameStateCollection<Document>(db).findOne<
-        {
-          votingAgeEligible?: number;
-          votingAgeEligibleByCountry?: Partial<Record<string, number>>;
-          workingAgeEligible?: number;
-          retirementAgeEligible?: number;
-          currentYear?: number;
-          currentTurn?: number;
-          startingYear?: number;
-          conscription?: Record<string, Partial<ConscriptionPolicy>>;
-          preset?: string;
-        } & ResetVersionState
-      >({}),
-      // Bridge A supplies the healthcare.* mortality inputs. The macro read
-      // above carries no political values, so without this every region would
-      // share one mortality curve.
-      loadPoliticalMacroInputs(db, turn),
-      organizationMembershipsCollection(db)
-        .find({ organizationId: "EU" }, { projection: { countryId: 1, status: 1 } })
-        .toArray(),
-    ]);
-
-  const pandemic = await loadPandemicSignal(db);
-  const [conflictReceptions, conflictLosses, crisisOrders] = await Promise.all([
+  const [
+    demos,
+    states,
+    macroMetrics,
+    gameState,
+    politicalInputs,
+    euMemberships,
+    pandemic,
+    conflictReceptions,
+    conflictLosses,
+    crisisOrders,
+  ] = await Promise.all([
+    regionDemographicsCollection(db).find({}).toArray(),
+    statesCollection(db)
+      .find<Pick<State, "_id" | "countryId" | "population">>(
+        {},
+        { projection: { countryId: 1, population: 1 } }
+      )
+      .toArray(),
+    macroMetricsCollection<Document>(db).find({}).project<MetricsDoc>(METRICS_PROJECTION).toArray(),
+    gameStateCollection(db).findOne<
+      {
+        votingAgeEligible?: number;
+        votingAgeEligibleByCountry?: Partial<Record<string, number>>;
+        workingAgeEligible?: number;
+        retirementAgeEligible?: number;
+        currentYear?: number;
+        currentTurn?: number;
+        startingYear?: number;
+        conscription?: Record<string, Partial<ConscriptionPolicy>>;
+        preset?: string;
+      } & ResetVersionState
+    >(
+      { _id: "current" },
+      {
+        projection: {
+          votingAgeEligible: 1,
+          votingAgeEligibleByCountry: 1,
+          workingAgeEligible: 1,
+          retirementAgeEligible: 1,
+          currentYear: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          conscription: 1,
+          preset: 1,
+          resetWorldId: 1,
+          resetVersionSeeds: 1,
+          metricsSystemVersion: 1,
+        },
+      }
+    ),
+    // Bridge A supplies the healthcare.* mortality inputs. The macro read
+    // above carries no political values, so without this every region would
+    // share one mortality curve.
+    loadPoliticalMacroInputs(db, turn),
+    organizationMembershipsCollection(db)
+      .find({ organizationId: "EU" }, { projection: { countryId: 1, status: 1 } })
+      .toArray(),
+    loadPandemicSignal(db),
     loadPendingRefugeeReceptions(db, worldEpochId, turn),
     loadPendingConflictCivilianLosses(db, worldEpochId, turn),
     loadPendingCrisisPopulationOrders(db, worldEpochId, turn),

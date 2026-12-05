@@ -58,7 +58,7 @@ export const BOARD_MAX_READINESS_SUPPRESSION = 0.25;
 /** Weight of obsolete kit in that suppression, against kit that is simply missing. */
 export const BOARD_OBSOLETE_SUPPRESSION_WEIGHT = 0.2;
 
-export type BoardBasis = "deficit" | "reserve" | "modernisation";
+export type BoardBasis = "deficit" | "reserve" | "modernisation" | "manual";
 
 /** A posted order, before it is persisted. Pure data. */
 export interface BoardOfferDraft {
@@ -170,6 +170,18 @@ export function offerWindowTurns(lots: number): number {
 /** Turn a contract falls due. */
 export function offerDueTurn(signedTurn: number, windowTurns: number): number {
   return Math.max(1, Math.floor(signedTurn)) + Math.max(1, Math.floor(windowTurns));
+}
+
+/**
+ * Whole turns a posting has left to be signed, counting the turn in progress.
+ *
+ * Expiry is exclusive: the sweep withdraws an offer once `expiresTurn` has been reached, so
+ * an offer expiring on turn 20 is still signable on turn 19 and that is one turn left. Never
+ * negative, because a page rendered against a board the sweep has not caught up with yet
+ * should read zero rather than a countdown that has run backwards.
+ */
+export function offerTurnsLeft(expiresTurn: number, turn: number): number {
+  return Math.max(0, Math.floor(expiresTurn) - Math.floor(turn));
 }
 
 /** Supplier standing required to sign a programme of this grade. */
@@ -291,6 +303,114 @@ export function generateBoardOffers(input: {
     });
   }
   return drafts;
+}
+
+export interface DeliveryForecast {
+  /** Turn the order finishes at the plant's current output; null when it never will. */
+  projectedTurn: number | null;
+  /** Whole turns past the deadline at that projection. */
+  lateTurns: number;
+  /** What the late fee would be at that projection, in local currency. */
+  lateFee: number;
+}
+
+/**
+ * When a signed order will finish at the plant's current output, and what missing the
+ * deadline would cost.
+ *
+ * A projection, not a promise: it names the turn rather than a verdict, so a supplier can
+ * see the deadline approaching while there is still time to add a production line. Banked
+ * sub-lot output counts as a turn of progress because it ships on the next delivery turn
+ * whatever the rate. With no rate the order never finishes, and no fee is quoted: the fee
+ * is only ever settled at completion.
+ */
+export function deliveryForecast(input: {
+  lotsOrdered: number;
+  lotsDelivered: number;
+  /** Lots the plant would ship next turn at its current lines and output. */
+  lotsPerTurn: number;
+  /** Fractional lots already built and waiting, from `deliveryCarry`. */
+  carry?: number;
+  currentTurn: number;
+  dueTurn?: number | null;
+  pricePerLot: number;
+}): DeliveryForecast {
+  const remaining = Math.max(0, Math.floor(input.lotsOrdered) - Math.floor(input.lotsDelivered));
+  if (remaining <= 0)
+    return { projectedTurn: Math.floor(input.currentTurn), lateTurns: 0, lateFee: 0 };
+
+  const rate = Math.max(0, input.lotsPerTurn);
+  if (!(rate > 0)) return { projectedTurn: null, lateTurns: 0, lateFee: 0 };
+
+  const banked = Math.max(0, input.carry ?? 0);
+  const turns = remaining <= banked ? 1 : Math.ceil((remaining - banked) / rate);
+  const projectedTurn = Math.floor(input.currentTurn) + turns;
+  const due =
+    input.dueTurn != null && Number.isFinite(input.dueTurn) ? Math.floor(input.dueTurn) : null;
+  const late = due == null ? 0 : Math.max(0, projectedTurn - due);
+  return {
+    projectedTurn,
+    lateTurns: late,
+    lateFee: due == null ? 0 : boardLateFee(input.lotsOrdered * input.pricePerLot, late),
+  };
+}
+
+export type ManualPostingRefusal = "price" | "full" | "quota" | "no-programme";
+
+/**
+ * A requirement the minister posts by hand, on top of the automatic shortfall.
+ *
+ * Same price, window and standing rule as an automatic posting: a manual order is an
+ * instruction to buy, not a better deal. It stays inside the open-posting and window caps,
+ * so a minister can top the board up but never oblige more than the appropriation could
+ * pay for. Lots above the per-offer ceiling are clamped rather than refused: the ministry
+ * wanted materiel, and a smaller order still delivers some of it.
+ */
+export function manualBoardOffer(input: {
+  component: UnitDomain;
+  lots: number;
+  year: number;
+  eraMaxGrade: number;
+  /** Anchored price of a base-grade lot, before the programme's grade is applied. */
+  anchorPrice: number;
+  openCount: number;
+  /** Lots already requested by offers still open, so the quota is not over-posted. */
+  outstandingLots: number;
+  /** Total lots the current window may oblige. */
+  windowLots: number;
+}): { ok: true; draft: BoardOfferDraft } | { ok: false; reason: ManualPostingRefusal } {
+  if (!(input.anchorPrice > 0)) return { ok: false, reason: "price" };
+  if (input.openCount >= BOARD_MAX_OPEN_PER_COUNTRY) return { ok: false, reason: "full" };
+
+  const pool = programmesFor(input.year, input.component, input.eraMaxGrade);
+  if (pool.length === 0) return { ok: false, reason: "no-programme" };
+  // The best the era offers, largest nominal buy as the tie-break: a minister asking for
+  // "more tanks" means the current front-line platform, not whichever one sorted first.
+  const programme = [...pool].sort((a, b) => b.grade - a.grade || b.lots - a.lots)[0];
+
+  const lots = Math.max(
+    1,
+    Math.min(Math.floor(input.lots), BOARD_MAX_LOTS_PER_OFFER, programme.lots)
+  );
+  if (Math.max(0, input.outstandingLots) + lots > Math.max(0, input.windowLots)) {
+    return { ok: false, reason: "quota" };
+  }
+
+  return {
+    ok: true,
+    draft: {
+      programmeId: programme.id,
+      name: programme.name,
+      component: programme.domain,
+      grade: programme.grade,
+      lots,
+      pricePerLot: Math.max(1, Math.round(input.anchorPrice * GRADE_PRICE_SCALE[programme.grade])),
+      windowTurns: offerWindowTurns(lots),
+      minStanding: minStandingForGrade(programme.grade),
+      basis: "manual",
+      note: programme.note,
+    },
+  };
 }
 
 /** What a country's shortfall costs its army, in readiness. */

@@ -1,11 +1,14 @@
 import type { Db } from "mongodb";
 import {
+  disasterSpawnCadence,
+  loadExistingAutoDisasters,
   processAutoDisasterSpawn,
   settlePendingDisasterFiscalLosses,
 } from "@/lib/crises/autoDisasterSpawn";
 import { processClimateFeedbackTurn } from "@/lib/crises/climateTurn";
 import { getSimulatedCountryIds } from "@/lib/countryAccess";
 import { createSpawnDirector } from "@/lib/crises/spawnDirector";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 
 export async function processAutoDisasterTurn(
   db: Db,
@@ -33,12 +36,39 @@ export async function processAutoDisasterTurn(
   // Status-based, not player-enablement: these fire wherever the engine is
   // simulating, including countries deliberately closed to players.
   const countryIds = await getSimulatedCountryIds(db);
-  // One read of the live crisis load for every country.
-  const director = await createSpawnDirector(db, turn, new Set<string>(countryIds));
-  for (const countryId of countryIds) {
+  if (countryIds.length === 0) return;
+  const cadenceRows = await countryGameStatesCollection(db)
+    .find({ _id: { $in: countryIds } }, { projection: { _id: 1, lastDisasterTurn: 1 } })
+    .toArray();
+  const lastTurnByCountry = new Map(cadenceRows.map((row) => [row._id, row.lastDisasterTurn]));
+  const due = countryIds
+    .map((countryId) => ({
+      countryId,
+      cadence: disasterSpawnCadence(
+        lastTurnByCountry.get(countryId),
+        turn,
+        countryId,
+        climatePressure
+      ),
+    }))
+    .filter(({ cadence }) => cadence.baselineDue || cadence.weatherDue);
+  if (due.length === 0) return;
+
+  // Preserve candidate order because the shared director reserves openings as they are accepted.
+  const [director, existing] = await Promise.all([
+    createSpawnDirector(db, turn, new Set<string>(countryIds)),
+    loadExistingAutoDisasters(
+      db,
+      due.map(({ countryId }) => countryId),
+      turn
+    ),
+  ]);
+  for (const { countryId, cadence } of due) {
     await processAutoDisasterSpawn(db, countryId, turn, {
       enabled: true,
       climatePressure,
+      cadence,
+      existing: existing.has(countryId) ? existing.get(countryId) : null,
       director,
     });
   }

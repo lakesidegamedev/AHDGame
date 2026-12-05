@@ -11,6 +11,8 @@ function stubDb(opts: {
   corp?: Record<string, unknown> | null;
   /** Live commodity book. Empty leaves every recipe at its nominal input share. */
   commodityPrices?: Record<string, unknown>[];
+  /** Open requirements the ministry is posting for this corporation's country. */
+  board?: Record<string, unknown>[];
 }): Db {
   return {
     collection: (name: string) => {
@@ -20,7 +22,7 @@ function stubDb(opts: {
         };
       }
       if (name === "defenceBoardOffers") {
-        return { find: () => ({ sort: () => ({ toArray: async () => [] }) }) };
+        return { find: () => ({ sort: () => ({ toArray: async () => opts.board ?? [] }) }) };
       }
       if (name === "corporateSectors") {
         return { find: () => ({ toArray: async () => opts.sectors ?? [] }) };
@@ -60,7 +62,8 @@ describe("loadCorporationDefenceContracts", () => {
     const v = await loadCorporationDefenceContracts(
       stubDb({ contracts: [], corp: { unlockedTechNodeIds: [] } }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.contracts).toEqual([]);
     expect(v.totalEarned).toBe(0);
@@ -70,7 +73,8 @@ describe("loadCorporationDefenceContracts", () => {
     const v = await loadCorporationDefenceContracts(
       stubDb({ contracts: [contract()], sectors: [sector()], corp: {} }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.contracts[0].earned).toBe(40 * 1_000);
     expect(v.totalEarned).toBe(40 * 1_000);
@@ -80,10 +84,59 @@ describe("loadCorporationDefenceContracts", () => {
     const v = await loadCorporationDefenceContracts(
       stubDb({ contracts: [contract()], sectors: [sector()], corp: {} }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.contracts[0].projectedLotsPerTurn).toBeGreaterThan(0);
     expect(v.contracts[0].plantLabel).toBe("this plant");
+  });
+
+  // The deadline and the fee were stored on the contract but never surfaced, so a CEO could
+  // only learn an order was late when it settled.
+  it("carries the deadline and forecasts the lateness it would cost", async () => {
+    const v = await loadCorporationDefenceContracts(
+      stubDb({
+        contracts: [contract({ dueTurn: 2, deliveryWindowTurns: 8 })],
+        sectors: [sector()],
+        corp: {},
+      }),
+      CORP_ID,
+      1953,
+      10
+    );
+    const row = v.contracts[0];
+    expect(row.dueTurn).toBe(2);
+    expect(row.deliveryWindowTurns).toBe(8);
+    expect(row.deadlineForecast?.projectedTurn).toBeGreaterThan(2);
+    expect(row.deadlineForecast?.lateTurns).toBeGreaterThan(0);
+    expect(row.deadlineForecast?.lateFee).toBeGreaterThan(0);
+  });
+
+  it("reports the fee a completed late order actually settled", async () => {
+    const v = await loadCorporationDefenceContracts(
+      stubDb({
+        contracts: [
+          contract({
+            status: "complete",
+            lotsDelivered: 100,
+            dueTurn: 5,
+            completedTurn: 8,
+            lateFee: 120,
+            lateFeePaid: true,
+          }),
+        ],
+        sectors: [sector()],
+        corp: {},
+      }),
+      CORP_ID,
+      1953,
+      10
+    );
+    const row = v.contracts[0];
+    expect(row.lateFee).toBe(120);
+    expect(row.lateFeePaid).toBe(true);
+    expect(row.completedTurn).toBe(8);
+    expect(row.deadlineForecast).toBeUndefined();
   });
 
   it("names the contracted plant so a CEO can tell which works the order is on", async () => {
@@ -94,7 +147,8 @@ describe("loadCorporationDefenceContracts", () => {
         corp: {},
       }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.contracts[0].plantLabel).toBe("Woolwich Arsenal");
   });
@@ -107,7 +161,8 @@ describe("loadCorporationDefenceContracts", () => {
         corp: {},
       }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.contracts[0].plantLabel).toBe("GR_ATT (GR)");
   });
@@ -122,7 +177,8 @@ describe("loadCorporationDefenceContracts", () => {
         corp: {},
       }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.contracts[0].projectedLotsPerTurn).toBe(0);
   });
@@ -135,7 +191,8 @@ describe("loadCorporationDefenceContracts", () => {
         corp: {},
       }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.contracts[0].projectedLotsPerTurn).toBe(0);
   });
@@ -148,7 +205,8 @@ describe("loadCorporationDefenceContracts", () => {
         corp: {},
       }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.totalEarned).toBe(100 * 1_000);
   });
@@ -168,7 +226,8 @@ describe("loadCorporationDefenceContracts", () => {
         corp: {},
       }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
 
     expect(v.contracts[0].carryReason).toBeUndefined();
@@ -183,7 +242,8 @@ describe("loadCorporationDefenceContracts", () => {
         corp: {},
       }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
 
     expect(v.contracts[0].carryReason).toBe("appropriation_short");
@@ -194,7 +254,8 @@ describe("loadCorporationDefenceContracts", () => {
     const v = await loadCorporationDefenceContracts(
       stubDb({ contracts: [contract()], sectors: [], corp: {} }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(v.contracts[0].projectedLotsPerTurn).toBe(0);
   });
@@ -203,7 +264,8 @@ describe("loadCorporationDefenceContracts", () => {
     const none = await loadCorporationDefenceContracts(
       stubDb({ contracts: [], corp: { unlockedTechNodeIds: [] } }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(none.gradeCeiling).toBe(0);
 
@@ -216,8 +278,41 @@ describe("loadCorporationDefenceContracts", () => {
         },
       }),
       CORP_ID,
-      1953
+      1953,
+      0
     );
     expect(researched.gradeCeiling).toBeGreaterThan(0);
+  });
+
+  it("counts the turns left to answer a posting from the current turn", async () => {
+    const v = await loadCorporationDefenceContracts(
+      stubDb({
+        contracts: [],
+        corp: {},
+        board: [
+          {
+            _id: new ObjectId(),
+            countryId: "US",
+            name: "M48 Patton",
+            component: "ground",
+            grade: 1,
+            lots: 4,
+            pricePerLot: 1_000,
+            windowTurns: 6,
+            minStanding: 0,
+            basis: "deficit",
+            note: "Medium tank battalion",
+            postedTurn: 10,
+            expiresTurn: 18,
+            status: "open",
+          },
+        ],
+      }),
+      CORP_ID,
+      1953,
+      11
+    );
+
+    expect(v.board[0].turnsLeft).toBe(7);
   });
 });

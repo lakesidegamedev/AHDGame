@@ -19,6 +19,8 @@ import {
   validContractQuote,
 } from "@/lib/governmentContracts/rules/presentation";
 import { apiErrorText } from "@/lib/errors/catalog";
+import type { DefenceBoardPostingView } from "@/lib/cabinet/defenceBoardView";
+import { RequirementsBoardPanel } from "./RequirementsBoardPanel";
 interface Listing {
   total: number;
   page: number;
@@ -26,6 +28,8 @@ interface Listing {
   totalPages: number;
   currentTurn: number;
   tenders: Omit<TenderView, "bids" | "canManage" | "bidCount">[];
+  /** Open requirements the ministry is posting for this country. Absent on extraction-only views. */
+  requirements?: DefenceBoardPostingView[];
 }
 async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal, cache: "no-store" });
@@ -163,6 +167,9 @@ export function GovernmentContractsBoard({
               router.push(href("active", publishedType ?? type, 1));
           }}
         />
+      )}
+      {listing?.requirements !== undefined && (
+        <RequirementsBoardPanel countryName={countryName} postings={listing.requirements} />
       )}
       <nav
         aria-label={t("tabsLabel")}

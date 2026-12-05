@@ -3,6 +3,11 @@ import { listContractsForCorp } from "@/lib/db/collections/defenceContracts";
 import { listOpenBoardOffers } from "@/lib/db/collections/defenceBoardOffers";
 import { BOARD_BASIS_TEXT } from "@/lib/db/types/defenceBoardOffer";
 import { standingFromContracts } from "@/lib/military/procurementBoard/sign";
+import {
+  deliveryForecast,
+  offerTurnsLeft,
+  type DeliveryForecast,
+} from "@/lib/military/procurementBoard/rules";
 import { componentsForStrategy, gradeCeilingFor } from "@/lib/military/arsenalComponents";
 import { rawLotsFromSector } from "@/lib/military/arsenal";
 import {
@@ -27,6 +32,8 @@ export interface CorporationContractView {
   lotsDelivered: number;
   pricePerLot: number;
   status: string;
+  /** Turn the order was signed, which anchors the delivery schedule. */
+  awardedTurn: number;
   /** Lots this plant would deliver next turn at its current output. */
   projectedLotsPerTurn: number;
   /** Revenue earned so far — lots delivered × the struck price. */
@@ -51,6 +58,20 @@ export interface CorporationContractView {
   carryReason?: DefenceCarryReason;
   carryReasonText?: string;
   carryReasonTurn?: number;
+  /** Turn this order must be fully delivered by. Absent on tenders with no deadline. */
+  dueTurn?: number;
+  /** Turns from signing to the deadline, as posted, so the deadline is legible afterwards. */
+  deliveryWindowTurns?: number;
+  /** Turn the last outstanding lot actually arrived, stamped once on completion. */
+  completedTurn?: number;
+  /** Fee the ministry settled on a late completion, and whether it was collected. */
+  lateFee?: number;
+  lateFeePaid?: boolean;
+  /**
+   * When a live order finishes at current output, and what missing the deadline would
+   * cost. Absent on orders with no deadline and on closed ones, which carry actuals.
+   */
+  deadlineForecast?: DeliveryForecast;
   /** Production lines this order holds, and how many the plant has in total. */
   assignedFactories: number;
   totalFactories: number;
@@ -108,6 +129,8 @@ export interface CorporationBoardOfferView {
   note: string;
   postedTurn: number;
   expiresTurn: number;
+  /** Turns left to answer, counting the current one. */
+  turnsLeft: number;
   eligible: boolean;
   ineligibleReason?: string;
 }
@@ -129,6 +152,8 @@ export interface CorporationDefenceView {
   standing: number;
   /** Offers awaiting this CEO's answer — nothing is built or billed until they respond. */
   pendingCount: number;
+  /** The turn the payload was built for, so a schedule can place today on its track. */
+  currentTurn: number;
   /** Highest grade this corporation can currently deliver (0..3). */
   gradeCeiling: number;
   /** Total earned from procurement across every contract, live or closed. */
@@ -155,7 +180,8 @@ export interface CorporationDefenceView {
 export async function loadCorporationDefenceContracts(
   db: Db,
   corporationId: ObjectId,
-  currentYear: number
+  currentYear: number,
+  currentTurn: number
 ): Promise<CorporationDefenceView> {
   const [contracts, corp] = await Promise.all([
     listContractsForCorp(db, corporationId),
@@ -215,6 +241,7 @@ export async function loadCorporationDefenceContracts(
       note: offer.note,
       postedTurn: offer.postedTurn,
       expiresTurn: offer.expiresTurn,
+      turnsLeft: offerTurnsLeft(offer.expiresTurn, currentTurn),
       eligible: reasons.length === 0,
       ...(reasons.length > 0 ? { ineligibleReason: reasons.join("; ") } : {}),
     };
@@ -243,6 +270,19 @@ export async function loadCorporationDefenceContracts(
     const projected =
       stillCertified && sector ? contractLotsThisTurn(rawLotsFromSector(sector), assigned) : 0;
     const carry = Math.max(0, c.deliveryCarry ?? 0);
+    const live = c.status === "active" || c.status === "pending";
+    const deadlineForecast =
+      live && c.dueTurn != null
+        ? deliveryForecast({
+            lotsOrdered: c.lotsOrdered,
+            lotsDelivered: c.lotsDelivered,
+            lotsPerTurn: projected,
+            carry,
+            currentTurn,
+            dueTurn: c.dueTurn,
+            pricePerLot: c.pricePerLot,
+          })
+        : undefined;
 
     return {
       _id: c._id.toString(),
@@ -252,6 +292,7 @@ export async function loadCorporationDefenceContracts(
       lotsDelivered: c.lotsDelivered,
       pricePerLot: c.pricePerLot,
       status: c.status,
+      awardedTurn: c.awardedTurn,
       // A pending offer builds nothing yet; the projection is what it WOULD deliver, which
       // is exactly what a CEO needs to judge it by before answering.
       projectedLotsPerTurn: c.status === "active" || c.status === "pending" ? projected : 0,
@@ -281,6 +322,11 @@ export async function loadCorporationDefenceContracts(
             carryReasonTurn: c.carryReasonTurn,
           }
         : {}),
+      ...(c.dueTurn != null ? { dueTurn: c.dueTurn } : {}),
+      ...(c.deliveryWindowTurns != null ? { deliveryWindowTurns: c.deliveryWindowTurns } : {}),
+      ...(c.completedTurn != null ? { completedTurn: c.completedTurn } : {}),
+      ...(c.lateFee != null ? { lateFee: c.lateFee, lateFeePaid: c.lateFeePaid } : {}),
+      ...(deadlineForecast ? { deadlineForecast } : {}),
       assignedFactories: assigned,
       totalFactories: DEFENCE_FACTORY_SLOTS_PER_PLANT,
       plantLabel: (() => {
@@ -316,6 +362,7 @@ export async function loadCorporationDefenceContracts(
     board,
     boardPlants,
     standing,
+    currentTurn,
     pendingCount: rows.filter((r) => r.status === "pending").length,
     gradeCeiling,
     totalEarned: rows.reduce((s, r) => s + r.earned, 0),

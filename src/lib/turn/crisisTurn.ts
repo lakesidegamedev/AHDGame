@@ -28,7 +28,7 @@ import {
   normalizeVietnamLevel,
   setVietnamEscalationLevel,
 } from "@/lib/crises/vietnamEscalationInterface";
-import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { resolveCrisisMetricPath } from "@/lib/crises/rules/metricPath";
 import { resolveGlobalResponse } from "@/lib/livingConflict/globalResponse";
 import { isCampaignCrisis } from "@/lib/livingConflict/campaignCrisis";
@@ -79,7 +79,10 @@ export async function processCrisisTurn(
   // this runs before the early return. The war clock behind the Vietnam ladder
   // advances every turn the war is being fought, which is what makes prolonging
   // it progressively more expensive in approval.
-  const gameState = await getGameState(db);
+  const gameState = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { currentYear: 1, livingConflictsEnabled: 1 } }
+  );
   // Prefer the caller's authoritative calendar year: gameState.currentYear is
   // only stamped at turn end, so on the first turn of a new year it still holds
   // the prior year. Non-turn callers omit it and use the persisted value.
@@ -91,8 +94,10 @@ export async function processCrisisTurn(
   await retireLegacyVietnamCrises(db);
   // Fetch after living-conflict materialization so new response events receive
   // their start-turn effects, interaction, wire item, and notifications now.
-  const crises = await crisesCollection(db).find({ status: "active" }).toArray();
-  const vietnam = await livingVietnamAsLegacyState(db);
+  const [crises, vietnam] = await Promise.all([
+    crisesCollection(db).find({ status: "active" }).toArray(),
+    livingVietnamAsLegacyState(db),
+  ]);
   setVietnamEscalationLevel(normalizeVietnamLevel(vietnam.level));
   // The ladder decides how deep the superpowers are in; the front is what that
   // adds up to on the ground.
@@ -105,8 +110,15 @@ export async function processCrisisTurn(
   const interactionCrisisIds = crises
     .filter((c) => !c.v2 && c.interactionDefinition)
     .map((c) => c._id);
+  const needsTargetStates = crises.some(
+    (crisis) => !crisis.v2 || (crisis.startTurn === turn && !isCampaignCrisis(crisis))
+  );
   const [allStates, interactions] = await Promise.all([
-    (await getStatesCollection(db)).find({}, { projection: { _id: 1, countryId: 1 } }).toArray(),
+    needsTargetStates
+      ? getStatesCollection(db).then((states) =>
+          states.find({}, { projection: { _id: 1, countryId: 1 } }).toArray()
+        )
+      : [],
     interactionCrisisIds.length > 0
       ? crisisInteractionsCollection(db)
           .find({ crisisId: { $in: interactionCrisisIds } })
