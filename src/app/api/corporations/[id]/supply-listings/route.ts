@@ -30,6 +30,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { supplyListingsCollection } from "@/lib/db/repositories/supplyListings";
 
 type Context = { params: Promise<{ id: string }> };
@@ -67,7 +68,7 @@ export async function GET(request: Request, context: Context) {
     if (!query.success) return errorResponse(400, "Invalid listing filter");
     const turn = await getCurrentTurn(a.db);
     const collection = supplyListingsCollection(a.db);
-    const [rows, own, viewerSectors] = await Promise.all([
+    const [rows, own, viewerSectors, consumerConfig] = await Promise.all([
       collection
         .find({
           expiresAtTurn: { $gt: turn },
@@ -84,6 +85,10 @@ export async function GET(request: Request, context: Context) {
       corporateSectorsCollection(a.db)
         .find({ corporationId: a.corp._id }, { projection: REACH_SECTOR_PROJECTION })
         .toArray(),
+      gameConfigCollection(a.db).findOne(
+        { _id: "default" },
+        { projection: { producerConsumerEconomyStage: 1, producerConsumerEconomyStartTurn: 1 } }
+      ),
     ]);
     const corps = await corporationsCollection(a.db)
       .find({ _id: { $in: [...rows, ...own].map((row) => row.corporationId) } })
@@ -98,7 +103,16 @@ export async function GET(request: Request, context: Context) {
       const problem = supplyAgreementReachProblem({
         commodity: row.commodity,
         stateId: row.stateId,
-        buyerUse: buyerCommodityUse(viewerSectors, row.commodity, turn),
+        buyerUse: buyerCommodityUse(
+          viewerSectors,
+          row.commodity,
+          turn,
+          consumerEconomyShare(
+            consumerConfig?.producerConsumerEconomyStage,
+            consumerConfig?.producerConsumerEconomyStartTurn,
+            turn
+          )
+        ),
       });
       return problem
         ? supplyReachMessage(problem, {
