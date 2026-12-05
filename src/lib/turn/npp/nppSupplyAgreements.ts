@@ -998,27 +998,27 @@ export async function processNppSupplyAgreements(
     await agreementsCollection.insertMany(inserts);
   }
 
-  await notifySupplierReplies({
-    counters: counters.filter((decision) => replyIds.has(decision.agreementId)),
-    declines: declines.filter((decision) => replyIds.has(decision.agreementId)),
-    rawById,
-    nameById,
-    userById: externalBuyerUsers,
-  });
-
   step.mark("nppSupply.write");
-
-  await syncAiSupplyListings(db, {
-    turn,
-    now,
-    plantsEnabled,
-    parties,
-    // Live and pending contracts, so spare capacity is net of committed volume.
-    agreements,
-    priceRatioOf,
-    currentYear,
-    commandEconomyEnabled: cfg?.commandEconomyEnabled === true,
-  });
+  await Promise.all([
+    notifySupplierReplies({
+      counters: counters.filter((decision) => replyIds.has(decision.agreementId)),
+      declines: declines.filter((decision) => replyIds.has(decision.agreementId)),
+      rawById,
+      nameById,
+      userById: externalBuyerUsers,
+    }),
+    syncAiSupplyListings(db, {
+      turn,
+      now,
+      plantsEnabled,
+      parties,
+      // Live and pending contracts, so spare capacity is net of committed volume.
+      agreements,
+      priceRatioOf,
+      currentYear,
+      commandEconomyEnabled: cfg?.commandEconomyEnabled === true,
+    }),
+  ]);
   step.mark("nppSupply.listings");
   return { accepted, cancelled, proposed };
 }
