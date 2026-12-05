@@ -1,4 +1,4 @@
-import type { Db, IndexSpecification } from "mongodb";
+import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
 
 // Equality/range prefixes used by turn queries. Keep these in bootstrap and
@@ -7,6 +7,7 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
   collection: string;
   key: IndexSpecification;
   name: string;
+  partialFilterExpression?: CreateIndexesOptions["partialFilterExpression"];
 }> = [
   { collection: "corporationHistory", key: { turn: 1 }, name: "corporationHistory_turn" },
   { collection: "portfolioHistory", key: { characterId: 1 }, name: "portfolioHistory_characterId" },
@@ -23,6 +24,18 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
     collection: "supplyAgreements",
     key: { status: 1, expiresAtTurn: 1 },
     name: "supplyAgreements_status_expiresAtTurn",
+  },
+  {
+    collection: "supplyAgreements",
+    key: { transferPricingPendingAssessment: 1 },
+    name: "supplyAgreements_transferPricingPendingAssessment",
+    partialFilterExpression: { transferPricingPendingAssessment: { $exists: true } },
+  },
+  {
+    collection: "supplyAgreements",
+    key: { transferPricingExposureAnchor: 1 },
+    name: "supplyAgreements_transferPricingExposureAnchor",
+    partialFilterExpression: { transferPricingExposureAnchor: { $gte: 1 } },
   },
   {
     collection: "currencyOrders",
@@ -50,7 +63,13 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
 ];
 
 export async function seedTurnHotPathIndexes(db: Db, log: (msg: string) => void) {
-  for (const { collection, key, name } of TURN_HOT_PATH_INDEXES) {
-    await ensureIndex(db, collection, key, { name }, log);
+  for (const { collection, key, name, partialFilterExpression } of TURN_HOT_PATH_INDEXES) {
+    await ensureIndex(
+      db,
+      collection,
+      key,
+      { name, ...(partialFilterExpression ? { partialFilterExpression } : {}) },
+      log
+    );
   }
 }

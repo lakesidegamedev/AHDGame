@@ -1,25 +1,29 @@
 import type { SupplyAgreementSettlements } from "./settleSupplyAgreementsAllocation";
 import type { SupplyPlanPart } from "./supplyAgreementPlan";
-vi.mock("./supplyAgreementPlan", () => ({
-  prepareSupplyCashPlan: async (
-    db: Db,
-    turn: number,
-    _now: Date,
-    prepare: (db: Db) => Promise<SupplyAgreementSettlements>
-  ) => {
-    const plan = await prepare(db);
-    return { ...plan, turn, parts: [plan] };
-  },
-  pendingSupplyCashPlans: async () => [],
-  replaySupplyPlan: async (
-    db: Db,
-    manifest: { parts: SupplyPlanPart[] },
-    apply: (db: Db, part: SupplyPlanPart) => Promise<void>
-  ) => {
-    for (const part of manifest.parts) await apply(db, part);
-    return manifest.parts;
-  },
-}));
+vi.mock("./supplyAgreementPlan", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./supplyAgreementPlan")>();
+  return {
+    ...actual,
+    prepareSupplyCashPlan: async (
+      db: Db,
+      turn: number,
+      _now: Date,
+      prepare: (db: Db) => Promise<SupplyAgreementSettlements>
+    ) => {
+      const plan = await prepare(db);
+      return { ...plan, turn, parts: [plan] };
+    },
+    pendingSupplyCashPlans: async () => [],
+    replaySupplyPlan: async (
+      db: Db,
+      manifest: { parts: SupplyPlanPart[] },
+      apply: (db: Db, part: SupplyPlanPart) => Promise<void>
+    ) => {
+      for (const part of manifest.parts) await apply(db, part);
+      return manifest.parts;
+    },
+  };
+});
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";

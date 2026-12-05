@@ -1,6 +1,7 @@
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { supplyCashLegs } from "./rules/supplyCashLegs";
 import {
+  isRepeatZeroDelivery,
   prepareSupplyCashPlan,
   pendingSupplyCashPlans,
   replaySupplyPlan,
@@ -851,19 +852,26 @@ export async function settleSupplyAgreements(args: {
   const parts = await replaySupplyPlan(
     db,
     manifest,
-    supplyProjectionPublisher(db, args.thresholds, now),
+    supplyProjectionPublisher(db, args.thresholds, now, lookups.exchangeRatesByCurrency),
     freshParts
   );
   if (manifest.cashClosings.length) {
-    const current = await corporationsCollection(db)
-      .find(
-        { _id: { $in: manifest.cashClosings.map((row) => new ObjectId(row.corporationId)) } },
-        { projection: { liquidCapital: 1 } }
-      )
-      .toArray();
-    for (const row of current) {
-      const corp = lookups.corpById.get(row._id.toString());
-      if (corp) corp.liquidCapital = row.liquidCapital;
+    if (freshParts) {
+      for (const row of manifest.cashClosings) {
+        const corp = lookups.corpById.get(row.corporationId);
+        if (corp) corp.liquidCapital = row.balance;
+      }
+    } else {
+      const current = await corporationsCollection(db)
+        .find(
+          { _id: { $in: manifest.cashClosings.map((row) => new ObjectId(row.corporationId)) } },
+          { projection: { liquidCapital: 1 } }
+        )
+        .toArray();
+      for (const row of current) {
+        const corp = lookups.corpById.get(row._id.toString());
+        if (corp) corp.liquidCapital = row.liquidCapital;
+      }
     }
   }
   const settledPremiums = parts.flatMap((part) => part.settledPremiums);
@@ -889,7 +897,12 @@ export async function resumePendingSupplyProjections(
   for (const manifest of pending) await replaySupplyPlan(db, manifest, publish);
 }
 
-function supplyProjectionPublisher(db: Db, thresholds: TxThresholds, now: Date) {
+function supplyProjectionPublisher(
+  db: Db,
+  thresholds: TxThresholds,
+  now: Date,
+  ratesByCurrency?: ReadonlyMap<string, number>
+) {
   let turnLength: Promise<number> | undefined;
   return (transactionDb: Db, part: SupplyPlanPart) =>
     publishSupplyProjectionPart(
@@ -897,7 +910,8 @@ function supplyProjectionPublisher(db: Db, thresholds: TxThresholds, now: Date) 
       part,
       thresholds,
       now,
-      () => (turnLength ??= loadTurnLengthMinutes(db))
+      () => (turnLength ??= loadTurnLengthMinutes(db)),
+      ratesByCurrency
     );
 }
 
@@ -906,7 +920,8 @@ async function publishSupplyProjectionPart(
   part: SupplyPlanPart,
   thresholds: TxThresholds,
   now: Date,
-  turnLength: () => Promise<number>
+  turnLength: () => Promise<number>,
+  ratesByCurrency?: ReadonlyMap<string, number>
 ): Promise<void> {
   const { deliveries, txEntries } = part;
   if (deliveries.length > 0) {
@@ -915,19 +930,7 @@ async function publishSupplyProjectionPart(
       if (!ObjectId.isValid(delivery.agreementId)) continue;
       // Skip repeat-zero delivery projections when nothing moved on either the
       // current or prior turn, avoiding thousands of no-op writes per turn.
-      if (
-        delivery.deliveredUnits === 0 &&
-        (delivery.shortfallUnits ?? 0) === 0 &&
-        (delivery.supplierCashDeltaLocal ?? 0) === 0 &&
-        (delivery.buyerCashDeltaLocal ?? 0) === 0 &&
-        (delivery.unpaidSettlementAnchor ?? 0) === 0 &&
-        delivery.previousDeliveredUnits === 0 &&
-        delivery.previousTurn !== undefined &&
-        (delivery.marketUnitPrice === undefined ||
-          (delivery.marketUnitPrice === delivery.previousMarketUnitPrice &&
-            delivery.contractUnitPrice === delivery.previousContractUnitPrice))
-      )
-        continue;
+      if (isRepeatZeroDelivery(delivery)) continue;
       const setFields = {
         lastDeliveryTurn: delivery.turn,
         lastDeliveredUnits: delivery.deliveredUnits,
@@ -1009,7 +1012,10 @@ async function publishSupplyProjectionPart(
     }
   }
   if (txEntries.length > 0)
-    await emitTxBulk(db, txEntries, thresholds, { turnLengthMinutes: await turnLength() });
+    await emitTxBulk(db, txEntries, thresholds, {
+      turnLengthMinutes: await turnLength(),
+      ratesByCurrency,
+    });
 }
 
 /**

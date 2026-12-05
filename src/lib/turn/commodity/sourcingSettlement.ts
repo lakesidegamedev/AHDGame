@@ -222,7 +222,7 @@ export async function runFreightSettlementPhase(
         )
       );
     }
-    if (sourcingPruneCutoff > 0) {
+    if (turn % 24 === 0 && sourcingPruneCutoff > 0) {
       sourcingWrites.push(
         commoditySourcingFlowsCollection<Document>(db).deleteMany({
           turn: { $lt: sourcingPruneCutoff },

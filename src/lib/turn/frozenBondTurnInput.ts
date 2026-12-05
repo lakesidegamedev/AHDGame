@@ -1,27 +1,34 @@
 import { promisify } from "node:util";
 import { gzip, gunzipSync } from "node:zlib";
-import { BSON, type Db, type Document } from "mongodb";
+import { BSON, Binary, type Db, type Document } from "mongodb";
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { runInLanes } from "./settlementLanes";
 import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
 
-const CHUNK_SIZE = 2_000;
-// Keep base64 and the receipt envelope inside Mongo's BSON document limit.
-const CHUNK_RAW_BYTES = 8 * 1024 * 1024;
+const CHUNK_SIZE = 1_000;
 const CHUNK_ENCODED_BYTES = 15 * 1024 * 1024;
 const compress = promisify(gzip);
 
 interface FrozenBondInputChunk<T extends Document> {
   _id: string;
   values?: T[];
-  compressedValues?: string;
+  compressedValues?: string | Buffer | Binary | { buffer: Record<string, number> };
 }
 
 function decodeChunkValues<T extends Document>(row: FrozenBondInputChunk<T>): T[] {
-  if (typeof row.compressedValues === "string") {
-    const raw = gunzipSync(Buffer.from(row.compressedValues, "base64"));
+  if (row.compressedValues) {
+    const encoded = row.compressedValues;
+    const raw = gunzipSync(
+      typeof encoded === "string"
+        ? Buffer.from(encoded, "base64")
+        : Buffer.isBuffer(encoded)
+          ? encoded
+          : encoded instanceof Binary
+            ? encoded.buffer
+            : Buffer.from(Object.values(encoded.buffer))
+    );
     const parsed = BSON.deserialize(raw) as { values?: T[] };
     return parsed.values ?? [];
   }
@@ -54,26 +61,17 @@ export async function frozenBondTurnInput<T extends Document>(
       const values = await load(tx);
       recordPhaseSubstep(`load.frozenInput.${name}.read`, performance.now() - readStartedAt);
       const encodeStartedAt = performance.now();
-      const slices: { start: number; end: number }[] = [];
-      let start = 0;
-      let bytes = 18;
-      for (let i = 0; i < values.length; i++) {
-        const rowBytes = BSON.calculateObjectSize(values[i], { ignoreUndefined: true }) + 6;
-        if (i - start === CHUNK_SIZE || (i > start && bytes + rowBytes > CHUNK_RAW_BYTES)) {
-          slices.push({ start, end: i });
-          start = i;
-          bytes = 18;
-        }
-        bytes += rowBytes;
-      }
-      if (start < values.length) slices.push({ start, end: values.length });
+      const slices = Array.from({ length: Math.ceil(values.length / CHUNK_SIZE) }, (_, index) => ({
+        start: index * CHUNK_SIZE,
+        end: Math.min(values.length, (index + 1) * CHUNK_SIZE),
+      }));
       const keys = slices.map(({ start }) => `bond-input:${world}:${name}:${turn}:${start}`);
       const chunks: Array<Document & { _id: string }> = [];
       const tasks = slices.map((slice, index) => ({ ...slice, index }));
       await runInLanes(tasks, 4, async ({ start, end, index }) => {
         const raw = BSON.serialize({ values: values.slice(start, end) });
-        const compressedValues = (await compress(raw, { level: 1 })).toString("base64");
-        if (compressedValues.length > CHUNK_ENCODED_BYTES)
+        const compressed = await compress(raw, { level: 1 });
+        if (compressed.length > CHUNK_ENCODED_BYTES)
           throw new Error("Frozen bond servicing chunk exceeds the storage limit");
         chunks[index] = {
           _id: keys[index],
@@ -81,7 +79,7 @@ export async function frozenBondTurnInput<T extends Document>(
           currency: "MULTI",
           legs: [],
           projections: [],
-          compressedValues,
+          compressedValues: new Binary(compressed),
           turn,
           worldId: world,
         };
@@ -118,14 +116,14 @@ export async function settleBondTurnBatches<T>(
   apply: (db: Db, values: T[]) => Promise<unknown>,
   lanes = 1
 ): Promise<void> {
-  const offsets = Array.from({ length: Math.ceil(values.length / 100) }, (_, index) => index * 100);
+  const offsets = Array.from({ length: Math.ceil(values.length / 500) }, (_, index) => index * 500);
   await runInLanes(offsets, lanes, async (i) => {
     await withTurnValueSettlement(
       db,
       `bond-cash-${name}`,
       turn,
       async (tx) => {
-        await apply(tx, values.slice(i, i + 100));
+        await apply(tx, values.slice(i, i + 500));
         return true;
       },
       { sourceKey: `${turn}:${i}` }

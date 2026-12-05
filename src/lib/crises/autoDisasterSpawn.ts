@@ -47,7 +47,8 @@ import { crisesCollection } from "@/lib/db/repositories/crises";
 import { stateMetricsCollection } from "@/lib/db/repositories/stateMetrics";
 import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 
-type DisasterFiscalLoss = Pick<Crisis, "_id" | "countryIds" | "autoDisasterFiscalCost">;
+type DisasterFiscalLoss = Pick<Crisis, "_id" | "countryIds" | "autoDisasterFiscalCost"> &
+  Partial<Pick<Crisis, "autoDisasterFiscalPaidLocal" | "autoDisasterFiscalUnfundedCost">>;
 type ExistingDisaster = DisasterFiscalLoss & Pick<Crisis, "templateKey" | "startTurn">;
 
 interface ResilienceRow {
@@ -59,7 +60,8 @@ interface ResilienceRow {
 export async function chargeDisasterFiscalLoss(
   db: Db,
   crisis: DisasterFiscalLoss,
-  treasuryCashLedgerEnabled?: boolean
+  treasuryCashLedgerEnabled?: boolean,
+  preloadedBudget?: { treasuryCashLocal?: number; disasterFiscalReceipts?: string[] }
 ): Promise<void> {
   const amount = crisis.autoDisasterFiscalCost;
   if (!amount || amount <= 0) return;
@@ -85,6 +87,16 @@ export async function chargeDisasterFiscalLoss(
     );
     return;
   }
+  const remainingBeforeTransaction = Math.max(
+    0,
+    amount - (crisis.autoDisasterFiscalPaidLocal ?? 0)
+  );
+  if (remainingBeforeTransaction <= 0) return;
+  if (
+    preloadedBudget?.disasterFiscalReceipts?.includes(String(crisis._id)) &&
+    (preloadedBudget.treasuryCashLocal ?? 0) <= 0
+  )
+    return;
   await withSessionDb(db, async (tx) => {
     const fresh = await crisesCollection(tx).findOne({ _id: crisis._id });
     if (!fresh) return;
@@ -95,10 +107,11 @@ export async function chargeDisasterFiscalLoss(
       countryId: fresh.countryIds[0] as FederalBudget["countryId"],
     });
     if (!budget) {
-      await crisesCollection(tx).updateOne(
-        { _id: fresh._id },
-        { $set: { autoDisasterFiscalUnfundedCost: remaining } }
-      );
+      if (fresh.autoDisasterFiscalUnfundedCost !== remaining)
+        await crisesCollection(tx).updateOne(
+          { _id: fresh._id },
+          { $set: { autoDisasterFiscalUnfundedCost: remaining } }
+        );
       return;
     }
     const rawCurrency =
@@ -130,6 +143,8 @@ export async function chargeDisasterFiscalLoss(
       scale = toRate / fromRate;
     }
     const payment = Math.min(remaining * scale, available);
+    if (payment === 0 && accrualRecorded && fresh.autoDisasterFiscalUnfundedCost === remaining)
+      return;
     const paidSource = payment / scale;
     if (payment > 0) {
       const state = await gameStateCollection(tx).findOne(
@@ -197,7 +212,14 @@ export async function settlePendingDisasterFiscalLosses(
   const pending = await crisesCollection(db)
     .find(
       { autoDisasterFiscalUnfundedCost: { $gt: 0 } },
-      { projection: { countryIds: 1, autoDisasterFiscalCost: 1 } }
+      {
+        projection: {
+          countryIds: 1,
+          autoDisasterFiscalCost: 1,
+          autoDisasterFiscalPaidLocal: 1,
+          autoDisasterFiscalUnfundedCost: 1,
+        },
+      }
     )
     .limit(64)
     .toArray();
@@ -213,17 +235,18 @@ export async function settlePendingDisasterFiscalLosses(
     federalBudgetCollection(db)
       .find(
         { countryId: { $in: countryIds as CountryId[] } },
-        { projection: { countryId: 1, treasuryCashLocal: 1 } }
+        { projection: { countryId: 1, treasuryCashLocal: 1, disasterFiscalReceipts: 1 } }
       )
       .toArray(),
   ]);
-  const cashByCountry = new Map(
-    budgets.map((budget) => [String(budget.countryId), budget.treasuryCashLocal ?? 0])
-  );
+  const budgetByCountry = new Map(budgets.map((budget) => [String(budget.countryId), budget]));
   const pendingByCountry = new Map<string, typeof pending>();
   for (const crisis of pending) {
     const countryId = String(crisis.countryIds[0]);
-    if (config?.treasuryCashLedgerEnabled === true && (cashByCountry.get(countryId) ?? 0) <= 0)
+    if (
+      config?.treasuryCashLedgerEnabled === true &&
+      (budgetByCountry.get(countryId)?.treasuryCashLocal ?? 0) <= 0
+    )
       continue;
     const group = pendingByCountry.get(countryId) ?? [];
     group.push(crisis);
@@ -231,7 +254,12 @@ export async function settlePendingDisasterFiscalLosses(
   }
   await boundedParallelMap([...pendingByCountry.values()], 8, async (group) => {
     for (const crisis of group) {
-      await chargeDisasterFiscalLoss(db, crisis, config?.treasuryCashLedgerEnabled === true);
+      await chargeDisasterFiscalLoss(
+        db,
+        crisis,
+        config?.treasuryCashLedgerEnabled === true,
+        budgetByCountry.get(String(crisis.countryIds[0]))
+      );
     }
   });
 }
@@ -351,7 +379,16 @@ export async function loadExistingAutoDisasters(
         countryIds: { $in: countryIds },
         $or: [{ status: "active" }, { startTurn: currentTurn }],
       },
-      { projection: { countryIds: 1, autoDisasterFiscalCost: 1, templateKey: 1, startTurn: 1 } }
+      {
+        projection: {
+          countryIds: 1,
+          autoDisasterFiscalCost: 1,
+          autoDisasterFiscalPaidLocal: 1,
+          autoDisasterFiscalUnfundedCost: 1,
+          templateKey: 1,
+          startTurn: 1,
+        },
+      }
     )
     .toArray();
   const due = new Set<string>(countryIds);
@@ -381,7 +418,12 @@ export async function processAutoDisasterSpawn(
     director?: SpawnDirector;
     beforeReserve?: () => Promise<void>;
     treasuryCashLedgerEnabled?: boolean;
-    fiscalBudget?: { gdp?: number; gdpSmoothed?: number } | null;
+    fiscalBudget?: {
+      gdp?: number;
+      gdpSmoothed?: number;
+      treasuryCashLocal?: number;
+      disasterFiscalReceipts?: string[];
+    } | null;
   }
 ): Promise<void> {
   if (opts?.enabled !== true) return;
@@ -414,7 +456,12 @@ export async function processAutoDisasterSpawn(
           $or: [{ status: "active" }, { startTurn: currentTurn }],
         });
   if (existing) {
-    await chargeDisasterFiscalLoss(db, existing, opts?.treasuryCashLedgerEnabled);
+    await chargeDisasterFiscalLoss(
+      db,
+      existing,
+      opts?.treasuryCashLedgerEnabled,
+      opts?.fiscalBudget ?? undefined
+    );
     if (existing.templateKey) {
       const existingCooldowns = await loadCooldownMap(db);
       await stampCooldown(
@@ -584,7 +631,12 @@ export async function processAutoDisasterSpawn(
   };
 
   await crisesCollection(db).insertOne(crisis);
-  await chargeDisasterFiscalLoss(db, crisis, opts?.treasuryCashLedgerEnabled);
+  await chargeDisasterFiscalLoss(
+    db,
+    crisis,
+    opts?.treasuryCashLedgerEnabled,
+    opts?.fiscalBudget ?? undefined
+  );
   await stampCooldown(db, cooldowns, key, countryId, currentTurn);
   await countryGameStatesCollection(db).updateOne(
     { _id: countryId },

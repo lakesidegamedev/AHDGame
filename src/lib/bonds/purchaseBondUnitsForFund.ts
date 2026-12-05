@@ -329,79 +329,97 @@ export class BondBatchGuardMiss extends Error {
 export async function settleBondPurchasesInTransaction(
   db: Db,
   session: ClientSession,
-  fund: BondPurchaseFund,
-  purchases: { plan: BondPurchasePlan; now: Date }[]
+  fund: BondPurchaseFund | null,
+  purchases: { plan: BondPurchasePlan; now: Date; fund?: BondPurchaseFund; hadHolder?: boolean }[]
 ): Promise<void> {
   if (purchases.length === 0) return;
 
-  // Apply the guards and the rounded debits in purchase order so combining
-  // the writes preserves the intermediate cash floors and floating-point results.
-  const debitSteps = purchases.map(({ plan }) => {
-    const amount = Math.round(plan.costAnchor * 100) / 100;
-    return { amount, requiredCash: amount + plan.minimumCash };
-  });
-  const closingCash = {
-    $reduce: {
-      input: debitSteps,
-      initialValue: "$cashAnchor",
-      in: {
-        $cond: [
-          { $and: [{ $ne: ["$$value", null] }, { $gte: ["$$value", "$$this.requiredCash"] }] },
-          { $subtract: ["$$value", "$$this.amount"] },
-          null,
-        ],
-      },
-    },
-  };
-  const updatedAt = purchases[purchases.length - 1].now;
-  const debits: AnyBulkWriteOperation<IndexFund>[] = [
-    {
-      updateOne: {
-        filter: {
-          _id: fund._id,
-          cashAnchor: { $gte: debitSteps[0].requiredCash },
-          $expr: { $ne: [closingCash, null] },
+  const purchasesByFund = new Map<string, { owner: BondPurchaseFund; rows: typeof purchases }>();
+  for (const purchase of purchases) {
+    const owner = purchase.fund ?? fund;
+    if (!owner) throw new BondBatchGuardMiss("missing fund");
+    const key = owner._id.toString();
+    const group = purchasesByFund.get(key) ?? { owner, rows: [] };
+    group.rows.push(purchase);
+    purchasesByFund.set(key, group);
+  }
+  // Apply each fund's guards in purchase order within its single cash update.
+  const debits: AnyBulkWriteOperation<IndexFund>[] = [...purchasesByFund.values()].map(
+    ({ owner, rows }) => {
+      const debitSteps = rows.map(({ plan }) => {
+        const amount = Math.round(plan.costAnchor * 100) / 100;
+        return { amount, requiredCash: amount + plan.minimumCash };
+      });
+      const closingCash = {
+        $reduce: {
+          input: debitSteps,
+          initialValue: "$cashAnchor",
+          in: {
+            $cond: [
+              { $and: [{ $ne: ["$$value", null] }, { $gte: ["$$value", "$$this.requiredCash"] }] },
+              { $subtract: ["$$value", "$$this.amount"] },
+              null,
+            ],
+          },
         },
-        update: [{ $set: { cashAnchor: closingCash, updatedAt } }],
-      },
-    },
-  ];
+      };
+      return {
+        updateOne: {
+          filter: {
+            _id: owner._id,
+            cashAnchor: { $gte: debitSteps[0].requiredCash },
+            $expr: { $ne: [closingCash, null] },
+          },
+          update: [{ $set: { cashAnchor: closingCash, updatedAt: rows[rows.length - 1].now } }],
+        },
+      };
+    }
+  );
 
-  const reservations: AnyBulkWriteOperation<Bond>[] = purchases.map(({ plan, now }) => {
-    const holds = (plan.bond.holders ?? []).some((holder) => holder.fundId?.equals(fund._id));
-    return holds
-      ? {
-          updateOne: {
-            filter: {
-              _id: plan.bond._id,
-              publicFloat: { $gte: plan.units },
-              sovereignMaturityClaim: { $exists: false },
-              "holders.fundId": fund._id,
-            },
-            update: {
-              $inc: { "holders.$.units": plan.units, publicFloat: -plan.units },
-              $set: { updatedAt: now, "holders.$.avgCostPerUnit": plan.pricePerUnit },
-            },
-          },
-        }
-      : {
-          updateOne: {
-            filter: {
-              _id: plan.bond._id,
-              publicFloat: { $gte: plan.units },
-              sovereignMaturityClaim: { $exists: false },
-              holders: { $not: { $elemMatch: { fundId: fund._id } } },
-            },
-            update: {
-              $push: {
-                holders: { fundId: fund._id, units: plan.units, avgCostPerUnit: plan.pricePerUnit },
+  const reservations: AnyBulkWriteOperation<Bond>[] = purchases.map(
+    ({ plan, now, fund: rowFund, hadHolder }) => {
+      const owner = rowFund ?? fund;
+      if (!owner) throw new BondBatchGuardMiss("missing fund");
+      const holds =
+        hadHolder ?? (plan.bond.holders ?? []).some((holder) => holder.fundId?.equals(owner._id));
+      return holds
+        ? {
+            updateOne: {
+              filter: {
+                _id: plan.bond._id,
+                publicFloat: { $gte: plan.units },
+                sovereignMaturityClaim: { $exists: false },
+                "holders.fundId": owner._id,
               },
-              $inc: { publicFloat: -plan.units },
-              $set: { updatedAt: now },
+              update: {
+                $inc: { "holders.$.units": plan.units, publicFloat: -plan.units },
+                $set: { updatedAt: now, "holders.$.avgCostPerUnit": plan.pricePerUnit },
+              },
             },
-          },
-        };
-  });
+          }
+        : {
+            updateOne: {
+              filter: {
+                _id: plan.bond._id,
+                publicFloat: { $gte: plan.units },
+                sovereignMaturityClaim: { $exists: false },
+                holders: { $not: { $elemMatch: { fundId: owner._id } } },
+              },
+              update: {
+                $push: {
+                  holders: {
+                    fundId: owner._id,
+                    units: plan.units,
+                    avgCostPerUnit: plan.pricePerUnit,
+                  },
+                },
+                $inc: { publicFloat: -plan.units },
+                $set: { updatedAt: now },
+              },
+            },
+          };
+    }
+  );
 
   const poolCreditsByCurrency = new Map<
     CurrencyCode,
@@ -486,6 +504,15 @@ export async function settleBondPurchasesInTransaction(
     }
     await emitLedgerEntries(db, pendingEntries, { session });
   }
+}
+
+/** One ordered bond reservation and one cash/pool bulk per cross-fund deployment. */
+export async function settleBondPurchasesAcrossFundsInTransaction(
+  db: Db,
+  session: ClientSession,
+  purchases: { fund: BondPurchaseFund; plan: BondPurchasePlan; now: Date; hadHolder: boolean }[]
+): Promise<void> {
+  return settleBondPurchasesInTransaction(db, session, null, purchases);
 }
 
 /** Receipt and ledger row for a settled purchase, identical to the per-purchase path's. */

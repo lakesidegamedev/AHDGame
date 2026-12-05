@@ -7,6 +7,7 @@ import { eraScaledBasePrices, type CommodityType } from "@/lib/constants/commodi
 import { makeCorporation } from "@/lib/test-utils/factories";
 import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
 import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
+import { shadowCountryBooks } from "@/lib/market/producerMarket/shadowCarryRules";
 import {
   prepareProducerPhysicalSector,
   withStateBooks,
@@ -60,6 +61,16 @@ function fixture() {
 }
 
 describe("physical producer preparation", () => {
+  it("maps country-scoped plan books without changing the source sector", () => {
+    const { input, sector } = fixture();
+    sector.sectorType = "logistics";
+    sector.strategyId = "freight_only";
+    const baseline = prepareProducerPhysicalSector(input).prepared.plan;
+    const mapped = prepareProducerPhysicalSector({ ...input, countryBook: true }).prepared.plan;
+    expect(mapped).toEqual(shadowCountryBooks(baseline, "US"));
+    expect(sector.producerInventory?.outputStock).toEqual([]);
+  });
+
   it("prepares a newly admitted site with paid construction and no same-turn capacity", () => {
     const { input, sector, env } = fixture();
     const order = {

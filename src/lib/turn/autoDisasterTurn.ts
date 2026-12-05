@@ -75,7 +75,15 @@ export async function processAutoDisasterTurn(
     federalBudgetCollection(db)
       .find(
         { countryId: { $in: due.map(({ countryId }) => countryId) } },
-        { projection: { countryId: 1, gdp: 1, gdpSmoothed: 1, treasuryCashLocal: 1 } }
+        {
+          projection: {
+            countryId: 1,
+            gdp: 1,
+            gdpSmoothed: 1,
+            treasuryCashLocal: 1,
+            disasterFiscalReceipts: 1,
+          },
+        }
       )
       .toArray(),
   ]);
