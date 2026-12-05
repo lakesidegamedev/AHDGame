@@ -26,10 +26,9 @@ import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { equityLiquidityFacilitySnapshotsCollection } from "@/lib/db/repositories/equityLiquidityFacilitySnapshots";
 
-// Each worker owns one fund's cash, escrow and inventory. Eight overlaps the
-// remote Mongo waits while remaining far below the driver's connection pool;
-// operations within an individual fund stay sequential and deterministic.
-export const EQUITY_LIQUIDITY_FUND_CONCURRENCY = 8;
+// A quote refresh touches few funds, so one chunk can fence their distinct
+// balances and orders together without paying for another transaction.
+export const EQUITY_LIQUIDITY_FUND_CONCURRENCY = 32;
 
 export {
   EQUITY_LIQUIDITY_HALF_SPREAD,

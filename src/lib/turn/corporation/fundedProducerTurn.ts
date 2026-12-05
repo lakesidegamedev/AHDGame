@@ -1,4 +1,5 @@
 import { logger } from "@/lib/observability/logger";
+import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
 import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
 import { recoverFloatPayoutMoves } from "./fundingRetryReconcile";
 import { producerMoveApplier } from "./producerMoveApplier";
@@ -300,6 +301,7 @@ async function prepareRunFundedProducerTurn(
     : [];
 
   // All pre-demand reads are independent; run them in one parallel batch.
+  const prepareReadsStarted = performance.now();
   const [
     entrantOpeningTurns,
     background,
@@ -421,6 +423,7 @@ async function prepareRunFundedProducerTurn(
           .toArray()
       : [],
   ]);
+  recordPhaseSubstep("fundedProducer.prepareReads", performance.now() - prepareReadsStarted);
   await admitNewProducerEntrants(db, lookups, worldEpoch, turn);
   const traders = background.traders;
   const traderCurrencyByCountry = new Map<string, CurrencyCode>();
@@ -538,7 +541,14 @@ async function prepareRunFundedProducerTurn(
     wideEconomyShortageHistory = run((d) => d.wideShortage).slice(0, WIDE_ECONOMY_SHORT_TURNS);
     wideEconomySurplusHistory = run((d) => d.wideSurplus).slice(0, WIDE_ECONOMY_SURPLUS_TURNS);
   }
+  const prepareDemandStarted = performance.now();
+  let demandStageStarted = prepareDemandStarted;
   const demand = await buildProducerTurnDemand(db, {
+    stage: (name) => {
+      const now = performance.now();
+      recordPhaseSubstep(`fundedProducer.${name}`, now - demandStageStarted);
+      demandStageStarted = now;
+    },
     turn,
     worldEpoch,
     lookups,
@@ -594,6 +604,7 @@ async function prepareRunFundedProducerTurn(
         }
       : {}),
   });
+  recordPhaseSubstep("fundedProducer.prepareDemand", performance.now() - prepareDemandStarted);
   for (const [commodity, scale] of demand.oversupplyScales ?? [])
     if (scale < 1)
       logger.info("producerMarket", "oversupply cut", {
@@ -1263,11 +1274,25 @@ async function prepareRunFundedProducerTurn(
   };
   // Advances touch corporations and Treasury cash; deposits touch household wallets and banks.
   const [bankDeposits, advances] = await Promise.allSettled([
-    settleBankDeposits(),
-    advanceStateRuns(db, advanceCtx, {
-      plans: demand.preparedSectors.map((p) => p.plan),
-      stateCorpIds,
-    }),
+    (async () => {
+      const started = performance.now();
+      try {
+        return await settleBankDeposits();
+      } finally {
+        recordPhaseSubstep("fundedProducer.settleBankDeposits", performance.now() - started);
+      }
+    })(),
+    (async () => {
+      const started = performance.now();
+      try {
+        return await advanceStateRuns(db, advanceCtx, {
+          plans: demand.preparedSectors.map((p) => p.plan),
+          stateCorpIds,
+        });
+      } finally {
+        recordPhaseSubstep("fundedProducer.advanceStateRuns", performance.now() - started);
+      }
+    })(),
   ]);
   if (bankDeposits.status === "rejected") throw bankDeposits.reason;
   if (advances.status === "rejected") throw advances.reason;
@@ -1319,9 +1344,13 @@ export type RunFundedProducerTurnStageContext = Extract<
 export async function runFundedProducerTurn(
   ...args: Parameters<typeof prepareRunFundedProducerTurn>
 ): Promise<FundedProducerTurnResult> {
+  const resumedAt = performance.now();
   const resumed = await resumeFundedProducerTurn(...args);
+  recordPhaseSubstep("fundedProducer.resume", performance.now() - resumedAt);
   if (resumed) return resumed;
+  const preparedAt = performance.now();
   const prepared = await prepareRunFundedProducerTurn(...args);
+  recordPhaseSubstep("fundedProducer.prepare", performance.now() - preparedAt);
   return settleFundedProducerTurn(prepared.context);
 }
 

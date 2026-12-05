@@ -935,12 +935,6 @@ export function advanceProducerEconomy(
     stopReason: "pass_limit",
     siteChanges: [],
   };
-  const referenceUnitValues = new Map(
-    plans.map((p) => [
-      p.id,
-      p.outputs.reduce((sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice, 0),
-    ])
-  );
   // Make do with short inputs (makeDoRules.ts): each pass reads every input's
   // fill rate at the current plan and sets output from its physical maximum, so
   // shortages settle at a proportional cut instead of compounding to zero.
@@ -950,16 +944,17 @@ export function advanceProducerEconomy(
   // rise would starve that cycle). A plant it zeroed (its inputs net short, or
   // no local supplier) rises toward what make-do allows from its physical
   // maximum.
-  const originalPlan = new Map(
-    plans.map((p) => {
-      const start = plannedById.get(p.id)!;
-      return [p.id, start > 0 ? start : physicalMaximum.get(p.id)!] as const;
-    })
-  );
-  // A zeroed plant tries: it orders at its physical maximum on the first pass
-  // and settles by fill rate like everyone else.
-  for (const p of plans)
-    if (!(plannedById.get(p.id)! > 0)) plannedById.set(p.id, physicalMaximum.get(p.id)!);
+  const referenceUnitValues = new Map<string, number>();
+  const originalPlan = new Map<string, number>();
+  for (const p of plans) {
+    referenceUnitValues.set(
+      p.id,
+      p.outputs.reduce((sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice, 0)
+    );
+    const start = plannedById.get(p.id)!;
+    originalPlan.set(p.id, start > 0 ? start : physicalMaximum.get(p.id)!);
+    if (!(start > 0)) plannedById.set(p.id, physicalMaximum.get(p.id)!);
+  }
   clock.lap("economySetupMs");
   // A store sizes its run to the goods households buy through it.
   const storeSiteById = new Map(storeSites.map((s) => [s.storeId, s]));
