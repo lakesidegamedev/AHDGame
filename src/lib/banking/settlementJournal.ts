@@ -561,6 +561,11 @@ async function finishProjections(
   // A racing replay that claimed any projection makes this CAS fail, so the
   // ordinary per-projection path remains authoritative for that case.
   let ownsAllProjections = false;
+  const ownedSingleReceipt =
+    ownedRecords !== undefined &&
+    records.length === 1 &&
+    !isUpdateProjection(records[0].projection) &&
+    RECEIPT_COLLECTIONS.has(records[0].projection.collection);
   if (ownedRecords && records.length > 1) {
     const claimedAt = new Date();
     const claim = await journal.updateOne(
@@ -652,14 +657,15 @@ async function finishProjections(
 
     // Claim first. On a fresh record the claim is a plain set; on a retry of
     // a claimed insert it is a no-op that still matches.
-    const claim = ownsAllProjections
-      ? { matchedCount: 1 }
-      : await journal.updateOne(
-          record?.claimedAt
-            ? { _id: transition.key }
-            : { _id: transition.key, [`projections.${i}.claimedAt`]: null },
-          { $set: { [`projections.${i}.claimedAt`]: new Date() } }
-        );
+    const claim =
+      ownsAllProjections || ownedSingleReceipt
+        ? { matchedCount: 1 }
+        : await journal.updateOne(
+            record?.claimedAt
+              ? { _id: transition.key }
+              : { _id: transition.key, [`projections.${i}.claimedAt`]: null },
+            { $set: { [`projections.${i}.claimedAt`]: new Date() } }
+          );
     if (claim.matchedCount !== 1) {
       // Somebody else claimed it between our read and our write. They will
       // apply it (or leave it for recovery); this attempt must not.

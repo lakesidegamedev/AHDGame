@@ -572,7 +572,7 @@ export async function publishFundedProducerTurn(
     ]),
   ];
   // Corporation returns, sector writes and wallet reads touch separate documents.
-  const [returned, sectorsWritten, walletRead, householdAudit] = await Promise.allSettled([
+  const returned = Promise.allSettled([
     timedTail("returnStateRunAdvances", async () => {
       const advances = await returnStateRunAdvances(
         context.db,
@@ -591,14 +591,19 @@ export async function publishFundedProducerTurn(
         if (corp) corp.liquidCapital = row.liquidCapital + (row.pendingOperatingCash ?? 0);
       }
     }),
+  ]);
+  const sectorsWritten = Promise.allSettled([
     timedTail("corporateSectorsWrites", async () => {
       await writeFundedTurnBatches(sectorDocs, sectorUpdates);
     }),
+  ]);
+  const walletRead =
     returnWalletIds.length > 0
       ? producerEconomyAccountsCollection<{ _id: string; cash: number }>(context.db)
           .find({ _id: { $in: returnWalletIds } }, { projection: { cash: 1 } })
           .toArray()
-      : [],
+      : Promise.resolve([] as { _id: string; cash: number }[]);
+  const householdAudit = Promise.allSettled([
     Promise.all([
       context.demand.nextDemandScaleRampByCountry
         ? confirmedSpendingPowerTransfersAnchor(context.db, context.worldEpoch, context.turn)
@@ -607,14 +612,104 @@ export async function publishFundedProducerTurn(
       plannedNewIncome ? householdSpendingPowerMintedForTurn(context.db, context.turn) : undefined,
     ] as const),
   ]);
-  markTail("sectorAndCorporationWrites");
-  if (returned.status === "rejected") throw returned.reason;
-  if (sectorsWritten.status === "rejected") throw sectorsWritten.reason;
-  if (walletRead.status === "rejected") throw walletRead.reason;
-  const heldLocal = new Map(walletRead.value.map((w) => [w._id, w.cash]));
   const tariffMeta = settled.result.close?.meta?.importTariffs as
     (TariffClose["meta"] & { paidByAccount: Record<string, number> }) | undefined;
   const tariffPaidBy = tariffMeta?.paidByAccount ?? {};
+  // What each background country sold and bought, read back by its macro
+  // kernel so its capacity follows the trade it really did.
+  const backgroundAccountIds = new Set(context.traders.map((trader) => trader.accountId));
+  const backgroundOrderAccount = new Map(
+    settled.result.tradeReceipt.orders
+      .filter((order) => backgroundAccountIds.has(order.accountId))
+      .map((order) => [order.id, order.accountId])
+  );
+  const backgroundSpend = new Map<string, number>();
+  for (const fill of settled.result.tradeReceipt.fills) {
+    const accountId = backgroundOrderAccount.get(fill.orderId);
+    if (accountId) {
+      const amount = fill.units * fill.unitPrice;
+      if (amount > 0)
+        backgroundSpend.set(accountId, (backgroundSpend.get(accountId) ?? 0) + amount);
+    }
+  }
+  const backgroundTrade =
+    context.traders.length > 0
+      ? backgroundTradeOutcomes({
+          economies: context.traders,
+          offers: context.demand.backgroundOffers,
+          orders: context.demand.backgroundOrders,
+          openingCash: new Map(settled.openingAccounts.map((a) => [a.id, a.cash])),
+          // Tariff a background country paid on imports is not a smaller export.
+          closingCash: new Map(
+            settled.result.accounts.map((a) => [a.id, a.cash + (tariffPaidBy[a.id] ?? 0)])
+          ),
+          spentByAccount: backgroundSpend,
+        })
+      : null;
+  const {
+    consumerMacroIncomeByState,
+    householdSource,
+    nextEquityDividendsInByCurrency,
+    nextBondCouponsInByCurrency,
+    nextHouseholdBankDepositByState,
+    nextDemandScaleRampByCountry,
+    nextDemandScaleRampShadowByCountry,
+    publicShareByCountry,
+  } = context.demand;
+  const householdSourceSet: Record<string, unknown> = {};
+  const householdSourceOnInsert: Record<string, unknown> = {};
+  if (householdSource && context.openingShareByCountry?.size === 0) {
+    householdSourceOnInsert.shareByCountry = householdSource.currentShares;
+    if (consumerMacroIncomeByState?.size)
+      householdSourceOnInsert.baselineMacroIncomeByState = Object.fromEntries(
+        consumerMacroIncomeByState
+      );
+  } else if (context.hasBaselineMacroIncome === false && consumerMacroIncomeByState?.size) {
+    householdSourceSet.baselineMacroIncomeByState = Object.fromEntries(consumerMacroIncomeByState);
+    if (publicShareByCountry)
+      householdSourceOnInsert.shareByCountry = Object.fromEntries(
+        Object.entries(publicShareByCountry).map(([country, row]) => [country, row.share])
+      );
+  }
+  for (const [field, values] of Object.entries({
+    floatDividendsBaselineByCurrency: nextEquityDividendsInByCurrency,
+    floatCouponsBaselineByCurrency: nextBondCouponsInByCurrency,
+    householdBankDepositByState: nextHouseholdBankDepositByState,
+    demandScaleRampByCountry: nextDemandScaleRampByCountry,
+    demandScaleRampShadowByCountry: nextDemandScaleRampShadowByCountry,
+  })) {
+    if (values && Object.keys(values).length > 0) householdSourceSet[field] = values;
+  }
+  const sourceWrites = Promise.allSettled([
+    backgroundTrade
+      ? timedTail("recordBackgroundTrade", () =>
+          recordBackgroundTrade(context.db, context.turn, context.traders, backgroundTrade)
+        )
+      : undefined,
+    Object.keys(householdSourceOnInsert).length > 0 || Object.keys(householdSourceSet).length > 0
+      ? timedTail("producerHouseholdSource", () =>
+          producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
+            { _id: context.worldEpoch },
+            {
+              $setOnInsert: {
+                ...householdSourceOnInsert,
+                worldEpoch: context.worldEpoch,
+                turn: context.turn,
+                at: new Date(),
+              },
+              $set: householdSourceSet,
+            },
+            { upsert: true }
+          )
+        )
+      : undefined,
+  ]);
+  const walletRows = await walletRead.catch(async (error: unknown) => {
+    await Promise.all([returned, sectorsWritten, householdAudit, sourceWrites]);
+    throw error;
+  });
+  markTail("walletRead");
+  const heldLocal = new Map(walletRows.map((w) => [w._id, w.cash]));
   const carryTarget =
     (settled.result.close?.meta?.publicCarryTarget as Record<string, LineCarry> | undefined) ?? {};
   const keptCarry: Record<string, LineCarry> = {};
@@ -865,8 +960,19 @@ export async function publishFundedProducerTurn(
   };
   const newIncomeRecord = (source: "growth" | "spendingPower") =>
     newIncomeRecords[source].totalAnchor > 0 ? newIncomeRecords[source] : null;
-  if (householdAudit.status === "rejected") throw householdAudit.reason;
-  const [conservedSpendingPower, minted, mintedPower] = householdAudit.value;
+  const [householdAuditResult] = await householdAudit;
+  if (householdAuditResult.status === "rejected") {
+    await Promise.allSettled([
+      returned,
+      sectorsWritten,
+      sourceWrites,
+      carryWrite,
+      returns,
+      sweepWrites,
+    ]);
+    throw householdAuditResult.reason;
+  }
+  const [conservedSpendingPower, minted, mintedPower] = householdAuditResult.value;
   let newIncomeAudit: string | null = null;
   if (plannedNewIncome) {
     newIncomeAudit = newHouseholdIncomeAuditWarning(
@@ -923,95 +1029,6 @@ export async function publishFundedProducerTurn(
           ...attributedBook(attributionByRow.get(JSON.stringify([row.countryId, row.commodity]))),
         }))
       : undefined;
-  // What each background country sold and bought, read back by its macro
-  // kernel so its capacity follows the trade it really did.
-  const backgroundAccountIds = new Set(context.traders.map((trader) => trader.accountId));
-  const backgroundOrderAccount = new Map(
-    settled.result.tradeReceipt.orders
-      .filter((order) => backgroundAccountIds.has(order.accountId))
-      .map((order) => [order.id, order.accountId])
-  );
-  const backgroundSpend = new Map<string, number>();
-  for (const fill of settled.result.tradeReceipt.fills) {
-    const accountId = backgroundOrderAccount.get(fill.orderId);
-    if (accountId) {
-      const amount = fill.units * fill.unitPrice;
-      if (amount > 0)
-        backgroundSpend.set(accountId, (backgroundSpend.get(accountId) ?? 0) + amount);
-    }
-  }
-  const backgroundTrade =
-    context.traders.length > 0
-      ? backgroundTradeOutcomes({
-          economies: context.traders,
-          offers: context.demand.backgroundOffers,
-          orders: context.demand.backgroundOrders,
-          openingCash: new Map(settled.openingAccounts.map((a) => [a.id, a.cash])),
-          // Tariff a background country paid on imports is not a smaller export.
-          closingCash: new Map(
-            settled.result.accounts.map((a) => [a.id, a.cash + (tariffPaidBy[a.id] ?? 0)])
-          ),
-          spentByAccount: backgroundSpend,
-        })
-      : null;
-  const {
-    consumerMacroIncomeByState,
-    householdSource,
-    nextEquityDividendsInByCurrency,
-    nextBondCouponsInByCurrency,
-    nextHouseholdBankDepositByState,
-    nextDemandScaleRampByCountry,
-    nextDemandScaleRampShadowByCountry,
-    publicShareByCountry,
-  } = context.demand;
-  const householdSourceSet: Record<string, unknown> = {};
-  const householdSourceOnInsert: Record<string, unknown> = {};
-  if (householdSource && context.openingShareByCountry?.size === 0) {
-    householdSourceOnInsert.shareByCountry = householdSource.currentShares;
-    if (consumerMacroIncomeByState?.size)
-      householdSourceOnInsert.baselineMacroIncomeByState = Object.fromEntries(
-        consumerMacroIncomeByState
-      );
-  } else if (context.hasBaselineMacroIncome === false && consumerMacroIncomeByState?.size) {
-    householdSourceSet.baselineMacroIncomeByState = Object.fromEntries(consumerMacroIncomeByState);
-    if (publicShareByCountry)
-      householdSourceOnInsert.shareByCountry = Object.fromEntries(
-        Object.entries(publicShareByCountry).map(([country, row]) => [country, row.share])
-      );
-  }
-  for (const [field, values] of Object.entries({
-    floatDividendsBaselineByCurrency: nextEquityDividendsInByCurrency,
-    floatCouponsBaselineByCurrency: nextBondCouponsInByCurrency,
-    householdBankDepositByState: nextHouseholdBankDepositByState,
-    demandScaleRampByCountry: nextDemandScaleRampByCountry,
-    demandScaleRampShadowByCountry: nextDemandScaleRampShadowByCountry,
-  })) {
-    if (values && Object.keys(values).length > 0) householdSourceSet[field] = values;
-  }
-  const sourceWrites = Promise.allSettled([
-    backgroundTrade
-      ? timedTail("recordBackgroundTrade", () =>
-          recordBackgroundTrade(context.db, context.turn, context.traders, backgroundTrade)
-        )
-      : undefined,
-    Object.keys(householdSourceOnInsert).length > 0 || Object.keys(householdSourceSet).length > 0
-      ? timedTail("producerHouseholdSource", () =>
-          producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
-            { _id: context.worldEpoch },
-            {
-              $setOnInsert: {
-                ...householdSourceOnInsert,
-                worldEpoch: context.worldEpoch,
-                turn: context.turn,
-                at: new Date(),
-              },
-              $set: householdSourceSet,
-            },
-            { upsert: true }
-          )
-        )
-      : undefined,
-  ]);
   // Any wider-economy wallet means it ran this turn (also on a resumed turn).
   const wideRan = wideEconomyWallets.length > 0;
   const wideAccountIds = new Set(wideEconomyWallets.map(([id]) => id));
@@ -1200,14 +1217,16 @@ export async function publishFundedProducerTurn(
 
   // Transition relief for sectors that struggle after the switch (owner
   // decision 2026-10-21): mark them and tell their owners once.
-  const strugglingWrite = timedTail("markStrugglingSectors", () =>
-    markStrugglingTransitionSectors(
-      context.db,
-      context.lookups,
-      receiptsBySectorId,
-      context.turn,
-      context.input.firstFundedTurn,
-      (context.input.env.captiveDeliveryStage ?? 0) >= 3
+  const strugglingWrite = requireFulfilled(sectorsWritten).then(() =>
+    timedTail("markStrugglingSectors", () =>
+      markStrugglingTransitionSectors(
+        context.db,
+        context.lookups,
+        receiptsBySectorId,
+        context.turn,
+        context.input.firstFundedTurn,
+        (context.input.env.captiveDeliveryStage ?? 0) >= 3
+      )
     )
   );
   markTail("markStrugglingSectors");
@@ -1237,8 +1256,11 @@ export async function publishFundedProducerTurn(
     requireFulfilled(returns),
     requireFulfilled(sweepWrites),
     strugglingWrite,
+    requireFulfilled(sectorsWritten),
+    requireFulfilled(returned),
   ]);
   for (const write of writes) if (write.status === "rejected") throw write.reason;
+  markTail("sectorAndCorporationWrites");
   return {
     advertisingProducts,
     receiptsBySectorId,

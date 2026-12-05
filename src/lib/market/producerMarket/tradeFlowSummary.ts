@@ -37,6 +37,94 @@ export interface ProducerTradeFlowSummary {
 
 const summaryCache = new WeakMap<ProducerTradeReceipt, ProducerTradeFlowSummary>();
 
+export function seedProducerTradeFlowSummary(
+  receipt: ProducerTradeReceipt,
+  raw: Float64Array,
+  kindLabels: readonly string[],
+  sourceOrders: ProducerTradeReceipt["orders"],
+  accounts: readonly string[],
+  countryCodes: readonly string[],
+  commodityCodes: readonly string[]
+): void {
+  const offers = receipt.offers;
+  const kindStride = Math.max(1, kindLabels.length);
+  let pos = 0;
+  const crossCount = raw[pos++];
+  const soldByKind = raw.subarray(pos, (pos += offers.length * kindStride));
+  const saleUnits = raw.subarray(pos, (pos += offers.length));
+  const saleAmount = raw.subarray(pos, (pos += offers.length));
+  const orderAmount = raw.subarray(pos, (pos += sourceOrders.length));
+  if (raw.length !== pos + crossCount * 5) throw new Error("Invalid Rust trade flow summary");
+  const soldToByOffer = new Map<string, Record<string, number>>();
+  const priceSums = new Map<string, Map<string, { units: number; amount: number }>>();
+  const addPrice = (supplier: string, scope: string, units: number, amount: number) => {
+    let bySupplier = priceSums.get(supplier);
+    if (!bySupplier) priceSums.set(supplier, (bySupplier = new Map()));
+    let row = bySupplier.get(scope);
+    if (!row) {
+      row = { units: 0, amount: 0 };
+      bySupplier.set(scope, row);
+    }
+    row.units += units;
+    row.amount += amount;
+  };
+  for (let i = 0; i < offers.length; i++) {
+    const offer = offers[i]!;
+    const base = i * kindStride;
+    let soldRow: Record<string, number> | undefined;
+    for (let k = 0; k < kindLabels.length; k++) {
+      const units = soldByKind[base + k]!;
+      if (units > 0) {
+        if (!soldRow) soldRow = {};
+        soldRow[kindLabels[k]!] = units;
+      }
+    }
+    if (soldRow) soldToByOffer.set(offer.id, soldRow);
+    const units = saleUnits[i]!;
+    const amount = saleAmount[i]!;
+    if (units > 0 && amount > 0) {
+      addPrice(offer.accountId, offer.commodity, units, amount);
+      if (offer.stateId)
+        addPrice(offer.accountId, `${offer.commodity}@${offer.stateId}`, units, amount);
+    }
+  }
+  const realisedSupplierPrices = new Map<string, Map<string, number>>();
+  for (const [supplier, byScope] of priceSums) {
+    const prices = new Map<string, number>();
+    for (const [scope, row] of byScope) prices.set(scope, row.amount / row.units);
+    realisedSupplierPrices.set(supplier, prices);
+  }
+  const activeOrders = new Set(receipt.orders.map((order) => order.id));
+  const saleAmountByOrderId: OrderSaleTotal[] = [];
+  for (let i = 0; i < sourceOrders.length; i++) {
+    const amount = orderAmount[i]!;
+    const order = sourceOrders[i]!;
+    if (amount > 0 && activeOrders.has(order.id))
+      saleAmountByOrderId.push({ orderId: order.id, buyerAccountId: order.accountId, amount });
+  }
+  const crossBorderSales: CrossBorderSaleBucket[] = [];
+  for (let i = 0; i < crossCount; i++) {
+    const account = raw[pos++];
+    const buyer = raw[pos++];
+    const seller = raw[pos++];
+    const commodity = raw[pos++];
+    const amount = raw[pos++];
+    crossBorderSales.push({
+      buyerAccountId: accounts[account]!,
+      buyerCountry: countryCodes[buyer]!,
+      sellerCountry: countryCodes[seller]!,
+      commodity: commodityCodes[commodity]!,
+      amount,
+    });
+  }
+  summaryCache.set(receipt, {
+    soldToByOffer,
+    crossBorderSales,
+    saleAmountByOrderId,
+    realisedSupplierPrices,
+  });
+}
+
 /** Returns the cached single-pass summary for `receipt`, computing it once on miss. */
 export function summarizeProducerTradeFlows(
   receipt: ProducerTradeReceipt

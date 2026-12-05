@@ -619,19 +619,19 @@ export function residualWideEconomyBuyers(input: {
  */
 export function withWideEconomyFills(
   market: ProducerMarketResult,
-  sellerOffers: readonly ProducerOffer[]
+  sellerOffers: readonly ProducerOffer[],
+  offerResults: ReadonlyMap<string, SettledOffer> = new Map(market.offers.map((o) => [o.id, o]))
 ): ProducerMarketResult {
   if (sellerOffers.length === 0) return market;
   const prefix = wideEconomyFillBook("");
   const prices = market.prices.filter((p) => !p.book.startsWith(prefix));
   if (!market.countryBooks) return { ...market, prices };
-  const settled = new Map(market.offers.map((o) => [o.id, o]));
   const rows = new Map(
-    market.countryBooks.map((r) => [JSON.stringify([r.countryId, r.commodity]), { ...r }])
+    market.countryBooks.map((r) => [`${r.countryId}\0${r.commodity}`, { ...r }])
   );
   for (const offer of sellerOffers) {
-    const r = settled.get(offer.id);
-    const row = rows.get(JSON.stringify([offer.countryId, offer.commodity]));
+    const r = offerResults.get(offer.id);
+    const row = rows.get(`${offer.countryId}\0${offer.commodity}`);
     if (!r || !row) continue;
     row.supply = Math.max(0, row.supply - Math.max(0, r.offeredUnits - r.deliveredUnits));
   }
@@ -644,12 +644,12 @@ export function withWideEconomyFills(
  */
 export function wideEconomySales(
   market: Pick<ProducerMarketResult, "offers">,
-  sellerOffers: readonly ProducerOffer[]
+  sellerOffers: readonly ProducerOffer[],
+  offerResults: ReadonlyMap<string, SettledOffer> = new Map(market.offers.map((o) => [o.id, o]))
 ): WideEconomySale[] {
-  const settled = new Map(market.offers.map((o) => [o.id, o]));
   const out: WideEconomySale[] = [];
   for (const offer of sellerOffers) {
-    const units = settled.get(offer.id)?.deliveredUnits ?? 0;
+    const units = offerResults.get(offer.id)?.deliveredUnits ?? 0;
     if (!(units > 0) || !offer.countryId) continue;
     out.push({
       accountId: offer.accountId,

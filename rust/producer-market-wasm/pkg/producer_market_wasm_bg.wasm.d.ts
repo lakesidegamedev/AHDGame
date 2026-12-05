@@ -17,6 +17,7 @@ export const preparedbinmarket_settle_credit: (a: number) => [number, number, nu
 export const preparedbinmarket_settle_full: (a: number, b: number) => [number, number, number, number];
 export const preparedbinmarket_settle_planning: (a: number) => [number, number, number, number];
 export const preparedbinmarket_settle_store: (a: number) => [number, number, number, number];
+export const preparedbinmarket_trade_flow_summary: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const preparedbinmarket_wide_seeded_fills: (a: number) => [number, number];
 export const settle_producer_market_bin: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const settle_producer_market_json: (a: number, b: number) => [number, number, number, number];
