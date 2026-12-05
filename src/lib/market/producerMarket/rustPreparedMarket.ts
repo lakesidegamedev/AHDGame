@@ -1,10 +1,8 @@
 import {
   HF_OMIT_RECEIPT_FILLS,
+  HF_SKIP_PRICES,
   HF_TRACK_COUNTRY_BOOKS,
   HF_TRACK_INTERNAL_DELIV,
-  MARKET_OUTPUT_HEADER_BYTES,
-  MARKET_OUTPUT_OFFER_WIDTH,
-  MARKET_OUTPUT_ORDER_WIDTH,
   NONE,
   OF_WHOLE_UNITS,
   marketOfferUnitsSlot,
@@ -14,21 +12,26 @@ import {
   marketSpendGroup,
   packRustMarket,
   rustMarketBinaryKernel,
+  rustPreparedMarketKernel,
   rustProducerMarketMode,
   unpackRustMarket,
   type PackedRustMarket,
+  type PreparedBinMarketBinding,
   type RustMarketInput,
 } from "./rustBridge";
 import { nonNegative } from "./producerQuotes";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 
-type BinaryKernel = NonNullable<ReturnType<typeof rustMarketBinaryKernel>>;
 type FullPassOptions = Pick<RustMarketInput, "omitReceiptFills" | "trackCountryBooks">;
 
 export function canPrepareRustSettleProducerMarket(
   input: Pick<RustMarketInput, "electricityNetwork">
 ) {
-  return rustProducerMarketMode() === "on" && rustMarketBinaryKernel(input) !== null;
+  return (
+    rustProducerMarketMode() === "on" &&
+    rustMarketBinaryKernel(input) !== null &&
+    rustPreparedMarketKernel(input) !== null
+  );
 }
 
 export function prepareRustSettleProducerMarket(
@@ -36,9 +39,9 @@ export function prepareRustSettleProducerMarket(
   buyerOrderIds: readonly string[] = input.orders.map((order) => order.id)
 ): PreparedRustMarket | null {
   if (rustProducerMarketMode() !== "on") return null;
-  const settle = rustMarketBinaryKernel(input);
-  return settle
-    ? new PreparedRustMarket(input, packRustMarket(input, true), settle, buyerOrderIds)
+  const Kernel = rustPreparedMarketKernel(input);
+  return Kernel
+    ? new PreparedRustMarket(input, packRustMarket(input, true), Kernel, buyerOrderIds)
     : null;
 }
 
@@ -47,9 +50,16 @@ export class PreparedRustMarket {
   private readonly spilloverSlots = new Map<number, number>();
   private readonly offerUnits: Float64Array;
   private readonly creditStart: number;
-  private readonly outputOrderStart: number;
-  private readonly outputLength: number;
   private readonly baseFlags: number;
+  private readonly wasmMarket: PreparedBinMarketBinding;
+  private disposed = false;
+  private readonly dirtyOffers = new Set<number>();
+  private readonly dirtyOrders = new Set<number>();
+  private readonly dirtyQtyGroups = new Set<number>();
+  private readonly dirtySpendGroups = new Set<number>();
+  private readonly dirtyCredit = new Set<number>();
+  private cashDirty = false;
+  private spilloverDirty = false;
   private wholeUnits = true;
   private planningValues: Float64Array = new Float64Array(0);
   private readonly buyerIds: Set<string>;
@@ -58,21 +68,86 @@ export class PreparedRustMarket {
   constructor(
     private readonly input: RustMarketInput,
     private readonly packed: PackedRustMarket,
-    private readonly settle: BinaryKernel,
+    Kernel: NonNullable<ReturnType<typeof rustPreparedMarketKernel>>,
     buyerOrderIds: readonly string[]
   ) {
+    this.wasmMarket = new Kernel(packed.u32s, packed.f64s);
     this.buyerIds = new Set(buyerOrderIds);
     this.baseFlags = packed.u32s[0] & ~(HF_TRACK_COUNTRY_BOOKS | HF_OMIT_RECEIPT_FILLS);
     this.offerUnits = Float64Array.from(input.offers, (offer) => offer.units);
     this.creditStart = input.accounts.length;
-    this.outputOrderStart = input.accounts.length + input.offers.length * MARKET_OUTPUT_OFFER_WIDTH;
-    this.outputLength = this.outputOrderStart + input.orders.length * MARKET_OUTPUT_ORDER_WIDTH;
     for (let i = 0; i < input.orders.length; i++) {
       if (input.orders[i].wholeUnits) this.wholeOrderFlags.push(marketOrderFlagsSlot(packed, i));
     }
     packed.spilloverOrderIndices.forEach((index, i) => {
       this.spilloverSlots.set(index, packed.spilloverF64Start + i);
     });
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.wasmMarket.free();
+  }
+
+  private flushPatches() {
+    if (this.disposed) throw new Error("Prepared market has been disposed");
+    const { f64s } = this.packed;
+    const patch = (
+      dirty: Set<number>,
+      slot: (index: number) => number,
+      apply: (idxs: Uint32Array, values: Float64Array) => void
+    ) => {
+      if (dirty.size === 0) return;
+      const idxs = Uint32Array.from(dirty);
+      apply(
+        idxs,
+        Float64Array.from(idxs, (index) => f64s[slot(index)])
+      );
+      dirty.clear();
+    };
+    patch(
+      this.dirtyOffers,
+      (index) => marketOfferUnitsSlot(this.packed, index),
+      (idxs, values) => this.wasmMarket.patch_offers(idxs, values)
+    );
+    if (this.dirtyOrders.size > 0) {
+      const idxs = Uint32Array.from(this.dirtyOrders);
+      this.wasmMarket.patch_orders(
+        idxs,
+        Float64Array.from(idxs, (index) => f64s[marketOrderUnitsSlot(this.packed, index)]),
+        Float64Array.from(idxs, (index) => f64s[marketOrderUnitsSlot(this.packed, index) + 2])
+      );
+      this.dirtyOrders.clear();
+    }
+    patch(
+      this.dirtyQtyGroups,
+      (index) => this.packed.quantityGroupF64Start + index,
+      (idxs, values) => this.wasmMarket.patch_qty_groups(idxs, values)
+    );
+    patch(
+      this.dirtySpendGroups,
+      (index) => this.packed.quantityGroupF64Start + this.packed.u32s[9] + index,
+      (idxs, values) => this.wasmMarket.patch_spend_groups(idxs, values)
+    );
+    patch(
+      this.dirtyCredit,
+      (index) => this.creditStart + index,
+      (idxs, values) => this.wasmMarket.patch_credit(idxs, values)
+    );
+    if (this.cashDirty) {
+      this.wasmMarket.patch_cash(f64s.subarray(0, this.creditStart));
+      this.cashDirty = false;
+    }
+    if (this.spilloverDirty) {
+      this.wasmMarket.patch_spillover(
+        f64s.subarray(
+          this.packed.spilloverF64Start,
+          this.packed.spilloverF64Start + this.spilloverSlots.size
+        )
+      );
+      this.spilloverDirty = false;
+    }
   }
 
   orderIndex(id: string) {
@@ -121,12 +196,14 @@ export class PreparedRustMarket {
       this.packed.f64s[slot] = nonNegative(order.units, "order units");
       this.packed.f64s[slot + 2] =
         order.maximumSpend == null ? 0 : nonNegative(order.maximumSpend, "order spending limit");
+      this.dirtyOrders.add(index);
       if (order.spendGroup) {
         const group = marketSpendGroup(this.packed, index);
         this.packed.f64s[spendStart + group] = nonNegative(
           order.spendGroup.maximumSpend,
           "spend group limit"
         );
+        this.dirtySpendGroups.add(group);
       }
       this.buyerOrders.set(order.id, order);
     }
@@ -144,21 +221,25 @@ export class PreparedRustMarket {
       units,
       this.input.offers[index].deliverableUnits ?? units
     );
+    this.dirtyOffers.add(index);
   }
 
   setOrderUnits(index: number, units: number, groupUnits?: number) {
     const { f64s, quantityGroupF64Start } = this.packed;
     f64s[marketOrderUnitsSlot(this.packed, index)] = nonNegative(units, "order units");
+    this.dirtyOrders.add(index);
     if (groupUnits !== undefined) {
       const group = marketQuantityGroup(this.packed, index);
       if (group !== NONE) {
         f64s[quantityGroupF64Start + group] = nonNegative(groupUnits, "group quantity");
+        this.dirtyQtyGroups.add(group);
       }
     }
   }
 
   setAccountCash(index: number, cash: number) {
     this.packed.f64s[index] = nonNegative(cash, "operating cash");
+    this.cashDirty = true;
   }
 
   setAccountCredit(index: number, credit: number) {
@@ -166,12 +247,14 @@ export class PreparedRustMarket {
       0,
       nonNegative(credit, "intra-turn credit")
     );
+    this.dirtyCredit.add(index);
   }
 
   setSpilloverUnits(orderIndex: number, units: number): boolean {
     const slot = this.spilloverSlots.get(orderIndex);
     if (slot === undefined) return false;
     this.packed.f64s[slot] = units;
+    this.spilloverDirty = true;
     return true;
   }
 
@@ -182,54 +265,42 @@ export class PreparedRustMarket {
   }
 
   private readonly planning = {
-    deliveredUnits: (index: number) =>
-      this.planningValues[this.outputOrderStart + index * MARKET_OUTPUT_ORDER_WIDTH],
+    deliveredUnits: (index: number) => this.planningValues[this.creditStart + index],
     cost: (index: number) =>
-      this.planningValues[this.outputOrderStart + index * MARKET_OUTPUT_ORDER_WIDTH + 1],
+      this.planningValues[this.creditStart + this.input.orders.length + index],
     accountCash: (index: number) => this.planningValues[index],
   };
 
   /** Getters read the latest planning pass directly from the WASM output. */
   settlePlanningPass() {
     this.setWholeUnits(false);
-    const { u32s, f64s } = this.packed;
-    const flags = (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS;
-    if (u32s[0] !== flags) u32s[0] = flags;
-    const bytes = this.settle(u32s, f64s);
-    this.planningValues = new Float64Array(
-      bytes.buffer,
-      bytes.byteOffset + MARKET_OUTPUT_HEADER_BYTES,
-      this.outputLength
-    );
+    const flags =
+      (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
+    this.flushPatches();
+    this.wasmMarket.set_flags(flags, false);
+    this.planningValues = this.wasmMarket.settle_planning();
     return this.planning;
   }
 
   settleCreditPass() {
     this.setWholeUnits(true);
-    const { u32s, f64s } = this.packed;
-    u32s[0] = this.baseFlags | HF_OMIT_RECEIPT_FILLS;
-    const bytes = this.settle(u32s, f64s);
-    const values = new Float64Array(
-      bytes.buffer,
-      bytes.byteOffset + MARKET_OUTPUT_HEADER_BYTES,
-      this.creditStart
-    );
+    const flags =
+      (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
+    this.flushPatches();
+    this.wasmMarket.set_flags(flags, true);
+    const values = this.wasmMarket.settle_credit();
     return { accountCash: (index: number) => values[index] };
   }
 
   settleStorePass() {
     this.setWholeUnits(true);
-    const { u32s, f64s } = this.packed;
-    u32s[0] = (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS;
-    const bytes = this.settle(u32s, f64s);
-    const values = new Float64Array(
-      bytes.buffer,
-      bytes.byteOffset + MARKET_OUTPUT_HEADER_BYTES,
-      this.outputLength
-    );
+    const flags =
+      (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
+    this.flushPatches();
+    this.wasmMarket.set_flags(flags, true);
+    const values = this.wasmMarket.settle_store();
     return {
-      cost: (index: number) =>
-        values[this.outputOrderStart + index * MARKET_OUTPUT_ORDER_WIDTH + 1],
+      cost: (index: number) => values[this.creditStart + index],
       accountCash: (index: number) => values[index],
     };
   }
@@ -239,15 +310,15 @@ export class PreparedRustMarket {
     omitReceiptFills = this.input.omitReceiptFills,
   }: FullPassOptions = {}) {
     this.setWholeUnits(true);
-    const { u32s, f64s } = this.packed;
-    u32s[0] =
+    const flags =
       this.baseFlags |
       (trackCountryBooks === true ? HF_TRACK_COUNTRY_BOOKS : 0) |
       (omitReceiptFills ? HF_OMIT_RECEIPT_FILLS : 0);
+    this.flushPatches();
     return unpackRustMarket(
       { ...this.input, trackCountryBooks, omitReceiptFills, ...this.snapshotRows() },
       this.packed,
-      this.settle(u32s, f64s)
+      this.wasmMarket.settle_full(flags)
     );
   }
 
@@ -360,6 +431,7 @@ export function bindPreparedProductionMarket(
     for (const { id, index } of creditAccounts) market.setAccountCredit(index, credit[id] ?? 0);
   };
   return {
+    dispose: () => market.dispose(),
     settlePlanningPass: () => {
       patch();
       return market.settlePlanningPass();

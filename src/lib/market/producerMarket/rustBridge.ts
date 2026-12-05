@@ -17,6 +17,23 @@ interface ProducerMarketWasmModule {
   feasible_production_json(inputJson: string): string;
   settle_producer_market_json(inputJson: string): string;
   settle_producer_market_bin(u32s: Uint32Array, f64s: Float64Array): Uint8Array;
+  PreparedBinMarket?: new (u32s: Uint32Array, f64s: Float64Array) => PreparedBinMarketBinding;
+}
+
+export interface PreparedBinMarketBinding {
+  free(): void;
+  set_flags(flags: number, wholeUnits: boolean): void;
+  patch_offers(idxs: Uint32Array, avail: Float64Array): void;
+  patch_orders(idxs: Uint32Array, units: Float64Array, maxSpend: Float64Array): void;
+  patch_qty_groups(idxs: Uint32Array, maxUnits: Float64Array): void;
+  patch_spend_groups(idxs: Uint32Array, maxSpend: Float64Array): void;
+  patch_cash(cash: Float64Array): void;
+  patch_credit(idxs: Uint32Array, credit: Float64Array): void;
+  patch_spillover(units: Float64Array): void;
+  settle_planning(): Float64Array;
+  settle_credit(): Float64Array;
+  settle_store(): Float64Array;
+  settle_full(flags: number): Uint8Array;
 }
 
 let cachedModule: ProducerMarketWasmModule | null | undefined;
@@ -72,6 +89,7 @@ const HF_DEFER_WHOLE_ON_OVERDRAFT = 1 << 1;
 const HF_OWN_SITES_FIRST = 1 << 2;
 export const HF_TRACK_INTERNAL_DELIV = 1 << 3;
 export const HF_OMIT_RECEIPT_FILLS = 1 << 4;
+export const HF_SKIP_PRICES = 1 << 8;
 const HF_HAS_DEMAND_CURVE = 1 << 5;
 const HF_HAS_PREF_FACTORS = 1 << 6;
 const HF_HAS_BLOCKED_PAIRS = 1 << 7;
@@ -113,6 +131,11 @@ export function rustMarketBinaryKernel(input: Pick<RustMarketInput, "electricity
   return typeof mod?.settle_producer_market_bin === "function"
     ? mod.settle_producer_market_bin
     : null;
+}
+
+export function rustPreparedMarketKernel(input: Pick<RustMarketInput, "electricityNetwork">) {
+  if (input.electricityNetwork?.mode === "enforced") return null;
+  return loadWasmModule()?.PreparedBinMarket ?? null;
 }
 
 export function runRustSettleProducerMarket(input: RustMarketInput): ProducerMarketResult | null {
