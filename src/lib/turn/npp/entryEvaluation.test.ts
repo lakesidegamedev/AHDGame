@@ -40,6 +40,7 @@ function evaluate(args: {
   fundedRecipeWorld?: FoundingRecipeWorld;
   allowExpansion?: boolean;
   wideEligible?: boolean;
+  placementSignals?: Parameters<typeof evaluateNppEntry>[0]["placementSignals"];
 }) {
   const byCountry = new Map<string, MarketCandidate[]>();
   for (const item of args.pools ?? [pool()]) {
@@ -53,7 +54,7 @@ function evaluate(args: {
     candidatesByCountry: byCountry,
     stateControlled: new Set<string>(),
     priceRatioOf: args.prices ?? (() => 1),
-    placementSignals: undefined,
+    placementSignals: args.placementSignals,
     plantsEnabled: false,
     eraUnitScale: 1,
     profitable: args.profitable ?? true,
@@ -208,19 +209,13 @@ describe("critical freight shortage", () => {
   });
 
   it("does not treat a high nominal price ratio as a critical shortage when physical unmet demand is zero", () => {
-    const glutted = evaluateNppEntry({
-      corp: corp(),
-      corpSectors: [],
-      marketPool: [pool("manufacturing")],
+    const glutted = evaluate({
+      corporation: corp(),
+      pools: [pool("manufacturing")],
       allowExpansion: false,
-      profitable: true,
-      marginPct: 20,
-      marginFloorPct: 5,
-      sectorCount: 1,
-      logisticsSupportedSectors: 5,
-      ordinaryEntryEligible: false,
-      criticalLogisticsEntryEligible: true,
-      priceRatioOf: () => 3.5,
+      entryEligible: false,
+      wideEligible: true,
+      prices: () => 3.5,
       placementSignals: {
         unmetDemandUnitsOf: () => 0,
       },
