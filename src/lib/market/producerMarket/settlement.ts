@@ -18,6 +18,7 @@ import { producerPayableReceiptKeys, type ProducerPayable } from "./payablesRule
 import { advanceProducerCapacity, type ProducerCapacityState } from "./capacityRules";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 import { logger } from "@/lib/observability/logger";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import { advanceProducerEconomy } from "./production";
 import { producerPlanningWarnings } from "./planningRules";
 import { scopeNeutralBook } from "./shadowCarryRules";
@@ -862,59 +863,72 @@ export async function settleProducerTurn(
   const results = new Map(frozen.result.producers.map((p) => [p.id, p]));
   // Only turn-owned absolute receipt fields are published here. Replaying a
   // completed batch changes no cash, stock quantity or user command field.
-  // One bulk write for every target; the driver splits it into server batches.
+  // Targets have distinct sector _ids, so split large cohorts into bounded
+  // concurrent bulk writes to overlap server and network time.
   {
     const targets = frozen.targets;
-    const published = await sectors.bulkWrite(
-      targets.map((target) => ({
-        updateOne: {
-          filter: {
-            // Keyed by sector id only: a sector sold or spun off mid-turn keeps
-            // its physical receipt. Cash still settled with the frozen owner.
-            _id: new ObjectId(target.sectorId),
-            $or: [
-              {
-                "producerSettlement.worldEpoch": frozen.worldEpoch,
-                "producerSettlement.turn": turn,
-                "producerCapacity.worldEpoch": frozen.worldEpoch,
-                "producerCapacity.turn": turn,
-                ...physicalImage(capacities.get(target.producerId)!.state),
-                producerInventory: closingInventories.get(target.producerId),
-              },
-              {
-                "producerCapacity.worldEpoch": frozen.worldEpoch,
-                "producerCapacity.turn": target.capacity.completedTurn,
-                ...physicalImage(target.capacity),
-                producerInventory:
-                  verification.storedOpeningInventory.get(target.producerId) ??
-                  openingInventories.get(target.producerId),
-                $or: [
-                  { producerSettlement: { $exists: false } },
-                  {
-                    "producerSettlement.worldEpoch": frozen.worldEpoch,
-                    "producerSettlement.turn": { $lt: turn },
-                  },
-                ],
-              },
-            ],
-          },
-          update: {
-            $set: {
-              ...physicalWrite(target, capacities.get(target.producerId)!),
-              producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
+    const ops = targets.map((target) => ({
+      updateOne: {
+        filter: {
+          // Keyed by sector id only: a sector sold or spun off mid-turn keeps
+          // its physical receipt. Cash still settled with the frozen owner.
+          _id: new ObjectId(target.sectorId),
+          $or: [
+            {
+              "producerSettlement.worldEpoch": frozen.worldEpoch,
+              "producerSettlement.turn": turn,
+              "producerCapacity.worldEpoch": frozen.worldEpoch,
+              "producerCapacity.turn": turn,
+              ...physicalImage(capacities.get(target.producerId)!.state),
               producerInventory: closingInventories.get(target.producerId),
-              producerSettlement: {
-                ...results.get(target.producerId)!,
-                worldEpoch: frozen.worldEpoch,
-                turn,
-              },
+            },
+            {
+              "producerCapacity.worldEpoch": frozen.worldEpoch,
+              "producerCapacity.turn": target.capacity.completedTurn,
+              ...physicalImage(target.capacity),
+              producerInventory:
+                verification.storedOpeningInventory.get(target.producerId) ??
+                openingInventories.get(target.producerId),
+              $or: [
+                { producerSettlement: { $exists: false } },
+                {
+                  "producerSettlement.worldEpoch": frozen.worldEpoch,
+                  "producerSettlement.turn": { $lt: turn },
+                },
+              ],
+            },
+          ],
+        },
+        update: {
+          $set: {
+            ...physicalWrite(target, capacities.get(target.producerId)!),
+            producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
+            producerInventory: closingInventories.get(target.producerId),
+            producerSettlement: {
+              ...results.get(target.producerId)!,
+              worldEpoch: frozen.worldEpoch,
+              turn,
             },
           },
         },
-      })),
-      { ordered: false }
-    );
-    if (published.matchedCount !== targets.length)
+      },
+    }));
+    const SECTOR_WRITE_BATCH = 1500;
+    let matchedCount = 0;
+    if (ops.length <= SECTOR_WRITE_BATCH) {
+      const published = await sectors.bulkWrite(ops, { ordered: false });
+      matchedCount = published.matchedCount;
+    } else {
+      const chunks: (typeof ops)[] = [];
+      for (let i = 0; i < ops.length; i += SECTOR_WRITE_BATCH) {
+        chunks.push(ops.slice(i, i + SECTOR_WRITE_BATCH));
+      }
+      await runInLanes(chunks, 4, async (batch) => {
+        const published = await sectors.bulkWrite(batch, { ordered: false });
+        matchedCount += published.matchedCount;
+      });
+    }
+    if (matchedCount !== targets.length)
       throw new Error("Producer receipt publication lost its target");
   }
   clock.lap("sectorBulkWriteMs");

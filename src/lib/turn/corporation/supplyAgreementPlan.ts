@@ -115,8 +115,14 @@ export async function prepareSupplyCashPlan(
 /** Unfinished projection tails remain discoverable even after their cash turn completes. */
 export async function pendingSupplyCashPlans(db: Db): Promise<SupplyCashPlanManifest[]> {
   const worldId = await worldIdentity(db);
+  // Every supply-agreement-cash receipt uses deterministic _id
+  // `source-value:${worldId}:${CASH_PHASE}:${turn}`, so scoping by _id prefix
+  // turns a full bankMoneyMoves scan into a primary-key range scan over only
+  // this world's supply cash receipts.
+  const prefix = `source-value:${worldId}:${CASH_PHASE}:`;
   const rows = await bankMoneyMovesCollection<CashReceipt>(db)
     .find({
+      _id: { $gte: prefix, $lt: `${prefix}\uFFFF` },
       kind: "turn-value-settlement",
       phase: CASH_PHASE,
       status: "applied",

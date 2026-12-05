@@ -809,9 +809,18 @@ async function deliverCashLegsInBatch(
       projection: { [PENDING_LEG]: 1, [LEG_REVISION]: 1 },
     })
     .toArray();
+  const rowsById = new Map<string, LegTarget[]>();
+  for (const row of rows) {
+    const idKey = `${typeof row._id}:${String(row._id)}`;
+    const bucket = rowsById.get(idKey);
+    if (bucket) bucket.push(row);
+    else rowsById.set(idKey, [row]);
+  }
   const current = new Map<number, LegTarget>();
   for (const i of group) {
-    const row = rows.find((r) => isDeepStrictEqual(r._id, legs[i].filter!._id));
+    const targetId = legs[i].filter!._id;
+    const bucket = rowsById.get(`${typeof targetId}:${String(targetId)}`);
+    const row = bucket?.find((r) => isDeepStrictEqual(r._id, targetId));
     if (row) current.set(i, row);
   }
   const records = bankMoneyMovesCollection<MoneyMoveRecord>(db);

@@ -183,23 +183,6 @@ export async function runFreightSettlementPhase(
       billingRampFraction: freightRampFraction,
       purchaseExposureMode: "active_delivered",
     });
-    if (commodityDocs.length > 0) {
-      // Lazy index for the {commodity} + latest-turn read path, mirroring
-      // commodityFlows. Fire-and-forget.
-      void commoditySourcingFlowsCollection<Document>(db)
-        .createIndex({ commodity: 1, turn: -1 })
-        .catch(() => {});
-      // Upsert by {commodity, turn} so cron retries overwrite rather than append.
-      await commoditySourcingFlowsCollection<Document>(db).bulkWrite(
-        commodityDocs.map((doc) => ({
-          replaceOne: {
-            filter: { commodity: doc.commodity, turn: doc.turn },
-            replacement: doc,
-            upsert: true,
-          },
-        }))
-      );
-    }
     // Player/telemetry indicator: expose the ramp fraction while it is mid-flight
     // so the phase-in is legible on the markets tracker and admin view.
     if (freightRampFraction > 0 && freightRampFraction < 1) {
@@ -213,22 +196,47 @@ export async function runFreightSettlementPhase(
       units: Math.round(r.units * 10000) / 10000,
       freightCharge: Math.round((r.freightCharge ?? 0) * ownRouteBillingScale * 100) / 100,
     }));
-    await sourcingNetworkLoadCollection<Document>(db).updateOne(
-      { turn },
-      { $set: networkDoc },
-      { upsert: true }
-    );
     const sourcingPruneCutoff = turn - SOURCING_FLOW_RETENTION_TURNS;
+    if (commodityDocs.length > 0) {
+      // Lazy index for the {commodity} + latest-turn read path, mirroring
+      // commodityFlows. Fire-and-forget.
+      void commoditySourcingFlowsCollection<Document>(db)
+        .createIndex({ commodity: 1, turn: -1 })
+        .catch(() => {});
+    }
+    const sourcingWrites: Promise<unknown>[] = [
+      sourcingNetworkLoadCollection<Document>(db).updateOne(
+        { turn },
+        { $set: networkDoc },
+        { upsert: true }
+      ),
+    ];
+    if (commodityDocs.length > 0) {
+      // Upsert by {commodity, turn} so cron retries overwrite rather than append.
+      sourcingWrites.push(
+        commoditySourcingFlowsCollection<Document>(db).bulkWrite(
+          commodityDocs.map((doc) => ({
+            replaceOne: {
+              filter: { commodity: doc.commodity, turn: doc.turn },
+              replacement: doc,
+              upsert: true,
+            },
+          })),
+          { ordered: false }
+        )
+      );
+    }
     if (sourcingPruneCutoff > 0) {
-      await Promise.all([
+      sourcingWrites.push(
         commoditySourcingFlowsCollection<Document>(db).deleteMany({
           turn: { $lt: sourcingPruneCutoff },
         }),
         sourcingNetworkLoadCollection<Document>(db).deleteMany({
           turn: { $lt: sourcingPruneCutoff },
-        }),
-      ]);
+        })
+      );
     }
+    await Promise.all(sourcingWrites);
 
     // Freight demand wiring (ticket #1039): price-tolerant haul TEU, including
     // the final requests refused by local capacity, is booked before clearing.

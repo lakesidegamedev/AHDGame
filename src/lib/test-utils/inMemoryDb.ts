@@ -275,6 +275,16 @@ function evalExpr(expr: unknown, doc: Doc, variables: Doc = {}): unknown {
     const variable = typeof rawArgs.as === "string" ? rawArgs.as : "this";
     return rows.map((row) => evalExpr(rawArgs.in, doc, { ...variables, [variable]: row }));
   }
+  if (op === "$reduce" && isPlainObject(rawArgs)) {
+    const rows = evalExpr(rawArgs.input, doc, variables);
+    if (rows == null) return null;
+    if (!Array.isArray(rows)) throw new Error("inMemoryDb: expected array for $reduce");
+    let value = evalExpr(rawArgs.initialValue, doc, variables);
+    for (const row of rows) {
+      value = evalExpr(rawArgs.in, doc, { ...variables, value, this: row });
+    }
+    return value;
+  }
   if (op === "$filter" && isPlainObject(rawArgs)) {
     const rows = evalExpr(rawArgs.input, doc, variables);
     if (!Array.isArray(rows)) throw new Error("inMemoryDb: expected array for $filter");

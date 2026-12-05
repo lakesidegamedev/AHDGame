@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import type { DepositTaker, BankPassCaches } from "@/lib/banking/processBank";
 import { processOneBank } from "@/lib/banking/processBank";
 import { BANK_CHARTER_ONLY, BROAD_MONEY_ONLY } from "@/lib/banking/npcBulkLoanService";
-import { bankPassLockKeys } from "./bankingPassLocks";
+import { loadBankPassLocksAndDepositors } from "./bankingPassLocks";
 
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
 import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
@@ -268,29 +268,36 @@ async function runBankingTurn(
   // the shared in-memory central bank, so same-currency banks keep their
   // order), the currency's insurance fund, and each depositor and borrower.
   // A depositor saving in two currencies at two banks orders those banks.
-  const lockKeysByBank = await bankPassLockKeys(db, turn, depositTakers);
   const lock = new KeyedQueue();
-  // The per-bank reads that do not depend on the bank's pass. Both are
+  // The per-bank reads that do not depend on the bank's pass. All are
   // turn-level snapshots, so hoisting them cannot reorder a money movement.
   const passCaches: BankPassCaches = { npcShareByBankId, cbById, premiumReceiptByKey };
+  let lockKeysByBank: Map<string, string[]>;
   if (options.batchPerBankReads !== false && depositTakers.length > 0) {
-    const sectors = await corporateSectorsCollection(db)
-      .find(
-        {
-          corporationId: { $in: depositTakers.map((row) => row.corp._id) },
-          sectorType: "financial",
-        },
-        {
-          projection: {
-            corporationId: 1,
-            capitalStock: 1,
-            revenue: 1,
-            strategyId: 1,
-            sectorType: 1,
+    const [locksAndDepositors, sectors, txThresholds, eraUnitScale] = await Promise.all([
+      loadBankPassLocksAndDepositors(db, turn, depositTakers),
+      corporateSectorsCollection(db)
+        .find(
+          {
+            corporationId: { $in: depositTakers.map((row) => row.corp._id) },
+            sectorType: "financial",
           },
-        }
-      )
-      .toArray();
+          {
+            projection: {
+              corporationId: 1,
+              capitalStock: 1,
+              revenue: 1,
+              strategyId: 1,
+              sectorType: 1,
+            },
+          }
+        )
+        .toArray(),
+      loadTxThresholds(db),
+      loadWorldEraUnitScale(db),
+    ]);
+    lockKeysByBank = locksAndDepositors.lockKeysByBank;
+    passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
     const byBank = new Map<string, CorporateSector[]>();
     for (const row of depositTakers) byBank.set(row.corp._id.toString(), []);
     for (const sector of sectors) {
@@ -301,8 +308,10 @@ async function runBankingTurn(
       byBank.set(id, list);
     }
     passCaches.depositCeilingSectorsByBankId = byBank;
-    passCaches.txThresholds = await loadTxThresholds(db);
-    passCaches.eraUnitScale = await loadWorldEraUnitScale(db);
+    passCaches.txThresholds = txThresholds;
+    passCaches.eraUnitScale = eraUnitScale;
+  } else {
+    ({ lockKeysByBank } = await loadBankPassLocksAndDepositors(db, turn, depositTakers));
   }
   const runBank = async (row: DepositTaker) => {
     const bankResult = await lock.run(lockKeysByBank.get(row.corp._id.toString()) ?? [], () =>

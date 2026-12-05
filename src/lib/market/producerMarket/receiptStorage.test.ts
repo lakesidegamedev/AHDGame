@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { decodeReceipt, encodeReceipt, stageReceiptChunks } from "./receiptStorage";
@@ -50,7 +50,6 @@ describe("chunked producer receipts", () => {
     const memory = createInMemoryDb();
     const original = { rows: Array.from({ length: 300 }, (_, id) => ({ id, value: id / 7 })) };
     const encoded = encodeReceipt(original);
-    const { gunzipSync } = await import("node:zlib");
     for (const chunk of encoded.chunks) {
       const json = gunzipSync(Buffer.from(chunk.payload, "base64"));
       memory.collection("producerEconomyTurnChunks").docs.push({
@@ -74,6 +73,40 @@ describe("chunked producer receipts", () => {
     expect(encoded.chunks.map((chunk) => chunk._id)).toEqual([digest]);
     await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
     expect(await decodeReceipt(memory as unknown as Db, encoded)).toEqual({ ids });
+  });
+
+  it("hashes primitive and custom toJSON rows exactly as native JSON", () => {
+    const specialKey = `"\\\n${String.fromCharCode(0xd800)}`;
+    const custom = Object.defineProperty({ raw: 1 }, "toJSON", {
+      value: () => ({ serialized: "custom" }),
+    });
+    const rows = Array.from({ length: 130 }, (_, i) =>
+      i === 129
+        ? custom
+        : {
+            id: i,
+            [specialKey]: `quote" backslash\\ newline\n ${String.fromCharCode(0xdc00)}`,
+            negativeZero: -0,
+            nan: NaN,
+            infinity: Infinity,
+            negativeInfinity: -Infinity,
+            yes: true,
+            no: false,
+            empty: null,
+            omitted: undefined,
+          }
+    );
+    const json = JSON.stringify(rows);
+    const id = createHash("sha256").update(json).digest("hex");
+    const receipt = encodeReceipt({ rows });
+    const manifest = JSON.stringify({
+      $producerReceiptVersion: 2,
+      chunks: [id],
+      value: { rows: { $producerReceiptArray: [id], count: rows.length } },
+    });
+    expect(receipt.chunks.map((chunk) => chunk._id)).toEqual([id]);
+    expect(gunzipSync(Buffer.from(receipt.chunks[0].payload, "base64"))).toEqual(Buffer.from(json));
+    expect(receipt.digest).toBe(createHash("sha256").update(manifest).digest("hex"));
   });
 
   it("does not trust forged or mutated chunk identities during read-back", async () => {

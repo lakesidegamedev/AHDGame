@@ -645,41 +645,44 @@ export async function settleCommodityPrices(
     );
   }
 
-  if (ops.length > 0) {
-    await commodityPricesCollection<Document>(context.db).bulkWrite(ops);
-  }
-  await persistCommodityNominalIndex(context.db, context.commodityNominalPriceIndex, context.turn);
-
-  // ── Persistence tail: history, flow ledger, trade snapshot ────────────
-  const { tradeClearedVolume } = await persistTurnOutputs(
-    context.db,
-    {
-      marketSystemMode: context.marketSystemMode,
-      global: context.global,
-      byCountry,
-      corporationIds: context.allCorporations.map((corporation) => corporation._id),
-      supplyByCorporation: context.supplyByCorporation,
-      demandTruncated: context.demandTruncated,
-      appliedGlobalPrices,
-      appliedStatePrices,
-      appliedNationalPrices,
-      scarcityMultByCommodity,
-      ledgerBasePrices: context.LEDGER_BASE_PRICES,
-      commodityNominalPriceIndex: context.commodityNominalPriceIndex,
-      stockCoverCapEnabled,
-      coverCapTurnsFor: (commodity) =>
-        stockCoverCapTurnsForStage(context.commodityFixStage, commodity, STOCK_COVER_CAP_TURNS),
-      plantsUnitsByCommodity: context.plantsLedgerEnabled
-        ? context.plantsUnitsByCommodity
-        : undefined,
-      tradeClearing,
-      reachableBooks,
-      countries: context.countries,
-      tradeLanes: { affinityFor, importCostMultiplierFor },
-    },
-    context.turn,
-    context.now
-  );
+  // Commodity prices, nominal index, and turn outputs write to disjoint collections
+  // (commodityPrices vs gameState vs history/flows/tradeSnapshot/corporationHistory).
+  const [, , { tradeClearedVolume }] = await Promise.all([
+    ops.length > 0
+      ? commodityPricesCollection<Document>(context.db).bulkWrite(ops, { ordered: false })
+      : Promise.resolve(),
+    persistCommodityNominalIndex(context.db, context.commodityNominalPriceIndex, context.turn),
+    persistTurnOutputs(
+      context.db,
+      {
+        marketSystemMode: context.marketSystemMode,
+        worldEpoch: context.presetState?.worldEpochId ?? undefined,
+        global: context.global,
+        byCountry,
+        corporationIds: context.allCorporations.map((corporation) => corporation._id),
+        supplyByCorporation: context.supplyByCorporation,
+        demandTruncated: context.demandTruncated,
+        appliedGlobalPrices,
+        appliedStatePrices,
+        appliedNationalPrices,
+        scarcityMultByCommodity,
+        ledgerBasePrices: context.LEDGER_BASE_PRICES,
+        commodityNominalPriceIndex: context.commodityNominalPriceIndex,
+        stockCoverCapEnabled,
+        coverCapTurnsFor: (commodity) =>
+          stockCoverCapTurnsForStage(context.commodityFixStage, commodity, STOCK_COVER_CAP_TURNS),
+        plantsUnitsByCommodity: context.plantsLedgerEnabled
+          ? context.plantsUnitsByCommodity
+          : undefined,
+        tradeClearing,
+        reachableBooks,
+        countries: context.countries,
+        tradeLanes: { affinityFor, importCostMultiplierFor },
+      },
+      context.turn,
+      context.now
+    ),
+  ]);
 
   return {
     commoditiesUpdated: COMMODITY_TYPES.length,
