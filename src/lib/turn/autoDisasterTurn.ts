@@ -19,10 +19,12 @@ export async function processAutoDisasterTurn(
     startingYear?: number;
   }
 ): Promise<void> {
-  await settlePendingDisasterFiscalLosses(db);
-  const climatePressure = await processClimateFeedbackTurn(db, turn, {
-    startingYear: preloadedGameState?.startingYear,
-  });
+  const [, climatePressure] = await Promise.all([
+    settlePendingDisasterFiscalLosses(db),
+    processClimateFeedbackTurn(db, turn, {
+      startingYear: preloadedGameState?.startingYear,
+    }),
+  ]);
   // Temporary pause: stay enabled but spawn nothing new this turn.
   if (preloadedGameState?.autoCrisisPaused === true) return;
   // Emergency kill switch. The system ships on, so only an explicit false stops it.
