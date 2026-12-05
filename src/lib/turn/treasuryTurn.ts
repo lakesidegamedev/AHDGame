@@ -1,3 +1,4 @@
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import type { Db, Filter, UpdateFilter } from "mongodb";
 import { aggregateIncomeTaxRate } from "@/lib/budget/rules/incomeTaxTiers";
 import {
@@ -74,7 +75,7 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 /** Concurrent country settlements; a shared payee or pool still orders them. */
-const TREASURY_LANES = 8;
+const TREASURY_LANES = 12;
 /** Bank claims settle against bank escrows and currency insurance funds. */
 const bankClaimKey = (bankId: string) => `bankSovereignClaims:${bankId}`;
 const bankInsuranceKey = (currencyCode: string) => `bankInsurance:${currencyCode}`;
@@ -139,11 +140,34 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   // Persisted per-stage timings and round trips for this phase (#2689).
   const steps = substepMarker();
 
-  // Self-heal: a country with a live central bank but no federalBudget doc
-  // (e.g. a world bootstrapped via a partial seed path) would otherwise never
-  // appear in the query below and would silently never accrue fiscal history.
-  const ensureBudgets = async () => {
-    const [banks, gameStateDoc] = await Promise.all([
+  const configRead = gameConfigCollection(db).findOne(
+    { _id: "default" },
+    {
+      projection: {
+        ledgerShadow: 1,
+        privateBankingEnabled: 1,
+        treasuryCashLedgerEnabled: 1,
+        fiscalScaleStage: 1,
+        producerDemandScaleRampStage: 1,
+        sovereignCouponGroupedAccrualEnabled: 1,
+      },
+    }
+  );
+  const budgetRead = configRead.then((budgetConfig) =>
+    federalBudgetCollection(db)
+      .find(
+        {},
+        {
+          projection: treasuryBudgetProjection(
+            budgetConfig?.treasuryCashLedgerEnabled === true,
+            normalizeFiscalScaleStage(budgetConfig?.fiscalScaleStage)
+          ),
+        }
+      )
+      .toArray()
+  );
+  const [banks, gameStateDoc, config, rates, forexEnabled, liveCountries, initialBudgets] =
+    await Promise.all([
       centralBanksCollection(db)
         .find({}, { projection: { countryId: 1 } })
         .toArray(),
@@ -160,7 +184,19 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           },
         }
       ),
+      configRead,
+      exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
+        .find({}, { projection: { currencyCode: 1, rate: 1 } })
+        .toArray(),
+      isForexEnabled(),
+      getRegisteredCountryIdSet(db),
+      budgetRead,
     ]);
+  const budgetCountries = new Set(
+    initialBudgets.map((budget) => String(budget.countryId ?? budget._id))
+  );
+  const missingBudget = banks.some((bank) => !budgetCountries.has(String(bank.countryId)));
+  if (missingBudget) {
     const memberScopes = await Promise.all(
       banks.map((bank) => getCentralBankScope(db, bank.countryId as CountryId))
     );
@@ -169,38 +205,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       memberScopes.flatMap((scope) => scope.memberCountries),
       gameStateDoc?.preset ?? DEFAULT_SEED_PRESET
     );
-    return gameStateDoc;
-  };
-
-  const budgetSeed = ensureBudgets();
-  const inputs = await Promise.allSettled([
-    Promise.all([
-      gameConfigCollection(db).findOne(
-        { _id: "default" },
-        {
-          projection: {
-            ledgerShadow: 1,
-            privateBankingEnabled: 1,
-            treasuryCashLedgerEnabled: 1,
-            fiscalScaleStage: 1,
-            producerDemandScaleRampStage: 1,
-            sovereignCouponGroupedAccrualEnabled: 1,
-          },
-        }
-      ),
-      exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
-        .find({}, { projection: { currencyCode: 1, rate: 1 } })
-        .toArray(),
-      isForexEnabled(),
-      getRegisteredCountryIdSet(db),
-    ]),
-    budgetSeed,
-  ]);
-  const [reads, seed] = inputs;
-  if (seed.status === "rejected") throw seed.reason;
-  if (reads.status === "rejected") throw reads.reason;
-  const [config, rates, forexEnabled, liveCountries] = reads.value;
-  const gameStateDoc = seed.value;
+  }
   const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
   const rateByCurrency = new Map(rates.map((r) => [r.currencyCode, r.rate]));
   const ledgerShadow = config?.ledgerShadow === true;
@@ -214,12 +219,14 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
 
   const holderPathsEnabled = bankTreasury || treasuryCashLedgerEnabled;
   const [allBudgets, sovereignBonds, couponCashWitness] = await Promise.all([
-    federalBudgetCollection(db)
-      .find(
-        {},
-        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
-      )
-      .toArray(),
+    missingBudget
+      ? federalBudgetCollection(db)
+          .find(
+            {},
+            { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
+          )
+          .toArray()
+      : initialBudgets,
     bondsCollection(db)
       .find(
         {
@@ -799,9 +806,13 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   );
   // The per-lane writes that are independent of each other land once for the
   // whole cohort: every accrual witness, then every pruned history.
-  await publishTreasuryAccrualReceipts(db, accrualPublications);
-  await flushSovereignCouponBatchClose(db, couponBatchClose);
-  await pruneSovereignCouponClaims(db, pruneCouponBudgets, _turn);
+  await Promise.all([
+    publishTreasuryAccrualReceipts(db, accrualPublications),
+    flushSovereignCouponBatchClose(db, couponBatchClose),
+  ]);
+  deferAfterTurn("treasuryTurn.pruneCouponClaims", () =>
+    pruneSovereignCouponClaims(db, pruneCouponBudgets, _turn)
+  );
   steps.mark("budgets");
   return { countriesProcessed };
 }
