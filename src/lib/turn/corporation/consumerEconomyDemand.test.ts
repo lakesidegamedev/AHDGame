@@ -113,13 +113,11 @@ describe("buildConsumerEconomyOverlay", () => {
     expect(defaultOverlay.floatPoolHouseholdIncomeAnchor).toBe(0);
     expect(defaultOverlay.externalConsumerOrders).toHaveLength(0);
 
-    // State healthcare coverage still runs when stateBudgets are active.
+    // State healthcare coverage still runs when stateBudgets are active,
+    // routed onto the unified national healthcare book.
     const usLines = defaultOverlay.healthcarePublicLinesByCountry.get("US") ?? [];
     expect(
-      usLines.some((l) => l.commodity === "healthcare_services" && l.book === "state:US_CA")
-    ).toBe(true);
-    expect(
-      usLines.some((l) => l.commodity === "healthcare_services" && l.book === "state:US_TX")
+      usLines.some((l) => l.commodity === "healthcare_services" && l.book === "country:US")
     ).toBe(true);
     expect(usLines.some((l) => l.commodity === "pharmaceuticals" && l.book === "world")).toBe(true);
 
@@ -197,13 +195,13 @@ describe("buildConsumerEconomyOverlay", () => {
     const txBase =
       base.healthcarePublicLinesByCountry
         .get("US")
-        ?.find((l) => l.commodity === "healthcare_services" && l.book === "state:US_TX")
-        ?.amountLocal ?? 0;
+        ?.filter((l) => l.commodity === "healthcare_services" && l.book === "country:US")
+        .reduce((sum, l) => sum + l.amountLocal, 0) ?? 0;
     const txExpanded =
       expanded.healthcarePublicLinesByCountry
         .get("US")
-        ?.find((l) => l.commodity === "healthcare_services" && l.book === "state:US_TX")
-        ?.amountLocal ?? 0;
+        ?.filter((l) => l.commodity === "healthcare_services" && l.book === "country:US")
+        .reduce((sum, l) => sum + l.amountLocal, 0) ?? 0;
     expect(txExpanded).toBeGreaterThan(txBase);
   });
 

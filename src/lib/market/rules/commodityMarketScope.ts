@@ -27,12 +27,18 @@ export function isStateScopedCommodity(commodity: CommodityType): boolean {
 export const STATE_SCOPED_COMMODITIES = COMMODITY_TYPES.filter(isStateScopedCommodity);
 
 /**
- * State-scoped services the funded market books per country: freight (owner yes,
- * 2026-10-19) and construction services (owner yes, 2026-10-30) sell anywhere
- * in their own country.
+ * Non-tradeable domestic services the funded market books per country:
+ * all four domestic services (freight, construction, healthcare, real estate)
+ * share one consistent national book instead of splitting across state vs
+ * country special cases.
  */
 export function isCountryBookCommodity(commodity: string): boolean {
-  return commodity === "freight" || commodity === "construction_services";
+  return (
+    commodity === "freight" ||
+    commodity === "construction_services" ||
+    commodity === "healthcare_services" ||
+    commodity === "real_estate_services"
+  );
 }
 
 export type CommodityBookScope = "state" | "country" | "world";
