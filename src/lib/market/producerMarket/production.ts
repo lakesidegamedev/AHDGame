@@ -20,7 +20,7 @@ import type {
   ProducerEconomyResult,
   ProducerPlanningExecution,
 } from "./productionTypes";
-import { dampProducerPlanningStep } from "./rules/planningStep";
+import { dampProducerPlanningStep, tightenProducerPlanningOscillation } from "./rules/planningStep";
 import {
   producerPlanningSiteChange,
   producerPlanningStop,
@@ -1005,6 +1005,8 @@ export function advanceProducerEconomy(
   const orderIdsForInput = (id: string, commodity: string) =>
     inputIdsByProducer.get(id)!.get(commodity)!;
   const previousPlanningDeltas = new Float64Array(plans.length);
+  const reversalCount = new Uint8Array(plans.length);
+  const oscillationBound = new Float64Array(plans.length);
   for (let pass = 0; pass < passes; pass++) {
     const passStarted = performance.now();
     const ready = preparedFor(consumerOrders);
@@ -1064,7 +1066,24 @@ export function advanceProducerEconomy(
       const madeDo = makeDoOutput(originalPlan.get(p.id)!, fills);
       const resale = storeResale.get(p.id);
       const target = resale == null ? madeDo : Math.min(madeDo, resale);
-      const damped = dampProducerPlanningStep(previous, target, previousPlanningDeltas[pi]);
+      const previousDelta = previousPlanningDeltas[pi];
+      const oscillation = tightenProducerPlanningOscillation(
+        target - previous,
+        previousDelta,
+        reversalCount[pi],
+        oscillationBound[pi]
+      );
+      if (oscillation) {
+        reversalCount[pi] = oscillation.reversalCount;
+        oscillationBound[pi] = oscillation.oscillationBound;
+      }
+      const damped = dampProducerPlanningStep(
+        previous,
+        target,
+        previousDelta,
+        reversalCount[pi],
+        oscillationBound[pi]
+      );
       // A plan that has decayed to a negligible share of the original is zero.
       const next = damped < originalPlan.get(p.id)! * 1e-9 ? 0 : damped;
       const siteChange = producerPlanningSiteChange(
