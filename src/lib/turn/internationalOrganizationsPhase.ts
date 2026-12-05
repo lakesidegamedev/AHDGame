@@ -188,10 +188,12 @@ async function processOrganizations(db: Db, currentTurn: number) {
   // resolution, so disabled/econ-only members participate in unanimity/majority
   // instead of silently vetoing every membership proposal and FTA. No-op when
   // the autonomy flag is off or no member is autonomy-active.
-  const autonomousVotesCast = await castAutonomousOrgVotes(db, currentTurn);
   // Background countries (#5702) vote by script, once per ballot, before any
   // ballot is tallied. One tier read; nothing more in a world without them.
-  const backgroundVotesCast = await castBackgroundOrgVotes(db, currentTurn, tiers);
+  const [autonomousVotesCast, backgroundVotesCast] = await Promise.all([
+    castAutonomousOrgVotes(db, currentTurn),
+    castBackgroundOrgVotes(db, currentTurn, tiers),
+  ]);
   const proposalsResolved = await resolveExpiredMembershipProposals(db, currentTurn);
   const legislationResolved = await resolveExpiredOrganizationLegislation(
     db,

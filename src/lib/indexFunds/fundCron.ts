@@ -1046,9 +1046,8 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
             : []
         )
       );
-      const quoteFunds: IndexFund[] = [];
-      for (const fund of activeQuoteFunds) {
-        const restored = await restoreFundCashBuffer(
+      const restoredFunds = await boundedParallelMap(activeQuoteFunds, 16, (fund) =>
+        restoreFundCashBuffer(
           db,
           fund,
           quoteBondValueByFundId.get(String(fund._id)) ?? 0,
@@ -1059,10 +1058,14 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
             thresholds: bondDeployThresholds,
             turnLengthMinutes,
           }
-        );
-        quoteBondValueByFundId.set(String(fund._id), restored.bondPrincipalAnchor);
-        if (!currentQueuedUnits.has(String(fund._id))) quoteFunds.push(restored.fund);
-      }
+        )
+      );
+      const quoteFunds: IndexFund[] = [];
+      restoredFunds.forEach((restored, index) => {
+        const fundId = String(activeQuoteFunds[index]!._id);
+        quoteBondValueByFundId.set(fundId, restored.bondPrincipalAnchor);
+        if (!currentQueuedUnits.has(fundId)) quoteFunds.push(restored.fund);
+      });
       const fxByCurrency = new Map<CurrencyCode, number>(
         Object.entries(exchangeRates)
           .filter(([, rate]) => typeof rate === "number" && rate > 0)

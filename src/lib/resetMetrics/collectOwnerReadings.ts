@@ -110,7 +110,7 @@ export async function collectResetMetricOwnerReadings(
     (board) =>
       board.scope === "national" && dueResetMetricIds(board, turn, false, false).includes("57")
   );
-  const [macro, budgets, units] = await Promise.all([
+  const [macro, budgets, units, trade, states, world] = await Promise.all([
     macroMetricsCollection<MacroMetricsDoc>(db)
       .find(
         { _id: { $in: regionalIds } },
@@ -166,8 +166,6 @@ export async function collectResetMetricOwnerReadings(
           )
           .toArray()
       : Promise.resolve([]),
-  ]);
-  const [trade, states, world] = await Promise.all([
     tradeFlowSnapshotsCollection(db)
       .find({ turn }, { projection: { turn: 1, national: 1 } })
       .toArray(),
@@ -188,34 +186,38 @@ export async function collectResetMetricOwnerReadings(
       .toArray(),
     gameStateCollection(db).findOne({ _id: "current" }, { projection: { preset: 1 } }),
   ]);
-  const turnout = await loadTurnoutReadings(db, {
-    turn,
-    sourceTurn: Math.min(...boards.map((b) => b.sourceTurn)),
-    countries: countryIds,
-    states,
-  });
-  const stateById = new Map(states.map((s) => [s._id, s]));
-  const serviceMarkets = await commodityPricesCollection(db)
-    .find(
-      {
-        commodity: { $in: ["healthcare_services", "energy", "food", "coal", "oil", "natural_gas"] },
-        turn,
-      },
-      {
-        projection: {
-          _id: 0,
-          commodity: 1,
-          turn: 1,
-          ...Object.fromEntries(
-            regionalIds.flatMap((id) => [
-              [`stateDemand.${id}`, 1],
-              [`stateDeliveredSupply.${id}`, 1],
-            ])
-          ),
+  const [turnout, serviceMarkets] = await Promise.all([
+    loadTurnoutReadings(db, {
+      turn,
+      sourceTurn: Math.min(...boards.map((b) => b.sourceTurn)),
+      countries: countryIds,
+      states,
+    }),
+    commodityPricesCollection(db)
+      .find(
+        {
+          commodity: {
+            $in: ["healthcare_services", "energy", "food", "coal", "oil", "natural_gas"],
+          },
+          turn,
         },
-      }
-    )
-    .toArray();
+        {
+          projection: {
+            _id: 0,
+            commodity: 1,
+            turn: 1,
+            ...Object.fromEntries(
+              regionalIds.flatMap((id) => [
+                [`stateDemand.${id}`, 1],
+                [`stateDeliveredSupply.${id}`, 1],
+              ])
+            ),
+          },
+        }
+      )
+      .toArray(),
+  ]);
+  const stateById = new Map(states.map((s) => [s._id, s]));
   const automaticCountries = countryIds.filter(
     (country) =>
       world?.preset === "1991-default" &&

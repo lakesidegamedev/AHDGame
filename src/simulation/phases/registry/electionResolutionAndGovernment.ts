@@ -1,4 +1,3 @@
-import { closingFinancialSnapshotsPhase } from "@/simulation/phases/stateEffectsPhase";
 import { processPlayerIncomeTax } from "@/lib/budget/playerIncomeTax";
 
 import { processCampaignSpendReset } from "@/lib/elections/campaigns/campaignSpendReset";
@@ -272,23 +271,6 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
             processInternationalOrganizationsTurn(db, newTurn)
           ),
         ]);
-        // After perpetual elections settle, fill any mid-term governor vacancy
-        // with an off-calendar by-election (distinct electionType keeps it clear
-        // of the regular schedule). Suppressed during founding, every seat is
-        // being elected, so there are no "mid-term" vacancies to backfill.
-        if (!foundingActive) {
-          // Governor by-elections and UK Commons by-elections share the settled
-          // seat state but operate on disjoint country/election scopes.
-          const [, commonsResult] = await Promise.all([
-            runtime.runPhase("byElectionWatcher", () =>
-              processByElectionsWithFill(db, newTurn, gameNow)
-            ),
-            runtime.runPhase("commonsByElectionWatcher", () =>
-              processCommonsByElectionWatcher(db, newTurn, gameNow)
-            ),
-          ]);
-          phaseResults.commonsByElectionWatcher = commonsResult;
-        }
         phaseResults.perpetualElections = { electionsCreated: 0 };
         phaseResults.leadershipElections = { electionsResolved: 0 };
         phaseResults.staleCandidateCleanup = { candidatesRemoved: 0 };
@@ -297,39 +279,61 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
           legislationResolved: 0,
           electionsResolved: 0,
         };
+        await Promise.all([
+          (async () => {
+            // Sequential and AFTER the batch above: alignment drift reads the org
+            // memberships the internationalOrganizations phase writes, so it must
+            // not run alongside it.
+            phaseResults.alignment = await runtime.runPhase("alignment", () =>
+              processAlignmentTurn(db, newTurn)
+            );
 
-        // Sequential and AFTER the batch above: alignment drift reads the org
-        // memberships the internationalOrganizations phase writes, so it must
-        // not run alongside it.
-        phaseResults.alignment = await runtime.runPhase("alignment", () =>
-          processAlignmentTurn(db, newTurn)
-        );
+            // Sequential and AFTER alignment: seat direction is read from live bloc
+            // membership, which the alignment phase writes.
+            phaseResults.settlement = await runtime.runPhase("settlement", () =>
+              processSettlementTurn(db, newTurn)
+            );
 
-        // Sequential and AFTER alignment: seat direction is read from live bloc
-        // membership, which the alignment phase writes.
-        phaseResults.settlement = await runtime.runPhase("settlement", () =>
-          processSettlementTurn(db, newTurn)
-        );
+            // Sequential and AFTER alignment/settlement: alliance membership and posture
+            // (both written by the batch above and by alignment defections) decide who is
+            // bound. Brings every declared war into line with the alliances as they stand
+            // now: a posture raised to Article 5 mid-war, or a country that joined a
+            // defender's alliance mid-war. Idempotent; see `reconcileMutualDefence`.
+            await runtime.runPhase("mutualDefence", () => reconcileMutualDefence(db, newTurn));
+          })(),
+          (async () => {
+            // After perpetual elections settle, fill any mid-term governor vacancy
+            // with an off-calendar by-election (distinct electionType keeps it clear
+            // of the regular schedule). Suppressed during founding, every seat is
+            // being elected, so there are no "mid-term" vacancies to backfill.
+            if (!foundingActive) {
+              // Governor by-elections and UK Commons by-elections share the settled
+              // seat state but operate on disjoint country/election scopes.
+              const [, commonsResult] = await Promise.all([
+                runtime.runPhase("byElectionWatcher", () =>
+                  processByElectionsWithFill(db, newTurn, gameNow)
+                ),
+                runtime.runPhase("commonsByElectionWatcher", () =>
+                  processCommonsByElectionWatcher(db, newTurn, gameNow)
+                ),
+              ]);
+              phaseResults.commonsByElectionWatcher = commonsResult;
+            }
 
-        // Sequential and AFTER alignment/settlement: alliance membership and posture
-        // (both written by the batch above and by alignment defections) decide who is
-        // bound. Brings every declared war into line with the alliances as they stand
-        // now: a posture raised to Article 5 mid-war, or a country that joined a
-        // defender's alliance mid-war. Idempotent; see `reconcileMutualDefence`.
-        await runtime.runPhase("mutualDefence", () => reconcileMutualDefence(db, newTurn));
-
-        await runtime.runPhase("autoReelectionEntry", () =>
-          runAutoReelectionEntry(db, gameNow, newTurn)
-        );
-        await runtime.runPhase("impeachmentLifecycle", () =>
-          processImpeachmentLifecycle(db, newTurn, gameNow)
-        );
-        await runtime.runPhase("senateExpulsion", () =>
-          processSenateExpulsions(db, newTurn, gameNow)
-        );
-        await runtime.runPhase("presidentialSuccession", () =>
-          processSuccessionsAndFills(db, newTurn, gameNow)
-        );
+            await runtime.runPhase("autoReelectionEntry", () =>
+              runAutoReelectionEntry(db, gameNow, newTurn)
+            );
+            await runtime.runPhase("impeachmentLifecycle", () =>
+              processImpeachmentLifecycle(db, newTurn, gameNow)
+            );
+            await runtime.runPhase("senateExpulsion", () =>
+              processSenateExpulsions(db, newTurn, gameNow)
+            );
+            await runtime.runPhase("presidentialSuccession", () =>
+              processSuccessionsAndFills(db, newTurn, gameNow)
+            );
+          })(),
+        ]);
       },
     },
 
@@ -421,7 +425,5 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
           );
       },
     },
-
-    closingFinancialSnapshotsPhase,
   ];
 }
