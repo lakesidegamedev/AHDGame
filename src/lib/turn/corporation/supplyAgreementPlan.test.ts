@@ -181,6 +181,64 @@ describe("frozen supply cash and bounded receipt tails", () => {
     const chunk = memory
       .collection("bankMoneyMoves")
       .docs.find((row) => row.phase === "supply-agreement-plan-chunk");
-    expect(chunk?.result).toMatchObject({ deliveries: [initial, paid, penalized] });
+    expect(chunk?.compressedResult).toBeDefined();
+    expect((await loadSupplyPlanParts(db, manifest))[0]).toMatchObject({
+      deliveries: [initial, paid, penalized],
+    });
+  });
+  it("keeps fresh parts when optional damage fields are absent", async () => {
+    const { db } = fixture();
+    const settlement = plan();
+    settlement.deliveries = [];
+    settlement.damages = [
+      {
+        supplierCorpId: "seller",
+        buyerCorpId: "buyer",
+        commodity: "food",
+        contractedUnits: 1,
+        producedUnits: undefined,
+        shortfallUnits: 1,
+        penaltyAnchor: 0,
+        unpaidAnchor: 0,
+      },
+    ];
+    let freshParts: ReturnType<typeof plan>["damages"] | undefined;
+    const manifest = await prepareSupplyCashPlan(
+      db,
+      5,
+      new Date(0),
+      async () => settlement,
+      (parts) => {
+        freshParts = parts.flatMap((part) => part.damages);
+      }
+    );
+    expect(freshParts).toEqual(
+      (await loadSupplyPlanParts(db, manifest)).flatMap((part) => part.damages)
+    );
+  });
+  it("loads legacy uncompressed plan parts", async () => {
+    const { db, memory } = fixture();
+    const result = { deliveries: [], damages: [], settledPremiums: [], txEntries: [] };
+    memory.seed("bankMoneyMoves", [
+      {
+        _id: "legacy-part",
+        kind: "turn-value-settlement",
+        phase: "supply-agreement-plan-chunk",
+        status: "applied",
+        worldId: "legacy",
+        turn: 5,
+        result,
+      },
+    ]);
+    expect(
+      await loadSupplyPlanParts(db, {
+        worldId: "legacy",
+        turn: 5,
+        chunkKeys: ["legacy-part"],
+        settledCount: 0,
+        totalPremiumAnchor: 0,
+        cashClosings: [],
+      })
+    ).toEqual([result]);
   });
 });

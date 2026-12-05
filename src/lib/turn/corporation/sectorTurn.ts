@@ -38,7 +38,7 @@ import { nationalizationProductivityFactor } from "@/lib/nationalization/transit
 import { lawAdjustedLabourFactor, lawWageCostMultiplier } from "@/lib/automationPolicy/policies";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 
-import { computeMarketTiers } from "./sectorTurn/marketTiers";
+import { allInputsAvailable, computeMarketTiers } from "./sectorTurn/marketTiers";
 import { computePlantsCapacity } from "./sectorTurn/plantsCapacity";
 import { accumulateMarginModifiers } from "./sectorTurn/marginStack";
 import { resolvePlantsRevenue } from "./sectorTurn/plantsRevenue";
@@ -168,8 +168,8 @@ function prepareProcessSector(
   // Recalculate daily growth cost; legacy sectors fall back to the HQ country.
   const sectorCountryId = sector.countryId ?? corp.countryId;
   // Partition worlds: the WIDE balance leg this sector reads (margin
-  // modifiers, throughput coupling) is its country's REACHABLE book — the
-  // same book clearing fills it from — so a sector behind an embargo wall is
+  // modifiers, throughput coupling) is its country's REACHABLE book - the
+  // same book clearing fills it from - so a sector behind an embargo wall is
   // margin-priced and input-throttled against the market it actually trades
   // in. Modern worlds build no books → the worldwide aggregate, unchanged.
   const {
@@ -192,7 +192,7 @@ function prepareProcessSector(
   // state. The per-cell share above is a LOCAL contest (50% threshold); a corp
   // can command a whole nation's sector while sitting under 50% in each state.
   // National share is a weighted average of the cell shares, so it is always
-  // ≤ the largest cell — the national toll uses a LOWER threshold (30%) to bite
+  // ≤ the largest cell - the national toll uses a LOWER threshold (30%) to bite
   // at all. Each toll is charged at the HARSHER of its local and national leg:
   // min() for the negative margin penalty, max() for the positive growth-cost
   // multiplier and regulatory burden. Absent lookup → national 0 → local-only.
@@ -222,7 +222,7 @@ function prepareProcessSector(
     sector.productionPolicy ?? 0
   );
   // Sustained-negative-production tracker: increments while negative,
-  // decrements (floored at 0) while non-negative — no free reset.
+  // decrements (floored at 0) while non-negative - no free reset.
   const newNegativeProductionTurns = nextNegativeProductionCounter(
     sector.negativeProductionSustainedTurns,
     newPolicyLevel
@@ -232,7 +232,7 @@ function prepareProcessSector(
   // a discount that recovers over NATIONALIZATION_TRANSITION_TURNS. Hits output
   // here (not the stored `newRevenue` base), so it fades back to full as the
   // window elapses. Private sectors are unaffected.
-  // Live SOCI escalation for the owning country — drives the steady-state
+  // Live SOCI escalation for the owning country - drives the steady-state
   // overreach penalty below.
   const soeConcentrationMultiplier = isStateOwned(corp)
     ? sociMultiplier(
@@ -240,7 +240,7 @@ function prepareProcessSector(
       )
     : 1;
   // Transition uses the per-sector snapshot (the SOCI multiplier at taking
-  // time), NOT live SOCI — so raising concentration later can't retroactively
+  // time), NOT live SOCI - so raising concentration later can't retroactively
   // deepen an already-settled sector's digestion. Absent ⇒ 1 (base shock).
   const nationalizationTransition = isStateOwned(corp)
     ? nationalizationProductivityFactor(
@@ -250,7 +250,7 @@ function prepareProcessSector(
       )
     : 1;
   // v3 Phase 6: a sector with an active strike (persisted from a prior
-  // turn's trigger — see the labour.unionsEnabled block below for where
+  // turn's trigger - see the labour.unionsEnabled block below for where
   // strikes are triggered/resolved) has revenue throttled, not zeroed.
   // Checked on `labour.unionsEnabled` directly (not `wagesEnabled`):
   // LabourContext does not tie unionsEnabled to wagesEnabled, so this reads
@@ -308,6 +308,16 @@ function prepareProcessSector(
     !corp.suspended &&
     !corp.ceoVacant &&
     corp.subsidiaryFormalizedAtTurn == null;
+  const physicalInputsAvailable =
+    !market.throughputEnabled ||
+    allInputsAvailable(
+      strategyRates.demand,
+      wideCommodityBalances,
+      lookups.stateInputAvailabilityByState.get(sector.stateId),
+      market.groupSupplyAvailabilityBySector?.get(sectorId) ??
+        market.internalInputAvailabilityBySectorId?.get(sectorId),
+      stateBalances
+    );
   // ─── Market-tier realization legs (clearing / throughput / capital) ──────
   // Pure computation in `sectorTurn/marketTiers.ts`; the orchestrator only
   // threads its inputs and consumes the legs. Names are unchanged, so every
@@ -327,7 +337,7 @@ function prepareProcessSector(
   } = computeMarketTiers({
     skipLegacyThroughput:
       fundedReceiptPath &&
-      !operatingCapacityEligible &&
+      (!operatingCapacityEligible || physicalInputsAvailable) &&
       explicitPlantCostsEnabled &&
       (lookups.fundedValuationStage ?? 0) >= 1 &&
       !forceLegacyFundedRevenue,
@@ -383,7 +393,7 @@ function prepareProcessSector(
         (market.contractProductionTargetBySectorId ? 0 : undefined),
       outputBooks,
       physicalConstraintsClear:
-        throughputRaw.throughput >= 1 &&
+        physicalInputsAvailable &&
         labourOutputFactor >= 1 &&
         capacityUtil.utilization >= 1 &&
         !lookups.activeDisasterEffectsByState.has(sector.stateId),
@@ -394,12 +404,12 @@ function prepareProcessSector(
   // (moved to computeMarketTiers: capital tier + P1 nameplate units)
   // Plants tier: capacity is AUTHORITATIVE, not a haircut.
   //
-  // Lazy per-sector flip migration — the first plants turn adopts
+  // Lazy per-sector flip migration - the first plants turn adopts
   //   capacity := max(existing capitalStock, impliedOutputUnits(nameplate))
   // so a sector arriving from capital mode keeps the capital it built, and one
   // that never ran under capital starts at exactly the units its revenue base
   // implied (which is what makes the derived-revenue identity below exact for
-  // it). Capacity then only DEPRECIATES this phase — the growth slider no
+  // it). Capacity then only DEPRECIATES this phase - the growth slider no
   // longer builds it; build orders arrive in P3.
   // ─── P3a: build queue ─────────────────────────────────────────────────────
   // Extracted whole to `sectorBuildQueueTurn.ts`: it is a pure computation and
@@ -739,7 +749,7 @@ function prepareProcessSector(
   // (moved to resolvePlantsRevenue: trade-exposure embargo legs)
   // (moved to resolvePlantsRevenue: P3b extraction hard min)
   // (moved to resolvePlantsRevenue: pre-plants counterfactual baseline)
-  // P1 units telemetry: the production-side legs of the chain above — the ones
+  // P1 units telemetry: the production-side legs of the chain above - the ones
   // that gate how much the sector can physically make. The remaining legs
   // (clearingRevenueLeg, embargoRevenueFactor) are sales-side and stay on the
   // dollar side of the identity documented on computeSectorOutputUnits.
@@ -850,7 +860,7 @@ function prepareProcessSector(
   } = resolveSectorLabourEconomics({
     explicitPlantCostsEnabled,
     marketRecoveryStage: market.marketRecoveryStage,
-    labour: explicitPlantCostsEnabled ? { ...labour, wagesEnabled: true } : labour,
+    labour: explicitPlantCostsEnabled ? turnCache.labourWithWages : labour,
     sector,
     sectorCountryId,
     currentTurn,
@@ -902,7 +912,7 @@ function prepareProcessSector(
   // Maintenance above is derived from REALIZED revenue, so it scales with
   // utilization: a sector running its plants at 40% pays 40% of the
   // maintenance and idle capacity is free to hold. Under plants that is no
-  // longer honest — capacity is a thing you BOUGHT and must keep, and an
+  // longer honest - capacity is a thing you BOUGHT and must keep, and an
   // over-built sector should feel it.
   //
   // Cost basis becomes  utilization + IDLE_UPKEEP_FRACTION × (1 − utilization),
@@ -910,14 +920,14 @@ function prepareProcessSector(
   // multiplier on `maintenance`, for two reasons: the multiplier form divides
   // by utilization (undefined at 0, which is exactly the mothballed case), and
   // the additive form prices idle units at nominal mix prices instead of
-  // inheriting the sales legs — an idle plant's upkeep does not fall because
+  // inheriting the sales legs - an idle plant's upkeep does not fall because
   // the market price of its output fell.
   //
   //   unitUpkeep = (mixPrice / TURNS_PER_DAY) × (1 − margin)   [per unit, hourly]
   //
   // FLIP IDENTITY: the flip turn seeds capacity at 1.1 × implied units, so
   // utilization is ≈0.909 and this charge would be ≈2.7% of maintenance on flip
-  // day — a visible profit step on a tier whose promise is that the flip
+  // day - a visible profit step on a tier whose promise is that the flip
   // changes nothing. It is therefore faded in over the SAME governor ramp every
   // other plants leg uses, anchored on `plantsStartTurn`: λ = 0 on the flip turn
   // (exact no-op, existing flip-identity tests stay green) rising to 1 over
@@ -926,7 +936,7 @@ function prepareProcessSector(
   // governor's revenue clamp mean two different things at once; ramping the
   // charge itself is the same guarantee with one meaning per mechanism.
   //
-  // A MOTHBALLED sector is not ramped — mothballing is a deliberate, explicit
+  // A MOTHBALLED sector is not ramped - mothballing is a deliberate, explicit
   // player action taken after the flip, so there is no continuity to protect.
   //
   // ─── TWO CORRECTIONS (measured on the live sandbox, turn 293) ─────────────
@@ -937,7 +947,7 @@ function prepareProcessSector(
   //    unit. Stamped once from the live margin on the sector's first plants
   //    turn (`plantsUpkeepMarginBasisAnchor`) and then held, in exactly the
   //    discipline `otherOpexPerUnitAnchor` uses. The stamping turn is unchanged
-  //    by construction — including for a mothballed sector, where the ramp is
+  //    by construction - including for a mothballed sector, where the ramp is
   //    deliberately not applied and so would not have hidden a step.
   //
   // 2. THE BASE IS OWNER-IDLE CAPACITY, not `capacity − producedUnits`. All 675
