@@ -63,6 +63,8 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   // Consumer-driven economy modular switches; all opt-in (default 0).
   producerConsumerEconomyStage: "",
   producerConsumerEconomyStartTurn: "",
+  producerExtractionRebalanceStage: "",
+  producerExtractionRebalanceStartTurn: "",
   producerJointValueCostStage: "",
   producerStateBudgetsStage: "",
   producerHouseholdBankDepositsStage: "",

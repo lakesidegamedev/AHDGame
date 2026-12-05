@@ -21,12 +21,15 @@ import {
   PROSPECT_YIELD_MIN,
   PROSPECT_YIELD_MAX,
 } from "@/lib/constants/prospecting";
+import { computeProspectYieldRange } from "@/lib/extraction/rules/extractionRebalance";
+import type { ExtractionProspectingContext } from "../types";
 
 interface ProspectModalProps {
   corpId: string;
   stateId: string;
   resource: ExtractableResource;
   capacity: number;
+  prospectingContext?: ExtractionProspectingContext | null;
   rdScore: number;
   liquidCurrencyCode?: string | null;
   onClose: () => void;
@@ -44,6 +47,7 @@ export default function ProspectModal({
   stateId,
   resource,
   capacity,
+  prospectingContext,
   rdScore,
   liquidCurrencyCode,
   onClose,
@@ -56,11 +60,31 @@ export default function ProspectModal({
 
   const successChance = prospectCorpSuccessChance(rdScore);
   const rdMult = prospectCorpRdMult(rdScore);
-  const yieldMinUnits = Math.round(capacity * PROSPECT_YIELD_MIN * rdMult);
-  const yieldMaxUnits = Math.min(
-    Math.round(capacity * PROSPECT_YIELD_MAX * rdMult),
-    Math.round(capacity * PROSPECT_MAX_GAIN_FRACTION)
-  );
+  const geologyPreview =
+    prospectingContext && prospectingContext.rebalanceShare > 0
+      ? computeProspectYieldRange({
+          storedCapacity: prospectingContext.storedStateResources[resource] ?? capacity,
+          seededCapacity:
+            prospectingContext.seededStateResources[resource] ??
+            prospectingContext.storedStateResources[resource] ??
+            capacity,
+          resource,
+          rdMult,
+          eraYield: 1,
+          rebalanceShare: prospectingContext.rebalanceShare,
+          econScale: prospectingContext.econScale,
+          marketHeatMultiplier: prospectingContext.marketHeatByResource?.[resource],
+        })
+      : null;
+  const yieldMinUnits = geologyPreview
+    ? geologyPreview.minEffectiveGain
+    : Math.round(capacity * PROSPECT_YIELD_MIN * rdMult);
+  const yieldMaxUnits = geologyPreview
+    ? geologyPreview.maxEffectiveGain
+    : Math.min(
+        Math.round(capacity * PROSPECT_YIELD_MAX * rdMult),
+        Math.round(capacity * PROSPECT_MAX_GAIN_FRACTION)
+      );
   const unit = COMMODITY_UNITS[resource] ?? "";
 
   const startingCostAnchor = PROSPECT_BASE_COST_ANCHOR;
@@ -119,7 +143,10 @@ export default function ProspectModal({
               {yieldMinUnits.toLocaleString("en-US")}-{yieldMaxUnits.toLocaleString("en-US")}
             </div>
             <p className="mt-0.5 text-body-sm text-muted">
-              {unit} added to state capacity on success.
+              {unit}/day added to state daily capacity on success.
+              {geologyPreview && geologyPreview.geologicalPotential > 0
+                ? ` Proven: ${Math.min(100, geologyPreview.provenRatio * 100).toFixed(1)}% of basin potential.`
+                : ""}
             </p>
           </div>
         </div>
