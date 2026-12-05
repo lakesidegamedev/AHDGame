@@ -20,7 +20,10 @@ import { getNppsCollection } from "@/lib/db/collections/npps";
  *
  * @returns Summary of characters and NPPs processed
  */
-export async function processBucketApprovalDecay(currentTurn?: number): Promise<{
+export async function processBucketApprovalDecay(
+  currentTurn?: number,
+  elapsedTurns = 1
+): Promise<{
   charactersProcessed: number;
   nppsProcessed: number;
 }> {
@@ -31,11 +34,14 @@ export async function processBucketApprovalDecay(currentTurn?: number): Promise<
     (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }))
       ?.currentTurn ??
     0;
-  return withTurnValueSettlement(db, "bucket-approval-decay", turn, decayBuckets);
+  return withTurnValueSettlement(db, "bucket-approval-decay", turn, (txDb) =>
+    decayBuckets(txDb, elapsedTurns)
+  );
 }
 
 async function decayBuckets(
-  db: Db
+  db: Db,
+  elapsedTurns: number
 ): Promise<{ charactersProcessed: number; nppsProcessed: number }> {
   // Process characters with bucket approvals
   const characters = await (
@@ -54,7 +60,9 @@ async function decayBuckets(
     };
   }[] = [];
   for (const character of characters) {
-    const decayed = decayApprovals(character.bucketApprovals);
+    let decayed = decayApprovals(character.bucketApprovals);
+    for (let elapsed = 1; elapsed < elapsedTurns && decayed; elapsed++)
+      decayed = decayApprovals(decayed) ?? decayed;
     if (decayed) {
       charOps.push({
         updateOne: {
@@ -89,7 +97,9 @@ async function decayBuckets(
     };
   }[] = [];
   for (const npp of npps) {
-    const decayed = decayApprovals(npp.bucketApprovals);
+    let decayed = decayApprovals(npp.bucketApprovals);
+    for (let elapsed = 1; elapsed < elapsedTurns && decayed; elapsed++)
+      decayed = decayApprovals(decayed) ?? decayed;
     if (decayed) {
       nppOps.push({
         updateOne: {

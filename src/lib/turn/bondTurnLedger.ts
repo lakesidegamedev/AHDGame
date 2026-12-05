@@ -192,7 +192,7 @@ export async function emitBondTurnLedger(args: {
 }): Promise<void> {
   const { db, txBondEntries, govCouponByCountry, turn, now } = args;
   if (txBondEntries.length > 0 || govCouponByCountry.size > 0) {
-    const thresholds = await loadTxThresholds(db);
+    const thresholdsPromise = loadTxThresholds(db);
     // Resolve names. Imperial holders live in imperialCharacters, regulars in
     // characters; pre-fix the resolver only queried `characters`, so imperial
     // bond_coupon/bond_maturity rows shipped with subjectName="" and rendered
@@ -253,6 +253,7 @@ export async function emitBondTurnLedger(args: {
             .toArray()
         : [],
     ]);
+    const thresholds = await thresholdsPromise;
     const regularNameById = new Map(
       regularNameDocs.map((c) => [c._id.toString(), c.name as string])
     );

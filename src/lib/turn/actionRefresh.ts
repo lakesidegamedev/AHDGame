@@ -234,7 +234,7 @@ export async function processActionRefresh(
   };
 
   const turn = turnNumber ?? gameState?.currentTurn ?? 0;
-  await withTurnValueSettlement(db, "actor-stat-refresh", turn, async (txDb) => {
+  const actorRefresh = withTurnValueSettlement(db, "actor-stat-refresh", turn, async (txDb) => {
     const fresh =
       characters.length === 0
         ? []
@@ -265,8 +265,11 @@ export async function processActionRefresh(
             )
             .toArray();
     await refreshActorStats(txDb, fresh, config, now, turn, preloadedRoles);
-    await decayNppStats(txDb, executives, accountability, preloadedNpps);
   });
+  const nppRefresh = withTurnValueSettlement(db, "npp-stat-refresh", turn, (txDb) =>
+    decayNppStats(txDb, executives, accountability, preloadedNpps)
+  );
+  await Promise.all([actorRefresh, nppRefresh]);
 }
 
 interface PreloadedActionRefreshRoles {

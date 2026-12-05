@@ -32,6 +32,7 @@ import { processPoliticalMetricsDynamics } from "@/lib/turn/politicalMetricsDyna
 import { syncAllPartyChairHeadsOfState } from "@/lib/turn/partyChairHeadOfState";
 import { processCrisisTurn } from "@/lib/turn/crisisTurn";
 import { notifyCrisisChanges } from "@/lib/crises/inboxAlerts";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { processCrisisV2Turn } from "@/lib/turn/crisisV2Turn";
 import { processFrontierRaces } from "@/lib/frontierRaces/service";
 import { processMinisterialOrders } from "@/lib/turn/ministerialOrderProcessing";
@@ -128,10 +129,9 @@ export async function executeStateEffectsAndNationalAggregation(
       const processed = await processCrisisTurn(db, newTurn, currentYear, {
         pauseOpenings: pauseCrisisOpenings,
       });
-      // A failed inbox alert must never fail the crisis phase.
-      await notifyCrisisChanges(db, newTurn).catch((err) =>
-        console.error("[crisisTurn] inbox alerts failed:", err)
-      );
+      deferAfterTurn("crisisTurn.inboxAlerts", async () => {
+        await notifyCrisisChanges(db, newTurn);
+      });
       return processed;
     });
     // Same stateMetrics writers as crisisTurn, so it stays inside this chain.
@@ -141,18 +141,13 @@ export async function executeStateEffectsAndNationalAggregation(
     return { crisisResult, crisisV2Result };
   })();
   const militaryPrerequisites = (async () => {
-    const [, intelligenceResult] = await runParallelPhases(
-      runtime,
-      ["frontierRaces", () => processFrontierRaces(db, newTurn)],
-      ["intelligenceTurn", () => processIntelligenceTurn(db, newTurn)]
-    );
     const navairResult = await runtime.runPhase("navairOperations", () =>
       processNavairTurn(db, newTurn)
     );
     const ministerialOrdersResult = await runtime.runPhase("ministerialOrders", () =>
       processMinisterialOrders(newTurn, gameNow)
     );
-    return { intelligenceResult, navairResult, ministerialOrdersResult };
+    return { navairResult, ministerialOrdersResult };
   })();
   // Regional budgets use staggered turns (see regionalBudgetCadence.ts). A phase
   // that is not due is marked skipped so turn logs and turndiag still list it.
@@ -193,6 +188,8 @@ export async function executeStateEffectsAndNationalAggregation(
       : runRegionalBudgetPhase(name, fn);
   const [
     { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult },
+    ,
+    ,
     demoEffectResult,
     bucketDecayResult,
     ,
@@ -264,6 +261,8 @@ export async function executeStateEffectsAndNationalAggregation(
       resolveDriftCadence(configured, context.config?.simSandbox === true);
     return Promise.all([
       policyEffectsPromise,
+      runtime.runPhase("frontierRaces", () => processFrontierRaces(db, newTurn)),
+      runtime.runPhase("intelligenceTurn", () => processIntelligenceTurn(db, newTurn)),
       (async () => {
         const effectsCadence = cadence(
           runtimeConfig.demographicEffectsEveryTurns() ?? runtimeConfig.demographicEveryTurns()
@@ -288,9 +287,15 @@ export async function executeStateEffectsAndNationalAggregation(
       // bucketApprovalDecay (snapshot tx on npps) and nppStanceDrift (bulkWrite
       // on npps) are chained to prevent WiredTiger WriteConflict aborts.
       (async () => {
-        const decay = await runtime.runPhase("bucketApprovalDecay", () =>
-          processBucketApprovalDecay(newTurn)
-        );
+        const approvalCadence = context.config?.simSandbox || gameState.fastMode ? 1 : 4;
+        const decay =
+          newTurn % approvalCadence === 3 % approvalCadence
+            ? await runtime.runPhase("bucketApprovalDecay", () =>
+                processBucketApprovalDecay(newTurn, approvalCadence)
+              )
+            : await runtime
+                .markPhaseSkipped("bucketApprovalDecay", "conditional", "cadence")
+                .then(() => null);
         await runtime.runPhase("nppStanceDrift", () => processNppStanceDrift(db, newTurn));
         return decay;
       })(),

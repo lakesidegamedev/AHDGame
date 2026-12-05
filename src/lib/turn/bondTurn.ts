@@ -327,7 +327,7 @@ async function processBondTurnInScope(
   invalidateSovereignPricingSnapshot();
   steps.mark("sovereignLegislative");
 
-  const [activeBonds, centralBanks, funds] = await waitForBondWork([
+  const [activeBonds, centralBanks, funds, pricing] = await waitForBondWork([
     frozenBondTurnInput(
       db,
       "bonds",
@@ -376,6 +376,7 @@ async function processBondTurnInScope(
     indexFundsCollection<Document>(db)
       .find({}, { projection: { anchorCurrencyCode: 1 } })
       .toArray(),
+    loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
   ]);
   steps.mark("load.frozenActiveBonds");
 
@@ -439,7 +440,7 @@ async function processBondTurnInScope(
       if (h.corporationId) holderCorpIds.add(h.corporationId.toString());
   }
   const allCorpIds = new Set([...corpIds, ...holderCorpIds]);
-  const [corporations, { quoteContext, fxByCurrency, spreadStrengths }] = await waitForBondWork([
+  const [corporations, placement] = await waitForBondWork([
     frozenBondTurnInput<Corporation>(
       db,
       "corporations",
@@ -470,8 +471,9 @@ async function processBondTurnInScope(
               .toArray(),
       worldId
     ),
-    loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
+    placeUnsoldBondUnits(db, turn, now),
   ]);
+  const { quoteContext, fxByCurrency, spreadStrengths } = pricing;
   steps.mark("load.corporationsAndPricing");
   const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
   const natcorpIds = new Set(
@@ -486,7 +488,6 @@ async function processBondTurnInScope(
   );
 
   // Newly placed units start earning after the servicing snapshot.
-  const placement = await placeUnsoldBondUnits(db, turn, now);
   steps.mark("load.placeUnsold");
   if (placement.unitsPlaced > 0) {
     await settlePlacementProceeds(db, placement, fxByCurrency, now);
@@ -1202,7 +1203,10 @@ async function processBondTurnInScope(
       const couponChars = await (
         await getCharactersCollection(db)
       )
-        .find({ _id: { $in: couponCharIds } })
+        .find(
+          { _id: { $in: couponCharIds } },
+          { projection: { _id: 1, name: 1, countryId: 1, homeCurrency: 1 } }
+        )
         .toArray();
       const charById = new Map(couponChars.map((c) => [c._id.toString(), c]));
       for (const [id, char] of charById) charNameById.set(id, char.name);
