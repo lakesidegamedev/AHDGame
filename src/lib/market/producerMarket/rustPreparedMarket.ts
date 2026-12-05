@@ -11,6 +11,7 @@ import {
   marketOrderFlagsSlot,
   marketOrderUnitsSlot,
   marketQuantityGroup,
+  marketSpendGroup,
   packRustMarket,
   rustMarketBinaryKernel,
   rustProducerMarketMode,
@@ -30,10 +31,15 @@ export function canPrepareRustSettleProducerMarket(
   return rustProducerMarketMode() === "on" && rustMarketBinaryKernel(input) !== null;
 }
 
-export function prepareRustSettleProducerMarket(input: RustMarketInput): PreparedRustMarket | null {
+export function prepareRustSettleProducerMarket(
+  input: RustMarketInput,
+  buyerOrderIds: readonly string[] = input.orders.map((order) => order.id)
+): PreparedRustMarket | null {
   if (rustProducerMarketMode() !== "on") return null;
   const settle = rustMarketBinaryKernel(input);
-  return settle ? new PreparedRustMarket(input, packRustMarket(input, true), settle) : null;
+  return settle
+    ? new PreparedRustMarket(input, packRustMarket(input, true), settle, buyerOrderIds)
+    : null;
 }
 
 export class PreparedRustMarket {
@@ -46,12 +52,16 @@ export class PreparedRustMarket {
   private readonly baseFlags: number;
   private wholeUnits = true;
   private planningValues: Float64Array = new Float64Array(0);
+  private readonly buyerIds: Set<string>;
+  private readonly buyerOrders = new Map<string, PurchaseOrder>();
 
   constructor(
     private readonly input: RustMarketInput,
     private readonly packed: PackedRustMarket,
-    private readonly settle: BinaryKernel
+    private readonly settle: BinaryKernel,
+    buyerOrderIds: readonly string[]
   ) {
+    this.buyerIds = new Set(buyerOrderIds);
     this.baseFlags = packed.u32s[0] & ~(HF_TRACK_COUNTRY_BOOKS | HF_OMIT_RECEIPT_FILLS);
     this.offerUnits = Float64Array.from(input.offers, (offer) => offer.units);
     this.creditStart = input.accounts.length;
@@ -67,6 +77,60 @@ export class PreparedRustMarket {
 
   orderIndex(id: string) {
     return this.packed.orderIdxById.get(id);
+  }
+
+  patchBuyerOrdersIfCompatible(consumerOrders: readonly PurchaseOrder[]): boolean {
+    if (consumerOrders.length !== this.buyerIds.size) return false;
+    const groups = new Map<string, number>();
+    const seen = new Set<string>();
+    for (const order of consumerOrders) {
+      const index = this.orderIndex(order.id);
+      if (!this.buyerIds.has(order.id) || index === undefined || seen.has(order.id)) return false;
+      seen.add(order.id);
+      const original = this.input.orders[index];
+      if (
+        original.accountId !== order.accountId ||
+        original.commodity !== order.commodity ||
+        original.book !== order.book ||
+        original.maximumUnitPrice !== order.maximumUnitPrice ||
+        original.wholeUnits !== order.wholeUnits ||
+        original.priority !== order.priority ||
+        original.supplierOfferId !== order.supplierOfferId ||
+        original.contractUnitPrice !== order.contractUnitPrice ||
+        original.countryId !== order.countryId ||
+        original.stateId !== order.stateId ||
+        original.demandStep !== order.demandStep ||
+        original.storeRouted !== order.storeRouted ||
+        original.afterMarket !== order.afterMarket ||
+        original.spendGroup?.id !== order.spendGroup?.id ||
+        (original.maximumSpend == null) !== (order.maximumSpend == null) ||
+        original.quantityGroup?.id !== order.quantityGroup?.id ||
+        original.quantityGroup?.maximumUnits !== order.quantityGroup?.maximumUnits
+      )
+        return false;
+      if (order.spendGroup) {
+        const prior = groups.get(order.spendGroup.id);
+        if (prior !== undefined && prior !== order.spendGroup.maximumSpend) return false;
+        groups.set(order.spendGroup.id, order.spendGroup.maximumSpend);
+      }
+    }
+    const spendStart = this.packed.quantityGroupF64Start + this.packed.u32s[9];
+    for (const order of consumerOrders) {
+      const index = this.orderIndex(order.id)!;
+      const slot = marketOrderUnitsSlot(this.packed, index);
+      this.packed.f64s[slot] = nonNegative(order.units, "order units");
+      this.packed.f64s[slot + 2] =
+        order.maximumSpend == null ? 0 : nonNegative(order.maximumSpend, "order spending limit");
+      if (order.spendGroup) {
+        const group = marketSpendGroup(this.packed, index);
+        this.packed.f64s[spendStart + group] = nonNegative(
+          order.spendGroup.maximumSpend,
+          "spend group limit"
+        );
+      }
+      this.buyerOrders.set(order.id, order);
+    }
+    return true;
   }
 
   accountIndex(id: string) {
@@ -153,6 +217,23 @@ export class PreparedRustMarket {
     return { accountCash: (index: number) => values[index] };
   }
 
+  settleStorePass() {
+    this.setWholeUnits(true);
+    const { u32s, f64s } = this.packed;
+    u32s[0] = (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS;
+    const bytes = this.settle(u32s, f64s);
+    const values = new Float64Array(
+      bytes.buffer,
+      bytes.byteOffset + MARKET_OUTPUT_HEADER_BYTES,
+      this.outputLength
+    );
+    return {
+      cost: (index: number) =>
+        values[this.outputOrderStart + index * MARKET_OUTPUT_ORDER_WIDTH + 1],
+      accountCash: (index: number) => values[index],
+    };
+  }
+
   settleFullPass({
     trackCountryBooks = this.input.trackCountryBooks,
     omitReceiptFills = this.input.omitReceiptFills,
@@ -183,7 +264,8 @@ export class PreparedRustMarket {
     let orders: PurchaseOrder[] | undefined;
     const groups = new Map<string, NonNullable<PurchaseOrder["quantityGroup"]>>();
     for (let i = 0; i < this.input.orders.length; i++) {
-      const order = this.input.orders[i];
+      const original = this.input.orders[i];
+      const order = this.buyerOrders.get(original.id) ?? original;
       const units = f64s[marketOrderUnitsSlot(this.packed, i)];
       const baseGroup = order.quantityGroup;
       let quantityGroup = baseGroup;
@@ -197,7 +279,7 @@ export class PreparedRustMarket {
           }
         }
       }
-      if (!Object.is(units, order.units) || quantityGroup !== baseGroup) {
+      if (order !== original || !Object.is(units, order.units) || quantityGroup !== baseGroup) {
         (orders ??= [...this.input.orders])[i] = {
           ...order,
           units,
@@ -294,6 +376,14 @@ export function bindPreparedProductionMarket(
       for (const value of cash.values()) market.setAccountCash(index++, value);
       return market.settleCreditPass();
     },
+    settleStorePass: () => {
+      patch();
+      let index = 0;
+      for (const value of cash.values()) market.setAccountCash(index++, value);
+      return market.settleStorePass();
+    },
+    patchBuyerOrdersIfCompatible: (orders: readonly PurchaseOrder[]) =>
+      market.patchBuyerOrdersIfCompatible(orders),
     orderIndex: (id: string) => market.orderIndex(id),
     creditAccounts,
   };

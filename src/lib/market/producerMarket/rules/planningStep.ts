@@ -38,5 +38,6 @@ export function dampProducerPlanningStep(
     );
     return previous + Math.sign(delta) * step;
   }
-  return target <= previous ? target : (previous + target) / 2;
+  if (target <= previous) return target;
+  return previous + (target - previous) * (reversalCount === 0 && previousDelta > 0 ? 0.75 : 0.5);
 }

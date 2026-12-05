@@ -397,7 +397,13 @@ export async function stageReceiptChunks(
   // Content hash is the primary key. Mongo's built-in unique _id index is sufficient.
   // Split large chunk sets into bounded parallel batches to overlap wire and server time.
   const collection = producerEconomyTurnChunksCollection<ReceiptChunk>(db);
-  const ops = chunks.map((chunk) => ({
+  const existing = await collection
+    .find({ _id: { $in: chunks.map((chunk) => chunk._id) } }, { projection: { _id: 1 } })
+    .toArray();
+  const existingIds = new Set(existing.map((chunk) => chunk._id));
+  const missing = chunks.filter((chunk) => !existingIds.has(chunk._id));
+  if (missing.length === 0) return;
+  const ops = missing.map((chunk) => ({
     updateOne: { filter: { _id: chunk._id }, update: { $setOnInsert: chunk }, upsert: true },
   }));
   const inserted = new Set<string>();
@@ -405,19 +411,24 @@ export async function stageReceiptChunks(
     for (const id of Object.values(ids)) inserted.add(String(id));
   };
   const CHUNK_WRITE_LANES = 8;
-  if (ops.length <= 8) {
-    noteInserted((await collection.bulkWrite(ops, { ordered: false })).upsertedIds);
-  } else {
-    const batchSize = Math.ceil(ops.length / CHUNK_WRITE_LANES);
-    const batches: (typeof ops)[] = [];
-    for (let i = 0; i < ops.length; i += batchSize) {
-      batches.push(ops.slice(i, i + batchSize));
+  try {
+    if (ops.length <= 8) {
+      noteInserted((await collection.bulkWrite(ops, { ordered: false })).upsertedIds);
+    } else {
+      const batchSize = Math.ceil(ops.length / CHUNK_WRITE_LANES);
+      const batches: (typeof ops)[] = [];
+      for (let i = 0; i < ops.length; i += batchSize) {
+        batches.push(ops.slice(i, i + batchSize));
+      }
+      await runInLanes(batches, CHUNK_WRITE_LANES, async (batch) => {
+        noteInserted((await collection.bulkWrite(batch, { ordered: false })).upsertedIds);
+      });
     }
-    await runInLanes(batches, CHUNK_WRITE_LANES, async (batch) => {
-      noteInserted((await collection.bulkWrite(batch, { ordered: false })).upsertedIds);
-    });
+  } catch (error) {
+    if (!(error && typeof error === "object" && "code" in error && error.code === 11000))
+      throw error;
   }
-  const verify = chunks.filter((chunk) => {
+  const verify = missing.filter((chunk) => {
     const encoded = encodedChunks.get(chunk);
     return (
       !inserted.has(chunk._id) || encoded?.id !== chunk._id || encoded.payload !== chunk.payload
