@@ -328,10 +328,17 @@ export function marketRoomUnits(
 export interface PlacementSectorFacts {
   shortage: Map<string, number>;
   peakShortage: Map<string, number>;
+  inputAvailability: Map<string, number | null>;
+  fragileTarget: Map<string, { commodity: CommodityType; ratio: number } | null>;
 }
 
 export function createPlacementSectorFacts(): PlacementSectorFacts {
-  return { shortage: new Map(), peakShortage: new Map() };
+  return {
+    shortage: new Map(),
+    peakShortage: new Map(),
+    inputAvailability: new Map(),
+    fragileTarget: new Map(),
+  };
 }
 
 /** Read a remembered value, or compute and remember it. */
@@ -409,29 +416,34 @@ export function hasEnterableHeadroom(
   sectors: CorporateSector[],
   candidatesByCountry: Map<string, MarketCandidate[]>,
   stateControlled: ReadonlySet<string>,
-  plantsEnabled: boolean,
-  eraUnitScale: number,
+  _plantsEnabled: boolean,
+  _eraUnitScale: number,
   signals?: PlacementSignals
 ): boolean {
-  const frontier = expansionFrontierStates(corp.countryId, corp.headquartersState, sectors);
-  return (
-    findBestMarketCandidate(
-      corp.countryId,
-      corp.headquartersState,
-      corp.type,
-      corp.secondaryType,
-      new Set(sectors.map((sec) => bucketKey(sec.stateId, sec.sectorType))),
-      candidatesByCountry,
-      stateControlled,
-      () => null,
-      plantsEnabled,
-      eraUnitScale,
-      signals,
-      frontier,
-      undefined,
-      true
-    ) !== null
-  );
+  const countryCandidates = candidatesByCountry.get(corp.countryId);
+  if (!countryCandidates || countryCandidates.length === 0) return false;
+  const existingBuckets = new Set(sectors.map((sec) => bucketKey(sec.stateId, sec.sectorType)));
+  const facts = signals?.sectorFacts;
+  const inputAvailabilityOf = (us: MarketCandidate): number | null | undefined => {
+    if (!signals?.foundingInputAvailabilityOf) return undefined;
+    if (!facts) return signals.foundingInputAvailabilityOf(us);
+    const cached = facts.inputAvailability.get(us.key);
+    if (cached !== undefined) return cached;
+    const val = signals.foundingInputAvailabilityOf(us);
+    facts.inputAvailability.set(us.key, val);
+    return val;
+  };
+  for (const us of countryCandidates) {
+    if (existingBuckets.has(us.key)) continue;
+    if (us.sectorType === "extraction" && !((signals?.extractionHeadroomOf?.(us.stateId) ?? 0) > 0))
+      continue;
+    if (!(marketRoomUnits(signals, us) > 0)) continue;
+    if (stateControlled.has(us.key)) continue;
+    if (isMarketSaturated(signals?.marketSaturationOf?.(us))) continue;
+    if (isInputStarved(inputAvailabilityOf(us))) continue;
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -491,6 +503,16 @@ export function findBestMarketCandidate(
     us.sectorType !== "extraction" || (signals?.extractionHeadroomOf?.(us.stateId) ?? 0) > 0;
   const marketSizeOf = (us: MarketCandidate) => (hasDeposit(us) ? marketRoomUnits(signals, us) : 0);
 
+  const facts = signals?.sectorFacts;
+  const inputAvailabilityOf = (us: MarketCandidate): number | null | undefined => {
+    if (!signals?.foundingInputAvailabilityOf) return undefined;
+    if (!facts) return signals.foundingInputAvailabilityOf(us);
+    const cached = facts.inputAvailability.get(us.key);
+    if (cached !== undefined) return cached;
+    const val = signals.foundingInputAvailabilityOf(us);
+    facts.inputAvailability.set(us.key, val);
+    return val;
+  };
   const candidates: MarketCandidate[] = [];
   if (stats) {
     stats.occupiedExcluded = 0;
@@ -501,7 +523,7 @@ export function findBestMarketCandidate(
     stats.inputStarvedExcluded = 0;
   }
   for (const us of countryCandidates) {
-    if (existingBuckets.has(bucketKey(us.stateId, us.sectorType))) {
+    if (existingBuckets.has(us.key)) {
       if (stats) stats.occupiedExcluded! += 1;
       continue;
     }
@@ -512,7 +534,7 @@ export function findBestMarketCandidate(
       }
       continue;
     }
-    if (stateControlled.has(bucketKey(us.stateId, us.sectorType))) {
+    if (stateControlled.has(us.key)) {
       if (stats) stats.stateControlledExcluded! += 1;
       continue;
     }
@@ -524,7 +546,7 @@ export function findBestMarketCandidate(
     }
     // A plant whose scarcest input the state cannot deliver runs a fraction of
     // nameplate and deepens the shortage starving it.
-    if (isInputStarved(signals?.foundingInputAvailabilityOf?.(us))) {
+    if (isInputStarved(inputAvailabilityOf(us))) {
       if (stats) stats.inputStarvedExcluded! += 1;
       continue;
     }
@@ -550,7 +572,7 @@ export function findBestMarketCandidate(
     if (!signals?.preferEmptyMarkets || !activeMarketBuckets) return list;
     const uncovered = list.filter(
       (candidate) =>
-        !activeMarketBuckets.has(bucketKey(candidate.stateId, candidate.sectorType)) &&
+        !activeMarketBuckets.has(candidate.key) &&
         (!plantsEnabled ||
           marketSizeOf(candidate) >= foundingStarterUnits(candidate.sectorType as CorporationType))
     );
@@ -561,7 +583,6 @@ export function findBestMarketCandidate(
   // Shortage at the candidate's own state when a state price exists, country
   // otherwise. This is what routes a founding to the state that is actually
   // starved instead of treating every state in the country as one market.
-  const facts = signals?.sectorFacts;
   const factKey = (c: MarketCandidate) => `${c.key}|${countryId}`;
   const shortageOf = (c: MarketCandidate) =>
     remembered(facts?.shortage, factKey(c), () =>
@@ -594,28 +615,37 @@ export function findBestMarketCandidate(
     };
   };
   const candidateScore = memoOf(score);
-  const byScore = (a: MarketCandidate, b: MarketCandidate) => candidateScore(b) - candidateScore(a);
   const candidatePriceRatioOf =
     (c: MarketCandidate): CommodityPriceRatioFn =>
     (commodity, cid) =>
       signals?.statePriceRatioOf?.(commodity, c.stateId) ?? priceRatioOf(commodity, cid);
-  const fragileScore = (c: MarketCandidate): number => {
-    if (signals?.fragileMarketCountryEligible?.(c.countryId) === false) return 0;
+  const resolveFragileTarget = (
+    c: MarketCandidate
+  ): { commodity: CommodityType; ratio: number } | null => {
+    if (signals?.fragileMarketCountryEligible?.(c.countryId) === false) return null;
+    const fKey = factKey(c);
+    if (facts && facts.fragileTarget.has(fKey)) return facts.fragileTarget.get(fKey)!;
+    const priceFn = candidatePriceRatioOf(c);
     const commodity = fragileMarketCommodityForSector(
       c.sectorType,
       c.countryId,
-      candidatePriceRatioOf(c),
+      priceFn,
       fragileSupplyGate(c.sectorType, c.stateId, signals)
     );
-    if (!commodity) return 0;
-    const ratio = candidatePriceRatioOf(c)(commodity, c.countryId) ?? 0;
+    const result = commodity ? { commodity, ratio: priceFn(commodity, c.countryId) ?? 0 } : null;
+    facts?.fragileTarget.set(fKey, result);
+    return result;
+  };
+  const fragileScore = (c: MarketCandidate): number => {
+    const target = resolveFragileTarget(c);
+    if (!target) return 0;
     // A mine is sized by the deposit of the resource it is founded to extract,
     // not by the state's other deposits: a timber state has no rare earth room.
     const size =
       c.sectorType === "extraction" && signals?.extractionResourceHeadroomOf
-        ? fragileDepositHeadroom(signals, c.stateId, commodity)
+        ? fragileDepositHeadroom(signals, c.stateId, target.commodity)
         : marketSizeOf(c);
-    let result = size * ratio;
+    let result = size * target.ratio;
     if (c.stateId === hqState) result *= HQ_STATE_SCORE_BONUS;
     return result;
   };
@@ -641,11 +671,23 @@ export function findBestMarketCandidate(
     );
   const candidatePeakShortage = memoOf(peakShortageOf);
   const candidateFragileScore = memoOf(fragileScore);
-  const byFragileScore = (a: MarketCandidate, b: MarketCandidate) =>
-    candidateFragileScore(b) - candidateFragileScore(a);
   // Highest market-weighted score wins; the HQ state gets a score bonus, not
-  // the old unconditional first pick (see HQ_STATE_SCORE_BONUS).
-  const best = (list: MarketCandidate[]) => list.sort(byScore)[0];
+  // the old unconditional first pick (see HQ_STATE_SCORE_BONUS). Strictly `>`
+  // preserves the first-element tie-break of stable sort in O(n) without sorting.
+  const bestBy = (list: MarketCandidate[], scoreFn: (c: MarketCandidate) => number) => {
+    let winner = list[0];
+    let winnerScore = scoreFn(winner);
+    for (let i = 1; i < list.length; i++) {
+      const candidate = list[i];
+      const s = scoreFn(candidate);
+      if (s > winnerScore) {
+        winner = candidate;
+        winnerScore = s;
+      }
+    }
+    return winner;
+  };
+  const best = (list: MarketCandidate[]) => bestBy(list, candidateScore);
 
   const physicallyShort = memoOf((c: MarketCandidate) =>
     isPhysicallyShort(signals?.unmetDemandUnitsOf, () =>
@@ -662,10 +704,10 @@ export function findBestMarketCandidate(
   // bypass), but crossing types needs a physical shortage.
   if (signals?.preferFragileMarketSupply) {
     const fragileCandidates = entryCandidates.filter(
-      (c) => fragileScore(c) > 0 && (inType(c) || physicallyShort(c))
+      (c) => candidateFragileScore(c) > 0 && (inType(c) || physicallyShort(c))
     );
     if (fragileCandidates.length > 0) {
-      return fragileCandidates.sort(byFragileScore)[0];
+      return bestBy(fragileCandidates, candidateFragileScore);
     }
   }
 
@@ -679,11 +721,11 @@ export function findBestMarketCandidate(
     signals?.hasSameTypeNppIn ? !signals.hasSameTypeNppIn(c.countryId, c.sectorType) : true;
   const critical = entryCandidates.filter(
     (c) =>
-      physicallyShort(c) &&
+      noSameTypeBuilder(c) &&
       candidatePeakShortage(c) >= ESSENTIAL_SHORTAGE_SCORE &&
-      noSameTypeBuilder(c)
+      physicallyShort(c)
   );
-  if (critical.length > 0) return critical.sort(byScore)[0];
+  if (critical.length > 0) return best(critical);
 
   // Then the corp's own field. A sector outside the primary or secondary type
   // carries SECTOR_TYPE_MISMATCH_PENALTY (-15pp) for as long as it runs: on
@@ -701,9 +743,9 @@ export function findBestMarketCandidate(
   // A corp with no market in its own field may still fill another essential
   // shortage, physically confirmed.
   const otherCritical = entryCandidates.filter(
-    (c) => physicallyShort(c) && candidatePeakShortage(c) >= ESSENTIAL_SHORTAGE_SCORE
+    (c) => candidatePeakShortage(c) >= ESSENTIAL_SHORTAGE_SCORE && physicallyShort(c)
   );
-  if (otherCritical.length > 0) return otherCritical.sort(byScore)[0];
+  if (otherCritical.length > 0) return best(otherCritical);
 
   // No open-market tier for founding: a sector outside the corp's primary or
   // secondary type carries SECTOR_TYPE_MISMATCH_PENALTY (-15pp) for as long as

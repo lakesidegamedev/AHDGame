@@ -20,6 +20,7 @@ import type {
   ProducerEconomyResult,
   ProducerPlanningExecution,
 } from "./productionTypes";
+import { dampProducerPlanningStep } from "./rules/planningStep";
 import {
   producerPlanningSiteChange,
   producerPlanningStop,
@@ -955,6 +956,7 @@ export function advanceProducerEconomy(
       };
     })
   );
+  const previousPlanningDeltas = new Float64Array(plans.length);
   for (let pass = 0; pass < passes; pass++) {
     const passStarted = performance.now();
     market = trial(false, planningBuyerOrders, true);
@@ -991,8 +993,7 @@ export function advanceProducerEconomy(
       const madeDo = makeDoOutput(originalPlan.get(p.id)!, fills);
       const resale = storeResale.get(p.id);
       const target = resale == null ? madeDo : Math.min(madeDo, resale);
-      // Falls apply at once; rises are damped so the cycle settles.
-      const damped = target <= previous ? target : (previous + target) / 2;
+      const damped = dampProducerPlanningStep(previous, target, previousPlanningDeltas[pi]);
       // A plan that has decayed to a negligible share of the original is zero.
       const next = damped < originalPlan.get(p.id)! * 1e-9 ? 0 : damped;
       const siteChange = producerPlanningSiteChange(
@@ -1005,7 +1006,9 @@ export function advanceProducerEconomy(
         changed = true;
         planning.siteChanges.push(siteChange);
       }
-      plannedById.set(p.id, Math.max(0, Math.min(originalPlan.get(p.id)!, next)));
+      const planned = Math.max(0, Math.min(originalPlan.get(p.id)!, next));
+      previousPlanningDeltas[pi] = planned - previous;
+      plannedById.set(p.id, planned);
     }
     planning.passes = pass + 1;
     clock.lap("planningOtherMs");

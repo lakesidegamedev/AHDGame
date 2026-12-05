@@ -431,7 +431,7 @@ export function toParty(
 
 /**
  * Refresh the AI corporations' standing listings: upsert what the rules want
- * (only when terms moved or the listing nears expiry), delete the rest. Three
+ * (only when terms moved or the listing nears expiry), delete the rest. Two
  * batched calls regardless of corporation count.
  */
 export async function syncAiSupplyListings(
@@ -734,7 +734,10 @@ export async function processNppSupplyAgreements(
       globalPrice?: number;
       nationalPrices?: Record<string, number>;
     }>(db)
-      .find({})
+      .find(
+        {},
+        { projection: { commodity: 1, turn: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
+      )
       .toArray(),
     gameStateCollection(db).findOne(
       { _id: "current" },
@@ -947,7 +950,8 @@ export async function processNppSupplyAgreements(
                   },
                 },
               };
-            })
+            }),
+          { ordered: false }
         )
       : null,
     cancellations.length > 0
@@ -966,7 +970,8 @@ export async function processNppSupplyAgreements(
                 },
               },
             },
-          }))
+          })),
+          { ordered: false }
         )
       : null,
   ]);
