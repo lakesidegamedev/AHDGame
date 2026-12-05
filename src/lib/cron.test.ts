@@ -1269,7 +1269,7 @@ describe("cron jobs", () => {
     });
     mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
     const { initializeCronJobs, restartCronWithSchedule, stopCronJobs } = await import("./cron");
-    const schedules = ["12 * * * *", "19,26 * * * *", "39 * * * *", "48 * * * *"];
+    const schedules = ["12,16 * * * *", "19,26 * * * *", "39 * * * *", "48 * * * *"];
 
     await initializeCronJobs();
     for (const schedule of schedules) await findScheduledCallback(schedule)();
