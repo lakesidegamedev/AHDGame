@@ -18,6 +18,10 @@ import { processUnionsTurn } from "@/lib/turn/unions";
 import { processNppUnionBehavior } from "@/lib/turn/unions/nppUnionBehavior";
 import { processDecolonizationTurn } from "@/lib/turn/decolonizationTurn";
 import { runNppCorporateAttacksPhase } from "@/lib/turn/nppCorporateAttacks";
+import {
+  nppPhaseCompletedSubhour,
+  runNppPhaseWithHourlyFallback,
+} from "@/lib/turn/subhour/nppSubhourTick";
 import { processTreasuryTurn } from "@/lib/turn/treasuryTurn";
 import { processDepartmentProgramSettlement } from "@/lib/turn/departmentProgramSettlement";
 import { processCommodityPriceTurn } from "@/lib/turn/commodityPriceTurn";
@@ -160,11 +164,7 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
             "Skipped because an admin paused corporation actions."
           );
         } else {
-          // NPP Autonomy V2.2, autonomous NPP corporate aggression. Runs after
-          // the corporation phase settles finances/MS so attacks see the turn's
-          // up-to-date balances. Self-gates per attacker country on
-          // nppAutonomyAtLeast(v2); a no-op below the comingle tier.
-          await runtime.runPhase("nppCorporateAttacks", () =>
+          await runNppPhaseWithHourlyFallback(context, runtime, "nppCorporateAttacks", () =>
             runNppCorporateAttacksPhase(gameNow, newTurn)
           );
           // Market recovery stage 5: AI companies hand one off-type plant each
@@ -182,16 +182,22 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // read using last turn's persisted value, consistent with the rest of
         // the labour system's one-turn lag.
         await runtime.runPhase("unionsTurn", () => processUnionsTurn(context.db, newTurn));
-        // Dues may write character documents also updated by party influence.
-        // NPP bargaining uses the settled union roster and its own writes.
-        await runParallelPhases(
-          runtime,
-          ["nppUnionBehavior", () => processNppUnionBehavior(context.db, newTurn)],
-          [
-            "partyInfluenceTurn",
-            () => processPartyInfluenceTurn(characters, config, gameNow, newTurn),
-          ]
-        );
+        const partyInfluence = () =>
+          processPartyInfluenceTurn(characters, config, gameNow, newTurn);
+        if (nppPhaseCompletedSubhour(context, "nppUnionBehavior")) {
+          await runtime.markPhaseSkipped(
+            "nppUnionBehavior",
+            "conditional",
+            "handled in sub-hour tick"
+          );
+          await runtime.runPhase("partyInfluenceTurn", partyInfluence, { checkpoint: true });
+        } else {
+          await runParallelPhases(
+            runtime,
+            ["nppUnionBehavior", () => processNppUnionBehavior(context.db, newTurn)],
+            ["partyInfluenceTurn", partyInfluence]
+          );
+        }
 
         // Decolonization. Runs on the in-game year boundary only.
         await runtime.runPhase("decolonization", () =>

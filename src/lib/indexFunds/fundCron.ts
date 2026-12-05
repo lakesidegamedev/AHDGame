@@ -203,10 +203,20 @@ async function publishReadyFundNavs(db: Db, prepared: NavPreparation[]): Promise
  */
 export interface IndexFundCronOptions {
   currentTurn?: number;
+  heavyPassCadence?: "alternating" | "every-turn";
   /** Test seam: claim budget for the queued-redemption pass. */
   queuedRedemptionClaimsPerPass?: number;
   /** Allow command-count tests to exercise the per-order config reads. */
   reuseRebalanceReads?: boolean;
+}
+
+export function getIndexFundHeavyPasses(options?: IndexFundCronOptions) {
+  const turn = options?.currentTurn ?? 0;
+  const both = options?.heavyPassCadence === "every-turn" || turn <= 2;
+  return {
+    deployBondReserves: both || turn % 2 === 0,
+    refreshEquityQuotes: both || turn % 2 === 1,
+  };
 }
 
 export async function runIndexFundCron(
@@ -241,6 +251,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     errors: [],
   };
   const currentTurn = options?.currentTurn ?? 0;
+  const { deployBondReserves, refreshEquityQuotes } = getIndexFundHeavyPasses(options);
 
   try {
     await recoverAllFundFloatSettlements(db);
@@ -485,7 +496,11 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     result.navUpdates++;
     if (preparation.warning) result.errors.push(preparation.warning);
     try {
-      if (preparation.queuedUnits <= 0 && preparation.fund.mandate?.mode !== "picked_stocks") {
+      if (
+        deployBondReserves &&
+        preparation.queuedUnits <= 0 &&
+        preparation.fund.mandate?.mode !== "picked_stocks"
+      ) {
         bondPools ??= await loadBondPoolsByCurrency(db);
         const bondDeploy = await deployBondReserveFromCash(
           db,
@@ -1004,76 +1019,90 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // mutation has settled. Disabling the gate cancels and refunds prior bids in
   // the same pass, providing an immediate rollback path.
   try {
-    const activeQuoteFunds = await listActiveFunds(db);
-    const [quoteBondValueByFundId, currentQueuedUnits] = await Promise.all([
-      sumFundBondHoldingsByFundId(db, activeQuoteFunds, exchangeRates),
-      loadQueuedRedemptionUnitsByFundId(
+    if (refreshEquityQuotes) {
+      const activeQuoteFunds = await listActiveFunds(db);
+      const [quoteBondValueByFundId, currentQueuedUnits] = await Promise.all([
+        sumFundBondHoldingsByFundId(db, activeQuoteFunds, exchangeRates),
+        loadQueuedRedemptionUnitsByFundId(
+          db,
+          activeQuoteFunds.map((fund) => fund._id)
+        ),
+      ]);
+      const openBidsByFundId = await loadOpenBuyBidsByFundId(
         db,
-        activeQuoteFunds.map((fund) => fund._id)
-      ),
-    ]);
-    const openBidsByFundId = await loadOpenBuyBidsByFundId(
-      db,
-      activeQuoteFunds.flatMap((fund) =>
-        fundCashBufferShortfall(fund, quoteBondValueByFundId.get(String(fund._id)) ?? 0) > 0.01
-          ? [fund._id]
-          : []
-      )
-    );
-    const quoteFunds: IndexFund[] = [];
-    for (const fund of activeQuoteFunds) {
-      const restored = await restoreFundCashBuffer(
-        db,
-        fund,
-        quoteBondValueByFundId.get(String(fund._id)) ?? 0,
-        exchangeRates,
-        currentTurn,
-        {
-          openBids: openBidsByFundId.get(String(fund._id)) ?? [],
-          thresholds: bondDeployThresholds,
-          turnLengthMinutes,
-        }
+        activeQuoteFunds.flatMap((fund) =>
+          fundCashBufferShortfall(fund, quoteBondValueByFundId.get(String(fund._id)) ?? 0) > 0.01
+            ? [fund._id]
+            : []
+        )
       );
-      quoteBondValueByFundId.set(String(fund._id), restored.bondPrincipalAnchor);
-      if (!currentQueuedUnits.has(String(fund._id))) quoteFunds.push(restored.fund);
+      const quoteFunds: IndexFund[] = [];
+      for (const fund of activeQuoteFunds) {
+        const restored = await restoreFundCashBuffer(
+          db,
+          fund,
+          quoteBondValueByFundId.get(String(fund._id)) ?? 0,
+          exchangeRates,
+          currentTurn,
+          {
+            openBids: openBidsByFundId.get(String(fund._id)) ?? [],
+            thresholds: bondDeployThresholds,
+            turnLengthMinutes,
+          }
+        );
+        quoteBondValueByFundId.set(String(fund._id), restored.bondPrincipalAnchor);
+        if (!currentQueuedUnits.has(String(fund._id))) quoteFunds.push(restored.fund);
+      }
+      const fxByCurrency = new Map<CurrencyCode, number>(
+        Object.entries(exchangeRates)
+          .filter(([, rate]) => typeof rate === "number" && rate > 0)
+          .map(([code, rate]) => [code as CurrencyCode, rate as number])
+      );
+      const quoteListings = candidateCorps.flatMap((corp) => {
+        const referencePriceLocal = resolveShareExecutionPrice(corp);
+        if (!Number.isFinite(referencePriceLocal) || referencePriceLocal <= 0) return [];
+        const fxRate = fxRateForCorpFromMap(corp, fxByCurrency);
+        const referencePriceAnchor = corpLiquidCapitalToAnchor(referencePriceLocal, corp, fxRate);
+        if (!Number.isFinite(referencePriceAnchor) || referencePriceAnchor <= 0) return [];
+        return [
+          {
+            corporationId: corp._id,
+            referencePriceLocal,
+            referencePriceAnchor,
+            totalShares: corp.totalShares,
+            fxRate,
+            type: corp.type,
+            secondaryType: corp.secondaryType,
+            corporation: corp,
+          },
+        ];
+      });
+      const liquidity = await refreshEquityLiquidityFacility({
+        db,
+        turn: currentTurn,
+        enabled: equityLiquidityEnabled,
+        funds: quoteFunds,
+        bondValueByFundId: quoteBondValueByFundId,
+        listings: quoteListings,
+        totalListings: candidateCorps.length,
+        thresholds: bondDeployThresholds,
+        turnLengthMinutes,
+      });
+      result.equityLiquidityQuotePairs = liquidity.quotePairsPlaced;
+      result.equityLiquidityDepthAnchor = liquidity.bidDepthAnchor + liquidity.askDepthAnchor;
+    } else if (!equityLiquidityEnabled) {
+      // Cancel stale quotes immediately when the facility is disabled.
+      await refreshEquityLiquidityFacility({
+        db,
+        turn: currentTurn,
+        enabled: false,
+        funds: [],
+        listings: [],
+        totalListings: 0,
+        thresholds: bondDeployThresholds,
+        turnLengthMinutes,
+      });
     }
-    const fxByCurrency = new Map<CurrencyCode, number>(
-      Object.entries(exchangeRates)
-        .filter(([, rate]) => typeof rate === "number" && rate > 0)
-        .map(([code, rate]) => [code as CurrencyCode, rate as number])
-    );
-    const quoteListings = candidateCorps.flatMap((corp) => {
-      const referencePriceLocal = resolveShareExecutionPrice(corp);
-      if (!Number.isFinite(referencePriceLocal) || referencePriceLocal <= 0) return [];
-      const fxRate = fxRateForCorpFromMap(corp, fxByCurrency);
-      const referencePriceAnchor = corpLiquidCapitalToAnchor(referencePriceLocal, corp, fxRate);
-      if (!Number.isFinite(referencePriceAnchor) || referencePriceAnchor <= 0) return [];
-      return [
-        {
-          corporationId: corp._id,
-          referencePriceLocal,
-          referencePriceAnchor,
-          totalShares: corp.totalShares,
-          fxRate,
-          type: corp.type,
-          secondaryType: corp.secondaryType,
-          corporation: corp,
-        },
-      ];
-    });
-    const liquidity = await refreshEquityLiquidityFacility({
-      db,
-      turn: currentTurn,
-      enabled: equityLiquidityEnabled,
-      funds: quoteFunds,
-      bondValueByFundId: quoteBondValueByFundId,
-      listings: quoteListings,
-      totalListings: candidateCorps.length,
-      thresholds: bondDeployThresholds,
-      turnLengthMinutes,
-    });
-    result.equityLiquidityQuotePairs = liquidity.quotePairsPlaced;
-    result.equityLiquidityDepthAnchor = liquidity.bidDepthAnchor + liquidity.askDepthAnchor;
   } catch (err) {
     result.errors.push(`Equity liquidity: ${err instanceof Error ? err.message : String(err)}`);
   }

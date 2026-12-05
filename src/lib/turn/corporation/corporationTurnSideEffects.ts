@@ -75,6 +75,8 @@ import type { CorpLoyaltyUpdate } from "@/lib/turn/corporation/brandLoyaltyTurn"
 import type { VentureDomain } from "@/lib/products/venture/types";
 import type { PoliticalMediaSettlementPlan } from "@/lib/politicalMedia/journal";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { isSingleplayer } from "@/lib/singleplayer";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import type { Document } from "mongodb";
@@ -236,9 +238,25 @@ export async function runCorporationTurnSideEffects({
             ? "rerun"
             : "refuse"
       : "refuse",
-    () =>
-      processNppCorporationDecisions(db, turn ?? 0, now, techTreesEnabled, {
+    async () => {
+      const liveTurn =
+        turn !== undefined &&
+        turn > 2 &&
+        gameState?.isActive &&
+        gameState.isProcessing &&
+        gameState.processingKind === "turn" &&
+        !isSingleplayer();
+      const mode = liveTurn
+        ? await gameConfigCollection(db).findOne(
+            { _id: "default" },
+            { projection: { simSandbox: 1 } }
+          )
+        : null;
+      return processNppCorporationDecisions(db, turn ?? 0, now, techTreesEnabled, {
         groupMembership,
+        ...(liveTurn && !mode?.simSandbox
+          ? { cohortParity: { modulus: 2, remainder: turn % 2 } }
+          : {}),
         corporations: corporationsWithReservedTaxCash(
           lookups.corporations,
           corpSnapshots,
@@ -263,7 +281,8 @@ export async function runCorporationTurnSideEffects({
           countryId: countryId as State["countryId"],
         })),
         ...(options.batchNppMarketEntryCredit ? { batchRelocationCredit: true } : {}),
-      })
+      });
+    }
   );
   mark("nppCorpDecisions");
 

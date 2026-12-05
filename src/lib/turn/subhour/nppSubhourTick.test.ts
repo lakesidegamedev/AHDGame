@@ -1,0 +1,184 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Db } from "mongodb";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
+import type { TurnExecutionContext, TurnPhaseRuntime } from "@/simulation/engine/types";
+import { runNppPhaseWithHourlyFallback, runNppSubhourTick } from "./nppSubhourTick";
+
+const mocks = vi.hoisted(() => ({
+  attacks: vi.fn().mockResolvedValue(1),
+  unions: vi.fn().mockResolvedValue({ contractsSigned: 1 }),
+  loadContext: vi.fn().mockResolvedValue({}),
+  sponsor: vi.fn().mockResolvedValue(0),
+  behavior: vi.fn().mockResolvedValue({ entered: 1 }),
+  actions: vi.fn().mockResolvedValue({ actionsExecuted: 1 }),
+  singleplayer: vi.fn().mockReturnValue(false),
+}));
+
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/singleplayer", () => ({ isSingleplayer: mocks.singleplayer }));
+vi.mock("@/lib/turn/nppCorporateAttacks", () => ({ runNppCorporateAttacks: mocks.attacks }));
+vi.mock("@/lib/turn/unions/nppUnionBehavior", () => ({ processNppUnionBehavior: mocks.unions }));
+vi.mock("@/lib/turn/npp/context", () => ({ loadNPPContext: mocks.loadContext }));
+vi.mock("@/lib/turn/npp/billSponsorship", () => ({ processNppBillSponsorship: mocks.sponsor }));
+vi.mock("@/lib/turn/nppBehavior", () => ({ processNPPTurn: mocks.behavior }));
+vi.mock("@/lib/turn/nppActionProcessing", () => ({ processNppActions: mocks.actions }));
+
+const now = new Date("2026-10-09T20:19:00Z");
+
+function world(fields: Record<string, unknown> = {}, config: Record<string, unknown> = {}) {
+  const memory = createInMemoryDb();
+  memory.seed("gameState", [
+    { _id: "current", currentTurn: 56, isActive: true, startingYear: 1991, ...fields },
+  ]);
+  memory.seed("gameConfig", [{ _id: "default", ...config }]);
+  return {
+    db: memory as unknown as Db,
+    state: () => memory.collection("gameState").findOne({ _id: "current" }),
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.singleplayer.mockReturnValue(false);
+});
+
+describe("NPP sub-hour ticks", () => {
+  it("atomically admits one concurrent tick and stamps each phase for the upcoming turn", async () => {
+    const { db, state } = world();
+    const results = await Promise.all([
+      runNppSubhourTick("groupA", now, db),
+      runNppSubhourTick("groupA", now, db),
+    ]);
+
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(results.find(Boolean)).toMatchObject({ turn: 57 });
+    expect(mocks.attacks).toHaveBeenCalledExactlyOnceWith(db, 57, now);
+    expect(mocks.unions).toHaveBeenCalledExactlyOnceWith(db, 57);
+    expect(mocks.sponsor).not.toHaveBeenCalled();
+    expect(await runNppSubhourTick("groupA", now, db)).toBeNull();
+    expect(await state()).toMatchObject({
+      isProcessing: false,
+      subhourNppTurns: {
+        attempted: { groupA: 57 },
+        completed: { nppCorporateAttacks: 57, nppUnionBehavior: 57 },
+      },
+    });
+  });
+
+  it("keeps earlier completions and leaves failed and later phases for the hourly turn", async () => {
+    const { db, state } = world();
+    mocks.behavior.mockRejectedValueOnce(new Error("vote failed"));
+
+    const result = await runNppSubhourTick("groupB", now, db);
+    expect(result?.steps).toEqual({
+      nppBillSponsorship: { billsProposed: 0 },
+      nppBehavior: { error: "vote failed" },
+    });
+    expect(mocks.behavior).toHaveBeenCalledWith(now, {
+      billDeadlineNow: now,
+      currentTurn: 57,
+      currentYear: 1992,
+    });
+    expect(mocks.actions).not.toHaveBeenCalled();
+    expect(await runNppSubhourTick("groupB", now, db)).toBeNull();
+    expect(await state()).toMatchObject({
+      isProcessing: false,
+      subhourNppTurns: {
+        attempted: { groupB: 57 },
+        completed: { nppBillSponsorship: 57 },
+      },
+    });
+
+    const context = {
+      newTurn: 57,
+      gameState: await state(),
+    } as unknown as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
+    const runPhase = vi.fn(async (_phase, run: () => Promise<object>) => run());
+    const markPhaseSkipped = vi.fn();
+    const runtime = { runPhase, markPhaseSkipped } as unknown as TurnPhaseRuntime;
+    const work = vi.fn().mockResolvedValue({});
+
+    await runNppPhaseWithHourlyFallback(context, runtime, "nppBillSponsorship", work);
+    expect(markPhaseSkipped).toHaveBeenCalledExactlyOnceWith(
+      "nppBillSponsorship",
+      "conditional",
+      "handled in sub-hour tick"
+    );
+    expect(work).not.toHaveBeenCalled();
+
+    await runNppPhaseWithHourlyFallback(context, runtime, "nppBehavior", work);
+    expect(work).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs sponsorship before voting and actions when Group B completes", async () => {
+    const { db, state } = world();
+    await runNppSubhourTick("groupB", now, db);
+    expect(mocks.sponsor).toHaveBeenCalledBefore(mocks.behavior);
+    expect(mocks.behavior).toHaveBeenCalledBefore(mocks.actions);
+    expect(await state()).toMatchObject({
+      subhourNppTurns: {
+        completed: { nppBillSponsorship: 57, nppBehavior: 57, nppActionProcessing: 57 },
+      },
+    });
+  });
+
+  it.each([
+    ["inactive", { isActive: false }],
+    ["processing", { isProcessing: true }],
+    ["fast mode", { fastMode: true }],
+    ["reset admitted", { resetAdmissionId: "reset" }],
+  ])("does not claim the tick when %s", async (_label, fields) => {
+    const { db } = world(fields);
+    expect(await runNppSubhourTick("groupA", now, db)).toBeNull();
+    expect(mocks.attacks).not.toHaveBeenCalled();
+  });
+
+  it("keeps paused corporate attacks out of the tick", async () => {
+    const { db, state } = world({ corporationActionsPaused: true });
+    await runNppSubhourTick("groupA", now, db);
+    expect(mocks.attacks).not.toHaveBeenCalled();
+    expect((await state())?.subhourNppTurns).toEqual({
+      attempted: { groupA: 57 },
+      completed: { nppUnionBehavior: 57 },
+    });
+  });
+
+  it("leaves all phases to sim sandboxes and local singleplayer", async () => {
+    expect(await runNppSubhourTick("groupA", now, world({}, { simSandbox: true }).db)).toBeNull();
+    mocks.singleplayer.mockReturnValue(true);
+    expect(await runNppSubhourTick("groupA", now, world().db)).toBeNull();
+    expect(mocks.attacks).not.toHaveBeenCalled();
+  });
+
+  it("uses the hourly phase in fast mode, sim sandboxes, and singleplayer despite a stamp", async () => {
+    const { state } = world({ subhourNppTurns: { completed: { nppCorporateAttacks: 57 } } });
+    const live = {
+      newTurn: 57,
+      gameState: await state(),
+      config: null,
+    } as unknown as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
+    const runPhase = vi.fn(async (_phase, run: () => Promise<object>) => run());
+    const markPhaseSkipped = vi.fn();
+    const runtime = { runPhase, markPhaseSkipped } as unknown as TurnPhaseRuntime;
+    const work = vi.fn().mockResolvedValue({});
+
+    await runNppPhaseWithHourlyFallback(
+      { ...live, gameState: { ...live.gameState, fastMode: true } },
+      runtime,
+      "nppCorporateAttacks",
+      work
+    );
+    await runNppPhaseWithHourlyFallback(
+      { ...live, config: { simSandbox: true } as TurnExecutionContext["config"] },
+      runtime,
+      "nppCorporateAttacks",
+      work
+    );
+    mocks.singleplayer.mockReturnValue(true);
+    await runNppPhaseWithHourlyFallback(live, runtime, "nppCorporateAttacks", work);
+
+    expect(work).toHaveBeenCalledTimes(3);
+    expect(markPhaseSkipped).not.toHaveBeenCalled();
+  });
+});
