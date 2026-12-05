@@ -91,7 +91,8 @@ it("acknowledges corporation and economy debit cohorts in one journal write", as
       Object.hasOwn(update.$set as object, "legs.0.applied")
   );
   expect(debitAcknowledgements).toHaveLength(1);
-  expect(debitAcknowledgements[0][1].$set).toMatchObject({
+  const ackUpdate = debitAcknowledgements[0][1] as { $set?: Record<string, unknown> };
+  expect(ackUpdate.$set).toMatchObject({
     "legs.0.applied": true,
     "legs.1.applied": true,
     "legs.2.applied": true,
