@@ -32,7 +32,7 @@ describe("producer planning damping", () => {
     expect(tightenProducerPlanningOscillation(-60, 0, 1, 20)).toBeUndefined();
     expect(tightenProducerPlanningOscillation(60, -20, 255, 4)).toEqual({
       reversalCount: 255,
-      oscillationBound: 2,
+      oscillationBound: 1,
     });
   });
 
@@ -43,7 +43,7 @@ describe("producer planning damping", () => {
     ["a discontinuous target", (_pass, previous) => (previous < 100 ? 180 : 40)],
   ];
 
-  it.each(cycles)("converges %s in fewer than 20 passes", (_, targetAt) => {
+  it.each(cycles)("converges %s in fewer than 15 passes", (_, targetAt) => {
     let previous = 100;
     let previousDelta = 0;
     let reversalCount = 0;
@@ -75,6 +75,36 @@ describe("producer planning damping", () => {
       previous = next;
     }
     expect(reversalCount).toBeGreaterThanOrEqual(2);
-    expect(passes + 1).toBeLessThan(20);
+    expect(passes + 1).toBeLessThan(15);
+  });
+
+  it("contracts a slow same-direction drift after two reversals", () => {
+    let previous = 100;
+    let previousDelta = 0;
+    let reversalCount = 0;
+    let oscillationBound = 0;
+    let passes = 0;
+    for (; passes < 20; passes++) {
+      const target = passes === 0 ? 160 : passes === 1 ? 40 : 180;
+      const oscillation = tightenProducerPlanningOscillation(
+        target - previous,
+        previousDelta,
+        reversalCount,
+        oscillationBound
+      );
+      if (oscillation) ({ reversalCount, oscillationBound } = oscillation);
+      const next = dampProducerPlanningStep(
+        previous,
+        target,
+        previousDelta,
+        reversalCount,
+        oscillationBound
+      );
+      if (!producerPlanningSiteChange("site", previous, next, 1)) break;
+      previousDelta = next - previous;
+      previous = next;
+    }
+    expect(reversalCount).toBe(2);
+    expect(passes + 1).toBeLessThan(12);
   });
 });

@@ -44,6 +44,7 @@ import { addStageTiming, listStageTiming, stageClock, type StageTimings } from "
 import { landedPriceGate } from "./tariffRules";
 import { buildProducerInputOrders } from "./productionInputOrders";
 import { buildProducerOperatingResults } from "./productionResults";
+import { settleWithinProducerCredit } from "./creditClearing";
 import { storeRunNeedsReduction } from "./rules/storeRunAdjustment";
 import {
   bindPreparedProductionMarket,
@@ -903,25 +904,22 @@ export function advanceProducerEconomy(
   // sales did not cover is cut and the clearing repeated. Without credit no
   // buyer can spend past its cash, so the last resort always closes.
   const settleWithinCredit = (track = false, omitReceiptFills = false) => {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const settled = trial(track, consumerOrders, omitReceiptFills);
-      if (!cutShortCredit(settled)) return settled;
-    }
-    // Clear any remaining negative accounts' credit lines directly so a tiny
-    // multi-hop shortfall chain does not burn 8+ full market clearings.
-    const check = trial(track, consumerOrders, omitReceiptFills);
-    let anyNegative = false;
-    for (const account of check.accounts) {
-      if (account.cash < 0 && inputCredit[account.id] != null) {
-        delete inputCredit[account.id];
-        anyNegative = true;
-      }
-    }
-    if (!anyNegative) return check;
-    const afterZero = trial(track, consumerOrders, omitReceiptFills);
-    if (!cutShortCredit(afterZero)) return afterZero;
-    for (const id of Object.keys(inputCredit)) delete inputCredit[id];
-    return trial(track, consumerOrders, omitReceiptFills);
+    const ready = Object.keys(inputCredit).length ? preparedFor(consumerOrders) : null;
+    return settleWithinProducerCredit(
+      () => trial(track, consumerOrders, omitReceiptFills),
+      ready
+        ? () => {
+            trialRuns++;
+            const balances = ready.settleCreditPass();
+            return ready.creditAccounts.map(({ id, index }) => ({
+              id,
+              cash: balances.accountCash(index),
+            }));
+          }
+        : undefined,
+      inputCredit,
+      cutCredit
+    );
   };
   const passes = input.maximumPlanningPasses ?? 128;
   if (!Number.isSafeInteger(passes) || passes < 1 || passes > 1024)

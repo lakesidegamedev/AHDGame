@@ -252,10 +252,17 @@ export async function runCorporationTurnSideEffects({
             { projection: { simSandbox: 1 } }
           )
         : null;
+      const cohortModulus =
+        lookups.corporations.filter((corp) => corp.ceoType === "npp").length >= 16 ? 4 : 2;
       return processNppCorporationDecisions(db, turn ?? 0, now, techTreesEnabled, {
         groupMembership,
         ...(liveTurn && !mode?.simSandbox
-          ? { cohortParity: { modulus: 2, remainder: turn % 2 } }
+          ? {
+              cohortParity: {
+                modulus: cohortModulus,
+                remainder: turn % cohortModulus,
+              },
+            }
           : {}),
         corporations: corporationsWithReservedTaxCash(
           lookups.corporations,
@@ -289,6 +296,7 @@ export async function runCorporationTurnSideEffects({
   await runJournaledStep(journal, "nppManufacturingProjects", "refuse", () =>
     persistNppManufacturingProjects(db, nppManufacturingProductProjects)
   );
+  mark("nppManufacturingProjects");
 
   corpOps.push(...groupForecastWriteOps(market, lookups));
   for (const snapshot of corpSnapshots) {
@@ -344,20 +352,19 @@ export async function runCorporationTurnSideEffects({
     });
   }
 
-  // Divest losing NPP sectors, remove from corporateSectors
-  await deleteDivestedNppSectors(db, nppDivestedSectorIds);
-
-  // v2: persist the per-state labour wage index (+ v2-3b: automation index) to
-  // stateMetrics, see persistLabourIndices for the prior-value delta capture.
-  // Only written when the labour system is on, so it's inert otherwise.
-  await persistLabourIndices({
-    db,
-    wagesEnabled: labour.wagesEnabled,
-    labourWageIndexByState,
-    automationIndexByState,
-    journal,
-    turn,
-  });
+  // Divestment and labour indices write separate collections.
+  await Promise.all([
+    deleteDivestedNppSectors(db, nppDivestedSectorIds),
+    persistLabourIndices({
+      db,
+      wagesEnabled: labour.wagesEnabled,
+      labourWageIndexByState,
+      automationIndexByState,
+      journal,
+      turn,
+    }),
+  ]);
+  mark("nppDivestment+labourIndices");
 
   // Record current-turn corporate labour demand for every region. The metric
   // engine combines it with this turn's labour force after computing supply.
@@ -369,6 +376,7 @@ export async function runCorporationTurnSideEffects({
     automationDisplacedByState,
     turn,
   });
+  mark("labourDemand");
 
   // Phase 3: Bulk write sector and corp updates
   // Every op is keyed by its sector `_id`; ops on one sector (the flip-turn
@@ -529,6 +537,7 @@ export async function runCorporationTurnSideEffects({
     const techAudit = buildTechUnlockFlushAudit(techFlush);
     if (techAudit) corpAuditEntries.push(techAudit);
   }
+  mark("nppTechLedger");
   // One read plus one bulk write, instead of two serial round trips per
   // accrual against a collection holding one document per currency. Missing
   // pools are still skipped rather than upserted, preserving the legacy sink
@@ -536,6 +545,7 @@ export async function runCorporationTurnSideEffects({
   await runJournaledStep(journal, "equityPoolDividends", "refuse", () =>
     creditEquityPoolsBatch(db, equityPoolDividendAccruals, "dividendsIn", now)
   );
+  mark("equityPoolDividends");
   mark("sector+corp bulkWrites");
 
   // Advertising agreements attribute the spend this turn already settled across
