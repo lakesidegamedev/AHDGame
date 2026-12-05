@@ -66,8 +66,7 @@ import {
   legacyPnlBySectorId,
   parseBookLocation,
   plantEconomyShare,
-  remapShadowLaneRecord,
-  shadowBook,
+  shadowCountryBooks,
   type ShadowAccountRole,
   type ShadowCarryState,
   type ShadowPlantCarry,
@@ -270,7 +269,14 @@ export async function buildProducerTurnDemand(
     const p =
       base[commodity] *
       (stateRatio ?? countryRatio ?? lookups.priceRatioByCommodity.get(commodity) ?? 1);
-    return Number.isFinite(p) && p > 0 ? p : null;
+    if (!Number.isFinite(p) || !(p > 0)) return null;
+    const cleared =
+      (env.clearingReferenceStage ?? 0) >= 1
+        ? env.lastClearingPriceByCommodity?.get(commodity)
+        : undefined;
+    return cleared != null && Number.isFinite(cleared) && cleared > p
+      ? Math.min(cleared, p * 3)
+      : p;
   };
   const bookRefPrice = (c: string, book: string) => {
     const { stateId, countryId } = parseBookLocation(book);
@@ -301,6 +307,7 @@ export async function buildProducerTurnDemand(
   const ownerKindByCompany = new Map<string, ProfitOwnerKind>();
   const skipReasons: Record<string, number> = {};
   const oversupplyLast = new Map<string, { offered: number; taken: number }>();
+  const healthyPlantCommodities = new Set<string>();
   const oversupplyPlans: ProductionPlan[] = [];
   const skippedSectors: { sectorId: string; reason: string }[] = [];
   for (const corp of lookups.corporations) {
@@ -364,11 +371,14 @@ export async function buildProducerTurnDemand(
           input.turn - 1;
         if (settled && settled.worldEpoch === worldEpoch && settled.turn === openingTurn)
           for (const line of settled.products ?? []) {
-            const t = oversupplyLast.get(line.commodity) ?? { offered: 0, taken: 0 };
-            t.offered += Math.max(0, line.offeredUnits ?? 0);
-            // Own-site deliveries are offered but never sold: they were taken, not left over.
-            t.taken +=
+            const offered = Math.max(0, line.offeredUnits ?? 0);
+            const taken =
               Math.max(0, line.soldUnits ?? 0) + Math.max(0, line.internalDeliveredUnits ?? 0);
+            if (offered > 0 && taken / offered >= 0.8)
+              healthyPlantCommodities.add(`${plan.id}|${line.commodity}`);
+            const t = oversupplyLast.get(line.commodity) ?? { offered: 0, taken: 0 };
+            t.offered += offered;
+            t.taken += taken;
             oversupplyLast.set(line.commodity, t);
           }
         if (plan.outputs.some((o) => o.unitsPerOutput > 0)) oversupplyPlans.push(plan);
@@ -483,7 +493,8 @@ export async function buildProducerTurnDemand(
     oversupplyPlans,
     oversupplyLast,
     cashByCorp,
-    input.lastBookPressure
+    input.lastBookPressure,
+    healthyPlantCommodities
   );
   input.stage?.("demand.plants");
   const states = await statesCollection<{
@@ -1333,27 +1344,10 @@ export async function buildProducerTurnDemand(
   return result;
 }
 
-/** Freight (and any other country-scoped shadow commodity) trades on one book per country. */
-export function shadowCountryBooks(plan: ProductionPlan, countryId: string): ProductionPlan {
-  const remap = <T extends { book: string; commodity: string }>(rows: readonly T[]): T[] =>
-    rows.map((r) => ({ ...r, book: shadowBook(r.book, r.commodity, countryId) }));
-  return {
-    ...plan,
-    inputs: remap(plan.inputs),
-    outputs: remap(plan.outputs),
-    outputStock: remap(plan.outputStock),
-    ...(plan.costPlusUnitCostByOutput
-      ? {
-          costPlusUnitCostByOutput: remapShadowLaneRecord(plan.costPlusUnitCostByOutput, countryId),
-        }
-      : {}),
-    ...(plan.askBracketByOutput
-      ? { askBracketByOutput: remapShadowLaneRecord(plan.askBracketByOutput, countryId) }
-      : {}),
-  };
-}
-
-export { legacyPnlBySectorId } from "@/lib/market/producerMarket/shadowCarryRules";
+export {
+  legacyPnlBySectorId,
+  shadowCountryBooks,
+} from "@/lib/market/producerMarket/shadowCarryRules";
 
 /**
  * Plant preparation records labour demand, wage and automation indexes and

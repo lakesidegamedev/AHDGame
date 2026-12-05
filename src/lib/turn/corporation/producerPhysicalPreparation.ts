@@ -90,7 +90,10 @@ import {
   trendProductionPolicy,
 } from "@/lib/utils/productionPolicy";
 import { plantThroughputMultiplier } from "@/lib/corporations/rules/plantThroughput";
-import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
+import {
+  commodityBookScope,
+  isStateScopedCommodity,
+} from "@/lib/market/rules/commodityMarketScope";
 import { producerRecipe } from "@/lib/market/producerMarket/recipeRules";
 import {
   WAGE_SHARE_DEFAULT_SURPLUS_CAP,
@@ -479,9 +482,12 @@ export function prepareProducerPhysicalSector(input: {
   for (const [k, rate] of Object.entries(outputYield > 0 ? supply : recipe.supply)) {
     if (typeof rate !== "number" || !(rate > 0)) continue;
     const c = producerCommodity(k);
-    const r = isStateScopedCommodity(c)
-      ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(c)
-      : lookups.reachablePriceRatioByCountry?.get(countryId)?.get(c);
+    const scope = commodityBookScope(c);
+    const r =
+      scope === "state"
+        ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(c)
+        : (lookups.reachablePriceRatioByCountry?.get(countryId)?.get(c) ??
+          lookups.statePriceRatioByState?.get(sector.stateId)?.get(c));
     expectedOutputValuePerAnchor += rate * (r ?? lookups.priceRatioByCommodity.get(c) ?? 1);
   }
   const totalDemandRate = Object.values(demand).reduce<number>(
@@ -491,9 +497,12 @@ export function prepareProducerPhysicalSector(input: {
   const markets = new Map(
     [...commodities].map((key) => {
       const commodity = producerCommodity(key);
-      const ratio = isStateScopedCommodity(commodity)
-        ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity)
-        : lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity);
+      const scope = commodityBookScope(commodity);
+      const ratio =
+        scope === "state"
+          ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity)
+          : (lookups.reachablePriceRatioByCountry?.get(countryId)?.get(commodity) ??
+            lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity));
       const reference =
         prices[commodity] * (ratio ?? lookups.priceRatioByCommodity.get(commodity) ?? 1);
       // Uniform clearing-price follow for ALL commodities (including freight,
