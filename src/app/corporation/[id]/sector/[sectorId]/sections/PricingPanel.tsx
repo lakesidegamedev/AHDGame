@@ -249,7 +249,11 @@ export default function PricingPanel({
               disabled={saving}
               onClick={() => void save(draft, "market")}
               aria-pressed={pricingMode === "market"}
-              className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm disabled:opacity-50"
+              className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                pricingMode === "market"
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-card-border bg-background hover:bg-card"
+              }`}
             >
               {costPlusText("marketMode")}
             </button>
@@ -259,7 +263,11 @@ export default function PricingPanel({
                 disabled={saving}
                 onClick={() => void save(draft ?? 0.1, "costPlus")}
                 aria-pressed={pricingMode === "costPlus"}
-                className="rounded-lg border border-card-border px-3 py-1.5 text-body-sm disabled:opacity-50"
+                className={`rounded-lg border px-3 py-1.5 text-body-sm font-medium transition-colors disabled:opacity-50 ${
+                  pricingMode === "costPlus"
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "border-card-border bg-background hover:bg-card"
+                }`}
               >
                 {costPlusText("costPlusMode")}
               </button>
