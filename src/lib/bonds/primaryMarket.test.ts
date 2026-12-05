@@ -209,6 +209,9 @@ describe("placeUnsoldBondUnits", () => {
       cashLocal: 300_000,
       targetCashLocal: 100_000_000,
     });
+    db.collectionMocks.bondMarketPools.find.mockReturnValue({
+      toArray: async () => [{ _id: "USD", cashLocal: 300_000, targetCashLocal: 100_000_000 }],
+    });
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 100_000 });
     vi.mocked(loadBondQuote).mockResolvedValue({ askPerUnit: 1_020 } as never);
     db.collectionMocks.bonds.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
@@ -216,6 +219,7 @@ describe("placeUnsoldBondUnits", () => {
     const result = await placeUnsoldBondUnits(db as unknown as Db, 600, new Date());
 
     expect(result.unitsPlaced).toBe(14);
+    expect(db.collectionMocks.bondMarketPools.find).toHaveBeenCalledTimes(1);
     expect(result.sovereignFaceByCountry.size).toBe(0);
     expect(db.collectionMocks.bonds.updateOne).toHaveBeenCalledWith(
       {
@@ -256,6 +260,9 @@ describe("placeUnsoldBondUnits", () => {
       }),
     });
     db.collectionMocks.bondMarketPools.findOne.mockResolvedValue({ cashLocal: 0 });
+    db.collectionMocks.bondMarketPools.find.mockReturnValue({
+      toArray: async () => [{ _id: "USD", cashLocal: 0 }],
+    });
     const result = await placeUnsoldBondUnits(db as unknown as Db, 1, new Date());
     expect(result.unitsPlaced).toBe(0);
     expect(db.collectionMocks.bonds.updateOne).not.toHaveBeenCalled();
@@ -286,6 +293,9 @@ describe("placeUnsoldBondUnits", () => {
     db.collectionMocks.bondMarketPools.findOne.mockResolvedValue({
       cashLocal: 150_000,
       targetCashLocal: 0,
+    });
+    db.collectionMocks.bondMarketPools.find.mockReturnValue({
+      toArray: async () => [{ _id: "USD", cashLocal: 150_000, targetCashLocal: 0 }],
     });
     db.collectionMocks.bondMarketPools.findOneAndUpdate.mockResolvedValue({ cashLocal: 100_000 });
     vi.mocked(loadBondQuote).mockResolvedValue({ askPerUnit: 1_020 } as never);
