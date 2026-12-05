@@ -240,6 +240,67 @@ describe("fundedContractTradesOf", () => {
 });
 
 describe("fundedSupplySettlementSummary", () => {
+  it("keeps contract pair units while pooling other commodities for the same buyer", async () => {
+    const { fundedSupplySettlementSummary } = await import("./contractFundedDeliveries");
+    const receipt = {
+      turn: 8,
+      offers: [
+        { id: "s", accountId: "S", commodity: "steel", book: "global", units: 10, unitPrice: 5 },
+        { id: "t", accountId: "T", commodity: "steel", book: "global", units: 10, unitPrice: 5 },
+        { id: "c", accountId: "T", commodity: "copper", book: "global", units: 10, unitPrice: 3 },
+      ],
+      orders: [
+        {
+          id: "x",
+          accountId: "X",
+          commodity: "steel",
+          book: "global",
+          units: 4,
+          maximumUnitPrice: 5,
+        },
+        {
+          id: "b",
+          accountId: "B",
+          commodity: "steel",
+          book: "global",
+          units: 6,
+          maximumUnitPrice: 5,
+        },
+        {
+          id: "bc",
+          accountId: "B",
+          commodity: "copper",
+          book: "global",
+          units: 5,
+          maximumUnitPrice: 3,
+        },
+      ],
+      fills: [
+        { orderId: "x", kind: "sale", unitPrice: 5, units: 4 },
+        { orderId: "b", kind: "sale", unitPrice: 5, units: 6 },
+        { orderId: "bc", kind: "sale", unitPrice: 3, units: 5 },
+      ],
+      tradeCount: 6,
+    } as ProducerTradeReceipt;
+    const agreements = [
+      { supplierCorpId: "S", buyerCorpId: "B", commodity: "steel", volumeCap: 10 },
+    ];
+    const expected = new Map<string, number>();
+    forEachProducerTradeFlowIndexed(receipt, (isSale, offerIdx, orderIdx, units) => {
+      if (!isSale) return;
+      const offer = receipt.offers[offerIdx]!;
+      const order = receipt.orders[orderIdx]!;
+      if (offer.accountId !== "S" || order.accountId !== "B" || order.commodity !== "steel") return;
+      const key = fundedPairFlowKey("S", "B", "steel");
+      expected.set(key, (expected.get(key) ?? 0) + units);
+    });
+    const summary = fundedSupplySettlementSummary(receipt, agreements);
+    expect(summary.pairFlows).toEqual(expected);
+    expect(summary.realisedPrices).toEqual(
+      summarizeProducerTradeFlows(receipt).realisedSupplierPrices
+    );
+  });
+
   it("caches each receipt and only records state lanes requested by agreements", async () => {
     const { fundedSupplySettlementSummary } = await import("./contractFundedDeliveries");
     const receipt = {
