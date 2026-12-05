@@ -652,4 +652,28 @@ describe("chunked producer receipts", () => {
     expect(Object.keys(restored.withProto)).toEqual(["__proto__", "keep"]);
     expect(Object.getPrototypeOf(restored.withProto)).toBe(Object.prototype);
   });
+
+  it("round trips binary fills with ownTier 0, 1, and 2 and rejects invalid flag bits", async () => {
+    const fills = Array.from({ length: 129 }, (_, index) => ({
+      orderId: `order:${index}`,
+      kind: "internalTransfer" as const,
+      unitPrice: 2,
+      units: index + 1,
+      ownTier: (index % 3) as 0 | 1 | 2,
+    }));
+    const source = { result: { tradeReceipt: { fills } } };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const db = createInMemoryDb();
+    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
+    const restored = (await decodeReceipt(db as unknown as Db, encoded)) as typeof source;
+    expect(restored).toEqual(source);
+    expect(restored.result.tradeReceipt.fills[2].ownTier).toBe(2);
+
+    const { decodeBinaryDictionary, decodeBinaryFills } = await import("./receiptBinaryFills");
+    const rawChunks = encoded.chunks.map((chunk) => decompress(chunk.payload));
+    const dict = decodeBinaryDictionary(rawChunks[0]);
+    const badChunk = Buffer.from(rawChunks[1]);
+    badChunk.writeUInt32LE(32, 42 + 129 * 4);
+    expect(() => decodeBinaryFills(badChunk, dict)).toThrow("Invalid binary fill flags");
+  });
 });

@@ -196,7 +196,7 @@ export function decodeBinaryFills(bytes: Buffer, dict: Dictionary): Fill[] {
     const readF64 = (column: number) =>
       bytes.readDoubleLE(42 + count * 32 + column * count * 8 + i * 8);
     const flags = readU32(1);
-    if (flags & ~31 || ((flags >>> 3) & 3) === 3) throw new Error("Invalid binary fill flags");
+    if (flags & ~31) throw new Error("Invalid binary fill flags");
     const sc = lookup(dict.countries, readU32(2));
     const bc = lookup(dict.countries, readU32(3));
     const ss = lookup(dict.states, readU32(4));
