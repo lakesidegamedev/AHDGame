@@ -547,12 +547,12 @@ export async function initializeCronJobs() {
 
   if (!runtimeConfig.singleplayer()) {
     const nppSlots = [
-      { offset: 19, group: "groupA", checkpoint: "npp-group-a" },
+      { offset: 19, retryOffset: 26, group: "groupA", checkpoint: "npp-group-a" },
       { offset: 39, group: "groupB", checkpoint: "npp-group-b" },
     ] as const;
-    nppSubhourCrons = nppSlots.map(({ offset, group, checkpoint }) =>
+    nppSubhourCrons = nppSlots.map(({ offset, group, checkpoint, ...retry }) =>
       cron.schedule(
-        `${(TURN_CRON_MINUTE + offset) % 60} * * * *`,
+        `${(TURN_CRON_MINUTE + offset) % 60}${"retryOffset" in retry ? `,${(TURN_CRON_MINUTE + retry.retryOffset) % 60}` : ""} * * * *`,
         async () => {
           try {
             const tick = await trackCheckpoint(checkpoint, () => runNppSubhourTick(group));

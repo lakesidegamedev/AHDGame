@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Character, GameConfig } from "@/lib/db/types";
+const settlementPhases = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn(),
@@ -312,6 +313,11 @@ describe("processActionRefresh", () => {
     await runRefresh(processActionRefresh, [char], config, new Date());
 
     expect(mockBulkWrite).toHaveBeenCalledTimes(1);
+    expect(mockBulkWrite.mock.calls[0]?.[1]).toEqual({ ordered: false });
+    expect(settlementPhases.mock.calls.map(([phase]) => phase)).toEqual([
+      "actor-stat-refresh",
+      "npp-stat-decay",
+    ]);
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     expect(ops).toHaveLength(2);
     const grantOp = actionsGrantOp(ops, "char1");
@@ -1339,8 +1345,11 @@ describe("processActionRefresh", () => {
 vi.mock("./withTurnValueSettlement", () => ({
   withTurnValueSettlement: async (
     db: unknown,
-    _phase: string,
+    phase: string,
     _turn: number,
     work: (db: unknown) => unknown
-  ) => work(db),
+  ) => {
+    settlementPhases(phase);
+    return work(db);
+  },
 }));

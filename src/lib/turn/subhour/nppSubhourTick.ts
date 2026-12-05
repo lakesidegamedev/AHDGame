@@ -213,14 +213,14 @@ export async function runNppSubhourTick(
       });
       if (stamp.matchedCount !== 1) throw new Error("NPP sub-hour tick lost its processing lock");
     };
-    const runPhases = async (groupPhases: readonly NppSubhourPhase[]) => {
+    const runPhases = async (groupPhases: readonly NppSubhourPhase[], stopOnError: boolean) => {
       for (const phase of groupPhases) {
         try {
           await complete(phase);
         } catch (error) {
           steps[phase] = { error: error instanceof Error ? error.message : String(error) };
           Sentry.captureException(error, { tags: { component: "cron", job: "nppSubhour", phase } });
-          break;
+          if (stopOnError) break;
         }
       }
     };
@@ -243,10 +243,10 @@ export async function runNppSubhourTick(
           $set: { "subhourNppTurns.attempted.groupA": turn },
         });
         if (stamp.matchedCount !== 1) throw new Error("NPP sub-hour tick lost its processing lock");
-        await runPhases(catchup);
+        await runPhases(catchup, false);
       }
     }
-    await runPhases(phases);
+    await runPhases(phases, group === "groupB");
     return { turn, steps, ms: Date.now() - started };
   } finally {
     clearInterval(heartbeat);

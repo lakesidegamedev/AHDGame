@@ -8,12 +8,10 @@
 import type { CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
-import {
-  computeCountryStateOwnershipConcentration,
-  writeStateOwnershipConcentration,
-} from "@/lib/nationalization/concentration";
+import { computeStateOwnershipConcentrations } from "@/lib/nationalization/concentration";
 import { logger } from "../observability/logger";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
 export async function processStateOwnershipConcentration(
   turn: number
@@ -25,25 +23,28 @@ export async function processStateOwnershipConcentration(
     .find({}, { projection: { countryId: 1 } })
     .toArray();
 
-  const fx = await loadFxRatesByCurrency(db);
-  // Each country's SOCI is independent — compute + write them concurrently
-  // (bounded by the driver pool) instead of one country at a time. Per-country
-  // isolation is preserved: a failure is caught and logged, never aborting the
-  // others (each recomputes fresh next turn regardless). Scales with country
-  // count toward the 30-50-country target.
-  const outcomes = await Promise.all(
-    budgets.map(async (b) => {
-      const countryId = b.countryId as CountryId;
-      try {
-        const soci = await computeCountryStateOwnershipConcentration(db, countryId, fx);
-        await writeStateOwnershipConcentration(db, countryId, soci, turn);
-        return true;
-      } catch (err) {
-        logger.error("SOCI", `failed to recompute concentration for ${countryId}`, err);
-        return false;
-      }
-    })
-  );
-  const countriesUpdated = outcomes.filter(Boolean).length;
-  return { countriesUpdated };
+  try {
+    const countryIds = budgets.map((budget) => budget.countryId as CountryId);
+    const fx = await loadFxRatesByCurrency(db);
+    const values = await computeStateOwnershipConcentrations(db, countryIds, fx);
+    if (countryIds.length)
+      await federalBudgetCollection(db).bulkWrite(
+        countryIds.map((countryId) => ({
+          updateOne: {
+            filter: { countryId },
+            update: {
+              $set: {
+                stateOwnershipConcentration: values.get(countryId) ?? 0,
+                stateOwnershipConcentrationUpdatedAtTurn: turn,
+              },
+            },
+          },
+        })),
+        { ordered: false }
+      );
+    return { countriesUpdated: countryIds.length };
+  } catch (error) {
+    logger.error("SOCI", "failed to recompute concentration", error);
+    throw error;
+  }
 }

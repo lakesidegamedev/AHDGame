@@ -191,12 +191,19 @@ export async function processActionRefresh(
                   favorability: 1,
                   infamy: 1,
                   ceoNiTenure: 1,
+                  ceoNiTier: 1,
+                  roleActionBonus: 1,
+                  positionNiBonus: 1,
+                  politicalInfluenceDecayMultiplier: 1,
                   debateDecayAnchor: 1,
                 },
               }
             )
             .toArray();
     await refreshActorStats(txDb, fresh, config, now, turn, preloadedRoles);
+  });
+  await withTurnValueSettlement(db, "npp-stat-decay", turn, async (txDb) => {
+    await decayNppStats(txDb, executives, accountability);
   });
 }
 
@@ -478,6 +485,14 @@ async function refreshActorStats(
       setFields.debateDecayAnchor = debate.anchor;
     }
 
+    const changedStatFields = Object.fromEntries(
+      Object.entries(setFields).filter(([key, value]) => {
+        if (key === "updatedAt") return false;
+        return JSON.stringify(value) !== JSON.stringify(character[key as keyof Character]);
+      })
+    );
+    if (Object.keys(changedStatFields).length === 0) continue;
+
     ops.push({
       updateOne: {
         // Influence/stats still use optimistic concurrency so a mid-turn mutation
@@ -513,14 +528,14 @@ async function refreshActorStats(
   }
 
   if (ops.length > 0) {
-    await charactersCollection(db).bulkWrite(ops);
+    await charactersCollection(db).bulkWrite(ops, { ordered: false });
   }
 
   // Seat and chair achievements are awarded here, not on profile visits, so a
   // holder who never opens their profile (or leaves before they do) still earns them.
-  await afterCommit(db, () => awardOfficeHolderAchievements(unboundDb(db), characters));
-
-  await decayNppStats(db, executives, accountability);
+  await afterCommit(db, () =>
+    awardOfficeHolderAchievements(unboundDb(db), characters, { cabinetRows, chairRows })
+  );
 }
 
 async function decayNppStats(

@@ -278,12 +278,13 @@ export function resolveBondMaturitiesAndDefaults({
         bond.qeSupportRatio ?? 0
       );
 
-      bondOps.push({
-        updateOne: {
-          filter: { _id: bond._id },
-          update: { $set: { marketPrice: newPrice, updatedAt: now } },
-        },
-      });
+      if (newPrice !== bond.marketPrice)
+        bondOps.push({
+          updateOne: {
+            filter: { _id: bond._id },
+            update: { $set: { marketPrice: newPrice, updatedAt: now } },
+          },
+        });
     }
   }
   return { bondsDefaulted, bondsMatured };

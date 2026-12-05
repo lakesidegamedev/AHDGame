@@ -10,6 +10,7 @@ import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { resolveBankingPolicy } from "@/lib/banking/rules/policy";
 import {
   getBankTreasuryOverview,
+  processBankTreasuryTurn,
   recoverBankTreasuryTrades,
   refreshBankTreasuryMark,
   remarkBankTreasuryAfterMaturity,
@@ -30,6 +31,7 @@ const POLICY = resolveBankingPolicy({
   privateBankingEnabled: true,
   savingsAccountsMode: "off",
 });
+const mongoDb = (value: unknown): Db => value as Db;
 
 function treasuryReceipt(db: InMemoryDb, id: string): BankTreasuryTradeReceipt | undefined {
   return db.collection("bankTreasuryTrades").docs.find((row) => row._id === id) as
@@ -109,6 +111,24 @@ function balance(db: InMemoryDb) {
 
 describe("funded bank treasury settlement", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("loads sovereign bonds and pools once for banks sharing a currency", async () => {
+    const db = world();
+    const original = db.collection("corporations").docs[0];
+    db.collection("corporations").docs.push({
+      ...original,
+      _id: new ObjectId("cccccccccccccccccccccccc"),
+      bankCharter: { ...(original.bankCharter as Record<string, unknown>) },
+    });
+    const bondRead = vi.spyOn(db.collection("bonds"), "find");
+    const poolRead = vi.spyOn(db.collection("bondMarketPools"), "find");
+
+    const result = await processBankTreasuryTurn(mongoDb(db), TURN, POLICY);
+
+    expect(result.banksMarked).toBe(2);
+    expect(bondRead).toHaveBeenCalledTimes(1);
+    expect(poolRead).toHaveBeenCalledTimes(1);
+  });
 
   it("buys only against bank cash and public float, then sells only against pool cash", async () => {
     const db = world();

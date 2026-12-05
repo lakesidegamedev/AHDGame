@@ -50,12 +50,18 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankTreasuryTradesCollection } from "@/lib/db/repositories/bankTreasuryTrades";
 
+type TreasuryReadSnapshot = {
+  bonds: Bond[];
+  pools: Awaited<ReturnType<typeof loadBondPoolsByCurrency>>;
+};
+
 /** Load only same-currency sovereign bills and pool cash while the feature is enabled. */
 export async function getBankTreasuryOverview(
   db: Db,
   bankId: ObjectId,
   policy: BankingPolicySnapshot,
-  turn: number
+  turn: number,
+  preloaded?: TreasuryReadSnapshot
 ): Promise<BankTreasuryOverview | null> {
   if (!policy.bankTreasury) return null;
   const bank = await corporationsCollection<BankState>(db).findOne(
@@ -65,24 +71,26 @@ export async function getBankTreasuryOverview(
   const charter = bank?.bankCharter;
   if (!charter) return null;
   const currency = charter.currency;
-  const bonds = await bondsCollection(db)
-    .find({
-      issuerType: "sovereign",
-      matured: { $ne: true },
-      defaulted: { $ne: true },
-      $and: [
-        { $or: [{ currencyCode: currency }, { currencyCode: { $exists: false } }] },
-        {
-          $or: [
-            { publicFloat: { $gt: 0 } },
-            ...(policy.sovereignPrimary ? [{ unsoldUnits: { $gt: 0 } }] : []),
-            { holders: { $elemMatch: { bankId, charteredTurn: charter.charteredTurn } } },
-          ],
-        },
-      ],
-    })
-    .toArray();
-  const pools = await loadBondPoolsByCurrency(db);
+  const bonds =
+    preloaded?.bonds ??
+    (await bondsCollection(db)
+      .find({
+        issuerType: "sovereign",
+        matured: { $ne: true },
+        defaulted: { $ne: true },
+        $and: [
+          { $or: [{ currencyCode: currency }, { currencyCode: { $exists: false } }] },
+          {
+            $or: [
+              { publicFloat: { $gt: 0 } },
+              ...(policy.sovereignPrimary ? [{ unsoldUnits: { $gt: 0 } }] : []),
+              { holders: { $elemMatch: { bankId, charteredTurn: charter.charteredTurn } } },
+            ],
+          },
+        ],
+      })
+      .toArray());
+  const pools = preloaded?.pools ?? (await loadBondPoolsByCurrency(db));
   const cashFloor = await bankCashFloor(
     db,
     charter,
@@ -92,13 +100,22 @@ export async function getBankTreasuryOverview(
   const cashReserves = Math.max(0, charter.cashReserves ?? 0);
   const positions: BankTreasuryPosition[] = [];
   const primaryOffers: NonNullable<BankTreasuryOverview["primaryOffers"]> = [];
-  for (const bond of bonds) {
-    const bondCurrency = bondPoolCurrency(bond);
-    if (bondCurrency !== currency) continue;
-    const pool = poolSnapshot(pools.get(currency));
-    const quote: LoadedBondQuote = await loadBondQuote(db, bond, {
-      pools: new Map([[currency, pool]]),
-    });
+  const eligibleBonds = bonds.filter((bond) => {
+    if (bondPoolCurrency(bond) !== currency) return false;
+    const units = activeHolderUnits(bond.holders ?? [], bankId, charter.charteredTurn);
+    return (
+      (bond.publicFloat ?? 0) > 0 ||
+      (policy.sovereignPrimary && (bond.unsoldUnits ?? 0) > 0) ||
+      units > 0
+    );
+  });
+  const pool = poolSnapshot(pools.get(currency));
+  const quotes: LoadedBondQuote[] = await Promise.all(
+    eligibleBonds.map((bond) => loadBondQuote(db, bond, { pools: new Map([[currency, pool]]) }))
+  );
+  for (const [index, bond] of eligibleBonds.entries()) {
+    const units = activeHolderUnits(bond.holders ?? [], bankId, charter.charteredTurn);
+    const quote = quotes[index]!;
     const pure = quoteBankTreasuryBond({
       bond,
       currency,
@@ -107,7 +124,6 @@ export async function getBankTreasuryOverview(
       poolTargetCashLocal: quote.targetCashLocal,
       appetite: quote.appetite,
     });
-    const units = activeHolderUnits(bond.holders ?? [], bankId, charter.charteredTurn);
     const position: BankTreasuryPosition = {
       bondId: bond._id.toHexString(),
       issuer: bond.issuerName ?? bond.countryId ?? "Sovereign",
@@ -664,7 +680,8 @@ export async function refreshBankTreasuryMark(
   db: Db,
   bankId: ObjectId,
   policy: BankingPolicySnapshot,
-  turn: number
+  turn: number,
+  preloaded?: TreasuryReadSnapshot
 ): Promise<number> {
   if (!policy.bankTreasury) return 0;
   const bank = await corporationsCollection<BankState>(db).findOne(
@@ -672,7 +689,7 @@ export async function refreshBankTreasuryMark(
     { projection: { bankCharter: 1 } }
   );
   if (!bank?.bankCharter) return 0;
-  return markBankTreasury(db, bankId, bank.bankCharter, turn);
+  return markBankTreasury(db, bankId, bank.bankCharter, turn, preloaded);
 }
 
 /**
@@ -706,10 +723,11 @@ export async function sweepBankTreasury(
   db: Db,
   bankId: ObjectId,
   policy: BankingPolicySnapshot,
-  turn: number
+  turn: number,
+  preloaded?: TreasuryReadSnapshot
 ): Promise<{ trades: number; completed: number; pending: number }> {
   if (!policy.bankTreasury) return { trades: 0, completed: 0, pending: 0 };
-  const overview = await getBankTreasuryOverview(db, bankId, policy, turn);
+  const overview = await getBankTreasuryOverview(db, bankId, policy, turn, preloaded);
   if (!overview?.autoSweep || overview.spendableCash <= 0)
     return { trades: 0, completed: 0, pending: 0 };
   const bank = await corporationsCollection<BankState>(db).findOne(
@@ -805,6 +823,19 @@ export async function processBankTreasuryTurn(
     .find({ "bankCharter.status": "active" })
     .project<Pick<BankState, "_id" | "bankCharter">>({ _id: 1, bankCharter: 1 })
     .toArray();
+  const [sovereignBonds, pools] = await Promise.all([
+    bondsCollection(db)
+      .find({ issuerType: "sovereign", matured: { $ne: true }, defaulted: { $ne: true } })
+      .toArray(),
+    loadBondPoolsByCurrency(db),
+  ]);
+  const bondsByCurrency = new Map<string, Bond[]>();
+  for (const bond of sovereignBonds) {
+    const currency = bondPoolCurrency(bond);
+    const rows = bondsByCurrency.get(currency) ?? [];
+    rows.push(bond);
+    bondsByCurrency.set(currency, rows);
+  }
   let tradesCompleted = 0;
   let tradesPending = 0;
   let sweepsCompleted = 0;
@@ -818,11 +849,12 @@ export async function processBankTreasuryTurn(
     if (list) list.push(bank);
     else byCurrency.set(key, [bank]);
   }
-  await boundedParallelMap([...byCurrency.values()], 8, async (currencyBanks) => {
+  await boundedParallelMap([...byCurrency.entries()], 8, async ([currency, currencyBanks]) => {
+    const preloaded = { bonds: bondsByCurrency.get(currency) ?? [], pools };
     for (const bank of currencyBanks) {
-      await refreshBankTreasuryMark(db, bank._id, policy, turn);
+      await refreshBankTreasuryMark(db, bank._id, policy, turn, preloaded);
       if (bank.bankCharter?.sovereignTreasuryAutoSweep) {
-        const sweep = await sweepBankTreasury(db, bank._id, policy, turn);
+        const sweep = await sweepBankTreasury(db, bank._id, policy, turn, preloaded);
         tradesCompleted += sweep.completed;
         tradesPending += sweep.pending;
         sweepsCompleted += sweep.completed;

@@ -75,7 +75,7 @@ export function buildCorporationCommodityOutputOps(
   basis: CommodityOutputBasis = "plants-ledger-v1"
 ) {
   return corporationIds.map((corporationId) => ({
-    updateMany: {
+    updateOne: {
       filter: { corporationId, turn },
       update: {
         $set: {
@@ -88,6 +88,9 @@ export function buildCorporationCommodityOutputOps(
     },
   }));
 }
+
+const indexedFlowDbs = new WeakSet<Db>();
+const indexedTradeDbs = new WeakSet<Db>();
 
 /**
  * Persistence tail: price history snapshots, the commodity flow ledger, and
@@ -152,7 +155,7 @@ export async function persistTurnOutputs(
         { ordered: false }
       );
     }
-    if (pruneCutoff > 0) {
+    if (pruneCutoff > 0 && turn % 24 === 0) {
       await commodityPriceHistoryCollection<Document>(db).deleteMany({
         turn: { $lt: pruneCutoff },
       });
@@ -183,9 +186,12 @@ export async function persistTurnOutputs(
           now,
         });
         if (flowDocs.length > 0) {
-          void commodityFlowsCollection<Document>(db)
-            .createIndex({ commodity: 1, turn: -1 })
-            .catch(() => {});
+          if (!indexedFlowDbs.has(db)) {
+            indexedFlowDbs.add(db);
+            void commodityFlowsCollection<Document>(db)
+              .createIndex({ commodity: 1, turn: -1 })
+              .catch(() => indexedFlowDbs.delete(db));
+          }
           await commodityFlowsCollection<Document>(db).bulkWrite(
             flowDocs.map((doc) => ({
               replaceOne: {
@@ -198,7 +204,7 @@ export async function persistTurnOutputs(
           );
         }
         const flowPruneCutoff = turn - COMMODITY_FLOW_RETENTION_TURNS;
-        if (flowPruneCutoff > 0) {
+        if (flowPruneCutoff > 0 && turn % 24 === 0) {
           await commodityFlowsCollection<Document>(db).deleteMany({
             turn: { $lt: flowPruneCutoff },
           });
@@ -216,9 +222,12 @@ export async function persistTurnOutputs(
     turn,
     now
   );
-  void tradeFlowSnapshotsCollection<Document>(db)
-    .createIndex({ turn: -1 })
-    .catch(() => {});
+  if (!indexedTradeDbs.has(db)) {
+    indexedTradeDbs.add(db);
+    void tradeFlowSnapshotsCollection<Document>(db)
+      .createIndex({ turn: -1 })
+      .catch(() => indexedTradeDbs.delete(db));
+  }
   const tradeSnapshotTask = tradeFlowSnapshotsCollection<Document>(db).updateOne(
     { turn },
     {

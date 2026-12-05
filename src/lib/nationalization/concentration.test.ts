@@ -9,8 +9,11 @@ import {
   readStateOwnershipConcentration,
   writeStateOwnershipConcentration,
   computeCountryStateOwnershipConcentration,
+  computeStateOwnershipConcentrations,
 } from "./concentration";
 import { SOCI_DANGER_ZONE, CONCENTRATION_MULTIPLIER_MAX } from "./constants";
+
+const mongoDb = (value: unknown): Db => value as Db;
 
 function cursorFrom<T>(rows: T[]) {
   return {
@@ -169,4 +172,36 @@ describe("computeCountryStateOwnershipConcentration", () => {
     // numerator = CN-owned 200; denominator = 200 + 300 + 500 = 1000 ⇒ 20
     expect(soci).toBe(20);
   });
+});
+
+it("computes country concentrations with one sector and one owner read", async () => {
+  const db = createMockDb();
+  const stateCorpId = new ObjectId();
+  const privateCorpId = new ObjectId();
+  db.collection("corporateSectors").find.mockReturnValue(
+    cursorFrom([
+      { countryId: "CN", corporationId: stateCorpId, revenue: 30 },
+      { countryId: "CN", corporationId: privateCorpId, revenue: 70 },
+      { countryId: "US", corporationId: privateCorpId, revenue: 50 },
+    ])
+  );
+  db.collection("corporations").find.mockReturnValue(
+    cursorFrom([
+      { _id: stateCorpId, countryOwnerId: "CN", liquidCurrencyCode: "CNY" },
+      { _id: privateCorpId, countryId: "CN", liquidCurrencyCode: "CNY" },
+    ])
+  );
+  const values = await computeStateOwnershipConcentrations(
+    mongoDb(db),
+    ["CN", "US"],
+    new Map<CurrencyCode, number>([["CNY", 1]])
+  );
+  expect(values).toEqual(
+    new Map([
+      ["CN", 30],
+      ["US", 0],
+    ])
+  );
+  expect(db.collectionMocks.corporateSectors.find).toHaveBeenCalledTimes(1);
+  expect(db.collectionMocks.corporations.find).toHaveBeenCalledTimes(1);
 });
