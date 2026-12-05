@@ -30,6 +30,75 @@ const sameContent = (
 };
 
 describe("chunked producer receipts", () => {
+  it("round trips trusted binary fills with shared suppliers and omitted keys", async () => {
+    const suppliers = ["offer:a", "offer:b"];
+    const fills = Array.from({ length: 129 }, (_, index) => ({
+      orderId: `order:${index}`,
+      kind: "sale" as const,
+      unitPrice: 3,
+      units: index + 1,
+      supplierOfferIds: suppliers,
+    }));
+    const source = { result: { tradeReceipt: { fills } } };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    expect(encoded.chunks.some((chunk) => decompress(chunk.payload)[0] === 0)).toBe(true);
+    const db = createInMemoryDb();
+    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
+    const restored = (await decodeReceipt(db as unknown as Db, encoded)) as typeof source;
+    expect(restored).toEqual(source);
+    expect(restored.result.tradeReceipt.fills[0].supplierOfferIds).toBe(
+      restored.result.tradeReceipt.fills[128].supplierOfferIds
+    );
+    expect("reservedUnits" in restored.result.tradeReceipt.fills[0]).toBe(false);
+    expect("skipOutsideFirst" in restored.result.tradeReceipt.fills[0]).toBe(false);
+  });
+
+  it("keeps binary fill field order and falls back for grid data", async () => {
+    const fill = {
+      orderId: "order:a",
+      kind: "internalTransfer" as const,
+      unitPrice: 1.5,
+      units: 2,
+      reservedUnits: 1,
+      sellerCountry: "US",
+      buyerCountry: "US",
+      sellerState: "OH",
+      homeCountry: true as const,
+      spillBook: "country:US",
+      ownTier: 0 as const,
+      skipOutsideFirst: true as const,
+      supplierOfferIds: ["offer:a"],
+    };
+    const source = { result: { tradeReceipt: { fills: Array.from({ length: 129 }, () => fill) } } };
+    const db = createInMemoryDb();
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
+    const restored = (await decodeReceipt(db as unknown as Db, encoded)) as typeof source;
+    expect(Object.keys(restored.result.tradeReceipt.fills[0])).toEqual(Object.keys(fill));
+    expect(restored).toEqual(source);
+
+    const withGrid = {
+      result: {
+        tradeReceipt: {
+          fills: [...source.result.tradeReceipt.fills, { ...fill, grid: { deliveredUnits: 1 } }],
+        },
+      },
+    };
+    const fallback = await encodeReceiptAsync(withGrid, undefined, { trustedPlain: true });
+    expect(fallback.chunks.every((chunk) => decompress(chunk.payload)[0] !== 0)).toBe(true);
+  });
+
+  it("keeps large binary fill columns below the decode limit", async () => {
+    const fill = { orderId: "order:a", kind: "sale" as const, unitPrice: 1, units: 2 };
+    const source = { result: { tradeReceipt: { fills: Array(60_001).fill(fill) } } };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const binary = encoded.chunks
+      .map((chunk) => decompress(chunk.payload))
+      .filter((bytes) => bytes[0] === 0);
+    expect(binary).toHaveLength(3);
+    expect(binary.every((bytes) => bytes.length <= 3_500_000)).toBe(true);
+  });
+
   it("writes native zstd frames while accepting legacy gzip roots", async () => {
     const source = { turn: 8, rows: [1, 2, 3] };
     const encoded = encodeReceipt(source);

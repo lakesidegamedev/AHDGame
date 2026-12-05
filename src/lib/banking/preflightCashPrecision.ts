@@ -86,6 +86,7 @@ async function checkCollectionCash(
       { _id: { $in: [...group.ids.values()] } },
       { projection: Object.fromEntries(["_id", ...paths, ...extraFields].map((path) => [path, 1])) }
     )
+    .batchSize(name === "corporations" || name === "producerEconomyAccounts" ? 5000 : 1000)
     .toArray();
   const byId = new Map(rows.map((row) => [idKey(row._id), row]));
   const valid = group.legs.every((leg) => {

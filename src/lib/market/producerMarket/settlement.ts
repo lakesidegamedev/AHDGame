@@ -208,11 +208,35 @@ function physicalImage(state: ProducerCapacityState) {
   };
 }
 
+function sameBuildQueue(
+  left: unknown,
+  right: readonly ProducerCapacityState["buildQueue"][number][]
+): boolean {
+  if (!Array.isArray(left) || left.length !== right.length) return false;
+  return left.every((raw, index) => {
+    const a = raw as ProducerCapacityState["buildQueue"][number];
+    const b = right[index];
+    return (
+      a.unitsOrdered === b.unitsOrdered &&
+      a.strategyId === b.strategyId &&
+      a.costPaidAnchor === b.costPaidAnchor &&
+      a.startTurn === b.startTurn &&
+      a.onlineTurn === b.onlineTurn &&
+      a.accelerated === b.accelerated &&
+      a.smooth === b.smooth &&
+      a.plantUnits === b.plantUnits &&
+      a.deliveryBaseFraction === b.deliveryBaseFraction &&
+      a.constructionLoanId === b.constructionLoanId &&
+      a.constructionClaimId === b.constructionClaimId
+    );
+  });
+}
+
 function samePhysicalImage(sector: CorporateSector, state: ProducerCapacityState): boolean {
   return (
     sector.capitalStock === state.ownedDailyUnits &&
     sector.capacityBookAnchor === state.paidBookAnchor &&
-    sameImageValue(sector.buildQueue, state.buildQueue)
+    sameBuildQueue(sector.buildQueue, state.buildQueue)
   );
 }
 
@@ -268,54 +292,74 @@ function isEmptyStockRow(row: unknown): boolean {
  * stock), so the stored image may still list it. Leaving it out changes no
  * units and no value; any row that holds stock still has to match.
  */
-function sameImageValue(left: unknown, right: unknown, equivalent = false, key = ""): boolean {
-  if (Object.is(left, right)) return true;
-  if (Array.isArray(left) && Array.isArray(right)) {
-    const a =
-      equivalent && (key === "inputStock" || key === "outputStock")
-        ? left.filter((row) => !isEmptyStockRow(row))
-        : left;
-    const b =
-      equivalent && (key === "inputStock" || key === "outputStock")
-        ? right.filter((row) => !isEmptyStockRow(row))
-        : right;
-    return (
-      a.length === b.length &&
-      a.every((value, index) => sameImageValue(value, b[index], equivalent))
-    );
-  }
-  if (Array.isArray(left) || Array.isArray(right)) return false;
-  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
-  const a = left as Record<string, unknown>;
-  const b = right as Record<string, unknown>;
-  const keysA = Object.keys(a).filter((name) => a[name] !== undefined);
-  const keysB = Object.keys(b).filter((name) => b[name] !== undefined);
-  if (keysA.length !== keysB.length) return false;
-  return keysA.every((name) => {
-    if (!(name in b)) return false;
-    if (
-      equivalent &&
-      name === "book" &&
-      typeof a.commodity === "string" &&
-      typeof b.commodity === "string"
-    ) {
-      return (
-        typeof a.book === "string" &&
-        typeof b.book === "string" &&
-        scopeNeutralBook(a.book, a.commodity) === scopeNeutralBook(b.book, b.commodity)
-      );
+type StockImage = {
+  commodity: string;
+  book?: string;
+  units: number;
+  value?: number;
+  quoteUnitCost?: number;
+};
+type InventoryImage = {
+  worldEpoch?: string;
+  turn?: number;
+  inputStock?: StockImage[];
+  outputStock?: StockImage[];
+};
+
+function sameStock(left: unknown, right: unknown, equivalent: boolean): boolean {
+  if (!Array.isArray(left) || !Array.isArray(right)) return left === right;
+  let a = 0;
+  let b = 0;
+  while (true) {
+    if (equivalent) {
+      while (a < left.length && isEmptyStockRow(left[a])) a++;
+      while (b < right.length && isEmptyStockRow(right[b])) b++;
     }
-    return sameImageValue(a[name], b[name], equivalent, name);
-  });
+    if (a === left.length || b === right.length) return a === left.length && b === right.length;
+    const x = left[a++] as StockImage;
+    const y = right[b++] as StockImage;
+    if (
+      !x ||
+      !y ||
+      x.commodity !== y.commodity ||
+      x.units !== y.units ||
+      x.value !== y.value ||
+      x.quoteUnitCost !== y.quoteUnitCost
+    )
+      return false;
+    if (
+      x.book !== y.book &&
+      (!equivalent ||
+        !x.book ||
+        !y.book ||
+        scopeNeutralBook(x.book, x.commodity) !== scopeNeutralBook(y.book, y.commodity))
+    )
+      return false;
+  }
+}
+
+function sameInventory(left: unknown, right: unknown, equivalent: boolean): boolean {
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const a = left as InventoryImage;
+  const b = right as InventoryImage;
+  return (
+    a.worldEpoch === b.worldEpoch &&
+    a.turn === b.turn &&
+    sameStock(a.inputStock, b.inputStock, equivalent) &&
+    sameStock(a.outputStock, b.outputStock, equivalent)
+  );
 }
 
 export function compareProducerInventory(
   storedInventory: unknown,
   expectedInventory: unknown
 ): "exact" | "equivalent" | "different" {
-  // Compare exact stock before allowing empty rows and scoped book aliases.
-  if (sameImageValue(storedInventory, expectedInventory)) return "exact";
-  return sameImageValue(storedInventory, expectedInventory, true) ? "equivalent" : "different";
+  if (
+    Object.is(storedInventory, expectedInventory) ||
+    sameInventory(storedInventory, expectedInventory, false)
+  )
+    return "exact";
+  return sameInventory(storedInventory, expectedInventory, true) ? "equivalent" : "different";
 }
 
 interface PhysicalVerification {
@@ -358,6 +402,7 @@ async function verifyPhysicalTargets(
           },
         }
       )
+      .batchSize(10000)
       .toArray(),
     corporationsCollection(db)
       .find(
@@ -375,6 +420,7 @@ async function verifyPhysicalTargets(
         },
         { projection: { _id: 1 } }
       )
+      .batchSize(5000)
       .toArray(),
   ]);
   const byId = new Map(existing.map((sector) => [sector._id.toHexString(), sector]));
@@ -812,7 +858,15 @@ export async function settleProducerTurn(
       // ceiling. The phase timeout still bounds this tail and keeps late completion.
       const verificationPromise = verifyPhysicalTargets(db, payload);
       void verificationPromise.catch(() => {});
-      const encoded = await encodeReceiptAsync(payload, undefined, { trustedPlain: true });
+      let stageMs = 0;
+      const encoded = await encodeReceiptAsync(payload, undefined, {
+        trustedPlain: true,
+        onCompressedBatch: async (chunks) => {
+          const started = performance.now();
+          await stageReceiptChunks(db, chunks);
+          stageMs += performance.now() - started;
+        },
+      });
       phaseSteps.mark("producerMarket.encodeReceipt");
       clock.lap("encodeReceiptMs");
       const candidate: ProducerTurnRecord = {
@@ -828,14 +882,7 @@ export async function settleProducerTurn(
         payload: encoded.payload,
       };
       // Validate native balances and restricted cash targets before claiming any receipt.
-      const [verification, stageMs] = await Promise.all([
-        verificationPromise,
-        (async () => {
-          const started = performance.now();
-          await stageReceiptChunks(db, encoded.chunks);
-          return performance.now() - started;
-        })(),
-      ]);
+      const verification = await verificationPromise;
       return { payload, candidate, verification, stageMs };
     };
     let frozenRun = await freeze();
@@ -928,69 +975,63 @@ export async function settleProducerTurn(
     // concurrent bulk writes to overlap server and network time.
     {
       const targets = frozen.targets;
-      const ops = targets.map((target) => ({
-        updateOne: {
-          filter: {
-            // Keyed by sector id only: a sector sold or spun off mid-turn keeps
-            // its physical receipt. Cash still settled with the frozen owner.
-            _id: new ObjectId(target.sectorId),
+      const SECTOR_WRITE_BATCH = 250;
+      const batches: (typeof targets)[number][][] = [];
+      for (let i = 0; i < targets.length; i += SECTOR_WRITE_BATCH)
+        batches.push(targets.slice(i, i + SECTOR_WRITE_BATCH));
+      let matchedCount = 0;
+      await runInLanes(batches, 8, async (batch) => {
+        const ops = batch.map((target) => {
+          const closing = capacities.get(target.producerId)!;
+          const settled = {
+            "producerSettlement.worldEpoch": frozen.worldEpoch,
+            "producerSettlement.turn": turn,
+            "producerCapacity.worldEpoch": frozen.worldEpoch,
+            "producerCapacity.turn": turn,
+            capitalStock: closing.state.ownedDailyUnits,
+            capacityBookAnchor: closing.state.paidBookAnchor,
+            "producerInventory.worldEpoch": frozen.worldEpoch,
+            "producerInventory.turn": turn,
+          };
+          const opening = {
+            "producerCapacity.worldEpoch": frozen.worldEpoch,
+            "producerCapacity.turn": target.capacity.completedTurn,
+            capitalStock: target.capacity.ownedDailyUnits,
+            capacityBookAnchor: target.capacity.paidBookAnchor,
+            "producerInventory.worldEpoch": frozen.worldEpoch,
+            "producerInventory.turn": target.capacity.completedTurn,
             $or: [
+              { producerSettlement: { $exists: false } },
               {
                 "producerSettlement.worldEpoch": frozen.worldEpoch,
-                "producerSettlement.turn": turn,
-                "producerCapacity.worldEpoch": frozen.worldEpoch,
-                "producerCapacity.turn": turn,
-                capitalStock: capacities.get(target.producerId)!.state.ownedDailyUnits,
-                capacityBookAnchor: capacities.get(target.producerId)!.state.paidBookAnchor,
-                "producerInventory.worldEpoch": frozen.worldEpoch,
-                "producerInventory.turn": turn,
-              },
-              {
-                "producerCapacity.worldEpoch": frozen.worldEpoch,
-                "producerCapacity.turn": target.capacity.completedTurn,
-                capitalStock: target.capacity.ownedDailyUnits,
-                capacityBookAnchor: target.capacity.paidBookAnchor,
-                "producerInventory.worldEpoch": frozen.worldEpoch,
-                "producerInventory.turn": target.capacity.completedTurn,
-                $or: [
-                  { producerSettlement: { $exists: false } },
-                  {
-                    "producerSettlement.worldEpoch": frozen.worldEpoch,
-                    "producerSettlement.turn": { $lt: turn },
-                  },
-                ],
+                "producerSettlement.turn": { $lt: turn },
               },
             ],
-          },
-          update: {
-            $set: {
-              ...physicalWrite(target, capacities.get(target.producerId)!),
-              producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
-              producerInventory: closingInventories.get(target.producerId),
-              producerSettlement: {
-                ...results.get(target.producerId)!,
-                worldEpoch: frozen.worldEpoch,
-                turn,
+          };
+          return {
+            updateOne: {
+              filter: {
+                _id: new ObjectId(target.sectorId),
+                $or: claimedPayload ? [opening, settled] : [settled, opening],
+              },
+              update: {
+                $set: {
+                  ...physicalWrite(target, closing),
+                  producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
+                  producerInventory: closingInventories.get(target.producerId),
+                  producerSettlement: {
+                    ...results.get(target.producerId)!,
+                    worldEpoch: frozen.worldEpoch,
+                    turn,
+                  },
+                },
               },
             },
-          },
-        },
-      }));
-      const SECTOR_WRITE_BATCH = 500;
-      let matchedCount = 0;
-      if (ops.length <= SECTOR_WRITE_BATCH) {
-        const published = await sectors.bulkWrite(ops, { ordered: false });
-        matchedCount = published.matchedCount;
-      } else {
-        const chunks: (typeof ops)[] = [];
-        for (let i = 0; i < ops.length; i += SECTOR_WRITE_BATCH) {
-          chunks.push(ops.slice(i, i + SECTOR_WRITE_BATCH));
-        }
-        await runInLanes(chunks, 8, async (batch) => {
-          const published = await sectors.bulkWrite(batch, { ordered: false });
-          matchedCount += published.matchedCount;
+          };
         });
-      }
+        const published = await sectors.bulkWrite(ops, { ordered: false });
+        matchedCount += published.matchedCount;
+      });
       if (matchedCount !== targets.length)
         throw new Error("Producer receipt publication lost its target");
     }
