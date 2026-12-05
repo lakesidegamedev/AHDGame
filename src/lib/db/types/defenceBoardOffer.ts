@@ -42,9 +42,10 @@ export interface DefenceBoardOffer {
   contractId?: ObjectId;
 }
 
-/** Text for the three reasons a requirement exists. */
+/** Text for the reasons a requirement exists. */
 export const BOARD_BASIS_TEXT: Record<BoardBasis, string> = {
   deficit: "Arsenal shortfall",
   reserve: "Reserve requirement",
   modernisation: "Re-equipment programme",
+  manual: "Ministerial requirement",
 };

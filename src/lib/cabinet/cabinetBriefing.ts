@@ -56,6 +56,8 @@ import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
 import { getDefenseAppropriation } from "@/lib/db/collections/defenseAppropriation";
 import { getNationalArsenal } from "@/lib/db/collections/nationalArsenal";
 import { listOpenContracts } from "@/lib/db/collections/defenceContracts";
+import { defenceContractsCollection } from "@/lib/db/repositories/defenceContracts";
+import { loadCountryRequirements } from "@/lib/governmentContracts/requirements";
 import {
   listDefenceSuppliers,
   type DefenceSupplierView,
@@ -73,6 +75,15 @@ import { DEFENCE_FACTORY_SLOTS_PER_PLANT } from "@/lib/military/defenceLotEconom
 import { militaryPriceAnchor } from "@/lib/military/procurement";
 import type { NationalArsenal } from "@/lib/db/types/nationalArsenal";
 import type { DefenceContractView } from "@/lib/cabinet/defenceContractView";
+import {
+  topDefenceContractors,
+  type DefenceContractorView,
+} from "@/lib/cabinet/defenceContractors";
+import type { DefenceBoardPostingView } from "@/lib/cabinet/defenceBoardView";
+import {
+  loadRecentBoardActivity,
+  type DefenceBoardActivityView,
+} from "@/lib/cabinet/defenceBoardActivity";
 import { accrualPerTurn, upkeepPerTurn } from "@/lib/military/appropriation";
 import { resolveSeedRosterUpkeep } from "@/lib/military/seedRosterUpkeepPin";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -439,6 +450,18 @@ export async function buildCabinetBriefing(
       })
     | undefined;
   let contracts: DefenceContractView[] | undefined;
+  /**
+   * What the board is posting for this country right now, most urgent first.
+   *
+   * Read from the offers collection rather than derived from the arsenal, so a posting the
+   * turn has withheld (quota spent, feature off) is absent here too instead of being
+   * reconstructed by a second opinion.
+   */
+  let board: DefenceBoardPostingView[] | undefined;
+  /** What happened to the postings that recently left the board, newest first. */
+  let boardActivity: DefenceBoardActivityView[] | undefined;
+  /** The corporations the ministry's money actually goes to, largest first. */
+  let contractors: DefenceContractorView[] | undefined;
   /** Plants the minister may award to, and what a lot from them costs. */
   let suppliers: DefenceSupplierView[] | undefined;
   let lotPricePerLot: number | null | undefined;
@@ -492,7 +515,20 @@ export async function buildCabinetBriefing(
     // Open, not just active: an offer the supplier has not answered is exactly what the
     // minister needs to see — otherwise an awarded contract vanishes until it is accepted.
     const activeContracts = await listOpenContracts(db, countryId);
-    const supplierIds = [...new Set(activeContracts.map((c) => c.corporationId.toString()))];
+    // Every order this country has awarded, not just the open ones: a contractor's size is
+    // its cumulative work, and a delivered order still counts toward it.
+    const awardedContracts = await defenceContractsCollection(db)
+      .find(
+        { countryId },
+        { projection: { corporationId: 1, lotsOrdered: 1, pricePerLot: 1, status: 1 } }
+      )
+      .toArray();
+    const supplierIds = [
+      ...new Set([
+        ...activeContracts.map((c) => c.corporationId.toString()),
+        ...awardedContracts.map((c) => c.corporationId.toString()),
+      ]),
+    ];
     const supplierNames = new Map<string, string>();
     if (supplierIds.length > 0) {
       const corps = await corporationsCollection<{ _id: ObjectId; name?: string }>(db)
@@ -535,6 +571,19 @@ export async function buildCabinetBriefing(
       terminationBasis: terminationBasis(c),
       terminationFee: terminationFee({ ...c, basis: terminationBasis(c) }),
     }));
+
+    board = await loadCountryRequirements(db, countryId, currentTurn);
+    boardActivity = await loadRecentBoardActivity(db, countryId, currentTurn);
+    contractors = topDefenceContractors({
+      contracts: awardedContracts.map((c) => ({
+        corporationId: c.corporationId.toString(),
+        supplierName: supplierNames.get(c.corporationId.toString()) ?? "Unknown supplier",
+        lotsOrdered: c.lotsOrdered,
+        pricePerLot: c.pricePerLot,
+        status: c.status,
+      })),
+      defenceLine: resolveDefenseLineFrom(budget ?? null),
+    });
 
     // The award form needs both halves: who can build, and what a lot costs. The price is
     // computed the same way the award route computes it, off the same anchored GDP, so the
@@ -1030,6 +1079,9 @@ export async function buildCabinetBriefing(
     manpower,
     arsenal,
     contracts,
+    board,
+    boardActivity,
+    contractors,
     suppliers,
     lotPricePerLot,
     estates,
