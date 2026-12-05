@@ -113,6 +113,7 @@ export function landedPriceGate(
   for (const o of offers) ownerOf.set(o.id, o.accountId);
   // Excluded offer ids per (good, book, buyer country, limit).
   const excludedCache = new Map<string, readonly string[]>();
+  const excludedByContent = new Map<string, readonly string[]>();
   const excludedFor = (order: PurchaseOrder): readonly string[] => {
     const byExporter = tariffIndex.get(order.commodity)?.get(order.countryId!);
     if (!byExporter) return EMPTY_EXCLUDED;
@@ -131,7 +132,16 @@ export function landedPriceGate(
           if (offer.unitPrice * (1 + rate) > limit) out.push(offer.id);
         }
       }
-      ids = out.length > 0 ? out : EMPTY_EXCLUDED;
+      if (out.length > 0) {
+        const contentKey = JSON.stringify(out);
+        ids = excludedByContent.get(contentKey);
+        if (!ids) {
+          ids = out;
+          excludedByContent.set(contentKey, ids);
+        }
+      } else {
+        ids = EMPTY_EXCLUDED;
+      }
       excludedCache.set(key, ids);
     }
     return ids;

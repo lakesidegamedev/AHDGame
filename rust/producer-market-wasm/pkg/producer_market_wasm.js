@@ -180,6 +180,22 @@ class PreparedBinMarket {
         return v1;
     }
     /**
+     * @param {Uint32Array} order_kinds
+     * @param {number} kind_count
+     * @returns {Float64Array}
+     */
+    trade_flow_summary(order_kinds, kind_count) {
+        const ptr0 = passArray32ToWasm0(order_kinds, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_trade_flow_summary(this.__wbg_ptr, ptr0, len0, kind_count);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v2;
+    }
+    /**
      * @returns {Float64Array}
      */
     wide_seeded_fills() {
