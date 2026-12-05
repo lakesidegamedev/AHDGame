@@ -41,6 +41,7 @@ import {
   refreshDefenceBoards,
   settleBoardLateFees,
 } from "./defenceBoardTurn";
+import { loadBoardLiquidity } from "@/lib/military/procurementBoard/liquidity";
 import { applyDefenceRefit } from "./defenceRefitTurn";
 import { applyNavalRepair } from "./navalRepairTurn";
 import { applyStateArmsProduction } from "./stateArmsTurn";
@@ -433,12 +434,21 @@ export async function processMinisterialOrders(
   const defenceArsenals = defenceBoardOn
     ? await loadBoardArsenals(db, defenseCountryIds)
     : new Map();
+  // One money read for the whole sweep: both the readiness debuff and the postings price
+  // lots at the same figure, and per-country reads would be an N+1 on the turn path.
+  const defenceLiquidity = defenceBoardOn
+    ? await loadBoardLiquidity(db, {
+        countryIds: defenseCountryIds,
+        preset: appropriationPreset,
+      })
+    : new Map();
   const defenceBoardReadiness = defenceBoardOn
     ? boardReadinessFor({
         countryIds: defenseCountryIds,
         budgetByCountry: defenseBudgetByCountry,
         arsenalByCountry: defenceArsenals,
         eraMaxGrade: defenceEraMaxGrade,
+        liquidityByCountry: defenceLiquidity,
       })
     : new Map<string, { suppression: number }>();
   await Promise.all(
@@ -521,6 +531,7 @@ export async function processMinisterialOrders(
       budgetByCountry: defenseBudgetByCountry,
       enabled: defenceBoardOn,
       arsenalByCountry: defenceArsenals,
+      liquidityByCountry: defenceLiquidity,
     });
     await settleBoardLateFees(db, currentTurn);
   }

@@ -29,6 +29,7 @@ import {
   manualBoardOffer,
   type ManualPostingRefusal,
 } from "@/lib/military/procurementBoard/rules";
+import { loadBoardLiquidity } from "@/lib/military/procurementBoard/liquidity";
 import type { DefenceBoardOffer } from "@/lib/db/types/defenceBoardOffer";
 import { requireDefenceHolder } from "@/lib/api/commands/country/[code]/executive/cabinet/[positionId]/defence-contracts/handlers";
 
@@ -87,6 +88,13 @@ export async function POST(request: Request, { params }: RouteParams) {
     );
     const pricePerLot = boardPricePerLot(budget, countryId);
     const defenceLine = resolveDefenseLineFrom(budget);
+    const liquidity =
+      (
+        await loadBoardLiquidity(db, {
+          countryIds: [countryId],
+          preset: state?.preset ?? DEFAULT_SEED_PRESET,
+        })
+      ).get(countryId) ?? null;
 
     const open = await listOpenBoardOffers(db, countryId);
     const result = manualBoardOffer({
@@ -95,9 +103,11 @@ export async function POST(request: Request, { params }: RouteParams) {
       year,
       eraMaxGrade: maxTechTierForPreset(state?.preset ?? DEFAULT_SEED_PRESET),
       anchorPrice: pricePerLot,
+      liquidity,
       openCount: open.length,
       outstandingLots: open.reduce((sum, offer) => sum + offer.lots, 0),
-      windowLots: defenceContractLotCaps(defenceLine, boardBasePrice(pricePerLot)).countryLots,
+      windowLots: defenceContractLotCaps(defenceLine, boardBasePrice(pricePerLot, liquidity))
+        .countryLots,
     });
     if (!result.ok) return errorResponse(409, REFUSAL_TEXT[result.reason]);
 

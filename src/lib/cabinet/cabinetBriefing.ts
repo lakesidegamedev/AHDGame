@@ -69,6 +69,7 @@ import {
   boardBasePrice,
   perDomainTarget,
 } from "@/lib/military/procurementBoard/rules";
+import { loadBoardLiquidity } from "@/lib/military/procurementBoard/liquidity";
 import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
 import { DEFENCE_CARRY_REASON_TEXT } from "@/lib/db/types/defenceContract";
 import { terminationBasis, terminationFee } from "@/lib/military/defenceTermination";
@@ -599,6 +600,15 @@ export async function buildCabinetBriefing(
     // board's own postings, so the figure the minister reads is the figure that debuffs
     // readiness this turn, not a second opinion about it.
     if (arsenal) {
+      // The same money the turn prices against, so the panel quotes the target the board
+      // is actually buying toward rather than one computed off a different price.
+      const liquidity =
+        (
+          await loadBoardLiquidity(db, {
+            countryIds: [countryId],
+            preset: gameState?.preset ?? DEFAULT_SEED_PRESET,
+          })
+        ).get(countryId) ?? null;
       const readiness = arsenalReadiness({
         arsenal,
         // At what a posting pays, not the tender anchor: the reserve target the panel shows
@@ -606,7 +616,7 @@ export async function buildCabinetBriefing(
         targetPerDomain: perDomainTarget(
           arsenalTargetLots(
             resolveDefenseLineFrom(budget ?? null),
-            boardBasePrice(lotPricePerLot ?? 0)
+            boardBasePrice(lotPricePerLot ?? 0, liquidity)
           )
         ),
         eraMaxGrade: maxTechTierForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET),

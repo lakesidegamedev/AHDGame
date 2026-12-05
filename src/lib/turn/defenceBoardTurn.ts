@@ -28,6 +28,7 @@ import {
   generateBoardOffers,
   lateTurns,
   perDomainTarget,
+  type BoardLiquidity,
 } from "@/lib/military/procurementBoard/rules";
 import type { DefenceBoardOffer } from "@/lib/db/types/defenceBoardOffer";
 import { applyMoneyMove } from "@/lib/banking/moneyMove";
@@ -200,11 +201,15 @@ export function boardReadinessFor(input: {
   budgetByCountry: ReadonlyMap<string, BoardBudget>;
   arsenalByCountry: ReadonlyMap<string, NationalArsenal>;
   eraMaxGrade: number;
+  liquidityByCountry?: ReadonlyMap<string, BoardLiquidity>;
 }): Map<string, BoardReadiness> {
   const out = new Map<string, BoardReadiness>();
   for (const countryId of input.countryIds) {
     const budget = input.budgetByCountry.get(countryId) ?? null;
-    const pricePerLot = boardBasePrice(boardPricePerLot(budget, countryId));
+    const pricePerLot = boardBasePrice(
+      boardPricePerLot(budget, countryId),
+      input.liquidityByCountry?.get(countryId) ?? null
+    );
     if (!(pricePerLot > 0)) continue;
     const target = perDomainTarget(arsenalTargetLots(resolveDefenseLineFrom(budget), pricePerLot));
     const readiness = arsenalReadiness({
@@ -240,6 +245,7 @@ export async function refreshDefenceBoards(
     /** False leaves a running world's procurement byte-for-byte unchanged. */
     enabled: boolean;
     arsenalByCountry: ReadonlyMap<string, NationalArsenal>;
+    liquidityByCountry?: ReadonlyMap<string, BoardLiquidity>;
   }
 ): Promise<BoardRefreshResult> {
   if (input.countryIds.length === 0 || !input.enabled) return { expired: 0, posted: 0 };
@@ -261,7 +267,8 @@ export async function refreshDefenceBoards(
     if (!(pricePerLot > 0)) return;
 
     const defenceLine = resolveDefenseLineFrom(budget);
-    const boardPrice = boardBasePrice(pricePerLot);
+    const liquidity = input.liquidityByCountry?.get(countryId) ?? null;
+    const boardPrice = boardBasePrice(pricePerLot, liquidity);
     if (!(boardPrice > 0)) return;
     const target = perDomainTarget(arsenalTargetLots(defenceLine, boardPrice));
     if (target <= 0) return;
@@ -276,6 +283,7 @@ export async function refreshDefenceBoards(
       year: input.year,
       eraMaxGrade: input.eraMaxGrade,
       anchorPrice: pricePerLot,
+      liquidity,
       defenceLine,
       arsenal: input.arsenalByCountry.get(countryId) ?? emptyBoardArsenal(),
       openCount: existing.length,

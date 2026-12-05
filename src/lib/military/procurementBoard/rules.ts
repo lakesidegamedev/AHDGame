@@ -53,6 +53,27 @@ export const BOARD_MAX_LATE_FEE_SHARE = 0.2;
 export const BOARD_RESERVE_HEADROOM = 1.5;
 
 /**
+ * Share of a country's spendable money one posted lot may cost.
+ *
+ * The board prices against money that exists rather than against GDP: corporate cash,
+ * player wallets and a share of listed value. A lot is therefore always a slice of a
+ * balance sheet the world actually has, in any era and at any nominal price level.
+ */
+export const BOARD_LOT_SHARE_OF_WEALTH = 0.001;
+
+/** Listed value is wealth, not cash, so only this share of it backs a lot's price. */
+export const BOARD_MARKET_CAP_WEIGHT = 0.25;
+
+/**
+ * Ceiling on the reserve target, in lots.
+ *
+ * A cheap lot buys many lots, and the board posts a bounded number a turn. Without this
+ * the target could demand more work than the list can ever hold, leaving the army short
+ * forever through arithmetic rather than neglect.
+ */
+export const BOARD_MAX_TARGET_LOTS = 240;
+
+/**
  * Share of the anchored TENDER price a posted requirement pays.
  *
  * A posting is a standing, uncontested order: the ministry names the platform, the quantity
@@ -64,15 +85,48 @@ export const BOARD_RESERVE_HEADROOM = 1.5;
  */
 export const BOARD_PRICE_SHARE = 1 / 3;
 
-/** The base price a posting quotes per lot, before a programme's grade is applied. */
-export function boardBasePrice(tenderPrice: number): number {
+/** The money a posting can be sized against, in one country's own currency. */
+export interface BoardLiquidity {
+  /** Liquid capital held by the country's corporations. */
+  corporateCash: number;
+  /** Cash in players' wallets. */
+  playerCash: number;
+  /** Listed market capitalisation. */
+  marketCap: number;
+}
+
+/** What one lot may cost, given the money and listed value the country holds. */
+export function boardLiquidityPrice(liquidity: BoardLiquidity | null | undefined): number {
+  if (!liquidity) return 0;
+  const spendable =
+    Math.max(0, liquidity.corporateCash) +
+    Math.max(0, liquidity.playerCash) +
+    Math.max(0, liquidity.marketCap) * BOARD_MARKET_CAP_WEIGHT;
+  if (!(spendable > 0) || !Number.isFinite(spendable)) return 0;
+  return Math.max(1, Math.round(spendable * BOARD_LOT_SHARE_OF_WEALTH));
+}
+
+/**
+ * The base price a posting quotes per lot, before a programme's grade is applied.
+ *
+ * The anchored share is the ceiling and the country's own money is the other bound, so a
+ * poor world posts cheap lots and a rich one posts dearer ones. Absent money data leaves
+ * the anchored share as the only honest quote.
+ */
+export function boardBasePrice(tenderPrice: number, liquidity?: BoardLiquidity | null): number {
   if (!(tenderPrice > 0) || !Number.isFinite(tenderPrice)) return 0;
-  return Math.max(1, Math.round(tenderPrice * BOARD_PRICE_SHARE));
+  const anchored = Math.max(1, Math.round(tenderPrice * BOARD_PRICE_SHARE));
+  const affordable = boardLiquidityPrice(liquidity);
+  return affordable > 0 ? Math.min(anchored, affordable) : anchored;
 }
 
 /** What one lot of a programme is posted at: the board base price, scaled by grade. */
-export function boardLotPrice(tenderPrice: number, grade: number): number {
-  const base = boardBasePrice(tenderPrice);
+export function boardLotPrice(
+  tenderPrice: number,
+  grade: number,
+  liquidity?: BoardLiquidity | null
+): number {
+  const base = boardBasePrice(tenderPrice, liquidity);
   if (!(base > 0)) return 1;
   return Math.max(1, Math.round(base * GRADE_PRICE_SCALE[normalizeGrade(grade)]));
 }
@@ -132,7 +186,9 @@ function hash(input: string): number {
  */
 export function arsenalTargetLots(defenceLine: number, pricePerLot: number): number {
   if (!(defenceLine > 0) || !(pricePerLot > 0)) return 0;
-  return Math.max(0, Math.floor((defenceLine * BOARD_RESERVE_SHARE_OF_DEFENCE_LINE) / pricePerLot));
+  const lots = Math.floor((defenceLine * BOARD_RESERVE_SHARE_OF_DEFENCE_LINE) / pricePerLot);
+  if (!Number.isFinite(lots)) return BOARD_MAX_TARGET_LOTS;
+  return Math.max(0, Math.min(BOARD_MAX_TARGET_LOTS, lots));
 }
 
 /** The per-domain target, split evenly because the board buys across every arm. */
@@ -271,6 +327,8 @@ export function generateBoardOffers(input: {
   eraMaxGrade: number;
   /** Anchored TENDER price of a base-grade lot; a posting quotes a share of it. */
   anchorPrice: number;
+  /** What the country's money can back; absent prices off the anchored share alone. */
+  liquidity?: BoardLiquidity | null;
   defenceLine: number;
   arsenal: BoardArsenal;
   openCount: number;
@@ -288,7 +346,7 @@ export function generateBoardOffers(input: {
   // Sized at what a posting actually pays, so a cheaper lot means a deeper reserve target
   // in lots rather than a board that thinks it is already full.
   const target = perDomainTarget(
-    arsenalTargetLots(input.defenceLine, boardBasePrice(input.anchorPrice))
+    arsenalTargetLots(input.defenceLine, boardBasePrice(input.anchorPrice, input.liquidity))
   );
   if (target <= 0) return [];
   const requirements = boardRequirements({
@@ -329,7 +387,7 @@ export function generateBoardOffers(input: {
       lots,
       // Priced off the same anchor and grade scale as a tender, less the board's share: the
       // order is uncontested, and that convenience is what the discount pays for.
-      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade),
+      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade, input.liquidity),
       windowTurns: offerWindowTurns(lots),
       minStanding: minStandingForGrade(programme.grade),
       basis: req.basis,
@@ -407,6 +465,8 @@ export function manualBoardOffer(input: {
   eraMaxGrade: number;
   /** Anchored TENDER price of a base-grade lot; a posting quotes a share of it. */
   anchorPrice: number;
+  /** What the country's money can back; absent prices off the anchored share alone. */
+  liquidity?: BoardLiquidity | null;
   openCount: number;
   /** Lots already requested by offers still open, so the quota is not over-posted. */
   outstandingLots: number;
@@ -438,7 +498,7 @@ export function manualBoardOffer(input: {
       component: programme.domain,
       grade: programme.grade,
       lots,
-      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade),
+      pricePerLot: boardLotPrice(input.anchorPrice, programme.grade, input.liquidity),
       windowTurns: offerWindowTurns(lots),
       minStanding: minStandingForGrade(programme.grade),
       basis: "manual",
