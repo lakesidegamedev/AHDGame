@@ -264,14 +264,21 @@ export async function placeFundQuotesBatch(
   db: Db,
   fund: Pick<IndexFund, "_id" | "name" | "anchorCurrencyCode" | "holdings">,
   placements: readonly FundQuotePlacement[],
-  reservedSharesByCorp: Map<string, number>
+  reservedSharesByCorp: Map<string, number>,
+  options?: { sequentialCashDebits?: boolean }
 ): Promise<{
   results: { bid: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult }[];
   escrowTxs: Omit<IndexFundTransaction, "_id">[];
   ledgerEntries: TxInput[];
 } | null> {
   return withSessionDb(db, (transactionDb) =>
-    placeFundQuotesBatchInTransaction(transactionDb, fund, placements, reservedSharesByCorp)
+    placeFundQuotesBatchInTransaction(
+      transactionDb,
+      fund,
+      placements,
+      reservedSharesByCorp,
+      options?.sequentialCashDebits === true
+    )
   );
 }
 
@@ -279,7 +286,8 @@ async function placeFundQuotesBatchInTransaction(
   db: Db,
   fund: Pick<IndexFund, "_id" | "name" | "anchorCurrencyCode" | "holdings">,
   placements: readonly FundQuotePlacement[],
-  reservedSharesByCorp: Map<string, number>
+  reservedSharesByCorp: Map<string, number>,
+  sequentialCashDebits: boolean
 ): Promise<{
   results: { bid: PlaceFundShareBuyOrderResult; ask?: PlaceFundShareBuyOrderResult }[];
   escrowTxs: Omit<IndexFundTransaction, "_id">[];
@@ -301,16 +309,18 @@ async function placeFundQuotesBatchInTransaction(
           update: { $inc: { shareMarketRevision: 1 } },
         },
       })),
-      { ordered: true }
+      { ordered: false }
     );
     if (fenced.matchedCount !== issuers.size) return null;
   }
-  const openAsks = await shareOrdersCollection(db)
-    .find(
-      { placerFundId: fund._id, type: "sell", status: "open" },
-      { projection: { corporationId: 1, sharesRemaining: 1 } }
-    )
-    .toArray();
+  const openAsks = placements.some((placement) => placement.ask)
+    ? await shareOrdersCollection(db)
+        .find(
+          { placerFundId: fund._id, type: "sell", status: "open" },
+          { projection: { corporationId: 1, sharesRemaining: 1 } }
+        )
+        .toArray()
+    : [];
   let cash = current.cashAnchor;
   let totalEscrow = 0;
   const reserved = new Map<string, number>();
@@ -365,10 +375,12 @@ async function placeFundQuotesBatchInTransaction(
     }
     results.push(result);
   }
-  if (totalEscrow > 0) {
+  if (orders.length > 0) {
     const debited = await indexFundsCollection(db).updateOne(
       { _id: fund._id, cashAnchor: current.cashAnchor },
-      { $inc: { cashAnchor: -totalEscrow }, $set: { updatedAt: now } }
+      sequentialCashDebits
+        ? { $set: { cashAnchor: cash, updatedAt: now } }
+        : { $inc: { cashAnchor: -totalEscrow }, $set: { updatedAt: now } }
     );
     if (!debited.matchedCount) return null;
   }
@@ -378,7 +390,8 @@ async function placeFundQuotesBatchInTransaction(
     await emitTxBulk(
       db,
       ledgerEntries,
-      placements[0]?.bid.thresholds ?? (await loadTxThresholds(db))
+      placements[0]?.bid.thresholds ?? (await loadTxThresholds(db)),
+      { turnLengthMinutes: placements[0]?.bid.turnLengthMinutes }
     );
   }
   await afterCommit(db, () => {
@@ -619,7 +632,7 @@ export async function cancelFundShareOrdersBatch(
   fund: Pick<IndexFund, "_id" | "name" | "anchorCurrencyCode">,
   orderIds: readonly ObjectId[],
   turn: number | undefined,
-  options: { ledgerSink: TxInput[] }
+  options: { ledgerSink: TxInput[]; thresholds?: TxThresholds; turnLengthMinutes?: number }
 ): Promise<boolean> {
   return withSessionDb(db, (transactionDb) =>
     cancelFundShareOrdersBatchInTransaction(transactionDb, fund, orderIds, turn, options)
@@ -631,7 +644,7 @@ async function cancelFundShareOrdersBatchInTransaction(
   fund: Pick<IndexFund, "_id" | "name" | "anchorCurrencyCode">,
   orderIds: readonly ObjectId[],
   turn: number | undefined,
-  _options: { ledgerSink: TxInput[] }
+  options: { ledgerSink: TxInput[]; thresholds?: TxThresholds; turnLengthMinutes?: number }
 ): Promise<boolean> {
   if (!orderIds.length) return true;
   const claimId = new ObjectId();
@@ -654,17 +667,16 @@ async function cancelFundShareOrdersBatchInTransaction(
   const claimed = (
     await shareOrdersCollection(db)
       .find(
-        { _id: { $in: [...orderIds] }, cancelClaimId: claimId },
+        { _id: { $in: [...orderIds] }, cancelClaimId: claimId, escrowAnchor: { $gt: 0 } },
         { projection: { _id: 1, type: 1, corporationId: 1, escrowAnchor: 1 } }
       )
       .toArray()
   ).sort((a, b) => (position.get(a._id.toString()) ?? 0) - (position.get(b._id.toString()) ?? 0));
-  const refunds = claimed.filter((order) => (order.escrowAnchor ?? 0) > 0);
-  const refundAnchor = refunds.reduce((sum, order) => sum + (order.escrowAnchor ?? 0), 0);
+  const refundAnchor = claimed.reduce((sum, order) => sum + (order.escrowAnchor ?? 0), 0);
   if (refundAnchor > 0) await refundFundCashAnchor(db, fund._id, refundAnchor);
   if (turn === undefined) return true;
   const entries: TxInput[] = [];
-  for (const order of refunds) {
+  for (const order of claimed) {
     const amount = order.escrowAnchor ?? 0;
     entries.push({
       type: "stock_order_refund",
@@ -686,6 +698,10 @@ async function cancelFundShareOrdersBatchInTransaction(
       },
     });
   }
-  if (entries.length) await emitTxBulk(db, entries, await loadTxThresholds(db));
+  if (entries.length) {
+    await emitTxBulk(db, entries, options.thresholds ?? (await loadTxThresholds(db)), {
+      turnLengthMinutes: options.turnLengthMinutes,
+    });
+  }
   return true;
 }

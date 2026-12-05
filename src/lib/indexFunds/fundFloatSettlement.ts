@@ -136,7 +136,7 @@ export async function claimFundFloatPlan(db: Db, fund: SettlementFund, plan: Fun
       $set: { floatSettlementPlan: plan },
       $inc: { floatSettlementGeneration: 1 },
     },
-    { returnDocument: "after" }
+    { returnDocument: "after", projection: { _id: 1 } }
   );
   return claimed !== null;
 }

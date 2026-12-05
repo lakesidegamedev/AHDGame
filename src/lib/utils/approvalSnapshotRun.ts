@@ -1,3 +1,4 @@
+import type { ConflictDoc } from "@/lib/db/types/conflict";
 import {
   loadBankFailureEffects,
   bankFailureApprovalModifiers,
@@ -14,7 +15,6 @@ import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";
 import { WAR_DEFEAT_WINDOW_TURNS } from "@/lib/military/rules/warDefeat";
-import type { GovernmentApproval } from "@/lib/db/types/governmentApproval";
 import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 import { snapshotApprovalHistory } from "@/lib/utils/governmentApproval";
 import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
@@ -68,7 +68,14 @@ export async function snapshotApprovalsForTurn(
   const activeIds = COUNTRY_ORDER.filter((id) => COUNTRY_CONFIGS[id].status === "active");
   const approvals = governmentApprovalsCollection(db);
 
-  const [conflicts, documentedDocs, seededStateCountries] = await Promise.all([
+  const [
+    conflicts,
+    documentedDocs,
+    seededStateCountries,
+    bankFailures,
+    marketAdjustment,
+    fiscalConsolidation,
+  ] = await Promise.all([
     getConflictsCollection(db)
       .find({
         $or: [
@@ -90,38 +97,60 @@ export async function snapshotApprovalsForTurn(
     //
     // Cheap: one projection over a collection with one document per country that
     // has ever needed one.
-    approvals.find({}, { projection: { _id: 1 } }).toArray(),
+    approvals.find({}, { projection: { _id: 1, approvalRating: 1 } }).toArray(),
     statesCollection<Document>(db).distinct("countryId"),
+    loadBankFailureEffects(db, turn, bankFailurePolitics),
+    loadMarketAdjustmentEffects(db, turn, marketAdjustmentStage),
+    loadFiscalConsolidationApprovalEffects(db, turn),
   ]);
 
   const known = (id: unknown): id is CountryId => typeof id === "string" && id in COUNTRY_CONFIGS;
-  const belligerents = belligerentsOf(conflicts).filter(known);
+  const conflictsByCountry = new Map<CountryId, ConflictDoc[]>();
+  for (const conflict of conflicts) {
+    for (const country of belligerentsOf([conflict]).filter(known)) {
+      const current = conflictsByCountry.get(country) ?? [];
+      current.push(conflict);
+      conflictsByCountry.set(country, current);
+    }
+  }
+  const belligerents = [...conflictsByCountry.keys()];
   const documented = documentedDocs.map((doc) => doc._id).filter(known);
   const seeded = seededStateCountries.filter(known);
 
   const plan = planApprovalSnapshot(activeIds, belligerents, documented, seeded);
-  const [bankFailures, marketAdjustment, fiscalConsolidation, ratingBefore] = await Promise.all([
-    loadBankFailureEffects(db, turn, bankFailurePolitics),
-    loadMarketAdjustmentEffects(db, turn, marketAdjustmentStage),
-    loadFiscalConsolidationApprovalEffects(db, turn),
-    readApprovalRatings(db, plan.ids),
-  ]);
+  const ratingBefore = new Map(
+    documentedDocs.flatMap((doc) =>
+      typeof doc.approvalRating === "number" ? [[doc._id, doc.approvalRating] as const] : []
+    )
+  );
   await boundedParallelMap(plan.ids, 8, (id) => {
     const modifiers = [
       ...bankFailureApprovalModifiers(bankFailures.get(id)),
       ...marketAdjustmentApprovalModifiers(marketAdjustment.get(id)),
       ...fiscalConsolidationApprovalModifiers(fiscalConsolidation.get(id)),
     ];
-    return modifiers.length > 0
-      ? snapshotApprovalHistory(db, id, turn, telemetryCtx, modifiers)
-      : snapshotApprovalHistory(db, id, turn, telemetryCtx);
+    return snapshotApprovalHistory(
+      db,
+      id,
+      turn,
+      telemetryCtx,
+      modifiers,
+      conflictsByCountry.get(id) ?? []
+    );
   });
 
-  await announceApprovalSwings(db, turn, plan.ids, ratingBefore);
+  const updated = plan.ids.length
+    ? await approvals
+        .find({ _id: { $in: plan.ids } }, { projection: { approvalRating: 1, warExhaustion: 1 } })
+        .toArray()
+    : [];
+  const ratingAfter = new Map(updated.map((doc) => [doc._id, doc.approvalRating]));
+  await announceApprovalSwings(db, turn, plan.ids, ratingBefore, ratingAfter);
+  const exhaustion = new Map(updated.map((doc) => [doc._id, doc.warExhaustion ?? 0]));
 
   return {
     countriesProcessed: plan.ids.length,
-    guestsReleased: await releaseApprovalGuests(db, plan.guests, belligerents),
+    guestsReleased: await releaseApprovalGuests(db, plan.guests, belligerents, exhaustion),
   };
 }
 
@@ -140,15 +169,10 @@ export async function snapshotApprovalsForTurn(
 async function releaseApprovalGuests(
   db: Db,
   guests: CountryId[],
-  belligerents: CountryId[]
+  belligerents: CountryId[],
+  exhaustion: Map<CountryId, number>
 ): Promise<CountryId[]> {
   if (guests.length === 0) return [];
-
-  const approvals = governmentApprovalsCollection(db);
-  const docs = await approvals
-    .find({ _id: { $in: guests } }, { projection: { _id: 1, warExhaustion: 1 } })
-    .toArray();
-  const exhaustion = new Map(docs.map((doc) => [doc._id, doc.warExhaustion ?? 0]));
 
   const release = guestsToRelease(guests, belligerents, exhaustion).filter(
     (id) => COUNTRY_CONFIGS[id]?.status !== "active"
@@ -161,19 +185,8 @@ async function releaseApprovalGuests(
   console.info(
     `[approvalSnapshot] released approval documents for ${release.join(", ")}: war over, exhaustion healed`
   );
-  await approvals.deleteMany({ _id: { $in: release } });
+  await governmentApprovalsCollection(db).deleteMany({ _id: { $in: release } });
   return release;
-}
-
-async function readApprovalRatings(db: Db, ids: CountryId[]): Promise<Map<CountryId, number>> {
-  const docs = await governmentApprovalsCollection(db)
-    .find({ _id: { $in: ids } }, { projection: { _id: 1, approvalRating: 1 } })
-    .toArray();
-  return new Map(
-    docs.flatMap((doc) =>
-      typeof doc.approvalRating === "number" ? [[doc._id, doc.approvalRating] as const] : []
-    )
-  );
 }
 
 /** One wire story per country whose approval moved a long way this turn. */
@@ -181,13 +194,13 @@ async function announceApprovalSwings(
   db: Db,
   turn: number,
   ids: CountryId[],
-  before: Map<CountryId, number>
+  before: ReadonlyMap<CountryId, number>,
+  after: ReadonlyMap<CountryId, number>
 ): Promise<void> {
-  const after = await readApprovalRatings(db, ids);
   for (const id of ids) {
     const was = before.get(id);
     const now = after.get(id);
-    if (was === undefined || now === undefined) continue;
+    if (was === undefined || typeof now !== "number") continue;
     const story = approvalSwingStory({
       countryName: COUNTRY_CONFIGS[id]?.name ?? id,
       before: was,
