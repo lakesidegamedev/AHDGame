@@ -51,7 +51,9 @@ describe("funded build demand", () => {
       regions: [{ stateId: "SCO", commodity: "healthcare_services", funded: 2, filled: 1 }],
     });
     expect(rows).toMatchObject([
+      { scope: "regional", commodity: "healthcare_services", funded: 48, delivered: 24, unmet: 24 },
       { scope: "national", commodity: "healthcare_services", unmet: 90 },
+      { scope: "regional", commodity: "real_estate_services", unmet: 0 },
       { scope: "national", commodity: "real_estate_services", unmet: 90 },
     ]);
   });
