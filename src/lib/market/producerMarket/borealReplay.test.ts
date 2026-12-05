@@ -23,7 +23,6 @@ describe("Boreal Freight Ontario replay gate", () => {
     const borealPlan: ProductionPlan = {
       id: "boreal-ca-on",
       accountId: "boreal-corp",
-      countryId: "CA",
       stateId: "CA_ON",
       capacityUnits: 100,
       activeFraction: 1,
@@ -57,6 +56,7 @@ describe("Boreal Freight Ontario replay gate", () => {
 
     const result = advanceProducerEconomy({
       turn: 419,
+      countryOfProducer: () => "CA",
       accounts: [
         { id: "boreal-corp", cash: 2_000_000 },
         { id: "ca-oil-seller", cash: 0 },

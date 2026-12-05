@@ -227,7 +227,6 @@ export function buildProducerInputOrders({
         fairShare: true,
         eligibleOfferIds: publicEligible,
         ...(country ? { countryId: country } : {}),
-        ...(recipe.book === "world" && country ? { homeCountryFirst: true } : {}),
         ...(p.stateId ? { stateId: p.stateId } : {}),
       };
       const reserved = (reservations.get(id) ?? []).map((reservation) => {
