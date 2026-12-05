@@ -197,6 +197,83 @@ function fundedGrowthCost(legacy: LegacySectorResultLike, revenue: number): numb
 
 type Op = { updateOne: { filter: Record<string, unknown>; update: Record<string, unknown> } };
 
+/** Stamp a sector's existing update after its funded valuation is known. */
+export function stampFundedSectorUpdate(
+  set: Record<string, unknown>,
+  receipt: FundedReceipt,
+  result: LegacySectorResultLike,
+  daily: ((anchorPerTurn: number) => number) | number,
+  turnsPerDay: number,
+  valuationProfitHistory?: readonly { turn: number; profit: number }[]
+): void {
+  for (const field of SETTLEMENT_OWNED_SECTOR_FIELDS) delete set[field];
+  Object.assign(set, {
+    realizedRevenue: fundedDailyValue(result.hourlyRevenue, daily, turnsPerDay),
+    ...(valuationProfitHistory ? { valuationProfitHistory } : {}),
+    producedUnits: Math.round(receipt.producedUnits * turnsPerDay * 100) / 100,
+    soldUnits: Math.round(receipt.soldUnits * turnsPerDay * 100) / 100,
+    effectiveProfitMargin: Math.round(result.effectiveMargin * 100) / 100,
+    ...(result.fundedDominancePenaltyPp !== undefined
+      ? { dominanceMarginPenaltyPp: Math.round(result.fundedDominancePenaltyPp * 100) / 100 }
+      : {}),
+    plantsPnl: fundedPlantsPnl(receipt, result, daily, turnsPerDay),
+  });
+}
+
+function fundedDailyValue(
+  amount: number,
+  daily: ((anchorPerTurn: number) => number) | number,
+  turnsPerDay: number
+): number {
+  return typeof daily === "number" ? amount * turnsPerDay * daily : daily(amount);
+}
+
+function fundedPlantsPnl(
+  receipt: FundedReceipt,
+  result: LegacySectorResultLike,
+  daily: ((anchorPerTurn: number) => number) | number,
+  turnsPerDay: number
+) {
+  return {
+    ...(receipt.turn != null ? { turn: receipt.turn } : {}),
+    ...(result.fundedRevenueEffects
+      ? {
+          salesRevenue: fundedDailyValue(result.fundedSalesRevenue ?? 0, daily, turnsPerDay),
+          revenueEffects: result.fundedRevenueEffects.map((line) => ({
+            key: line.key,
+            label: line.label,
+            amount: fundedDailyValue(line.amount, daily, turnsPerDay),
+          })),
+          subsidyReceived: fundedDailyValue(result.fundedSubsidyReceived ?? 0, daily, turnsPerDay),
+        }
+      : {}),
+    revenue: fundedDailyValue(result.hourlyRevenue, daily, turnsPerDay),
+    profit: fundedDailyValue(result.hourlyRevenue - result.costs, daily, turnsPerDay),
+    totalCost: fundedDailyValue(result.costs, daily, turnsPerDay),
+    compliance: fundedDailyValue(result.fundedComplianceCost ?? 0, daily, turnsPerDay),
+    source: "funded" as const,
+    stockAddedAtCost: fundedDailyValue(receipt.unsoldProductionCost ?? 0, daily, turnsPerDay),
+    transitionSupport: fundedDailyValue(receipt.transitionSupport ?? 0, daily, turnsPerDay),
+    managementOverhead: fundedDailyValue(
+      result.costParts?.managementOverhead ?? 0,
+      daily,
+      turnsPerDay
+    ),
+    dominanceCost: fundedDailyValue(result.costParts?.dominanceCost ?? 0, daily, turnsPerDay),
+    growthCost: fundedDailyValue(result.hourlyGrowthCost, daily, turnsPerDay),
+    ...((receipt.internalSupplyIncome ?? 0) > 0
+      ? {
+          internalSupplyIncome: fundedDailyValue(receipt.internalSupplyIncome!, daily, turnsPerDay),
+        }
+      : {}),
+    ...((receipt.internalSupplyCharge ?? 0) > 0
+      ? {
+          internalSupplyCharge: fundedDailyValue(receipt.internalSupplyCharge!, daily, turnsPerDay),
+        }
+      : {}),
+  };
+}
+
 /**
  * Keeps the legacy sector ops for one sector minus everything the settlement
  * owns, and stamps realized revenue, units and margin from the receipt.
@@ -250,54 +327,7 @@ export function fundedSectorOpsAll(
       Object.entries(update.$set ?? {}).filter(([f]) => !owned.has(rootOf(f)))
     );
     if (!stamped.has(id) && update.$set) {
-      Object.assign(set, {
-        realizedRevenue: daily(result.hourlyRevenue),
-        ...(valuationProfitHistory ? { valuationProfitHistory } : {}),
-        producedUnits: Math.round(receipt.producedUnits * turnsPerDay * 100) / 100,
-        soldUnits: Math.round(receipt.soldUnits * turnsPerDay * 100) / 100,
-        effectiveProfitMargin: Math.round(result.effectiveMargin * 100) / 100,
-        // The legacy pass recorded its own (ramp-faded) penalty; show what this turn charged.
-        ...(result.fundedDominancePenaltyPp !== undefined
-          ? {
-              dominanceMarginPenaltyPp: Math.round(result.fundedDominancePenaltyPp * 100) / 100,
-            }
-          : {}),
-        plantsPnl: {
-          ...(receipt.turn != null ? { turn: receipt.turn } : {}),
-          ...(result.fundedRevenueEffects
-            ? {
-                // Revenue below includes these effects; sales alone is the receipt's.
-                salesRevenue: daily(result.fundedSalesRevenue ?? 0),
-                revenueEffects: result.fundedRevenueEffects.map((line) => ({
-                  key: line.key,
-                  label: line.label,
-                  amount: daily(line.amount),
-                })),
-                subsidyReceived: daily(result.fundedSubsidyReceived ?? 0),
-              }
-            : {}),
-          revenue: daily(result.hourlyRevenue),
-          profit: daily(result.hourlyRevenue - result.costs),
-          totalCost: daily(result.costs),
-          // Dominance compliance, part of totalCost, shown on its own line.
-          compliance: daily(result.fundedComplianceCost ?? 0),
-          source: "funded" as const,
-          // Shown to the owner beside profit; decisions keep reading profit.
-          stockAddedAtCost: daily(receipt.unsoldProductionCost ?? 0),
-          transitionSupport: daily(receipt.transitionSupport ?? 0),
-          // Legs of totalCost the receipt does not carry; recorded so readers
-          // itemise the cost instead of inferring it.
-          managementOverhead: daily(result.costParts?.managementOverhead ?? 0),
-          dominanceCost: daily(result.costParts?.dominanceCost ?? 0),
-          growthCost: daily(result.hourlyGrowthCost),
-          ...((receipt.internalSupplyIncome ?? 0) > 0
-            ? { internalSupplyIncome: daily(receipt.internalSupplyIncome!) }
-            : {}),
-          ...((receipt.internalSupplyCharge ?? 0) > 0
-            ? { internalSupplyCharge: daily(receipt.internalSupplyCharge!) }
-            : {}),
-        },
-      });
+      stampFundedSectorUpdate(set, receipt, result, daily, turnsPerDay, valuationProfitHistory);
       stamped.add(id);
     }
     // Other operators ($pull / $push on buildQueue and similar) keep only fields

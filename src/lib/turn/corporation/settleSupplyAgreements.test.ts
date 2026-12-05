@@ -8,12 +8,15 @@ vi.mock("./supplyAgreementPlan", async (importOriginal) => {
       db: Db,
       turn: number,
       _now: Date,
-      prepare: (db: Db) => Promise<SupplyAgreementSettlements>
+      prepare: (db: Db) => Promise<SupplyAgreementSettlements>,
+      receiveFreshParts?: (parts: SupplyPlanPart[]) => void
     ) => {
       const plan = await prepare(db);
+      receiveFreshParts?.([plan]);
       return { ...plan, turn, parts: [plan] };
     },
     pendingSupplyCashPlans: async () => [],
+    loadSupplyPlanParts: async (_db: Db, manifest: { parts: SupplyPlanPart[] }) => manifest.parts,
     replaySupplyPlan: async (
       db: Db,
       manifest: { parts: SupplyPlanPart[] },
@@ -488,6 +491,41 @@ describe("computeSupplyAgreementSettlements", () => {
 });
 
 describe("settleSupplyAgreements delivery persistence", () => {
+  it("defers delivery projections while returning the frozen settlement", async () => {
+    const db = createMockDb();
+    db.collection("corporations");
+    db.collection("supplyAgreements");
+    const jobs: Array<() => Promise<void>> = [];
+    const result = await settleSupplyAgreements({
+      db: db as unknown as Db,
+      lookups: {
+        eraUnitScale: 1,
+        corpById: new Map(),
+        exchangeRatesByCurrency: new Map([["USD", 1]]),
+      } as unknown as CorporationLookups,
+      agreements: [
+        {
+          agreementId: new ObjectId().toString(),
+          supplierCorpId: S,
+          buyerCorpId: B,
+          commodity,
+          volumeCap: 100,
+          pricePremium: 0,
+        },
+      ],
+      contractSettlementByCorp: new Map([[S, new Map([[commodity, 100]])]]),
+      priceRatioByCommodity: ratio,
+      turn: 5,
+      now,
+      thresholds: {} as never,
+      defer: (_label, job) => jobs.push(job),
+    });
+    expect(result.deliveries).toHaveLength(1);
+    expect(jobs).toHaveLength(1);
+    expect(db.collectionMocks.supplyAgreements.bulkWrite).not.toHaveBeenCalled();
+    await jobs[0]!();
+    expect(db.collectionMocks.supplyAgreements.bulkWrite).toHaveBeenCalled();
+  });
   it("skips an idle fixed agreement when its recorded prices still match", async () => {
     const db = createMockDb();
     db.collection("corporations");

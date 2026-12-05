@@ -8,13 +8,13 @@ import {
   zstdDecompressSync,
   constants,
 } from "node:zlib";
-import type { Db } from "mongodb";
+import { Binary, type Db } from "mongodb";
 import { producerEconomyTurnChunksCollection } from "@/lib/db/repositories/producerEconomyTurnChunks";
 import { runInLanes } from "@/lib/turn/settlementLanes";
 
 interface ReceiptChunk {
   _id: string;
-  payload: string;
+  payload: Binary | string;
 }
 export interface EncodedReceipt {
   payload: string;
@@ -23,8 +23,8 @@ export interface EncodedReceipt {
 }
 // Only chunks hashed and encoded by this call path can use byte-for-byte
 // read-back verification. Reconstructed or mutated chunks still need decoding.
-const encodedChunks = new WeakMap<ReceiptChunk, { id: string; payload: string }>();
-const newChunk = (id: string, payload: string): ReceiptChunk => {
+const encodedChunks = new WeakMap<ReceiptChunk, { id: string; payload: Binary | string }>();
+const newChunk = (id: string, payload: Binary | string): ReceiptChunk => {
   const chunk = { _id: id, payload };
   encodedChunks.set(chunk, { id, payload: chunk.payload });
   return chunk;
@@ -40,8 +40,17 @@ const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const encode = (json: string | Buffer) => zstdCompressSync(json, ZSTD_OPTIONS).toString("base64");
 const compressAsync = promisify(zstdCompress);
-const decode = (payload: string, limit: number) => {
-  const bytes = Buffer.from(payload, "base64");
+const chunkBytes = (payload: Binary | string): Buffer => {
+  if (typeof payload === "string") return Buffer.from(payload, "base64");
+  if (payload instanceof Binary) return Buffer.from(payload.buffer);
+  // The in-memory DB copies BSON values as plain objects in tests.
+  const copied = payload as { buffer?: Record<string, number> };
+  if (copied.buffer && typeof copied.buffer === "object")
+    return Buffer.from(Object.values(copied.buffer));
+  throw new Error("Invalid producer receipt chunk payload");
+};
+const decode = (payload: Binary | string, limit: number) => {
+  const bytes = chunkBytes(payload);
   return bytes.length >= 4 &&
     bytes[0] === 0x28 &&
     bytes[1] === 0xb5 &&
@@ -108,7 +117,11 @@ function serializePlainPrimitiveObject(item: object): string | null {
 }
 
 type RawChunk = { id: string; bytes: Buffer };
-function prepareTableChunk(rows: unknown[], start: number): { json: string; count: number } | null {
+function prepareTableChunk(
+  rows: unknown[],
+  start: number,
+  visitCell: (value: object) => unknown
+): { json: string; count: number } | null {
   const end = Math.min(rows.length, start + TABLE_ROWS_PER_CHUNK);
   const keys: string[][] = [];
   const shapes = new Map<string, number>();
@@ -133,13 +146,18 @@ function prepareTableChunk(rows: unknown[], start: number): { json: string; coun
       const descriptor = Object.getOwnPropertyDescriptor(record, key);
       if (!descriptor || !("value" in descriptor)) return null;
       if (!descriptor.enumerable) continue;
-      const value = descriptor.value;
+      let value: unknown = descriptor.value;
+      if (Array.isArray(value)) {
+        value = visitCell(value);
+        if (!value || typeof value !== "object" || !("$producerReceiptArray" in value)) return null;
+      }
       if (value === undefined) continue;
       if (
         value !== null &&
         typeof value !== "string" &&
         typeof value !== "number" &&
-        typeof value !== "boolean"
+        typeof value !== "boolean" &&
+        !(typeof value === "object" && "$producerReceiptArray" in value)
       )
         return null;
       names.push(key);
@@ -196,7 +214,11 @@ function decodeTableChunk(value: unknown): unknown[] | null {
     const row: Record<string, unknown> = {};
     for (let index = 0; index < shape.length; index++) {
       const cell = cells[index + 1];
-      if (cell !== null && !["string", "number", "boolean"].includes(typeof cell))
+      if (
+        cell !== null &&
+        !["string", "number", "boolean"].includes(typeof cell) &&
+        !(cell && typeof cell === "object" && "$producerReceiptArray" in cell)
+      )
         throw new Error("Invalid producer receipt table row");
       row[shape[index]] = cell;
     }
@@ -334,7 +356,7 @@ function prepareReceipt(
         }
         for (let index = 0; index < len; index++) {
           if (options?.trustedPlain && rows.length === 0) {
-            const table = prepareTableChunk(item, index);
+            const table = prepareTableChunk(item, index, visit);
             if (table) {
               checkBudget?.();
               ids.push(saveChunk(table.json));
@@ -535,7 +557,8 @@ function finishReceipt(json: string, payload: string, chunks: ReceiptChunk[]): E
 export function encodeReceipt(value: unknown, checkBudget?: () => void): EncodedReceipt {
   const chunks: ReceiptChunk[] = [];
   const { json, chunks: rawChunks } = prepareReceipt(value, checkBudget);
-  for (const { id, bytes } of rawChunks) chunks.push(newChunk(id, encode(bytes)));
+  for (const { id, bytes } of rawChunks)
+    chunks.push(newChunk(id, new Binary(zstdCompressSync(bytes, ZSTD_OPTIONS))));
   checkBudget?.();
   const payload = encode(json);
   checkBudget?.();
@@ -565,7 +588,7 @@ export async function encodeReceiptAsync(
         const job = compression
           .then((compressed) => {
             checkBudget?.();
-            chunks[slot] = newChunk(id, compressed.toString("base64"));
+            chunks[slot] = newChunk(id, new Binary(compressed));
           })
           .catch((error: unknown) => {
             if (!failure || slot < failure.index) failure = { index: slot, error };
@@ -582,6 +605,19 @@ export async function encodeReceiptAsync(
   const payload = (await compressAsync(json, ZSTD_OPTIONS)).toString("base64");
   checkBudget?.();
   return finishReceipt(json, payload, chunks);
+}
+
+function isDuplicateChunkError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  if ("writeErrors" in error && Array.isArray(error.writeErrors))
+    return (
+      error.writeErrors.length > 0 &&
+      error.writeErrors.every(
+        (write: unknown) =>
+          !!write && typeof write === "object" && "code" in write && write.code === 11000
+      )
+    );
+  return "code" in error && error.code === 11000;
 }
 
 /** All chunks land before the caller atomically claims the complete manifest. */
@@ -601,30 +637,30 @@ export async function stageReceiptChunks(
   const existingIds = new Set(existing.map((chunk) => chunk._id));
   const missing = chunks.filter((chunk) => !existingIds.has(chunk._id));
   if (missing.length === 0) return;
-  const ops = missing.map((chunk) => ({
-    updateOne: { filter: { _id: chunk._id }, update: { $setOnInsert: chunk }, upsert: true },
-  }));
   const inserted = new Set<string>();
   const noteInserted = (ids: Record<number, unknown>) => {
     for (const id of Object.values(ids)) inserted.add(String(id));
   };
   const CHUNK_WRITE_LANES = 8;
   try {
-    if (ops.length <= 8) {
-      noteInserted((await collection.bulkWrite(ops, { ordered: false })).upsertedIds);
+    if (missing.length <= 8) {
+      noteInserted((await collection.insertMany(missing, { ordered: false })).insertedIds);
     } else {
-      const batchSize = Math.ceil(ops.length / CHUNK_WRITE_LANES);
-      const batches: (typeof ops)[] = [];
-      for (let i = 0; i < ops.length; i += batchSize) {
-        batches.push(ops.slice(i, i + batchSize));
+      const batchSize = Math.ceil(missing.length / CHUNK_WRITE_LANES);
+      const batches: ReceiptChunk[][] = [];
+      for (let i = 0; i < missing.length; i += batchSize) {
+        batches.push(missing.slice(i, i + batchSize));
       }
       await runInLanes(batches, CHUNK_WRITE_LANES, async (batch) => {
-        noteInserted((await collection.bulkWrite(batch, { ordered: false })).upsertedIds);
+        try {
+          noteInserted((await collection.insertMany(batch, { ordered: false })).insertedIds);
+        } catch (error) {
+          if (!isDuplicateChunkError(error)) throw error;
+        }
       });
     }
   } catch (error) {
-    if (!(error && typeof error === "object" && "code" in error && error.code === 11000))
-      throw error;
+    if (!isDuplicateChunkError(error)) throw error;
   }
   const verify = missing.filter((chunk) => {
     const encoded = encodedChunks.get(chunk);
@@ -642,7 +678,14 @@ export async function stageReceiptChunks(
     const encoded = expected.get(chunk._id);
     // Matching the exact bytes we just encoded proves the persisted payload is
     // intact without inflating and hashing the entire receipt a second time.
-    if (encoded?.id === chunk._id && encoded.payload === chunk.payload) continue;
+    if (
+      encoded?.id === chunk._id &&
+      (encoded.payload === chunk.payload ||
+        (encoded.payload instanceof Binary &&
+          chunk.payload instanceof Binary &&
+          Buffer.from(encoded.payload.buffer).equals(Buffer.from(chunk.payload.buffer))))
+    )
+      continue;
     if (hash(decode(chunk.payload, CHUNK_DECODE_LIMIT)) !== chunk._id)
       throw new Error("Staged producer receipt chunk checksum mismatch");
   }

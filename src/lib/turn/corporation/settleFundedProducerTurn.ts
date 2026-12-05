@@ -95,7 +95,6 @@ import { fundedLowSaleStreakStep, fundedTakenShare } from "@/lib/turn/npp/rules/
 
 import { returnStateRunAdvances } from "@/lib/turn/corporation/stateRunAdvance";
 import { backgroundTradeOutcomes } from "@/lib/market/producerMarket/backgroundTradeRules";
-import { producerFillSpend } from "@/lib/market/producerMarket/rules";
 import { recordBackgroundTrade } from "@/lib/turn/corporation/backgroundTraders";
 import { runCorporationProducerMarket } from "@/lib/turn/corporation/producerMarketPhase";
 
@@ -926,6 +925,21 @@ export async function publishFundedProducerTurn(
       : undefined;
   // What each background country sold and bought, read back by its macro
   // kernel so its capacity follows the trade it really did.
+  const backgroundAccountIds = new Set(context.traders.map((trader) => trader.accountId));
+  const backgroundOrderAccount = new Map(
+    settled.result.tradeReceipt.orders
+      .filter((order) => backgroundAccountIds.has(order.accountId))
+      .map((order) => [order.id, order.accountId])
+  );
+  const backgroundSpend = new Map<string, number>();
+  for (const fill of settled.result.tradeReceipt.fills) {
+    const accountId = backgroundOrderAccount.get(fill.orderId);
+    if (accountId) {
+      const amount = fill.units * fill.unitPrice;
+      if (amount > 0)
+        backgroundSpend.set(accountId, (backgroundSpend.get(accountId) ?? 0) + amount);
+    }
+  }
   const backgroundTrade =
     context.traders.length > 0
       ? backgroundTradeOutcomes({
@@ -937,7 +951,7 @@ export async function publishFundedProducerTurn(
           closingCash: new Map(
             settled.result.accounts.map((a) => [a.id, a.cash + (tariffPaidBy[a.id] ?? 0)])
           ),
-          fills: producerFillSpend(settled.result.tradeReceipt),
+          spentByAccount: backgroundSpend,
         })
       : null;
   const {

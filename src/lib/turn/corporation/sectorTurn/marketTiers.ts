@@ -53,6 +53,7 @@ export interface MarketTiersInput {
   eraUnitScale: CorporationLookups["eraUnitScale"];
   /** Funded plants valuation uses the settled capacity ledger. */
   skipLegacyCapital?: boolean;
+  skipLegacyThroughput?: boolean;
 }
 
 export interface MarketTiersResult {
@@ -122,19 +123,20 @@ export function computeMarketTiers(input: MarketTiersInput): MarketTiersResult {
   // and lagged global balances otherwise. A throttled sector therefore cannot
   // deepen the shortage that throttled it within the same turn. Ramped in per
   // sector over the same 240-turn window as the capacity haircut.
-  const throughputRaw = market.throughputEnabled
-    ? computeThroughput(
-        strategyDemand ?? {},
-        wideCommodityBalances,
-        resolveInputAvailability(
-          strategyDemand,
-          stateInputAvailabilityByState.get(stateId),
-          market.groupSupplyAvailabilityBySector?.get(sectorId) ??
-            market.internalInputAvailabilityBySectorId?.get(sectorId),
-          stateBalances
+  const throughputRaw =
+    market.throughputEnabled && !input.skipLegacyThroughput
+      ? computeThroughput(
+          strategyDemand ?? {},
+          wideCommodityBalances,
+          resolveInputAvailability(
+            strategyDemand,
+            stateInputAvailabilityByState.get(stateId),
+            market.groupSupplyAvailabilityBySector?.get(sectorId) ??
+              market.internalInputAvailabilityBySectorId?.get(sectorId),
+            stateBalances
+          )
         )
-      )
-    : { throughput: 1, bindingInput: null };
+      : { throughput: 1, bindingInput: null };
   const throughputStartTurn =
     market.throughputEnabled && throughputRaw.throughput < 1
       ? (sector.throughputStartTurn ?? currentTurn)

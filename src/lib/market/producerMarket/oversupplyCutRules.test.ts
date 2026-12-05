@@ -8,9 +8,9 @@ import {
 } from "./oversupplyCutRules";
 
 describe("oversupplyScale", () => {
-  it("cuts planned supply to last turn's sales times 1.05 (live turn 158 numbers)", () => {
+  it("cuts planned supply smoothly toward last turn's sales times 1.10, floored at OVERSUPPLY_MIN_SCALE", () => {
     const scale = oversupplyScale({ lastOffered: 43843, lastTaken: 26495, plannedSupply: 43843 });
-    expect(scale).toBeCloseTo((26495 * 1.05) / 43843, 6);
+    expect(scale).toBeCloseTo(Math.max(OVERSUPPLY_MIN_SCALE, (26495 * 1.1) / 43843), 6);
     expect(scale * 43843).toBeGreaterThan(26495);
   });
 
@@ -41,11 +41,11 @@ describe("oversupplyScale", () => {
   });
 
   it("does not cut a market whose buyers were left short, even with some output unsold", () => {
-    // Buyers asked for twice what they got; a few overpriced units were left over.
-    const short = { lastOffered: 1000, lastTaken: 950, plannedSupply: 2000 };
+    // Buyers asked for twice what they got; a real >10% glut is still left over.
+    const short = { lastOffered: 1000, lastTaken: 800, plannedSupply: 2000 };
     expect(oversupplyScale({ ...short, lastBuyerPressure: 2 })).toBe(1);
-    expect(oversupplyScale({ ...short, lastBuyerPressure: 1.02 })).toBe(1);
-    // Buyers fully served: the unsold units are a real glut.
+    expect(oversupplyScale({ ...short, lastBuyerPressure: 1.15 })).toBe(1);
+    // Buyers fully served: the unsold units are a real glut, capped at OVERSUPPLY_MIN_SCALE.
     expect(oversupplyScale({ ...short, lastBuyerPressure: 1 })).toBe(OVERSUPPLY_MIN_SCALE);
     expect(oversupplyScale(short)).toBe(OVERSUPPLY_MIN_SCALE);
   });

@@ -21,11 +21,23 @@ function balanceAt(row: Document, path: string): number {
   return value == null ? 0 : typeof value === "number" ? value : NaN;
 }
 
+export type PreflightTargetRows = Map<string, Map<string, CashTarget>>;
+
 /** Batch only balance fields; never repeat an expression for every payout recipient. */
 export async function preflightCashPrecision(
   db: Db,
   legs: readonly MoneyMoveLeg[]
 ): Promise<boolean> {
+  const { valid } = await preflightCashPrecisionWithTargets(db, legs);
+  return valid;
+}
+
+/** Same cohort read, optionally projecting extra receipt/revision fields for reuse by batch delivery. */
+export async function preflightCashPrecisionWithTargets(
+  db: Db,
+  legs: readonly MoneyMoveLeg[],
+  extraFields: readonly string[] = []
+): Promise<{ valid: boolean; rows: PreflightTargetRows }> {
   const groups = new Map<string, CashGroup>();
   for (const leg of legs) {
     if (
@@ -48,25 +60,35 @@ export async function preflightCashPrecision(
     group.legs.push(leg);
     groups.set(leg.collection, group);
   }
+  const rows: PreflightTargetRows = new Map();
   const results = await Promise.all(
-    [...groups].map(([name, group]) => checkCollectionCash(db, name, group))
+    [...groups].map(async ([name, group]) => {
+      const cohort = await checkCollectionCash(db, name, group, extraFields);
+      rows.set(name, cohort.byId);
+      return cohort.valid;
+    })
   );
-  return results.every(Boolean);
+  return { valid: results.every(Boolean), rows };
 }
 
 /** One projected query for a collection cohort, independent of its recipient count. */
-async function checkCollectionCash(db: Db, name: string, group: CashGroup): Promise<boolean> {
+async function checkCollectionCash(
+  db: Db,
+  name: string,
+  group: CashGroup,
+  extraFields: readonly string[]
+): Promise<{ valid: boolean; byId: Map<string, CashTarget> }> {
   const paths = [...group.paths].filter(
     (path) => ![...group.paths].some((parent) => path.startsWith(`${parent}.`))
   );
   const rows = await moneyMoveTargetsCollection<CashTarget>(db, name)
     .find(
       { _id: { $in: [...group.ids.values()] } },
-      { projection: Object.fromEntries(["_id", ...paths].map((path) => [path, 1])) }
+      { projection: Object.fromEntries(["_id", ...paths, ...extraFields].map((path) => [path, 1])) }
     )
     .toArray();
   const byId = new Map(rows.map((row) => [idKey(row._id), row]));
-  return group.legs.every((leg) => {
+  const valid = group.legs.every((leg) => {
     const row = byId.get(idKey(leg.filter!._id));
     // Missing targets keep the journal's existing explicit recovery behavior.
     return (
@@ -77,4 +99,5 @@ async function checkCollectionCash(db: Db, name: string, group: CashGroup): Prom
       )
     );
   });
+  return { valid, byId };
 }

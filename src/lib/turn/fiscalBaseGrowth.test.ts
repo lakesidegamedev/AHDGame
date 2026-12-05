@@ -96,6 +96,14 @@ describe("processFiscalBaseGrowth", () => {
     expect(basesSet.taxableIncome).toBeLessThan(1000 * (1 + 3 / 100));
   });
 
+  it("compounds four growth steps on a four-turn cadence", async () => {
+    const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
+    await processFiscalBaseGrowth(4, 4);
+    const calls = db.collectionMocks.federalBudget!.updateOne.mock.calls;
+    const basesSet = calls.find((call) => call[1]?.$set?.taxBases)?.[1].$set.taxBases;
+    expect(basesSet.taxableIncome).toBeCloseTo(1000 * (1 + 3 / 100 / TURNS_PER_YEAR) ** 4, 6);
+  });
+
   it("refreshes economicFactors.{wageGrowth,tradeGrowth} from national metrics", async () => {
     const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
     await processFiscalBaseGrowth(1);
