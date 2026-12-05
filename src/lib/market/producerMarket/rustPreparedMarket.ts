@@ -41,14 +41,15 @@ export function canPrepareRustSettleProducerMarket(
 export function prepareRustSettleProducerMarket(
   input: RustMarketInput,
   buyerOrderIds: readonly string[] = input.orders.map((order) => order.id),
-  templateOrderIds: readonly string[] = []
+  templateOrderIds: readonly string[] = [],
+  spilloverHouseholdIds?: ReadonlySet<string>
 ): PreparedRustMarket | null {
   if (rustProducerMarketMode() !== "on") return null;
   const Kernel = rustPreparedMarketKernel(input);
   return Kernel
     ? new PreparedRustMarket(
         input,
-        packRustMarket(input, true),
+        packRustMarket(input, true, spilloverHouseholdIds),
         Kernel,
         buyerOrderIds,
         templateOrderIds
@@ -72,6 +73,7 @@ export class PreparedRustMarket {
   private cashDirty = false;
   private spilloverDirty = false;
   private wholeUnits = true;
+  private lastCompactOutput = false;
   private planningValues: Float64Array = new Float64Array(0);
   private readonly buyerIds: Set<string>;
   private readonly buyerOrders = new Map<string, PurchaseOrder>();
@@ -195,8 +197,9 @@ export class PreparedRustMarket {
     return this.packed.orderIdxById.get(id);
   }
 
-  patchBuyerOrdersIfCompatible(consumerOrders: readonly PurchaseOrder[]): boolean {
-    if (consumerOrders.length > this.buyerIds.size) return false;
+  patchBuyerOrdersIfCompatible(consumerOrders: readonly PurchaseOrder[], partial = false): boolean {
+    this.lastCompactOutput = false;
+    if (!partial && consumerOrders.length > this.buyerIds.size) return false;
     const groups = new Map<string, number>();
     const seen = new Set<string>();
     for (const order of consumerOrders) {
@@ -253,19 +256,24 @@ export class PreparedRustMarket {
       this.buyerOrders.set(order.id, order);
       this.snapshotOrderIndices.add(index);
     }
-    for (const id of this.buyerIds) {
-      if (seen.has(id)) continue;
-      const index = this.orderIndex(id)!;
-      const slot = marketOrderUnitsSlot(this.packed, index);
-      if (this.packed.f64s[slot] !== 0 || this.packed.f64s[slot + 2] !== 0) {
-        this.packed.f64s[slot] = 0;
-        this.packed.f64s[slot + 2] = 0;
-        this.dirtyOrders.add(index);
+    if (!partial)
+      for (const id of this.buyerIds) {
+        if (seen.has(id)) continue;
+        const index = this.orderIndex(id)!;
+        const slot = marketOrderUnitsSlot(this.packed, index);
+        if (this.packed.f64s[slot] !== 0 || this.packed.f64s[slot + 2] !== 0) {
+          this.packed.f64s[slot] = 0;
+          this.packed.f64s[slot + 2] = 0;
+          this.dirtyOrders.add(index);
+        }
+        this.buyerOrders.delete(id);
+        this.snapshotOrderIndices.add(index);
       }
-      this.buyerOrders.delete(id);
-      this.snapshotOrderIndices.add(index);
-    }
     return true;
+  }
+
+  patchDirtyBuyerOrdersIfCompatible(orders: readonly PurchaseOrder[]): boolean {
+    return this.patchBuyerOrdersIfCompatible(orders, true);
   }
 
   accountIndex(id: string) {
@@ -274,7 +282,9 @@ export class PreparedRustMarket {
 
   setOfferUnits(index: number, units: number) {
     nonNegative(units, "offer units");
+    if (Object.is(this.offerUnits[index], units)) return;
     this.offerUnits[index] = units;
+    this.lastCompactOutput = false;
     this.snapshotOfferIndices.add(index);
     const slot = marketOfferUnitsSlot(this.packed, index);
     const packedUnits = Math.min(units, this.input.offers[index].deliverableUnits ?? units);
@@ -289,6 +299,7 @@ export class PreparedRustMarket {
     const slot = marketOrderUnitsSlot(this.packed, index);
     const packedUnits = nonNegative(units, "order units");
     if (f64s[slot] !== packedUnits) {
+      this.lastCompactOutput = false;
       f64s[slot] = packedUnits;
       this.dirtyOrders.add(index);
       this.snapshotOrderIndices.add(index);
@@ -298,6 +309,7 @@ export class PreparedRustMarket {
       if (group !== NONE) {
         const packedGroupUnits = nonNegative(groupUnits, "group quantity");
         if (f64s[quantityGroupF64Start + group] !== packedGroupUnits) {
+          this.lastCompactOutput = false;
           f64s[quantityGroupF64Start + group] = packedGroupUnits;
           this.dirtyQtyGroups.add(group);
           this.snapshotQtyGroups.add(group);
@@ -309,6 +321,7 @@ export class PreparedRustMarket {
   setAccountCash(index: number, cash: number) {
     const value = nonNegative(cash, "operating cash");
     if (this.packed.f64s[index] !== value) {
+      this.lastCompactOutput = false;
       this.packed.f64s[index] = value;
       this.cashDirty = true;
     }
@@ -317,6 +330,7 @@ export class PreparedRustMarket {
   setAccountCredit(index: number, credit: number) {
     const value = Math.max(0, nonNegative(credit, "intra-turn credit"));
     if (this.packed.f64s[this.creditStart + index] !== value) {
+      this.lastCompactOutput = false;
       this.packed.f64s[this.creditStart + index] = value;
       this.dirtyCredit.add(index);
     }
@@ -326,6 +340,7 @@ export class PreparedRustMarket {
     const slot = this.spilloverSlots.get(orderIndex);
     if (slot === undefined) return false;
     this.packed.f64s[slot] = units;
+    this.lastCompactOutput = false;
     this.spilloverDirty = true;
     return true;
   }
@@ -337,6 +352,7 @@ export class PreparedRustMarket {
       const id = this.input.orders[orderIndex].id;
       const value = units.get(id) ?? 0;
       if (this.packed.f64s[slot] !== value) {
+        this.lastCompactOutput = false;
         this.packed.f64s[slot] = value;
         this.spilloverDirty = true;
       }
@@ -358,6 +374,7 @@ export class PreparedRustMarket {
 
   /** Getters read the latest planning pass directly from the WASM output. */
   settlePlanningPass() {
+    this.lastCompactOutput = false;
     this.setWholeUnits(false);
     const flags =
       (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
@@ -368,6 +385,7 @@ export class PreparedRustMarket {
   }
 
   settleCreditPass() {
+    this.lastCompactOutput = false;
     this.setWholeUnits(true);
     const flags =
       (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
@@ -378,12 +396,14 @@ export class PreparedRustMarket {
   }
 
   settleStorePass() {
+    this.lastCompactOutput = false;
     this.setWholeUnits(true);
     const flags =
       (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
     this.flushPatches();
     this.wasmMarket.set_flags(flags, true);
     const values = this.wasmMarket.settle_store();
+    this.lastCompactOutput = true;
     return {
       cost: (index: number) => values[this.creditStart + index],
       accountCash: (index: number) => values[index],
@@ -395,6 +415,7 @@ export class PreparedRustMarket {
     omitReceiptFills = this.input.omitReceiptFills,
     skipPrices = false,
   }: FullPassOptions = {}) {
+    this.lastCompactOutput = false;
     this.setWholeUnits(true);
     const flags =
       this.baseFlags |
@@ -402,8 +423,30 @@ export class PreparedRustMarket {
       (omitReceiptFills ? HF_OMIT_RECEIPT_FILLS : 0) |
       (skipPrices ? HF_SKIP_PRICES : 0);
     this.flushPatches();
-    const snapshot = this.snapshotRows();
     const bytes = this.wasmMarket.settle_full(flags);
+    return this.decodeFullPass(bytes, { trackCountryBooks, omitReceiptFills, skipPrices });
+  }
+
+  readLastFullPass({
+    trackCountryBooks = false,
+    omitReceiptFills = true,
+    skipPrices = true,
+  }: FullPassOptions = {}) {
+    if (!this.lastCompactOutput) throw new Error("No current compact store pass to read");
+    if (trackCountryBooks || !omitReceiptFills || !skipPrices)
+      throw new Error("Last market output does not contain requested receipt or prices");
+    return this.decodeFullPass(this.wasmMarket.encode_last_output(), {
+      trackCountryBooks,
+      omitReceiptFills,
+      skipPrices,
+    });
+  }
+
+  private decodeFullPass(
+    bytes: Uint8Array,
+    { trackCountryBooks, omitReceiptFills }: FullPassOptions
+  ) {
+    const snapshot = this.snapshotRows();
     const rawSummary = omitReceiptFills
       ? null
       : this.wasmMarket.trade_flow_summary(this.orderKindIds, Math.max(1, this.kindLabels.length));
@@ -557,15 +600,26 @@ export function bindPreparedProductionMarket(
     }));
   });
   const creditAccounts = Object.keys(credit).map((id) => ({ id, index: market.accountIndex(id)! }));
+  const lastPlanById = new Map<string, number>();
   const patch = () => {
+    const changedPlans = new Set<string>();
+    for (const plan of plans) {
+      const current = plannedById.get(plan.id)!;
+      if (!Object.is(lastPlanById.get(plan.id), current)) {
+        lastPlanById.set(plan.id, current);
+        changedPlans.add(plan.id);
+      }
+    }
     for (let i = 0; i < outputOffers.length; i++) {
       const offer = outputOffers[i];
+      if (!changedPlans.has(offer.planId)) continue;
       market.setOfferUnits(
         staticOfferCount + i,
         offer.stock + plannedById.get(offer.planId)! * offer.unitsPerOutput
       );
     }
     for (const recipe of inputs) {
+      if (!changedPlans.has(recipe.planId)) continue;
       const units = Math.max(
         0,
         plannedById.get(recipe.planId)! * recipe.unitsPerOutput - recipe.stock
@@ -592,6 +646,7 @@ export function bindPreparedProductionMarket(
       for (const value of cash.values()) market.setAccountCash(index++, value);
       return market.settleFullPass(options);
     },
+    readLastFullPass: (options: FullPassOptions) => market.readLastFullPass(options),
     settleCreditPass: () => {
       patch();
       let index = 0;
@@ -606,6 +661,8 @@ export function bindPreparedProductionMarket(
     },
     patchBuyerOrdersIfCompatible: (orders: readonly PurchaseOrder[]) =>
       market.patchBuyerOrdersIfCompatible(orders),
+    patchDirtyBuyerOrdersIfCompatible: (orders: readonly PurchaseOrder[]) =>
+      market.patchDirtyBuyerOrdersIfCompatible(orders),
     patchSpilloverUnits: (units: ReadonlyMap<string, number>) => market.patchSpilloverUnits(units),
     wideSeededFills: () => market.wideSeededFills(),
     orderIndex: (id: string) => market.orderIndex(id),

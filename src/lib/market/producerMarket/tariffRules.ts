@@ -110,7 +110,11 @@ export function landedPriceGate(
     rows.push(offer);
   }
   const ownerOf = new Map<string, string>();
-  for (const o of offers) ownerOf.set(o.id, o.accountId);
+  const sellersWithOffers = new Set<string>();
+  for (const o of offers) {
+    ownerOf.set(o.id, o.accountId);
+    sellersWithOffers.add(o.accountId);
+  }
   // Excluded offer ids per (good, book, buyer country, limit).
   const excludedCache = new Map<string, readonly string[]>();
   const excludedByContent = new Map<string, readonly string[]>();
@@ -227,15 +231,23 @@ export function landedPriceGate(
       if (excluded.length === 0) return order;
       // A company's own foreign site is an internal delivery, not an import.
       let hasOwn = false;
-      for (let i = 0; i < excluded.length; i++) {
-        if (ownerOf.get(excluded[i]) === order.accountId) {
-          hasOwn = true;
-          break;
+      if (sellersWithOffers.has(order.accountId)) {
+        for (let i = 0; i < excluded.length; i++) {
+          if (ownerOf.get(excluded[i]) === order.accountId) {
+            hasOwn = true;
+            break;
+          }
         }
       }
       if (hasOwn) excluded = excluded.filter((id) => ownerOf.get(id) !== order.accountId);
       if (excluded.length === 0) return order;
       if (order.eligibleOfferIds) {
+        const byRef = listCacheByRef.get(order.eligibleOfferIds);
+        const cached = !hasOwn ? byRef?.get(excluded) : undefined;
+        if (cached) {
+          if (cached === order.eligibleOfferIds) return order;
+          return { ...order, eligibleOfferIds: cached };
+        }
         const prior = priorSetOf(order.eligibleOfferIds);
         let hitsPrior = false;
         for (let i = 0; i < excluded.length; i++) {
@@ -244,7 +256,14 @@ export function landedPriceGate(
             break;
           }
         }
-        if (!hitsPrior) return order;
+        if (!hitsPrior) {
+          if (!hasOwn) {
+            const lists = byRef ?? new Map<readonly string[], readonly string[]>();
+            lists.set(excluded, order.eligibleOfferIds);
+            if (!byRef) listCacheByRef.set(order.eligibleOfferIds, lists);
+          }
+          return order;
+        }
       }
       return { ...order, eligibleOfferIds: restricted(order, excluded, !hasOwn) };
     });
