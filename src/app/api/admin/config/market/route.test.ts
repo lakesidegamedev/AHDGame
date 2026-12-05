@@ -689,3 +689,87 @@ describe("PATCH /api/admin/config/market: the tier is not selectable", () => {
     }
   );
 });
+
+describe("GET/PATCH /api/admin/config/market — extractionRebalanceEnabled", () => {
+  let db: MockDb;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    db.collection("gameConfig");
+    db.collection("gameState");
+
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+
+    const { requireAdmin } = await import("@/lib/api/requireAdmin");
+    vi.mocked(requireAdmin).mockResolvedValue({
+      ok: true,
+      admin: { username: "admin" },
+    } as never);
+  });
+
+  it("GET reflects extractionRebalanceEnabled and start turn from gameConfig", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+      producerExtractionRebalanceStage: 1,
+      producerExtractionRebalanceStartTurn: 420,
+    });
+
+    const { GET } = await import("./route");
+    const res = await GET();
+    const body = (await res.json()) as {
+      extractionRebalanceEnabled: boolean;
+      extractionRebalanceStartTurn: number | null;
+    };
+
+    expect(body.extractionRebalanceEnabled).toBe(true);
+    expect(body.extractionRebalanceStartTurn).toBe(420);
+  });
+
+  it("PATCH stamps next-turn ramp start when enabled and unsets start turn when disabled", async () => {
+    db.collectionMocks.gameConfig!.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+    });
+    db.collectionMocks.gameState!.findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 417,
+    });
+
+    const { PATCH } = await import("./route");
+    const enableRes = await PATCH(
+      makePatchRequest({ mode: "plants", extractionRebalanceEnabled: true })
+    );
+    expect(enableRes.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          producerExtractionRebalanceStage: 1,
+          producerExtractionRebalanceStartTurn: 418,
+        }),
+      },
+      { upsert: true }
+    );
+
+    db.collectionMocks.gameConfig!.updateOne.mockClear();
+    const disableRes = await PATCH(
+      makePatchRequest({ mode: "plants", extractionRebalanceEnabled: false })
+    );
+    expect(disableRes.status).toBe(200);
+    expect(db.collectionMocks.gameConfig!.updateOne).toHaveBeenCalledWith(
+      { _id: "default" },
+      {
+        $set: expect.objectContaining({
+          producerExtractionRebalanceStage: 0,
+        }),
+        $unset: expect.objectContaining({
+          producerExtractionRebalanceStartTurn: "",
+        }),
+      },
+      { upsert: true }
+    );
+  });
+});

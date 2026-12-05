@@ -567,9 +567,18 @@ export interface FinancialVisibility {
   adminView?: boolean;
 }
 
-// Extractable resource capacities for this sector's state (units/turn).
+// Extractable resource capacities for this sector's state (units/day, 24 turns).
 // null = no capacity document (uncapped). 0 = deposits absent for that resource.
 export type StateResources = Partial<Record<string, number>> | null;
+
+/** Extraction prospecting yield preview inputs (sliding deposit & geology scaling). */
+export interface ExtractionProspectingContext {
+  storedStateResources: Partial<Record<string, number>>;
+  seededStateResources: Partial<Record<string, number>>;
+  rebalanceShare: number;
+  econScale?: number;
+  marketHeatByResource?: Partial<Record<string, number>>;
+}
 
 /**
  * Extraction only, per-resource deposit view for the sector's state.

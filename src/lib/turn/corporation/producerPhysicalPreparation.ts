@@ -31,6 +31,11 @@ import {
   applyPrecursorRecipePull,
   consumerEconomyShare,
 } from "@/lib/market/producerMarket/consumerEconomyRules";
+import {
+  applyExtractionIntensityRebalance,
+  extractionRebalanceShare,
+  extractionSectorSupplyScale,
+} from "@/lib/extraction/rules/extractionRebalance";
 import { RESILIENT_WAGE_SHARE_SURPLUS_CAP } from "@/lib/market/producerMarket/profitabilityRules";
 import {
   getSectorTechEffectsForYear,
@@ -174,6 +179,10 @@ export type ProducerPhysicalEnv = Pick<
   consumerEconomyStage?: number;
   /** gameConfig.producerConsumerEconomyStartTurn: first turn of the consumer-economy phase-in. */
   consumerEconomyStartTurn?: number;
+  /** gameConfig.producerExtractionRebalanceStage: >= 1 phases in extraction intensity rebalance (0 = off). */
+  extractionRebalanceStage?: number;
+  /** gameConfig.producerExtractionRebalanceStartTurn: first turn of the 24-turn extraction rebalance ramp. */
+  extractionRebalanceStartTurn?: number;
   /** gameConfig.producerJointValueCostStage: >= 1 allocates multi-product plant costs by relative sales value. */
   jointValueCostStage?: number;
   /** gameConfig.producerStateBudgetsStage: >= 1 routes enacted state welfare and healthcare budgets to local consumers. */
@@ -305,7 +314,7 @@ export type ProducerPhysicalEnv = Pick<
     | "legacyTechStartingYear"
     | "legacyTechMode"
   > &
-    Partial<Pick<CorporationLookups, "exchangeRatesByCurrency">>;
+    Partial<Pick<CorporationLookups, "exchangeRatesByCurrency" | "econWorkerScaleByCountry">>;
 };
 
 /** Per-commodity rate scaling for one plant's recipe. */
@@ -429,13 +438,33 @@ export function prepareProducerPhysicalSector(input: {
     (env.consumerEconomyStage ?? 0) >= 1
       ? consumerEconomyShare(env.consumerEconomyStage, env.consumerEconomyStartTurn, currentTurn)
       : 0;
-  const recipe =
+  const rebalanceShare =
+    (env.extractionRebalanceStage ?? 0) >= 1
+      ? extractionRebalanceShare(
+          env.extractionRebalanceStage,
+          env.extractionRebalanceStartTurn,
+          currentTurn
+        )
+      : 0;
+  const precursorRecipe =
     consumerShare > 0
       ? {
           ...baseRates,
           demand: applyPrecursorRecipePull(sector.sectorType, baseRates.demand, consumerShare),
         }
       : baseRates;
+  const recipe =
+    rebalanceShare > 0
+      ? {
+          ...precursorRecipe,
+          demand: applyExtractionIntensityRebalance(
+            sector.sectorType,
+            precursorRecipe.demand,
+            rebalanceShare,
+            precursorRecipe.supply
+          ),
+        }
+      : precursorRecipe;
   const outputRateValueBasis = Object.values(recipe.supply).reduce<number>(
     (sum, value) => sum + (value ?? 0),
     0
@@ -554,9 +583,12 @@ export function prepareProducerPhysicalSector(input: {
     markets,
     outputMultiplier: 0,
     operatingRecipeRatio:
-      sector.retoolRescaleApplied === true && sector.transitionFromStrategyId
+      (sector.retoolRescaleApplied === true && sector.transitionFromStrategyId
         ? retoolOperatingCapacityRatio({ ...sector, currentTurn })
-        : 1,
+        : 1) *
+      (operatingType === "extraction" && rebalanceShare > 0
+        ? extractionSectorSupplyScale(recipe.supply, rebalanceShare)
+        : 1),
     recessionCapacityFactor:
       (lookups.recessionCapacityFactorByCountry?.get(countryId) ?? 1) *
       (1 -
@@ -799,6 +831,7 @@ export function prepareProducerPhysicalSector(input: {
       lookups.automationPolicyByCountry,
       countryId
     ),
+    econWorkerScale: lookups.econWorkerScaleByCountry?.get(countryId),
   });
   const metrics = lookups.stateMetricsByState?.get(sector.stateId);
   const staffedShare =

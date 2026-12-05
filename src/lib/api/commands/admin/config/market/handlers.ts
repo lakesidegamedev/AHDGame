@@ -64,6 +64,8 @@ const patchSchema = z.object({
   // extraction revenue in the S/D ratio). Calibration stabilizer, not the
   // durable fix — see src/lib/constants/commodities.ts.
   extractionOutputScaleEnabled: z.boolean().optional(),
+  // Opt-in 24-turn extraction intensity rebalance, headroom uplift, and geology-scaled prospecting.
+  extractionRebalanceEnabled: z.boolean().optional(),
   // Command-economy regime (P0 / command-lite). Default off; stamps audit
   // fields when toggled. Tolerance lever is 0 (full repression) → 1 (tolerated).
   commandEconomyEnabled: z.boolean().optional(),
@@ -99,6 +101,8 @@ export const GET = withAdminRoute(async (_auth) => {
         nppMarketCoverageEnabled: 1,
         nppFragileMarketSupplyEnabled: 1,
         extractionOutputScaleEnabled: 1,
+        producerExtractionRebalanceStage: 1,
+        producerExtractionRebalanceStartTurn: 1,
         commandEconomyEnabled: 1,
         mediaRegulationEnabled: 1,
         commandEconomySecondEconomyTolerance: 1,
@@ -125,6 +129,11 @@ export const GET = withAdminRoute(async (_auth) => {
     nppMarketCoverageEnabled: config?.nppMarketCoverageEnabled === true,
     nppFragileMarketSupplyEnabled: config?.nppFragileMarketSupplyEnabled === true,
     extractionOutputScaleEnabled: config?.extractionOutputScaleEnabled === true,
+    extractionRebalanceEnabled: (config?.producerExtractionRebalanceStage ?? 0) >= 1,
+    extractionRebalanceStartTurn:
+      typeof config?.producerExtractionRebalanceStartTurn === "number"
+        ? config.producerExtractionRebalanceStartTurn
+        : null,
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
     mediaRegulationEnabled: config?.mediaRegulationEnabled === true,
     commandEconomySecondEconomyTolerance:
@@ -175,6 +184,7 @@ export async function PATCH(request: Request) {
       demographicsDemandEnabled,
       nppCorpsAttackable,
       extractionOutputScaleEnabled,
+      extractionRebalanceEnabled,
       commandEconomyEnabled,
       commandEconomySecondEconomyTolerance,
       mediaRegulationEnabled,
@@ -206,6 +216,7 @@ export async function PATCH(request: Request) {
       demographicsDemandEnabled?: boolean;
       nppCorpsAttackable?: boolean;
       extractionOutputScaleEnabled?: boolean;
+      extractionRebalanceEnabled?: boolean;
       commandEconomyEnabled?: boolean;
       commandEconomySecondEconomyTolerance?: number;
       mediaRegulationEnabled?: boolean;
@@ -224,6 +235,8 @@ export async function PATCH(request: Request) {
           brandLoyaltyEnabled: 1,
           brandLoyaltySliceEnabled: 1,
           qualityPremiumPricingEnabled: 1,
+          producerExtractionRebalanceStage: 1,
+          producerExtractionRebalanceStartTurn: 1,
         },
       }
     );
@@ -338,6 +351,7 @@ export async function PATCH(request: Request) {
     }
 
     const governorSet: Partial<GameConfig> = {};
+    const governorUnset: Record<string, ""> = {};
     if (typeof governorCap === "number") governorSet.marketGovernorCap = governorCap;
     if (typeof governorRampTurns === "number")
       governorSet.marketGovernorRampTurns = governorRampTurns;
@@ -401,6 +415,20 @@ export async function PATCH(request: Request) {
       governorSet.nppCorpsAttackable = nppCorpsAttackable;
     if (typeof extractionOutputScaleEnabled === "boolean")
       governorSet.extractionOutputScaleEnabled = extractionOutputScaleEnabled;
+    if (typeof extractionRebalanceEnabled === "boolean") {
+      if (extractionRebalanceEnabled) {
+        governorSet.producerExtractionRebalanceStage = 1;
+        if (
+          !((existingConfig?.producerExtractionRebalanceStage ?? 0) >= 1) ||
+          typeof existingConfig?.producerExtractionRebalanceStartTurn !== "number"
+        ) {
+          governorSet.producerExtractionRebalanceStartTurn = currentTurn + 1;
+        }
+      } else {
+        governorSet.producerExtractionRebalanceStage = 0;
+        governorUnset.producerExtractionRebalanceStartTurn = "";
+      }
+    }
     if (typeof commandEconomyEnabled === "boolean") {
       governorSet.commandEconomyEnabled = commandEconomyEnabled;
       governorSet.commandEconomyEnabledBy = auth.admin.username;
@@ -426,15 +454,17 @@ export async function PATCH(request: Request) {
         if (brandLoyaltySliceEnabled !== true) guard.brandLoyaltySliceEnabled = true;
         if (qualityPremiumPricingEnabled !== true) guard.qualityPremiumPricingEnabled = true;
       }
-      return gameConfig.updateOne(
-        guard,
-        {
-          $set: {
-            ...governorSet,
-          },
+      const updateDoc: Record<string, unknown> = {
+        $set: {
+          ...governorSet,
         },
-        { upsert: !effectiveMediaProductSlatesEnabled }
-      );
+      };
+      if (Object.keys(governorUnset).length > 0) {
+        updateDoc.$unset = governorUnset;
+      }
+      return gameConfig.updateOne(guard, updateDoc, {
+        upsert: !effectiveMediaProductSlatesEnabled,
+      });
     };
     const snapshotUpdate = (enabled: boolean) =>
       gameState.updateOne(
