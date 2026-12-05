@@ -3,10 +3,10 @@ import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 import { evaluateResetApprovalModifiers } from "@/lib/resetMetrics/rules/approval";
 import { computeRegionalConditionMargin } from "@/lib/states/conditions/marginEffects";
 /**
- * Unit tests for buildCorporationLookups — focuses on bond holdings classification.
+ * Unit tests for buildCorporationLookups : focuses on bond holdings classification.
  * Sovereign bonds held by a corp must contribute to bondsHeldByCorpId so they
  * flow into the share-price portfolio anchor (the API already counts them as
- * portfolio assets — the share-price formula must too).
+ * portfolio assets : the share-price formula must too).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId, type Db } from "mongodb";
@@ -26,7 +26,7 @@ function makeCursor(docs: unknown[]) {
   };
 }
 
-describe("buildCorporationLookups — bond holdings", () => {
+describe("buildCorporationLookups : bond holdings", () => {
   let db: MockDb;
   const holderCorp: Corporation = {
     _id: new ObjectId(),
@@ -102,7 +102,7 @@ describe("buildCorporationLookups — bond holdings", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     db = createMockDb();
-    // Pre-create every collection that buildCorporationLookups reads — defaults
+    // Pre-create every collection that buildCorporationLookups reads : defaults
     // to empty cursors except bonds + corporations which we override below.
     for (const name of [
       "corporations",
@@ -368,6 +368,32 @@ describe("buildCorporationLookups — bond holdings", () => {
     expect(corporationProjection).toHaveProperty("mediaProductAdvertisingObligationsV1", 0);
   });
 
+  it("loads legacy shadow fields only for a legacy corporation turn", async () => {
+    await buildCorporationLookups(db as unknown as Db, { funded: true });
+    const fundedProjection =
+      db.collectionMocks.corporateSectors.find.mock.calls[0]?.[1]?.projection;
+    for (const field of [
+      "legacyRevenueShadow",
+      "legacyGrowthRateShadow",
+      "legacyTargetGrowthRateShadow",
+      "foldedRevenue",
+      "foldedWorkers",
+      "foldedGrowthCost",
+      "internalSupplyReceipt",
+      "nationalizationProvenance",
+      "nppPickupReceipts",
+      "productLineQualityByCommodity",
+      "revenueShareByCommodity",
+    ])
+      expect(fundedProjection).not.toHaveProperty(field);
+    db.collectionMocks.corporateSectors.find.mockClear();
+    await buildCorporationLookups(db as unknown as Db);
+    const legacyProjection =
+      db.collectionMocks.corporateSectors.find.mock.calls[0]?.[1]?.projection;
+    expect(legacyProjection).toHaveProperty("legacyRevenueShadow", 1);
+    expect(legacyProjection).toHaveProperty("foldedRevenue", 1);
+  });
+
   it("excludes the construction-claim fields and write-only receipts from the turn reads", async () => {
     await buildCorporationLookups(db as unknown as Db);
 
@@ -452,7 +478,7 @@ describe("buildCorporationLookups — bond holdings", () => {
   it("issuer-side bondsByCorpId still excludes sovereign bonds (credit rating uses corporate only)", async () => {
     const lookups = await buildCorporationLookups(db as unknown as Db);
 
-    // Sovereign bond's synthetic issuer must NOT appear in bondsByCorpId — the
+    // Sovereign bond's synthetic issuer must NOT appear in bondsByCorpId : the
     // map is consumed by the credit-rating logic which is corporate-only.
     expect(lookups.bondsByCorpId.has("700000000000000000000011")).toBe(false);
     // Corporate bond's issuer DOES appear.
@@ -473,7 +499,7 @@ describe("buildCorporationLookups — bond holdings", () => {
 
     const lookups = await buildCorporationLookups(db as unknown as Db);
 
-    // Natcorp's bond debt must NOT contribute — government backstops principal.
+    // Natcorp's bond debt must NOT contribute : government backstops principal.
     expect(lookups.issuedBondDebtByCorpId.has(issuerCorp._id.toString())).toBe(false);
   });
 
@@ -559,7 +585,7 @@ describe("buildCorporationLookups — bond holdings", () => {
   });
 });
 
-describe("buildCorporationLookups — sovereign default contagion FX normalization", () => {
+describe("buildCorporationLookups : sovereign default contagion FX normalization", () => {
   // Regression: federalBudget.gdp is in local currency. Without FX
   // normalization the cross-country `defaultingCountryGdp / globalGdp`
   // contagion ratio mixes denominations (yen-denominated GDP would dominate

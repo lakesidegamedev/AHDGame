@@ -1453,6 +1453,7 @@ export function shadowOpeningSector(
   turn: number,
   carried?: ShadowPlantCarry
 ): CorporateSector {
+  if (!carried && sector.producerCapacity && sector.producerInventory) return sector;
   const opening = emptyProducerSectorOpening(worldEpoch, Math.max(0, turn - 1));
   if (carried)
     return preparationView(sector, {
@@ -1469,7 +1470,6 @@ export function shadowOpeningSector(
         turn: turn - 1,
       } as CorporateSector["producerSettlement"],
     });
-  if (sector.producerCapacity && sector.producerInventory) return sector;
   const outputStock = Object.entries(sector.inventoryUnits ?? {})
     .filter(([, units]) => typeof units === "number" && Number.isFinite(units) && units > 0)
     .map(([commodity, units]) => ({

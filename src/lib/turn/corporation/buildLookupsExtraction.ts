@@ -54,6 +54,7 @@ import type { Crisis } from "@/lib/db/types/crisis";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { buildDisasterEffectsByState } from "@/lib/crises/disasterMarginPenalty";
 import { loadScarOutputEntries } from "@/lib/crises/scarOutput";
+import { LEVEL_SCAR_KINDS, scarOutputPoints } from "@/lib/crises/v2/scars";
 import { resolveGameYear } from "@/lib/era/era";
 import { climateProfileForStartingYear } from "@/lib/crises/rules/climateFeedback";
 import type { CorporationLookups } from "./types";
@@ -98,6 +99,94 @@ import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetri
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { climateFeedbackStateCollection } from "@/lib/db/repositories/climateFeedbackState";
 
+const ACTIVE_CRISIS_PROJECTION = {
+  scope: 1,
+  countryIds: 1,
+  regionIds: 1,
+  effects: 1,
+  startTurn: 1,
+  durationTurns: 1,
+  "v2Output.productionCuts": 1,
+} as const;
+
+export function startExtractionIndependentReads(
+  db: Db,
+  gameState: import("@/lib/db/types").GameState | null,
+  productionTurn: number | undefined,
+  scarTurn: number
+) {
+  const resetCountries = RESET_V2_COUNTRIES.filter(
+    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
+  );
+  const climateProfile = climateProfileForStartingYear(gameState?.startingYear);
+  return {
+    activeContracts: getExtractionContractsCollection(db).then((collection) =>
+      collection.find(activeExtractionContractFilter()).toArray()
+    ),
+    disasterCrises: crisesCollection(db)
+      .find({ status: "active" }, { projection: ACTIVE_CRISIS_PROJECTION })
+      .toArray(),
+    scarRows: crisesCollection(db)
+      .find({ scarsHealUntil: { $gte: scarTurn } }, { projection: { "v2.scars": 1 } })
+      .toArray(),
+    climateReads: climateProfile.broaderEffects
+      ? Promise.all([
+          climateFeedbackStateCollection<ClimateFeedbackState>(db).findOne(
+            { _id: "world" },
+            { projection: { pressure: 1 } }
+          ),
+          loadTransitionPolicies(db),
+        ])
+      : Promise.resolve(null),
+    cabinetEffects: loadCabinetGameplayEffects(db, gameState, productionTurn),
+    politicalRows: politicalMetricsCollection(db)
+      .find({}, { projection: { countryId: 1, values: 1 } })
+      .toArray(),
+    resetBoards:
+      resetCountries.length > 0
+        ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
+            .find(
+              { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
+              { projection: RESET_APPROVAL_BOARD_PROJECTION }
+            )
+            .toArray()
+        : Promise.resolve([] as ResetMetricSnapshot[]),
+  };
+}
+
+type ExtractionIndependentReads = ReturnType<typeof startExtractionIndependentReads>;
+
+function scarEntriesFromRows(
+  rows: Awaited<ExtractionIndependentReads["scarRows"]>,
+  turn: number,
+  stateIdsByCountry: ReadonlyMap<string, readonly string[]>
+) {
+  const result = new Map<
+    string,
+    import("@/lib/crises/disasterMarginPenalty").DisasterEffectEntry[]
+  >();
+  for (const crisis of rows)
+    for (const scar of crisis.v2?.scars ?? []) {
+      if (!LEVEL_SCAR_KINDS.has(scar.kind)) continue;
+      const points = scarOutputPoints(scar, turn);
+      if (points >= 0) continue;
+      for (const stateId of stateIdsByCountry.get(scar.targetId) ?? [scar.targetId]) {
+        const list = result.get(stateId) ?? [];
+        list.push({
+          value: points,
+          startTurn: scar.createdTurn,
+          durationTurns: 0,
+          sectorType: scar.sectorType ?? null,
+          strategyId: null,
+          physicality: "physical",
+          persistent: true,
+        });
+        result.set(stateId, list);
+      }
+    }
+  return result;
+}
+
 /** Builds extraction capacity utilisation, corporate portfolio values and the remaining per-corporation lookups. */
 export async function buildExtractionAndPortfolioLookups({
   allSectors,
@@ -117,6 +206,7 @@ export async function buildExtractionAndPortfolioLookups({
   econScaleByCountry,
   worldPreset,
   gameState: preloadedGameState,
+  preloadedReads,
 }: {
   allSectors: WithId<CorporateSector>[];
   options:
@@ -135,6 +225,7 @@ export async function buildExtractionAndPortfolioLookups({
     | undefined;
   db: Db;
   gameState?: import("@/lib/db/types").GameState | null;
+  preloadedReads?: ExtractionIndependentReads;
   eraUnitScale: number;
   corpById: Map<string, WithId<Corporation>>;
   exchangeRatesByCurrency: Map<CurrencyCode, number>;
@@ -196,13 +287,18 @@ export async function buildExtractionAndPortfolioLookups({
     // ledger books on a 1953 world, so this clamp rationed against a
     // fraction of the sector's real desired output and never bound.
     const extractionStateIds = [...new Set(extractionSectors.map((s) => s.stateId))];
+    const extractionStateIdSet = new Set(extractionStateIds);
     const [extractionOutputScaleEnabled, activeContracts] = await Promise.all([
       getExtractionOutputScaleEnabled(),
-      getExtractionContractsCollection(db).then((collection) =>
-        collection
-          .find({ stateId: { $in: extractionStateIds }, ...activeExtractionContractFilter() })
-          .toArray()
-      ),
+      preloadedReads
+        ? preloadedReads.activeContracts.then((contracts) =>
+            contracts.filter((contract) => extractionStateIdSet.has(contract.stateId))
+          )
+        : getExtractionContractsCollection(db).then((collection) =>
+            collection
+              .find({ stateId: { $in: extractionStateIds }, ...activeExtractionContractFilter() })
+              .toArray()
+          ),
     ]);
     const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(
       extractionRebalanceConfig,
@@ -321,7 +417,7 @@ export async function buildExtractionAndPortfolioLookups({
       )
     );
     // Scarcity relief: lift the haircut off resources in global shortage
-    // (lagged balances — same one-turn lag as every market input) so the
+    // (lagged balances : same one-turn lag as every market input) so the
     // haircut stops taxing exactly the extraction the economy is short of.
     const reliefByResource: Partial<Record<ExtractableResource, number>> = {};
     for (const resource of EXTRACTABLE_RESOURCES) {
@@ -371,7 +467,7 @@ export async function buildExtractionAndPortfolioLookups({
     exchangeRatesByCurrency
   );
 
-  // FTA coverage shares — used by getDomesticTariffMalus and getTariffBlendWeights
+  // FTA coverage shares : used by getDomesticTariffMalus and getTariffBlendWeights
   // to scale supply-chain friction and commodity-blend tilt by partner exposure.
   // Built from already-loaded sectors + corpById; no extra DB roundtrips.
   const ftaCoverage = buildFtaCoverageLookup(allSectors, corpById, activeFtaPairs);
@@ -402,13 +498,22 @@ export async function buildExtractionAndPortfolioLookups({
         ? c.countryIds.flatMap((cid) => stateIdsByCountry.get(cid) ?? [])
         : c.regionIds;
   const [disasterCrises, scarEntries, gameState] = await Promise.all([
-    crisesCollection(db).find({ status: "active" }).toArray(),
+    preloadedReads?.disasterCrises ??
+      crisesCollection(db)
+        .find({ status: "active" }, { projection: ACTIVE_CRISIS_PROJECTION })
+        .toArray(),
     (async () =>
-      loadScarOutputEntries(
-        db,
-        options?.productionTurn ?? (await getCurrentTurn(db)),
-        stateIdsByCountry
-      ))(),
+      preloadedReads
+        ? scarEntriesFromRows(
+            await preloadedReads.scarRows,
+            options?.productionTurn ?? preloadedGameState?.currentTurn ?? 0,
+            stateIdsByCountry
+          )
+        : loadScarOutputEntries(
+            db,
+            options?.productionTurn ?? (await getCurrentTurn(db)),
+            stateIdsByCountry
+          ))(),
     preloadedGameState !== undefined
       ? Promise.resolve(preloadedGameState)
       : gameStateCollection(db).findOne(
@@ -435,32 +540,40 @@ export async function buildExtractionAndPortfolioLookups({
         ),
   ]);
   const climateProfile = climateProfileForStartingYear(gameState?.startingYear);
-  const climateReads = climateProfile.broaderEffects
-    ? Promise.all([
-        climateFeedbackStateCollection<ClimateFeedbackState>(db).findOne(
-          { _id: "world" },
-          { projection: { pressure: 1 } }
-        ),
-        loadTransitionPolicies(db),
-      ])
-    : Promise.resolve(null);
+  const climateReads =
+    preloadedReads?.climateReads ??
+    (climateProfile.broaderEffects
+      ? Promise.all([
+          climateFeedbackStateCollection<ClimateFeedbackState>(db).findOne(
+            { _id: "world" },
+            { projection: { pressure: 1 } }
+          ),
+          loadTransitionPolicies(db),
+        ])
+      : Promise.resolve(null));
   const resetCountries = RESET_V2_COUNTRIES.filter(
     (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
   );
-  const politicalReads = Promise.all([
-    loadCabinetGameplayEffects(db, gameState, options?.productionTurn),
-    politicalMetricsCollection(db)
-      .find({}, { projection: { countryId: 1, values: 1 } })
-      .toArray(),
-    resetCountries.length > 0
-      ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
-          .find(
-            { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
-            { projection: RESET_APPROVAL_BOARD_PROJECTION }
-          )
-          .toArray()
-      : [],
-  ]);
+  const politicalReads = preloadedReads
+    ? Promise.all([
+        preloadedReads.cabinetEffects,
+        preloadedReads.politicalRows,
+        preloadedReads.resetBoards,
+      ])
+    : Promise.all([
+        loadCabinetGameplayEffects(db, gameState, options?.productionTurn),
+        politicalMetricsCollection(db)
+          .find({}, { projection: { countryId: 1, values: 1 } })
+          .toArray(),
+        resetCountries.length > 0
+          ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
+              .find(
+                { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
+                { projection: RESET_APPROVAL_BOARD_PROJECTION }
+              )
+              .toArray()
+          : [],
+      ]);
   const activeDisasterEffectsByState = buildDisasterEffectsByState(
     disasterCrises,
     resolveCrisisStateIds
@@ -513,7 +626,7 @@ export async function buildExtractionAndPortfolioLookups({
     }
   }
 
-  // SP4 §4a: political margin overlays for playable regions — the sector-margin
+  // SP4 §4a: political margin overlays for playable regions : the sector-margin
   // engine resolves demolished political signals from these instead of the
   // (stripped) stateMetrics docs. One batch read, one map per region.
   const [cabinetEffects, politicalRows, resetBoards] = await politicalReads;

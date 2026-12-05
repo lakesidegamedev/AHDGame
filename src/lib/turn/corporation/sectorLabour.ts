@@ -239,6 +239,7 @@ export function fundedPayrollShare(args: {
 
 export interface SectorLabourEconomicsInput {
   labour: LabourContext;
+  payrollOnly?: boolean;
   sector: CorporateSector;
   sectorCountryId: string;
   currentTurn: number;
@@ -287,6 +288,7 @@ export interface SectorLabourEconomicsResult {
  * this module owns labour policy reads, indexes, and next-turn state.
  */
 export function resolveSectorLabourEconomics({
+  payrollOnly,
   marketRecoveryStage,
   labour,
   sector,
@@ -385,7 +387,7 @@ export function resolveSectorLabourEconomics({
         : undefined,
   };
 
-  if (!labour.unionsEnabled) return result;
+  if (payrollOnly || !labour.unionsEnabled) return result;
 
   const unionLawBias = labour.fullEnabled
     ? labour.unionLawBiasByCountry?.get(sectorCountryId)

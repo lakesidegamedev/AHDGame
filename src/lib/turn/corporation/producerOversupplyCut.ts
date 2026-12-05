@@ -1,9 +1,5 @@
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
-import {
-  buyerPressureOf,
-  cashCoverShare,
-  oversupplyScale,
-} from "@/lib/market/producerMarket/oversupplyCutRules";
+import { cashCoverShare, oversupplyScale } from "@/lib/market/producerMarket/oversupplyCutRules";
 import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
 
 /**
@@ -20,6 +16,17 @@ export function applyOversupplyCut(
 ): Map<string, number> {
   const scales = new Map<string, number>();
   if (plans.length === 0) return scales;
+  const maxPressureByCommodity = new Map<string, number>();
+  for (const [lane, pressure] of Object.entries(lastBookPressure ?? {})) {
+    if (!Number.isFinite(pressure)) continue;
+    const separator = lane.indexOf("|");
+    if (separator < 0) continue;
+    const commodity = lane.slice(0, separator);
+    maxPressureByCommodity.set(
+      commodity,
+      Math.max(maxPressureByCommodity.get(commodity) ?? -Infinity, pressure)
+    );
+  }
   const plansByCommodity = new Map<string, Set<ProductionPlan>>();
   for (const plan of plans)
     for (const output of plan.outputs) {
@@ -52,7 +59,7 @@ export function applyOversupplyCut(
             p.outputMultiplier *
             o.unitsPerOutput *
             coverOf(p.accountId);
-    const lastBuyerPressure = buyerPressureOf(lastBookPressure, commodity);
+    const lastBuyerPressure = maxPressureByCommodity.get(commodity);
     const scale = oversupplyScale({
       lastOffered: seen.offered,
       lastTaken: seen.taken,
