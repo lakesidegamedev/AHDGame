@@ -12,6 +12,8 @@ import { getConflictsCollection } from "@/lib/db/collections/conflicts";
 import { nuclearStandoffPossible } from "@/lib/military/nuclearProgram";
 import { allLivingConflictDefs } from "./registry";
 import { loadConflictState, saveConflictState } from "./driver";
+import { emptyConflictState } from "./engine";
+import type { LivingConflictState } from "./types";
 import { normalizeCampaignState } from "./campaign";
 import { migrateLegacyVietnamState } from "./vietnamCompat";
 import { vietnamWorldPressure } from "./worldPressure";
@@ -36,6 +38,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { referendumsCollection } from "@/lib/db/repositories/referendums";
 import { coldWarTensionCollection } from "@/lib/db/repositories/coldWarTension";
+import { livingConflictsCollection } from "@/lib/db/repositories/livingConflicts";
 
 function roleMapForEvent(
   def: ReturnType<typeof allLivingConflictDefs>[number],
@@ -189,18 +192,41 @@ export async function processLivingConflictsTurn(
   currentYear: number | null | undefined
 ): Promise<LivingConflictTurnResult> {
   await migrateLegacyVietnamState(db);
-  const [tension, activeWars, countryRows, macroCountries] = await Promise.all([
-    coldWarTensionCollection<{ _id: string; value?: number }>(db).findOne({ _id: "current" }),
-    getConflictsCollection(db).find({ status: "active" }).toArray(),
-    statesCollection<{ countryId?: string }>(db)
-      .find({}, { projection: { countryId: 1, _id: 0 } })
-      .toArray(),
-    getMacroCountriesCollection(db).then((collection) =>
-      collection
-        .find(ACTIVE_MACRO_COUNTRY_FILTER, { projection: { entityId: 1, _id: 0 } })
-        .toArray()
-    ),
-  ]);
+  const defs = allLivingConflictDefs().filter((def) => def.autoOpen !== false);
+  const [tension, activeWars, countryRows, macroCountries, stateRows, reunified, nuclearPrograms] =
+    await Promise.all([
+      coldWarTensionCollection<{ _id: string; value?: number }>(db).findOne({ _id: "current" }),
+      getConflictsCollection(db).find({ status: "active" }).toArray(),
+      statesCollection<{ countryId?: string }>(db)
+        .find({}, { projection: { countryId: 1, _id: 0 } })
+        .toArray(),
+      getMacroCountriesCollection(db).then((collection) =>
+        collection
+          .find(ACTIVE_MACRO_COUNTRY_FILTER, { projection: { entityId: 1, _id: 0 } })
+          .toArray()
+      ),
+      livingConflictsCollection<LivingConflictState>(db).find({}).toArray(),
+      defs.some((def) => def.key === "northern_ireland")
+        ? referendumsCollection(db).findOne(
+            {
+              countryId: "UK",
+              regionId: "NIR",
+              kind: "reunification",
+              targetCountryId: "IE",
+              status: "completed",
+            },
+            { projection: { _id: 1 } }
+          )
+        : null,
+      listNuclearPrograms(db),
+    ]);
+  const statesByKey = new Map(stateRows.map((state) => [state.defKey, state]));
+  const preloadedState = (key: string) => {
+    const state = statesByKey.get(key);
+    return state
+      ? { ...state, campaign: normalizeCampaignState(state.campaign) }
+      : emptyConflictState(key);
+  };
   const regionCountryIds = new Set(
     countryRows.map((row) => row.countryId).filter((id): id is string => Boolean(id))
   );
@@ -210,8 +236,6 @@ export async function processLivingConflictsTurn(
   ]);
   const vietnamExternalPressure = vietnamWorldPressure(tension?.value ?? 0, activeWars);
   let eventsOpened = 0;
-  const defs = allLivingConflictDefs().filter((def) => def.autoOpen !== false);
-  let nuclearPrograms: Awaited<ReturnType<typeof listNuclearPrograms>> | null = null;
   let conflictsProcessed = 0;
   // Severe conflicts already holding each country this turn, in registry
   // order, so a later family can respect the stacking limit.
@@ -224,18 +248,8 @@ export async function processLivingConflictsTurn(
   const campaigns: CampaignTurnState[] = [];
   for (const def of defs) {
     if (def.key === "northern_ireland") {
-      const reunified = await referendumsCollection(db).findOne(
-        {
-          countryId: "UK",
-          regionId: "NIR",
-          kind: "reunification",
-          targetCountryId: "IE",
-          status: "completed",
-        },
-        { projection: { _id: 1 } }
-      );
       if (reunified) {
-        const state = await loadConflictState(db, def.key);
+        const state = preloadedState(def.key);
         if (state.status !== "closed") {
           await saveConflictState(db, { ...state, status: "closed" });
         }
@@ -243,16 +257,15 @@ export async function processLivingConflictsTurn(
       }
     }
     if (def.key === "nuclear_incident") {
-      const existing = await loadConflictState(db, def.key);
+      const existing = preloadedState(def.key);
       if (!existing.hasOpened) {
-        nuclearPrograms ??= await listNuclearPrograms(db);
         if (!nuclearStandoffPossible(nuclearPrograms)) continue;
       }
     }
     conflictsProcessed++;
     let participants: ConflictParticipants = resolveConflictParticipants(def, availableCountryIds);
     if (def.key === PANDEMIC_KEY) {
-      const previous = await loadConflictState(db, def.key);
+      const previous = preloadedState(def.key);
       participants = pandemicParticipants(
         availableCountryIds,
         previous.openedYear ?? currentYear ?? 2018,

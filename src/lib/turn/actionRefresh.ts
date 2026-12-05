@@ -1,5 +1,6 @@
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
+import { deferAfterTurn, drainDeferredTurnWork } from "./deferredTurnWork";
 import type { Db, ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { Character, GameConfig } from "@/lib/db/types";
@@ -41,6 +42,7 @@ import {
   observeGovernmentAccountability,
   memberAccountabilityDrain,
   type NationalExecutiveParty,
+  type AccountabilityGovernmentRows,
 } from "@/lib/government/accountability";
 import {
   loadCeoCandidates,
@@ -55,6 +57,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import type { Document } from "mongodb";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
@@ -65,6 +68,17 @@ import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtS
  * to 3 - keep this in sync if that changes.
  */
 const DEFAULT_CHAIR_ACTION_BONUS = 3;
+
+function shallowEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const leftFields = Object.entries(left);
+  const rightFields = Object.entries(right);
+  return (
+    leftFields.length === rightFields.length &&
+    leftFields.every(([key, value]) => Object.is(value, (right as Record<string, unknown>)[key]))
+  );
+}
 /*
  * Hoarding penalty: when a character sits above 100 unspent actions they lose
  * 4 per turn, effectively capping long-term stockpiling at ~150 equilibrium
@@ -99,6 +113,44 @@ export async function processActionRefresh(
   const cabinetSeatCharIds = characters
     .filter((c) => c.currentOffice && CABINET_OFFICE_TYPES.has(c.currentOffice.type))
     .map((c) => c._id);
+  await drainDeferredTurnWork();
+  const sharedRowsPromise: Promise<AccountabilityGovernmentRows> = Promise.all([
+    electedOfficialsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            officeType: 1,
+            state: 1,
+            party: 1,
+            characterId: 1,
+            nppId: 1,
+            seatsHeld: 1,
+          },
+        }
+      )
+      .toArray(),
+    governmentFormationsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            countryId: 1,
+            status: 1,
+            pmCharacterId: 1,
+            pmNppId: 1,
+            governingPartyId: 1,
+            formationType: 1,
+            coalitionPartyIds: 1,
+            coalitionId: 1,
+          },
+        }
+      )
+      .toArray(),
+  ]).then(([officials, formations]) => ({ officials, formations }));
   const [
     gameState,
     accountability,
@@ -117,7 +169,7 @@ export async function processActionRefresh(
     turnNumber === undefined
       ? gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } })
       : null,
-    observeGovernmentAccountability(db, executives),
+    sharedRowsPromise.then((rows) => observeGovernmentAccountability(db, executives, rows)),
     centralBanksCollection(db)
       .find({ chairCharacterId: { $in: characterIds } }, { projection: { chairCharacterId: 1 } })
       .toArray(),
@@ -130,29 +182,23 @@ export async function processActionRefresh(
     congressLeadersCollection(db)
       .find({ characterId: { $in: characterIds } }, { projection: { characterId: 1, role: 1 } })
       .toArray(),
-    loadPresidingOfficerRoles(db),
+    sharedRowsPromise.then((rows) => loadPresidingOfficerRoles(db, rows.officials)),
     getCabinetMembersCollection(db)
       .find(
         { characterId: { $in: characterIds } },
         { projection: { characterId: 1, countryId: 1, acting: 1 } }
       )
       .toArray(),
-    loadOppositionRoles(db),
+    sharedRowsPromise.then((rows) => loadOppositionRoles(db, rows)),
     loadCeoCandidates(db),
     loadOrgHeadIds(db),
     loadPartyChairOrganizations(db),
-    cabinetSeatCharIds.length > 0
-      ? electedOfficialsCollection<{
-          characterId: ObjectId;
-          officeType: string;
-          countryId?: CountryId;
-        }>(db)
-          .find(
-            { characterId: { $in: cabinetSeatCharIds } },
-            { projection: { characterId: 1, officeType: 1, countryId: 1 } }
-          )
-          .toArray()
-      : Promise.resolve([]),
+    sharedRowsPromise.then((rows) => {
+      const cabinetIds = new Set(cabinetSeatCharIds.map(String));
+      return rows.officials.filter(
+        (official) => official.characterId && cabinetIds.has(String(official.characterId))
+      ) as Array<{ characterId: ObjectId; officeType: string; countryId?: CountryId }>;
+    }),
     getNppsCollection(db).then((col) =>
       col
         .find(
@@ -504,7 +550,7 @@ async function refreshActorStats(
     const changedStatFields = Object.fromEntries(
       Object.entries(setFields).filter(([key, value]) => {
         if (key === "updatedAt") return false;
-        return JSON.stringify(value) !== JSON.stringify(character[key as keyof Character]);
+        return !shallowEqual(value, character[key as keyof Character]);
       })
     );
     if (Object.keys(changedStatFields).length === 0) continue;
@@ -549,9 +595,11 @@ async function refreshActorStats(
 
   // Seat and chair achievements are awarded here, not on profile visits, so a
   // holder who never opens their profile (or leaves before they do) still earns them.
-  await afterCommit(db, () =>
-    awardOfficeHolderAchievements(unboundDb(db), characters, { cabinetRows, chairRows })
-  );
+  await afterCommit(db, async () => {
+    deferAfterTurn("actionRefresh:officeHolderAchievements", async () => {
+      await awardOfficeHolderAchievements(unboundDb(db), characters, { cabinetRows, chairRows });
+    });
+  });
 }
 
 async function decayNppStats(

@@ -8,6 +8,8 @@ import {
 } from "@/lib/legislature/chamberOfficeType";
 
 import type { GovernmentAccountability } from "@/lib/db/types/governmentAccountability";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
+import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import {
   responsibilityShares,
   accountabilityDrain,
@@ -24,11 +26,17 @@ import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentA
 import { countryStateCollection } from "@/lib/db/repositories/countryState";
 import { stateApprovalHistoryCollection } from "@/lib/db/repositories/stateApprovalHistory";
 import { governmentAccountabilityCollection } from "@/lib/db/repositories/governmentAccountability";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
 /** The party holding a country's national executive, with that government's approval. */
 export interface NationalExecutiveParty {
   party: string;
   approval: number;
+}
+
+export interface AccountabilityGovernmentRows {
+  officials: ElectedOfficial[];
+  formations: GovernmentFormation[];
 }
 
 /**
@@ -39,7 +47,8 @@ export interface NationalExecutiveParty {
  */
 export async function observeGovernmentAccountability(
   db: Db,
-  executives?: Map<CountryId, NationalExecutiveParty>
+  executives?: Map<CountryId, NationalExecutiveParty>,
+  sharedRows?: AccountabilityGovernmentRows
 ): Promise<Map<string, number>> {
   const [game, officials, formations, approvals, regionalApprovals, previous, states, runtimes] =
     await Promise.all([
@@ -47,38 +56,40 @@ export async function observeGovernmentAccountability(
         { _id: "current" },
         { projection: { currentTurn: 1, preset: 1 } }
       ),
-      electedOfficialsCollection(db)
-        .find(
-          {},
-          {
-            projection: {
-              countryId: 1,
-              officeType: 1,
-              state: 1,
-              party: 1,
-              characterId: 1,
-              nppId: 1,
-              seatsHeld: 1,
-            },
-          }
-        )
-        .toArray(),
-      governmentFormationsCollection(db)
-        .find(
-          { status: "formed" },
-          {
-            projection: {
-              countryId: 1,
-              pmCharacterId: 1,
-              pmNppId: 1,
-              governingPartyId: 1,
-              formationType: 1,
-              coalitionPartyIds: 1,
-              coalitionId: 1,
-            },
-          }
-        )
-        .toArray(),
+      sharedRows?.officials ??
+        electedOfficialsCollection(db)
+          .find(
+            {},
+            {
+              projection: {
+                countryId: 1,
+                officeType: 1,
+                state: 1,
+                party: 1,
+                characterId: 1,
+                nppId: 1,
+                seatsHeld: 1,
+              },
+            }
+          )
+          .toArray(),
+      sharedRows?.formations.filter((formation) => formation.status === "formed") ??
+        governmentFormationsCollection(db)
+          .find(
+            { status: "formed" },
+            {
+              projection: {
+                countryId: 1,
+                pmCharacterId: 1,
+                pmNppId: 1,
+                governingPartyId: 1,
+                formationType: 1,
+                coalitionPartyIds: 1,
+                coalitionId: 1,
+              },
+            }
+          )
+          .toArray(),
       governmentApprovalsCollection<{ _id: CountryId; approvalRating: number }>(db)
         .find({}, { projection: { approvalRating: 1 } })
         .toArray(),
@@ -328,22 +339,36 @@ export async function observeGovernmentAccountability(
       !old || Object.entries(doc).some(([key, value]) => old[key as keyof typeof old] !== value)
     );
   });
-  if (changedObservations.length)
-    await governmentAccountabilityCollection(db).bulkWrite(
-      changedObservations.map((doc) => ({
-        updateOne: { filter: { _id: doc._id }, update: { $set: doc }, upsert: true },
-      })),
-      { ordered: false }
-    );
-  if (attributionRepairs.length)
-    await governmentFormationsCollection(db).bulkWrite(
-      attributionRepairs.map(({ countryId, fields }) => ({
-        updateOne: {
-          filter: { _id: countryId, status: "formed" },
-          update: { $set: fields },
-        },
-      }))
-    );
+  if (changedObservations.length) {
+    const writeObservations = () =>
+      governmentAccountabilityCollection(db).bulkWrite(
+        changedObservations.map((doc) => ({
+          updateOne: { filter: { _id: doc._id }, update: { $set: doc }, upsert: true },
+        })),
+        { ordered: false }
+      );
+    if (sharedRows)
+      deferAfterTurn("actionRefresh:governmentAccountability", async () => {
+        await writeObservations();
+      });
+    else await writeObservations();
+  }
+  if (attributionRepairs.length) {
+    const writeRepairs = () =>
+      governmentFormationsCollection(db).bulkWrite(
+        attributionRepairs.map(({ countryId, fields }) => ({
+          updateOne: {
+            filter: { _id: countryId, status: "formed" },
+            update: { $set: fields },
+          },
+        }))
+      );
+    if (sharedRows)
+      deferAfterTurn("actionRefresh:attributionRepairs", async () => {
+        await writeRepairs();
+      });
+    else await writeRepairs();
+  }
   return drains;
 }
 
