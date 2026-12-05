@@ -286,8 +286,10 @@ describe("reserved construction funding", () => {
   it("uses the admission already acquired by batch publication", async () => {
     const { memory, bank } = reservedWorld();
     const db: Db = memory as never;
-    memory.collection("corporateSectors").docs[0].constructionFinancing.admissionToken =
-      "batch-token";
+    const sectorDoc = memory.collection("corporateSectors").docs[0] as {
+      constructionFinancing: { admissionToken?: string };
+    };
+    sectorDoc.constructionFinancing.admissionToken = "batch-token";
     const request = { db, enabled: true, sectorId, bank, borrower };
     expect(await settleReservedConstruction(request)).toEqual({
       ok: false,

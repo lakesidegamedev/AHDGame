@@ -19,8 +19,22 @@ it("keeps contract buyer flows and prices after skipping unrelated pooled buyers
       { id: "s2", accountId: "T", commodity: "steel", book: "global", units: 10, unitPrice: 5 },
     ],
     orders: [
-      { id: "x", accountId: "X", commodity: "steel", book: "global", units: 4 },
-      { id: "b", accountId: "B", commodity: "steel", book: "global", units: 6 },
+      {
+        id: "x",
+        accountId: "X",
+        commodity: "steel",
+        book: "global",
+        units: 4,
+        maximumUnitPrice: 5,
+      },
+      {
+        id: "b",
+        accountId: "B",
+        commodity: "steel",
+        book: "global",
+        units: 6,
+        maximumUnitPrice: 5,
+      },
     ],
     fills: [
       { orderId: "x", kind: "sale", unitPrice: 5, units: 4 },

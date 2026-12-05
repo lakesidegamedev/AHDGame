@@ -425,8 +425,9 @@ export function prepareProducerPhysicalSector(input: {
     !sector.transitionFromStrategyId && sector.transitionStartTurn == null
       ? `${sector.sectorType}|${sector.strategyId ?? "standard"}|${currentYear ?? ""}|${lookups.preset ?? ""}|${lookups.hardwareInputReliefStartTurn ?? ""}|${env.advertisingInput === true}`
       : null;
+  const cachedStrategyRates = strategyKey ? input.strategyRatesCache?.get(strategyKey) : undefined;
   const strategyRates =
-    (strategyKey && input.strategyRatesCache?.get(strategyKey)) ??
+    cachedStrategyRates ??
     getEffectiveStrategyRates(
       sector.sectorType,
       sector.strategyId ?? "standard",

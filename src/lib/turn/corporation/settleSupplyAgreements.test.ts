@@ -489,7 +489,7 @@ describe("settleSupplyAgreements delivery persistence", () => {
     db.collection("corporations");
     db.collection("supplyAgreements");
     await settleSupplyAgreements({
-      db: db as Db,
+      db: db as never,
       lookups: {
         eraUnitScale: 1,
         corpById: new Map(),

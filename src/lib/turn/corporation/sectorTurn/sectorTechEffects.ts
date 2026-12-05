@@ -23,14 +23,14 @@ import { legacyTechContextFromLookups } from "./legacyTechContext";
  */
 export function createSectorTechEffectsResolver(
   env: Pick<SectorTurnEnv, "techTreesEnabled" | "currentYear"> & {
-    lookups: Pick<
+    lookups?: Pick<
       SectorTurnEnv["lookups"],
       "legacyTechStartingYear" | "legacyTechMode" | "energyTransition"
     >;
   }
 ) {
   const { lookups, techTreesEnabled, currentYear } = env;
-  const legacy = legacyTechContextFromLookups(lookups);
+  const legacy = legacyTechContextFromLookups(lookups ?? {});
   const byCorp = new WeakMap<
     Corporation,
     Map<CorporateSector["sectorType"], AggregatedTechEffects>
@@ -55,7 +55,7 @@ export function createSectorTechEffectsResolver(
     }
     return withEnergyTransition(
       effects,
-      lookups.energyTransition,
+      lookups?.energyTransition,
       sector,
       sector.sectorType,
       currentYear
