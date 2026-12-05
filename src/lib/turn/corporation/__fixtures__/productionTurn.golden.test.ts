@@ -275,13 +275,13 @@ describe("corporation turn golden capture", () => {
     expect(capture).toEqual(goldenTurn(readGolden()));
   });
 
-  it("preserves every financial write apart from the added assessment record", () => {
+  it("pins financial writes apart from the assessment record", () => {
     const { result } = runTurn();
     for (const op of result.sectorOps) {
       if (op.updateOne.update.$set) delete op.updateOne.update.$set.corporateTaxAssessment;
     }
     expect(captureTurn(result as Parameters<typeof captureTurn>[0]).sha256).toBe(
-      "81a06db6e71fb87331835d43994e3ac37181897dc433425e997e079ae35bde76"
+      "f574a76f52f8b27959f5fdcca363e0a9c180c6c7c1737c11937717e622d340df"
     );
   });
 

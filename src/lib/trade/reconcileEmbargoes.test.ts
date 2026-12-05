@@ -1,6 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { resolveLegislatedEmbargoes } from "./reconcileEmbargoes";
+import type { Db } from "mongodb";
+import { createMockDb } from "@/lib/test-utils/mockDb";
+import { reconcileSignedEmbargoBills, resolveLegislatedEmbargoes } from "./reconcileEmbargoes";
 import type { Bill } from "@/lib/db/types";
 
 type P = Bill["provisions"];
@@ -15,6 +17,30 @@ const bill = (
 });
 
 describe("resolveLegislatedEmbargoes", () => {
+  it("keeps steady-state embargo documents without rewriting them", async () => {
+    const db = createMockDb();
+    db.collection("bills");
+    db.collection("tradeEmbargoes");
+    const signed = {
+      ...bill("US", [
+        {
+          type: "embargo",
+          targetCountry: "CN",
+          commodity: "steel",
+          direction: "export",
+          mode: "block",
+        },
+      ]),
+      updatedAt: new Date("2026-01-01T00:00:00Z"),
+    };
+    db.collectionMocks.bills.find.mockReturnValue({
+      sort: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([signed]) }),
+    });
+    await reconcileSignedEmbargoBills(db as never, 10);
+    await reconcileSignedEmbargoBills(db as never, 11);
+    expect(db.collectionMocks.tradeEmbargoes.deleteMany).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.tradeEmbargoes.insertMany).toHaveBeenCalledTimes(1);
+  });
   it("creates a legislation-origin embargo from an embargo provision", () => {
     const bills = [
       bill("US", [

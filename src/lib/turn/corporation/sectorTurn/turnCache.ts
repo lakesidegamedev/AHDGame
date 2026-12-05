@@ -28,6 +28,22 @@ function createTurnCache(env: SectorTurnEnv) {
   const strategies = new Map<string, Map<string, StrategyMarketData>>();
   const tariffByCountry = new Map<CountryId, CorporationLookups["allTariffs"]>();
   const tariffByMarket = new Map<string, ReturnType<typeof resolveTariffMarket>>();
+  const nationalSubsidies = new Map<CountryId, CorporationLookups["activeSubsidies"]>();
+  const stateSubsidies = new Map<string, CorporationLookups["activeSubsidies"]>();
+  const subsidiesByMarket = new Map<string, CorporationLookups["activeSubsidies"]>();
+  for (const subsidy of lookups.activeSubsidies) {
+    if (subsidy.scope === "state") {
+      const stateId = subsidy.stateId;
+      if (!stateId) continue;
+      const list = stateSubsidies.get(stateId) ?? [];
+      list.push(subsidy);
+      stateSubsidies.set(stateId, list);
+    } else {
+      const list = nationalSubsidies.get(subsidy.countryId) ?? [];
+      list.push(subsidy);
+      nationalSubsidies.set(subsidy.countryId, list);
+    }
+  }
   for (const tariff of lookups.allTariffs) {
     const list = tariffByCountry.get(tariff.countryId);
     if (list) list.push(tariff);
@@ -63,6 +79,19 @@ function createTurnCache(env: SectorTurnEnv) {
       tariffByMarket.set(key, data);
     }
     return data;
+  }
+
+  function subsidiesFor(country: CountryId, stateId: string) {
+    const key = `${country}:${stateId}`;
+    let subsidies = subsidiesByMarket.get(key);
+    if (!subsidies) {
+      subsidies = [
+        ...(nationalSubsidies.get(country) ?? []),
+        ...(stateSubsidies.get(stateId) ?? []),
+      ];
+      subsidiesByMarket.set(key, subsidies);
+    }
+    return subsidies;
   }
 
   function resolveStrategy(sector: CorporateSector, strategyId: string): StrategyMarketData {
@@ -133,6 +162,7 @@ function createTurnCache(env: SectorTurnEnv) {
     strategyFor,
     countryFor,
     tariffMarketFor,
+    subsidiesFor,
     marginLevelTrimPp: stagedMarginTrimPp(lookups.marginLevelTrimPp, market.marketRecoveryStage),
     techEffectsFor: createSectorTechEffectsResolver(env),
   };

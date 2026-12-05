@@ -795,6 +795,10 @@ function legacyStateMetricTotal(
  * treat the result as read-only.
  */
 const MARGIN_MEMO = new WeakMap<object, Map<object | null, Map<string, StateMetricMarginResult>>>();
+const TOTALS_MEMO = new WeakMap<
+  object,
+  Map<object | null, Map<string, { cappedTotal: number; legacyTotal: number }>>
+>();
 
 // The metric value and its normalized base modifier are identical for every
 // sector in a state during one turn. Cache that state-only work separately from
@@ -889,6 +893,97 @@ function memoKey(input: StateMetricMarginInput): string {
     input.countryId ?? "",
     input.year ?? "",
   ].join("|");
+}
+
+export function computeStateMetricMarginTotals(input: StateMetricMarginInput): {
+  cappedTotal: number;
+  legacyTotal: number;
+} {
+  const metrics = input.stateMetrics;
+  const overlay = input.politicalBaseModifiers ?? null;
+  const key = memoKey(input);
+  const cached = metrics ? TOTALS_MEMO.get(metrics)?.get(overlay)?.get(key) : undefined;
+  if (cached) return cached;
+
+  const baseProfile = SECTOR_CHANNEL_PROFILES[input.sectorType];
+  const targetStrategy = input.strategyId ?? "standard";
+  const targetExists = SECTOR_STRATEGIES[input.sectorType]?.some(
+    (strategy) => strategy.id === targetStrategy
+  );
+  const targetOverride =
+    STRATEGY_CHANNEL_OVERRIDES[`${input.sectorType}.${targetExists ? targetStrategy : "standard"}`];
+  const transition = !!input.transitionFromStrategyId && input.transitionProgress != null;
+  const sourceStrategy = input.transitionFromStrategyId ?? "standard";
+  const sourceExists =
+    transition &&
+    SECTOR_STRATEGIES[input.sectorType]?.some((strategy) => strategy.id === sourceStrategy);
+  const sourceOverride = transition
+    ? STRATEGY_CHANNEL_OVERRIDES[
+        `${input.sectorType}.${sourceExists ? sourceStrategy : "standard"}`
+      ]
+    : undefined;
+  const progress = clamp(input.transitionProgress ?? 0, 0, 1);
+  const values: number[] = [];
+  const metricKeys: string[] = [];
+  const channels: SectorMetricMarginChannel[] = [];
+  const metricTotals = new Map<string, number>();
+  for (const signal of resolveStateMetricSignals(input)) {
+    for (const [channel, channelWeight] of signal.channelWeights) {
+      const targetWeight = targetOverride?.[channel] ?? baseProfile?.[channel] ?? 0;
+      const sourceWeight = sourceOverride?.[channel] ?? baseProfile?.[channel] ?? 0;
+      const strategyWeight = transition
+        ? sourceWeight * (1 - progress) + targetWeight * progress
+        : targetWeight;
+      if (strategyWeight === 0 || channelWeight === 0) continue;
+      const value = signal.baseModifier * channelWeight * strategyWeight;
+      values.push(value);
+      metricKeys.push(signal.metricKey);
+      channels.push(channel);
+      metricTotals.set(signal.metricKey, (metricTotals.get(signal.metricKey) ?? 0) + value);
+    }
+  }
+  const channelTotals = new Map<SectorMetricMarginChannel, number>();
+  for (let i = 0; i < values.length; i++) {
+    const total = metricTotals.get(metricKeys[i]) ?? 0;
+    const scaled =
+      values[i] *
+      (Math.abs(total) > STATE_METRIC_PER_METRIC_CAP
+        ? STATE_METRIC_PER_METRIC_CAP / Math.abs(total)
+        : 1);
+    values[i] = scaled;
+    channelTotals.set(channels[i], (channelTotals.get(channels[i]) ?? 0) + scaled);
+  }
+  let total = 0;
+  for (let i = 0; i < values.length; i++) {
+    const channelTotal = channelTotals.get(channels[i]) ?? 0;
+    values[i] *=
+      Math.abs(channelTotal) > STATE_METRIC_PER_CHANNEL_CAP
+        ? STATE_METRIC_PER_CHANNEL_CAP / Math.abs(channelTotal)
+        : 1;
+    total += values[i];
+  }
+  const scale =
+    Math.abs(total) > STATE_METRIC_TOTAL_CAP ? STATE_METRIC_TOTAL_CAP / Math.abs(total) : 1;
+  let capped = 0;
+  for (const value of values) capped += value * scale;
+  const result = {
+    cappedTotal: round(clamp(capped, -STATE_METRIC_TOTAL_CAP, STATE_METRIC_TOTAL_CAP)),
+    legacyTotal: round(legacyStateMetricTotal(input.sectorType, metrics)),
+  };
+  if (metrics) {
+    let byOverlay = TOTALS_MEMO.get(metrics);
+    if (!byOverlay) {
+      byOverlay = new Map();
+      TOTALS_MEMO.set(metrics, byOverlay);
+    }
+    let byKey = byOverlay.get(overlay);
+    if (!byKey) {
+      byKey = new Map();
+      byOverlay.set(overlay, byKey);
+    }
+    byKey.set(key, result);
+  }
+  return result;
 }
 
 export function computeStateMetricMarginModifier(

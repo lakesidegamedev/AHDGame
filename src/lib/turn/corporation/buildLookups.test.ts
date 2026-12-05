@@ -357,11 +357,10 @@ describe("buildCorporationLookups — bond holdings", () => {
     const corporationFind = db.collectionMocks.corporations.find;
     const projection = sectorFind.mock.calls[0]?.[1]?.projection;
     const corporationProjection = corporationFind.mock.calls[0]?.[1]?.projection;
-    expect(projection).toMatchObject({
-      outputUnitsByCommodity: 0,
-      outputAnchorByCommodity: 0,
-      productQualityByCommodity: 0,
-    });
+    expect(projection).not.toHaveProperty("outputUnitsByCommodity");
+    expect(projection).not.toHaveProperty("outputAnchorByCommodity");
+    expect(projection).not.toHaveProperty("productQualityByCommodity");
+    expect(projection).toHaveProperty("capacityBookAnchor", 1);
     expect(corporationProjection).toHaveProperty("manufacturingProductAdvertisingObligationsV2", 0);
     expect(corporationProjection).toHaveProperty("manufacturingProductAdvertisingReceiptV2", 0);
     expect(corporationProjection).toHaveProperty("manufacturingProductDevelopmentReceiptV2", 0);
@@ -378,10 +377,8 @@ describe("buildCorporationLookups — bond holdings", () => {
       db.collectionMocks.corporations.find.mock.calls[0]?.[1]?.projection;
     // No turn module reads either construction field; the banking commands do,
     // under their own projections.
-    expect(sectorProjection).toMatchObject({
-      constructionFinancing: 0,
-      constructionPropertyTransition: 0,
-    });
+    expect(sectorProjection).not.toHaveProperty("constructionFinancing");
+    expect(sectorProjection).not.toHaveProperty("constructionPropertyTransition");
     // Written by the paying money move, never read back.
     expect(corporationProjection).toMatchObject({
       settledKeys: 0,
@@ -396,9 +393,9 @@ describe("buildCorporationLookups — bond holdings", () => {
     const corporationFind = db.collectionMocks.corporations.find;
     const projection = sectorFind.mock.calls[0]?.[1]?.projection;
     const corporationProjection = corporationFind.mock.calls[0]?.[1]?.projection;
-    expect(projection).not.toHaveProperty("outputUnitsByCommodity");
-    expect(projection).not.toHaveProperty("outputAnchorByCommodity");
-    expect(projection).not.toHaveProperty("productQualityByCommodity");
+    expect(projection).toHaveProperty("outputUnitsByCommodity", 1);
+    expect(projection).toHaveProperty("outputAnchorByCommodity", 1);
+    expect(projection).toHaveProperty("productQualityByCommodity", 1);
     expect(corporationProjection).not.toHaveProperty(
       "manufacturingProductAdvertisingObligationsV2"
     );
@@ -420,7 +417,9 @@ describe("buildCorporationLookups — bond holdings", () => {
   it("projects the budget outlay and currency the producer market shadow funds public buyers from", async () => {
     await buildCorporationLookups(db as unknown as Db);
 
-    const projection = db.collectionMocks.federalBudget.find.mock.calls[0]?.[1]?.projection;
+    const projection = db.collectionMocks.federalBudget.find.mock.calls.find(
+      ([, options]) => options?.projection?.currencyCode === 1
+    )?.[1]?.projection;
     expect(projection).toMatchObject({ currencyCode: 1, "spending.byCategory": 1 });
   });
 

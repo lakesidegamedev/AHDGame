@@ -496,11 +496,13 @@ function prepareProcessSector(
     sectorId,
     corpId,
     tariffMarket: turnCache.tariffMarketFor(sectorCountryId, operatingSectorType),
+    subsidies: turnCache.subsidiesFor(sectorCountryId, sector.stateId),
     lookups,
     marginLevelTrimPp: turnCache.marginLevelTrimPp,
     strategySupply: strategyRates.supply,
     strategyDemand: strategyRates.demand,
     strategyIsTransitioning: strategyRates.isTransitioning,
+    isFunded: env.isFunded,
     techEffects,
     sectorMarketSharePct,
     nationalDominanceSharePct,
@@ -1073,5 +1075,5 @@ export type ProcessSectorStageContext = Extract<
 
 export function processSector(...args: Parameters<typeof prepareProcessSector>): SectorTurnResult {
   const prepared = prepareProcessSector(...args);
-  return settleSectorAccounts(prepared.context);
+  return settleSectorAccounts(prepared.context, args[0].isFunded === true);
 }

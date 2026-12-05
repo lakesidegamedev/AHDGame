@@ -4,6 +4,19 @@
  * architecture size limit.
  */
 export const CORPORATION_TURN_GAME_CONFIG_PROJECTION = {
+  managementOverheadPpPerDoubling: 1,
+  strengthUpkeepStage: 1,
+  legacyTechMode: 1,
+  groupSizeCostsStage: 1,
+  soeSizeCostScale: 1,
+  dominanceRunningCostScale: 1,
+  fundedRevenueEffects: 1,
+  fundedMonopolyCharge: 1,
+  fundedDominanceCost: 1,
+  honestBalanceSheetsStage: 1,
+  fundedOverheadStage: 1,
+  fundedHeadcountStage: 1,
+  fundedValuationStage: 1,
   electricityNetworkMode: 1,
   marketSystemMode: 1,
   turnResilienceStage: 1,

@@ -7,7 +7,12 @@ import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
-import { loadExtractionRevenueAnchorOf } from "@/lib/extraction/revenueAnchor";
+import {
+  extractionRevenueAnchorOf,
+  loadExtractionRevenueAnchorOf,
+} from "@/lib/extraction/revenueAnchor";
+import type { Corporation } from "@/lib/db/types";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getExtractionOutputScaleEnabled } from "@/lib/market/featureFlag";
 import {
   computeExtractionHeadroomByState,
@@ -39,7 +44,10 @@ export async function loadNppPlacementSignals(
   db: Db,
   turn: number,
   sectors: CorporateSector[],
-  statePriceRatioOf: NonNullable<PlacementSignals["statePriceRatioOf"]>
+  statePriceRatioOf: NonNullable<PlacementSignals["statePriceRatioOf"]>,
+  globalSectors?: readonly CorporateSector[],
+  corporations?: readonly Corporation[],
+  fxByCurrency?: ReadonlyMap<CurrencyCode, number>
 ): Promise<PlacementSignals> {
   const extractionSectors = sectors.filter((sector) => sector.sectorType === "extraction");
   const [capacity, eraUnitScale, config, gameState, revenueAnchorOf] = await Promise.all([
@@ -64,14 +72,23 @@ export async function loadNppPlacementSignals(
       { _id: "current" },
       { projection: { currentYear: 1, startingYear: 1, currentTurn: 1 } }
     ),
-    loadExtractionRevenueAnchorOf(db, extractionSectors),
+    corporations && fxByCurrency
+      ? Promise.resolve(
+          extractionRevenueAnchorOf(
+            new Map(corporations.map((corp) => [corp._id.toString(), corp])),
+            fxByCurrency
+          )
+        )
+      : loadExtractionRevenueAnchorOf(db, extractionSectors),
   ]);
   const extractionOutputScaleEnabled = await getExtractionOutputScaleEnabled(config);
   const rebalanceShare = resolveLiveExtractionRebalanceShare(config, turn);
   let effectiveCapacity = capacity;
   if (rebalanceShare > 0) {
     const preset = await loadWorldPreset(db).catch(() => "");
-    const slidingRuntime = await loadSlidingDepositRuntimeInputs(db, preset).catch(() => null);
+    const slidingRuntime = await loadSlidingDepositRuntimeInputs(db, preset, globalSectors).catch(
+      () => null
+    );
     effectiveCapacity = capacity.map((doc) =>
       scaleCapacityDocForRebalance(
         doc,

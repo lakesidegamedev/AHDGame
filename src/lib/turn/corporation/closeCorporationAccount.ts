@@ -26,7 +26,6 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import {
   anchorToCorpCapital,
   corpCapitalToAnchor,
-  fxRateForCorpFromMap,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
@@ -395,28 +394,11 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     projects: advertisingProjects,
   });
   if (
+    advertisingProjects.length > 0 &&
     Number.isSafeInteger(context.context.currentTurn) &&
     context.context.totalAdvertisingDeliveredValueAnchor > 0
   ) {
     const currencyCode = context.resolvedHomeCurrency ?? "USD";
-    const sellerQuotes = context.context.advertisingSellerDeliveredValues.flatMap(
-      ([sellerId, value]) => {
-        const seller = context.context.lookups.corpById.get(sellerId);
-        if (!seller) return [];
-        return [
-          {
-            corporationId: sellerId,
-            deliveredValueAnchor: value,
-            currencyCode: resolveCorpLiquidCurrencyCode(seller) ?? "USD",
-            localPerAnchor: fxRateForCorpFromMap(
-              seller,
-              context.context.lookups.exchangeRatesByCurrency
-            ),
-            ...productAdvertisingDenominationWitness(seller),
-          },
-        ];
-      }
-    );
     const buyerDenomination = productAdvertisingDenominationWitness(context.corp);
     for (const project of advertisingProjects) {
       const quote = quoteFundedProductAdvertising({
@@ -427,7 +409,7 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
           localPerAnchor: context.localFxRate,
           ...buyerDenomination,
         },
-        sellers: sellerQuotes,
+        sellers: context.context.advertisingSellerQuotes,
       });
       if (!quote) continue;
       const obligation = { projectId: project.id, turn: context.context.currentTurn, ...quote };

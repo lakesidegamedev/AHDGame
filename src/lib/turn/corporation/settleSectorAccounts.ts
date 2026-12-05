@@ -47,7 +47,10 @@ import { isLegalManufacturingProductForPlant } from "@/lib/products/rules/manufa
 
 import type { ProcessSectorStageContext } from "@/lib/turn/corporation/sectorTurn";
 
-export function settleSectorAccounts(context: ProcessSectorStageContext): SectorTurnResult {
+export function settleSectorAccounts(
+  context: ProcessSectorStageContext,
+  isFunded = false
+): SectorTurnResult {
   // ─── P3.5: physical cost decomposition (plants only) ──────────────────────
   // Pure computation in `sectorTurn/sectorCosts.ts`; names are unchanged.
   const physicalCostInput = {
@@ -60,8 +63,8 @@ export function settleSectorAccounts(context: ProcessSectorStageContext): Sector
     embargoLegacyMothball: context.embargoLegacyMothball,
     profitMargin: context.sector.profitMargin,
     totalMarginMod: context.totalMarginMod,
-    commodityMod: context.commodityMod,
-    surplusMod: context.surplusMod,
+    commodityMod: isFunded ? 0 : context.commodityMod,
+    surplusMod: isFunded ? 0 : context.surplusMod,
     disasterMarginMod: context.disasterMarginMod,
     nationalizedMarginPenalty: context.nationalizedMarginPenalty,
     hourlyRevenue: context.hourlyRevenue,
@@ -763,8 +766,8 @@ export function settleSectorAccounts(context: ProcessSectorStageContext): Sector
     // them as 0 keeps the corp margin diagnostic honest about what actually
     // moved the sector — a non-zero readout for a dead channel is worse than
     // no readout.
-    commodityMod: plantsPhysicalEnabled ? 0 : context.commodityMod,
-    surplusMod: plantsPhysicalEnabled ? 0 : context.surplusMod,
+    commodityMod: isFunded || plantsPhysicalEnabled ? 0 : context.commodityMod,
+    surplusMod: isFunded || plantsPhysicalEnabled ? 0 : context.surplusMod,
     exportPremiumMod: context.exportPremiumMod,
     macroMod: context.inflationMod + context.debtToGdpMod + context.deficitMod,
     stateMetricsCappedTotal: context.stateMetricMargin.cappedTotal,

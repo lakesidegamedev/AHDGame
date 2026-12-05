@@ -40,12 +40,29 @@ import { normalizedEarningsFromHistory } from "@/lib/turn/corporation/earningsRo
 import { applyEquityMethodEarnings } from "@/lib/turn/corporation/equityMethodEarnings";
 import { fundedSectorOpsAll } from "@/lib/market/producerMarket/fundedSectorRules";
 
-import {
-  addCorpToCorpSettlement,
-  type SettleCorpInfo,
-} from "@/lib/turn/corporation/settleSupplyAgreements";
+import type { SettleCorpInfo } from "@/lib/turn/corporation/settleSupplyAgreements";
 
 import type { ProcessSectorsStageContext } from "@/lib/turn/corporation/sectorCalculations";
+
+export function allocateAdvertisingSellerAnchors(
+  spendAnchor: number,
+  sellers: readonly (readonly [string, number])[],
+  deliveredAnchor: number
+): Map<string, number> {
+  const allocations = new Map<string, number>();
+  if (!(spendAnchor > 0 && deliveredAnchor > 0)) return allocations;
+  let allocatedAnchor = 0;
+  for (let i = 0; i < sellers.length; i++) {
+    const [sellerId, valueAnchor] = sellers[i];
+    const amountAnchor =
+      i === sellers.length - 1
+        ? spendAnchor - allocatedAnchor
+        : spendAnchor * (valueAnchor / deliveredAnchor);
+    allocatedAnchor += amountAnchor;
+    allocations.set(sellerId, (allocations.get(sellerId) ?? 0) + amountAnchor);
+  }
+  return allocations;
+}
 
 export function settleCorporationAccounts(
   context: ProcessSectorsStageContext
@@ -61,10 +78,9 @@ export function settleCorporationAccounts(
     if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
   }
 
-  // Route only the clearing value of delivered advertising. Buyer shares are
-  // already capped above, so unfilled budget remains in treasury. Pair legs
-  // stay unrounded until every corporation's transfers have been aggregated,
-  // preventing small buyers from losing every sub-unit seller allocation.
+  // Route only funded advertising. Buyer shares are already capped above, so
+  // unfilled budget remains in treasury. Keep the pooled transfers unrounded
+  // until each corporation's cash legs have been netted.
   const politicalSellerPayouts = politicalSellerCashNetting(
     context.market.politicalAdSellerPayoutLocalByCorpId,
     context.market.politicalAdSellerPayoutLocalBySectorId,
@@ -87,16 +103,7 @@ export function settleCorporationAccounts(
       };
     };
     if (context.totalAdvertisingDeliveredValueAnchor > 0) {
-      // Every buyer pays every seller, so the per-corp settlement info (a
-      // currency and FX resolution) is read once per corp rather than once per
-      // pair, in the same order the pair loop read it.
-      const sellerInfos = context.advertisingSellerDeliveredValues.map(
-        ([sellerId, deliveredValueAnchor]) => ({
-          sellerId,
-          deliveredValueAnchor,
-          seller: corpInfo(sellerId),
-        })
-      );
+      let totalOrdinarySpendAnchor = 0;
       for (const [buyerId, spendAnchor] of context.marketingSpendAnchorByBuyerId) {
         const buyer = corpInfo(buyerId);
         if (!buyer) continue;
@@ -105,26 +112,26 @@ export function settleCorporationAccounts(
           context.productAdvertisingAnchorByBuyerId.get(buyerId) ?? 0
         );
         const ordinarySpendAnchor = Math.max(0, spendAnchor - deferredTitleAnchor);
-        let allocatedAnchor = 0;
-        for (let i = 0; i < sellerInfos.length; i++) {
-          const { sellerId, deliveredValueAnchor, seller } = sellerInfos[i];
-          if (!seller) continue;
-          const amountAnchor =
-            i === sellerInfos.length - 1
-              ? ordinarySpendAnchor - allocatedAnchor
-              : ordinarySpendAnchor *
-                (deliveredValueAnchor / context.totalAdvertisingDeliveredValueAnchor);
-          allocatedAnchor += amountAnchor;
-          if (amountAnchor <= 0) continue;
-          addCorpToCorpSettlement(
-            marketingDeltasLocal,
-            buyerId,
-            buyer,
-            sellerId,
-            seller,
-            amountAnchor
-          );
-        }
+        if (ordinarySpendAnchor <= 0) continue;
+        const buyerLocal = anchorToCorpCapital(ordinarySpendAnchor, buyer.ccy, buyer.fxRate);
+        if (!Number.isFinite(buyerLocal)) continue;
+        marketingDeltasLocal.set(buyerId, (marketingDeltasLocal.get(buyerId) ?? 0) - buyerLocal);
+        totalOrdinarySpendAnchor += ordinarySpendAnchor;
+      }
+      const sellers = context.advertisingSellerDeliveredValues.filter(([sellerId]) =>
+        context.lookups.corpById.has(sellerId)
+      );
+      for (const [sellerId, amountAnchor] of allocateAdvertisingSellerAnchors(
+        totalOrdinarySpendAnchor,
+        sellers,
+        context.totalAdvertisingDeliveredValueAnchor
+      )) {
+        const seller = corpInfo(sellerId);
+        if (!seller) continue;
+        if (amountAnchor <= 0) continue;
+        const sellerLocal = anchorToCorpCapital(amountAnchor, seller.ccy, seller.fxRate);
+        if (!Number.isFinite(sellerLocal)) continue;
+        marketingDeltasLocal.set(sellerId, (marketingDeltasLocal.get(sellerId) ?? 0) + sellerLocal);
       }
     }
     // Net the settled advertising out of each seller's CASH leg. The seller

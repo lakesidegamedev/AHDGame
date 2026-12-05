@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
+import type { CorporateSector } from "@/lib/db/types";
 import { demandClaimKeyOf, loadInFlightDemandClaims, undeliveredUnits } from "./demandClaimsShell";
 
 function fakeDb(queued: unknown[], reads: { count: number }): Db {
@@ -61,6 +62,20 @@ describe("undeliveredUnits", () => {
 });
 
 describe("loadInFlightDemandClaims", () => {
+  it("uses preloaded world queues without reading sectors", async () => {
+    const reads = { count: 0 };
+    const sectors = [
+      {
+        stateId: "CA",
+        countryId: "US",
+        sectorType: "healthcare",
+        buildQueue: [{ unitsOrdered: 9 }],
+      },
+    ] as CorporateSector[];
+    const claims = await loadInFlightDemandClaims(fakeDb([], reads), new Map(), 1, sectors);
+    expect(reads.count).toBe(0);
+    expect(claims.get("CA:healthcare")).toBe(9);
+  });
   it("sums queued units per claim key in one read and resolves a missing country from the region", async () => {
     const reads = { count: 0 };
     const claims = await loadInFlightDemandClaims(
