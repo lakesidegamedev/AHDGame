@@ -301,7 +301,7 @@ describe("turn phase registry", () => {
     );
   });
 
-  // The canonical election-resolution sequence — documented in
+  // The canonical election-resolution sequence - documented in
   // `docs/design/elections.md` §Turn Processing Order and called out in
   // `turnPhaseRegistry.ts`: "Group 7 is strictly sequential. Reordering
   // any of these steps corrupts elections by dropping final-turn votes
@@ -330,7 +330,7 @@ describe("turn phase registry", () => {
   });
 
   it("sweeps lost leadership seats every turn, not only after a general election", async () => {
-    // A seat can be given up at any time — a withdrawal, a resignation, a move
+    // A seat can be given up at any time - a withdrawal, a resignation, a move
     // to another chamber. Gating the sweep on a general meant the only other
     // thing that would notice was a congress page GET, so a chair could stand
     // empty for hours until somebody happened to open the page.
@@ -372,7 +372,7 @@ describe("turn phase registry", () => {
     const runPhase = vi.fn(async (name: string, _fn: () => unknown) => {
       calledPhases.push(name);
       // Make generalResolved=0 so the conditional leadershipVacate path is
-      // skipped — we don't need to assert anything about it here, just keep
+      // skipped - we don't need to assert anything about it here, just keep
       // the adapter happy.
       return name === "electionResolution" ? 0 : undefined;
     });
@@ -449,7 +449,7 @@ describe("turn phase registry", () => {
 
   // Office-state docs are created only at bootstrap/reset, so a regional
   // executive seated for a region added later (e.g. the Ireland build-out)
-  // never gets a `governorOfficeState` row — its office AP reads `?? 0` and
+  // never gets a `governorOfficeState` row - its office AP reads `?? 0` and
   // `governorAPRegen` has nothing to increment, freezing AP at 0 forever. The
   // fix runs the idempotent office-state seed each turn, BEFORE regen, so any
   // missing row is created (at cap) and then eligible for regen the same turn.
@@ -531,10 +531,10 @@ describe("turn phase registry", () => {
   );
 
   // Fix 2: when an admin pauses corporation actions, the corporate turn phase
-  // must not run — making the admin toggle's "corporate phases will be skipped
+  // must not run - making the admin toggle's "corporate phases will be skipped
   // during turn processing" promise true. runPhase is a recording stub that does
   // NOT invoke the phase body, so this isolates the gate decision.
-  describe("resourceAndFinanceStart — corporationTurn pause gate", () => {
+  describe("resourceAndFinanceStart - corporationTurn pause gate", () => {
     function makeContext(corporationActionsPaused: boolean) {
       return {
         characters: [],
@@ -761,7 +761,30 @@ describe("independent phase overlaps", () => {
     }
     // Both $inc npps.funds: caucusTax must finish before nppFundGeneration.
     expect(idx("end:caucusTax")).toBeLessThan(idx("start:nppFundGeneration"));
-    expect(idx("end:treasuryTurn")).toBeLessThan(idx("start:nppFundGeneration"));
+    expect(idx("start:treasuryTurn")).toBeLessThan(idx("start:nppFundGeneration"));
+    expect(idx("start:nppFundGeneration")).toBeLessThan(idx("end:bankingTurn"));
+  });
+
+  it("overlaps the financial tail with party setup and executes setup once", async () => {
+    const registry = getTurnPhaseRegistry();
+    const tail = registry.find((phase) => phase.key === "financialTail")!;
+    const party = registry.find((phase) => phase.key === "demographicsAndPartySetup")!;
+    const { runtime, idx, runPhase } = recordingRuntime();
+    const context = {
+      stateMap: new Map(),
+      newTurn: 5,
+      gameNow: new Date(),
+      realNow: new Date(),
+      currentYear: 1960,
+      db: {} as never,
+      phaseResults: {} as Record<string, unknown>,
+    } as never;
+    await tail.execute(context, runtime);
+    expect(idx("start:turnoutDecay")).toBeLessThan(idx("end:recomputeSharePrices"));
+    expect(idx("start:recomputeSharePrices")).toBeLessThan(idx("end:turnoutDecay"));
+    const count = runPhase.mock.calls.length;
+    await party.execute(context, runtime);
+    expect(runPhase).toHaveBeenCalledTimes(count);
   });
 
   it("runs nppBillSponsorship with generateChallengers, and both before nppBehavior", async () => {
