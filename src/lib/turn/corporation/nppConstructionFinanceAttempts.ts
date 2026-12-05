@@ -10,10 +10,12 @@
  */
 import type { Db } from "mongodb";
 import { requestConstructionFinance } from "@/lib/banking/constructionFinance";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { KeyedQueue, runInLanes } from "../settlementLanes";
 
 type FinanceRequest = Omit<
   Parameters<typeof requestConstructionFinance>[0],
-  "db" | "enabled" | "requestId"
+  "db" | "enabled" | "requestId" | "preloadedExistingClaim"
 >;
 
 export interface NppConstructionFinanceCandidate extends Omit<
@@ -50,17 +52,45 @@ export async function attemptNppConstructionFinance(input: {
   const failureReasons: Record<string, number> = {};
   if (input.backlogCount > 0)
     failureReasons["not attempted (no lender or over cap)"] = input.backlogCount;
-  for (const candidate of input.requests) {
+  if (input.requests.length === 0) return { funded, pending, failed, failureReasons };
+
+  const ids = new Map(input.requests.map(({ sector }) => [sector._id.toHexString(), sector._id]));
+  const sectors = await corporateSectorsCollection(input.db)
+    .find({ _id: { $in: [...ids.values()] } }, { projection: { _id: 1, constructionFinancing: 1 } })
+    .toArray();
+  const existingBySector = new Map(sectors.map((sector) => [sector._id.toHexString(), sector]));
+  const queue = new KeyedQueue();
+  const visited = new Set<string>();
+  const results: Awaited<ReturnType<typeof requestConstructionFinance>>[] = [];
+  const tasks = input.requests.map((candidate, index) => ({ index, candidate }));
+  await runInLanes(tasks, 10, async ({ index, candidate }) => {
     const { costLocal, ...rest } = candidate;
-    const result = await requestConstructionFinance({
-      ...rest,
-      db: input.db,
-      enabled: true,
-      requestId: `npp-${input.turn}-${candidate.sector._id.toHexString()}`,
-      constructionCostLocal: costLocal,
-      collateralCostLocal: costLocal,
-      maximumCostLocal: costLocal,
+    const sectorId = candidate.sector._id.toHexString();
+    // Bank and borrower writes can touch the same corporation in different roles.
+    const keys = [
+      `corp:${candidate.bankId}`,
+      `corp:${candidate.corporation._id}`,
+      `sector:${sectorId}`,
+    ];
+    results[index] = await queue.run(keys, () => {
+      // Another request for this sector may already have changed the claim.
+      const preloadedExistingClaim = visited.has(sectorId)
+        ? undefined
+        : (existingBySector.get(sectorId) ?? {});
+      visited.add(sectorId);
+      return requestConstructionFinance({
+        ...rest,
+        preloadedExistingClaim,
+        db: input.db,
+        enabled: true,
+        requestId: `npp-${input.turn}-${sectorId}`,
+        constructionCostLocal: costLocal,
+        collateralCostLocal: costLocal,
+        maximumCostLocal: costLocal,
+      });
     });
+  });
+  for (const result of results) {
     if (!result.ok) {
       failed += 1;
       const reason = financeFailureReason(result.error);

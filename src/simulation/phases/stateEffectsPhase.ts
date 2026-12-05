@@ -516,20 +516,17 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
     // it next turn). Runs AFTER nationalMetrics (fresh rates) and BEFORE
     // tradeGrowthMirror + inflationRecalc, which read the economicFactors
     // wageGrowth/tradeGrowth this phase writes.
-    const fiscalBaseGrowthResult = await runtime.runPhase("fiscalBaseGrowth", () =>
-      processFiscalBaseGrowth(newTurn)
+    // Classification reads spending and tax rates. Fiscal growth writes tax
+    // bases, computed revenue and growth rates.
+    const [fiscalBaseGrowthResult, economicModelResult] = await runParallelPhases(
+      runtime,
+      ["fiscalBaseGrowth", () => processFiscalBaseGrowth(newTurn)],
+      ["economicModel", () => processEconomicModelTurn(newTurn, gameState.startingYear)]
     );
     phaseResults.fiscalBaseGrowth = {
       countriesProcessed: fiscalBaseGrowthResult?.countriesProcessed ?? 0,
       statesProcessed: fiscalBaseGrowthResult?.statesProcessed ?? 0,
     };
-
-    // Economic-model classification (P7): reads the settled sector revenue,
-    // spending mix, and active laws to derive each country's + region's economic
-    // identity. Descriptive only (P7a); the effect channels are P7b.
-    const economicModelResult = await runtime.runPhase("economicModel", () =>
-      processEconomicModelTurn(newTurn, gameState.startingYear)
-    );
     phaseResults.economicModel = {
       countriesProcessed: economicModelResult?.countriesProcessed ?? 0,
       regionsProcessed: economicModelResult?.regionsProcessed ?? 0,

@@ -23,7 +23,10 @@ import { getMarketSystemMode } from "@/lib/market/featureFlag";
 import { billedInputUnitPrice } from "@/lib/corporations/rules/inputBoughtUnits";
 import { inputShortageReading } from "@/lib/corporations/rules/inputShortageReading";
 import { computeThroughput, inputAvailability, THROUGHPUT_MIN } from "@/lib/market/throughput";
-import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
+import {
+  commodityBookScope,
+  isStateScopedCommodity,
+} from "@/lib/market/rules/commodityMarketScope";
 import { CAPITAL_DEPRECIATION_PER_TURN, impliedOutputUnits } from "@/lib/market/capital";
 import { computePriceRealization, priceRealizationFactor } from "@/lib/market/priceRealization";
 import type { CommodityPrice, CorporateSector, Corporation } from "@/lib/db/types";
@@ -416,7 +419,7 @@ export async function buildSectorCommoditySections(args: {
     shortElsewhere: (commodity) => {
       const world = globalBalances.get(commodity as CommodityType);
       if (!world || !(world.demand > 0) || world.supply >= world.demand * 0.95) return null;
-      return isStateScopedCommodity(commodity as CommodityType) ? "state" : "country";
+      return commodityBookScope(commodity as CommodityType) === "state" ? "state" : "country";
     },
   });
 

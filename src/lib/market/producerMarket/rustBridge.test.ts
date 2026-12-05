@@ -105,4 +105,38 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
     expect(rust).not.toBeNull();
     expect(diffProducerMarketResults(ts, rust!)).toEqual([]);
   });
+
+  it("clears credit between settlements that reuse the binary buffers", () => {
+    const input = {
+      turn: 10,
+      accounts: [
+        { id: "seller", cash: 0 },
+        { id: "buyer", cash: 0 },
+      ],
+      offers: [
+        {
+          id: "offer",
+          accountId: "seller",
+          commodity: "steel",
+          book: "global",
+          units: 1,
+          unitPrice: 10,
+        },
+      ],
+      orders: [
+        {
+          id: "order",
+          accountId: "buyer",
+          commodity: "steel",
+          book: "global",
+          units: 1,
+          maximumUnitPrice: 10,
+        },
+      ],
+    };
+    const credited = runRustSettleProducerMarket({ ...input, credit: { buyer: 10 } });
+    const cashOnly = runRustSettleProducerMarket(input);
+    expect(credited?.orders[0].deliveredUnits).toBe(1);
+    expect(cashOnly?.orders[0].deliveredUnits).toBe(0);
+  });
 });
