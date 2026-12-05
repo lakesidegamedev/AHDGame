@@ -29,7 +29,6 @@ describe("turn phase registry", () => {
       "indexFunds",
       "playerIncomeTax",
       "closingFinancialSnapshots",
-      "moneySupplySnapshot",
       "ledgerBalanceSnapshot",
       "ledgerReconcile",
       "economicVitalSigns",
