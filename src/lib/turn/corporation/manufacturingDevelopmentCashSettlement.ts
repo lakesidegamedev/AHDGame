@@ -232,15 +232,22 @@ export async function settleManufacturingDevelopmentCash(
     });
   }
 
-  if (witnesses.length > 0)
-    await ledgerEntriesCollection(args.db).bulkWrite(
-      witnesses.map((entry) => ({
-        updateOne: { filter: { _id: entry._id }, update: { $setOnInsert: entry }, upsert: true },
-      }))
-    );
-  if (creditOps.length > 0) {
-    await corporationsCollection(args.db).bulkWrite(creditOps, { ordered: false });
-  }
+  await Promise.all([
+    witnesses.length > 0
+      ? ledgerEntriesCollection(args.db).bulkWrite(
+          witnesses.map((entry) => ({
+            updateOne: {
+              filter: { _id: entry._id },
+              update: { $setOnInsert: entry },
+              upsert: true,
+            },
+          }))
+        )
+      : undefined,
+    creditOps.length > 0
+      ? corporationsCollection(args.db).bulkWrite(creditOps, { ordered: false })
+      : undefined,
+  ]);
 
   return { paidReceipts, paidAmountAnchor };
 }

@@ -113,6 +113,7 @@ import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPub
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { fundedBuyerDemandRows } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
+import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
 import type { DemandScaleRampCountryState } from "@/lib/market/producerMarket/rules/demandScaleRamp";
 import {
@@ -286,7 +287,12 @@ export async function settleFundedProducerTurn(
     close: context.closeAtSettlement,
   });
 
-  return publishFundedProducerTurn(context, settled);
+  const publishedAt = performance.now();
+  try {
+    return await publishFundedProducerTurn(context, settled);
+  } finally {
+    recordPhaseSubstep("fundedProducer.postMarket", performance.now() - publishedAt);
+  }
 }
 
 export type PublishedProducerMarket = Awaited<ReturnType<typeof runCorporationProducerMarket>>;
@@ -356,6 +362,20 @@ export async function publishFundedProducerTurn(
   context: FundedPublicationContext,
   settled: PublishedProducerMarket
 ): Promise<FundedProducerTurnResult> {
+  let tailAt = performance.now();
+  const markTail = (name: string) => {
+    const now = performance.now();
+    recordPhaseSubstep(`fundedProducer.tail.${name}`, now - tailAt);
+    tailAt = now;
+  };
+  const timedTail = async <T>(name: string, run: () => Promise<T>): Promise<T> => {
+    const started = performance.now();
+    try {
+      return await run();
+    } finally {
+      recordPhaseSubstep(`fundedProducer.tail.${name}`, performance.now() - started);
+    }
+  };
   const treasuryFunded = context.treasuryFunded;
   const plannedNewIncome = context.demand.newHouseholdIncome;
   const supportBySector =
@@ -500,7 +520,7 @@ export async function publishFundedProducerTurn(
   ];
   // Corporation returns, sector writes and wallet reads touch separate documents.
   const [returned, sectorsWritten, walletRead, householdAudit] = await Promise.allSettled([
-    (async () => {
+    timedTail("returnStateRunAdvances", async () => {
       const advances = await returnStateRunAdvances(
         context.db,
         context.advanceCtx,
@@ -517,8 +537,8 @@ export async function publishFundedProducerTurn(
         const corp = context.corpById.get(String(row._id));
         if (corp) corp.liquidCapital = row.liquidCapital + (row.pendingOperatingCash ?? 0);
       }
-    })(),
-    (async () => {
+    }),
+    timedTail("corporateSectorsWrites", async () => {
       await writeFundedTurnBatches(sectorDocs, sectorUpdates);
       // Advance the generation of idle sectors so they can produce next turn.
       await writeFundedTurnBatches(
@@ -542,7 +562,7 @@ export async function publishFundedProducerTurn(
           },
         }))
       );
-    })(),
+    }),
     returnWalletIds.length > 0
       ? producerEconomyAccountsCollection<{ _id: string; cash: number }>(context.db)
           .find({ _id: { $in: returnWalletIds } }, { projection: { cash: 1 } })
@@ -556,6 +576,7 @@ export async function publishFundedProducerTurn(
       plannedNewIncome ? householdSpendingPowerMintedForTurn(context.db, context.turn) : undefined,
     ] as const),
   ]);
+  markTail("sectorAndCorporationWrites");
   if (returned.status === "rejected") throw returned.reason;
   if (sectorsWritten.status === "rejected") throw sectorsWritten.reason;
   if (walletRead.status === "rejected") throw walletRead.reason;
@@ -769,27 +790,30 @@ export async function publishFundedProducerTurn(
   })) {
     if (values && Object.keys(values).length > 0) householdSourceSet[field] = values;
   }
-  const sourceWrites = await Promise.allSettled([
+  const sourceWrites = Promise.allSettled([
     backgroundTrade
-      ? recordBackgroundTrade(context.db, context.turn, context.traders, backgroundTrade)
+      ? timedTail("recordBackgroundTrade", () =>
+          recordBackgroundTrade(context.db, context.turn, context.traders, backgroundTrade)
+        )
       : undefined,
     Object.keys(householdSourceOnInsert).length > 0 || Object.keys(householdSourceSet).length > 0
-      ? producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
-          { _id: context.worldEpoch },
-          {
-            $setOnInsert: {
-              ...householdSourceOnInsert,
-              worldEpoch: context.worldEpoch,
-              turn: context.turn,
-              at: new Date(),
+      ? timedTail("producerHouseholdSource", () =>
+          producerHouseholdSourceCollection<{ _id: string }>(context.db).updateOne(
+            { _id: context.worldEpoch },
+            {
+              $setOnInsert: {
+                ...householdSourceOnInsert,
+                worldEpoch: context.worldEpoch,
+                turn: context.turn,
+                at: new Date(),
+              },
+              $set: householdSourceSet,
             },
-            $set: householdSourceSet,
-          },
-          { upsert: true }
+            { upsert: true }
+          )
         )
       : undefined,
   ]);
-  for (const result of sourceWrites) if (result.status === "rejected") throw result.reason;
   // Any wider-economy wallet means it ran this turn (also on a resumed turn).
   const wideRan = wideEconomyWallets.length > 0;
   const isWideAccount = (id: string) => context.scopeById.get(id)?.kind === "wideEconomy";
@@ -815,6 +839,8 @@ export async function publishFundedProducerTurn(
   const paidByCountry = new Map(
     Object.entries((close?.meta?.paidByCountry as Record<string, number> | undefined) ?? {})
   );
+  for (const result of await sourceWrites) if (result.status === "rejected") throw result.reason;
+  markTail("backgroundTradeHouseholdSourceAndSummaries");
   async function publishMarketOutcome() {
     return producerMarketOutcomesCollection<{ _id: string }>(context.db).replaceOne(
       { _id: `${context.worldEpoch}:${context.turn}` },
@@ -917,7 +943,9 @@ export async function publishFundedProducerTurn(
       { upsert: true }
     );
   }
-  const outcomeWrites: (() => Promise<unknown>)[] = [publishMarketOutcome];
+  const outcomeWrites: (() => Promise<unknown>)[] = [
+    () => timedTail("publishMarketOutcome", publishMarketOutcome),
+  ];
   // Each company's part of the books, per turn, one document per good, so a
   // commodity page lists exactly the companies its totals are made of.
   if (countryBooks && settled.result.companyBooks) {
@@ -939,24 +967,26 @@ export async function publishFundedProducerTurn(
     );
     if (byCommodity.size > 0)
       outcomeWrites.push(() =>
-        writeFundedTurnBatches(
-          companyBooks,
-          [...byCommodity].map(([commodity, rows]) => {
-            const _id = companyBooksId(context.worldEpoch, context.turn, commodity);
-            return {
-              replaceOne: {
-                filter: { _id },
-                replacement: {
-                  _id,
-                  worldEpoch: context.worldEpoch,
-                  turn: context.turn,
-                  commodity,
-                  rows,
+        timedTail("producerMarketCompanyBooks", () =>
+          writeFundedTurnBatches(
+            companyBooks,
+            [...byCommodity].map(([commodity, rows]) => {
+              const _id = companyBooksId(context.worldEpoch, context.turn, commodity);
+              return {
+                replaceOne: {
+                  filter: { _id },
+                  replacement: {
+                    _id,
+                    worldEpoch: context.worldEpoch,
+                    turn: context.turn,
+                    commodity,
+                    rows,
+                  },
+                  upsert: true,
                 },
-                upsert: true,
-              },
-            };
-          })
+              };
+            })
+          )
         )
       );
     outcomeWrites.push(() =>
@@ -968,6 +998,7 @@ export async function publishFundedProducerTurn(
   }
 
   const outcomes = await Promise.allSettled(outcomeWrites.map(async (write) => write()));
+  markTail("publishMarketOutcomeAndCompanyBooks");
   for (const result of outcomes) if (result.status === "rejected") throw result.reason;
   const carryTarget =
     (settled.result.close?.meta?.publicCarryTarget as Record<string, LineCarry> | undefined) ?? {};
@@ -999,6 +1030,7 @@ export async function publishFundedProducerTurn(
       } as never,
       { upsert: true }
     );
+  markTail("producerPublicCarry");
   const returnRow = (countryId: string, id: string) => {
     const left = (heldLocal.get(id) ?? 0) - (keptLocal.get(id) ?? 0);
     if (!(Number.isFinite(left) && left > 0)) return [];
@@ -1102,6 +1134,7 @@ export async function publishFundedProducerTurn(
     ...walletReturns.map(async (moves) => (0, context.apply)(moves)),
     returnStatePublicWallets(),
   ]);
+  markTail("walletReturns");
   for (const result of returns) if (result.status === "rejected") throw result.reason;
   // Faster construction where the funded book is short (fresh worlds start far
   // short of real demand; gameConfig.producerShortageBuildFactor).
@@ -1130,6 +1163,7 @@ export async function publishFundedProducerTurn(
     if (ops.length > 0)
       await writeFundedTurnBatches(corporateSectorsCollection<Document>(context.db), ops as never);
   }
+  markTail("corporateSectorsBuildSpeedup");
   // Collected import tariffs go to each importer's Treasury cash.
   const tariffSweep = tariffSweepMoves({
     worldEpoch: context.worldEpoch,
@@ -1147,6 +1181,7 @@ export async function publishFundedProducerTurn(
   for (const batch of sweepBatches(context.worldEpoch, context.turn, tariffSweep))
     await (0, context.apply)(batch);
   await recordLevyReceipts(context.db, tariffSweep);
+  markTail("sweepBatchesAndLevyReceipts");
 
   // Transition relief for sectors that struggle after the switch (owner
   // decision 2026-10-21): mark them and tell their owners once.
@@ -1158,6 +1193,7 @@ export async function publishFundedProducerTurn(
     context.input.firstFundedTurn,
     (context.input.env.captiveDeliveryStage ?? 0) >= 3
   );
+  markTail("markStrugglingSectors");
 
   const deferredDistributions = new Map<
     string,

@@ -1,4 +1,3 @@
-import { runInLanes } from "@/lib/turn/settlementLanes";
 import type { Db } from "mongodb";
 import { resolveLiveExtractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
 import { computeCountryEconScaleMetrics } from "@/lib/extraction/rules/econScale";
@@ -128,12 +127,8 @@ export async function buildCorporationLookups(
     politicalMediaMarketEnabled?: boolean;
   }
 ): Promise<CorporationLookups> {
-  const embargoTurn = await getCurrentTurn(db);
-  await runInLanes(
-    [() => reconcileSignedTariffBills(db), () => reconcileSignedEmbargoBills(db, embargoTurn)],
-    2,
-    (reconcile) => reconcile()
-  );
+  const [embargoTurn] = await Promise.all([getCurrentTurn(db), reconcileSignedTariffBills(db)]);
+  await reconcileSignedEmbargoBills(db, embargoTurn);
 
   const [
     {
@@ -531,7 +526,7 @@ export async function buildCorporationLookups(
             countryId: c.countryId,
             type: c.type,
           })),
-          currentTurn: await getCurrentTurn(db),
+          currentTurn: embargoTurn,
           globalGdp: federalBudgets.reduce((acc, b) => acc + gdpToAnchor(b), 0),
         })
       : new Map<string, number>();
@@ -742,10 +737,6 @@ export async function buildCorporationLookups(
     typeof overheadCfg?.honestBalanceSheetsStage === "number"
       ? overheadCfg.honestBalanceSheetsStage
       : 0;
-  const corporateLoanDebtByCorpId =
-    honestBalanceSheetsStage >= HONEST_LOANS_STAGE
-      ? await loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
-      : new Map<string, number>();
   // Control-group roots for size costs (contestability plan): every corp
   // resolved to its ultimate controlling owner. Only built when a group size
   // cost is on.
@@ -1001,6 +992,33 @@ export async function buildCorporationLookups(
   // the identical clamp for market supply) runs AFTER sector income is
   // calculated — the capacity revenue haircut needs these while processing
   // sectors. Mirrors the revenueBasedOutput construction in commodityPriceTurn.
+  const [extractionLookups, corporateLoanDebtByCorpId, automationPolicyByCountry] =
+    await Promise.all([
+      buildExtractionAndPortfolioLookups({
+        allSectors,
+        options,
+        db,
+        eraUnitScale,
+        corpById,
+        exchangeRatesByCurrency,
+        stateResourceCapacityDocs,
+        globalCommodityBalances,
+        corporations,
+        bondsHeldByCorpId,
+        activeFtaPairs,
+        states,
+        allStateMetrics,
+        extractionRebalanceConfig: overheadCfg,
+        econScaleByCountry,
+        worldPreset: marketSharePreset,
+      }),
+      honestBalanceSheetsStage >= HONEST_LOANS_STAGE
+        ? loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
+        : Promise.resolve(new Map<string, number>()),
+      presetUsesSocietyPressures(marketSharePreset)
+        ? loadAutomationPolicies(db)
+        : Promise.resolve(undefined),
+    ]);
   const {
     gameState,
     eraYear,
@@ -1016,24 +1034,7 @@ export async function buildCorporationLookups(
     climateEnergyDemandByState,
     energyTransition,
     regionalConditionMarginByState,
-  } = await buildExtractionAndPortfolioLookups({
-    allSectors,
-    options,
-    db,
-    eraUnitScale,
-    corpById,
-    exchangeRatesByCurrency,
-    stateResourceCapacityDocs,
-    globalCommodityBalances,
-    corporations,
-    bondsHeldByCorpId,
-    activeFtaPairs,
-    states,
-    allStateMetrics,
-    extractionRebalanceConfig: overheadCfg,
-    econScaleByCountry,
-    worldPreset: marketSharePreset,
-  });
+  } = extractionLookups;
 
   // Money wiring (interstate-logistics plan step 5, phase A): LAST turn's
   // landed-price premiums, loaded only when the flag is on. `embargoTurn`
@@ -1279,8 +1280,6 @@ export async function buildCorporationLookups(
     // was 0, wrongly bankrupting purely-domestic sectors under an import embargo.
     embargoTradeExposureEnabled: true,
     // 2027 world: enacted automation laws, one read for all countries.
-    ...(presetUsesSocietyPressures(marketSharePreset)
-      ? { automationPolicyByCountry: await loadAutomationPolicies(db) }
-      : {}),
+    ...(automationPolicyByCountry ? { automationPolicyByCountry } : {}),
   };
 }
