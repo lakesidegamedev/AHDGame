@@ -102,6 +102,25 @@ describe("chunked producer receipts", () => {
     expect(memory.collection("producerEconomyTurnChunks").docs).toHaveLength(encoded.chunks.length);
   });
 
+  it("round-trips more than 512 distinct shared string lists deterministically", async () => {
+    const lists = Array.from({ length: 600 }, (_, i) =>
+      Array.from({ length: 12 }, (_, j) => `supplier:${i}:${j}:${"x".repeat(16)}`)
+    );
+    const value = {
+      rows: lists.flatMap((list, i) => [
+        { id: i, list },
+        { id: i, list: [...list] },
+      ]),
+    };
+    const encoded = encodeReceipt(value);
+    expect(encodeReceipt(value).digest).toBe(encoded.digest);
+    expect(encoded.chunks.length).toBeGreaterThan(600);
+    const memory = createInMemoryDb();
+    const db = memory as never;
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toEqual(value);
+  });
+
   it("keeps canonical string-list chunks, including escaping and UTF-8", async () => {
     const memory = createInMemoryDb();
     const ids = Array.from(

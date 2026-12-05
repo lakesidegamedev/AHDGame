@@ -11,6 +11,8 @@ import { describe, it, expect, vi } from "vitest";
 import type { Db } from "mongodb";
 import { METRIC_HISTORY_CAP, snapshotMetricHistory } from "./metricHistory";
 
+const mongoDb = (value: unknown): Db => value as Db;
+
 function makeDb(stateMetrics: unknown[]) {
   const bulkWrite = vi.fn().mockResolvedValue({ ok: 1 });
 
@@ -53,7 +55,8 @@ describe("snapshotMetricHistory", () => {
       },
     ]);
 
-    await snapshotMetricHistory(db as unknown as Db, 12);
+    const snapshots = await snapshotMetricHistory(mongoDb(db), 12);
+    expect(snapshots).toBe(3);
 
     expect(db._bulkWrite).toHaveBeenCalledTimes(1);
 
@@ -71,5 +74,16 @@ describe("snapshotMetricHistory", () => {
       point: { turn: 12, value: 2.7 },
       cap: METRIC_HISTORY_CAP,
     });
+  });
+
+  it("writes independent snapshots in batches of 25", async () => {
+    const docs = Array.from({ length: 26 }, (_, index) => ({
+      _id: `state-${index}`,
+      economic: { unemploymentRate: { value: index } },
+    }));
+    const db = makeDb(docs);
+    expect(await snapshotMetricHistory(mongoDb(db), 12)).toBe(26);
+    expect(db._bulkWrite.mock.calls.map(([ops]) => ops.length)).toEqual([25, 1]);
+    expect(db._bulkWrite.mock.calls.every(([, options]) => options.ordered === false)).toBe(true);
   });
 });

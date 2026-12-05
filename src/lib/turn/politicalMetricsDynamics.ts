@@ -126,18 +126,28 @@ export async function processPoliticalMetricsDynamics(
   db: Db,
   turnNumber: number
 ): Promise<{ countriesProcessed: number; regionsDrifted: number }> {
-  return withTurnValueSettlement(db, "political-metric-dynamics", turnNumber, (db) =>
-    processPoliticalMetricsDynamicsWork(db, turnNumber)
+  const inputs = await loadPoliticalMetricsInputs(db, turnNumber);
+  if (!inputs) return { countriesProcessed: 0, regionsDrifted: 0 };
+  const result = await withTurnValueSettlement(
+    db,
+    "political-metric-dynamics",
+    turnNumber,
+    (txDb) => processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs)
   );
+  await Promise.all([
+    result.allHistoryOps.length
+      ? politicalMetricsHistoryCollection(db).bulkWrite(result.allHistoryOps, { ordered: false })
+      : Promise.resolve(),
+    result.allRegionHistoryOps.length
+      ? politicalMetricsRegionHistoryCollection(db).bulkWrite(result.allRegionHistoryOps, {
+          ordered: false,
+        })
+      : Promise.resolve(),
+  ]);
+  return { countriesProcessed: result.countriesProcessed, regionsDrifted: result.regionsDrifted };
 }
 
-async function processPoliticalMetricsDynamicsWork(
-  db: Db,
-  turnNumber: number
-): Promise<{ countriesProcessed: number; regionsDrifted: number }> {
-  let countriesProcessed = 0;
-  let regionsDrifted = 0;
-
+async function loadPoliticalMetricsInputs(db: Db, turnNumber: number) {
   // The regional boards define the country roster.
   const docsByCountry = new Map<PoliticalMetricsDoc["countryId"], PoliticalMetricsDoc[]>();
   const allDocs = await politicalMetricsCollection(db)
@@ -163,7 +173,7 @@ async function processPoliticalMetricsDynamicsWork(
     docsByCountry.set(doc.countryId, docs);
   }
   const countryIds = [...docsByCountry.keys()];
-  if (!countryIds.length) return { countriesProcessed, regionsDrifted };
+  if (!countryIds.length) return null;
   const publishHistory = turnNumber % HISTORY_CADENCE_TURNS === 0;
   const catalogByCountry = new Map(countryIds.map((id) => [id, getCatalog(id)]));
   const allProgramLawIds = new Set<string>();
@@ -228,6 +238,57 @@ async function processPoliticalMetricsDynamicsWork(
     getEnactedLevelsByCountry(db, countryIds),
     loadPoliticalCabinetContributions(db, countryIds),
   ]);
+  return {
+    docsByCountry,
+    countryIds,
+    publishHistory,
+    catalogByCountry,
+    spendingRollup,
+    approvalByCountry,
+    sectorTax,
+    eraGameState,
+    labourRelationsNudgesByCountry,
+    northernIrelandSignal,
+    terrorismSignal,
+    pandemicSignal,
+    deliveryByCountry,
+    deliveryByRegion,
+    allMacroDocs,
+    allRegionalRecords,
+    allStates,
+    levelsByCountry,
+    cabinetByCountry,
+  };
+}
+
+async function processPoliticalMetricsDynamicsWork(
+  db: Db,
+  turnNumber: number,
+  inputs: NonNullable<Awaited<ReturnType<typeof loadPoliticalMetricsInputs>>>
+) {
+  let countriesProcessed = 0;
+  let regionsDrifted = 0;
+
+  const {
+    docsByCountry,
+    publishHistory,
+    catalogByCountry,
+    spendingRollup,
+    approvalByCountry,
+    sectorTax,
+    eraGameState,
+    labourRelationsNudgesByCountry,
+    northernIrelandSignal,
+    terrorismSignal,
+    pandemicSignal,
+    deliveryByCountry,
+    deliveryByRegion,
+    allMacroDocs,
+    allRegionalRecords,
+    allStates,
+    levelsByCountry,
+    cabinetByCountry,
+  } = inputs;
   const northernIrelandEffects = northernIrelandPoliticalEffects(northernIrelandSignal);
   // A metric's realistic span moves with the era, so scoring a 1953 outcome
   // against modern thresholds would read it as bottom-of-scale.
@@ -541,18 +602,7 @@ async function processPoliticalMetricsDynamicsWork(
     }
   }
 
-  await Promise.all([
-    allMetricOps.length
-      ? politicalMetricsCollection(db).bulkWrite(allMetricOps, { ordered: false })
-      : Promise.resolve(),
-    allHistoryOps.length
-      ? politicalMetricsHistoryCollection(db).bulkWrite(allHistoryOps, { ordered: false })
-      : Promise.resolve(),
-    allRegionHistoryOps.length
-      ? politicalMetricsRegionHistoryCollection(db).bulkWrite(allRegionHistoryOps, {
-          ordered: false,
-        })
-      : Promise.resolve(),
-  ]);
-  return { countriesProcessed, regionsDrifted };
+  if (allMetricOps.length)
+    await politicalMetricsCollection(db).bulkWrite(allMetricOps, { ordered: false });
+  return { countriesProcessed, regionsDrifted, allHistoryOps, allRegionHistoryOps };
 }

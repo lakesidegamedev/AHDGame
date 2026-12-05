@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import * as makeDoRules from "./makeDoRules";
+import * as planningTables from "./planningTables";
+import { makeDoOutput } from "./makeDoRules";
+import { listStageTiming, recordPlanningPass, type StageTimings } from "./stageTimings";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
 
 function request() {
@@ -101,8 +103,17 @@ describe("production planning execution limits", () => {
       },
     ];
     const targets = vi
-      .spyOn(makeDoRules, "makeDoOutput")
-      .mockImplementation((plan, [energy]) => (energy.fill > 90 / 99.328 ? plan : plan * 0.9916));
+      .spyOn(planningTables, "planningMakeDoOutput")
+      .mockImplementation((plan, previous, [energy], deliveredOf) => {
+        const have =
+          energy.stock +
+          energy.orderIds.reduce(
+            (sum, id, index) => sum + (deliveredOf(id, energy.orderIndices[index]) ?? 0),
+            0
+          );
+        const fill = Math.min(1, have / (previous * energy.unitsPerOutput));
+        return fill > 90 / 99.328 ? plan : plan * 0.9916;
+      });
     try {
       const { planning } = advanceProducerEconomy({ ...input, externalOffers });
       expect(planning).toMatchObject({
@@ -179,5 +190,79 @@ describe("excluded buyers", () => {
     expect(delivered(isolated)).toBe(0);
     const change = isolated.cashChanges?.find((c) => c.accountId === "households")?.change ?? 0;
     expect(change).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("planning pass timing", () => {
+  it("retains the full pass count when listed timings are capped", () => {
+    const timings: StageTimings = {};
+    for (let pass = 1; pass <= 20; pass++) {
+      recordPlanningPass(timings, pass);
+      listStageTiming(timings, "planningPassMs", pass);
+    }
+    expect(timings.planningPasses).toBe(20);
+    expect(timings.planningPassMs).toHaveLength(16);
+  });
+});
+
+describe("compiled planning tables", () => {
+  it("matches make-do output across input weights, minor shares, and fills", () => {
+    const cases = [
+      [{ units: 2, price: 4, stock: 50 }],
+      [
+        { units: 2, price: 10, stock: 80 },
+        { units: 1, price: 0.1, stock: 0 },
+        { units: 0, price: 100, stock: 0 },
+      ],
+      [
+        { units: 1, price: 0, stock: 25 },
+        { units: 3, price: 0, stock: 150 },
+      ],
+      [
+        { units: 1, price: 5, stock: 0 },
+        { units: 1, price: 5, stock: 50 },
+        { units: 1, price: 5, stock: 100 },
+      ],
+    ];
+    for (const rows of cases) {
+      const p: ProductionPlan = {
+        ...request().producers[0],
+        inputs: rows.map((row, i) => ({
+          commodity: `input${i}`,
+          book: "world",
+          unitsPerOutput: row.units,
+          maximumUnitPrice: row.price,
+        })),
+        inputStock: rows.map((row, i) => ({
+          commodity: `input${i}`,
+          units: row.stock,
+          value: row.stock * row.price,
+        })),
+      };
+      const tables = planningTables.buildPlanningTables({
+        plans: [p],
+        plannedById: new Map([[p.id, 100]]),
+        physicalMaximum: new Map([[p.id, 100]]),
+        buildOrderIdsForInput: () => [],
+        consumerOrders: [],
+        storeSites: [],
+        storeCapacityByState: new Map(),
+      });
+      const expected = makeDoOutput(
+        100,
+        rows.map((row) => ({
+          unitsPerOutput: row.units,
+          unitValue: row.price,
+          fill: row.units > 0 ? Math.min(1, row.stock / (100 * row.units)) : 1,
+        }))
+      );
+      const actual = planningTables.planningMakeDoOutput(
+        tables.origPlan[0],
+        tables.planned[0],
+        tables.planningInputs[0],
+        () => undefined
+      );
+      expect(actual).toBeCloseTo(expected, 12);
+    }
   });
 });

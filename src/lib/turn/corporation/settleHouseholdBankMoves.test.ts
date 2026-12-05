@@ -88,4 +88,5 @@ it("publishes only applied transfers and preserves the original quote on replay"
     closing
   );
   expect(memory.collection("centralBanks").docs[0].externalBroadMoney).toBe(pool + 6_437.25);
+  expect(memory.collection("bankMoneyMoves").docs).toHaveLength(2);
 });

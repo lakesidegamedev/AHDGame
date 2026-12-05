@@ -271,7 +271,8 @@ export function forEachProducerTradeFlow(
 export function forEachProducerTradeFlowIndexed(
   receipt: ProducerTradeReceipt,
   visitor: ProducerTradeFlowIndexedVisitor,
-  accountId?: string
+  accountId?: string,
+  buyerAccountIds?: ReadonlySet<string>
 ): void {
   const ordersArr = receipt.orders;
   const orderCount = ordersArr.length;
@@ -322,6 +323,7 @@ export function forEachProducerTradeFlowIndexed(
   const poolWeightArr: number[] = [];
   const poolCorrArr: number[] = [];
   const poolActiveArr: number[] = [];
+  const poolAccounts = new Map<number, Set<number>>();
 
   for (let i = 0; i < offerCount; i++) {
     const offer = offers[i]!;
@@ -342,6 +344,9 @@ export function forEachProducerTradeFlowIndexed(
       poolActiveArr.push(0);
     }
     offerPoolId[i] = pId;
+    const accounts = poolAccounts.get(pId) ?? new Set<number>();
+    accounts.add(offerAccountIdx[i]!);
+    poolAccounts.set(pId, accounts);
     // Kahan summation matching ProducerSupplyPool.addWeight
     const pw = poolWeightArr[pId]!;
     const next = pw + openUnits;
@@ -570,6 +575,22 @@ export function forEachProducerTradeFlowIndexed(
       !order.supplierOfferId &&
       order.contractUnitPrice == null;
 
+    if (
+      buyerAccountIds &&
+      !buyerAccountIds.has(order.accountId) &&
+      canPool &&
+      atPostedPrice &&
+      fill.ownTier == null &&
+      !fill.skipOutsideFirst
+    ) {
+      const poolId = poolIdByKey.get(`${order.commodity}\0${order.book}\0${fill.unitPrice}`);
+      if (poolId !== undefined && !poolAccounts.get(poolId)!.has(orderAccountIdx[ordIdx]!)) {
+        const total = Math.max(0, poolWeight[poolId]! + poolCorr[poolId]!) * poolFactor[poolId]!;
+        if (total > 0) poolTake(poolId, Math.min(reserved, total));
+        continue;
+      }
+    }
+
     let candIdxs: Int32Array;
     let candLen: number;
     const fillUnitPrice = fill.unitPrice;
@@ -771,7 +792,12 @@ export function forEachProducerTradeFlowIndexed(
       const units = Math.min(available, ratio * available);
       if (!(units > 0)) continue;
       if (pooledId < 0) setOfferRemaining(idx, Math.max(0, available - units));
-      if (!(share > 0) || (checkAcct && offerAccountIdx[idx] !== filterAccountIdx)) continue;
+      if (
+        !(share > 0) ||
+        (buyerAccountIds && !buyerAccountIds.has(order.accountId)) ||
+        (checkAcct && offerAccountIdx[idx] !== filterAccountIdx)
+      )
+        continue;
       const accepted = units * share;
       visitor(isSale, idx, ordIdx, accepted, fillUnitPrice, accepted * fillUnitPrice);
     }

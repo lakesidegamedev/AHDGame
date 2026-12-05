@@ -1,4 +1,5 @@
 import { publishBankLoanInterestHistory } from "@/lib/banking/publishLoanInterest";
+import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
 import * as Sentry from "@sentry/nextjs";
 import type { DepositTaker, BankPassCaches } from "@/lib/banking/processBank";
 import { processOneBank } from "@/lib/banking/processBank";
@@ -94,6 +95,18 @@ export { ARREARS_DEFAULT_TURNS, MAX_NPC_FLOW_PER_TURN_FRACTION } from "@/lib/ban
 
 export type { BankingTurnSummary } from "@/lib/turn/bankingTurnSummary";
 
+const indexedMoneyMoveDbs = new WeakSet<Db>();
+
+function ensureBankMoneyMoveOpenIndex(db: Db): void {
+  if (indexedMoneyMoveDbs.has(db)) return;
+  indexedMoneyMoveDbs.add(db);
+  const collection = bankMoneyMovesCollection(db);
+  if (typeof collection.createIndex !== "function") return;
+  void collection
+    .createIndex(BANK_MONEY_MOVE_OPEN_INDEX.keys, BANK_MONEY_MOVE_OPEN_INDEX.options)
+    .catch(() => indexedMoneyMoveDbs.delete(db));
+}
+
 /**
  * Private-bank deposit flows, deposit interest (paid from bank cash), player
  * loan servicing, and NPC bulk book. Runs immediately after savingsInterestTurn.
@@ -116,6 +129,7 @@ export async function processBankingTurn(
   turn: number,
   options: BankingTurnOptions = {}
 ): Promise<BankingTurnSummary> {
+  ensureBankMoneyMoveOpenIndex(db);
   // Every settlement in the pass bumps the turn's banking telemetry document.
   // Unbatched, that was about 150 concurrent increments on one document per
   // turn; batched, one write when the pass ends. Counts are unchanged.

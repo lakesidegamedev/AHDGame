@@ -1,4 +1,3 @@
-import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { appendTurnHistory, uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
 import type { Db, AnyBulkWriteOperation } from "mongodb";
 import type { MetricCategoryId } from "@/lib/db/types";
@@ -43,13 +42,7 @@ interface MetricHistoryDoc {
  *   ...
  * }
  */
-export async function snapshotMetricHistory(db: Db, turn: number): Promise<void> {
-  return withTurnValueSettlement(db, "macro-metric-history", turn, (db) =>
-    snapshotMetricHistoryWork(db, turn)
-  );
-}
-
-async function snapshotMetricHistoryWork(db: Db, turn: number): Promise<void> {
+export async function snapshotMetricHistory(db: Db, turn: number): Promise<number> {
   const docs = await macroMetricsCollection(db)
     .find(
       {},
@@ -83,8 +76,16 @@ async function snapshotMetricHistoryWork(db: Db, turn: number): Promise<void> {
     });
   }
   if (ops.length > 0) {
-    await macroMetricsHistoryCollection<MetricHistoryDoc>(db).bulkWrite(ops, { ordered: false });
+    await Promise.all(
+      Array.from({ length: Math.ceil(ops.length / 25) }, (_, index) =>
+        macroMetricsHistoryCollection<MetricHistoryDoc>(db).bulkWrite(
+          ops.slice(index * 25, (index + 1) * 25),
+          { ordered: false }
+        )
+      )
+    );
   }
+  return ops.length;
 }
 
 /**

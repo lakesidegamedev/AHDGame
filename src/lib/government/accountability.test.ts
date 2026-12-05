@@ -89,6 +89,9 @@ describe("government accountability observation", () => {
       seatsHeld: 1,
     });
     expect(mock.collectionMocks.governmentAccountability.bulkWrite).toHaveBeenCalledTimes(1);
+    expect(mock.collectionMocks.governmentAccountability.bulkWrite.mock.calls[0]?.[1]).toEqual({
+      ordered: false,
+    });
   });
 
   it.each([

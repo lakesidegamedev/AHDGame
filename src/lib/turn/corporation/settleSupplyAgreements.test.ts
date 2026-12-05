@@ -484,6 +484,42 @@ describe("computeSupplyAgreementSettlements", () => {
 });
 
 describe("settleSupplyAgreements delivery persistence", () => {
+  it("skips an idle fixed agreement when its recorded prices still match", async () => {
+    const db = createMockDb();
+    db.collection("corporations");
+    db.collection("supplyAgreements");
+    await settleSupplyAgreements({
+      db: db as never,
+      lookups: {
+        eraUnitScale: 1,
+        corpById: new Map(),
+        exchangeRatesByCurrency: new Map([["USD", 1]]),
+      } as CorporationLookups,
+      agreements: [
+        {
+          agreementId: new ObjectId().toString(),
+          supplierCorpId: S,
+          buyerCorpId: B,
+          commodity,
+          volumeCap: 100,
+          pricePremium: 0,
+          priceMode: "fixed",
+          fixedUnitPrice: 100,
+          lastMarketUnitPrice: COMMODITY_BASE_PRICES[commodity] * (ratio.get(commodity) ?? 1),
+          lastContractUnitPrice: 100,
+          lastDeliveryTurn: 4,
+          lastDeliveredUnits: 0,
+        },
+      ],
+      contractSettlementByCorp: new Map(),
+      priceRatioByCommodity: ratio,
+      turn: 5,
+      now,
+      thresholds: {} as never,
+    });
+    expect(db.collectionMocks.supplyAgreements.bulkWrite).not.toHaveBeenCalled();
+  });
+
   it("records every agreement's delivered units even when its price is exactly at market", async () => {
     const db = createMockDb();
     db.collection("corporations");
@@ -630,7 +666,7 @@ describe("settleSupplyAgreements delivery persistence", () => {
   });
 });
 
-describe("computeSupplyAgreementSettlements — shortfall damages (P3b)", () => {
+describe("computeSupplyAgreementSettlements - shortfall damages (P3b)", () => {
   it("does not penalize a supplier for contracted volume the buyer does not consume", () => {
     const r = computeSupplyAgreementSettlements({
       agreements: [
@@ -685,7 +721,7 @@ describe("computeSupplyAgreementSettlements — shortfall damages (P3b)", () => 
       agreements: [
         { supplierCorpId: S, buyerCorpId: B, commodity, volumeCap: 100, pricePremium: 0 },
       ],
-      // Only 30 cleared, but the supplier MADE all 100 — not its breach.
+      // Only 30 cleared, but the supplier MADE all 100 - not its breach.
       contractSettlementByCorp: new Map([[S, new Map([[commodity, 30]])]]),
       producedByCorpCommodity: new Map([[S, new Map([[commodity, 100]])]]),
       plantsEnabled: true,
@@ -1010,7 +1046,7 @@ describe("computeSupplyAgreementSettlements — shortfall damages (P3b)", () => 
   });
 });
 
-describe("C6 — damages are bounded and solvency-floored", () => {
+describe("C6 - damages are bounded and solvency-floored", () => {
   const solventInfo = (
     supplierAnchor: number,
     buyerAnchor = 1e15
@@ -1037,8 +1073,8 @@ describe("C6 — damages are bounded and solvency-floored", () => {
 
   /**
    * THE COLLUSION SCENARIO. Two players sign one contract for an absurd volume
-   * — the pair that signs it also sets `volumeCap`, so nothing outside the deal
-   * bounds it — and the supplier simply never produces. Uncapped, the supplier
+   * - the pair that signs it also sets `volumeCap`, so nothing outside the deal
+   * bounds it - and the supplier simply never produces. Uncapped, the supplier
    * wires `shortfall x price x 0.5` to the buyer every turn, for ever, with no
    * counterparty and no ceiling: an unlimited cash pump between two accounts.
    */
@@ -1200,7 +1236,7 @@ describe("C6 — damages are bounded and solvency-floored", () => {
   });
 });
 
-describe("ticket #1147 — shortfall damage visibility", () => {
+describe("ticket #1147 - shortfall damage visibility", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     createNotifications.mockResolvedValue(undefined);
@@ -1302,7 +1338,7 @@ describe("ticket #1147 — shortfall damage visibility", () => {
     // daily, per agreement, forever.
     await settle(lookupsWith(new ObjectId().toString()), { turn: 8, lastDamagesNoticeTurn: 5 });
     expect(createNotifications).not.toHaveBeenCalled();
-    // Damages themselves are still reported to the caller — only the inbox
+    // Damages themselves are still reported to the caller - only the inbox
     // notice is on a cooldown.
     const r = await settle(lookupsWith(new ObjectId().toString()), {
       turn: 8,
@@ -1317,7 +1353,7 @@ describe("ticket #1147 — shortfall damage visibility", () => {
   });
 });
 
-describe("computeSupplyAgreementSettlements — state-scoped agreements", () => {
+describe("computeSupplyAgreementSettlements - state-scoped agreements", () => {
   const TX = "TX";
   const stateKey = "freight@TX";
 

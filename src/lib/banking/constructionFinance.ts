@@ -460,7 +460,8 @@ export async function publishConstructionFinanceRequests(
             loanDecisionRef,
             request.sector._id,
             claim,
-            request.preloadedFundingContext
+            request.preloadedFundingContext,
+            true
           )
     );
   }
@@ -509,7 +510,8 @@ async function approveReservedConstructionFinance(
   loan: Pick<BankLoan, "_id" | "constructionDecision">,
   sectorId: ObjectId,
   claim: ConstructionBuildClaim,
-  preloadedFundingContext?: PreloadedConstructionFundingContext
+  preloadedFundingContext?: PreloadedConstructionFundingContext,
+  admissionAlreadyAcquired = false
 ): Promise<ConstructionFinanceResult> {
   if (claim.status === "building") {
     if (!(await releaseCompletedConstructionFunding(db, claim)))
@@ -572,6 +574,7 @@ async function approveReservedConstructionFinance(
     bank: loaded.snapshot,
     borrower: borrowerSnapshot,
     cashWitnessContext: preloadedFundingContext?.cashWitnessContext,
+    admissionAlreadyAcquired,
   });
   return result.ok
     ? { ok: true, pending: false, loanId: claim.loanId, claimId: claim.claimId }
