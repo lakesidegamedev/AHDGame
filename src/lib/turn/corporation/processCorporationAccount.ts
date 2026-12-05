@@ -127,6 +127,7 @@ function prepareProcessCorporationAccount(
       context.lookups.exchangeRatesByCurrency
     );
     const sectorIdStr = sector._id.toString();
+    const fundedReceipt = context.funded?.receiptsBySectorId.get(sectorIdStr);
     const legacyResult =
       context.internalSupplyResults?.get(sectorIdStr) ??
       processSector(
@@ -135,9 +136,9 @@ function prepareProcessCorporationAccount(
         sector,
         sectors.length,
         sectorCurrencyCode,
-        sectorFxRate
+        sectorFxRate,
+        context.sectorTurnEnv.isFunded === true && fundedReceipt != null
       );
-    const fundedReceipt = context.funded?.receiptsBySectorId.get(sectorIdStr);
     const fundedResult = fundedReceipt
       ? fundedSectorResult<SectorTurnResult>(legacyResult, fundedReceipt)
       : null;

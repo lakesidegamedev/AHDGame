@@ -209,9 +209,11 @@ export async function settleCorporateOperatingCash(
       bankMoneyMovesCollection<{ _id: string }>(db).findOne(
         {
           $or: [
-            { _id: { $regex: `^corp-operating-cash:${turn}:` } },
-            { _id: { $regex: `^corp-operating-net-batch:${turn}:` } },
-            { _id: { $regex: `^corp-operating-loss-batch:${turn}:` } },
+            ...["corp-operating-cash", "corp-operating-net-batch", "corp-operating-loss-batch"].map(
+              (kind) => ({
+                _id: { $gte: `${kind}:${turn}:`, $lt: `${kind}:${turn};` },
+              })
+            ),
           ],
         },
         { projection: { _id: 1 } }
