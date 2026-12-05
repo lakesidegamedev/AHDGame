@@ -1,7 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
 import type { ProducerEconomyInput } from "./productionTypes";
-import { runRustSettleProducerMarket, type RustMarketInput } from "./rustBridge";
+import {
+  HF_OMIT_RECEIPT_FILLS,
+  HF_SKIP_PRICES,
+  OF_WHOLE_UNITS,
+  marketOfferUnitsSlot,
+  marketOrderFlagsSlot,
+  marketOrderUnitsSlot,
+  packRustMarket,
+  rustMarketBinaryKernel,
+  rustPreparedMarketKernel,
+  runRustSettleProducerMarket,
+  type RustMarketInput,
+} from "./rustBridge";
 import * as preparedMarket from "./rustPreparedMarket";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
@@ -22,6 +34,83 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it("matches stateless binary results bit for bit through patched passes", () => {
+    const input: RustMarketInput = {
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 10 },
+      ],
+      offers: [offer("food", "food", 4, 2)],
+      orders: [
+        {
+          id: "buy",
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 2.5,
+          maximumUnitPrice: 3,
+          maximumSpend: 7,
+          wholeUnits: true,
+          quantityGroup: { id: "quantity", maximumUnits: 3 },
+          spendGroup: { id: "spending", maximumSpend: 7 },
+        },
+      ],
+    };
+    const Kernel = rustPreparedMarketKernel(input)!;
+    const stateless = rustMarketBinaryKernel(input)!;
+    const packed = packRustMarket(input, true);
+    const market = new Kernel(packed.u32s, packed.f64s);
+    const wholeSlot = marketOrderFlagsSlot(packed, 0);
+    const originalFlags = packed.u32s[wholeSlot];
+    const values = (bytes: Uint8Array, indexes: number[]) => {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const out = new Float64Array(indexes.map((index) => view.getFloat64(64 + index * 8, true)));
+      return Buffer.from(out.buffer);
+    };
+    const bits = (out: Float64Array) => Buffer.from(out.buffer, out.byteOffset, out.byteLength);
+    try {
+      expect(market.settle_full(0)).toEqual(stateless(packed.u32s, packed.f64s));
+      const offers = Uint32Array.of(0);
+      market.patch_offers(offers, Float64Array.of(3));
+      packed.f64s[marketOfferUnitsSlot(packed, 0)] = 3;
+      const orders = Uint32Array.of(0);
+      market.patch_orders(orders, Float64Array.of(1.75), Float64Array.of(5));
+      packed.f64s[marketOrderUnitsSlot(packed, 0)] = 1.75;
+      packed.f64s[marketOrderUnitsSlot(packed, 0) + 2] = 5;
+      market.patch_qty_groups(orders, Float64Array.of(2));
+      packed.f64s[packed.quantityGroupF64Start] = 2;
+      market.patch_spend_groups(orders, Float64Array.of(5));
+      packed.f64s[packed.quantityGroupF64Start + 1] = 5;
+      market.patch_cash(Float64Array.of(0, 5));
+      packed.f64s[1] = 5;
+      market.patch_credit(Uint32Array.of(1), Float64Array.of(2));
+      packed.f64s[3] = 2;
+      market.patch_spillover(new Float64Array(0));
+
+      const compact = HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
+      packed.u32s[0] = compact;
+      packed.u32s[wholeSlot] = originalFlags & ~OF_WHOLE_UNITS;
+      market.set_flags(compact, false);
+      let plain = stateless(packed.u32s, packed.f64s);
+      expect(new DataView(plain.buffer, plain.byteOffset).getUint32(12, true)).toBe(0);
+      expect(new DataView(plain.buffer, plain.byteOffset).getUint32(16, true)).toBe(0);
+      expect(new DataView(plain.buffer, plain.byteOffset).getUint32(20, true)).toBe(0);
+      expect(bits(market.settle_planning())).toEqual(values(plain, [0, 1, 7, 8]));
+
+      packed.u32s[wholeSlot] = originalFlags;
+      market.set_flags(compact, true);
+      plain = stateless(packed.u32s, packed.f64s);
+      expect(bits(market.settle_credit())).toEqual(values(plain, [0, 1]));
+      expect(bits(market.settle_store())).toEqual(values(plain, [0, 1, 8]));
+
+      packed.u32s[0] = 0;
+      expect(market.settle_full(0)).toEqual(stateless(packed.u32s, packed.f64s));
+      expect(market.settle_full(0)).toEqual(stateless(packed.u32s, packed.f64s));
+    } finally {
+      market.free();
+    }
+  });
   it("patches rebuilt buyer budgets and falls back when identities change", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
     const orders: PurchaseOrder[] = [
@@ -74,6 +163,9 @@ describe("prepared WASM market", () => {
     expect(prepared.settleFullPass()).toStrictEqual(
       runRustSettleProducerMarket({ ...base, orders: rebuilt })
     );
+    prepared.dispose();
+    prepared.dispose();
+    expect(() => prepared.settleStorePass()).toThrow("Prepared market has been disposed");
   });
 
   it("patches quantities, ceilings, cash, credit, whole purchases and spillover", () => {
