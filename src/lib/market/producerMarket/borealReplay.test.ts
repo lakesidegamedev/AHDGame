@@ -61,6 +61,7 @@ describe("Boreal Freight Ontario replay gate", () => {
         { id: "boreal-corp", cash: 2_000_000 },
         { id: "ca-oil-seller", cash: 0 },
         { id: "world-oil-seller", cash: 0 },
+        { id: "foreign-oil-buyer", cash: 2_000_000 },
         { id: "ca-freight-buyer", cash: 2_000_000 },
         { id: "ca-households", cash: 0 },
         { id: "ca-services", cash: 0 },
@@ -87,6 +88,17 @@ describe("Boreal Freight Ontario replay gate", () => {
         },
       ],
       externalOrders: [
+        {
+          // Alphabetically earlier foreign oil buyer trying to drain Canada's cheap oil
+          id: "000-foreign-oil-buyer",
+          accountId: "foreign-oil-buyer",
+          countryId: "US",
+          commodity: "oil",
+          book: "world",
+          units: 1000,
+          maximumUnitPrice: 600,
+          priority: 1,
+        },
         {
           id: "ca-buyer-freight-order",
           accountId: "ca-freight-buyer",

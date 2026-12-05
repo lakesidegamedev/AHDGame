@@ -10,7 +10,7 @@
  * world-book order is flagged so settleProducerMarket clears its own country's
  * sellers before the ordinary pass. Plain data in, plain data out.
  */
-import type { PurchaseOrder } from "./rules";
+import type { ProducerOffer, PurchaseOrder } from "./rules";
 
 /** gameConfig.producerPublicHomeFirstStage: >= 1 lets public buyers buy at home first. */
 export function publicHomeFirstOn(stage: number | null | undefined): boolean {
@@ -25,5 +25,39 @@ export function publicHomeFirstOn(stage: number | null | undefined): boolean {
 export function markHomeCountryFirst<T extends PurchaseOrder>(orders: T[]): T[] {
   for (const order of orders)
     if (order.book === "world" && order.countryId) order.homeCountryFirst = true;
+  return orders;
+}
+
+/**
+ * Flag world-book factory input orders for home-country-first clearing ONLY
+ * when their country's domestic sellers are price-competitive (cheapest
+ * domestic offer <= cheapest global offer). Keeps foreign buyers from draining
+ * a country's cheap domestic surplus in id order while preserving landed-cost
+ * tariff competition whenever imports are cheaper.
+ */
+export function markCompetitiveHomeCountryFirst<T extends PurchaseOrder>(
+  orders: T[],
+  offers: readonly ProducerOffer[]
+): T[] {
+  const minGlobal = new Map<string, number>();
+  const minByCountry = new Map<string, number>();
+  for (const offer of offers) {
+    if (offer.book !== "world" || !(offer.units > 0) || !offer.countryId) continue;
+    const prevGlobal = minGlobal.get(offer.commodity);
+    if (prevGlobal == null || offer.unitPrice < prevGlobal)
+      minGlobal.set(offer.commodity, offer.unitPrice);
+    const key = `${offer.commodity}|${offer.countryId}`;
+    const prevCountry = minByCountry.get(key);
+    if (prevCountry == null || offer.unitPrice < prevCountry)
+      minByCountry.set(key, offer.unitPrice);
+  }
+  for (const order of orders) {
+    if (order.book !== "world" || !order.countryId || order.supplierOfferId) continue;
+    const globalMin = minGlobal.get(order.commodity);
+    const homeMin = minByCountry.get(`${order.commodity}|${order.countryId}`);
+    if (globalMin != null && homeMin != null && homeMin <= globalMin * 1.0001) {
+      order.homeCountryFirst = true;
+    }
+  }
   return orders;
 }
