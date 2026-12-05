@@ -136,6 +136,53 @@ describe("country government contracts board", () => {
     expect(await screen.findByRole("heading", { name: /Linked concession/ })).toBeTruthy();
     expect(screen.getByText("No bids are available to display.")).toBeTruthy();
   });
+  // The ministry posts its own shortfall; a supplier who never opened a corporation page still
+  // needs to see it before the tenders, because the postings lapse.
+  it("lists the ministry's requirements above the tenders", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (url: string) =>
+          new Response(
+            JSON.stringify(
+              url.endsWith("/access")
+                ? {}
+                : {
+                    total: 1,
+                    page: 1,
+                    pageSize: 10,
+                    totalPages: 1,
+                    currentTurn: 5,
+                    tenders: [row],
+                    requirements: [
+                      {
+                        _id: "e".repeat(24),
+                        name: "Type 10",
+                        component: "ground",
+                        grade: 1,
+                        lots: 4,
+                        pricePerLot: 100,
+                        value: 400,
+                        basisText: "Arsenal shortfall",
+                        note: "Tank battalion",
+                        postedTurn: 3,
+                        expiresTurn: 9,
+                        turnsLeft: 4,
+                      },
+                    ],
+                  }
+            ),
+            { status: 200 }
+          )
+      )
+    );
+    show("active", "defence", 1);
+    expect(await screen.findByRole("heading", { name: "Requirements board" })).toBeTruthy();
+    expect(screen.getByText(/Type 10/)).toBeTruthy();
+    expect(screen.getByText("4 turns left")).toBeTruthy();
+    expect(screen.getByText(/1 posting|Postings/)).toBeTruthy();
+  });
+
   it("shows the four requested tabs and preserves country and type while resetting their page", async () => {
     show("active", "defence");
     await screen.findByText("Naval equipment tender");
