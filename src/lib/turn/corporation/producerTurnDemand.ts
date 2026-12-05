@@ -66,6 +66,7 @@ import {
   legacyPnlBySectorId,
   parseBookLocation,
   plantEconomyShare,
+  shadowBook,
   shadowCountryBooks,
   type ShadowAccountRole,
   type ShadowCarryState,
