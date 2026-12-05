@@ -118,6 +118,24 @@ function cheapPhaseResultMeta(result: unknown): Record<string, unknown> | undefi
 // of every phase — imperceptible on a multi-second turn.
 const PHASE_STATUS_FLUSH_THROTTLE_MS = 1500;
 
+/** Run consecutive, independent phases with a durable checkpoint for each member. */
+export async function runParallelPhases<T extends unknown[]>(
+  runtime: TurnPhaseRuntime,
+  ...phases: { [K in keyof T]: readonly [name: string, run: () => Promise<T[K]>] }
+): Promise<{ [K in keyof T]: T[K] | null }> {
+  const runs = phases.map(([name, run]) => runtime.runPhase(name, run, { checkpoint: true }));
+  try {
+    return (await Promise.all(runs)) as { [K in keyof T]: T[K] | null };
+  } catch (error) {
+    // The turn cannot release the lock while a sibling is finishing its work.
+    const settled = await Promise.allSettled(runs);
+    const lockLoss = settled.find(
+      (result) => result.status === "rejected" && result.reason instanceof TurnLockLostError
+    );
+    throw lockLoss?.status === "rejected" ? lockLoss.reason : error;
+  }
+}
+
 export function createTurnPhaseRuntime(input: {
   db: Pick<Db, "collection">;
   phaseStatuses: TurnPhaseTelemetryMap;
@@ -174,6 +192,18 @@ export function createTurnPhaseRuntime(input: {
   let lastFlushAtMs = 0;
   let nextInvocationId = 0;
   let stopError: Error | null = null;
+  const lockLostListeners = new Set<(error: TurnLockLostError) => void>();
+
+  function loseLock(detail: string): TurnLockLostError {
+    const error = new TurnLockLostError(detail);
+    markTurnLockLost();
+    for (const listener of lockLostListeners) listener(error);
+    return error;
+  }
+
+  function assertLockHeld(detail: string): void {
+    if (!lockless && isTurnLockLost()) throw loseLock(detail);
+  }
   // Nested work may bypass its own ancestors, but never a different runtime's
   // drain. Keep this context beside the invocation ids it identifies.
   const phaseInvocationChain = new AsyncLocalStorage<readonly number[]>();
@@ -207,10 +237,12 @@ export function createTurnPhaseRuntime(input: {
       topCollections?: TurnPhaseTelemetry["topCollections"];
       substeps?: TurnPhaseTelemetry["substeps"];
       resumeCarried?: TurnPhaseTelemetry["resumeCarried"];
+      checkpoint?: boolean;
       /** Written in the same gameState update as the status, then flushed at once. */
       result?: Record<string, unknown>;
     } = {}
   ): Promise<void> {
+    assertLockHeld(`before marking phase "${phase}" ${status}`);
     const now = new Date();
     const current = phaseStatuses[phase] ?? createTurnPhaseTelemetry(now, "pending");
     const next: TurnPhaseTelemetry = {
@@ -247,10 +279,10 @@ export function createTurnPhaseRuntime(input: {
           ? null
           : (options.message ?? current.message),
     };
-    // A result-carrying completion is recorded in memory only after its marker
-    // and result land together, so a later whole-map write cannot persist
-    // completed with no result.
-    const stagedCompletion = phaseRequiresResumeResult(phase) && status === "completed";
+    // Publish a required completion checkpoint only after its durable write.
+    // If a later phase consumes the result, the marker and result land together.
+    const stagedCompletion =
+      status === "completed" && (phaseRequiresResumeResult(phase) || options.checkpoint);
     if (!stagedCompletion || lockless) phaseStatuses[phase] = next;
     if (lockless) {
       if (status === "running") currentPhaseRef.current = phase;
@@ -299,12 +331,12 @@ export function createTurnPhaseRuntime(input: {
       { _id: "current", isProcessing: true, ...turnLockFenceFilter() },
       { $set: setFields }
     );
-    if (status === "running" && persisted.matchedCount === 0) {
-      if (turnLockFenceActive()) {
-        markTurnLockLost();
-        throw new TurnLockLostError(`phase "${phase}" could not start`);
+    if (persisted.matchedCount === 0) {
+      if (turnLockFenceActive()) throw loseLock(`could not mark phase "${phase}" ${status}`);
+      if (status === "running" || stagedCompletion) {
+        const action = status === "running" ? "start" : "checkpoint";
+        throw new Error(`Cannot ${action} phase "${phase}": processing lock no longer matches`);
       }
-      throw new Error(`Cannot start phase "${phase}": processing lock no longer matches`);
     }
     if (stagedCompletion) phaseStatuses[phase] = next;
   }
@@ -317,7 +349,11 @@ export function createTurnPhaseRuntime(input: {
     await setPhaseStatus(phase, "skipped", { reason, message });
   }
 
-  async function runPhase<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
+  async function runPhase<T>(
+    name: string,
+    fn: () => Promise<T>,
+    { checkpoint = false } = {}
+  ): Promise<T | null> {
     const timeoutMs = phaseTimeoutMs(name);
     if (isTurnLockLost()) throw new TurnLockLostError(`before phase "${name}"`);
     if (stopError) throw stopError;
@@ -393,6 +429,7 @@ export function createTurnPhaseRuntime(input: {
       return null;
     }
     await waitForDrainingPhases();
+    assertLockHeld(`before phase "${name}"`);
     if (stopError) throw stopError;
     const invocationId = ++nextInvocationId;
     const invocationChain = [...(phaseInvocationChain.getStore() ?? []), invocationId];
@@ -416,11 +453,11 @@ export function createTurnPhaseRuntime(input: {
     const lockLostPromise = new Promise<never>((_, reject) => {
       rejectLockLost = reject;
     });
+    lockLostListeners.add(rejectLockLost);
     lockLostPromise.catch(() => {});
     const onHeartbeatResult = (res: { matchedCount: number }) => {
       if (turnLockFenceActive() && res.matchedCount === 0) {
-        markTurnLockLost();
-        rejectLockLost(new TurnLockLostError(`heartbeat during phase "${name}"`));
+        loseLock(`heartbeat during phase "${name}"`);
       }
     };
     let heartbeatTimer = setInterval(() => {
@@ -519,6 +556,7 @@ export function createTurnPhaseRuntime(input: {
         traceId,
         async () => {
           await setPhaseStatus(name, "running");
+          assertLockHeld(`before executing phase "${name}"`);
           beginPhaseProfiling(name);
           maybeInjectTurnFault(name, null);
           Sentry.addBreadcrumb({
@@ -542,8 +580,10 @@ export function createTurnPhaseRuntime(input: {
     );
 
     async function completePhase(result: T): Promise<T> {
+      assertLockHeld(`after executing phase "${name}"`);
       const phaseDurationMs = Date.now() - phaseStart;
       if (onPhaseCompleted) await onPhaseCompleted({ name, result });
+      assertLockHeld(`before completing phase "${name}"`);
       Sentry.addBreadcrumb({
         category: "turn.phase",
         message: `Phase "${name}" completed`,
@@ -630,14 +670,24 @@ export function createTurnPhaseRuntime(input: {
           if (!stored) throw new Error("result is not a storable completion result");
           await setPhaseStatus(name, "completed", { ...completionTelemetry, result: stored });
         } catch (persistErr) {
+          if (persistErr instanceof TurnLockLostError) throw persistErr;
           throw new TurnPhaseCompletionPersistError(name, persistErr);
         }
         return result;
       }
-      const completedWrite = setPhaseStatus(name, "completed", completionTelemetry).catch((err) =>
-        console.warn(`[Turn] Failed to mark phase "${name}" completed`, err)
-      );
-      if (turnLockFenceActive()) await completedWrite;
+      const completedWrite = setPhaseStatus(name, "completed", {
+        ...completionTelemetry,
+        checkpoint,
+      }).catch((err) => {
+        if (err instanceof TurnLockLostError) {
+          if (checkpoint || turnLockFenceActive()) throw err;
+          return;
+        }
+        if (checkpoint)
+          throw new TurnResumeRefusedError(`Could not persist the completion of ${name}.`);
+        console.warn(`[Turn] Failed to mark phase "${name}" completed`, err);
+      });
+      if (checkpoint || turnLockFenceActive()) await completedWrite;
       return result;
     }
 
@@ -649,7 +699,7 @@ export function createTurnPhaseRuntime(input: {
         stopError = err;
         throw err;
       }
-      if (err instanceof TurnPhaseCompletionPersistError) {
+      if (err instanceof TurnPhaseCompletionPersistError || err instanceof TurnResumeRefusedError) {
         // Writes landed, so this is not a phase failure to log and continue past.
         // The in-memory status stays "running"; the turn aborts and a resume
         // treats the phase as interrupted.
@@ -687,7 +737,10 @@ export function createTurnPhaseRuntime(input: {
           reason: err instanceof TurnMustStopError ? "mustStop" : "other",
           message: storedMessage,
           ...(substeps ? { substeps } : {}),
-        }).catch((setErr) => console.warn(`[Turn] Failed to mark phase "${name}" failed`, setErr));
+        }).catch((setErr) => {
+          if (setErr instanceof TurnLockLostError) return;
+          console.warn(`[Turn] Failed to mark phase "${name}" failed`, setErr);
+        });
       const initialFailureWrite = persistFailure(
         drained ? peekPhaseSubsteps(name) : takePhaseSubsteps(name)
       );
@@ -698,6 +751,7 @@ export function createTurnPhaseRuntime(input: {
         // the phase status. Serialize them so a slow first write cannot land
         // last and overwrite substeps recorded while the callback drained.
         await initialFailureWrite;
+        assertLockHeld(`after draining phase "${name}"`);
         if (lateFailure.value instanceof TurnMustStopError) {
           await setPhaseStatus(name, "failed", {
             reason: "mustStop",
@@ -725,6 +779,9 @@ export function createTurnPhaseRuntime(input: {
         }
         const finalSubsteps = takePhaseSubsteps(name);
         if (finalSubsteps) await persistFailure(finalSubsteps);
+      } else if (checkpoint) {
+        await initialFailureWrite;
+        assertLockHeld(`after failing phase "${name}"`);
       } else {
         void initialFailureWrite;
       }
@@ -741,6 +798,7 @@ export function createTurnPhaseRuntime(input: {
       }
       return null;
     } finally {
+      lockLostListeners.delete(rejectLockLost);
       endPhaseProfiling(name);
       clearInterval(heartbeatTimer);
       if (timeoutId) clearTimeout(timeoutId);

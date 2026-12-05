@@ -54,6 +54,27 @@ export async function getPoliticalCabinetContribution(
   const doc = await db
     .collection<PoliticalCabinetContributionDoc>(COLLECTION)
     .findOne({ _id: countryId });
+  return cabinetContributionSnapshot(doc);
+}
+
+export async function loadPoliticalCabinetContributions(
+  db: Db,
+  countryIds: string[]
+): Promise<Map<string, PoliticalCabinetContributionSnapshot>> {
+  if (countryIds.length === 0) return new Map();
+  const docs = await db
+    .collection<PoliticalCabinetContributionDoc>(COLLECTION)
+    .find(
+      { _id: { $in: countryIds } },
+      { projection: { contribution: 1, regional: 1, sources: 1 } }
+    )
+    .toArray();
+  return new Map(docs.map((doc) => [doc._id, cabinetContributionSnapshot(doc)]));
+}
+
+function cabinetContributionSnapshot(
+  doc: PoliticalCabinetContributionDoc | null
+): PoliticalCabinetContributionSnapshot {
   return {
     contribution: doc?.contribution ?? {},
     regional: doc?.regional ?? {},

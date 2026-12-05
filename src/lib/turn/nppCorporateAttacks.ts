@@ -15,7 +15,7 @@ import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
  * resolve identically. Aggression is bounded: only `aggressive`-archetype corps
  * attack, only with surplus cash + MS, and only once per `ATTACK_COOLDOWN_TURNS`.
  *
- * Gating: `nppAutonomyAtLeast(attacker.countryId, "v2")`. No-op below v2 or
+ * Gating: World autonomy v2 and above. No-op below v2 or
  * where autonomy is off.
  */
 
@@ -51,7 +51,7 @@ import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFla
 import { deriveCeoArchetype } from "./ceoArchetype";
 import { logWireEvent, wireHeadlineSectorAttack } from "@/lib/wireEvent";
 import { createNotification } from "@/lib/notifications";
-import { nppAutonomyAtLeast } from "@/lib/nppAutonomy/featureFlag";
+import { getNppAutonomyLevel, nppAutonomyLevelAtLeast } from "@/lib/nppAutonomy/featureFlag";
 import {
   canAttackDefender,
   canNotifyPlayer,
@@ -547,10 +547,8 @@ export async function runNppCorporateAttacks(
   currentTurn: number,
   now: Date
 ): Promise<number> {
-  // Economic aggression is decoupled from the political autonomy tier: this
-  // phase carries its own per-attacker nppAutonomyAtLeast(v2) gate, so raising
-  // political autonomy (e.g. to v3 for government formation) does not by itself
-  // make NPP corps attack owned sectors.
+  // At v2 both player-enabled countries and autonomous countries can attack.
+  if (!nppAutonomyLevelAtLeast(await getNppAutonomyLevel(db), "v2")) return 0;
   const nppCorps = await (
     await getCorporationsCollection(db)
   )
@@ -577,10 +575,8 @@ export async function runNppCorporateAttacks(
     .toArray();
   if (nppCorps.length === 0) return 0;
 
-  // Hydrate CEO NPP personalities, FX rates, market mode, and country autonomy in parallel.
   const ceoIds = nppCorps.map((c) => c.ceoId).filter(Boolean);
-  const distinctCountries = [...new Set(nppCorps.map((c) => c.countryId))];
-  const [npps, fxByCurrency, marketMode, autonomyEntries] = await Promise.all([
+  const [npps, fxByCurrency, marketMode] = await Promise.all([
     ceoIds.length
       ? getNppsCollection(db).then((col) =>
           col.find({ _id: { $in: ceoIds } }, { projection: { personality: 1 } }).toArray()
@@ -588,20 +584,13 @@ export async function runNppCorporateAttacks(
       : Promise.resolve([]),
     loadFxRatesByCurrency(db),
     getMarketSystemModeForDb(db),
-    Promise.all(
-      distinctCountries.map(
-        async (countryId) => [countryId, await nppAutonomyAtLeast(db, countryId, "v2")] as const
-      )
-    ),
   ]);
   const personalityByNpp = new Map(npps.map((n) => [n._id.toString(), n.personality]));
   const plantsEnabled = marketAtLeast(marketMode, "plants");
-  const autonomyByCountry = new Map<string, boolean>(autonomyEntries);
 
   // Cheap in-memory filters first — only corps that pass ALL of them need
   // the expensive sector/defender lookups below.
   const eligibleAttackers = nppCorps.filter((attacker) => {
-    if (!autonomyByCountry.get(attacker.countryId)) return false;
     const personality = personalityByNpp.get(attacker.ceoId?.toString() ?? "");
     if (!personality || deriveCeoArchetype(personality) !== "aggressive") return false;
     if (

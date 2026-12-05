@@ -111,7 +111,21 @@ export const NPP_ACTIONS_PER_CYCLE = 4;
  * An NPP as this phase reads it: everything except the large `policies`
  * blob, which this phase never touches.
  */
-type NppWithoutPolicies = Omit<NPP, "policies">;
+const NPP_ACTION_PROJECTION = {
+  _id: 1,
+  countryId: 1,
+  homeState: 1,
+  party: 1,
+  sequentialId: 1,
+  currentOffice: 1,
+  actionPoints: 1,
+  funds: 1,
+  donorBaseLevel: 1,
+  favorability: 1,
+  politicalInfluence: 1,
+  personality: 1,
+} as const;
+type NppActionRow = Pick<NPP, keyof typeof NPP_ACTION_PROJECTION>;
 
 export interface NppActionProcessingResult {
   nppsProcessed: number;
@@ -172,7 +186,7 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
   const cycleTurn = currentTurn % ACTION_PROCESSING_INTERVAL === 0;
   const [{ level, preset }, config] = await Promise.all([
     getNppAutonomyWorldContext(db),
-    gameConfigCollection(db).findOne({ _id: "default" }),
+    gameConfigCollection(db).findOne({ _id: "default" }, { projection: { nppEconomyEnabled: 1 } }),
   ]);
   const staggered = nppAutonomyLevelAtLeast(level, NPP_ENGINE_LEVEL);
   if (!cycleTurn && !staggered) {
@@ -272,18 +286,10 @@ async function runNppActions(db: Db, currentTurn: number): Promise<NppActionProc
     signalLookup = await buildNppSignalLookup(db, currentTurn, econScopeCountries, partiesByKey);
   }
 
-  // Query NPPs with at least 1 action point. Technocrat NPPs (e.g.
-  // autonomous central-bank chairs) are excluded via isTechnocrat: { $ne: true }
-  // — they hold non-political office and don't take campaign actions.
-  // `policies` is ~30KB of the ~31KB NPP document (94%), and nothing in this
-  // phase reads it. Without the projection the turn deserializes roughly 50MB
-  // of policy positions per pass and throws them away: BSON decode plus the
-  // garbage collecting of it measured as 44% of a singleplayer turn's CPU,
-  // against under 8% for all game logic combined. Typed as the projected shape
-  // so nothing downstream can assume a field that is no longer fetched.
-  const cursor = nppsCollection<NppWithoutPolicies>(db).find(
+  // Technocrats hold non-political offices and do not take campaign actions.
+  const cursor = nppsCollection(db).find<NppActionRow>(
     { retiredAt: null, actionPoints: { $gte: 1 }, isTechnocrat: { $ne: true } },
-    { projection: { policies: 0 } }
+    { projection: NPP_ACTION_PROJECTION }
   );
 
   const nppOps: {
