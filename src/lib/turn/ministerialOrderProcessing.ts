@@ -154,7 +154,9 @@ export async function processMinisterialOrders(
   const { expired: ordersExpired } = await expireMinisterialOrders(db, currentTurn);
 
   // 2. Fetch active orders for metric application (all countries)
-  const activeOrders = await ordersCol.find({ active: true }).toArray();
+  const activeOrders = await ordersCol
+    .find({ active: true }, { projection: { countryId: 1, characterId: 1, effects: 1 } })
+    .toArray();
 
   // Statecraft: scale each order's effect magnitude by the issuing minister's
   // stat (gentle ±20%). Batch-load the issuers' stats once. Unmigrated ministers

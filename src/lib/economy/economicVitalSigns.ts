@@ -276,8 +276,42 @@ export async function snapshotEconomicVitalSigns(
         }
       )
       .toArray(),
-    commodityPricesCollection(db).find({}).toArray(),
-    commoditySourcingFlowsCollection<CommoditySourcingDoc>(db).find({ turn }).toArray(),
+    commodityPricesCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            commodity: 1,
+            basePrice: 1,
+            stateDemand: 1,
+            stateSupply: 1,
+            stateDeliveredSupply: 1,
+            statePlacedSupply: 1,
+            globalDemand: 1,
+            globalSupply: 1,
+            demandTruncatedUnits: 1,
+            latentShortageMultiple: 1,
+          },
+        }
+      )
+      .toArray(),
+    commoditySourcingFlowsCollection<CommoditySourcingDoc>(db)
+      .find(
+        { turn },
+        {
+          projection: {
+            demandUnitsIntent: 1,
+            intraStateUnits: 1,
+            interStateUnits: 1,
+            importUnits: 1,
+            unmetUnits: 1,
+            toleranceBoundUnits: 1,
+            capacityBoundUnits: 1,
+            shortageResponsiveUnits: 1,
+          },
+        }
+      )
+      .toArray(),
     // This diagnostics pass needs only commodity-flow inputs, production-health
     // readings, and the market-formation identity fields below. An exclusion
     // projection still decoded every other scalar on ~4,500 sectors; this
@@ -374,7 +408,25 @@ export async function snapshotEconomicVitalSigns(
       { _id: "global" },
       { projection: { "entries.totalWealth": 1 } }
     ),
-    moneySupplySnapshotsCollection(db).find({ turn }).toArray(),
+    moneySupplySnapshotsCollection(db)
+      .find(
+        { turn },
+        {
+          projection: {
+            countryId: 1,
+            currencyCode: 1,
+            accountingVersion: 1,
+            annualizedM2GrowthPct: 1,
+            m1: 1,
+            m2: 1,
+            externalBroadMoney: 1,
+            bankDeposits: 1,
+            creditOutstanding: 1,
+            excludedBondPoolCash: 1,
+          },
+        }
+      )
+      .toArray(),
     ledgerReconciliationsCollection<LedgerReconciliation>(db).findOne({ turn }),
     balanceSnapshotsCollection<BalanceSnapshot>(db).findOne(
       { turn },
@@ -383,7 +435,9 @@ export async function snapshotEconomicVitalSigns(
     loadLedgerTurnover(db, windowStart, turn),
     ledgerEntriesCollection(db).countDocuments({ turn: { $gte: windowStart, $lte: turn } }),
     resolveFormalizedGroups(db),
-    exchangeRatesCollection(db).find({}).toArray(),
+    exchangeRatesCollection(db)
+      .find({}, { projection: { currencyCode: 1, rate: 1, capitalControls: 1 } })
+      .toArray(),
     // Ring-fenced money lives on corporations, outside the ledger: active bank
     // charter reserves plus share-escrow balances. Narrow projection on
     // purpose: only the classification and balance fields below are read.

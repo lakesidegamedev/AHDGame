@@ -197,6 +197,7 @@ async function announceApprovalSwings(
   before: ReadonlyMap<CountryId, number>,
   after: ReadonlyMap<CountryId, number>
 ): Promise<void> {
+  const posts: Promise<void>[] = [];
   for (const id of ids) {
     const was = before.get(id);
     const now = after.get(id);
@@ -211,6 +212,9 @@ async function announceApprovalSwings(
     const storyId = new ObjectId(
       createHash("sha1").update(`approval-swing:${id}:${turn}`).digest("hex").slice(0, 24)
     );
-    await createSystemNewsPost(story.content, "general", { title: story.title, id: storyId, db });
+    posts.push(
+      createSystemNewsPost(story.content, "general", { title: story.title, id: storyId, db })
+    );
   }
+  await Promise.all(posts);
 }
