@@ -342,6 +342,17 @@ describe("a corporation founded in the world's start year", () => {
       }
     });
 
+    it(`${preset} (${year}): total-only selector matches the breakdown`, () => {
+      for (const type of SECTOR_TYPES) {
+        const corp = { type, unlockedTechNodeIds: autoGrantedNodeIds(type, year) };
+        for (const sectorType of SECTOR_TYPES)
+          for (const context of [off, baseline])
+            expect(getSectorTechEffectsForYear(corp, sectorType, year, context)).toEqual(
+              getSectorTechEffectBreakdown(corp, sectorType, year, context).total
+            );
+      }
+    });
+
     it(`${preset} (${year}): baseline mode leaves the researched part at zero and the total as it was`, () => {
       for (const type of SECTOR_TYPES) {
         const corp = { type, unlockedTechNodeIds: autoGrantedNodeIds(type, year) };

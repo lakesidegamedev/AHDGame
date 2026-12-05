@@ -371,6 +371,8 @@ export function prepareProducerPhysicalSector(input: {
   inputPriceHeadroom: number;
   /** Shared era prices for this preparation call; site price ratios remain local. */
   basePrices?: Readonly<Record<CommodityType, number>>;
+  resolvedTechEffects?: ReturnType<typeof getSectorTechEffectsForYear>;
+  strategyRatesCache?: Map<string, ReturnType<typeof getEffectiveStrategyRates>>;
 }) {
   const { env, corporation: corp, sector } = input;
   const { lookups, currentTurn, currentYear } = env;
@@ -396,37 +398,46 @@ export function prepareProducerPhysicalSector(input: {
     countryId
   );
   const operatingType = sector.sectorType;
-  const transitionTech = withEnergyTransition(
-    env.techTreesEnabled && currentYear != null
-      ? withSunsetPenalty(
-          getSectorTechEffectsForYear(
-            corp,
-            sector.sectorType,
-            currentYear,
-            legacyTechContextFromLookups(lookups)
-          ),
-          operatingType,
-          sector.strategyId,
-          currentYear
-        )
-      : NEUTRAL_TECH_EFFECTS,
-    lookups.energyTransition,
-    sector,
-    operatingType,
-    currentYear
-  );
+  const transitionTech =
+    input.resolvedTechEffects ??
+    withEnergyTransition(
+      env.techTreesEnabled && currentYear != null
+        ? withSunsetPenalty(
+            getSectorTechEffectsForYear(
+              corp,
+              sector.sectorType,
+              currentYear,
+              legacyTechContextFromLookups(lookups)
+            ),
+            operatingType,
+            sector.strategyId,
+            currentYear
+          )
+        : NEUTRAL_TECH_EFFECTS,
+      lookups.energyTransition,
+      sector,
+      operatingType,
+      currentYear
+    );
   // Automation levies are paid to the treasury at settlement, not folded into input rates.
   const tech = transitionTech;
-  const strategyRates = getEffectiveStrategyRates(
-    sector.sectorType,
-    sector.strategyId ?? "standard",
-    sector.transitionFromStrategyId,
-    sector.transitionStartTurn,
-    currentTurn,
-    lookups.preset,
-    lookups.hardwareInputReliefStartTurn,
-    { advertisingInput: env.advertisingInput === true }
-  );
+  const strategyKey =
+    !sector.transitionFromStrategyId && sector.transitionStartTurn == null
+      ? `${sector.sectorType}|${sector.strategyId ?? "standard"}|${currentYear ?? ""}|${lookups.preset ?? ""}|${lookups.hardwareInputReliefStartTurn ?? ""}|${env.advertisingInput === true}`
+      : null;
+  const strategyRates =
+    (strategyKey && input.strategyRatesCache?.get(strategyKey)) ??
+    getEffectiveStrategyRates(
+      sector.sectorType,
+      sector.strategyId ?? "standard",
+      sector.transitionFromStrategyId,
+      sector.transitionStartTurn,
+      currentTurn,
+      lookups.preset,
+      lookups.hardwareInputReliefStartTurn,
+      { advertisingInput: env.advertisingInput === true }
+    );
+  if (strategyKey) input.strategyRatesCache?.set(strategyKey, strategyRates);
   // A store makes nothing; its capacity is sized against a fixed goods mix.
   const baseRates =
     sector.sectorType === "retail"
@@ -535,7 +546,7 @@ export function prepareProducerPhysicalSector(input: {
       const reference =
         prices[commodity] * (ratio ?? lookups.priceRatioByCommodity.get(commodity) ?? 1);
       // Uniform clearing-price follow for ALL commodities (including freight,
-      // construction, healthcare, real estate — no scope special-case).
+      // construction, healthcare, real estate - no scope special-case).
       const cleared =
         (env.clearingReferenceStage ?? 0) >= 1
           ? env.lastClearingPriceByCommodity?.get(commodity)

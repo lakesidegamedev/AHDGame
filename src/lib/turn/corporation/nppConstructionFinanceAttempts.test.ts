@@ -72,6 +72,28 @@ describe("NPP construction finance attempts", () => {
     });
   });
 
+  it("skips later larger requests to a bank after a reserve refusal", async () => {
+    const db = createMockDb();
+    const bankId = new ObjectId();
+    const requests = [candidate(200), candidate(300), candidate(80)].map(
+      (request: NppConstructionFinanceCandidate) => ({
+        ...request,
+        bankId,
+      })
+    );
+    const result = await attemptNppConstructionFinance({
+      db: db as never,
+      turn: 734,
+      requests,
+      backlogCount: 0,
+    });
+    expect(
+      vi.mocked(requestConstructionFinance).mock.calls.map(([request]) => request.principal)
+    ).toEqual([200, 80]);
+    expect(result.failed).toBe(2);
+    expect(result.pending).toBe(1);
+  });
+
   it.each([true, false])(
     "batches claims and receipts with manual approval %s",
     async (requireApproval) => {

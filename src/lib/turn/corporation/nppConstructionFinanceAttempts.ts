@@ -97,11 +97,24 @@ export async function attemptNppConstructionFinance(input: {
   });
 
   const results: Awaited<ReturnType<typeof requestConstructionFinance>>[] = [];
+  const blockedPrincipalByBank = new Map<string, number>();
   for (const wave of waves) {
     await runInLanes(wave, 10, async (index) => {
       const request = requests[index]!;
+      const bankId = request.bankId.toHexString();
+      const blockedAt = blockedPrincipalByBank.get(bankId);
+      if (blockedAt !== undefined && request.principal >= blockedAt) {
+        results[index] = { ok: false, error: "Bank reserves or liquidity are exhausted" };
+        return;
+      }
       const finish = published.get(request);
-      results[index] = finish ? await finish() : await requestConstructionFinance(request);
+      const result = finish ? await finish() : await requestConstructionFinance(request);
+      results[index] = result;
+      if (!result.ok && /(?:reserves|liquidity|lendable headroom)/i.test(result.error))
+        blockedPrincipalByBank.set(
+          bankId,
+          Math.min(blockedPrincipalByBank.get(bankId) ?? Infinity, request.principal)
+        );
     });
   }
   for (const result of results) {

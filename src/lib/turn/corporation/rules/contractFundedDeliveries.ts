@@ -11,7 +11,7 @@
  */
 
 import {
-  forEachProducerTradeFlow,
+  forEachProducerTradeFlowIndexed,
   producerTradeFlows,
   type ProducerTradeReceipt,
 } from "@/lib/market/producerMarket/rules";
@@ -238,21 +238,29 @@ export function fundedSupplySettlementSummary(
     }
   }
 
-  forEachProducerTradeFlow(receipt, (kind, offer, order, units) => {
-    if (kind !== "sale" || offer.accountId === order.accountId) return;
-    if (!(Number.isFinite(units) && units > 0)) return;
-    const totalKey = pairIndex.get(offer.accountId)?.get(order.accountId)?.get(order.commodity);
-    if (totalKey === undefined) return;
-    pairFlows.set(totalKey, (pairFlows.get(totalKey) ?? 0) + units);
-    if (offer.stateId) {
-      const localKey = fundedPairFlowKey(
-        offer.accountId,
-        order.accountId,
-        `${order.commodity}@${offer.stateId}`
-      );
-      pairFlows.set(localKey, (pairFlows.get(localKey) ?? 0) + units);
-    }
-  });
+  const buyerAccountIds = new Set(agreements.map((agreement) => agreement.buyerCorpId));
+  forEachProducerTradeFlowIndexed(
+    receipt,
+    (isSale, offerIdx, orderIdx, units) => {
+      const offer = receipt.offers[offerIdx]!;
+      const order = receipt.orders[orderIdx]!;
+      if (!isSale || offer.accountId === order.accountId) return;
+      if (!(Number.isFinite(units) && units > 0)) return;
+      const totalKey = pairIndex.get(offer.accountId)?.get(order.accountId)?.get(order.commodity);
+      if (totalKey === undefined) return;
+      pairFlows.set(totalKey, (pairFlows.get(totalKey) ?? 0) + units);
+      if (offer.stateId) {
+        const localKey = fundedPairFlowKey(
+          offer.accountId,
+          order.accountId,
+          `${order.commodity}@${offer.stateId}`
+        );
+        pairFlows.set(localKey, (pairFlows.get(localKey) ?? 0) + units);
+      }
+    },
+    undefined,
+    buyerAccountIds
+  );
 
   return { pairFlows, realisedPrices };
 }
