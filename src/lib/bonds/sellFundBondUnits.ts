@@ -48,6 +48,8 @@ export async function sellFundBondHoldingsForCash(
     operationKey?: string;
     /** Preloaded thresholds shared by every sale row in the pass. */
     thresholds?: TxThresholds;
+    forexEnabled?: boolean;
+    fxRates?: Record<string, number>;
   }
 ): Promise<SellFundBondsResult> {
   const result: SellFundBondsResult = { proceedsAnchor: 0, unitsSold: 0, bondsTouched: 0 };
@@ -62,8 +64,8 @@ export async function sellFundBondHoldingsForCash(
     .toArray();
   if (bonds.length === 0) return result;
 
-  const forexEnabled = await isForexEnabled();
-  const fxRates = forexEnabled ? await loadFxRatesRecord(db) : {};
+  const forexEnabled = options?.forexEnabled ?? (await isForexEnabled());
+  const fxRates = forexEnabled ? (options?.fxRates ?? (await loadFxRatesRecord(db))) : {};
   const positions = bonds
     .map((bond) => ({
       bond,

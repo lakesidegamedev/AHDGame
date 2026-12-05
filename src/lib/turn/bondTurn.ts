@@ -1,4 +1,5 @@
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { runtimeConfig } from "@/lib/config/runtime";
 import {
   bondSettlementComponents,
   packBondSettlementComponents,
@@ -7,6 +8,7 @@ import { logger } from "@/lib/observability/logger";
 import { sovereignCouponClaimsCollection } from "@/lib/db/repositories/sovereignCouponClaims";
 import type { SovereignCouponClaimRecord } from "@/lib/banking/sovereignCouponPrefetch";
 import { frozenBondTurnInput, settleBondTurnBatches } from "./frozenBondTurnInput";
+import { hasNegativeBondIssuer } from "./bondTurnDefaultGate";
 import { withTurnValueSettlement, readTurnValueSettlement } from "./withTurnValueSettlement";
 import { recordBondCouponFees } from "./bondCouponFeeHistory";
 import { readFundedBankMaturityCash } from "./bondTurnBankMaturityCash";
@@ -121,6 +123,8 @@ const ACTIVE_BOND_PROJECTION = {
   currencyCode: 1,
   restructureHaircutPercent: 1,
 } satisfies Partial<Record<keyof Bond, 1>>;
+const { holders: _holdersProjection, ...ACTIVE_BOND_PROJECTION_WITHOUT_HOLDERS } =
+  ACTIVE_BOND_PROJECTION;
 
 async function waitForBondWork<const T extends readonly unknown[]>(
   inputs: T
@@ -157,26 +161,46 @@ async function loadFrozenBondQuotes(
   }
   if (!rates.has("USD")) rates.set("USD", 1);
 
-  const [frozenRates, frozenSpreads] = await waitForBondWork([
-    frozenBondTurnInput(
-      db,
-      "rates",
-      turn,
-      async () => [...rates].map(([currency, rate]) => ({ currency, rate })),
-      worldId
-    ),
-    frozenBondTurnInput(
-      db,
-      "spreads",
-      turn,
-      async () =>
-        [...(quoteContext?.quotes ?? [])].map(([currency, quote]) => ({
+  type PricingRow = {
+    currency?: CurrencyCode;
+    rate?: number;
+    strength?: number;
+    rates?: Array<{ currency: CurrencyCode; rate: number }>;
+    spreads?: Array<{ currency: CurrencyCode; strength?: number }>;
+  };
+  const frozen = await frozenBondTurnInput<PricingRow>(
+    db,
+    "rates",
+    turn,
+    async () => [
+      {
+        rates: [...rates].map(([currency, rate]) => ({ currency, rate })),
+        spreads: [...(quoteContext?.quotes ?? [])].map(([currency, quote]) => ({
           currency,
           strength: quote.forexSpreadStrength,
         })),
-      worldId
-    ),
-  ]);
+      },
+    ],
+    worldId
+  );
+  const frozenRates =
+    frozen[0]?.rates ??
+    frozen.flatMap((row) =>
+      row.currency && row.rate !== undefined ? [{ currency: row.currency, rate: row.rate }] : []
+    );
+  const frozenSpreads = frozen[0]?.rates
+    ? (frozen[0].spreads ?? [])
+    : await frozenBondTurnInput(
+        db,
+        "spreads",
+        turn,
+        async () =>
+          [...(quoteContext?.quotes ?? [])].map(([currency, quote]) => ({
+            currency,
+            strength: quote.forexSpreadStrength,
+          })),
+        worldId
+      );
   return {
     quoteContext,
     fxByCurrency: new Map(frozenRates.map(({ currency, rate }) => [currency, rate])),
@@ -309,10 +333,37 @@ async function processBondTurnInScope(
     db,
     "bonds",
     turn,
-    (tx) =>
-      bondsCollection(tx)
-        .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 })
-        .toArray(),
+    async (tx) => {
+      if (config?.treasuryCashLedgerEnabled !== true)
+        return bondsCollection(tx)
+          .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 })
+          .toArray();
+      const [withHolders, withoutHolders] = await Promise.all([
+        bondsCollection(tx)
+          .find(
+            {
+              matured: false,
+              $or: [{ issuerType: { $ne: "sovereign" } }, { maturityTurn: { $lte: turn } }],
+            },
+            { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 }
+          )
+          .toArray(),
+        bondsCollection(tx)
+          .find(
+            { matured: false, issuerType: "sovereign", maturityTurn: { $gt: turn } },
+            { projection: ACTIVE_BOND_PROJECTION_WITHOUT_HOLDERS, batchSize: 2_000 }
+          )
+          .toArray(),
+      ]);
+      return [
+        ...withHolders.filter(
+          (bond) => bond.issuerType !== "sovereign" || bond.maturityTurn <= turn
+        ),
+        ...withoutHolders
+          .filter((bond) => bond.issuerType === "sovereign" && bond.maturityTurn > turn)
+          .map((bond) => ({ ...bond, holders: [] })),
+      ];
+    },
     worldId
   );
   steps.mark("load.frozenActiveBonds");
@@ -750,10 +801,18 @@ async function processBondTurnInScope(
     flows.push(index);
     maturityFlowsByIssuer.set(id, flows);
   }
-  const defaultBatches = packBondSettlementComponents(components).map((ids, index) => ({
-    ids,
-    index,
-  }));
+  const canDefault =
+    !corporationActionsPaused &&
+    (await hasNegativeBondIssuer(
+      db,
+      corpIds.filter((id) => !natcorpIds.has(id))
+    ));
+  const defaultBatches = (canDefault ? packBondSettlementComponents(components) : []).map(
+    (ids, index) => ({
+      ids,
+      index,
+    })
+  );
   const defaultsByBatch: string[][] = [];
   // A connected component includes every issuer and holder a rollback can write.
   await runInLanes(defaultBatches, CORPORATE_SETTLEMENT_LANES, async ({ ids, index }) => {
@@ -1257,6 +1316,8 @@ async function processBondTurnInScope(
     [
       "tail.bondHistory",
       async () => {
+        const cadence = Math.max(1, Number(runtimeConfig.bondHistoryEveryTurns()) || 4);
+        if (turn % cadence !== 0) return;
         const settledCouponClaims = await withTurnValueSettlement(
           db,
           "bond-paid-coupons",

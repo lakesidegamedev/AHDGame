@@ -313,6 +313,7 @@ async function applyNppRedemptionsAtomically(
     await withSessionDb(db, (db) => writeNppRedemptionBatch(db, planned, now));
     return { status: "applied" };
   } catch (error) {
+    if (error instanceof NppRedemptionGuardMiss) return { status: "unavailable" };
     return { status: "failed", message: error instanceof Error ? error.message : String(error) };
   }
 }
@@ -366,17 +367,24 @@ export async function writeNppRedemptionBatch(
     { ordered: true, ...opts }
   );
 
-  // Guarded supply burn per intent, as the per-intent path does it.
+  // Aggregate each fund's guard so repeated intents debit its supply once.
+  const unitsByFund = new Map<string, { fundId: ObjectId; units: number }>();
+  for (const p of planned) {
+    const key = p.intent.fundId.toString();
+    const entry = unitsByFund.get(key) ?? { fundId: p.intent.fundId, units: 0 };
+    entry.units += p.intent.units;
+    unitsByFund.set(key, entry);
+  }
   const burn = await indexFundsCollection<IndexFund>(db).bulkWrite(
-    planned.map((p) => ({
+    [...unitsByFund.values()].map(({ fundId, units }) => ({
       updateOne: {
-        filter: { _id: p.intent.fundId, unitSupply: { $gte: p.intent.units } },
-        update: { $inc: { unitSupply: -p.intent.units }, $set: { updatedAt: now } },
+        filter: { _id: fundId, unitSupply: { $gte: units } },
+        update: { $inc: { unitSupply: -units }, $set: { updatedAt: now } },
       },
     })),
     { ordered: true, ...opts }
   );
-  if (burn.matchedCount !== planned.length) throw new NppRedemptionGuardMiss();
+  if (burn.matchedCount !== unitsByFund.size) throw new NppRedemptionGuardMiss();
 
   await indexFundRedemptionQueueCollection<IndexFundRedemptionQueueEntry>(db).insertMany(
     planned.map((p) => queueEntryFor(p, now) as IndexFundRedemptionQueueEntry),

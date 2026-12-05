@@ -69,6 +69,43 @@ function makeHarness(newTurn = 1000) {
 }
 
 describe("stateEffectsAndNationalAggregation phase ordering", () => {
+  it("staggers state ownership concentration and allows an every-turn override", async () => {
+    const skipped = makeHarness(1000);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      skipped.context as never,
+      skipped.runtime as never
+    );
+    expect(skipped.events).not.toContain("start:stateOwnershipConcentration");
+    const due = makeHarness(1003);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      due.context as never,
+      due.runtime as never
+    );
+    expect(due.events).toContain("start:stateOwnershipConcentration");
+    vi.stubEnv("AHD_SOCI_EVERY_TURNS", "1");
+    const everyTurn = makeHarness(1000);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      everyTurn.context as never,
+      everyTurn.runtime as never
+    );
+    expect(everyTurn.events).toContain("start:stateOwnershipConcentration");
+    vi.unstubAllEnvs();
+  });
+
+  it("runs political metrics on its staggered turn", async () => {
+    const skipped = makeHarness(1000);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      skipped.context as never,
+      skipped.runtime as never
+    );
+    expect(skipped.events).not.toContain("start:politicalMetricsDynamics");
+    const due = makeHarness(1001);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      due.context as never,
+      due.runtime as never
+    );
+    expect(due.events).toContain("start:politicalMetricsDynamics");
+  });
   it("serializes the stateMetrics writers: crisisTurn → ministerialOrders → policyEffects", async () => {
     const { events, runtime, context } = makeHarness();
 
@@ -185,7 +222,7 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
     });
   });
 
-  it("keeps game-read snapshots in the lock and leaves pure reporting to after it", async () => {
+  it("leaves reporting snapshots to the post-lock phases", async () => {
     const { events, runtime, context } = makeHarness();
 
     await stateEffectsAndNationalAggregationPhase.execute(context as never, runtime as never);
@@ -196,9 +233,10 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
       return i;
     };
 
-    expect(idx("end:longHorizonContext")).toBeLessThan(idx("start:approvalSnapshot"));
-    for (const phase of ["approvalSnapshot", "interestRateSnapshot"]) idx(`end:${phase}`);
+    idx("end:longHorizonContext");
     for (const phase of [
+      "approvalSnapshot",
+      "interestRateSnapshot",
       "metricHistory",
       "stockExchangeSnapshot",
       "wealthListSnapshot",
@@ -220,9 +258,6 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
       expect(events).not.toContain(`start:${phase}`);
     }
 
-    // Result bookkeeping is unchanged when the snapshot phases return null.
-    expect(context.phaseResults).toMatchObject({
-      approvalSnapshot: { countriesProcessed: 0 },
-    });
+    expect(context.phaseResults.approvalSnapshot).toBeUndefined();
   });
 });

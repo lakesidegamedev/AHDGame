@@ -61,6 +61,13 @@ export type DeployBondReserveResult = {
   countryId: CountryId;
 };
 
+export type PlannedFundBondPurchase = {
+  fund: IndexFund;
+  plan: BondPurchasePlan;
+  now: Date;
+  hadHolder: boolean;
+};
+
 /** Equal-notional auction slice, recomputed as issues fill so leftovers redistribute. */
 export function bondAllocationBudgetForIssue(
   remainingBudgetAnchor: number,
@@ -175,6 +182,18 @@ export async function deployBondReserveFromCash(
   );
 }
 
+/** Plan in stable fund order against pass-owned issue and pool snapshots. */
+export async function planBondReserveDeployment(
+  db: Db,
+  fund: IndexFund,
+  bondPrincipalAnchor: number,
+  options: NonNullable<Parameters<typeof deployBondReserve>[3]> & {
+    planSink: PlannedFundBondPurchase[];
+  }
+): Promise<DeployBondReserveResult> {
+  return deployBondReserve(db, fund, bondPrincipalAnchor, options);
+}
+
 async function deployBondReserve(
   db: Db,
   fund: IndexFund,
@@ -217,6 +236,7 @@ async function deployBondReserve(
      * Pass-level sink for ledger rows from purchases that settle individually.
      */
     ledgerSink?: TxInput[];
+    planSink?: PlannedFundBondPurchase[];
   }
 ): Promise<DeployBondReserveResult> {
   const breakdown = computeFundAllocationBreakdown(fund, {
@@ -376,6 +396,24 @@ async function deployBondReserve(
     }
     if (thresholds) await emitTxBulk(db, entries, thresholds);
   };
+
+  if (options?.planSink) {
+    return runPass(async (bond, units, limits) => {
+      if (bond.sovereignMaturityClaim) return null;
+      const hadHolder = (bond.holders ?? []).some((holder) => holder.fundId?.equals(fund._id));
+      const result = await planBondUnitsForFund(db, fund, bond, units, {
+        bondPools,
+        fxRates,
+        ...limits,
+      });
+      if (!result.ok) return null;
+      const now = new Date();
+      options.planSink!.push({ fund, plan: result.plan, now, hadHolder });
+      advanceBondPoolSnapshot(bondPools, result.plan.currency, result.plan.costLocal);
+      candidateSource?.applyPurchase(bond, fund._id, result.plan.units, result.plan.pricePerUnit);
+      return result.plan;
+    });
+  }
 
   if (options?.settleInTransaction) {
     // Plan against a copy of the pool snapshot so a fallback starts clean.

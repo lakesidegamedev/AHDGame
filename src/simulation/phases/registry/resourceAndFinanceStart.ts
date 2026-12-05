@@ -287,13 +287,45 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
 
         // Private-bank deposits/loans - AFTER savingsInterestTurn so CB-held
         // accounts mint first and bank-held accounts are paid from bank cash here.
-        const bankingResult = await runtime.runPhase(
-          "bankingTurn",
-          selectPhaseImplementation(context.engine, "bankingTurn", {
-            v1: () => processBankingTurn(context.db, newTurn),
-            v2: () => processBankingTurnV2(context.db, newTurn),
-          })
-        );
+        const [bankingResult, prospectResult, macroSphereResult] = await Promise.all([
+          runtime.runPhase(
+            "bankingTurn",
+            selectPhaseImplementation(context.engine, "bankingTurn", {
+              v1: () => processBankingTurn(context.db, newTurn),
+              v2: () => processBankingTurnV2(context.db, newTurn),
+            })
+          ),
+          (async () => {
+            if (await isProspectingEnabled(config)) {
+              const prospectEraYear = (await getEraContext(context.db)).year;
+              return runtime.runPhase("prospectingResolution", () =>
+                resolveProspects(context.db, newTurn, context.realNow, undefined, prospectEraYear, {
+                  extractionRebalanceShare: resolveLiveExtractionRebalanceShare(config, newTurn),
+                })
+              );
+            }
+            await runtime.markPhaseSkipped(
+              "prospectingResolution",
+              "featureDisabled",
+              "Skipped because resource prospecting is disabled."
+            );
+            return null;
+          })(),
+          (async () => {
+            const macroCountryResult = await runtime.runPhase("macroCountryTurn", () =>
+              processMacroCountryTurn(context.db, newTurn)
+            );
+            const sphereSponsorResult = await runtime.runPhase("sphereSponsorTurn", async () => {
+              const access = await getAllCountryAccess(context.db);
+              const controllerBySponsor = new Map<string, SphereSponsorController>();
+              for (const [countryId, row] of Object.entries(access)) {
+                controllerBySponsor.set(countryId, row.enabledForPlayers ? "player" : "npp");
+              }
+              return processSphereSponsorTurn(context.db, newTurn, controllerBySponsor);
+            });
+            return { macroCountryResult, sphereSponsorResult };
+          })(),
+        ]);
         if (bankingResult) {
           phaseResults.bankingTurn = {
             banksProcessed: bankingResult.banksProcessed,
@@ -306,55 +338,14 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           };
         }
 
-        const [savingsShadowResult, pensionResult, prospectResult, macroSphereResult] =
-          await Promise.all([
-            runtime.runPhase("savingsShadowTurn", () =>
-              processSavingsShadowTurn(context.db, newTurn)
-            ),
-            runtime.runPhase("pensionTurn", () =>
-              runPensionTurn(context.db, newTurn, context.rerunSafe)
-            ),
-            (async () => {
-              if (await isProspectingEnabled(config)) {
-                const prospectEraYear = (await getEraContext(context.db)).year;
-                return runtime.runPhase("prospectingResolution", () =>
-                  resolveProspects(
-                    context.db,
-                    newTurn,
-                    context.realNow,
-                    undefined,
-                    prospectEraYear,
-                    {
-                      extractionRebalanceShare: resolveLiveExtractionRebalanceShare(
-                        config,
-                        newTurn
-                      ),
-                    }
-                  )
-                );
-              }
-              await runtime.markPhaseSkipped(
-                "prospectingResolution",
-                "featureDisabled",
-                "Skipped because resource prospecting is disabled."
-              );
-              return null;
-            })(),
-            (async () => {
-              const macroCountryResult = await runtime.runPhase("macroCountryTurn", () =>
-                processMacroCountryTurn(context.db, newTurn)
-              );
-              const sphereSponsorResult = await runtime.runPhase("sphereSponsorTurn", async () => {
-                const access = await getAllCountryAccess(context.db);
-                const controllerBySponsor = new Map<string, SphereSponsorController>();
-                for (const [countryId, row] of Object.entries(access)) {
-                  controllerBySponsor.set(countryId, row.enabledForPlayers ? "player" : "npp");
-                }
-                return processSphereSponsorTurn(context.db, newTurn, controllerBySponsor);
-              });
-              return { macroCountryResult, sphereSponsorResult };
-            })(),
-          ]);
+        const [savingsShadowResult, pensionResult] = await Promise.all([
+          runtime.runPhase("savingsShadowTurn", () =>
+            processSavingsShadowTurn(context.db, newTurn)
+          ),
+          runtime.runPhase("pensionTurn", () =>
+            runPensionTurn(context.db, newTurn, context.rerunSafe)
+          ),
+        ]);
         if (savingsShadowResult) {
           phaseResults.savingsShadowTurn = {
             mode: savingsShadowResult.mode,

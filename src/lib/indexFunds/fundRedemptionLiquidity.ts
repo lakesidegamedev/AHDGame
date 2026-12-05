@@ -174,7 +174,7 @@ export type SellHoldingsForRedemptionResult = {
   undo?: () => Promise<void>;
 };
 
-type CorpQuoteRow = Pick<
+export type CorpQuoteRow = Pick<
   Corporation,
   | "_id"
   | "name"
@@ -199,6 +199,11 @@ export async function sellFundHoldingsForRedemptionCash(
     session?: ClientSession;
     note?: string;
     corporationIds?: import("mongodb").ObjectId[];
+    corps?: readonly CorpQuoteRow[];
+    equityPools?: Map<CurrencyCode, EquityMarketPool>;
+    fxByCurrency?: ReadonlyMap<CurrencyCode, number>;
+    audit?: FloatAuditContext;
+    turn?: number;
   }
 ): Promise<SellHoldingsForRedemptionResult> {
   if (!Number.isFinite(cashNeededAnchor) || cashNeededAnchor <= 0 || fund.holdings.length === 0) {
@@ -218,23 +223,24 @@ export async function sellFundHoldingsForRedemptionCash(
   const corpIds = holdingsToSell.map((h) => h.corporationId);
   const settlementDb = fundSettlementDb(db, options?.session);
   const [corps, pools, audit, fxByCurrency] = await Promise.all([
-    corporationsCollection<CorpQuoteRow>(settlementDb)
-      .find({ _id: { $in: corpIds } })
-      .project<CorpQuoteRow>({
-        _id: 1,
-        name: 1,
-        sharePrice: 1,
-        fundamentalSharePrice: 1,
-        publicFloat: 1,
-        totalShares: 1,
-        liquidCurrencyCode: 1,
-        countryId: 1,
-        shareBuybackMode: 1,
-      })
-      .toArray(),
-    loadEquityPoolsByCurrency(settlementDb),
-    loadFloatAuditContext(settlementDb, options?.session),
-    loadFxRatesByCurrency(settlementDb),
+    options?.corps ??
+      corporationsCollection<CorpQuoteRow>(settlementDb)
+        .find({ _id: { $in: corpIds } })
+        .project<CorpQuoteRow>({
+          _id: 1,
+          name: 1,
+          sharePrice: 1,
+          fundamentalSharePrice: 1,
+          publicFloat: 1,
+          totalShares: 1,
+          liquidCurrencyCode: 1,
+          countryId: 1,
+          shareBuybackMode: 1,
+        })
+        .toArray(),
+    options?.equityPools ?? loadEquityPoolsByCurrency(settlementDb),
+    options?.audit ?? loadFloatAuditContext(settlementDb, options?.session),
+    options?.fxByCurrency ?? loadFxRatesByCurrency(settlementDb),
   ]);
   const corpMap = new Map(corps.map((c) => [c._id.toString(), c]));
 
@@ -278,7 +284,7 @@ export async function sellFundHoldingsForRedemptionCash(
   let sharesSold = 0;
   let salesExecuted = 0;
   const saleUndos: Array<() => Promise<void>> = [];
-  const turn = await getCurrentTurn(settlementDb);
+  const turn = options?.turn ?? (await getCurrentTurn(settlementDb));
   for (const sale of plan) {
     if (cashRaisedAnchor >= cashNeededAnchor) break;
 

@@ -260,7 +260,8 @@ export async function serviceNamedLoanBook(
   corp: Pick<Corporation, "_id" | "name">,
   currency: CurrencyCode,
   charteredTurn: number,
-  txThresholds?: TxThresholds
+  txThresholds?: TxThresholds,
+  preloadedLoans?: readonly BankLoan[]
 ): Promise<LoanServiceResult> {
   const total: LoanServiceResult = {
     interestCollected: 0,
@@ -272,15 +273,22 @@ export async function serviceNamedLoanBook(
     replayed: false,
     partial: false,
   };
-  const loans = await bankLoansCollection(db)
-    .find({
-      bankCorporationId: corp._id,
-      borrowerType: { $in: ["character", "corporation"] },
-      status: { $in: ["current", "arrears"] },
-      lastProcessedTurn: { $ne: turn },
-      ...loanCharterEpochFilter(charteredTurn),
-    })
-    .toArray();
+  const loans = preloadedLoans
+    ? preloadedLoans.filter(
+        (loan) =>
+          loan.charteredTurn === charteredTurn ||
+          (loan.charteredTurn === undefined && loan.originatedTurn >= charteredTurn)
+      )
+    : await bankLoansCollection(db)
+        .find({
+          bankCorporationId: corp._id,
+          borrowerType: { $in: ["character", "corporation"] },
+          status: { $in: ["current", "arrears"] },
+          lastProcessedTurn: { $ne: turn },
+          ...loanCharterEpochFilter(charteredTurn),
+        })
+        .toArray();
+  if (loans.length === 0) return total;
 
   const loansByBorrower = new Map<string, typeof loans>();
   for (const loan of loans) {

@@ -274,7 +274,7 @@ describe("index fund subscribe -> redeem round trip via fundCron (#2120)", () =>
   it("subscribes via the NPP path and queues a bounded autonomous redemption that debits units and burns supply", async () => {
     const state = roundTripSeed();
 
-    const result = await runIndexFundCron(state.db, { currentTurn: 4 });
+    const result = await runIndexFundCron(state.db, { currentTurn: 4, nppCohortInterval: 1 });
 
     // The NPP subscribed this pass (4 turns' worth of the throttled budget).
     expect(result.nppInvested).toBeGreaterThan(0);
@@ -315,7 +315,7 @@ describe("index fund subscribe -> redeem round trip via fundCron (#2120)", () =>
     const state = roundTripSeed();
 
     // Turn 4: subscribe + queue the autonomous redemption.
-    await runIndexFundCron(state.db, { currentTurn: 4 });
+    await runIndexFundCron(state.db, { currentTurn: 4, nppCohortInterval: 1 });
     const entry = state.collection("indexFundRedemptionQueue").docs[0]!;
     const queuedUnits = entry.units as number;
     const nppCashAfterSubscribe = state.collection("npps").docs[0]!
@@ -325,7 +325,7 @@ describe("index fund subscribe -> redeem round trip via fundCron (#2120)", () =>
 
     // Turn 5: Pass 3c pays the queue through the NPP branch of
     // processQueuedRedemptions.
-    const result = await runIndexFundCron(state.db, { currentTurn: 5 });
+    const result = await runIndexFundCron(state.db, { currentTurn: 5, nppInvestingEnabled: false });
     expect(result).toMatchObject({ redemptionsPaid: 1, errors: [] });
 
     const fund = fundDoc(state);
@@ -365,7 +365,7 @@ describe("index fund subscribe -> redeem round trip via fundCron (#2120)", () =>
 
   it("recovers an interrupted payout through the next ordinary cron before NAV pricing", async () => {
     const state = roundTripSeed();
-    await runIndexFundCron(state.db, { currentTurn: 4 });
+    await runIndexFundCron(state.db, { currentTurn: 4, nppCohortInterval: 1 });
     const before =
       Number(fundDoc(state).cashAnchor) +
       Number(state.collection("npps").docs[0].nppInvestmentCashAnchor);
@@ -383,10 +383,13 @@ describe("index fund subscribe -> redeem round trip via fundCron (#2120)", () =>
       }
       return result;
     };
-    const failed = await runIndexFundCron(state.db, { currentTurn: 5 });
+    const failed = await runIndexFundCron(state.db, { currentTurn: 5, nppInvestingEnabled: false });
     expect(interrupted).toBe(true);
     expect(failed.errors).toHaveLength(1);
-    const recovered = await runIndexFundCron(state.db, { currentTurn: 6 });
+    const recovered = await runIndexFundCron(state.db, {
+      currentTurn: 6,
+      nppInvestingEnabled: false,
+    });
     expect(recovered.errors).toEqual([]);
     expect(recovered.redemptionsPaid).toBe(1);
     expect(state.collection("indexFundRedemptionQueue").docs[0]).toMatchObject({
@@ -400,7 +403,7 @@ describe("index fund subscribe -> redeem round trip via fundCron (#2120)", () =>
     expect(
       state.collection("indexFundTransactions").docs.filter((row) => row.kind === "redemption")
     ).toHaveLength(1);
-    await runIndexFundCron(state.db, { currentTurn: 7 });
+    await runIndexFundCron(state.db, { currentTurn: 7, nppInvestingEnabled: false });
     expect(
       state.collection("indexFundTransactions").docs.filter((row) => row.kind === "redemption")
     ).toHaveLength(1);
@@ -409,8 +412,8 @@ describe("index fund subscribe -> redeem round trip via fundCron (#2120)", () =>
   it("is a no-op round trip when nppFundRedemptionEnabled is off (no queue rows)", async () => {
     const state = roundTripSeed(seedConfig({ nppFundRedemptionEnabled: false }));
 
-    await runIndexFundCron(state.db, { currentTurn: 4 });
-    await runIndexFundCron(state.db, { currentTurn: 5 });
+    await runIndexFundCron(state.db, { currentTurn: 4, nppCohortInterval: 1 });
+    await runIndexFundCron(state.db, { currentTurn: 5, nppInvestingEnabled: false });
 
     // Subscriptions still happen (NPP investing is unrelated to the flag) but
     // nothing is ever queued for autonomous redemption.
