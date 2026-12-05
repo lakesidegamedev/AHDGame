@@ -21,7 +21,7 @@ function balanceAt(row: Document, path: string): number {
   return value == null ? 0 : typeof value === "number" ? value : NaN;
 }
 
-export type PreflightTargetRows<T extends Document = CashTarget> = Map<string, Map<string, T>>;
+export type PreflightTargetRows = Map<string, Map<string, CashTarget>>;
 
 /** Batch only balance fields; never repeat an expression for every payout recipient. */
 export async function preflightCashPrecision(
@@ -33,11 +33,11 @@ export async function preflightCashPrecision(
 }
 
 /** Same cohort read, optionally projecting extra receipt/revision fields for reuse by batch delivery. */
-export async function preflightCashPrecisionWithTargets<T extends Document = CashTarget>(
+export async function preflightCashPrecisionWithTargets(
   db: Db,
   legs: readonly MoneyMoveLeg[],
   extraFields: readonly string[] = []
-): Promise<{ valid: boolean; rows: PreflightTargetRows<T> }> {
+): Promise<{ valid: boolean; rows: PreflightTargetRows }> {
   const groups = new Map<string, CashGroup>();
   for (const leg of legs) {
     if (
@@ -60,10 +60,10 @@ export async function preflightCashPrecisionWithTargets<T extends Document = Cas
     group.legs.push(leg);
     groups.set(leg.collection, group);
   }
-  const rows: PreflightTargetRows<T> = new Map();
+  const rows: PreflightTargetRows = new Map();
   const results = await Promise.all(
     [...groups].map(async ([name, group]) => {
-      const cohort = await checkCollectionCash<T>(db, name, group, extraFields);
+      const cohort = await checkCollectionCash(db, name, group, extraFields);
       rows.set(name, cohort.byId);
       return cohort.valid;
     })
@@ -72,16 +72,16 @@ export async function preflightCashPrecisionWithTargets<T extends Document = Cas
 }
 
 /** One projected query for a collection cohort, independent of its recipient count. */
-async function checkCollectionCash<T extends Document = CashTarget>(
+async function checkCollectionCash(
   db: Db,
   name: string,
   group: CashGroup,
   extraFields: readonly string[]
-): Promise<{ valid: boolean; byId: Map<string, T> }> {
+): Promise<{ valid: boolean; byId: Map<string, CashTarget> }> {
   const paths = [...group.paths].filter(
     (path) => ![...group.paths].some((parent) => path.startsWith(`${parent}.`))
   );
-  const rows = await moneyMoveTargetsCollection<T & { _id: string | number | ObjectId }>(db, name)
+  const rows = await moneyMoveTargetsCollection<CashTarget>(db, name)
     .find(
       { _id: { $in: [...group.ids.values()] } },
       { projection: Object.fromEntries(["_id", ...paths, ...extraFields].map((path) => [path, 1])) }

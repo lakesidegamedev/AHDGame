@@ -169,13 +169,13 @@ it("acknowledges a delivered receipt after a crash without crediting again", asy
     ).status
   ).toBe("applied");
   const receiver = memory.collection("wallets").docs[0];
-  await db.collection("bankMoneyMoves").updateOne(
+  await db.collection<{ _id: string }>("bankMoneyMoves").updateOne(
     { _id: key },
     {
       $set: { status: "partial", "legs.1.applied": false },
     }
   );
-  await db.collection("wallets").updateOne(
+  await db.collection<{ _id: string }>("wallets").updateOne(
     { _id: "receiver" },
     {
       $set: {

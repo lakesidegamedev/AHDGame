@@ -70,9 +70,7 @@ function fixture(count: number) {
 }
 
 function chunkPayloadBytes(payload: Binary | string): Buffer {
-  if (typeof payload === "string") return Buffer.from(payload, "base64");
-  if (payload instanceof Binary) return Buffer.from(payload.buffer);
-  return Buffer.from(payload.buffer);
+  return typeof payload === "string" ? Buffer.from(payload, "base64") : Buffer.from(payload.buffer);
 }
 
 function decompressChunkPayload(payload: Binary | string): Buffer {

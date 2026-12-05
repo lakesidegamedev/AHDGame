@@ -361,7 +361,7 @@ export async function completeMoneyMove(
  * Returns `replayed` without touching a balance when the key is already known,
  * which is what makes every caller safe to retry.
  */
-type CashPreflightRows = PreflightTargetRows<LegTarget>;
+type CashPreflightRows = PreflightTargetRows;
 const cashTargetKey = (id: unknown) => `${typeof id}:${String(id)}`;
 
 export async function applyMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMoveResult> {
@@ -426,7 +426,7 @@ export async function applyMoneyMove(db: Db, move: MoneyMove): Promise<MoneyMove
     }
   }
   // Delivery still checks each balance atomically against concurrent changes.
-  const preflight = await preflightCashPrecisionWithTargets<LegTarget>(db, prepared, [
+  const preflight = await preflightCashPrecisionWithTargets(db, prepared, [
     PENDING_LEG,
     LEG_REVISION,
   ]);
@@ -827,14 +827,15 @@ async function deliverCashLegsInBatch(
 
   const ids = group.map((i) => legs[i].filter!._id);
   const cached = preflightRows?.get(collection);
-  const rows =
+  const rows = (
     cached && group.every((i) => cached.has(cashTargetKey(legs[i].filter!._id)))
       ? [...cached.values()]
       : await targets
           .find({ _id: { $in: ids } } as unknown as Filter<LegTarget>, {
             projection: { [PENDING_LEG]: 1, [LEG_REVISION]: 1 },
           })
-          .toArray();
+          .toArray()
+  ) as LegTarget[];
   const rowsById = new Map<string, LegTarget[]>();
   for (const row of rows) {
     const idKey = `${typeof row._id}:${String(row._id)}`;
