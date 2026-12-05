@@ -1060,6 +1060,7 @@ describe("producer turn stage timings", () => {
       "economySetupMs",
       "planningTrialMs",
       "planningPassMs",
+      "planningPasses",
       "planningTrialRuns",
       "finalClearingMs",
       "finalClearingTrialRuns",
@@ -1072,6 +1073,7 @@ describe("producer turn stage timings", () => {
         expect(n).toBeGreaterThanOrEqual(0);
       }
     expect(stored.finalClearingTrialRuns).toBeGreaterThanOrEqual(1);
+    expect(stored.planningPasses).toBe(timed.result.planning?.passes);
     expect(plain.record.stageTimingsMs).toBeDefined(); // the record always carries its own
   });
 
