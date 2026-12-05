@@ -171,7 +171,7 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
     "healthcare",
     "real_estate",
     "construction",
-    "telecom",
+    "telecommunications",
   ]);
   const criticalDomesticService =
     criticalShortage &&

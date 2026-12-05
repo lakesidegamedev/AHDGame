@@ -55,6 +55,7 @@ import {
   type ResourceOpportunity,
 } from "@/lib/corporations/queries/extractionOpportunities";
 import type { ExtractableResource } from "@/lib/constants/commodities";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { buildSectorCommoditySections } from "@/lib/corporations/queries/sectorDetailCommodities";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { scaleSiteStatement } from "@/lib/corporations/rules/siteStatement";
@@ -127,6 +128,8 @@ export async function sectorDetailForViewer(
           treasuryCashLedgerEnabled: 1,
           minimumWageLawStage: 1,
           producerMarketLiveFromTurn: 1,
+          producerConsumerEconomyStage: 1,
+          producerConsumerEconomyStartTurn: 1,
           ...RUN_REPORT_STAGE_PROJECTION,
         },
       }
@@ -417,6 +420,11 @@ export async function sectorDetailForViewer(
       stateResources,
       thisSectorMultipliers,
       governorCap: governorConfig?.marketGovernorCap,
+      consumerShare: consumerEconomyShare(
+        governorConfig?.producerConsumerEconomyStage,
+        governorConfig?.producerConsumerEconomyStartTurn,
+        currentTurn
+      ),
     });
 
     // Dynamic crisis effects must feed the same effective margin used for
