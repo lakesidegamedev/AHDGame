@@ -114,7 +114,7 @@ describe("independent debit batches", () => {
       record: { batchIndependentDebits: true },
       legs,
     };
-    expect((await applyMoneyMove(memory as unknown as Db, move)).status).toBe("partial");
+    expect((await applyMoneyMove(memory as never, move)).status).toBe("partial");
     expect(
       memory.collection("corporations").docs.find((row) => row._id === "company:payee")!.balance
     ).toBe(0);

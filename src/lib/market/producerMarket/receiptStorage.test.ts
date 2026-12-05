@@ -35,10 +35,10 @@ describe("chunked producer receipts", () => {
     expect(Buffer.from(encoded.payload, "base64").subarray(0, 4)).toEqual(
       Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
     );
-    expect(await decodeReceipt(createInMemoryDb() as unknown as Db, encoded)).toEqual(source);
+    expect(await decodeReceipt(createInMemoryDb() as never, encoded)).toEqual(source);
     const json = decompress(encoded.payload);
     expect(
-      await decodeReceipt(createInMemoryDb() as unknown as Db, {
+      await decodeReceipt(createInMemoryDb() as never, {
         ...encoded,
         payload: gzipSync(json).toString("base64"),
       })
