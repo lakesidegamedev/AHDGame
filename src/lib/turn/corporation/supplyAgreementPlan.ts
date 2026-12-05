@@ -16,14 +16,12 @@ export function isRepeatZeroDelivery(delivery: SupplyAgreementDelivery): boolean
   return (
     delivery.deliveredUnits === 0 &&
     (delivery.shortfallUnits ?? 0) === 0 &&
+    (delivery.penaltyAnchor ?? 0) === 0 &&
     (delivery.supplierCashDeltaLocal ?? 0) === 0 &&
     (delivery.buyerCashDeltaLocal ?? 0) === 0 &&
     (delivery.unpaidSettlementAnchor ?? 0) === 0 &&
     delivery.previousDeliveredUnits === 0 &&
-    delivery.previousTurn !== undefined &&
-    (delivery.marketUnitPrice === undefined ||
-      (delivery.marketUnitPrice === delivery.previousMarketUnitPrice &&
-        delivery.contractUnitPrice === delivery.previousContractUnitPrice))
+    delivery.previousTurn !== undefined
   );
 }
 export type SupplyPlanPart = Pick<
@@ -253,4 +251,33 @@ export async function replaySupplyPlan(
   if (saved.matchedCount !== receiptKeys.length)
     throw new Error("Supply receipts disappeared before projection completion");
   return parts;
+}
+
+/** Read frozen cash-plan inputs when projection delivery runs after the turn. */
+export async function loadSupplyPlanParts(
+  db: Db,
+  manifest: SupplyCashPlanManifest
+): Promise<SupplyPlanPart[]> {
+  if ((await worldIdentity(db)) !== manifest.worldId)
+    throw new Error("Supply projection world changed");
+  if (manifest.chunkKeys.length === 0) return [];
+  const rows = await bankMoneyMovesCollection<StoredPlanPart>(db)
+    .find(
+      {
+        _id: { $in: manifest.chunkKeys },
+        kind: "turn-value-settlement",
+        phase: CHUNK_PHASE,
+        status: "applied",
+        worldId: manifest.worldId,
+        turn: manifest.turn,
+      },
+      { projection: { result: 1 } }
+    )
+    .toArray();
+  const byKey = new Map(rows.map((row) => [row._id, row.result]));
+  return manifest.chunkKeys.map((key) => {
+    const part = byKey.get(key);
+    if (!part) throw new Error("Frozen supply settlement plan is incomplete");
+    return part;
+  });
 }

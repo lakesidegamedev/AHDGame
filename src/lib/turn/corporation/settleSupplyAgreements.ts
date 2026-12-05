@@ -5,6 +5,7 @@ import {
   prepareSupplyCashPlan,
   pendingSupplyCashPlans,
   replaySupplyPlan,
+  loadSupplyPlanParts,
   type SupplyPlanPart,
 } from "./supplyAgreementPlan";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
@@ -689,6 +690,7 @@ export async function settleSupplyAgreements(args: {
   now: Date;
   thresholds: TxThresholds;
   pendingProjectionsResumed?: boolean;
+  defer?: (label: string, fn: () => Promise<void>) => void;
 }): Promise<{
   settledCount: number;
   totalPremiumAnchor: number;
@@ -849,12 +851,21 @@ export async function settleSupplyAgreements(args: {
     freshParts = parts;
   });
   step.mark("settle.corpWrites");
-  const parts = await replaySupplyPlan(
+  const publish = supplyProjectionPublisher(
     db,
-    manifest,
-    supplyProjectionPublisher(db, args.thresholds, now, lookups.exchangeRatesByCurrency),
-    freshParts
+    args.thresholds,
+    now,
+    lookups.exchangeRatesByCurrency
   );
+  let parts: SupplyPlanPart[];
+  if (args.defer) {
+    parts = freshParts ?? (await loadSupplyPlanParts(db, manifest));
+    args.defer("supplyAgreementProjections", async () => {
+      await replaySupplyPlan(db, manifest, publish, parts);
+    });
+  } else {
+    parts = await replaySupplyPlan(db, manifest, publish, freshParts);
+  }
   if (manifest.cashClosings.length) {
     if (freshParts) {
       for (const row of manifest.cashClosings) {
