@@ -12,6 +12,18 @@ class PreparedBinMarket {
         wasm.__wbg_preparedbinmarket_free(ptr, 0);
     }
     /**
+     * @returns {Uint8Array}
+     */
+    encode_last_output() {
+        const ret = wasm.preparedbinmarket_encode_last_output(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
      * @param {Uint32Array} u32s
      * @param {Float64Array} f64s
      */

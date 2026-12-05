@@ -4,6 +4,7 @@ export const memory: WebAssembly.Memory;
 export const __wbg_preparedbinmarket_free: (a: number, b: number) => void;
 export const feasible_production_json: (a: number, b: number) => [number, number, number, number];
 export const feasible_production_sparse_bin: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
+export const preparedbinmarket_encode_last_output: (a: number) => [number, number, number, number];
 export const preparedbinmarket_new: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const preparedbinmarket_patch_cash: (a: number, b: number, c: number) => [number, number];
 export const preparedbinmarket_patch_credit: (a: number, b: number, c: number, d: number, e: number) => [number, number];

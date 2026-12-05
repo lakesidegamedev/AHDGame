@@ -686,6 +686,7 @@ async function finishProjections(
     if (isUpdateProjection(projection)) continue;
     insertMarks[`projections.${i}.appliedAt`] = new Date();
     insertMarks[`projections.${i}.applied`] = true;
+    if (ownedSingleReceipt) insertMarks[`projections.${i}.claimedAt`] = new Date();
   }
 
   await flushLoanProjectionBatch(db, transition.key, loanBatch);
@@ -729,7 +730,7 @@ async function finishProjections(
       { _id: transition.key },
       {
         $set: { ...insertMarks, projectionsCompletedAt: new Date(), status: "applied" },
-        $unset: { error: "" },
+        $unset: { error: "", ackRevision: "" },
       }
     );
   } else if (Object.keys(insertMarks).length) {

@@ -75,7 +75,7 @@ export function feasibleProductionSparse(input: {
     });
     if (rust) {
       if (rust.nonConverged) productionRepairStats.nonConverged++;
-      return reconcileProductionSparse(rust.values, input.constraints);
+      return rust.values;
     }
   }
   // Group identical columns in O(nnz) using sparse entries.
