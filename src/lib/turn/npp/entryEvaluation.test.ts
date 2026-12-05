@@ -207,6 +207,29 @@ describe("critical freight shortage", () => {
     expect(allowed.marketEntryEligible).toBe(true);
   });
 
+  it("does not treat a high nominal price ratio as a critical shortage when physical unmet demand is zero", () => {
+    const glutted = evaluateNppEntry({
+      corp: corp(),
+      corpSectors: [],
+      marketPool: [pool("manufacturing")],
+      allowExpansion: false,
+      profitable: true,
+      marginPct: 20,
+      marginFloorPct: 5,
+      sectorCount: 1,
+      logisticsSupportedSectors: 5,
+      ordinaryEntryEligible: false,
+      criticalLogisticsEntryEligible: true,
+      priceRatioOf: () => 3.5,
+      placementSignals: {
+        unmetDemandUnitsOf: () => 0,
+      },
+    });
+    expect(glutted.criticalShortage).toBe(false);
+    expect(glutted.allowExpansion).toBe(false);
+    expect(glutted.expansion).toBeNull();
+  });
+
   it("does not report profit or margin blocks for a critical candidate", () => {
     const entry = evaluate({
       corporation: logisticsCorp(),
