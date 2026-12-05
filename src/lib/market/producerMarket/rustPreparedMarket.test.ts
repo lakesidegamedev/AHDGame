@@ -119,8 +119,9 @@ describe("prepared WASM market", () => {
     const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
     const credit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "setAccountCredit");
     const fast = run();
-    expect(planning).toHaveBeenCalledTimes(fast.result.planning.passes);
-    expect(fast.result.planning.passes).toBeGreaterThan(1);
+    expect(fast.result.planning).toBeDefined();
+    expect(planning).toHaveBeenCalledTimes(fast.result.planning!.passes);
+    expect(fast.result.planning!.passes).toBeGreaterThan(1);
     expect(full.mock.calls.length).toBeGreaterThan(1);
     const creditLines = credit.mock.calls.map(([, line]) => line);
     expect(creditLines[0]).toBeGreaterThan(0);
