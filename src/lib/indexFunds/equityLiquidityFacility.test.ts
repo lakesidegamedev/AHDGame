@@ -671,7 +671,7 @@ describe("facility quote chunks", () => {
     const issuer = listing(new ObjectId()).corporation;
     const providers = [fund([issuer._id]), fund([issuer._id])];
     memory.seed("corporations", [issuer]);
-    memory.seed("indexFunds", providers);
+    memory.seed("indexFunds", providers as unknown as Record<string, unknown>[]);
     const groups = providers.map((provider, i) => ({
       fundId: provider._id,
       placements: [

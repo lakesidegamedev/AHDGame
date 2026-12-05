@@ -220,7 +220,7 @@ export async function sellFundHoldingsForRedemptionCash(
   const [corps, pools, audit, fxByCurrency] = await Promise.all([
     corporationsCollection<CorpQuoteRow>(settlementDb)
       .find({ _id: { $in: corpIds } })
-      .project({
+      .project<CorpQuoteRow>({
         _id: 1,
         name: 1,
         sharePrice: 1,
