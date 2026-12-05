@@ -131,11 +131,49 @@ describe("chunked producer receipts", () => {
     expect(receipt.chunks[0]._id).toBe(createHash("sha256").update(expected).digest("hex"));
   });
 
+  it("hashes nested plain fills and allocations exactly as native JSON", async () => {
+    const rows = Array.from({ length: 130 }, (_, id) => ({
+      id,
+      route: { state: "origin", repaired: undefined },
+      fills: [{ units: id, allocations: [{ seller: "example", cost: id / 3 }, null] }],
+      tags: ["domestic", "routed"],
+    }));
+    const json = JSON.stringify(rows);
+    const id = createHash("sha256").update(json).digest("hex");
+    const receipt = await encodeReceiptAsync({ rows });
+    expect(receipt).toEqual(encodeReceipt({ rows }));
+    expect(receipt.chunks.map((chunk) => chunk._id)).toEqual([id]);
+    expect(gunzipSync(Buffer.from(receipt.chunks[0].payload, "base64")).toString()).toBe(json);
+  });
+
+  it("uses the receipt traversal for special values inside chunk rows", async () => {
+    const db = createInMemoryDb() as unknown as Db;
+    const special = JSON.parse('{"__proto__":{"keep":true}}') as Record<string, unknown>;
+    const nested = {
+      date: new Date(0),
+      custom: { toJSON: () => ({ serialized: true }) },
+      special,
+    };
+    const rows = [...new Array<number>(128).fill(0), { nested }];
+    const receipt = await encodeReceiptAsync({ rows });
+    await stageReceiptChunks(db, receipt.chunks);
+    expect(await decodeReceipt(db, receipt)).toEqual({
+      rows: [
+        ...rows.slice(0, 128),
+        { nested: { date: {}, custom: { serialized: true }, special } },
+      ],
+    });
+    const reserved = [...rows.slice(0, 128), { nested: { $producerReceiptArray: [] } }];
+    await expect(encodeReceiptAsync({ rows: reserved })).rejects.toThrow(
+      "Reserved producer receipt field"
+    );
+  });
+
   it("compresses unique nested and multi-chunk rows asynchronously in manifest order", async () => {
     const db = createInMemoryDb() as unknown as Db;
     const supplierIds = Array.from({ length: 200 }, (_, i) => `supplier:${i}`);
     const shortList = supplierIds.slice(0, 40);
-    const rows = Array.from({ length: 130 }, (_, id) => ({
+    const rows = Array.from({ length: 500 }, (_, id) => ({
       id,
       supplierIds,
       shortList,
@@ -144,7 +182,7 @@ describe("chunked producer receipts", () => {
     const source = { rows, repeated: rows, shortList };
     const receipt = await encodeReceiptAsync(source);
     expect(receipt).toEqual(encodeReceipt(source));
-    expect(receipt.chunks.length).toBeGreaterThan(3);
+    expect(receipt.chunks.length).toBeGreaterThan(8);
     await stageReceiptChunks(db, receipt.chunks);
     const restored = (await decodeReceipt(db, receipt)) as typeof source;
     expect(restored).toEqual(source);
