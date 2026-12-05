@@ -66,13 +66,13 @@ export interface DemandScaleRampConfig {
   /** Target PCE share of (pop * medianIncome) at demandScale = 1.0. */
   targetHouseholdPceShare: number;
   initialHouseholdSpendingPowerShare: number;
-  /** Maximum lead above activeCapacityGdpShare for capacityTarget (superseded by glideShare only when brakeHeat === 0). */
+  /** Maximum lead above activeCapacityGdpShare for capacityTarget (superseded by glideShare while below tripwire heat). */
   maxLeadPremium: number;
   /** Largest upward relative step per turn. */
   maxRisePerTurn: number;
   /** Largest downward relative step per turn. */
   maxDropPerTurn: number;
-  /** Blend [0..1] from capacityTarget toward activeCeiling when brakeHeat === 0 (snaps to 0 on any brake heat or pause). */
+  /** Blend [0..1] from capacityTarget toward activeCeiling (tapers smoothly to 0 by brakeHeat >= 0.5 or pause). */
   glideShare: number;
 }
 
@@ -291,9 +291,12 @@ export function stepDemandScaleRamp(
 
   // 4 independent circuit-breaker tripwires (momentum-based so flat/cooling legacy prices never lock).
   const avgPriceHeat = clamp01((medianPriceDrift - 0.03) / 0.07);
+  const broadDisinflation = medianPriceDrift <= 0;
   const tailPriceHeat = Math.max(
-    clamp01((p90PriceDrift - 0.05) / 0.1),
-    maxPrice > 2.2 ? clamp01((maxPriceDrift - 0.2) / 0.25) : 0
+    broadDisinflation
+      ? clamp01((p90PriceDrift - 0.15) / 0.15)
+      : clamp01((p90PriceDrift - 0.05) / 0.1),
+    maxPrice > 2.2 ? clamp01((maxPriceDrift - (broadDisinflation ? 0.3 : 0.2)) / 0.25) : 0
   );
   const shortageBaseline = Math.max(0.25, prevShortageEma + 0.08);
   const fillShortageHeat = clamp01((0.92 - fillRate) / 0.12);
@@ -302,7 +305,7 @@ export function stepDemandScaleRamp(
     fillShortageHeat
   );
   const laborWallHeat = clamp01((laborTightness - 0.88) / 0.12);
-  const extWallHeat = clamp01((0.9 - extractionFactor) / 0.12);
+  const extWallHeat = clamp01((0.82 - extractionFactor) / 0.12);
   const supplyWallHeat = Math.max(laborWallHeat, extWallHeat);
   // Never cut demand for low sector solvency during deflation/oversupply (worsens the glut).
   const solvencyHeat = medianPriceDrift > 0 ? clamp01((0.7 - profitableShare) / 0.25) : 0;
@@ -318,7 +321,9 @@ export function stepDemandScaleRamp(
   );
   const severeOverheat = Math.max(
     clamp01((medianPriceDrift - 0.12) / 0.08),
-    clamp01((p90PriceDrift - 0.18) / 0.12),
+    broadDisinflation
+      ? clamp01((p90PriceDrift - 0.25) / 0.15)
+      : clamp01((p90PriceDrift - 0.18) / 0.12),
     maxPrice > 2.8 ? clamp01((maxPriceDrift - 0.45) / 0.3) : 0,
     clamp01((laborTightness - 1.0) / 0.25),
     clamp01((0.8 - extractionFactor) / 0.2)
@@ -367,15 +372,16 @@ export function stepDemandScaleRamp(
     effectiveMaxLead * (1 - brakeHeat) + 1.0 * brakeHeat - 0.06 * severeOverheat;
 
   const capacityTarget = clamp(capShare * leadMultiplier, floor, activeCeiling);
-  // Only fully measured labor pools can qualify for the optional glide above capacity.
+  // Only fully measured labor pools can qualify for the optional glide above capacity;
+  // taper glide smoothly below the 0.5 tripwire line and snap to 0 at >= 0.5.
+  const effectiveGlideShare = config.glideShare * clamp01(1 - brakeHeat * 2);
   const rawTarget =
     !config.paused &&
-    brakeHeat === 0 &&
+    effectiveGlideShare > 0 &&
     laborCoverageComplete &&
-    config.glideShare > 0 &&
     activeCeiling > capacityTarget
       ? clamp(
-          capacityTarget + (activeCeiling - capacityTarget) * config.glideShare,
+          capacityTarget + (activeCeiling - capacityTarget) * effectiveGlideShare,
           floor,
           activeCeiling
         )
@@ -396,14 +402,14 @@ export function stepDemandScaleRamp(
     const allGatesGreen =
       brakeHeat === 0 &&
       medianPriceDrift <= 0.04 &&
-      p90PriceDrift <= 0.08 &&
+      (p90PriceDrift <= 0.08 || (broadDisinflation && p90PriceDrift <= 0.15)) &&
       (maxPrice <= 2.8 || maxPriceDrift <= 0.15) &&
       fillRate >= 0.85 &&
       profitableShare >= 0.75 &&
       walletTurns <= 2.6 &&
       laborCoverageComplete &&
       laborTightness <= 0.92 &&
-      extractionFactor >= 0.88;
+      extractionFactor >= 0.82;
 
     if (nearPlateau && allGatesGreen) {
       greenStreak += 1;

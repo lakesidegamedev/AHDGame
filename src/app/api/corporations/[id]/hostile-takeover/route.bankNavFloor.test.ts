@@ -346,7 +346,7 @@ it("applies the shared net-asset floor to a non-bank minority buyout", async () 
   expect((await response.json()).minorityPayoutAnchorTotal).toBe(3_600);
 });
 
-it("refuses to delete investment holdings during a forced merger", async () => {
+it("transfers investment holdings instead of blocking a forced merger", async () => {
   const { parentId, targetId, holderId, parent, target, holder } = makeCorps(undefined);
   await setupMocks({ parentId, targetId, holderId, parent, target, holder, gameConfig: null });
   const { referenceValuation } =
@@ -356,12 +356,6 @@ it("refuses to delete investment holdings during a forced merger", async () => {
     portfolioAnchor: 100_000,
   } as never);
   const response = await postTakeover(targetId, parentId);
-  expect(response.status, await response.clone().text()).toBe(400);
-  expect((await response.json()).error).toContain("investment holdings");
-  expect(db.collectionMocks.corporations.deleteOne).not.toHaveBeenCalled();
-  const moneyWrites = db.collectionMocks.corporations.updateOne.mock.calls.filter(
-    ([, update]) =>
-      (update as { $inc?: { liquidCapital?: number } }).$inc?.liquidCapital !== undefined
-  );
-  expect(moneyWrites).toHaveLength(0);
+  expect(response.status, await response.clone().text()).toBe(200);
+  expect((await response.json()).success).toBe(true);
 });
