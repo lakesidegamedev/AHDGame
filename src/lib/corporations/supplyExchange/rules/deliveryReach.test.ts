@@ -186,3 +186,18 @@ describe("agreementDeliveryStatus", () => {
     ).toEqual({ code: "buyerUsedLess", used: 0.4, cap: 1.3 });
   });
 });
+
+describe("sectorUsesCommodity — precursor recipe pull (consumerShare)", () => {
+  it("recognizes logistics precursor inputs (oil and steel) when consumerShare > 0", () => {
+    const logistics = { sectorType: "logistics", stateId: "CA-ON", strategyId: "standard" };
+    expect(sectorUsesCommodity(logistics, "oil", 436, 1)).toBe(true);
+    expect(sectorUsesCommodity(logistics, "steel", 436, 1)).toBe(true);
+    expect(sectorUsesCommodity(logistics, "steel", 436, 0)).toBe(false);
+  });
+
+  it("recognizes representative sibling precursor inputs (telecommunications: steel, rare_earth)", () => {
+    const telecom = { sectorType: "telecommunications", stateId: "CA-ON", strategyId: "standard" };
+    expect(sectorUsesCommodity(telecom, "steel", 436, 1)).toBe(true);
+    expect(sectorUsesCommodity(telecom, "rare_earth", 436, 1)).toBe(true);
+  });
+});
