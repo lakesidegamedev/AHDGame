@@ -1,3 +1,4 @@
+import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { CanadianRidingResult } from "@/lib/countries/ca/rules/ridingResults";
 /** Follow-on effects once a general election's winners are seated. */
 import { type Db, ObjectId } from "mongodb";
@@ -261,8 +262,16 @@ export async function applyGeneralElectionAftermath({
   if (seatedCharIds.length > 0) seatedIdentityOr.push({ characterId: { $in: seatedCharIds } });
   if (seatedNppIds.length > 0) seatedIdentityOr.push({ nppId: { $in: seatedNppIds } });
   if (seatedIdentityOr.length > 0) {
-    await electionCandidatesCollection(db).updateMany(
-      { electionId: { $ne: election._id }, status: "active", $or: seatedIdentityOr },
+    await electionCandidatesCollection<Document>(db).updateMany(
+      {
+        electionId: { $ne: election._id },
+        status: "active",
+        $or: seatedIdentityOr,
+        ...((election.countryId ?? COUNTRY_CONFIGS.US.id) === COUNTRY_CONFIGS.US.id &&
+        election.electionType === "senate"
+          ? { candidacyException: { $ne: "us_presidential_primary" } }
+          : {}),
+      },
       { $set: { status: "withdrawn", withdrawnAt: now } }
     );
   }

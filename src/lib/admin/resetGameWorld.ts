@@ -673,6 +673,8 @@ async function resetGameWorldInScope(
     economicCommandRevision: 0,
     tradePolicyFence: 0,
     billConfidenceFence: 0,
+    candidacyAdmissionRevision: 0,
+    usDualCandidacyEnabled: false,
     resetWorldId: randomUUID(),
     currentTurn: resetDate.currentTurn,
     hardwareInputReliefStartTurn: resetDate.currentTurn,

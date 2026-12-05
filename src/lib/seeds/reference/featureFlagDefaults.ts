@@ -17,6 +17,10 @@ import type { GameState } from "@/lib/db/types/gameState";
 
 /** Gameplay flags held below their maximum on fresh worlds, and why. */
 export const FRESH_WORLD_FLAG_EXCLUSIONS = {
+  usDualCandidacyEnabled: {
+    value: false,
+    reason: "Requires an explicit activation after older turn workers drain.",
+  },
   electricityNetworkMode: {
     value: "shadow",
     reason:
@@ -30,6 +34,7 @@ export const FRESH_WORLD_FLAG_EXCLUSIONS = {
 } as const;
 
 export const DEFAULT_GAME_STATE_FLAGS = {
+  usDualCandidacyEnabled: FRESH_WORLD_FLAG_EXCLUSIONS.usDualCandidacyEnabled.value,
   forexEnabled: true,
   playerRandomEventsEnabled: true,
   autoDisastersEnabled: true,
