@@ -122,7 +122,18 @@ export async function processCrisisTurn(
       : [],
     interactionCrisisIds.length > 0
       ? crisisInteractionsCollection(db)
-          .find({ crisisId: { $in: interactionCrisisIds } })
+          .find(
+            { crisisId: { $in: interactionCrisisIds } },
+            {
+              projection: {
+                crisisId: 1,
+                collectiveCurrent: 1,
+                collectiveTarget: 1,
+                decisionTree: 1,
+                resolutionPath: 1,
+              },
+            }
+          )
           .toArray()
       : Promise.resolve([]),
   ]);

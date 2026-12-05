@@ -231,17 +231,19 @@ async function processNppCorporationDecisionsFrozen(
   turn: number,
   now: Date,
   techTreesEnabled = false,
-  preloaded?: NppCorporationDecisionPreload
+  preloaded?: NppCorporationDecisionPreload,
+  subhour?: Pick<NppCorporationDecisionPreload, "cohortParity" | "settledBudgetBasisByCorpId">
 ): Promise<Omit<Awaited<ReturnType<typeof processNppCorporationDecisions>>, "relocationBonds">> {
-  if (!preloaded?.batchRelocationCredit)
-    return processNppCorporationDecisions(db, turn, now, techTreesEnabled, preloaded);
+  if (!preloaded?.batchRelocationCredit && !subhour)
+    return processNppCorporationDecisions(db, turn, now, techTreesEnabled, preloaded, subhour);
   return frozenRelocationDecisionPlan(db, turn, async () => {
     const { relocationBonds, ...output } = await processNppCorporationDecisions(
       db,
       turn,
       now,
       techTreesEnabled,
-      preloaded
+      preloaded,
+      subhour
     );
     return { output, bonds: relocationBonds ?? [] };
   });
@@ -254,7 +256,8 @@ async function processNppCorporationDecisions(
   turn: number,
   now: Date,
   techTreesEnabled: boolean = false,
-  preloaded?: NppCorporationDecisionPreload
+  preloaded?: NppCorporationDecisionPreload,
+  subhour?: Pick<NppCorporationDecisionPreload, "cohortParity" | "settledBudgetBasisByCorpId">
 ): Promise<{
   relocationBonds?: import("@/lib/db/types").Bond[];
   corpUpdates: NppCorpUpdateOp[];
@@ -292,8 +295,8 @@ async function processNppCorporationDecisions(
           )
           .toArray()
       ).filter((corp) => corp.ceoType === "npp" || isAutopilotRun(corp));
-  const parity = preloaded?.cohortParity;
-  if (parity && !preloaded?.globalSectors) {
+  const parity = preloaded?.cohortParity ?? subhour?.cohortParity;
+  if (parity && preloaded && !preloaded.globalSectors) {
     throw new Error("NPP cohort decisions require preloaded world sectors");
   }
   const nppCorps = parity
@@ -996,7 +999,9 @@ async function processNppCorporationDecisions(
         shortageEntryEligible: entryCohortEligible && borrowAllowed,
         retailExpansionPaused,
         caretakerMandate: corp.caretakerCeo?.mandate ?? "active",
-        settledBudgetBasis: preloaded?.settledBudgetBasisByCorpId?.get(corp._id.toString()),
+        settledBudgetBasis: (
+          preloaded?.settledBudgetBasisByCorpId ?? subhour?.settledBudgetBasisByCorpId
+        )?.get(corp._id.toString()),
         strategyLoopEnabled,
         debtServiceAnchor: netPerTurnDebtServiceAnchor({
           issuerBonds: issuerBondsByCorpId.get(corp._id.toString()),

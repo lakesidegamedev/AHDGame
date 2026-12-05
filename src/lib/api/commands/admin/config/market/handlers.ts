@@ -18,7 +18,7 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
 // The economy runs at the plants tier only; a request naming any other tier is
 // refused rather than ignored, so a stale client cannot believe it changed it.
-const patchSchema = z.object({
+export const marketSettingsSchema = z.object({
   mode: z.literal("plants").optional(),
   // Launch-safety governor (optional): bound + fade-in for the clearing/throughput
   // legs. Tunable live so the flip can be tightened/loosened without a deploy.
@@ -77,7 +77,7 @@ const patchSchema = z.object({
 // GET /api/admin/config/market — Market feature flags
 // Auth: requireAdmin
 // Errors: 403
-export const GET = withAdminRoute(async (_auth) => {
+export async function readMarketSettings() {
   const db = await getDb();
   const config = await gameConfigCollection(db).findOne(
     { _id: "default" },
@@ -141,7 +141,9 @@ export const GET = withAdminRoute(async (_auth) => {
         ? config.commandEconomySecondEconomyTolerance
         : 0.3,
   });
-});
+}
+
+export const GET = withAdminRoute(async () => readMarketSettings());
 
 // PATCH /api/admin/config/market — Set market feature flags
 // Auth: requireAdmin
@@ -151,7 +153,15 @@ export async function PATCH(request: Request) {
     const auth = await requireAdmin();
     if (!auth.ok) return auth.response;
 
-    const parsed = await parseJsonBody(request, patchSchema);
+    return await changeMarketSettings(request, auth.admin.username);
+  } catch (error) {
+    return handleRouteError(error, { request, route: "/api/admin/config/market" });
+  }
+}
+
+export async function changeMarketSettings(request: Request, operator: string) {
+  try {
+    const parsed = await parseJsonBody(request, marketSettingsSchema);
     if (!parsed.success) {
       return errorResponse(parsed.status, parsed.error);
     }
@@ -431,7 +441,7 @@ export async function PATCH(request: Request) {
     }
     if (typeof commandEconomyEnabled === "boolean") {
       governorSet.commandEconomyEnabled = commandEconomyEnabled;
-      governorSet.commandEconomyEnabledBy = auth.admin.username;
+      governorSet.commandEconomyEnabledBy = operator;
       governorSet.commandEconomyEnabledAt = new Date().toISOString();
     }
     if (typeof commandEconomySecondEconomyTolerance === "number")
@@ -513,8 +523,8 @@ export async function PATCH(request: Request) {
     await createAdminLog({
       category: "system",
       action: "market_system_set",
-      username: auth.admin.username,
-      adminUsername: auth.admin.username,
+      username: operator,
+      adminUsername: operator,
       details: `Market configuration updated at turn ${currentTurn}.`,
     });
 
@@ -523,6 +533,6 @@ export async function PATCH(request: Request) {
       mediaRegulationEnabled: effectiveMediaRegulationEnabled,
     });
   } catch (error) {
-    return handleRouteError(error);
+    return handleRouteError(error, { request, route: "/api/admin/config/market" });
   }
 }
