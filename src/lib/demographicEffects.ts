@@ -64,7 +64,8 @@ import {
   readLayer1TurnoutOverlay,
   type DurableShiftAccumulators,
 } from "@/lib/demographics/durableRealignment";
-import type { ActivePolicy, LegislationTypeMap } from "./policyEffects";
+import type { ActivePolicy } from "./policyEffects";
+import type { StatePolicy } from "@/lib/db/types/statePolicy";
 import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import { regionalFamilyLeanPolicies } from "@/lib/resetLegislation/familyLeanEffects";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -176,6 +177,11 @@ const SHIFT_RATE_BY_TARGET: Record<Exclude<DemographicEffectTarget, "population"
   turnout: TURNOUT_SHIFT_RATE_PER_TURN,
 };
 
+type DemographicPolicy = Pick<StatePolicy, "stateId" | "legislationTypeId" | "economic" | "social">;
+type DemographicLegislation = Pick<LegislationType, "_id" | "demographicEffects">;
+type DemographicLegislationMap = ReadonlyMap<string, DemographicLegislation>;
+type DemographicPolicyWithScope = DemographicPolicy & Pick<ActivePolicy, "scopeMultiplier">;
+
 /**
  * Shared per-turn shift-rate computation, filtered by an effect predicate.
  * `calculateDemographicShiftsByTarget` (all effects) and
@@ -183,8 +189,8 @@ const SHIFT_RATE_BY_TARGET: Record<Exclude<DemographicEffectTarget, "population"
  * only) are both thin wrappers over this — same formula, different subset.
  */
 function computeShiftsByTarget(
-  policies: ActivePolicy[],
-  legTypeMap: LegislationTypeMap,
+  policies: DemographicPolicyWithScope[],
+  legTypeMap: DemographicLegislationMap,
   include: (effect: DemographicEffect) => boolean
 ): DemographicShiftSet {
   const shifts: DemographicShiftSet = {
@@ -243,8 +249,8 @@ function computeShiftsByTarget(
  * @param legTypeMap - Pre-fetched map of legislation type IDs to documents
  */
 export function calculateDemographicShiftsByTarget(
-  policies: ActivePolicy[],
-  legTypeMap: LegislationTypeMap
+  policies: DemographicPolicyWithScope[],
+  legTypeMap: DemographicLegislationMap
 ): DemographicShiftSet {
   return computeShiftsByTarget(policies, legTypeMap, () => true);
 }
@@ -261,8 +267,8 @@ export function calculateDemographicShiftsByTarget(
  * `layer1PositionOverrides`.
  */
 export function calculateDurableDemographicShiftsByTarget(
-  policies: ActivePolicy[],
-  legTypeMap: LegislationTypeMap
+  policies: DemographicPolicyWithScope[],
+  legTypeMap: DemographicLegislationMap
 ): DemographicShiftSet {
   return computeShiftsByTarget(
     policies,
@@ -548,12 +554,17 @@ async function processAllStateDemographicsWork(
     statesCollection(db)
       .find({}, { projection: { _id: 1, countryId: 1 } })
       .toArray(),
-    statePoliciesCollection<import("@/lib/db/types/statePolicy").StatePolicy>(db)
-      .find({})
+    statePoliciesCollection(db)
+      .find<DemographicPolicy>(
+        {},
+        { projection: { _id: 0, stateId: 1, legislationTypeId: 1, economic: 1, social: 1 } }
+      )
       .toArray(),
     knownLegislationTypes
       ? Promise.resolve(knownLegislationTypes)
-      : legislationTypesCollection(db).find({}).toArray(),
+      : legislationTypesCollection(db)
+          .find<DemographicLegislation>({}, { projection: { _id: 1, demographicEffects: 1 } })
+          .toArray(),
     stateDemographicsCollection(db).find({}).toArray(),
     gameStateCollection(db).findOne(
       { _id: "current" },
@@ -581,7 +592,7 @@ async function processAllStateDemographicsWork(
   if (config?.mediaEditorialEnabled === true) slantByState = await loadAllStateSlants(db);
 
   // Build legislation type map for O(1) lookups
-  const legTypeMap: LegislationTypeMap = new Map();
+  const legTypeMap = new Map<string, DemographicLegislation>();
   for (const legType of allLegTypes) {
     legTypeMap.set(legType._id, legType);
   }
@@ -602,7 +613,7 @@ async function processAllStateDemographicsWork(
   }
 
   // Group policies by stateId
-  const policiesByState = new Map<string, import("@/lib/db/types/statePolicy").StatePolicy[]>();
+  const policiesByState = new Map<string, DemographicPolicy[]>();
   for (const policy of allStatePolicies) {
     const list = policiesByState.get(policy.stateId) ?? [];
     list.push(policy);
@@ -612,7 +623,7 @@ async function processAllStateDemographicsWork(
   const regionCounts = new Map<string, number>();
   for (const state of states)
     regionCounts.set(state.countryId, (regionCounts.get(state.countryId) ?? 0) + 1);
-  const nationalPoliciesByCountry = new Map<string, ActivePolicy[]>();
+  const nationalPoliciesByCountry = new Map<string, DemographicPolicyWithScope[]>();
   for (const [nationalId, countryId] of Object.entries(NATIONAL_SCOPE)) {
     nationalPoliciesByCountry.set(
       countryId,
@@ -652,7 +663,7 @@ async function processAllStateDemographicsWork(
     // Build combined policies for this state
     const nationalPolicies = nationalPoliciesByCountry.get(state.countryId) ?? [];
     const statePoliciesArray = policiesByState.get(state._id) ?? [];
-    const stateWithMultiplier: ActivePolicy[] = statePoliciesArray.map((p) => ({
+    const stateWithMultiplier: DemographicPolicyWithScope[] = statePoliciesArray.map((p) => ({
       ...p,
       scopeMultiplier: 1.0,
     }));

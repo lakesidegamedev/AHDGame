@@ -246,15 +246,31 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
       })) > 0
     ));
 
-  let founded = 0;
-  for (const id of INTERNATIONAL_ORGANIZATION_ORDER) {
-    const def = withEuropeanInstitution(INTERNATIONAL_ORGANIZATIONS[id], european);
-    if (def.foundedYear == null || def.foundedYear <= startingYear) continue; // seeded at reset
-    if (def.dissolvedYear != null && liveYear >= def.dissolvedYear) continue; // window closed — never auto-found
-    if (liveYear < def.foundedYear) continue; // not yet due
-    const existing = await leadershipCol.findOne({ organizationId: id });
-    if (existing) continue; // already founded
+  const due = INTERNATIONAL_ORGANIZATION_ORDER.map((id) =>
+    withEuropeanInstitution(INTERNATIONAL_ORGANIZATIONS[id], european)
+  ).filter(
+    (def) =>
+      def.foundedYear != null &&
+      def.foundedYear > startingYear &&
+      liveYear >= def.foundedYear &&
+      (def.dissolvedYear == null || liveYear < def.dissolvedYear)
+  );
+  if (due.length === 0) return 0;
+  const existing = await leadershipCol
+    .find(
+      { organizationId: { $in: due.map((def) => def.id) } },
+      { projection: { organizationId: 1 } }
+    )
+    .toArray();
+  const alreadyFounded = new Set(existing.map((row) => row.organizationId));
+  const missing = due.filter((def) => !alreadyFounded.has(def.id));
+  if (missing.length === 0) return 0;
+  const countries = await countryGameStatesCollection<{ _id: CountryId }>(db)
+    .find({ enabledForPlayers: true }, { projection: { _id: 1 } })
+    .toArray();
 
+  for (const def of missing) {
+    const id = def.id;
     await leadershipCol.insertOne({
       _id: new ObjectId(),
       organizationId: id,
@@ -267,12 +283,6 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
       updatedAt: new Date(),
     });
 
-    // "World news": countryHistory is per-country, so broadcast the founding
-    // to every player-enabled country's history.
-    const countries = await countryGameStatesCollection<{ _id: CountryId }>(db)
-      .find({ enabledForPlayers: true })
-      .project<{ _id: CountryId }>({ _id: 1 })
-      .toArray();
     for (const c of countries) {
       await recordOrgHistoryEvent(
         db,
@@ -282,9 +292,8 @@ export async function foundDueOrganizations(db: Db, currentTurn: number): Promis
         { organizationId: id, foundedYear: def.foundedYear }
       );
     }
-    founded++;
   }
-  return founded;
+  return missing.length;
 }
 
 /**
@@ -303,7 +312,9 @@ async function chargeAllOrganizationContributions(
   cashContext: OrganizationCashContext | null
 ): Promise<{ duesCharged: number; tributeCharged: number }> {
   const membershipsCol = await getOrganizationMembershipsCollection(db);
-  const memberships = await membershipsCol.find({}).toArray();
+  const memberships = await membershipsCol
+    .find({}, { projection: { _id: 0, countryId: 1, organizationId: 1 } })
+    .toArray();
   if (memberships.length === 0) return { duesCharged: 0, tributeCharged: 0 };
 
   const access = await getAllCountryAccess(db);

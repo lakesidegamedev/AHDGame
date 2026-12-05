@@ -46,13 +46,16 @@ import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameSt
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { stateMetricsCollection } from "@/lib/db/repositories/stateMetrics";
 
+type DisasterFiscalLoss = Pick<Crisis, "_id" | "countryIds" | "autoDisasterFiscalCost">;
+type ExistingDisaster = DisasterFiscalLoss & Pick<Crisis, "templateKey" | "startTurn">;
+
 interface ResilienceRow {
   _id: string;
   environment?: { climateResilience?: { value?: number } };
 }
 
 /** Accrue the whole loss once; only actually funded payments leave spendable cash. */
-export async function chargeDisasterFiscalLoss(db: Db, crisis: Crisis): Promise<void> {
+export async function chargeDisasterFiscalLoss(db: Db, crisis: DisasterFiscalLoss): Promise<void> {
   const amount = crisis.autoDisasterFiscalCost;
   if (!amount || amount <= 0) return;
   if (!Number.isFinite(amount)) throw new Error("Invalid disaster fiscal loss");
@@ -189,7 +192,7 @@ export async function settlePendingDisasterFiscalLosses(db: Db): Promise<void> {
   for (const crisis of pending) await chargeDisasterFiscalLoss(db, crisis);
 }
 
-function chooseCandidate<T extends { key: string; region: State }>(
+function chooseCandidate<T extends { key: string; region: Pick<State, "_id"> }>(
   candidates: readonly T[],
   seed: number,
   pressure: number,
@@ -273,6 +276,51 @@ export function buildRegionalDisasterEffects(template: CrisisTemplate): CrisisEf
   return [...nonMarginEffects, ...marginEffects];
 }
 
+export function disasterSpawnCadence(
+  lastTurn: number | undefined,
+  turn: number,
+  countryId: CountryId,
+  climatePressure: number
+): { baselineDue: boolean; weatherDue: boolean } {
+  const pressure = Math.max(0, Math.min(1, climatePressure));
+  return {
+    baselineDue: shouldSpawn(lastTurn, turn, countryId),
+    weatherDue: shouldSpawn(
+      lastTurn,
+      turn,
+      countryId,
+      weatherDisasterCadence(AUTO_DISASTER_CADENCE_TURNS, pressure)
+    ),
+  };
+}
+
+/** An ambiguous legacy overlap is resolved by the original per-country lookup. */
+export async function loadExistingAutoDisasters(
+  db: Db,
+  countryIds: CountryId[],
+  currentTurn: number
+): Promise<Map<string, ExistingDisaster | undefined>> {
+  const rows = await crisesCollection(db)
+    .find<ExistingDisaster>(
+      {
+        autoSource: "disaster",
+        countryIds: { $in: countryIds },
+        $or: [{ status: "active" }, { startTurn: currentTurn }],
+      },
+      { projection: { countryIds: 1, autoDisasterFiscalCost: 1, templateKey: 1, startTurn: 1 } }
+    )
+    .toArray();
+  const due = new Set<string>(countryIds);
+  const byCountry = new Map<string, ExistingDisaster | undefined>();
+  for (const row of rows) {
+    for (const countryId of row.countryIds) {
+      if (!due.has(countryId)) continue;
+      byCountry.set(countryId, byCountry.has(countryId) ? undefined : row);
+    }
+  }
+  return byCountry;
+}
+
 export async function processAutoDisasterSpawn(
   db: Db,
   countryId: CountryId,
@@ -280,6 +328,8 @@ export async function processAutoDisasterSpawn(
   opts?: {
     enabled?: boolean;
     climatePressure?: number;
+    cadence?: ReturnType<typeof disasterSpawnCadence>;
+    existing?: ExistingDisaster | null;
     /**
      * Budget for concurrent crises. When given, a disaster the budget refuses
      * stays due and lands on the first turn it fits.
@@ -291,28 +341,31 @@ export async function processAutoDisasterSpawn(
 
   const pressure = Math.max(0, Math.min(1, opts.climatePressure ?? 0));
 
-  const cgs = await countryGameStatesCollection(db).findOne({ _id: countryId });
-
-  const baselineDue = shouldSpawn(
-    cgs?.lastDisasterTurn as number | undefined,
-    currentTurn,
-    countryId
-  );
-  const weatherDue = shouldSpawn(
-    cgs?.lastDisasterTurn as number | undefined,
-    currentTurn,
-    countryId,
-    weatherDisasterCadence(AUTO_DISASTER_CADENCE_TURNS, pressure)
-  );
+  const { baselineDue, weatherDue } =
+    opts.cadence ??
+    disasterSpawnCadence(
+      (
+        await countryGameStatesCollection(db).findOne(
+          { _id: countryId },
+          { projection: { lastDisasterTurn: 1 } }
+        )
+      )?.lastDisasterTurn,
+      currentTurn,
+      countryId,
+      pressure
+    );
   if (!baselineDue && !weatherDue) {
     return;
   }
 
-  const existing = await crisesCollection(db).findOne({
-    autoSource: "disaster",
-    countryIds: countryId,
-    $or: [{ status: "active" }, { startTurn: currentTurn }],
-  });
+  const existing =
+    opts.existing !== undefined
+      ? opts.existing
+      : await crisesCollection(db).findOne({
+          autoSource: "disaster",
+          countryIds: countryId,
+          $or: [{ status: "active" }, { startTurn: currentTurn }],
+        });
   if (existing) {
     await chargeDisasterFiscalLoss(db, existing);
     if (existing.templateKey) {
@@ -339,7 +392,10 @@ export async function processAutoDisasterSpawn(
   // are sub-regional (e.g. single UK seats) and too small to host a
   // nation-scale natural disaster; "nation" is the country-level pseudo-region.
   const regions = await statesCollection(db)
-    .find({ countryId, regionType: { $nin: [null, "nation", "constituency"] } } as never)
+    .find<Pick<State, "_id" | "name">>(
+      { countryId, regionType: { $nin: [null, "nation", "constituency"] } } as never,
+      { projection: { _id: 1, name: 1 } }
+    )
     .toArray();
   if (regions.length === 0) return;
 
@@ -357,7 +413,11 @@ export async function processAutoDisasterSpawn(
   const eligibleTemplates = disasterTemplatesForCountry(countryId).filter(({ template }) =>
     isTemplateAllowedInYear(template, currentYear)
   );
-  const candidates: Array<{ region: State; key: string; template: CrisisTemplate }> = [];
+  const candidates: Array<{
+    region: Pick<State, "_id" | "name">;
+    key: string;
+    template: CrisisTemplate;
+  }> = [];
   for (const region of regions) {
     for (const { key, template } of eligibleTemplates) {
       if (!regionMatchesTags(countryId, region._id, template.geo?.requiresRegionTags)) continue;
