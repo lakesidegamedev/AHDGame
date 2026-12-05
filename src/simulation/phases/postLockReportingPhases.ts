@@ -34,6 +34,26 @@ import { getSnapshotCadencePredicate } from "./snapshotCadence";
 
 export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
+    // Grade the committed turn's complete phase statuses and warnings first.
+    key: "turnHealth",
+    phases: ["gameHealthSnapshot"],
+    async execute(context, runtime) {
+      const { db, newTurn, currentYear, warnings, phaseStatuses } = context;
+      const healthResult = await runtime.runPhase("gameHealthSnapshot", () =>
+        processGameHealthSnapshot(
+          db,
+          newTurn,
+          currentYear,
+          context.committedDurationMs,
+          warnings.length === 0,
+          [...warnings],
+          phaseStatuses
+        )
+      );
+      if (healthResult) context.phaseResults.gameHealthSnapshot = healthResult;
+    },
+  },
+  {
     key: "closingReports",
     phases: [
       "stockExchangeSnapshot",
@@ -86,26 +106,6 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
           ].filter((item) => item.value !== null).length,
         };
       }
-    },
-  },
-  {
-    // Grade the committed turn's complete phase statuses and warnings.
-    key: "turnHealth",
-    phases: ["gameHealthSnapshot"],
-    async execute(context, runtime) {
-      const { db, newTurn, currentYear, warnings, phaseStatuses } = context;
-      const healthResult = await runtime.runPhase("gameHealthSnapshot", () =>
-        processGameHealthSnapshot(
-          db,
-          newTurn,
-          currentYear,
-          context.committedDurationMs,
-          warnings.length === 0,
-          [...warnings],
-          phaseStatuses
-        )
-      );
-      if (healthResult) context.phaseResults.gameHealthSnapshot = healthResult;
     },
   },
   {

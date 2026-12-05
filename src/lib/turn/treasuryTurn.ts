@@ -303,12 +303,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
   }
   steps.mark("load");
-  const couponPriorReads = Promise.all([
-    treasuryCashLedgerEnabled ? loadSovereignCouponPriorPayouts(db) : Promise.resolve(undefined),
-    treasuryCashLedgerEnabled
-      ? unfinishedSovereignCouponBatchClaimIds(db)
-      : Promise.resolve<string[]>([]),
-  ] as const);
   // Stage 1 of the fiscal scale: measure and store each live country's scale
   // before any money moves. Measuring moves no money.
   const fiscalScaleByBudget = new Map<string, number>();
@@ -354,7 +348,15 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   // claims and the current bond holders) and, when banks are involved, the
   // shared bank-claim key, so any document two countries share is still written
   // one country at a time.
-  const [priorPayouts, unfinishedBatchClaimIds] = await couponPriorReads;
+  const [priorPayouts, unfinishedBatchClaimIds] = await Promise.all([
+    // One indexed read for every budget's claim queue. Each budget filters it
+    // to the claims it loaded, instead of building an `$or` of one `_id` regex
+    // per open claim.
+    treasuryCashLedgerEnabled ? loadSovereignCouponPriorPayouts(db) : Promise.resolve(undefined),
+    treasuryCashLedgerEnabled
+      ? unfinishedSovereignCouponBatchClaimIds(db)
+      : Promise.resolve<string[]>([]),
+  ]);
   // A partially applied per-claim receipt is resumed whatever the claim is
   // worth now, so its payees keep their locks even outside the cash bound.
   const receiptClaimIds = [
@@ -585,9 +587,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         );
       }
 
-      if (b.financialCrisisAusterityUntilTurn !== undefined) {
-        await expireFinancialCrisisAusterity(db, b, _turn);
-      }
+      await expireFinancialCrisisAusterity(db, b, _turn);
       const revenue = b.revenue?.total ?? 0;
       const spendingTotal = b.spending?.total ?? 0;
       const debtInterest = b.spending?.debtInterest ?? 0;

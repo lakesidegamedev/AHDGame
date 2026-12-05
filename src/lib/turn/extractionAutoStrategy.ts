@@ -645,7 +645,7 @@ export async function processExtractionAutoStrategy(
     };
 
     type Switch = {
-      sector: NppSector;
+      sector: (typeof nppSectors)[number];
       strategyId: string;
       improvement: number;
       deadDeposit: boolean;
@@ -809,7 +809,10 @@ export async function processExtractionAutoStrategy(
   if (stateCompanies.length > 0) {
     const stateCompanyIds = new Set(stateCompanies.map((corp) => String(corp._id)));
     const stateCompanySectors = candidates.filter(
-      (sector) => stateCompanyIds.has(String(sector.corporationId)) && sector.mothballed !== true
+      (sector) =>
+        stateCompanyIds.has(String(sector.corporationId)) &&
+        !nppCorpIds.has(String(sector.corporationId)) &&
+        sector.mothballed !== true
     );
     for (const sector of stateCompanySectors) {
       const stateRes = capByState.get(sector.stateId);

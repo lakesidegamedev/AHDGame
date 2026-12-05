@@ -375,7 +375,7 @@ export async function recomputeSharePricesAfterBondTurn(
   const histByCorpId = new Map(histRows.map((h) => [h.corporationId.toString(), h]));
   const priorsByCorpId = new Map<
     string,
-    { turn: number; sharePrice: number; sectorNPV: number; realOutputAnchor?: number }[]
+    { turn: number; sharePrice: number; sectorNPV?: number; realOutputAnchor?: number }[]
   >();
   for (const h of prevHistRows) {
     const key = h.corporationId.toString();

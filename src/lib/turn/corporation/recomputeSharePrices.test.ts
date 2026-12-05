@@ -163,7 +163,14 @@ describe("recomputeSharePricesAfterBondTurn", () => {
     const histOps = histBulk.mock.calls[0][0] as Array<{
       updateOne: {
         filter: { corporationId: ObjectId; turn: number };
-        update: { $set: { sharePrice: number; marketCap: number; liquidCapital: number } };
+        update: {
+          $set: {
+            sharePrice: number;
+            marketCap: number;
+            liquidCapital: number;
+            cashSnapshotAt?: Date;
+          };
+        };
       };
     }>;
     expect(histOps).toHaveLength(1);
