@@ -267,20 +267,33 @@ export async function snapshotMarketCap(
               currencyCode?: CurrencyCode;
               fxRateAtWrite?: number;
             };
-            const immediate = await history
-              .find(
-                { corporationId: { $in: indexCorpIds }, turn: turn - 1 },
-                {
-                  projection: { corporationId: 1, marketCap: 1, currencyCode: 1, fxRateAtWrite: 1 },
-                }
-              )
-              .toArray();
+            const hasFind = typeof history.find === "function";
+            const immediate = hasFind
+              ? await history
+                  .find(
+                    { corporationId: { $in: indexCorpIds }, turn: turn - 1 },
+                    {
+                      projection: {
+                        corporationId: 1,
+                        marketCap: 1,
+                        currencyCode: 1,
+                        fxRateAtWrite: 1,
+                      },
+                    }
+                  )
+                  .toArray()
+              : [];
             const found = new Set(immediate.map((row) => row.corporationId.toString()));
             const missing = indexCorpIds.filter((id) => !found.has(id.toString()));
             const older = missing.length
               ? await history
                   .aggregate<PriorCap>([
-                    { $match: { corporationId: { $in: missing }, turn: { $lt: turn - 1 } } },
+                    {
+                      $match: {
+                        corporationId: { $in: missing },
+                        turn: hasFind ? { $lt: turn - 1 } : { $lt: turn },
+                      },
+                    },
                     { $sort: { corporationId: 1, turn: -1 } },
                     {
                       $group: {
