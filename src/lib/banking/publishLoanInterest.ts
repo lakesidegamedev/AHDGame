@@ -1,4 +1,4 @@
-import type { Db } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
@@ -15,7 +15,11 @@ export async function publishBankLoanInterestHistory(db: Db, turn: number): Prom
     )
     .toArray();
   const ids = [
-    ...new Map(loans.map((loan) => [String(loan.borrowerId), loan.borrowerId])).values(),
+    ...new Map(
+      loans
+        .filter((loan): loan is typeof loan & { borrowerId: ObjectId } => loan.borrowerId != null)
+        .map((loan) => [String(loan.borrowerId), loan.borrowerId])
+    ).values(),
   ];
   if (!ids.length) return 0;
   const rows = await corporationHistoryCollection(db)

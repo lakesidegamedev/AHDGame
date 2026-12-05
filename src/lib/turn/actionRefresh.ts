@@ -112,6 +112,7 @@ export async function processActionRefresh(
     orgHeadIds,
     partyChairOrgs,
     electedRows,
+    preloadedNpps,
   ] = await Promise.all([
     turnNumber === undefined
       ? gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } })
@@ -152,6 +153,23 @@ export async function processActionRefresh(
           )
           .toArray()
       : Promise.resolve([]),
+    getNppsCollection(db).then((col) =>
+      col
+        .find(
+          { retiredAt: null },
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              homeState: 1,
+              party: 1,
+              politicalInfluence: 1,
+              favorability: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
   ]);
 
   const preloadedRoles: PreloadedActionRefreshRoles = {
@@ -201,9 +219,7 @@ export async function processActionRefresh(
             )
             .toArray();
     await refreshActorStats(txDb, fresh, config, now, turn, preloadedRoles);
-  });
-  await withTurnValueSettlement(db, "npp-stat-decay", turn, async (txDb) => {
-    await decayNppStats(txDb, executives, accountability);
+    await decayNppStats(txDb, executives, accountability, preloadedNpps);
   });
 }
 
@@ -541,7 +557,15 @@ async function refreshActorStats(
 async function decayNppStats(
   db: Db,
   executives: Map<CountryId, NationalExecutiveParty>,
-  accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>
+  accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>,
+  npps: Array<{
+    _id: ObjectId;
+    countryId?: string;
+    homeState?: string;
+    party?: string;
+    politicalInfluence?: number;
+    favorability?: number;
+  }>
 ): Promise<void> {
   const influenceDecayMultiplier = (countryId: string | undefined, party: string | undefined) => {
     const executive = countryId ? executives.get(countryId as CountryId) : undefined;
@@ -550,23 +574,6 @@ async function decayNppStats(
       : 1;
   };
   // NPP stat decay mirrors player decay and keeps both stats in the 0-100 range.
-  const npps = await (
-    await getNppsCollection(db)
-  )
-    .find(
-      { retiredAt: null },
-      {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          homeState: 1,
-          party: 1,
-          politicalInfluence: 1,
-          favorability: 1,
-        },
-      }
-    )
-    .toArray();
 
   const nppOps: {
     updateOne: { filter: { _id: ObjectId }; update: { $set: Record<string, number> } };
