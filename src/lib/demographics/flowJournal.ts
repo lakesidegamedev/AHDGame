@@ -374,8 +374,10 @@ async function materializeReceipt(
         update: { $set: { population: c.population, [STAMP_FIELD]: stamp } },
       },
     }));
-  if (countyOps.length) await countiesCollection(db).bulkWrite(countyOps, { ordered: true });
-  if (countyPlans.length) {
+  const countyResult = countyOps.length
+    ? await countiesCollection(db).bulkWrite(countyOps, { ordered: false })
+    : null;
+  if (countyResult && countyResult.matchedCount !== countyOps.length) {
     const confirmed = await countiesCollection(db)
       .find(
         { _id: { $in: countyPlans.map((c) => c.id) } },
@@ -454,33 +456,39 @@ async function materializeReceipt(
       },
     }));
 
-  await Promise.all([
+  const [demographicResult, stateResult, metricResult] = await Promise.all([
     demographicOps.length
       ? regionDemographicsCollection<StampedTarget>(db).bulkWrite(demographicOps, {
           ordered: false,
         })
-      : Promise.resolve(),
+      : Promise.resolve({ matchedCount: 0 }),
     stateOps.length
       ? statesCollection<StampedTarget>(db).bulkWrite(stateOps, { ordered: false })
-      : Promise.resolve(),
+      : Promise.resolve({ matchedCount: 0 }),
     metricOps.length
       ? macroMetricsCollection<StampedTarget>(db).bulkWrite(metricOps, { ordered: false })
-      : Promise.resolve(),
+      : Promise.resolve({ matchedCount: 0 }),
   ]);
 
-  const [confirmedDemographics, confirmedStates, confirmedMetrics] = await Promise.all([
-    readTargetMap(db, "regionDemographics", regionIds),
-    readTargetMap(db, "states", regionIds),
-    readTargetMap(db, "macroMetrics", regionIds),
-  ]);
-  for (const id of regionIds) {
-    for (const [collectionName, rows] of [
-      ["regionDemographics", confirmedDemographics],
-      ["states", confirmedStates],
-      ["macroMetrics", confirmedMetrics],
-    ] as const) {
-      if (!alreadyApplied(rows.get(id)?.populationFlowStamp, receipt)) {
-        throw new Error(`Demographic flow write not confirmed for ${collectionName}/${id}`);
+  if (
+    (demographicResult?.matchedCount ?? 0) !== demographicOps.length ||
+    (stateResult?.matchedCount ?? 0) !== stateOps.length ||
+    (metricResult?.matchedCount ?? 0) !== metricOps.length
+  ) {
+    const [confirmedDemographics, confirmedStates, confirmedMetrics] = await Promise.all([
+      readTargetMap(db, "regionDemographics", regionIds),
+      readTargetMap(db, "states", regionIds),
+      readTargetMap(db, "macroMetrics", regionIds),
+    ]);
+    for (const id of regionIds) {
+      for (const [collectionName, rows] of [
+        ["regionDemographics", confirmedDemographics],
+        ["states", confirmedStates],
+        ["macroMetrics", confirmedMetrics],
+      ] as const) {
+        if (!alreadyApplied(rows.get(id)?.populationFlowStamp, receipt)) {
+          throw new Error(`Demographic flow write not confirmed for ${collectionName}/${id}`);
+        }
       }
     }
   }

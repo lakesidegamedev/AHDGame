@@ -760,7 +760,7 @@ export function buildProducerOperatingResults({
       };
     });
     const paid = payments.get(p.id)!;
-    const payableKey = JSON.stringify([p.accountId, p.id]);
+    const payableKey = `${p.accountId}\0${p.id}`;
     const arrearsPaid = oldBillsPaidByProducer.get(payableKey) ?? 0;
     accrueProducerPayable(closingPayables, {
       debtorAccountId: p.accountId,

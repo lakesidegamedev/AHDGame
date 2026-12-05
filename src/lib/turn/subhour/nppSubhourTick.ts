@@ -22,8 +22,21 @@ import type { TurnExecutionContext, TurnPhaseRuntime } from "@/simulation/engine
 import { getSimTurnPhasePredicate } from "@/simulation/phases/simTurnProfiles";
 
 const GROUP_PHASES = {
+  postTurn: [
+    "nppSupplyAgreements",
+    "nppCeoCareerPasses",
+    "equityLiquidity",
+    "staleCandidateCleanup",
+  ],
   groupA: ["nppCorporateAttacks", "nppUnionBehavior"],
-  groupB: ["nppBillSponsorship", "nppBehavior", "nppActionProcessing"],
+  groupB: [
+    "generateChallengers",
+    "nppBillSponsorship",
+    "nppBehavior",
+    "nppPartyRenewal",
+    "nppActionProcessing",
+  ],
+  preTurn: ["nppFundInvesting"],
 } as const;
 
 export type NppSubhourGroup = keyof typeof GROUP_PHASES;
@@ -202,6 +215,30 @@ export async function runNppSubhourTick(
       nppBehavior: () =>
         processNPPTurn(gameNow, { billDeadlineNow: now, currentTurn: turn, currentYear }),
       nppActionProcessing: () => processNppActions(database, turn),
+      nppSupplyAgreements: async () =>
+        (await import("@/lib/turn/npp/nppSupplyAgreements")).processNppSupplyAgreements(
+          database,
+          turn,
+          gameNow,
+          true
+        ),
+      nppCeoCareerPasses: async () =>
+        (await import("@/lib/turn/corporation/nppCeoPay")).runNppCeoCareerSubhour(database, turn),
+      equityLiquidity: async () =>
+        (await import("@/lib/indexFunds/fundCron")).runEquityLiquiditySubhour(database, turn),
+      staleCandidateCleanup: async () => {
+        await (await import("@/lib/elections/scheduling")).cleanupStaleElectionCandidates(gameNow);
+        return { completed: true };
+      },
+      generateChallengers: async () => ({
+        generated: await (
+          await import("@/lib/turn/npp/challengerSupply")
+        ).processChallengerGeneration(gameNow),
+      }),
+      nppPartyRenewal: async () =>
+        (await import("@/lib/parties/partyRenewal")).processPartyRenewal(database, turn),
+      nppFundInvesting: async () =>
+        (await import("@/lib/indexFunds/fundCron")).runNppFundInvestingSubhour(database, turn),
     };
     const complete = async (phase: NppSubhourPhase) => {
       steps[phase] = await runInAuditContext<Promise<object>>(

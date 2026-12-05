@@ -32,6 +32,52 @@ pub struct FeasibilityInput {
     pub maximum_pivots: Option<usize>,
 }
 
+pub fn feasible_production_sparse(
+    col_ptr: &[u32],
+    row_idx: &[u32],
+    vals: &[f64],
+    available: &[f64],
+    values: &[f64],
+    max_pivots: u32,
+) -> Result<Vec<f64>, String> {
+    let n = values.len();
+    let m = available.len();
+    if col_ptr.len() != n + 1 || row_idx.len() != vals.len() || col_ptr[0] != 0
+        || col_ptr[n] as usize != vals.len()
+    {
+        return Err("Invalid sparse production shape".into());
+    }
+    let mut constraints: Vec<Constraint> = available.iter().map(|&a| Constraint {
+        available: a,
+        coefficients: vec![0.0; n],
+    }).collect();
+    for j in 0..n {
+        let start = col_ptr[j] as usize;
+        let end = col_ptr[j + 1] as usize;
+        if start > end || end > vals.len() {
+            return Err("Invalid sparse production column".into());
+        }
+        for k in start..end {
+            let i = row_idx[k] as usize;
+            if i >= m || !vals[k].is_finite() {
+                return Err("Invalid sparse production entry".into());
+            }
+            constraints[i].coefficients[j] += vals[k];
+        }
+    }
+    let input = FeasibilityInput {
+        activities: values.iter().enumerate().map(|(j, &value)| Activity {
+            id: j.to_string(), value,
+        }).collect(),
+        constraints,
+        maximum_pivots: if max_pivots == 0 { None } else { Some(max_pivots as usize) },
+    };
+    let output = feasible_production(&input)?;
+    let mut result = output.values;
+    result.push(if output.non_converged { 1.0 } else { 0.0 });
+    Ok(result)
+}
+
 fn reconcile_production(mut result: Vec<f64>, constraints: &[Constraint]) -> Vec<f64> {
     let n = result.len();
     for v in &mut result {

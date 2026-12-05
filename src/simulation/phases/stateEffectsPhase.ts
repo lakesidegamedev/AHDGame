@@ -40,7 +40,7 @@ import { processIntelligenceTurn } from "@/lib/turn/intelligenceTurn";
 import { processInvestorConfidenceDecay } from "@/lib/turn/investorConfidenceDecay";
 import { processStateOwnershipConcentration } from "@/lib/turn/stateOwnershipConcentration";
 import { runMetricEngine } from "@/lib/metricEngine/phase";
-import { runDemographicFlows } from "@/lib/demographics/phase";
+import { hasPendingDemographicFlows, runDemographicFlows } from "@/lib/demographics/phase";
 import { runCensus } from "@/lib/turn/census";
 import { runStatehoodAdmission } from "@/lib/turn/statehood";
 import { runEraCrossing, runMetricActivation } from "@/lib/turn/eraCrossing";
@@ -427,9 +427,31 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
     // birthRate / healthcare / migrationRate metrics it produces) and BEFORE
     // national aggregation (they write state.population + population metrics
     // that the national rollup consumes).
-    const demographicFlowsResult = await runtime.runPhase("demographicFlows", () =>
-      runDemographicFlows(db, newTurn, gameState.worldEpochId)
+    const demographicCadence = Math.max(
+      1,
+      Math.floor(Number(runtimeConfig.demographicFlowsEveryTurns()) || 4)
     );
+    const demographicDue =
+      newTurn % demographicCadence === 1 % demographicCadence ||
+      context.calendarTurn % TURNS_PER_YEAR === 1 ||
+      !gameState.worldEpochId ||
+      RESET_V2_COUNTRIES.some(
+        (country) =>
+          resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
+      ) ||
+      (await hasPendingDemographicFlows(db, gameState.worldEpochId, newTurn));
+    let demographicFlowsResult: Awaited<ReturnType<typeof runDemographicFlows>> | null = null;
+    if (demographicDue) {
+      demographicFlowsResult = await runtime.runPhase("demographicFlows", () =>
+        runDemographicFlows(db, newTurn, gameState.worldEpochId, RESET_V2_READY, demographicCadence)
+      );
+    } else {
+      await runtime.markPhaseSkipped(
+        "demographicFlows",
+        "conditional",
+        "Skipped by demographic flow cadence."
+      );
+    }
     phaseResults.demographicFlows = {
       regionsProcessed: demographicFlowsResult?.regionsProcessed ?? 0,
       circuitBreakerTrips: demographicFlowsResult?.circuitBreakerTrips ?? 0,
@@ -695,38 +717,6 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
               `referendumLifecycle: ${failure.regionId} conversion remains pending: ${failure.error}`
             );
           }
-        }
-      })(),
-      (async () => {
-        // V2 boards are independent of the legacy display store and may advance
-        // only from complete, owner-produced observations. While the reset release
-        // gate is closed this is a zero-query skip and v1 remains authoritative.
-        if (
-          RESET_V2_COUNTRIES.some(
-            (country) =>
-              resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
-          )
-        ) {
-          const [{ collectResetMetricOwnerReadings }, { refreshResetMetricSnapshotsTurn }] =
-            await Promise.all([
-              import("@/lib/resetMetrics/collectOwnerReadings"),
-              import("@/lib/resetMetrics/refreshTurn"),
-            ]);
-          await runtime.runPhase("resetMetricRefresh", () =>
-            refreshResetMetricSnapshotsTurn({
-              db,
-              gameState,
-              turn: newTurn,
-              ownerReadings: (boards) =>
-                collectResetMetricOwnerReadings(db, boards, newTurn, currentYear),
-            })
-          );
-        } else {
-          await runtime.markPhaseSkipped(
-            "resetMetricRefresh",
-            "featureDisabled",
-            "Skipped because the reset metrics v2 gate is inactive."
-          );
         }
       })(),
     ]);

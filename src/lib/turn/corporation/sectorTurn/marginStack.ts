@@ -119,6 +119,7 @@ export interface MarginStackInput {
    * to copy the whole lookups object per sector.
    */
   marginLevelTrimPp: number;
+  disasterPenalty?: ReturnType<typeof computeDisasterPenaltySplit>;
 }
 
 export interface MarginStackResult {
@@ -211,6 +212,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     turn,
     currentTurn,
     plantsEnabled,
+    isFunded,
     plantsRampLambda,
     newNegativeProductionTurns,
     newPolicyLevel,
@@ -233,12 +235,14 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // `physicality` (i.e. every crisis spawned before P3.5), the split puts the
   // whole penalty in `marginPenalty` and `disasterProductionFactor` returns
   // exactly 1.
-  const disasterPenalty = computeDisasterPenaltySplit(
-    lookups.activeDisasterEffectsByState.get(sector.stateId) ?? [],
-    { sectorType: operatingSectorType, strategyId: sector.strategyId ?? null },
-    currentTurn,
-    plantsEnabled
-  );
+  const disasterPenalty =
+    input.disasterPenalty ??
+    computeDisasterPenaltySplit(
+      lookups.activeDisasterEffectsByState.get(sector.stateId) ?? [],
+      { sectorType: operatingSectorType, strategyId: sector.strategyId ?? null },
+      currentTurn,
+      plantsEnabled
+    );
   // FLIP-DAY HANDOVER. Fade the physical leg in on `plantsRampLambda`, same
   // rule as every other plants leg. A partition, not a duplication: λ of the
   // penalty drives tonnage, (1 - λ) stays in the margin stack, and the two
@@ -254,16 +258,23 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // Blend weights shift toward local commodity data when tariffs are in effect,
   // reflecting that import costs push buyers toward domestic alternatives.
   const foreignTariffMod =
-    getForeignTariffMarginModifier(
-      tariffMarket.tariffs,
-      sectorCountryId,
-      operatingSectorType,
-      corpCountry,
-      corp._id,
-      lookups.activeFtaPairs
-    ) *
+    (isFunded && lookups.fundedTariffs
+      ? 0
+      : getForeignTariffMarginModifier(
+          tariffMarket.tariffs,
+          sectorCountryId,
+          operatingSectorType,
+          corpCountry,
+          corp._id,
+          lookups.activeFtaPairs
+        )) *
     (1 - techEffects.tariffShield);
-  const domesticTariffMod = sectorCountryId === corpCountry ? tariffMarket.domesticMalus : 0;
+  const domesticTariffMod =
+    isFunded && lookups.fundedTariffs
+      ? 0
+      : sectorCountryId === corpCountry
+        ? tariffMarket.domesticMalus
+        : 0;
   // Subsidy bonus: +7.5pp of margin per qualifying active subsidy (federal and state stack freely)
   const subsidyMod = getSubsidyMarginModifier(
     input.subsidies ?? lookups.activeSubsidies,
@@ -550,21 +561,22 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // including the corruption inversion (politicalSoeInputs).
   const politicalSoe = politicalBoard ? politicalSoeInputs(politicalBoard) : null;
   const soeMandate = resolveSectorMandate(corp, sector);
-  const nationalizedMarginPenalty = isStateOwned(corp)
-    ? computeSoeEfficiencyPenalty({
-        corruptionIndex:
-          sectorMetrics?.governance?.corruptionIndex?.value ??
-          politicalSoe?.corruptionIndex ??
-          null,
-        governmentTransparency:
-          sectorMetrics?.governance?.governmentTransparency?.value ??
-          politicalSoe?.governmentTransparency ??
-          null,
-        priceControlled: soeMandate.priceControlled === true,
-        employmentGuaranteed: soeMandate.employmentGuaranteed === true,
-        concentrationMultiplier: soeConcentrationMultiplier,
-      })
-    : 0;
+  const nationalizedMarginPenalty =
+    isStateOwned(corp) && !(isFunded && plantsEnabled)
+      ? computeSoeEfficiencyPenalty({
+          corruptionIndex:
+            sectorMetrics?.governance?.corruptionIndex?.value ??
+            politicalSoe?.corruptionIndex ??
+            null,
+          governmentTransparency:
+            sectorMetrics?.governance?.governmentTransparency?.value ??
+            politicalSoe?.governmentTransparency ??
+            null,
+          priceControlled: soeMandate.priceControlled === true,
+          employmentGuaranteed: soeMandate.employmentGuaranteed === true,
+          concentrationMultiplier: soeConcentrationMultiplier,
+        })
+      : 0;
   // Margin can go negative — sectors in terrible commodity markets drain cash.
   // The high side is soft-capped (not a hard min(100)) so a stacked modifier
   // pile asymptotes toward the ceiling instead of pinning it as free profit.

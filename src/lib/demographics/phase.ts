@@ -218,11 +218,30 @@ const METRIC_BOUNDS = {
  */
 const HEALTH_INPUT_MAX_LAG_TURNS = 6;
 
+export async function hasPendingDemographicFlows(
+  db: Db,
+  worldEpochId: string,
+  turn: number
+): Promise<boolean> {
+  const [receptions, losses, crisis] = await Promise.all([
+    loadPendingRefugeeReceptions(db, worldEpochId, turn),
+    loadPendingConflictCivilianLosses(db, worldEpochId, turn),
+    loadPendingCrisisPopulationOrders(db, worldEpochId, turn),
+  ]);
+  return (
+    receptions.length > 0 ||
+    losses.length > 0 ||
+    crisis.reception.length > 0 ||
+    crisis.civilianLoss.length > 0
+  );
+}
+
 export async function runDemographicFlows(
   db: Db,
   turn: number,
   suppliedWorldEpochId?: string,
-  v2Ready: ResetV2Readiness = RESET_V2_READY
+  v2Ready: ResetV2Readiness = RESET_V2_READY,
+  cadence = 1
 ): Promise<{ regionsProcessed: number; circuitBreakerTrips: number }> {
   const worldEpochId = suppliedWorldEpochId ?? (await ensureDemographicWorldEpoch(db));
   const prior = await resumeDemographicFlowReceipt(db, worldEpochId, turn);
@@ -268,7 +287,7 @@ export async function runDemographicFlows(
     crisisOrders,
   ] = await Promise.all([
     regionDemographicsCollection(db)
-      .find({}, { projection: { countryId: 1, ages: 1 } })
+      .find({}, { projection: { countryId: 1, ages: 1, "populationFlowStamp.turn": 1 } })
       .toArray(),
     statesCollection(db)
       .find<Pick<State, "_id" | "countryId" | "population">>(
@@ -320,6 +339,12 @@ export async function runDemographicFlows(
     loadPendingConflictCivilianLosses(db, worldEpochId, turn),
     loadPendingCrisisPopulationOrders(db, worldEpochId, turn),
   ]);
+  const lastFlowTurn = (
+    demos[0] as ((typeof demos)[number] & { populationFlowStamp?: { turn?: number } }) | undefined
+  )?.populationFlowStamp?.turn;
+  const elapsedTurns =
+    lastFlowTurn === undefined ? 1 : Math.max(1, Math.min(cadence, turn - lastFlowTurn));
+  const turnsPerStep = TURNS_PER_YEAR / elapsedTurns;
   const receptionOrders = [...conflictReceptions, ...crisisOrders.reception];
   const civilianLossOrders = [...conflictLosses, ...crisisOrders.civilianLoss];
 
@@ -488,7 +513,7 @@ export async function runDemographicFlows(
             val(m?.economic?.labourWageIndex, 1)
           )
         : 0;
-    const baseNet = (((migrationRatePct + labourVisaPct) / 100) * popNow) / TURNS_PER_YEAR;
+    const baseNet = (((migrationRatePct + labourVisaPct) / 100) * popNow) / turnsPerStep;
     const gdpGrowthVal = val(m?.economic?.gdpGrowth, ECON_PULL_NEUTRAL.gdpGrowth);
     let econPull = economicPullFactor({
       gdpGrowth: gdpGrowthVal,
@@ -508,7 +533,7 @@ export async function runDemographicFlows(
     const cappedNet = capNetMigrants(
       applyEconomicPull(baseNet, econPull),
       popNow,
-      TURNS_PER_YEAR,
+      turnsPerStep,
       // Only the open labour-migration rows lift the ceiling; every other
       // setting keeps the general cap exactly as before.
       useResetMetrics &&
@@ -572,14 +597,14 @@ export async function runDemographicFlows(
               memberPopulation.get(destinationCountryId)!
             ) *
               MAX_NET_MIGRATION_PCT_PER_YEAR) /
-            (100 * TURNS_PER_YEAR),
+            (100 * turnsPerStep),
         }))
     )
   );
   const migrationScale = worldMigrationScale(
     Object.values(migrationPlan.unmatchedByRegion),
     blocPop,
-    TURNS_PER_YEAR
+    turnsPerStep
   );
 
   // Country demography paths (2027 world): the national TFR follows the
@@ -698,7 +723,7 @@ export async function runDemographicFlows(
       p.before,
       inputs,
       turn,
-      TURNS_PER_YEAR
+      turnsPerStep
     );
     const serving =
       receptionOrders.length || civilianLossOrders.length
@@ -721,7 +746,7 @@ export async function runDemographicFlows(
       servingFemaleByAge: serving.female,
       realizedTfr: v2Countries.has(p.countryId as "US" | "UK" | "JP")
         ? (demographicRates([fertility]) ??
-          realizedTfrFromBirths(p.before, flows.births, TURNS_PER_YEAR))
+          realizedTfrFromBirths(p.before, flows.births, turnsPerStep))
         : null,
       periodLifeExpectancy: v2Countries.has(p.countryId as "US" | "UK" | "JP")
         ? (demographicRates([mortality]) ?? lifeFromMortalityRates(inputs.mortalityRates!))
@@ -778,7 +803,7 @@ export async function runDemographicFlows(
           vector: work.vector,
           remainingMigrationCapacity: Math.max(
             0,
-            capNetMigrants(Number.MAX_VALUE, totalPopulation(work.before), TURNS_PER_YEAR) -
+            capNetMigrants(Number.MAX_VALUE, totalPopulation(work.before), turnsPerStep) -
               Math.abs(work.flows.netMigration)
           ),
           servingMaleByAge: work.servingMaleByAge,
@@ -823,7 +848,7 @@ export async function runDemographicFlows(
       ])
     );
     const pop = new Map(countryWorks.map((w) => [w.id, totalPopulation(w.vector)]));
-    const targets = computeInternalNetTargets(attract, pop, TURNS_PER_YEAR);
+    const targets = computeInternalNetTargets(attract, pop, turnsPerStep);
     const vectorsMap = new Map(countryWorks.map((w) => [w.id, w.vector]));
     const preInternalPopulation = new Map(
       countryWorks.map((w) => [w.id, totalPopulation(w.vector)])
@@ -862,7 +887,7 @@ export async function runDemographicFlows(
     const eligible = Math.round(votingAgePopulation(vector, votingAgeFor(countryId)));
     const working = Math.round(workingAgePopulation(vector, workLo, workHi));
     // populationGrowth spans the FULL turn: pre-local `before` → post-internal `vector`.
-    const pm = derivePopulationMetrics(before, vector, flows, TURNS_PER_YEAR, {
+    const pm = derivePopulationMetrics(before, vector, flows, turnsPerStep, {
       workingAgeMin: workLo,
       retirementAge: workHi,
     });

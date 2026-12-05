@@ -44,6 +44,7 @@ import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 
 /** Target GDP growth — deviations drive infamy */
 const TARGET_GROWTH = 2.0;
@@ -155,83 +156,68 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
     if (nationalDocId) nationalDocIdSet.add(nationalDocId);
   }
 
-  // Batch-fetch budgets and metrics
-  const budgets =
-    budgetIdSet.size > 0
-      ? await (
-          await getFederalBudgetCollection(db)
-        )
-          .find(
-            { _id: { $in: Array.from(budgetIdSet) } },
-            { projection: { "economicFactors.inflationRate": 1, gdp: 1 } }
-          )
-          .toArray()
-      : [];
-  const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
-
-  const nationalMetricsDocs =
-    nationalDocIdSet.size > 0
-      ? await macroMetricsCollection(db)
-          .find(
-            { _id: { $in: Array.from(nationalDocIdSet) } },
-            { projection: { "economic.gdpGrowth.value": 1, "economic.unemploymentRate.value": 1 } }
-          )
-          .toArray()
-      : [];
-  const metricsById = new Map(nationalMetricsDocs.map((m) => [m._id.toString(), m]));
-
-  // Measured output gap per country for AI-run chairs' credibility check: they
-  // follow the activity rule (nppChairAutoRate), so their stance is judged
-  // against it. One read for every country with an AI chair.
   const nppCountries = banks
     .filter((b) => b.chairMode === "npp" && COUNTRY_CONFIGS[b.countryId as CountryId])
     .map((b) => b.countryId as CountryId);
-  const gapRegions =
-    nppCountries.length > 0
-      ? ((await (
-          await getStatesCollection(db)
+  const [budgets, nationalMetricsDocs, gapRegions, gameState, chairGameConfig] = await Promise.all([
+    budgetIdSet.size > 0
+      ? getFederalBudgetCollection(db).then((collection) =>
+          collection
+            .find(
+              { _id: { $in: [...budgetIdSet] } },
+              { projection: { "economicFactors.inflationRate": 1, gdp: 1 } }
+            )
+            .toArray()
         )
+      : Promise.resolve([]),
+    nationalDocIdSet.size > 0
+      ? macroMetricsCollection(db)
           .find(
-            { countryId: { $in: nppCountries } },
-            {
-              projection: {
-                countryId: 1,
-                gdp: 1,
-                outputGap: 1,
-                outputTrendGrowth: 1,
-                realOutputStartTurn: 1,
-              },
-            }
+            { _id: { $in: [...nationalDocIdSet] } },
+            { projection: { "economic.gdpGrowth.value": 1, "economic.unemploymentRate.value": 1 } }
           )
-          ?.toArray()) ?? [])
-      : [];
+          .toArray()
+      : Promise.resolve([]),
+    nppCountries.length > 0
+      ? getStatesCollection(db).then((collection) =>
+          collection
+            .find(
+              { countryId: { $in: nppCountries } },
+              {
+                projection: {
+                  countryId: 1,
+                  gdp: 1,
+                  outputGap: 1,
+                  outputTrendGrowth: 1,
+                  realOutputStartTurn: 1,
+                },
+              }
+            )
+            .toArray()
+        )
+      : Promise.resolve([]),
+    getGameStateCollection(db).then((collection) =>
+      collection.findOne(
+        { _id: "current" },
+        { projection: { currentYear: 1, startingYear: 1, preset: 1, euroMonetaryUnion: 1 } }
+      )
+    ),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { commandEconomyEnabled: 1 } }
+    ),
+  ]);
+  const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
+  const metricsById = new Map(nationalMetricsDocs.map((m) => [m._id.toString(), m]));
   const regionsByCountry = new Map<string, State[]>();
-  for (const r of gapRegions) {
-    const list = regionsByCountry.get(r.countryId) ?? [];
-    list.push(r);
-    regionsByCountry.set(r.countryId, list);
+  for (const region of gapRegions) {
+    const list = regionsByCountry.get(region.countryId) ?? [];
+    list.push(region);
+    regionsByCountry.set(region.countryId, list);
   }
-
-  // World era: chair scrutiny and the NPP auto-rate rule must judge inflation
-  // against the era-authored target, not the modern/1979 constants. Keyed on
-  // the CURRENT in-game year so the target graduates as the world advances;
-  // absent → modern anchors (fail-safe).
-  const gameState = await (
-    await getGameStateCollection(db)
-  ).findOne(
-    { _id: "current" },
-    { projection: { currentYear: 1, startingYear: 1, preset: 1, euroMonetaryUnion: 1 } }
-  );
   const currentYear = gameState?.currentYear;
-  // Era START year, resolved once for the whole sweep rather than per bank:
-  // `isBankGovernmentControlledLive` would cost one uncached gameState read per
-  // bank, and this loop runs over every central bank in the world each turn.
   const startingYear =
     gameState?.startingYear ?? getStartingYearForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET);
-  const chairGameConfig = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { commandEconomyEnabled: 1 } }
-  );
   const commandEconomyEnabled = chairGameConfig?.commandEconomyEnabled === true;
 
   const union = gameState?.euroMonetaryUnion;
@@ -271,6 +257,7 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       update: { $inc: Record<string, number> };
     };
   }> = [];
+  const nppEvaluations: Array<() => Promise<void>> = [];
 
   for (const bank of banks) {
     const countryId = bank.countryId as CountryId;
@@ -395,17 +382,19 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       if (bank.fomcBoard && bank.fomcBoard.length > 0 && boardCanCarryMotions(bank.fomcBoard)) {
         continue;
       }
-      await processNppChairAutoRate(
-        db,
-        bank,
-        countryId,
-        currentTurn,
-        currentYear,
-        commandEconomyEnabled,
-        startingYear,
-        area
-      );
-      await processNppCurrencyDefence(db, bank, countryId, currentTurn, startingYear, area);
+      nppEvaluations.push(async () => {
+        await processNppChairAutoRate(
+          db,
+          bank,
+          countryId,
+          currentTurn,
+          currentYear,
+          commandEconomyEnabled,
+          startingYear,
+          area
+        );
+        await processNppCurrencyDefence(db, bank, countryId, currentTurn, startingYear, area);
+      });
       continue;
     }
 
@@ -426,6 +415,8 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
       },
     });
   }
+
+  await runInLanes(nppEvaluations, 8, (evaluate) => evaluate());
 
   if (bankBulkOps.length > 0) {
     const bankWriteResult = await centralBanksCollection(db).bulkWrite(bankBulkOps as never);

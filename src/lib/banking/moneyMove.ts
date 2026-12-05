@@ -1,6 +1,7 @@
 import { preflightCashPrecision } from "./preflightCashPrecision";
 import { boundSession } from "@/lib/db/sessionDb";
 import { representedCashDelta } from "./rules/representedCashDelta";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 /**
  * One way to move money across documents on a database with no transactions.
  *
@@ -880,7 +881,12 @@ async function deliverCashLegsInBatch(
     });
   }
   if (!writes.length) return delivered;
-  await targets.bulkWrite(writes, { ordered: false });
+  const writeChunks: (typeof writes)[] = [];
+  for (let start = 0; start < writes.length; start += 500)
+    writeChunks.push(writes.slice(start, start + 500));
+  await runInLanes(writeChunks, 4, async (batch) => {
+    await targets.bulkWrite(batch, { ordered: false });
+  });
 
   // Which writes landed: the target now carries exactly our receipt.
   const landed = await targets
@@ -917,15 +923,18 @@ async function deliverCashLegsInBatch(
       await acknowledgeLeg(db, collection, legs[i].filter!._id, receipts.get(i)!);
     return delivered;
   }
-  await targets.bulkWrite(
-    [...delivered].map((i) => ({
-      updateOne: {
-        filter: { _id: legs[i].filter!._id, [PENDING_LEG]: receipts.get(i) } as Filter<LegTarget>,
-        update: { $unset: { [PENDING_LEG]: "" } },
-      },
-    })),
-    { ordered: false }
-  );
+  const unsets = [...delivered].map((i) => ({
+    updateOne: {
+      filter: { _id: legs[i].filter!._id, [PENDING_LEG]: receipts.get(i) } as Filter<LegTarget>,
+      update: { $unset: { [PENDING_LEG]: "" as const } },
+    },
+  }));
+  const unsetChunks: (typeof unsets)[] = [];
+  for (let start = 0; start < unsets.length; start += 500)
+    unsetChunks.push(unsets.slice(start, start + 500));
+  await runInLanes(unsetChunks, 4, async (batch) => {
+    await targets.bulkWrite(batch, { ordered: false });
+  });
   return delivered;
 }
 
@@ -1037,18 +1046,45 @@ async function executeMoneyMove(
       record.status === "partial" &&
       record.genericMoneyMoveVersion === 2
     ) {
-      const rest = order.slice(n);
-      batched = await deliverCashLegsInBatch(db, key, rest, record.legs, leg.kind);
-      batchThrough = n;
-      while (batchThrough + 1 < order.length) {
-        const next = record.legs[order[batchThrough + 1]];
-        if (
-          next.kind !== "mint" &&
-          next.kind !== "burn" &&
-          (next.kind !== leg.kind || next.collection !== leg.collection)
-        )
-          break;
-        batchThrough++;
+      const cashKind = leg.kind;
+      const byCollection = new Map<string, number[]>();
+      let phaseEnd = n - 1;
+      while (phaseEnd + 1 < order.length) {
+        const index = order[phaseEnd + 1];
+        const next = record.legs[index];
+        if (next.kind !== "mint" && next.kind !== "burn" && next.kind !== leg.kind) break;
+        phaseEnd++;
+        if (next.kind !== leg.kind || !next.collection) continue;
+        const group = byCollection.get(next.collection) ?? [];
+        group.push(index);
+        byCollection.set(next.collection, group);
+      }
+      const overlap =
+        independentDebits &&
+        [...byCollection.keys()].every(
+          (collection) => collection === "corporations" || collection === "producerEconomyAccounts"
+        );
+      if (overlap) {
+        const batches = await Promise.all(
+          [...byCollection.values()].map((indices) =>
+            deliverCashLegsInBatch(db, key, indices, record.legs, cashKind)
+          )
+        );
+        batched = new Set(batches.flatMap((batch) => [...batch]));
+        batchThrough = phaseEnd;
+      } else {
+        batched = await deliverCashLegsInBatch(db, key, order.slice(n), record.legs, leg.kind);
+        batchThrough = n;
+        while (batchThrough + 1 < order.length) {
+          const next = record.legs[order[batchThrough + 1]];
+          if (
+            next.kind !== "mint" &&
+            next.kind !== "burn" &&
+            (next.kind !== leg.kind || next.collection !== leg.collection)
+          )
+            break;
+          batchThrough++;
+        }
       }
     }
     if (batched.has(i)) continue;

@@ -23,16 +23,35 @@ export async function processSovereignRecoveryTurn(
   db: Db,
   currentTurn: number
 ): Promise<RecoveryTurnReport> {
+  const recovering = await federalBudgetCollection(db)
+    .find(
+      { sovereignCrisisState: "recovering" },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          sovereignCrisisState: 1,
+          "revenue.total": 1,
+          "spending.total": 1,
+          "spending.debtInterest": 1,
+          "recoveryStartedAt.turn": 1,
+          recoveryFiscalDisciplineStreak: 1,
+          recoveryGdpPenaltyTurnsRemaining: 1,
+        },
+      }
+    )
+    .toArray();
+  if (recovering.length === 0) return { countriesEvaluated: 0, countriesExited: [] };
   return withTurnValueSettlement(db, "sovereign-recovery", currentTurn, (db) =>
-    applyRecovery(db, currentTurn)
+    applyRecovery(db, currentTurn, recovering)
   );
 }
 
-async function applyRecovery(db: Db, currentTurn: number): Promise<RecoveryTurnReport> {
-  const recovering = await federalBudgetCollection(db)
-    .find({ sovereignCrisisState: "recovering" })
-    .toArray();
-
+async function applyRecovery(
+  db: Db,
+  currentTurn: number,
+  recovering: FederalBudget[]
+): Promise<RecoveryTurnReport> {
   const countriesExited: string[] = [];
   const ops: AnyBulkWriteOperation<FederalBudget>[] = [];
 

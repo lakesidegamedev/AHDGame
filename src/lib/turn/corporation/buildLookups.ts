@@ -72,6 +72,7 @@ import { buildCommodityBalanceLookups } from "./buildLookupsCommodityBalances";
 import { buildExtractionAndPortfolioLookups } from "./buildLookupsExtraction";
 import { loadAutomationPolicies } from "@/lib/automationPolicy/policies";
 import { presetUsesSocietyPressures } from "@/lib/societyPressures/preset";
+import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -130,13 +131,23 @@ export async function buildCorporationLookups(
     gameState?: GameState | null;
   }
 ): Promise<CorporationLookups> {
-  const [embargoTurn] = await Promise.all([
-    options?.gameState?.currentTurn != null
-      ? Promise.resolve(options.gameState.currentTurn)
-      : getCurrentTurn(db),
+  const embargoTurn = options?.gameState?.currentTurn ?? (await getCurrentTurn(db));
+  const reconciliation = Promise.all([
     reconcileSignedTariffBills(db),
-  ]);
-  await reconcileSignedEmbargoBills(db, embargoTurn);
+    reconcileSignedEmbargoBills(db, embargoTurn),
+  ]).then(() => undefined);
+  const earlyAutomationPoliciesRead =
+    options?.gameState !== undefined
+      ? presetUsesSocietyPressures(resolvePresetIdFromGameState(options.gameState))
+        ? loadAutomationPolicies(db)
+        : Promise.resolve(undefined)
+      : undefined;
+  const earlyBlockadeClosureRead =
+    options?.gameConfig !== undefined
+      ? (options.gameConfig?.producerTariffStage ?? 0) >= 1
+        ? loadBlockadeClosure(db)
+        : Promise.resolve(undefined)
+      : undefined;
 
   const [
     {
@@ -163,8 +174,16 @@ export async function buildCorporationLookups(
     },
     overheadCfg,
     networkDoc,
+    earlyAutomationPolicies,
+    earlyBlockadeClosure,
   ] = await Promise.all([
-    loadCorporationLookupInputs({ db, options, embargoTurn, gameState: options?.gameState }),
+    loadCorporationLookupInputs({
+      db,
+      options,
+      embargoTurn,
+      gameState: options?.gameState,
+      reconciliation,
+    }),
     options?.gameConfig !== undefined
       ? Promise.resolve(options.gameConfig)
       : gameConfigCollection<{
@@ -242,6 +261,8 @@ export async function buildCorporationLookups(
       .sort({ turn: -1 })
       .limit(1)
       .toArray(),
+    earlyAutomationPoliciesRead ?? Promise.resolve(undefined),
+    earlyBlockadeClosureRead ?? Promise.resolve(undefined),
   ]);
 
   // Only comprehensive blocks suppress foreign corporations' local production.
@@ -747,6 +768,18 @@ export async function buildCorporationLookups(
     typeof overheadCfg?.honestBalanceSheetsStage === "number"
       ? overheadCfg.honestBalanceSheetsStage
       : 0;
+  const corporateLoanDebtRead =
+    honestBalanceSheetsStage >= HONEST_LOANS_STAGE
+      ? loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
+      : Promise.resolve(new Map<string, number>());
+  const automationPoliciesRead =
+    (earlyAutomationPoliciesRead ? Promise.resolve(earlyAutomationPolicies) : undefined) ??
+    (presetUsesSocietyPressures(worldPreset)
+      ? loadAutomationPolicies(db)
+      : Promise.resolve(undefined));
+  const blockadeClosureRead =
+    (earlyBlockadeClosureRead ? Promise.resolve(earlyBlockadeClosure) : undefined) ??
+    (fundedTariffsOn ? loadBlockadeClosure(db) : Promise.resolve(undefined));
   // Control-group roots for size costs (contestability plan): every corp
   // resolved to its ultimate controlling owner. Only built when a group size
   // cost is on.
@@ -824,13 +857,6 @@ export async function buildCorporationLookups(
   // that one happens after this block, and reordering it would move several
   // unrelated reads inside the same turn phase.
   const marketSharePreset = worldPreset;
-  const corporateLoanDebtRead =
-    honestBalanceSheetsStage >= HONEST_LOANS_STAGE
-      ? loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
-      : Promise.resolve(new Map<string, number>());
-  const automationPoliciesRead = presetUsesSocietyPressures(marketSharePreset)
-    ? loadAutomationPolicies(db)
-    : Promise.resolve(undefined);
   // One era unit scale per world per turn: every ₳↔unit conversion downstream
   // reads this value from the lookups rather than re-resolving the preset.
   const eraUnitScale = getEraUnitScale(marketSharePreset);
@@ -874,7 +900,7 @@ export async function buildCorporationLookups(
             getRegisteredCountryIds(db),
           ])
         : Promise.resolve(null),
-      fundedTariffsOn ? loadBlockadeClosure(db) : Promise.resolve(undefined),
+      blockadeClosureRead,
     ]);
     const blocsByCountry = new Map<string, Set<string>>();
     for (const m of orgMembershipDocs) {

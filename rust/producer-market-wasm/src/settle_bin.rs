@@ -40,6 +40,7 @@ const FL_INTERNAL: u32 = 1 << 0;
 const FL_HOME_COUNTRY: u32 = 1 << 1;
 const FL_SKIP_OUTSIDE_FIRST: u32 = 1 << 2;
 const FL_HAS_OWN_TIER: u32 = 1 << 3;
+const FL_COMPACT_FALLBACK: u32 = 1 << 4;
 
 /// Exact port of `ProducerSupplyPool` in `supplyPoolRules.ts` using dense u32 offer indices.
 struct BinPool {
@@ -430,6 +431,7 @@ struct BinMarket {
     country_books: IndexMap<(u32, u32), CountryBookAcc>,
     regional_books: IndexMap<(u32, u32), RegionalBookAcc>,
     whole_purchases: IndexMap<(u32, u32), HouseholdPurchase>,
+    compact_fallback: bool,
 }
 
 type LocalLevels = FxHashMap<(u32, u32), Vec<(f64, Vec<u32>)>>;
@@ -493,6 +495,7 @@ impl BinMarket {
         self.country_books.clear();
         self.regional_books.clear();
         self.whole_purchases.clear();
+        self.compact_fallback = false;
     }
 
     fn build_topology(&self) -> StaticTopology {
@@ -1038,7 +1041,7 @@ impl BinMarket {
             return Err("Non-finite trade value".to_string());
         }
         let oi = order_idx as usize;
-        let need_fill = !self.omit_fills || (self.order_flags[oi] & OF_WHOLE_UNITS) != 0;
+        let need_fill = !self.omit_fills || self.compact_fallback || (self.order_flags[oi] & OF_WHOLE_UNITS) != 0;
         let sc = if !self.omit_fills {
             self.seller_country_of(rows)
         } else {
@@ -1059,7 +1062,7 @@ impl BinMarket {
         if need_fill {
             self.fills.push(BinFill {
                 order_idx,
-                flags: fl,
+                flags: fl | if self.omit_fills && self.compact_fallback { FL_COMPACT_FALLBACK } else { 0 },
                 seller_country: sc,
                 buyer_country: self.order_country[oi],
                 seller_state,
@@ -2913,6 +2916,9 @@ impl BinMarket {
                 }
             }
             for oi in 0..self.num_orders {
+                if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
+                    continue;
+                }
                 let oc = self.order_country[oi];
                 if oc != NONE && (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) == 0 {
                     let comm = self.order_comm[oi];
@@ -2923,7 +2929,7 @@ impl BinMarket {
             // fundedDemandByCountry
             let mut sp_map: FxHashMap<u32, f64> = FxHashMap::default();
             for (&oi, &u) in spillover_order_idxs.iter().zip(spillover_units.iter()) {
-                sp_map.insert(oi, u);
+                if u > 0.0 { sp_map.insert(oi, u); }
             }
             let mut opening_budget = self.budgets.clone();
             let mut group_asked = vec![0.0_f64; qty_group_max.len()];
@@ -2941,6 +2947,9 @@ impl BinMarket {
             let sorted = self.sorted_orders.clone();
             for order_idx in sorted {
                 let oi = order_idx as usize;
+                if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
+                    continue;
+                }
                 if (self.order_flags[oi] & OF_HAS_DEMAND_STEP_POS) != 0 {
                     continue;
                 }
@@ -3483,9 +3492,11 @@ impl BinMarket {
                     } else {
                         spend_left
                     };
+                    self.compact_fallback = true;
                     self.fill_local_offers(
                         order_idx, wanted, ob, &lvls, NONE, false, fb_book, NONE,
                     )?;
+                    self.compact_fallback = false;
                 }
             }
         }
@@ -3524,6 +3535,9 @@ impl BinMarket {
         // Phase 8: Finalize tracked country & regional books
         if self.tracked {
             for oi in 0..self.num_orders {
+                if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
+                    continue;
+                }
                 let rstate = self.order_reg_state[oi];
                 if rstate != NONE {
                     let comm = self.order_comm[oi];
@@ -3546,6 +3560,9 @@ impl BinMarket {
                 self.country_book_mut(seller, comm).exports += units;
             }
             for oi in 0..self.num_orders {
+                if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 && self.order_units[oi] == 0.0 {
+                    continue;
+                }
                 let cid = self.order_country[oi];
                 if cid == NONE {
                     continue;
@@ -4101,6 +4118,7 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
         country_books: IndexMap::new(),
         regional_books: IndexMap::new(),
         whole_purchases: IndexMap::new(),
+        compact_fallback: false,
     };
 
     Ok(market)
@@ -4407,5 +4425,22 @@ impl PreparedBinMarket {
         self.set_flags(flags, true);
         self.run()?;
         Ok(self.market.encode_output())
+    }
+
+    pub fn wide_seeded_fills(&self) -> Vec<f64> {
+        let mut totals: IndexMap<u32, (f64, f64)> = IndexMap::new();
+        for fill in &self.market.fills {
+            if (fill.flags & FL_COMPACT_FALLBACK) == 0 || !(fill.units > 0.0) {
+                continue;
+            }
+            let total = totals.entry(fill.order_idx).or_insert((0.0, 0.0));
+            total.0 += fill.units;
+            total.1 += fill.units * fill.unit_price;
+        }
+        let mut out = Vec::with_capacity(totals.len() * 3);
+        for (index, (units, cost)) in totals {
+            out.extend([index as f64, units, cost]);
+        }
+        out
     }
 }

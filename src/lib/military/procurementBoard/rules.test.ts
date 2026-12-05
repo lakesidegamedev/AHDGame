@@ -5,6 +5,7 @@ import {
   BOARD_MAX_READINESS_SUPPRESSION,
   BOARD_MAX_TARGET_LOTS,
   BOARD_NEW_OFFERS_PER_TURN,
+  BOARD_URGENT_PRICE_MULTIPLIER,
   arsenalReadiness,
   arsenalTargetLots,
   boardBasePrice,
@@ -119,9 +120,9 @@ describe("arsenalTargetLots", () => {
   it("scales the reserve target with the defence line and the lot price", () => {
     expect(arsenalTargetLots(0, PRICE)).toBe(0);
     expect(arsenalTargetLots(60_000_000, 0)).toBe(0);
-    // 20% of a 60m line is 12m, which buys 12 lots at 1m each.
-    expect(arsenalTargetLots(60_000_000, PRICE)).toBe(12);
-    expect(perDomainTarget(12)).toBe(2);
+    // 10% of a 60m line is 6m, which buys 6 lots at 1m each.
+    expect(arsenalTargetLots(60_000_000, PRICE)).toBe(6);
+    expect(perDomainTarget(6)).toBe(1);
   });
 });
 
@@ -134,10 +135,10 @@ describe("money-scaled pricing", () => {
   });
 
   it("sizes a lot from the money the country actually holds", () => {
-    // 100m of corporate cash at a tenth of a percent is 100k a lot, well under the
-    // 333k anchored share for this tender price.
+    // 100m of corporate cash at a quarter of a percent is 250k a lot, still under
+    // the 333k anchored share for this tender price.
     const price = boardBasePrice(PRICE, money({ corporateCash: 100_000_000 }));
-    expect(price).toBe(100_000);
+    expect(price).toBe(250_000);
     expect(price).toBeLessThan(boardBasePrice(PRICE));
   });
 
@@ -155,8 +156,8 @@ describe("money-scaled pricing", () => {
   // Equity is paper wealth. Counting all of it would let a listed market raise the price of
   // materiel nobody could pay cash for.
   it("counts only a share of listed value", () => {
-    expect(boardLiquidityPrice(money({ playerCash: 4_000_000 }))).toBe(4_000);
-    expect(boardLiquidityPrice(money({ marketCap: 4_000_000 }))).toBe(1_000);
+    expect(boardLiquidityPrice(money({ playerCash: 4_000_000 }))).toBe(10_000);
+    expect(boardLiquidityPrice(money({ marketCap: 4_000_000 }))).toBe(2_500);
   });
 
   it("writes the whole turn at the money-scaled price", () => {
@@ -164,12 +165,40 @@ describe("money-scaled pricing", () => {
     const offers = board({ liquidity });
     expect(offers).toHaveLength(BOARD_NEW_OFFERS_PER_TURN);
     for (const offer of offers) {
-      expect(offer.pricePerLot).toBe(boardLotPrice(PRICE, offer.grade, liquidity));
+      expect(offer.pricePerLot).toBe(boardLotPrice(PRICE, offer.grade, liquidity, offer.urgency));
     }
   });
 
   it("caps the reserve target so a cheap lot cannot outgrow the board", () => {
     expect(arsenalTargetLots(60_000_000_000, 1)).toBe(BOARD_MAX_TARGET_LOTS);
+  });
+});
+
+describe("rush orders", () => {
+  it("pay a premium for a shorter deadline", () => {
+    const standard = boardLotPrice(PRICE, 2);
+    const rush = boardLotPrice(PRICE, 2, null, "urgent");
+    // Rounding happens on the multiplied price, so the ratio is a band, not an equality.
+    expect(rush).toBeGreaterThan(standard);
+    expect(rush / standard).toBeGreaterThan(BOARD_URGENT_PRICE_MULTIPLIER - 0.1);
+    expect(rush / standard).toBeLessThan(BOARD_URGENT_PRICE_MULTIPLIER + 0.1);
+    expect(offerWindowTurns(4, "urgent")).toBeLessThan(offerWindowTurns(4));
+    expect(offerWindowTurns(4, "urgent")).toBeGreaterThanOrEqual(4);
+  });
+
+  // The premium has to mean something: only an arm badly under its reserve is worth rushing.
+  it("are posted only for an arm at half its reserve or worse", () => {
+    const deep = board({ defenceLine: 60_000_000 });
+    // Three lots short of ten is a routine gap; the premium is for a real hole.
+    const rolling = board({ arsenal: stocked(7, 3) });
+    expect(deep.some((o) => o.urgency === "urgent")).toBe(true);
+    expect(rolling.every((o) => o.urgency === "standard")).toBe(true);
+  });
+
+  it("quotes the rush price on the rush posting, not on the routine ones", () => {
+    for (const offer of board()) {
+      expect(offer.pricePerLot).toBe(boardLotPrice(PRICE, offer.grade, null, offer.urgency));
+    }
   });
 });
 
@@ -234,7 +263,9 @@ describe("generateBoardOffers", () => {
   it("quotes each lot below the tender anchor it is sized from", () => {
     const offers = board();
     expect(offers.length).toBeGreaterThan(0);
-    for (const offer of offers) expect(offer.pricePerLot).toBe(boardLotPrice(PRICE, offer.grade));
+    for (const offer of offers) {
+      expect(offer.pricePerLot).toBe(boardLotPrice(PRICE, offer.grade, null, offer.urgency));
+    }
   });
 
   // The other half of the brief: the board is a market, not one contract a quarter, so a

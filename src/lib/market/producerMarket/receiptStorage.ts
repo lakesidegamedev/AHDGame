@@ -1,7 +1,13 @@
 /** Immutable content-addressed chunks keep full turn receipts below Mongo's document limit. */
 import { createHash } from "node:crypto";
 import { promisify, types } from "node:util";
-import { gzip, gzipSync, gunzipSync } from "node:zlib";
+import {
+  gunzipSync,
+  zstdCompress,
+  zstdCompressSync,
+  zstdDecompressSync,
+  constants,
+} from "node:zlib";
 import type { Db } from "mongodb";
 import { producerEconomyTurnChunksCollection } from "@/lib/db/repositories/producerEconomyTurnChunks";
 import { runInLanes } from "@/lib/turn/settlementLanes";
@@ -28,12 +34,20 @@ const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
 const CHUNK_DECODE_LIMIT = 2 * ARRAY_CHUNK_BYTES;
 const COMPRESSION_LANES = 8;
-const GZIP_OPTIONS = { level: 1 };
+const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
-const encode = (json: string | Buffer) => gzipSync(json, GZIP_OPTIONS).toString("base64");
-const gzipAsync = promisify(gzip);
-const decode = (payload: string, limit: number) =>
-  gunzipSync(Buffer.from(payload, "base64"), { maxOutputLength: limit });
+const encode = (json: string | Buffer) => zstdCompressSync(json, ZSTD_OPTIONS).toString("base64");
+const compressAsync = promisify(zstdCompress);
+const decode = (payload: string, limit: number) => {
+  const bytes = Buffer.from(payload, "base64");
+  return bytes.length >= 4 &&
+    bytes[0] === 0x28 &&
+    bytes[1] === 0xb5 &&
+    bytes[2] === 0x2f &&
+    bytes[3] === 0xfd
+    ? zstdDecompressSync(bytes, { maxOutputLength: limit })
+    : gunzipSync(bytes, { maxOutputLength: limit });
+};
 
 // Inspect accessors without creating a property descriptor for each field.
 const lookupGetter = Reflect.get(Object.prototype, "__lookupGetter__") as (
@@ -217,6 +231,29 @@ function prepareReceipt(
           bytes = 2;
         }
         for (let index = 0; index < len; index++) {
+          if (options?.trustedPlain && index + 16 <= len) {
+            const slice = item.slice(index, index + 16);
+            if (
+              slice.every(
+                (row) => row !== undefined && typeof row !== "function" && typeof row !== "symbol"
+              )
+            ) {
+              const batch = slice.map((row) =>
+                row !== null && typeof row === "object" ? visit(row) : row
+              );
+              const serialized = JSON.stringify(batch);
+              if (serialized !== undefined) {
+                const body = serialized.slice(1, -1);
+                const size = Buffer.byteLength(body, "utf8") + 1;
+                if (bytes + size <= ARRAY_CHUNK_BYTES) {
+                  rows.push(body);
+                  bytes += size;
+                  index += 15;
+                  continue;
+                }
+              }
+            }
+          }
           // Compact nested supplier lists before serializing their containing row.
           // Otherwise every order/fill repeats the complete route graph.
           const row = item[index];
@@ -291,7 +328,8 @@ function prepareReceipt(
     if (options?.trustedPlain) {
       const rec = item as Record<string, unknown>;
       let copy: Record<string, unknown> | undefined;
-      for (const key of Object.keys(rec)) {
+      for (const key in rec) {
+        if (!Object.hasOwn(rec, key)) continue;
         const original = rec[key];
         const next =
           original !== null && typeof original === "object"
@@ -394,8 +432,8 @@ export async function encodeReceiptAsync(
         const lane = slot % COMPRESSION_LANES;
         const compression =
           slot < COMPRESSION_LANES
-            ? gzipAsync(bytes, GZIP_OPTIONS)
-            : lanes[lane]!.then(() => gzipAsync(bytes, GZIP_OPTIONS));
+            ? compressAsync(bytes, ZSTD_OPTIONS)
+            : lanes[lane]!.then(() => compressAsync(bytes, ZSTD_OPTIONS));
         const job = compression
           .then((compressed) => {
             checkBudget?.();
@@ -413,7 +451,7 @@ export async function encodeReceiptAsync(
   }
   if (failure) throw failure.error;
   checkBudget?.();
-  const payload = (await gzipAsync(json, GZIP_OPTIONS)).toString("base64");
+  const payload = (await compressAsync(json, ZSTD_OPTIONS)).toString("base64");
   checkBudget?.();
   return finishReceipt(json, payload, chunks);
 }

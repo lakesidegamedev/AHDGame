@@ -1081,7 +1081,7 @@ export type ProducerQuotePolicy =
   | { kind: "automatic"; targetMarkup: number };
 
 export /** Price levels let every candidate use cumulative volumes instead of rescanning the book. */
-function priceVolumes(rows: readonly { price: number; units: number }[]) {
+function priceVolumes(rows: readonly { price: number; units: number }[], alreadySorted = false) {
   const levels = new Map<number, number>();
   for (const row of rows) {
     const price = nonNegative(row.price, "price level");
@@ -1090,7 +1090,8 @@ function priceVolumes(rows: readonly { price: number; units: number }[]) {
       nonNegative((levels.get(price) ?? 0) + nonNegative(row.units, "level units"), "level volume")
     );
   }
-  const prices = [...levels.keys()].sort((a, b) => a - b);
+  const prices = [...levels.keys()];
+  if (!alreadySorted) prices.sort((a, b) => a - b);
   const before = Array<number>(prices.length + 1).fill(0);
   const after = Array<number>(prices.length + 1).fill(0);
   for (let i = 0; i < prices.length; i++)
@@ -1164,6 +1165,10 @@ export function quoteProducer(input: {
    * its opening quote. Absent = off.
    */
   competitorsMatch?: boolean;
+  /** Skip sales estimates when only the asking price is used. */
+  priceOnly?: boolean;
+  demandSorted?: boolean;
+  competitorsSorted?: boolean;
 }): {
   unitPrice: number;
   breakEvenUnitPrice: number | null;
@@ -1175,11 +1180,24 @@ export function quoteProducer(input: {
   const fixed = nonNegative(input.fixedCost, "fixed cost");
   const units = nonNegative(input.offeredUnits, "offered units");
   const breakEven = units > 0 ? variable + fixed / units : null;
+  if (input.priceOnly && input.policy.kind !== "automatic") {
+    let unitPrice: number;
+    if (input.policy.kind === "manual") {
+      unitPrice = nonNegative(input.policy.unitPrice, "manual price");
+    } else {
+      if (!Number.isFinite(input.policy.markup) || input.policy.markup < -1)
+        throw new Error("Invalid target markup");
+      unitPrice = (breakEven ?? reference) * (1 + input.policy.markup);
+    }
+    return { unitPrice, breakEvenUnitPrice: breakEven, expectedSoldUnits: 0, expectedProfit: 0 };
+  }
   const demandVolumes = priceVolumes(
-    input.demand.map((o) => ({ price: o.maximumUnitPrice, units: o.units }))
+    input.demand.map((o) => ({ price: o.maximumUnitPrice, units: o.units })),
+    input.demandSorted
   );
   const supplyVolumes = priceVolumes(
-    input.competitors.map((o) => ({ price: o.unitPrice, units: o.units }))
+    input.competitors.map((o) => ({ price: o.unitPrice, units: o.units })),
+    input.competitorsSorted
   );
   const estimate = (price: number) => {
     const demand = demandVolumes.at(price).atOrAbove;

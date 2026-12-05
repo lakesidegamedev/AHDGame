@@ -5,6 +5,7 @@ import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { type SettleableSupplyAgreement, settleSupplyAgreements } from "./settleSupplyAgreements";
 import { fundedSupplySettlementSummary } from "./rules/contractFundedDeliveries";
+import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
 import { COMMODITY_LABELS } from "@/lib/constants/commodities";
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
@@ -394,7 +395,12 @@ export async function settleCorporationTurnPayouts({
               settledPremiums,
               lookups.domesticCorpTaxRateByCountry,
               turn ?? 0,
-              now
+              now,
+              {
+                membership: resolveGroupRows(lookups.corporations),
+                corporations: lookups.corpById,
+                ratesByCurrency: lookups.exchangeRatesByCurrency,
+              }
             );
             if (tp.auditsAssessed > 0) {
               logger.info(

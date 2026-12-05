@@ -77,15 +77,10 @@ describe("cron jobs", () => {
   let consoleLogSpy: ReturnType<typeof vi.spyOn>;
   let consoleErrorSpy: ReturnType<typeof vi.fn>;
 
-  // Cold transforms belong to suite setup, outside the lifecycle assertion timeout.
-  beforeAll(async () => {
-    await import("./cron");
-  }, 30_000);
-
   // Module loading has its own setup budget; cron callback assertions keep their timeout.
   beforeAll(async () => {
     await import("./cron");
-  }, 30_000);
+  }, 120_000);
 
   beforeEach(async () => {
     const cron = await import("node-cron");
@@ -319,7 +314,7 @@ describe("cron jobs", () => {
       await initializeCronJobs();
       await initializeCronJobs(); // Call twice to test stop logic
 
-      expect(mockCronJob.stop).toHaveBeenCalledTimes(10);
+      expect(mockCronJob.stop).toHaveBeenCalledTimes(12);
     });
 
     it("logs initialization message", async () => {
@@ -1265,7 +1260,7 @@ describe("cron jobs", () => {
     });
   });
 
-  it("runs each NPP group in its own checkpoint and replaces and stops both schedules", async () => {
+  it("runs each NPP group in its own checkpoint and replaces and stops all schedules", async () => {
     const handles = new Map<string, { stop: ReturnType<typeof vi.fn> }>();
     mockSchedule.mockImplementation((expression: string) => {
       const handle = { start: vi.fn(), stop: vi.fn(), getStatus: vi.fn() };
@@ -1274,14 +1269,21 @@ describe("cron jobs", () => {
     });
     mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
     const { initializeCronJobs, restartCronWithSchedule, stopCronJobs } = await import("./cron");
-    const schedules = ["19,26 * * * *", "39 * * * *"];
+    const schedules = ["12 * * * *", "19,26 * * * *", "39 * * * *", "48 * * * *"];
 
     await initializeCronJobs();
     for (const schedule of schedules) await findScheduledCallback(schedule)();
-    expect(mockRunNppSubhourTick.mock.calls).toEqual([["groupA"], ["groupB"]]);
+    expect(mockRunNppSubhourTick.mock.calls).toEqual([
+      ["postTurn"],
+      ["groupA"],
+      ["groupB"],
+      ["preTurn"],
+    ]);
     expect(mockTrackCheckpoint.mock.calls.map(([kind]) => kind)).toEqual([
+      "npp-post-turn",
       "npp-group-a",
       "npp-group-b",
+      "npp-pre-turn",
     ]);
 
     const initialHandles = schedules.map((schedule) => handles.get(schedule)!);

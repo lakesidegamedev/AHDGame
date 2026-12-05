@@ -126,6 +126,8 @@ export interface CorporationBoardOfferView {
   standing: number;
   basis: string;
   basisText: string;
+  /** Rush orders pay more and are due sooner. */
+  urgency?: string;
   note: string;
   postedTurn: number;
   expiresTurn: number;
@@ -238,6 +240,7 @@ export async function loadCorporationDefenceContracts(
       standing,
       basis: offer.basis,
       basisText: BOARD_BASIS_TEXT[offer.basis],
+      urgency: offer.urgency ?? "standard",
       note: offer.note,
       postedTurn: offer.postedTurn,
       expiresTurn: offer.expiresTurn,
