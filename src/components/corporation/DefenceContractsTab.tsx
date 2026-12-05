@@ -419,6 +419,66 @@ export default function DefenceContractsTab({
         </section>
       )}
 
+      <section aria-labelledby="earnings-ledger">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-card-border pb-1.5">
+          <h2 id="earnings-ledger" className="text-body font-semibold text-foreground">
+            Earnings ledger
+          </h2>
+          {contracts.length > 0 && (
+            <span className="text-body-sm text-muted">{contracts.length}</span>
+          )}
+        </div>
+        <p className="py-1 text-body-sm text-muted">
+          What each contract has earned against what it cost to build. Earned is lots delivered
+          times the struck price; paid is the cash actually received; net is paid less build cost.
+        </p>
+        {contracts.length === 0 ? (
+          <p className="py-2 text-body-sm text-muted">
+            No contracts on the books yet, so there is nothing to earn against.
+          </p>
+        ) : (
+          <TableScroll>
+            <table className="w-full border-collapse">
+              <thead>
+                <tr>
+                  <Th>Contract</Th>
+                  <Th>Status</Th>
+                  <Th align="right">Delivered</Th>
+                  <Th align="right">Earned</Th>
+                  <Th align="right">Paid</Th>
+                  <Th align="right">Build cost</Th>
+                  <Th align="right">Net</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {contracts.map((c) => {
+                  const net = c.amountPaid - c.productionCostPaid;
+                  return (
+                    <tr key={c._id}>
+                      <Td className="text-foreground">
+                        {c.component}
+                        <span className="ml-1.5 text-body-sm text-muted">{c.plantLabel}</span>
+                      </Td>
+                      <Td className="text-muted">{c.status}</Td>
+                      <Td align="right">
+                        {c.lotsDelivered.toLocaleString("en-US")} /{" "}
+                        {c.lotsOrdered.toLocaleString("en-US")}
+                      </Td>
+                      <Td align="right">{formatAmount(c.earned)}</Td>
+                      <Td align="right">{formatAmount(c.amountPaid)}</Td>
+                      <Td align="right">{formatAmount(c.productionCostPaid)}</Td>
+                      <Td align="right" className={net >= 0 ? "text-success" : "text-error"}>
+                        {formatAmount(net)}
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        )}
+      </section>
+
       <section aria-labelledby="order-book">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-card-border pb-1.5">
           <h2 id="order-book" className="text-body font-semibold text-foreground">
