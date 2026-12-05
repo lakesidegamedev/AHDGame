@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { Db } from "mongodb";
@@ -11,6 +11,16 @@ import {
 } from "./receiptStorage";
 
 describe("chunked producer receipts", () => {
+  it("reads back existing chunks while trusting acknowledged encoder inserts", async () => {
+    const memory = createInMemoryDb();
+    const chunks = encodeReceipt({ rows: Array.from({ length: 300 }, (_, id) => ({ id })) }).chunks;
+    const reads = vi.spyOn(memory.collection("producerEconomyTurnChunks"), "find");
+    await stageReceiptChunks(memory as never, chunks);
+    expect(reads).not.toHaveBeenCalled();
+    await stageReceiptChunks(memory as never, chunks);
+    expect(reads).toHaveBeenCalledTimes(1);
+  });
+
   it("projects only selected arrays and loads their nested chunks without reading unrelated chunks", async () => {
     const memory = createInMemoryDb();
     const ids = Array.from({ length: 200 }, (_, i) => `supplier:${i}`);

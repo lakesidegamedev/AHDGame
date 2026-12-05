@@ -205,7 +205,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
             json = JSON.stringify(row);
           }
           if (json === undefined) throw new Error("Unserializable producer receipt row");
-          const size = Buffer.byteLength(json) + 1;
+          const size = (/^[\x00-\x7f]*$/.test(json) ? json.length : Buffer.byteLength(json)) + 1;
           if (size + 2 > ARRAY_CHUNK_BYTES)
             throw new Error("Producer receipt row exceeds chunk limit");
           if (bytes + size > ARRAY_CHUNK_BYTES) yield* flush();
@@ -389,9 +389,13 @@ export async function stageReceiptChunks(
   const ops = chunks.map((chunk) => ({
     updateOne: { filter: { _id: chunk._id }, update: { $setOnInsert: chunk }, upsert: true },
   }));
+  const inserted = new Set<string>();
+  const noteInserted = (ids: Record<number, unknown>) => {
+    for (const id of Object.values(ids)) inserted.add(String(id));
+  };
   const CHUNK_WRITE_LANES = 4;
   if (ops.length <= 8) {
-    await collection.bulkWrite(ops, { ordered: false });
+    noteInserted((await collection.bulkWrite(ops, { ordered: false })).upsertedIds);
   } else {
     const batchSize = Math.ceil(ops.length / CHUNK_WRITE_LANES);
     const batches: (typeof ops)[] = [];
@@ -399,11 +403,18 @@ export async function stageReceiptChunks(
       batches.push(ops.slice(i, i + batchSize));
     }
     await runInLanes(batches, CHUNK_WRITE_LANES, async (batch) => {
-      await collection.bulkWrite(batch, { ordered: false });
+      noteInserted((await collection.bulkWrite(batch, { ordered: false })).upsertedIds);
     });
   }
-  const expected = new Map(chunks.map((chunk) => [chunk._id, encodedChunks.get(chunk)]));
-  const stored = collection.find({ _id: { $in: chunks.map((chunk) => chunk._id) } }).batchSize(64);
+  const verify = chunks.filter((chunk) => {
+    const encoded = encodedChunks.get(chunk);
+    return (
+      !inserted.has(chunk._id) || encoded?.id !== chunk._id || encoded.payload !== chunk.payload
+    );
+  });
+  if (!verify.length) return;
+  const expected = new Map(verify.map((chunk) => [chunk._id, encodedChunks.get(chunk)]));
+  const stored = collection.find({ _id: { $in: verify.map((chunk) => chunk._id) } }).batchSize(64);
   let count = 0;
   for await (const chunk of stored) {
     checkBudget?.();
@@ -415,7 +426,7 @@ export async function stageReceiptChunks(
     if (hash(decode(chunk.payload, CHUNK_DECODE_LIMIT)) !== chunk._id)
       throw new Error("Staged producer receipt chunk checksum mismatch");
   }
-  if (count !== chunks.length) throw new Error("Missing staged producer receipt chunk");
+  if (count !== verify.length) throw new Error("Missing staged producer receipt chunk");
 }
 
 export async function decodeReceipt(
