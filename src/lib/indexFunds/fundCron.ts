@@ -178,27 +178,31 @@ async function publishReadyFundNavs(db: Db, prepared: NavPreparation[]): Promise
       ready.map((p) => ({ fundId: p.fund._id, update: p.navUpdate }))
     );
   } catch {
-    for (const p of ready) {
-      try {
-        await updateFundNav(db, p.fund._id, p.navUpdate);
-      } catch (err) {
-        failed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
-      }
-    }
+    await Promise.all(
+      ready.map(async (p) => {
+        try {
+          await updateFundNav(db, p.fund._id, p.navUpdate);
+        } catch (err) {
+          failed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
+        }
+      })
+    );
   }
   const statusFailed = new Map<string, string>();
-  for (const p of ready) {
-    if (!p.statusChange || failed.has(p.fund._id.toString())) continue;
-    try {
-      if (p.statusChange.reason) {
-        await setFundStatus(db, p.fund._id, p.statusChange.status, p.statusChange.reason);
-      } else {
-        await setFundStatus(db, p.fund._id, p.statusChange.status);
+  await Promise.all(
+    ready.map(async (p) => {
+      if (!p.statusChange || failed.has(p.fund._id.toString())) return;
+      try {
+        if (p.statusChange.reason) {
+          await setFundStatus(db, p.fund._id, p.statusChange.status, p.statusChange.reason);
+        } else {
+          await setFundStatus(db, p.fund._id, p.statusChange.status);
+        }
+      } catch (err) {
+        statusFailed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
       }
-    } catch (err) {
-      statusFailed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
-    }
-  }
+    })
+  );
   return prepared.map((p): NavPreparation => {
     if (p.kind !== "ready") return p;
     const id = p.fund._id.toString();

@@ -744,7 +744,16 @@ export async function settleProducerTurn(
     // companies a first run would overdraw kept out of buying.
     const freeze = async () => {
       const runStarted = performance.now();
-      const frozenRequest: EconomyInput = { ...production, eligibleOffersByOrder: undefined };
+      // Recovery needs opening balances, producer stocks, payables, and host background orders.
+      const frozenRequest: EconomyInput = {
+        turn: production.turn,
+        accounts: production.accounts,
+        payables: production.payables,
+        producers: production.producers,
+        externalOffers: production.externalOffers,
+        externalOrders: production.externalOrders,
+        maximumPlanningPasses: production.maximumPlanningPasses,
+      };
       const payload: FrozenProducerTurn = {
         version: 1,
         createdAt: new Date().toISOString(),
