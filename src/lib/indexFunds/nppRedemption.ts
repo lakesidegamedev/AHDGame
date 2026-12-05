@@ -152,6 +152,7 @@ export async function processNppFundRedemptions(
     activeFunds: IndexFund[];
     /** Archetype per NPP id, from the investing pass's roster (no extra read). */
     archetypesByNppId: ReadonlyMap<string, NppRiskArchetype>;
+    positionsSnapshot?: readonly IndexFundPosition[];
   }
 ): Promise<NppRedemptionPassResult> {
   if (
@@ -207,9 +208,11 @@ async function processNppFundRedemptionsWork(
     .toArray();
   const fundById = new Map(activeFunds.map((fund) => [fund._id.toString(), fund]));
 
-  const positions = await indexFundPositionsCollection<IndexFundPosition>(db)
-    .find({ holderKind: "npp" }, { projection: { nppId: 1, fundId: 1, units: 1 } })
-    .toArray();
+  const positions =
+    options.positionsSnapshot ??
+    (await indexFundPositionsCollection<IndexFundPosition>(db)
+      .find({ holderKind: "npp" }, { projection: { nppId: 1, fundId: 1, units: 1 } })
+      .toArray());
 
   const positionsByNppId = new Map<string, IndexFundPosition[]>();
   for (const position of positions) {

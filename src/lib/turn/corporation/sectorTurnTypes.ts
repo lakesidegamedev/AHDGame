@@ -18,6 +18,7 @@ export interface SectorTurnEnv {
   commandEconomyEnabled?: boolean;
   labour: LabourContext;
   market: MarketContext;
+  isFunded?: boolean;
   wageIndexByState: Map<string, WageIndexAccumulator>;
   automationIndexByState: Map<string, AutomationIndexAccumulator>;
   /**

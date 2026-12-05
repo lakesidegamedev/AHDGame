@@ -22,10 +22,24 @@ vi.mock("@/lib/turn/partyHistorySnapshot", () => ({
 vi.mock("@/lib/careerPosts/sync", () => ({ syncCareerPosts: vi.fn() }));
 vi.mock("@/lib/country/background/countryBriefs", () => ({ processCountryBriefs: vi.fn() }));
 vi.mock("@/lib/telemetry/longHorizon/telemetry", () => ({
-  resolveLongHorizonContext: vi.fn(async (_db: unknown, turn: number) => {
+  resolveLongHorizonContext: vi.fn(async () => ({})),
+  appendMacroTelemetry: vi.fn(),
+  appendCountryTurnTelemetry: vi.fn(async (_db: unknown, _ctx: unknown, turn: number) => {
     calls.push({ phase: "researchTelemetry", turn });
-    return null;
   }),
+  appendSecurityTelemetry: vi.fn(),
+}));
+vi.mock("@/lib/metricHistory", () => ({
+  snapshotMetricHistory: vi.fn(async () => 0),
+}));
+vi.mock("@/lib/turn/partyOrg", () => ({
+  reconcilePartyMemberCounts: vi.fn(async () => ({ partiesUpdated: 0 })),
+}));
+vi.mock("@/lib/turn/state/topSectorsRecompute", () => ({
+  processTopSectorsRecompute: vi.fn(async () => null),
+}));
+vi.mock("@/lib/economy/economicVitalSigns", () => ({
+  snapshotEconomicVitalSigns: vi.fn(async () => null),
 }));
 vi.mock("@/lib/turn/portfolioSnapshot", () => ({
   snapshotPortfolioValues: vi.fn(async (turn: number) => {
@@ -37,6 +51,8 @@ vi.mock("@/lib/turn/portfolioSnapshot", () => ({
   }),
 }));
 vi.mock("@/lib/turn/stockExchangeSnapshot", () => ({
+  generateStockExchangeSnapshots: vi.fn(async () => {}),
+  generateWealthListSnapshots: vi.fn(async () => {}),
   generateInvestorRankingSnapshot: vi.fn(async (turn: number) => {
     calls.push({ phase: "investorRankingSnapshot", turn });
   }),

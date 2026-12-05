@@ -3,7 +3,6 @@ import { readTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { runFundedProducerTurn } from "./fundedProducerTurn";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState, State } from "@/lib/db/types";
-import type { CorporationTurnOptions } from "./corporationTurnOptions";
 import { type AnyBulkWriteOperation, ObjectId } from "mongodb";
 import type { LabourContext } from "@/lib/labour/laborCost";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
@@ -98,7 +97,6 @@ export async function runCorporationTurnSideEffects({
   groupMembership,
   corpSnapshots,
   treasuryCashLedgerEnabled,
-  options,
   mark,
   corpOps,
   market,
@@ -146,7 +144,6 @@ export async function runCorporationTurnSideEffects({
     | undefined;
   corpSnapshots: CorpSnapshot[];
   treasuryCashLedgerEnabled: boolean;
-  options: CorporationTurnOptions;
   mark: (label: string) => void;
   corpOps: AnyBulkWriteOperation<Corporation>[];
   market: MarketContext;
@@ -232,12 +229,10 @@ export async function runCorporationTurnSideEffects({
   } = await runJournaledStepWithOutput(
     journal,
     "nppCorporationDecisions",
-    options.batchNppMarketEntryCredit
-      ? async () =>
-          (await readTurnValueSettlement(db, "npp-relocation-plan", turn ?? 0)).applied
-            ? "rerun"
-            : "refuse"
-      : "refuse",
+    async () =>
+      (await readTurnValueSettlement(db, "npp-relocation-plan", turn ?? 0)).applied
+        ? "rerun"
+        : "refuse",
     async () => {
       const liveTurn =
         turn !== undefined &&
@@ -283,11 +278,12 @@ export async function runCorporationTurnSideEffects({
         issuerBondsByCorpId: lookups.bondsByCorpId,
         heldBondsByCorpId: lookups.bondsHeldByCorpId,
         globalSectors: [...lookups.sectorsByCorp.values()].flat(),
+        fxByCurrency: lookups.exchangeRatesByCurrency,
         states: [...lookups.stateCountryMap].map(([_id, countryId]) => ({
           _id,
           countryId: countryId as State["countryId"],
         })),
-        ...(options.batchNppMarketEntryCredit ? { batchRelocationCredit: true } : {}),
+        batchRelocationCredit: true,
       });
     }
   );

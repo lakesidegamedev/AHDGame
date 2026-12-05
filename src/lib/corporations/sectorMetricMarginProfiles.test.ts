@@ -5,6 +5,7 @@ import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import type { CorporationType } from "@/lib/constants/corporations";
 import {
   computeStateMetricMarginModifier,
+  computeStateMetricMarginTotals,
   getBlendedStrategyMetricMarginProfile,
   getMetricStrategyCoverage,
   getStrategyMetricMarginProfile,
@@ -67,6 +68,32 @@ function extremeMetrics(): StateMetrics {
 }
 
 describe("sector metric margin profiles", () => {
+  it("matches detailed numeric totals across metrics, sectors, strategies and transitions", () => {
+    for (const metrics of [null, balancedLegacyMetrics(), extremeMetrics()]) {
+      for (const [sectorType, strategies] of Object.entries(SECTOR_STRATEGIES) as Array<
+        [CorporationType, (typeof SECTOR_STRATEGIES)[CorporationType]]
+      >) {
+        for (const strategy of strategies) {
+          for (const year of [null, 1953, 2027]) {
+            const input = {
+              sectorType,
+              strategyId: strategy.id,
+              transitionFromStrategyId: "standard",
+              transitionProgress: 0.4,
+              stateMetrics: metrics,
+              countryId: "US",
+              year,
+            };
+            const detailed = computeStateMetricMarginModifier(input);
+            expect(computeStateMetricMarginTotals(input)).toEqual({
+              cappedTotal: detailed.cappedTotal,
+              legacyTotal: detailed.legacyTotal,
+            });
+          }
+        }
+      }
+    }
+  });
   it("gives every official metric an effect or explicit neutral rationale for every strategy", () => {
     for (const [sectorType, strategies] of Object.entries(SECTOR_STRATEGIES) as Array<
       [CorporationType, (typeof SECTOR_STRATEGIES)[CorporationType]]

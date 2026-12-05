@@ -94,7 +94,7 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // below, so spawning now would stamp lastDisasterTurn and waste the
         // full-strength onset turn on an inert economy. Deferring keeps the
         // cadence honest, it fires on the next unpaused turn instead.
-        const [, , extractionAutoStrategyResult] = await Promise.all([
+        const [, , extractionAutoStrategyResult, fundGenResults] = await Promise.all([
           corpActionsPaused
             ? Promise.resolve()
             : (async () => {
@@ -122,13 +122,6 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
           runtime.runPhase("extractionAutoStrategy", () =>
             processExtractionAutoStrategy(context.db, newTurn, gameState)
           ),
-        ]);
-        (phaseResults as Record<string, unknown>).extractionAutoStrategy =
-          extractionAutoStrategyResult;
-        // actionRefresh and fundGeneration both open snapshot transactions that
-        // bulkWrite characters, so chain them to avoid WiredTiger WriteConflict
-        // aborts while keeping both concurrent with corporationTurn.
-        const financeWork = [
           (async () => {
             await runtime.runPhase("actionRefresh", () =>
               processActionRefresh(characters, config, gameNow, newTurn)
@@ -137,26 +130,18 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
               processFundGeneration(characters, gameNow, stateMap, gameState.forexEnabled, newTurn)
             );
           })(),
-          corpActionsPaused
-            ? Promise.resolve(null)
-            : runtime.runPhase(
-                "corporationTurn",
-                selectPhaseImplementation(context.engine, "corporationTurn", {
-                  v1: () => processCorporationTurn(newTurn),
-                  v2: () => processCorporationTurnV2(newTurn),
-                })
-              ),
-        ] as const;
-        let financeResults;
-        try {
-          financeResults = await Promise.all(financeWork);
-        } catch (error) {
-          // Promise.all rejects before a sibling necessarily stops writing.
-          // Independent recovery must not race fund generation or action refresh.
-          await Promise.allSettled(financeWork);
-          throw error;
-        }
-        const [fundGenResults, corpTurnResults] = financeResults;
+        ]);
+        (phaseResults as Record<string, unknown>).extractionAutoStrategy =
+          extractionAutoStrategyResult;
+        const corpTurnResults = corpActionsPaused
+          ? null
+          : await runtime.runPhase(
+              "corporationTurn",
+              selectPhaseImplementation(context.engine, "corporationTurn", {
+                v1: () => processCorporationTurn(newTurn),
+                v2: () => processCorporationTurnV2(newTurn),
+              })
+            );
 
         if (corpActionsPaused) {
           await runtime.markPhaseSkipped(

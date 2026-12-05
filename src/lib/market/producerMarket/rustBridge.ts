@@ -681,6 +681,10 @@ export function marketQuantityGroup(packed: PackedRustMarket, index: number) {
   return packed.u32s[packed.orderU32Start + index * ORDER_U32_WIDTH + 9];
 }
 
+export function marketSpendGroup(packed: PackedRustMarket, index: number) {
+  return packed.u32s[packed.orderU32Start + index * ORDER_U32_WIDTH + 10];
+}
+
 export function unpackRustMarket(
   input: RustMarketInput,
   packed: PackedRustMarket,

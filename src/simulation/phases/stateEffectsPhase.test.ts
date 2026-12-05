@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  stateEffectsAndNationalAggregationPhase,
-  closingFinancialSnapshotsPhase,
-} from "@/simulation/phases/stateEffectsPhase";
+import { stateEffectsAndNationalAggregationPhase } from "@/simulation/phases/stateEffectsPhase";
 import { loadCountryTiers } from "@/lib/country/countryTier";
 
 // Regional phases gate on the country tier. The harness DB is empty, so the
@@ -199,17 +196,16 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
       return i;
     };
 
-    // The context resolves before its consumers.
-    expect(idx("end:longHorizonContext")).toBeLessThan(idx("start:metricHistory"));
     expect(idx("end:longHorizonContext")).toBeLessThan(idx("start:approvalSnapshot"));
-    for (const phase of ["metricHistory", "approvalSnapshot", "interestRateSnapshot"]) {
-      idx(`end:${phase}`);
-    }
-
-    await closingFinancialSnapshotsPhase.execute(context as never, runtime as never);
-    // Vital signs reads these two for the same turn, so they stay in the lock.
-    for (const phase of ["stockExchangeSnapshot", "wealthListSnapshot"]) {
-      expect(idx(`start:${phase}`)).toBeGreaterThan(idx("end:metricHistory"));
+    for (const phase of ["approvalSnapshot", "interestRateSnapshot"]) idx(`end:${phase}`);
+    for (const phase of [
+      "metricHistory",
+      "stockExchangeSnapshot",
+      "wealthListSnapshot",
+      "partyMemberCountReconcile",
+      "topSectorsRecompute",
+    ]) {
+      expect(events).not.toContain(`start:${phase}`);
     }
 
     // Pure reporting runs after the lock is released (postLockReportingPhases.ts).
@@ -226,7 +222,6 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
 
     // Result bookkeeping is unchanged when the snapshot phases return null.
     expect(context.phaseResults).toMatchObject({
-      metricHistory: { snapshotsTaken: 0 },
       approvalSnapshot: { countriesProcessed: 0 },
     });
   });

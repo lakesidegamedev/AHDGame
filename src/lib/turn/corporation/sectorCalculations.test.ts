@@ -1145,7 +1145,7 @@ describe("sector revenue and income calculation", () => {
     processSectors(lookups, 1, new Date());
 
     expect(getSubsidyMarginModifier).toHaveBeenCalledWith(
-      lookups.activeSubsidies,
+      [],
       "US-CA",
       "manufacturing",
       "UK-ENG",
