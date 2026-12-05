@@ -4,7 +4,9 @@ import { withSessionDb } from "@/lib/db/sessionDb";
 import { ObjectId, type Db, type Document } from "mongodb";
 import type { IndexFund, IndexFundPosition, IndexFundTransaction } from "@/lib/db/types/indexFund";
 import type { PensionScheme } from "@/lib/db/types/pensionScheme";
-import { emitTx } from "@/lib/financialTxLog/emit";
+import { emitTx, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { insertFundTransaction } from "@/lib/indexFunds/fundQueries";
 import { isDuplicateKeyError } from "@/lib/elections/duplicateKey";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
@@ -27,6 +29,10 @@ export async function runStampedPensionSchemeInvestments(
     .find({ "pendingInvestment.turn": { $exists: true } }, { projection: { _id: 1 } })
     .toArray();
   const finishedThisTurn = new Set<string>();
+  const [txThresholds, turnLengthMinutes] = await Promise.all([
+    loadTxThresholds(db),
+    loadTurnLengthMinutes(db),
+  ]);
   let receiptRate: number | undefined;
   const loadReceiptRate = async () =>
     (receiptRate ??= requireCurrencyRate("USD", (await loadFxRatesByCurrency(db)).get("USD")));
@@ -44,7 +50,16 @@ export async function runStampedPensionSchemeInvestments(
           { projection: fundSettlementProjection(candidate._id) }
         );
         if (!fund) throw new Error("Pending investment fund is missing");
-        await finishInvestment(db, scheme, fund, pending, receiptRate!);
+        await finishInvestment(
+          db,
+          scheme,
+          fund,
+          pending,
+          receiptRate!,
+          true,
+          txThresholds,
+          turnLengthMinutes
+        );
         return pending;
       });
       if (!recovered) continue;
@@ -61,7 +76,7 @@ export async function runStampedPensionSchemeInvestments(
   const schemes = await pensionSchemesCollection<PensionScheme>(db)
     .find(
       { assetsAnchor: { $gt: 0 }, pendingInvestment: null, lastInvestedTurn: { $ne: currentTurn } },
-      { projection: { _id: 1, assetsAnchor: 1, benefitsInPaymentAnchor: 1 } }
+      { projection: { _id: 1, countryId: 1, assetsAnchor: 1, benefitsInPaymentAnchor: 1 } }
     )
     .toArray();
   const investableSchemes = schemes.filter(
@@ -82,84 +97,111 @@ export async function runStampedPensionSchemeInvestments(
   if (funds.length === 0) return result;
   const currentReceiptRate = await loadReceiptRate();
 
-  for (const candidate of investableSchemes) {
+  const fundQueue = new KeyedQueue();
+  const outcomes = new Map<string, number | string | null>();
+  await runInLanes(investableSchemes, 8, async (candidate) => {
+    const candidateId = candidate._id.toString();
     try {
-      const invested = await withSessionDb(db, async (db) => {
-        const scheme = await pensionSchemesCollection<PensionScheme>(db).findOne({
-          _id: candidate._id,
-        });
-        if (!scheme) return null;
-        if (
-          scheme.pendingInvestment ||
-          finishedThisTurn.has(scheme._id.toString()) ||
-          scheme.lastInvestedTurn === currentTurn
-        )
-          return null;
-        const investable = pensionInvestableCashAnchor({
-          cashAnchor: scheme.assetsAnchor,
-          benefitsInPaymentAnchor: scheme.benefitsInPaymentAnchor ?? 0,
-        });
-        if (investable <= 0) return null;
-
-        const selected = chooseSchemeFund(funds, scheme.countryId);
-        if (!selected) return null;
-        const fund = await indexFundsCollection<IndexFund>(db).findOne(
-          {
-            _id: selected._id,
-            status: "active",
-            kind: "broad",
-            "mandate.mode": { $ne: "picked_stocks" },
-          },
-          { projection: fundSettlementProjection(scheme._id) }
-        );
-        if (!fund) return null;
-        // A fund quoting at or below zero cannot price units. Skipping is the
-        // fail-closed reading; buying at a nonsense NAV would hand the scheme
-        // units it did not pay for, which is a mint.
-        if (!Number.isFinite(fund.quotedNav) || fund.quotedNav <= 0) return null;
-
-        const units = Math.floor(investable / fund.quotedNav);
-        if (units < 1) return null;
-        // Cost is derived from WHOLE units at NAV, never from `investable`, so the
-        // ₳ that leave the scheme and the ₳ that arrive at the fund are the same
-        // number by construction.
-        const costAnchor = units * fund.quotedNav;
-
-        // One guarded update takes the cash and records the plan, so a death after it can
-        // finish the investment forward instead of losing the cash or buying twice. If the
-        // scheme's cash moved since the read (the benefit pass runs earlier in the same
-        // turn), no units are issued.
-        const plan = {
-          turn: currentTurn,
-          fundId: fund._id,
-          units,
-          navAnchor: fund.quotedNav,
-          costAnchor,
-        };
-        const debit = await pensionSchemesCollection<PensionScheme>(db).updateOne(
-          {
-            _id: scheme._id,
-            assetsAnchor: { $gte: costAnchor },
-            pendingInvestment: null,
-            lastInvestedTurn: { $ne: currentTurn },
-          },
-          {
-            $inc: { assetsAnchor: -costAnchor, totalInvestedAnchor: costAnchor },
-            $set: { updatedAt: new Date(), pendingInvestment: plan, lastInvestedTurn: currentTurn },
-          }
-        );
-        if (debit.matchedCount === 0) return null;
-
-        await finishInvestment(db, scheme, fund, plan, currentReceiptRate);
-        return costAnchor;
-      });
-      if (invested !== null) {
-        result.schemesInvesting += 1;
-        result.investedAnchor += invested;
+      const selected = chooseSchemeFund(funds, candidate.countryId);
+      if (!selected) {
+        outcomes.set(candidateId, null);
+        return;
       }
+      const invested = await fundQueue.run([`fund:${selected._id}`], () =>
+        withSessionDb(db, async (db) => {
+          const scheme = await pensionSchemesCollection<PensionScheme>(db).findOne({
+            _id: candidate._id,
+          });
+          if (!scheme) return null;
+          if (
+            scheme.pendingInvestment ||
+            finishedThisTurn.has(scheme._id.toString()) ||
+            scheme.lastInvestedTurn === currentTurn
+          )
+            return null;
+          const investable = pensionInvestableCashAnchor({
+            cashAnchor: scheme.assetsAnchor,
+            benefitsInPaymentAnchor: scheme.benefitsInPaymentAnchor ?? 0,
+          });
+          if (investable <= 0) return null;
+
+          if (scheme.countryId !== candidate.countryId) return null;
+          const fund = await indexFundsCollection<IndexFund>(db).findOne(
+            {
+              _id: selected._id,
+              status: "active",
+              kind: "broad",
+              "mandate.mode": { $ne: "picked_stocks" },
+            },
+            { projection: fundSettlementProjection(scheme._id) }
+          );
+          if (!fund) return null;
+          // A fund quoting at or below zero cannot price units. Skipping is the
+          // fail-closed reading; buying at a nonsense NAV would hand the scheme
+          // units it did not pay for, which is a mint.
+          if (!Number.isFinite(fund.quotedNav) || fund.quotedNav <= 0) return null;
+
+          const units = Math.floor(investable / fund.quotedNav);
+          if (units < 1) return null;
+          // Cost is derived from WHOLE units at NAV, never from `investable`, so the
+          // ₳ that leave the scheme and the ₳ that arrive at the fund are the same
+          // number by construction.
+          const costAnchor = units * fund.quotedNav;
+
+          // One guarded update takes the cash and records the plan, so a death after it can
+          // finish the investment forward instead of losing the cash or buying twice. If the
+          // scheme's cash moved since the read (the benefit pass runs earlier in the same
+          // turn), no units are issued.
+          const plan = {
+            turn: currentTurn,
+            fundId: fund._id,
+            units,
+            navAnchor: fund.quotedNav,
+            costAnchor,
+          };
+          const debit = await pensionSchemesCollection<PensionScheme>(db).updateOne(
+            {
+              _id: scheme._id,
+              assetsAnchor: { $gte: costAnchor },
+              pendingInvestment: null,
+              lastInvestedTurn: { $ne: currentTurn },
+            },
+            {
+              $inc: { assetsAnchor: -costAnchor, totalInvestedAnchor: costAnchor },
+              $set: {
+                updatedAt: new Date(),
+                pendingInvestment: plan,
+                lastInvestedTurn: currentTurn,
+              },
+            }
+          );
+          if (debit.matchedCount === 0) return null;
+
+          await finishInvestment(
+            db,
+            scheme,
+            fund,
+            plan,
+            currentReceiptRate,
+            false,
+            txThresholds,
+            turnLengthMinutes
+          );
+          return costAnchor;
+        })
+      );
+      outcomes.set(candidateId, invested);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      result.errors.push(`Scheme ${candidate._id.toString()}: ${message}`);
+      outcomes.set(candidateId, `Scheme ${candidateId}: ${message}`);
+    }
+  });
+  for (const candidate of investableSchemes) {
+    const outcome = outcomes.get(candidate._id.toString());
+    if (typeof outcome === "string") result.errors.push(outcome);
+    else if (typeof outcome === "number") {
+      result.schemesInvesting += 1;
+      result.investedAnchor += outcome;
     }
   }
 
@@ -188,7 +230,10 @@ async function finishInvestment(
   scheme: PensionScheme,
   fund: IndexFund,
   plan: PendingInvestment,
-  receiptRate: number
+  receiptRate: number,
+  isRecovery: boolean,
+  txThresholds: Awaited<ReturnType<typeof loadTxThresholds>>,
+  turnLengthMinutes: number
 ): Promise<void> {
   const now = new Date();
   const schemeKey = scheme._id.toString();
@@ -255,10 +300,12 @@ async function finishInvestment(
   );
 
   // 3. The fund transaction row, unless it already exists.
-  const hasTransaction = await indexFundTransactionsCollection<IndexFundTransaction>(db).findOne(
-    { fundId: plan.fundId, pensionSchemeId: scheme._id, kind: "subscription", turn: plan.turn },
-    { projection: { _id: 1 } }
-  );
+  const hasTransaction = isRecovery
+    ? await indexFundTransactionsCollection<IndexFundTransaction>(db).findOne(
+        { fundId: plan.fundId, pensionSchemeId: scheme._id, kind: "subscription", turn: plan.turn },
+        { projection: { _id: 1 } }
+      )
+    : null;
   if (!hasTransaction) {
     await insertFundTransaction(db, {
       fundId: plan.fundId,
@@ -275,35 +322,42 @@ async function finishInvestment(
   }
 
   // 4. The ledger row, unless it already exists.
-  const hasLedgerRow = await financialTxLogCollection<Document>(db).findOne(
-    { type: "index_fund_subscribe", turn: plan.turn, subjectId: scheme._id },
-    { projection: { _id: 1 } }
-  );
+  const hasLedgerRow = isRecovery
+    ? await financialTxLogCollection<Document>(db).findOne(
+        { type: "index_fund_subscribe", turn: plan.turn, subjectId: scheme._id },
+        { projection: { _id: 1 } }
+      )
+    : null;
   if (!hasLedgerRow) {
-    await emitTx(db, {
-      type: "index_fund_subscribe",
-      turn: plan.turn,
-      createdAt: now,
-      subjectType: "pension_scheme",
-      subjectId: scheme._id,
-      subjectName: `${scheme.unionName} pension scheme`,
-      amount: -plan.costAnchor * receiptRate,
-      anchorAmount: -plan.costAnchor,
-      currencyCode: "USD",
-      counterpartyType: "system",
-      counterpartyName: fund.name,
-      meta: {
-        schemeId: schemeKey,
-        fundId: plan.fundId.toString(),
-        fundSlug: fund.slug,
-        fundCurrency: fund.anchorCurrencyCode,
-        units: plan.units,
-        navAnchor: plan.navAnchor,
-        source: "cron",
-        receiptValuationRate: receiptRate,
-        bookCurrency: "anchor",
+    await emitTx(
+      db,
+      {
+        type: "index_fund_subscribe",
+        turn: plan.turn,
+        createdAt: now,
+        subjectType: "pension_scheme",
+        subjectId: scheme._id,
+        subjectName: `${scheme.unionName} pension scheme`,
+        amount: -plan.costAnchor * receiptRate,
+        anchorAmount: -plan.costAnchor,
+        currencyCode: "USD",
+        counterpartyType: "system",
+        counterpartyName: fund.name,
+        meta: {
+          schemeId: schemeKey,
+          fundId: plan.fundId.toString(),
+          fundSlug: fund.slug,
+          fundCurrency: fund.anchorCurrencyCode,
+          units: plan.units,
+          navAnchor: plan.navAnchor,
+          source: "cron",
+          receiptValuationRate: receiptRate,
+          bookCurrency: "anchor",
+        },
       },
-    });
+      txThresholds,
+      { turnLengthMinutes }
+    );
   }
 
   // 5. Done: the plan is cleared last.

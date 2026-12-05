@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { stateEffectsAndNationalAggregationPhase } from "@/simulation/phases/stateEffectsPhase";
 import { loadCountryTiers } from "@/lib/country/countryTier";
 import { processEraCheckpointsTurn } from "@/lib/turn/eraCheckpointTurn";
+import { hasPendingDemographicFlows, runDemographicFlows } from "@/lib/demographics/phase";
+import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
+
+vi.mock("@/lib/demographics/phase", () => ({
+  hasPendingDemographicFlows: vi.fn(async () => false),
+  runDemographicFlows: vi.fn(async () => ({ regionsProcessed: 0, circuitBreakerTrips: 0 })),
+}));
 
 vi.mock("@/lib/turn/eraCheckpointTurn", () => ({
   processEraCheckpointsTurn: vi.fn(async () => ({ checkpointsActive: 0, statesUpdated: 0 })),
@@ -23,13 +30,15 @@ beforeEach(() => {
   backgroundCountries.clear();
   vi.mocked(loadCountryTiers).mockClear();
   vi.mocked(processEraCheckpointsTurn).mockClear();
+  vi.mocked(hasPendingDemographicFlows).mockResolvedValue(false);
+  vi.mocked(runDemographicFlows).mockClear();
 });
 
 /**
  * S4 (2026-07-16 core-sim audit): crisisTurn, ministerialOrders, and
  * policyEffects all write the same stateMetrics "<cat>.<metric>.value" paths
  * ($inc, $inc, and read-modify-write $set respectively). They must be strictly
- * serialized — crisisTurn → ministerialOrders → policyEffects — while the
+ * serialized - crisisTurn → ministerialOrders → policyEffects - while the
  * non-conflicting phases stay parallel.
  *
  * The runtime stub records start/end events per phase and resolves each phase
@@ -75,6 +84,67 @@ function makeHarness(newTurn = 1000) {
 }
 
 describe("stateEffectsAndNationalAggregation phase ordering", () => {
+  it("scopes off-cadence demographic flows to v2 countries", async () => {
+    const makeV2Harness = (turn: number, calendarTurn: number) => {
+      const harness = makeHarness(turn);
+      harness.context.gameState = {
+        ...harness.context.gameState,
+        worldEpochId: "world",
+        resetWorldId: "reset",
+        metricsSystemVersion: "v2",
+        resetVersionSeeds: {
+          metrics: {
+            worldId: "reset",
+            revision: RESET_V2_SEED_REVISION.metrics,
+            sourceTurn: 1,
+            completedAt: "complete",
+            verificationHash: "verified",
+          },
+        },
+      } as never;
+      return { ...harness, context: { ...harness.context, calendarTurn } };
+    };
+    for (const [turn, calendarTurn, expectedScope] of [
+      [1000, 1000, "v2"],
+      [1001, 1001, "all"],
+      [1000, 1, "all"],
+    ] as const) {
+      const harness = makeV2Harness(turn, calendarTurn);
+      await stateEffectsAndNationalAggregationPhase.execute(
+        harness.context as never,
+        harness.runtime as never
+      );
+      const flow = harness.runtime.runPhase.mock.calls.find(
+        ([name]) => name === "demographicFlows"
+      );
+      expect(flow).toBeDefined();
+      await flow![1]();
+      expect(runDemographicFlows).toHaveBeenLastCalledWith(
+        harness.context.db,
+        turn,
+        "world",
+        expect.any(Object),
+        expect.any(Number),
+        expectedScope
+      );
+    }
+    vi.mocked(hasPendingDemographicFlows).mockResolvedValue(true);
+    const pending = makeV2Harness(1000, 1000);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      pending.context as never,
+      pending.runtime as never
+    );
+    const flow = pending.runtime.runPhase.mock.calls.find(([name]) => name === "demographicFlows");
+    await flow![1]();
+    expect(runDemographicFlows).toHaveBeenLastCalledWith(
+      pending.context.db,
+      1000,
+      "world",
+      expect.any(Object),
+      expect.any(Number),
+      "all"
+    );
+  });
   it("runs scaled macro work on slot zero and at year start", async () => {
     const slot = makeHarness(1000);
     await stateEffectsAndNationalAggregationPhase.execute(
@@ -267,7 +337,7 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
     await stateEffectsAndNationalAggregationPhase.execute(context as never, runtime as never);
 
     // demographicEffects (no stateMetrics writes) still starts in the same
-    // scheduling tick as crisisTurn — i.e. before crisisTurn has ended —
+    // scheduling tick as crisisTurn - i.e. before crisisTurn has ended -
     // proving the fix did not serialize the whole Promise.all.
     const demoStart = events.indexOf("start:demographicEffects");
     const crisisEnd = events.indexOf("end:crisisTurn");
@@ -276,7 +346,7 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
   });
 
   // Issue #7: the Bretton Woods exit is built, tested and flagged on, but the
-  // turn never reaches it — no phase in this sequence invokes the mechanic, so
+  // turn never reaches it - no phase in this sequence invokes the mechanic, so
   // a flagged-on world can never suspend convertibility. The exit must run on
   // the real player-facing entry path: after inflationRecalc (which settles
   // the US inflation gap the gold-cover drain reads) and before forexTurn

@@ -98,8 +98,8 @@ export interface FundedDeliveryAgreement {
 
 const settlementSummaryCache = new WeakMap<
   ProducerTradeReceipt,
-  Map<
-    string,
+  WeakMap<
+    readonly FundedDeliveryAgreement[],
     {
       pairFlows: Map<string, number>;
       realisedPrices: Map<string, Map<string, number>>;
@@ -227,28 +227,15 @@ export function fundedSupplySettlementSummary(
   pairFlows: Map<string, number>;
   realisedPrices: Map<string, Map<string, number>>;
 } {
-  const signature = JSON.stringify(
-    [
-      ...new Set(
-        agreements.map((agreement) =>
-          fundedPairFlowKey(
-            agreement.supplierCorpId,
-            agreement.buyerCorpId,
-            `${agreement.commodity}@${agreement.stateId ?? ""}`
-          )
-        )
-      ),
-    ].sort()
-  );
-  const cached = settlementSummaryCache.get(receipt)?.get(signature);
+  const cached = settlementSummaryCache.get(receipt)?.get(agreements);
   if (cached) return cached;
   const realisedPrices = new Map<string, Map<string, number>>();
   const pairFlows = new Map<string, number>();
   const remember = () => {
     const result = { pairFlows, realisedPrices };
     let rows = settlementSummaryCache.get(receipt);
-    if (!rows) settlementSummaryCache.set(receipt, (rows = new Map()));
-    rows.set(signature, result);
+    if (!rows) settlementSummaryCache.set(receipt, (rows = new WeakMap()));
+    rows.set(agreements, result);
     return result;
   };
   // Pre-index agreement pairs as supplier -> buyer -> commodity -> canonical key

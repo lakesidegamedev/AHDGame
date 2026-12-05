@@ -197,27 +197,42 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         // starts after the corporation turn (SOE remittance/draws have settled
         // into the treasury before the budget's primary slice is applied).
         // caucusTax must NOT overlap nppFundGeneration below: both $inc npps.funds.
+        const caucusTaxPromise = runtime.runPhase("caucusTax", () =>
+          processCaucusTax(gameState.forexEnabled === true, newTurn)
+        );
+        const nppFundPromise = caucusTaxPromise.then(() =>
+          runtime.runPhase("nppFundGeneration", () =>
+            processNppFundGeneration(context.db, newTurn, stateMap)
+          )
+        );
+        // The banking join observes this promise after the independent finance work.
+        void nppFundPromise.catch(() => undefined);
+        let financeResults;
+        try {
+          financeResults = await Promise.all([
+            caucusTaxPromise,
+            runtime.runPhase("treasuryTurn", () => processTreasuryTurn(newTurn)),
+            runtime.runPhase("departmentProgramSettlement", () =>
+              processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
+            ),
+            runtime.runPhase("savingsInterestTurn", () =>
+              processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
+            ),
+            runtime.runPhase("npcBankPolicyTurn", () =>
+              processNpcBankPolicyTurn(context.db, newTurn)
+            ),
+          ]);
+        } catch (error) {
+          await Promise.allSettled([nppFundPromise]);
+          throw error;
+        }
         const [
           caucusTaxResult,
           treasuryResult,
           departmentProgramResult,
           savingsInterestResult,
           npcBankPolicyResult,
-        ] = await Promise.all([
-          runtime.runPhase("caucusTax", () =>
-            processCaucusTax(gameState.forexEnabled === true, newTurn)
-          ),
-          runtime.runPhase("treasuryTurn", () => processTreasuryTurn(newTurn)),
-          runtime.runPhase("departmentProgramSettlement", () =>
-            processDepartmentProgramSettlement(context.db, newTurn, context.gameState)
-          ),
-          runtime.runPhase("savingsInterestTurn", () =>
-            processSavingsInterestTurn(context.db, newTurn, context.rerunSafe)
-          ),
-          runtime.runPhase("npcBankPolicyTurn", () =>
-            processNpcBankPolicyTurn(context.db, newTurn)
-          ),
-        ]);
+        ] = financeResults;
         if (caucusTaxResult) {
           phaseResults.caucusTax = {
             caucusesProcessed: caucusTaxResult.caucusesProcessed,
@@ -265,15 +280,9 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
         }
 
         // Banking waits for the savings and policy siblings above. NPP funding
-        // waits for caucusTax because both update npps.funds.
-        const nppFundResult = await runtime.runPhase("nppFundGeneration", () =>
-          processNppFundGeneration(context.db, newTurn, stateMap)
-        );
+        // follows caucusTax and can run alongside banking.
         if (departmentProgramResult) {
           phaseResults.departmentProgramSettlement = departmentProgramResult;
-        }
-        if (nppFundResult) {
-          phaseResults.nppFundGeneration = nppFundResult;
         }
         if (savingsInterestResult) {
           phaseResults.savingsInterestTurn = {
@@ -290,45 +299,59 @@ export function getResourceAndFinanceStartPhases(): TurnPhaseAdapter[] {
 
         // Private-bank deposits/loans - AFTER savingsInterestTurn so CB-held
         // accounts mint first and bank-held accounts are paid from bank cash here.
-        const [bankingResult, prospectResult, macroSphereResult] = await Promise.all([
-          runtime.runPhase(
-            "bankingTurn",
-            selectPhaseImplementation(context.engine, "bankingTurn", {
-              v1: () => processBankingTurn(context.db, newTurn),
-              v2: () => processBankingTurnV2(context.db, newTurn),
-            })
-          ),
-          (async () => {
-            if (await isProspectingEnabled(config)) {
-              const prospectEraYear = (await getEraContext(context.db)).year;
-              return runtime.runPhase("prospectingResolution", () =>
-                resolveProspects(context.db, newTurn, context.realNow, undefined, prospectEraYear, {
-                  extractionRebalanceShare: resolveLiveExtractionRebalanceShare(config, newTurn),
-                })
-              );
-            }
-            await runtime.markPhaseSkipped(
-              "prospectingResolution",
-              "featureDisabled",
-              "Skipped because resource prospecting is disabled."
-            );
-            return null;
-          })(),
-          (async () => {
-            const macroCountryResult = await runtime.runPhase("macroCountryTurn", () =>
-              processMacroCountryTurn(context.db, newTurn)
-            );
-            const sphereSponsorResult = await runtime.runPhase("sphereSponsorTurn", async () => {
-              const access = await getAllCountryAccess(context.db);
-              const controllerBySponsor = new Map<string, SphereSponsorController>();
-              for (const [countryId, row] of Object.entries(access)) {
-                controllerBySponsor.set(countryId, row.enabledForPlayers ? "player" : "npp");
+        const [bankingResult, prospectResult, macroSphereResult, nppFundResult] = await Promise.all(
+          [
+            runtime.runPhase(
+              "bankingTurn",
+              selectPhaseImplementation(context.engine, "bankingTurn", {
+                v1: () => processBankingTurn(context.db, newTurn),
+                v2: () => processBankingTurnV2(context.db, newTurn),
+              })
+            ),
+            (async () => {
+              if (await isProspectingEnabled(config)) {
+                const prospectEraYear = (await getEraContext(context.db)).year;
+                return runtime.runPhase("prospectingResolution", () =>
+                  resolveProspects(
+                    context.db,
+                    newTurn,
+                    context.realNow,
+                    undefined,
+                    prospectEraYear,
+                    {
+                      extractionRebalanceShare: resolveLiveExtractionRebalanceShare(
+                        config,
+                        newTurn
+                      ),
+                    }
+                  )
+                );
               }
-              return processSphereSponsorTurn(context.db, newTurn, controllerBySponsor);
-            });
-            return { macroCountryResult, sphereSponsorResult };
-          })(),
-        ]);
+              await runtime.markPhaseSkipped(
+                "prospectingResolution",
+                "featureDisabled",
+                "Skipped because resource prospecting is disabled."
+              );
+              return null;
+            })(),
+            (async () => {
+              const macroCountryResult = await runtime.runPhase("macroCountryTurn", () =>
+                processMacroCountryTurn(context.db, newTurn)
+              );
+              const sphereSponsorResult = await runtime.runPhase("sphereSponsorTurn", async () => {
+                const access = await getAllCountryAccess(context.db);
+                const controllerBySponsor = new Map<string, SphereSponsorController>();
+                for (const [countryId, row] of Object.entries(access)) {
+                  controllerBySponsor.set(countryId, row.enabledForPlayers ? "player" : "npp");
+                }
+                return processSphereSponsorTurn(context.db, newTurn, controllerBySponsor);
+              });
+              return { macroCountryResult, sphereSponsorResult };
+            })(),
+            nppFundPromise,
+          ]
+        );
+        if (nppFundResult) phaseResults.nppFundGeneration = nppFundResult;
         if (bankingResult) {
           phaseResults.bankingTurn = {
             banksProcessed: bankingResult.banksProcessed,

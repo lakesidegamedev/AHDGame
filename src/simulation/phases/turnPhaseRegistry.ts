@@ -32,11 +32,33 @@ export function getTurnPhaseRegistry(): TurnPhaseAdapter[] {
   };
   // The fund's tracked runPhase starts at the forex boundary inside state effects.
   government[fundIndex] = { key: "indexFunds", async execute() {} };
+  const financialTail = getFinancialTailPhases();
+  const demographicsAndPartySetup = getDemographicsAndPartySetupPhases();
+  const tail = financialTail[0]!;
+  const partySetup = demographicsAndPartySetup[0]!;
+  const overlapped = new WeakSet<object>();
+  financialTail[0] = {
+    key: "financialTail",
+    async execute(context, runtime) {
+      const outcomes = await Promise.allSettled([
+        tail.execute(context, runtime),
+        partySetup.execute(context, runtime),
+      ]);
+      for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
+      overlapped.add(context);
+    },
+  };
+  demographicsAndPartySetup[0] = {
+    key: "demographicsAndPartySetup",
+    execute(context, runtime) {
+      return overlapped.has(context) ? Promise.resolve() : partySetup.execute(context, runtime);
+    },
+  };
   return [
     ...getExpiredBannedShareholderCleanupPhases(),
     ...getResourceAndFinanceStartPhases(),
-    ...getFinancialTailPhases(),
-    ...getDemographicsAndPartySetupPhases(),
+    ...financialTail,
+    ...demographicsAndPartySetup,
     ...getBillsCampaignsAndActivityPhases(),
     ...government,
     ...getLedgerBalanceSnapshotPhases(),
