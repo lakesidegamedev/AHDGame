@@ -131,7 +131,7 @@ export type { FundCronResult, RebalanceOutcome } from "./fundCronRebalance";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
-const REDEMPTION_FINALIZATION_LANES = 4;
+const REDEMPTION_FINALIZATION_LANES = 16;
 
 type NavPreparation =
   | {
@@ -837,8 +837,14 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
           loadPassAudit
         )
       : undefined;
-  // Claims and liquidation keep their rotated order. Only the payout tail
-  // overlaps another fund, and only while its holders are disjoint.
+  const allClaimsFit =
+    claimOrder.reduce(
+      (count, fundId) => count + (redemptionPassContext?.pendingByFundId.get(fundId)?.length ?? 0),
+      0
+    ) <= claimsPerPass;
+  // When the budget covers every queued row, each fund can claim its own rows
+  // while a shared holder still waits for the prior fund's settlement.
+  // Budgeted passes keep their rotated claim order and roll unused claims on.
   const activeRedemptions = new Set<Promise<void>>();
   const settlementByHolder = new Map<string, Promise<void>>();
   const redemptionOutcomes: Array<Promise<{ paid: number } | { error: string; fundId: string }>> =
@@ -858,7 +864,9 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     if (activeRedemptions.size >= REDEMPTION_FINALIZATION_LANES)
       await Promise.race(activeRedemptions);
 
-    const allotted = queuedRedemptionClaimShare(claimsLeft, queuedFundsLeft);
+    const allotted = allClaimsFit
+      ? (redemptionPassContext?.pendingByFundId.get(fundId)?.length ?? 0)
+      : queuedRedemptionClaimShare(claimsLeft, queuedFundsLeft);
     const share = { claimsLeft: allotted };
     queuedFundsLeft--;
     let finishClaims!: () => void;
@@ -891,8 +899,10 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     activeRedemptions.add(settlement);
     for (const key of holders) settlementByHolder.set(key, settlement);
 
-    await claimsFinished;
-    claimsLeft -= allotted - share.claimsLeft;
+    if (!allClaimsFit) {
+      await claimsFinished;
+      claimsLeft -= allotted - share.claimsLeft;
+    }
   }
   for (const outcome of await Promise.all(redemptionOutcomes)) {
     if ("paid" in outcome) result.redemptionsPaid += outcome.paid;

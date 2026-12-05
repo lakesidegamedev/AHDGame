@@ -407,20 +407,18 @@ export async function processCorporationTurn(
     market.freightBillingCreditBySectorId = billing.creditBySectorId;
   }
   // Resolve group ownership once before clearing and reuse it for NPP decisions.
-  const groupMembership = await configureGroupSupply(
-    db,
-    market,
-    marketGovernorConfig?.groupSupplyCoordinationEnabled === true
-  );
+  const producerTurn = turn ?? gameState?.currentTurn ?? 0;
+  const [groupMembership, producerPath] = await Promise.all([
+    configureGroupSupply(db, market, marketGovernorConfig?.groupSupplyCoordinationEnabled === true),
+    loadProducerPath(db, {
+      turn: producerTurn,
+      worldEpoch: gameState?.worldEpochId,
+      liveFromTurn: marketGovernorConfig?.producerMarketLiveFromTurn,
+    }),
+  ]);
   // The producer path is read here, before the clearing pre-pass, so a funded
   // turn can skip legacy-only clearing work. It is claimed below, before any
   // producer money moves.
-  const producerTurn = turn ?? gameState?.currentTurn ?? 0;
-  const producerPath = await loadProducerPath(db, {
-    turn: producerTurn,
-    worldEpoch: gameState?.worldEpochId,
-    liveFromTurn: marketGovernorConfig?.producerMarketLiveFromTurn,
-  });
   const {
     clearingInvariantBreaches,
     brandLoyaltyUpdates,
