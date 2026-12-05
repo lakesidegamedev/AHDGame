@@ -67,10 +67,32 @@ export async function processMacroCountryTurn(
     (country) => isActiveMacroCountry(country) && isMacroTickTurn(turn, country.entityId)
   );
   if (due.length > 0) {
-    const config = await gameStateCollection<Document>(db).findOne(
-      { _id: "current" as never },
-      { projection: { currentYear: 1, resetWorldId: 1 } }
-    );
+    const [config, crisis] = await Promise.all([
+      gameStateCollection<Document>(db).findOne(
+        { _id: "current" as never },
+        { projection: { currentYear: 1, resetWorldId: 1 } }
+      ),
+      livingConflictsCollection<LivingConflictState>(db)
+        .find(
+          {
+            defKey: {
+              $in: ["yugoslav_dissolution", "russia_ukraine_security", "arab_uprisings"],
+            },
+          },
+          {
+            projection: {
+              defKey: 1,
+              hasOpened: 1,
+              status: 1,
+              tracks: 1,
+              representedActors: 1,
+              arabRegional: 1,
+              realizedInfrastructureDamage: 1,
+            },
+          }
+        )
+        .toArray(),
+    ]);
     // 2027 background countries: national politics, budget state and index (#5702).
     const nationContext = await loadBackgroundNationContext(db, due, {
       year: config?.currentYear,
@@ -83,26 +105,6 @@ export async function processMacroCountryTurn(
       ? await loadBackgroundForeignContext(db, due.filter(isBackgroundNation), turn)
       : null;
     const foreignPlans: ForeignPolicyPlan[] = [];
-    const crisis = await livingConflictsCollection<LivingConflictState>(db)
-      .find(
-        {
-          defKey: {
-            $in: ["yugoslav_dissolution", "russia_ukraine_security", "arab_uprisings"],
-          },
-        },
-        {
-          projection: {
-            defKey: 1,
-            hasOpened: 1,
-            status: 1,
-            tracks: 1,
-            representedActors: 1,
-            arabRegional: 1,
-            realizedInfrastructureDamage: 1,
-          },
-        }
-      )
-      .toArray();
     await collection.bulkWrite(
       due.map((country) => {
         const exposure = crisisEconomicExposure(
