@@ -299,30 +299,6 @@ export function makeNppCorpDecision(
   );
 
   const primaryIndustryOnly = groupDirection?.primaryIndustryOnly === true;
-  const placementLimited = operator.sectorTypes !== null || operator.countryIds !== null;
-  const allowedRegionSet = groupDirection?.regions.length ? new Set(groupDirection.regions) : null;
-  const allowedCountrySet = operator.countryIds ? new Set(operator.countryIds) : null;
-  const entryPools =
-    allowedRegionSet || primaryIndustryOnly || placementLimited
-      ? new Map(
-          [...candidatesByCountry].map(([country, rows]) => {
-            if (allowedCountrySet && !allowedCountrySet.has(country)) {
-              return [country, [] as typeof rows] as const;
-            }
-            return [
-              country,
-              rows.filter((row) => {
-                const rowType = row.sectorType;
-                return (
-                  (!allowedRegionSet || allowedRegionSet.has(row.stateId)) &&
-                  allowsNppIndustryInvestment(operatingCorpType, rowType, primaryIndustryOnly) &&
-                  operatorAllowsPlacement(operator, rowType, country)
-                );
-              }),
-            ] as const;
-          })
-        )
-      : candidatesByCountry;
 
   // ── 1. Divest losing sectors ──────────────────────────────────────────────
   // Divest a losing sector once its margin falls to/below the archetype's
@@ -576,6 +552,22 @@ export function makeNppCorpDecision(
   const cashRunCut = corpHeldByCashCut(sectors, ctx.fundedWorldEpoch, ctx.turn);
   const floorHold = plants?.holdExpansionAtCashFloor === true && !(surplusCash > 0);
   const cashCutHold = cashRunCut || floorHold;
+  const homeCountry = corp.countryId;
+  const placementLimited = operator.sectorTypes !== null || operator.countryIds !== null;
+  const allowedRegionSet = groupDirection?.regions.length ? new Set(groupDirection.regions) : null;
+  let entryPools = candidatesByCountry;
+  if (allowedRegionSet || primaryIndustryOnly || placementLimited) {
+    const homeCandidates =
+      operator.countryIds && !operator.countryIds.has(homeCountry)
+        ? []
+        : (candidatesByCountry.get(homeCountry) ?? []).filter(
+            ({ stateId, sectorType }) =>
+              (!allowedRegionSet || allowedRegionSet.has(stateId)) &&
+              allowsNppIndustryInvestment(operatingCorpType, sectorType, primaryIndustryOnly) &&
+              operatorAllowsPlacement(operator, sectorType, homeCountry)
+          );
+    entryPools = new Map([[homeCountry, homeCandidates]]);
+  }
   const entry = evaluateNppEntry({
     corp,
     sectors: sectorsAfterConversion(sectors, conversionApplied),

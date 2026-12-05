@@ -311,7 +311,12 @@ export function marketRoomUnits(
   options?: { strategyId?: string | null; aggregate?: "mean" | "max" }
 ): number {
   if (!signals?.unmetDemandUnitsOf) return 1;
-  return Math.max(0, signals.unmetDemandUnitsOf(cell, options) ?? 0);
+  const exhausted = options === undefined ? signals.sectorFacts?.exhaustedMarketRoom : undefined;
+  if (exhausted?.has(cell)) return 0;
+  const room = Math.max(0, signals.unmetDemandUnitsOf(cell, options) ?? 0);
+  // Only new claims change the turn's opening demand, so exhausted room stays exhausted.
+  if (room === 0) exhausted?.add(cell);
+  return room;
 }
 
 /**
@@ -326,6 +331,7 @@ export function marketRoomUnits(
  * already built into.
  */
 export interface PlacementSectorFacts {
+  exhaustedMarketRoom: WeakSet<MarketCandidate>;
   shortage: Map<string, number>;
   peakShortage: Map<string, number>;
   inputAvailability: Map<string, number | null>;
@@ -334,6 +340,7 @@ export interface PlacementSectorFacts {
 
 export function createPlacementSectorFacts(): PlacementSectorFacts {
   return {
+    exhaustedMarketRoom: new WeakSet(),
     shortage: new Map(),
     peakShortage: new Map(),
     inputAvailability: new Map(),
@@ -501,7 +508,8 @@ export function findBestMarketCandidate(
   // bucket reads as open and the shortage score alone ranks it.
   const hasDeposit = (us: MarketCandidate) =>
     us.sectorType !== "extraction" || (signals?.extractionHeadroomOf?.(us.stateId) ?? 0) > 0;
-  const marketSizeOf = (us: MarketCandidate) => (hasDeposit(us) ? marketRoomUnits(signals, us) : 0);
+  const roomByCandidate = new Map<MarketCandidate, number>();
+  const marketSizeOf = (candidate: MarketCandidate) => roomByCandidate.get(candidate)!;
 
   const facts = signals?.sectorFacts;
   const inputAvailabilityOf = (us: MarketCandidate): number | null | undefined => {
@@ -514,6 +522,7 @@ export function findBestMarketCandidate(
     return val;
   };
   const candidates: MarketCandidate[] = [];
+  const frontierCandidates: MarketCandidate[] = [];
   if (stats) {
     stats.occupiedExcluded = 0;
     stats.noRoomExcluded = 0;
@@ -527,9 +536,11 @@ export function findBestMarketCandidate(
       if (stats) stats.occupiedExcluded! += 1;
       continue;
     }
-    if (!(marketSizeOf(us) > 0)) {
+    const deposit = hasDeposit(us);
+    const room = deposit ? marketRoomUnits(signals, us) : 0;
+    if (!(room > 0)) {
       if (stats) {
-        if (!hasDeposit(us)) stats.depositExcluded! += 1;
+        if (!deposit) stats.depositExcluded! += 1;
         else stats.noRoomExcluded! += 1;
       }
       continue;
@@ -550,7 +561,9 @@ export function findBestMarketCandidate(
       if (stats) stats.inputStarvedExcluded! += 1;
       continue;
     }
+    roomByCandidate.set(us, room);
     candidates.push(us);
+    if (preferredStateIds?.has(us.stateId)) frontierCandidates.push(us);
   }
 
   if (candidates.length === 0) return null;
@@ -559,10 +572,6 @@ export function findBestMarketCandidate(
   // data is absent, an island has no open neighbor, or every neighboring pool
   // is blocked, fall back to the country pool so geography does not become a
   // permanent ceiling.
-  const frontierCandidates =
-    preferredStateIds && preferredStateIds.size > 0
-      ? candidates.filter((candidate) => preferredStateIds.has(candidate.stateId))
-      : [];
   const rankedCandidates = frontierCandidates.length > 0 ? frontierCandidates : candidates;
   const activeMarketBuckets = signals?.activeMarketBuckets;
   // Coverage treatment: within a list, prefer markets no active firm serves yet.
@@ -601,10 +610,7 @@ export function findBestMarketCandidate(
     if (c.stateId === hqState) s *= HQ_STATE_SCORE_BONUS;
     return s;
   };
-  // Every tier below ranks the same candidate list again, and a sort compares
-  // pairs, so calling these straight from a comparator re-derived a candidate's
-  // market size, shortage score and deposit headroom O(n log n) times per tier
-  // for values that depend only on the candidate. One value each, per scan.
+  // The tier checks share scores within a scan. A new scan reads live demand claims.
   const memoOf = <T>(compute: (candidate: MarketCandidate) => T) => {
     const cache = new Map<MarketCandidate, T>();
     return (candidate: MarketCandidate): T => {
@@ -614,7 +620,6 @@ export function findBestMarketCandidate(
       return value;
     };
   };
-  const candidateScore = memoOf(score);
   const candidatePriceRatioOf =
     (c: MarketCandidate): CommodityPriceRatioFn =>
     (commodity, cid) =>
@@ -687,7 +692,7 @@ export function findBestMarketCandidate(
     }
     return winner;
   };
-  const best = (list: MarketCandidate[]) => bestBy(list, candidateScore);
+  const best = (list: MarketCandidate[]) => bestBy(list, score);
 
   const physicallyShort = memoOf((c: MarketCandidate) =>
     isPhysicallyShort(signals?.unmetDemandUnitsOf, () =>

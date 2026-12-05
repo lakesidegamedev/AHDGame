@@ -7,7 +7,10 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import { snapshotTreasuryCurrency } from "@/lib/ledger/balanceSnapshot";
 import type { CorpSnapshot } from "./types";
-import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
+import {
+  loadTreasuryCashContext,
+  type TreasuryCashContext,
+} from "@/lib/nationalization/treasuryLedger";
 import { settleTransition, resumeSettlement } from "@/lib/banking/settlementJournal";
 import { withBankingTelemetryBatch } from "@/lib/banking/telemetry";
 import { oid, type BankingTransition } from "@/lib/banking/rules/boundary";
@@ -201,18 +204,21 @@ export async function settleCorporateOperatingCash(
   return withBankingTelemetryBatch(db, turn, async () => {
     // Old claimed protocols retain their exact receipts; new turns never expose
     // gross modeled earnings or let prior payables consume current withholding.
-    const legacy = await bankMoneyMovesCollection<{ _id: string }>(db).findOne(
-      {
-        $or: [
-          { _id: { $regex: `^corp-operating-cash:${turn}:` } },
-          { _id: { $regex: `^corp-operating-net-batch:${turn}:` } },
-          { _id: { $regex: `^corp-operating-loss-batch:${turn}:` } },
-        ],
-      },
-      { projection: { _id: 1 } }
-    );
-    if (legacy) return settleCorporateOperatingCashLegacy(db, snapshots, turn, now, lanes);
-    return settleCorporateTaxPriority(db, snapshots, turn, now);
+    const [context, legacy] = await Promise.all([
+      loadTreasuryCashContext(db, turn),
+      bankMoneyMovesCollection<{ _id: string }>(db).findOne(
+        {
+          $or: [
+            { _id: { $regex: `^corp-operating-cash:${turn}:` } },
+            { _id: { $regex: `^corp-operating-net-batch:${turn}:` } },
+            { _id: { $regex: `^corp-operating-loss-batch:${turn}:` } },
+          ],
+        },
+        { projection: { _id: 1 } }
+      ),
+    ]);
+    if (legacy) return settleCorporateOperatingCashLegacy(db, snapshots, turn, now, lanes, context);
+    return settleCorporateTaxPriority(db, snapshots, turn, now, "operating", context);
   });
 }
 
@@ -222,10 +228,12 @@ export async function settleCorporateOperatingCashLegacy(
   snapshots: readonly CorpSnapshot[],
   turn: number,
   now: Date,
-  lanes: number = OPERATING_CASH_LANES
+  lanes: number = OPERATING_CASH_LANES,
+  preloadedContext?: TreasuryCashContext | null
 ): Promise<void> {
   if (snapshots.length === 0) return;
-  const context = await loadTreasuryCashContext(db, turn);
+  const context =
+    preloadedContext === undefined ? await loadTreasuryCashContext(db, turn) : preloadedContext;
   if (!context?.treasuryCashLedgerEnabled) {
     throw new Error(
       "Corporate operating cash settlement requires the enabled Treasury cash ledger"
