@@ -21,6 +21,10 @@ export function addStageTiming(sink: StageTimings | undefined, key: string, ms: 
   if (sink) sink[key] = ((sink[key] as number | undefined) ?? 0) + ms;
 }
 
+export function recordPlanningPass(sink: StageTimings | undefined, pass: number): void {
+  if (sink) sink.planningPasses = pass;
+}
+
 export function listStageTiming(sink: StageTimings | undefined, key: string, ms: number): void {
   if (!sink) return;
   const list = (sink[key] ??= []) as number[];

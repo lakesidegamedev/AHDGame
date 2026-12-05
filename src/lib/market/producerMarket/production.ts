@@ -14,18 +14,22 @@ import { COMMODITY_SPOILAGE_PER_TURN } from "../inventory";
 import { householdPurchaseOrders } from "./householdRules";
 import { settleStoreSales, type StoreCoverageRow } from "./storeSalesRules";
 import { storeCoverage, storeRoutedShare } from "@/lib/stores/rules/storeRules";
-import { makeDoOutput } from "./makeDoRules";
+import {
+  buildOutputOfferTemplates,
+  buildPlanningTables,
+  planningMakeDoOutput,
+  planningStoreResale,
+  planningBuyers,
+  mergeTrialOrders,
+  updatePlanningPlan,
+  storeResaleRunUnits as calculateStoreResaleRunUnits,
+} from "./planningTables";
 import type {
   ProducerEconomyInput,
   ProducerEconomyResult,
   ProducerPlanningExecution,
 } from "./productionTypes";
-import { dampProducerPlanningStep, tightenProducerPlanningOscillation } from "./rules/planningStep";
-import {
-  producerPlanningSiteChange,
-  producerPlanningStop,
-  type ProducerPlanningDiagnostics,
-} from "./planningRules";
+import { producerPlanningStop, type ProducerPlanningDiagnostics } from "./planningRules";
 import { spilloverOrders } from "./spilloverRules";
 import {
   residualWideEconomyBuyers,
@@ -40,7 +44,13 @@ import { laneKeyOf } from "./laneKey";
 import { householdSpendBase } from "./householdSpendRules";
 import { expectedInputUnitPrice, salesFundedPlantShares } from "./salesAdvanceRules";
 import { restartProbe, RESTART_PROBE_RUN_SHARE } from "./restartProbeRules";
-import { addStageTiming, listStageTiming, stageClock, type StageTimings } from "./stageTimings";
+import {
+  addStageTiming,
+  listStageTiming,
+  recordPlanningPass,
+  stageClock,
+  type StageTimings,
+} from "./stageTimings";
 import { landedPriceGate } from "./tariffRules";
 import { buildProducerInputOrders } from "./productionInputOrders";
 import { buildProducerOperatingResults } from "./productionResults";
@@ -727,29 +737,11 @@ export function advanceProducerEconomy(
     ...wideOffers,
     ...wideBoostOffers,
   ];
-  const outputOfferTemplates: Array<{
-    planId: string;
-    unitsPerOutput: number;
-    stock: number;
-    posted: ProducerOffer;
-  }> = [];
-  for (let i = 0; i < plans.length; i++) {
-    const p = plans[i];
-    for (let j = 0; j < p.outputs.length; j++) {
-      const output = p.outputs[j];
-      let stock = 0;
-      for (let k = 0; k < p.outputStock.length; k++) {
-        const s = p.outputStock[k];
-        if (s.commodity === output.commodity && s.book === output.book) stock += s.units;
-      }
-      outputOfferTemplates.push({
-        planId: p.id,
-        unitsPerOutput: output.unitsPerOutput,
-        stock,
-        posted: offers[(input.externalOffers?.length ?? 0) + outputOfferTemplates.length],
-      });
-    }
-  }
+  const outputOfferTemplates = buildOutputOfferTemplates(
+    plans,
+    offers,
+    input.externalOffers?.length ?? 0
+  );
   const compareTrialOrders = (a: PurchaseOrder, b: PurchaseOrder) =>
     (b.priority ?? 0) - (a.priority ?? 0) ||
     Number(!!b.supplierOfferId) - Number(!!a.supplierOfferId) ||
@@ -806,19 +798,7 @@ export function advanceProducerEconomy(
       }
       sortedInputs.push(o);
     }
-    const combinedOrders: PurchaseOrder[] = new Array(preparedBuyers.length + sortedInputs.length);
-    let bi = 0;
-    let ii = 0;
-    let cw = 0;
-    // Buyers precede inputs on equal keys to preserve stable settlement order.
-    while (bi < preparedBuyers.length && ii < sortedInputs.length) {
-      combinedOrders[cw++] =
-        compareTrialOrders(preparedBuyers[bi], sortedInputs[ii]) <= 0
-          ? preparedBuyers[bi++]
-          : sortedInputs[ii++];
-    }
-    while (bi < preparedBuyers.length) combinedOrders[cw++] = preparedBuyers[bi++];
-    while (ii < sortedInputs.length) combinedOrders[cw++] = sortedInputs[ii++];
+    const combinedOrders = mergeTrialOrders(preparedBuyers, sortedInputs, compareTrialOrders);
     const accountList: Array<{ id: string; cash: number }> = [];
     for (const [id, value] of cash) accountList.push({ id, cash: value });
     return {
@@ -889,7 +869,7 @@ export function advanceProducerEconomy(
   // Short sales cut the credit available to the next pass.
   const cutCredit = (id: string, closingCash: number) => {
     const line = inputCredit[id];
-    if (line == null || !(closingCash < 0)) return false;
+    if (line == null || !(closingCash < -1e-9)) return false;
     const next = Math.max(0, line + closingCash * (1 + 1e-9) - 1e-9);
     if (next > 0) inputCredit[id] = next;
     else delete inputCredit[id];
@@ -942,66 +922,30 @@ export function advanceProducerEconomy(
   // rise would starve that cycle). A plant it zeroed (its inputs net short, or
   // no local supplier) rises toward what make-do allows from its physical
   // maximum.
-  const referenceUnitValues = new Map<string, number>();
-  const originalPlan = new Map<string, number>();
-  for (const p of plans) {
-    referenceUnitValues.set(
-      p.id,
-      p.outputs.reduce((sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice, 0)
-    );
-    const start = plannedById.get(p.id)!;
-    originalPlan.set(p.id, start > 0 ? start : physicalMaximum.get(p.id)!);
-    if (!(start > 0)) plannedById.set(p.id, physicalMaximum.get(p.id)!);
-  }
+  const tables = buildPlanningTables({
+    plans,
+    plannedById,
+    physicalMaximum,
+    buildOrderIdsForInput,
+    consumerOrders,
+    storeSites,
+    storeCapacityByState,
+  });
+  const { planPlanningInputs, orderIdsForInput } = tables;
   clock.lap("economySetupMs");
-  // A store sizes its run to the goods households buy through it.
-  const storeSiteById = new Map(storeSites.map((s) => [s.storeId, s]));
   const storeResaleRunUnits = (
     costOf?: (id: string) => number | undefined,
     orders = consumerOrders
-  ): Map<string, number> => {
-    const out = new Map<string, number>();
-    if (!costOf || storeSiteById.size === 0) return out;
-    const routedByState = new Map<string, number>();
-    for (const order of orders)
-      if (order.storeRouted && order.stateId)
-        routedByState.set(
-          order.stateId,
-          (routedByState.get(order.stateId) ?? 0) + Math.max(0, costOf(order.id) ?? 0)
-        );
-    for (const p of plans) {
-      const site = storeSiteById.get(p.id);
-      const stateCapacity = site ? (storeCapacityByState.get(site.stateId) ?? 0) : 0;
-      if (!site || !p.store || !(p.store.resaleValuePerRunUnit > 0) || !(stateCapacity > 0))
-        continue;
-      const resold = ((routedByState.get(site.stateId) ?? 0) * site.capacityValue) / stateCapacity;
-      out.set(p.id, resold / p.store.resaleValuePerRunUnit);
-    }
-    return out;
-  };
-  const planningRoutedOrders =
-    storeSiteById.size > 0 ? consumerOrders.filter((o) => o.storeRouted && o.stateId) : [];
-  const planningBuyers = () =>
-    consumerOrders.some((order) => order.wholeUnits)
-      ? consumerOrders.map((order) =>
-          order.wholeUnits ? { ...order, wholeUnits: undefined } : order
-        )
-      : consumerOrders;
-  let planningBuyerOrders: PurchaseOrder[] | undefined;
-  const inputIdsByProducer = new Map<string, Map<string, string[]>>();
-  const planPlanningInputs = plans.map((p) => {
-    const byCommodity = new Map<string, string[]>();
-    inputIdsByProducer.set(p.id, byCommodity);
-    return p.inputs.map((recipe) => {
-      let stock = 0;
-      for (const item of p.inputStock) if (item.commodity === recipe.commodity) stock += item.units;
-      const orderIds = buildOrderIdsForInput(p.id, recipe.commodity);
-      byCommodity.set(recipe.commodity, orderIds);
-      return { ...recipe, stock, orderIds };
+  ) =>
+    calculateStoreResaleRunUnits({
+      plans,
+      storeSites,
+      storeCapacityByState,
+      orders,
+      costOf,
     });
-  });
-  const orderIdsForInput = (id: string, commodity: string) =>
-    inputIdsByProducer.get(id)!.get(commodity)!;
+  let planningBuyerOrders: PurchaseOrder[] | undefined;
+  const routedCosts = new Float64Array(tables.stateCount);
   const previousPlanningDeltas = new Float64Array(plans.length);
   const reversalCount = new Uint8Array(plans.length);
   const oscillationBound = new Float64Array(plans.length);
@@ -1011,94 +955,62 @@ export function advanceProducerEconomy(
     const passResult = ready?.settlePlanningPass();
     const settled = passResult
       ? undefined
-      : trial(false, (planningBuyerOrders ??= planningBuyers()), true);
+      : trial(false, (planningBuyerOrders ??= planningBuyers(consumerOrders)), true);
     if (passResult) trialRuns++;
     clock.lap("planningTrialMs");
-    let deliveredOf: (id: string) => number | undefined;
-    let costOf: ((id: string) => number | undefined) | undefined;
+    let deliveredOf: (id: string, index: number) => number | undefined;
+    let costOf: ((id: string, index: number) => number | undefined) | undefined;
     let changed = false;
     if (ready && passResult) {
-      deliveredOf = (id) => {
-        const index = ready.orderIndex(id);
-        return index === undefined ? undefined : passResult.deliveredUnits(index);
-      };
-      costOf = (id) => {
-        const index = ready.orderIndex(id);
-        return index === undefined ? undefined : passResult.cost(index);
-      };
+      tables.resolveOrderIndices((id) => ready.orderIndex(id));
+      deliveredOf = (_id, index) => (index < 0 ? undefined : passResult.deliveredUnits(index));
+      costOf = (_id, index) => (index < 0 ? undefined : passResult.cost(index));
       for (const { id, index } of ready.creditAccounts)
         if (inputCredit[id] != null && cutCredit(id, passResult.accountCash(index))) changed = true;
     } else {
       const bought = new Map<string, number>();
       for (const o of settled!.orders) if (inputIds.has(o.id)) bought.set(o.id, o.deliveredUnits);
       deliveredOf = (id) => bought.get(id);
-      if (storeSiteById.size > 0) {
+      if (storeSites.length > 0) {
         const results = indexById(settled!.orders);
         costOf = (id) => results.get(id)?.cost;
       }
       changed = cutShortCredit(settled!);
     }
-    const storeResale = storeResaleRunUnits(costOf, planningRoutedOrders);
+    planningStoreResale(tables, costOf, routedCosts);
     planning.siteChanges = [];
     for (let pi = 0; pi < plans.length; pi++) {
       const p = plans[pi];
-      const previous = plannedById.get(p.id)!;
-      const pInputs = planPlanningInputs[pi];
-      const fills = new Array<{ unitsPerOutput: number; unitValue: number; fill: number }>(
-        pInputs.length
+      const previous = tables.planned[pi];
+      const madeDo = planningMakeDoOutput(
+        tables.origPlan[pi],
+        previous,
+        tables.planningInputs[pi],
+        deliveredOf
       );
-      for (let ri = 0; ri < pInputs.length; ri++) {
-        const rec = pInputs[ri];
-        let have = rec.stock;
-        for (let oi = 0; oi < rec.orderIds.length; oi++) {
-          have += deliveredOf(rec.orderIds[oi]) ?? 0;
-        }
-        const need = previous * rec.unitsPerOutput;
-        fills[ri] = {
-          unitsPerOutput: rec.unitsPerOutput,
-          unitValue: rec.maximumUnitPrice,
-          // A plan already at zero ordered nothing; it stays at zero.
-          fill: need > 0 ? Math.min(1, have / need) : previous > 0 ? 1 : 0,
-        };
-      }
-      const madeDo = makeDoOutput(originalPlan.get(p.id)!, fills);
-      const resale = storeResale.get(p.id);
+      const stateIndex = tables.storeStateIndices[pi];
+      const resale =
+        stateIndex < 0
+          ? undefined
+          : (routedCosts[stateIndex] * tables.storeCapacityValue[pi]) /
+            tables.stateCapacityValue[pi] /
+            tables.resaleValuePerRunUnit[pi];
       const target = resale == null ? madeDo : Math.min(madeDo, resale);
-      const previousDelta = previousPlanningDeltas[pi];
-      const oscillation = tightenProducerPlanningOscillation(
-        target - previous,
-        previousDelta,
-        reversalCount[pi],
-        oscillationBound[pi]
-      );
-      if (oscillation) {
-        reversalCount[pi] = oscillation.reversalCount;
-        oscillationBound[pi] = oscillation.oscillationBound;
-      }
-      const damped = dampProducerPlanningStep(
-        previous,
-        target,
-        previousDelta,
-        reversalCount[pi],
-        oscillationBound[pi]
-      );
-      // A plan that has decayed to a negligible share of the original is zero.
-      const next = damped < originalPlan.get(p.id)! * 1e-9 ? 0 : damped;
-      const siteChange = producerPlanningSiteChange(
+      const planned = updatePlanningPlan(
+        tables,
+        pi,
         p.id,
-        previous,
-        next,
-        referenceUnitValues.get(p.id)!
+        target,
+        previousPlanningDeltas,
+        reversalCount,
+        oscillationBound,
+        planning.siteChanges
       );
-      if (siteChange) {
-        changed = true;
-        planning.siteChanges.push(siteChange);
-      }
-      const planned = Math.max(0, Math.min(originalPlan.get(p.id)!, next));
-      previousPlanningDeltas[pi] = planned - previous;
       plannedById.set(p.id, planned);
     }
+    if (planning.siteChanges.length > 0) changed = true;
     planning.passes = pass + 1;
+    recordPlanningPass(timings, planning.passes);
     clock.lap("planningOtherMs");
     listStageTiming(timings, "planningPassMs", performance.now() - passStarted);
     listStageTiming(timings, "planningPassChangedSites", planning.siteChanges.length);
@@ -1351,8 +1263,7 @@ export function advanceProducerEconomy(
   const wideSellers = [...wideOffers, ...wideBoostOffers];
   market = withWideEconomyFills(market, wideSellers);
   const wideSales = wideSellers.length > 0 ? wideEconomySales(market, wideSellers) : [];
-  const orderResults =
-    market.countryBooks || storeMarkup != null ? indexById(market.orders) : undefined;
+  const orderResults = indexById(market.orders);
   let finalInputs: PurchaseOrder[] | undefined;
   // Who every unit of the country books came from and went to.
   const attribution = market.countryBooks
@@ -1384,7 +1295,9 @@ export function advanceProducerEconomy(
     plans,
     internalAccountingAccounts,
     physicalMaximum,
-    storeResale: storeResaleRunUnits((id) => orderResults?.get(id)?.cost),
+    storeResale: storeResaleRunUnits((id) => orderResults.get(id)?.cost),
+    orderResults,
+    buyerById,
     orderIdsForInput,
     payments,
     salesAdvance,
@@ -1404,7 +1317,7 @@ export function advanceProducerEconomy(
     creditAccounts,
     heldForPayables,
     originalCash,
-    inputOrders: () => (finalInputs ??= inputOrders()),
+
     cashChanges,
   });
   for (const plan of plans) {
