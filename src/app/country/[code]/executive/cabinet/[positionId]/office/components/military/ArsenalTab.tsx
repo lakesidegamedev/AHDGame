@@ -196,10 +196,9 @@ export function ArsenalTab({
           </div>
           <p className="mt-0.5 text-body-sm text-muted">
             The store holds {(readiness?.targetLots ?? 0) - (readiness?.missingLots ?? 0)} of its{" "}
-            {(readiness?.targetLots ?? 0).toLocaleString("en-US")} lot reserve target. Every arm
-            that is short, or still flying kit from the last era, pulls the whole force down.
-            Contracts signed on the requirements board close the gap and the penalty lifts as
-            deliveries land.
+            {(readiness?.targetLots ?? 0).toLocaleString("en-US")} lot target. Short arms and
+            obsolete kit pull the whole force down. Sign contracts below and the penalty drops as
+            they arrive.
           </p>
         </div>
       )}
@@ -211,10 +210,9 @@ export function ArsenalTab({
           <div className="min-w-0">
             <h3 className="text-body-lg font-semibold text-foreground">Requirements board</h3>
             <p className="mt-0.5 text-body-sm text-muted">
-              What the ministry is buying itself, posted at the same anchored lot price a tender is
-              awarded at. The board posts the shortfall every turn on its own; a minister can add
-              more here. A posting stands until a supplier signs it or the ministry withdraws it,
-              and the order it becomes carries a delivery deadline.
+              What the ministry is buying. The board posts the shortfall every turn; a minister can
+              add more here. A posting stands for {BOARD_OFFER_LIFETIME_TURNS} turns, and signing
+              one starts a delivery deadline.
             </p>
           </div>
           {canAct && onPostRequirement && (
@@ -270,8 +268,7 @@ export function ArsenalTab({
               Post requirement
             </button>
             <p className="text-body-sm text-muted">
-              Priced when it goes up, and withdrawn after {BOARD_OFFER_LIFETIME_TURNS} turns if
-              nobody signs it.
+              Withdrawn after {BOARD_OFFER_LIFETIME_TURNS} turns if nobody signs it.
             </p>
           </form>
         )}
