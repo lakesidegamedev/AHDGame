@@ -267,7 +267,9 @@ export async function runDemographicFlows(
     conflictLosses,
     crisisOrders,
   ] = await Promise.all([
-    regionDemographicsCollection(db).find({}).toArray(),
+    regionDemographicsCollection(db)
+      .find({}, { projection: { countryId: 1, ages: 1 } })
+      .toArray(),
     statesCollection(db)
       .find<Pick<State, "_id" | "countryId" | "population">>(
         {},
@@ -336,21 +338,17 @@ export async function runDemographicFlows(
       (countryId) => resetSystemVersionsForCountry(gameState, v2Ready, countryId).metrics === "v2"
     )
   );
-  // Building the historical crosswalk is relatively expensive. V1 worlds
-  // must not pay for it on every turn or merely by importing this phase.
-  const v2Opening = v2Countries.size > 0 ? await resetCohortOpeningCalibration() : null;
-  const migrationLaws =
-    v2Countries.size > 0 && typeof gameState?.resetWorldId === "string"
-      ? await loadMigrationLawPositions(db, gameState.resetWorldId, [...v2Countries])
-      : null;
   const metricsById = new Map<string, MetricsDoc>(macroMetrics.map((m) => [m._id, m]));
   const real = demos.filter((d) => !NATIONAL_SCOPE_IDS.has(d._id));
   if (real.length === 0) return { regionsProcessed: 0, circuitBreakerTrips: 0 };
 
   const v2HealthByRegion = new Map<string, ResetMetricSnapshot>();
+  let v2Opening: Awaited<ReturnType<typeof resetCohortOpeningCalibration>> | undefined;
+  let migrationLaws: Awaited<ReturnType<typeof loadMigrationLawPositions>> | undefined;
   if (v2Countries.size > 0) {
-    if (!gameState?.resetWorldId) throw new Error("V2 cohorts lack their reset world identity");
-    const healthBoards = await resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
+    if (typeof gameState?.resetWorldId !== "string" || !gameState.resetWorldId)
+      throw new Error("V2 cohorts lack their reset world identity");
+    const healthBoardsQuery = resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
       .find(
         {
           worldId: gameState.resetWorldId,
@@ -373,6 +371,13 @@ export async function runDemographicFlows(
         }
       )
       .toArray();
+    const [opening, laws, healthBoards] = await Promise.all([
+      resetCohortOpeningCalibration(),
+      loadMigrationLawPositions(db, gameState.resetWorldId, [...v2Countries]),
+      healthBoardsQuery,
+    ]);
+    v2Opening = opening;
+    migrationLaws = laws;
     for (const board of healthBoards) {
       if (v2HealthByRegion.has(board._id))
         throw new Error(`Duplicate v2 health board ${board._id}`);

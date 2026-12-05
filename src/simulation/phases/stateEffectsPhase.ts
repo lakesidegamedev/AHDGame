@@ -702,19 +702,6 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
       }
     }
 
-    // Reconcile the denormalized party memberCount cache against live
-    // membership before the party-history snapshot reads it. Runs here —
-    // after all NPP/party churn for the turn has settled — so the stored
-    // count (used by wiki / registration / coalition roster totals) stays
-    // exact without manual heals. Cheap: two grouped aggregations + a
-    // bulkWrite of only the parties that drifted.
-    const memberCountReconcileResult = await runtime.runPhase("partyMemberCountReconcile", () =>
-      reconcilePartyMemberCounts(db)
-    );
-    if (memberCountReconcileResult && memberCountReconcileResult.partiesUpdated > 0) {
-      phaseResults.partyMemberCountReconcile = memberCountReconcileResult;
-    }
-
     // V2 boards are independent of the legacy display store and may advance
     // only from complete, owner-produced observations. While the reset release
     // gate is closed this is a zero-query skip and v1 remains authoritative.
@@ -752,31 +739,40 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
     const longHorizonCtx = await runtime.runPhase("longHorizonContext", () =>
       resolveLongHorizonContext(db, newTurn)
     );
-    const [metricHistResult, approvalSnapshotResult] = await Promise.all([
-      runtime.runPhase("metricHistory", async () => {
-        const steps = substepMarker();
-        await Promise.all([
-          snapshotMetricHistory(db, newTurn),
-          longHorizonCtx ? appendMacroTelemetry(db, longHorizonCtx, newTurn) : Promise.resolve(),
-        ]);
-        steps.mark("metricArrays+macroTelemetry");
-      }),
-      // Covers the active countries plus any belligerent that is not one of
-      // them, so a war block is computed for every country actually fighting.
-      // The count is read back off the run rather than recomputed here: the
-      // roster is now turn-dependent, and a recomputed constant would report a
-      // number the phase did not do.
-      runtime.runPhase("approvalSnapshot", () =>
-        snapshotApprovalsForTurn(
-          db,
-          newTurn,
-          longHorizonCtx ?? undefined,
-          context.config?.privateBankingEnabled === true,
-          context.config?.marketAdjustmentStage ?? 0
-        )
-      ),
-      runtime.runPhase("interestRateSnapshot", () => snapshotInterestRateHistory(db, newTurn)),
-    ]);
+    // Party membership has settled. Its cache is only read by later reporting,
+    // and the other snapshots use metrics, approval, and interest rates.
+    const [metricHistResult, approvalSnapshotResult, , memberCountReconcileResult] =
+      await runParallelPhases(
+        runtime,
+        [
+          "metricHistory",
+          async () => {
+            const steps = substepMarker();
+            const writes = await Promise.allSettled([
+              snapshotMetricHistory(db, newTurn),
+              longHorizonCtx ? appendMacroTelemetry(db, longHorizonCtx, newTurn) : undefined,
+            ]);
+            for (const write of writes) if (write.status === "rejected") throw write.reason;
+            steps.mark("metricArrays+macroTelemetry");
+          },
+        ],
+        [
+          "approvalSnapshot",
+          () =>
+            snapshotApprovalsForTurn(
+              db,
+              newTurn,
+              longHorizonCtx ?? undefined,
+              context.config?.privateBankingEnabled === true,
+              context.config?.marketAdjustmentStage ?? 0
+            ),
+        ],
+        ["interestRateSnapshot", () => snapshotInterestRateHistory(db, newTurn)],
+        ["partyMemberCountReconcile", () => reconcilePartyMemberCounts(db)]
+      );
+    if (memberCountReconcileResult && memberCountReconcileResult.partiesUpdated > 0) {
+      phaseResults.partyMemberCountReconcile = memberCountReconcileResult;
+    }
     phaseResults.metricHistory = { snapshotsTaken: metricHistResult ?? 0 };
     phaseResults.approvalSnapshot = {
       countriesProcessed: approvalSnapshotResult?.countriesProcessed ?? 0,

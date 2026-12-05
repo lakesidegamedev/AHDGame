@@ -316,14 +316,19 @@ async function materializeReceipt(
   const countyPlans = projections.flatMap((p) =>
     (p.countyPopulationsAfter ?? []).map((c) => ({ ...c, stateId: p.regionId }))
   );
-  const countyTargets = countyPlans.length
-    ? await countiesCollection(db)
-        .find(
-          { _id: { $in: countyPlans.map((c) => c.id) } },
-          { projection: { _id: 1, countryId: 1, stateId: 1, populationFlowStamp: 1 } }
-        )
-        .toArray()
-    : [];
+  const [countyTargets, demographics, states, metrics] = await Promise.all([
+    countyPlans.length
+      ? countiesCollection(db)
+          .find(
+            { _id: { $in: countyPlans.map((c) => c.id) } },
+            { projection: { _id: 1, countryId: 1, stateId: 1, populationFlowStamp: 1 } }
+          )
+          .toArray()
+      : [],
+    readTargetMap(db, "regionDemographics", regionIds),
+    readTargetMap(db, "states", regionIds),
+    readTargetMap(db, "macroMetrics", regionIds),
+  ]);
   const countyById = new Map(countyTargets.map((c) => [c._id, c]));
   for (const county of countyPlans) {
     const target = countyById.get(county.id);
@@ -336,11 +341,6 @@ async function materializeReceipt(
     assertNoLaterOrConflictingStamp(target.populationFlowStamp, receipt, `counties/${county.id}`);
   }
 
-  const [demographics, states, metrics] = await Promise.all([
-    readTargetMap(db, "regionDemographics", regionIds),
-    readTargetMap(db, "states", regionIds),
-    readTargetMap(db, "macroMetrics", regionIds),
-  ]);
   for (const projection of projections) {
     const id = projection.regionId;
     for (const [collectionName, rows] of [

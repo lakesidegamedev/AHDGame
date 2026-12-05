@@ -203,6 +203,51 @@ describe("turn phase registry", () => {
     expect(reportingPhases).not.toContain("ledgerBalanceSnapshot");
     expect(reportingPhases).not.toContain("economicVitalSigns");
     expect(reportingPhases).not.toContain("stockExchangeSnapshot");
+    expect(reportingPhases).not.toContain("topSectorsRecompute");
+  });
+
+  it("checkpoints independent closing state snapshots and party counts together", async () => {
+    const adapter = getTurnPhaseRegistry().find(
+      (entry) => entry.key === "stateEffectsAndNationalAggregation"
+    )!;
+    const phases = [
+      "metricHistory",
+      "approvalSnapshot",
+      "interestRateSnapshot",
+      "partyMemberCountReconcile",
+    ];
+    const started: string[] = [];
+    const finished: string[] = [];
+    const runPhase = vi.fn(async (name: string) => {
+      if (phases.includes(name)) {
+        started.push(name);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        finished.push(name);
+        expect(started).toEqual(phases);
+      }
+      return null;
+    });
+    vi.stubEnv("AHD_REGIONAL_BUDGET_EVERY_TURNS", "4");
+    try {
+      await adapter.execute(
+        {
+          db: {},
+          newTurn: 6,
+          currentYear: 2020,
+          gameState: {},
+          phaseResults: {},
+          warnings: [],
+        } as never,
+        { runPhase, markPhaseSkipped: vi.fn().mockResolvedValue(undefined) } as never
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(finished).toEqual(phases);
+    for (const phase of phases) {
+      expect(runPhase).toHaveBeenCalledWith(phase, expect.any(Function), { checkpoint: true });
+    }
   });
 
   it("runs macroCountryTurn before commodityPrices so same-turn refreshes apply", () => {
