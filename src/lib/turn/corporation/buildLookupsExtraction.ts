@@ -116,6 +116,7 @@ export async function buildExtractionAndPortfolioLookups({
   extractionRebalanceConfig,
   econScaleByCountry,
   worldPreset,
+  gameState: preloadedGameState,
 }: {
   allSectors: WithId<CorporateSector>[];
   options:
@@ -133,6 +134,7 @@ export async function buildExtractionAndPortfolioLookups({
       }
     | undefined;
   db: Db;
+  gameState?: import("@/lib/db/types").GameState | null;
   eraUnitScale: number;
   corpById: Map<string, WithId<Corporation>>;
   exchangeRatesByCurrency: Map<CurrencyCode, number>;
@@ -193,7 +195,15 @@ export async function buildExtractionAndPortfolioLookups({
     // previous modern-table figure here was 70-174x smaller than what the
     // ledger books on a 1953 world, so this clamp rationed against a
     // fraction of the sector's real desired output and never bound.
-    const extractionOutputScaleEnabled = await getExtractionOutputScaleEnabled();
+    const extractionStateIds = [...new Set(extractionSectors.map((s) => s.stateId))];
+    const [extractionOutputScaleEnabled, activeContracts] = await Promise.all([
+      getExtractionOutputScaleEnabled(),
+      getExtractionContractsCollection(db).then((collection) =>
+        collection
+          .find({ stateId: { $in: extractionStateIds }, ...activeExtractionContractFilter() })
+          .toArray()
+      ),
+    ]);
     const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(
       extractionRebalanceConfig,
       capacityTurn
@@ -204,12 +214,6 @@ export async function buildExtractionAndPortfolioLookups({
     // output is inflated by its exchange rate and it reads as far over its
     // deposit (live: 46 mines, mostly yen, lira and peseta).
     const extractionRevenueAnchor = extractionRevenueAnchorOf(corpById, exchangeRatesByCurrency);
-    const extractionStateIds = [...new Set(extractionSectors.map((s) => s.stateId))];
-    const activeContracts = await (
-      await getExtractionContractsCollection(db)
-    )
-      .find({ stateId: { $in: extractionStateIds }, ...activeExtractionContractFilter() })
-      .toArray();
     // Resolve each extraction sector's effective supply rates once, then reuse
     // them for both the capacity clamp input and the revenue-weighted utilization.
     const ratesBySector = new Map<string, Partial<Record<ExtractableResource, number>>>();
@@ -405,28 +409,57 @@ export async function buildExtractionAndPortfolioLookups({
         options?.productionTurn ?? (await getCurrentTurn(db)),
         stateIdsByCountry
       ))(),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          preset: 1,
-          hardwareInputReliefStartTurn: 1,
-          stockHoldingTaxStartTurn: 1,
-          passThroughOwnerTaxStartTurn: 1,
-          nppCeoPayStartTurn: 1,
-          currentYear: 1,
-          currentTurn: 1,
-          startingYear: 1,
-          resetWorldId: 1,
-          resetVersionSeeds: 1,
-          metricsSystemVersion: 1,
-          cabinetSystemVersion: 1,
-          isProcessing: 1,
-          processingKind: 1,
-          processingTargetTurn: 1,
-        },
-      }
-    ),
+    preloadedGameState !== undefined
+      ? Promise.resolve(preloadedGameState)
+      : gameStateCollection(db).findOne(
+          { _id: "current" },
+          {
+            projection: {
+              preset: 1,
+              hardwareInputReliefStartTurn: 1,
+              stockHoldingTaxStartTurn: 1,
+              passThroughOwnerTaxStartTurn: 1,
+              nppCeoPayStartTurn: 1,
+              currentYear: 1,
+              currentTurn: 1,
+              startingYear: 1,
+              resetWorldId: 1,
+              resetVersionSeeds: 1,
+              metricsSystemVersion: 1,
+              cabinetSystemVersion: 1,
+              isProcessing: 1,
+              processingKind: 1,
+              processingTargetTurn: 1,
+            },
+          }
+        ),
+  ]);
+  const climateProfile = climateProfileForStartingYear(gameState?.startingYear);
+  const climateReads = climateProfile.broaderEffects
+    ? Promise.all([
+        climateFeedbackStateCollection<ClimateFeedbackState>(db).findOne(
+          { _id: "world" },
+          { projection: { pressure: 1 } }
+        ),
+        loadTransitionPolicies(db),
+      ])
+    : Promise.resolve(null);
+  const resetCountries = RESET_V2_COUNTRIES.filter(
+    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
+  );
+  const politicalReads = Promise.all([
+    loadCabinetGameplayEffects(db, gameState, options?.productionTurn),
+    politicalMetricsCollection(db)
+      .find({}, { projection: { countryId: 1, values: 1 } })
+      .toArray(),
+    resetCountries.length > 0
+      ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
+          .find(
+            { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
+            { projection: RESET_APPROVAL_BOARD_PROJECTION }
+          )
+          .toArray()
+      : [],
   ]);
   const activeDisasterEffectsByState = buildDisasterEffectsByState(
     disasterCrises,
@@ -446,16 +479,9 @@ export async function buildExtractionAndPortfolioLookups({
   // yield loss and insurance premiums ride the disaster-effect channel, and
   // heat lifts household energy demand. One extra read, only when opted in.
   const climateEnergyDemandByState = new Map<string, number>();
-  const climateProfile = climateProfileForStartingYear(gameState?.startingYear);
   let energyTransition: CorporationLookups["energyTransition"];
   if (climateProfile.broaderEffects) {
-    const [climate, transitionPolicyByCountry] = await Promise.all([
-      climateFeedbackStateCollection<ClimateFeedbackState>(db).findOne(
-        { _id: "world" },
-        { projection: { pressure: 1 } }
-      ),
-      loadTransitionPolicies(db),
-    ]);
+    const [climate, transitionPolicyByCountry] = (await climateReads)!;
     // Energy transition (same opt-in): climate laws and the national clean
     // share price each sector's inputs in sectorTurn; renewables without
     // firming lose output through the disaster-effect channel below.
@@ -490,25 +516,7 @@ export async function buildExtractionAndPortfolioLookups({
   // SP4 §4a: political margin overlays for playable regions — the sector-margin
   // engine resolves demolished political signals from these instead of the
   // (stripped) stateMetrics docs. One batch read, one map per region.
-  const resetCountries = RESET_V2_COUNTRIES.filter(
-    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
-  );
-  const [cabinetEffects, politicalRows, resetBoards] = await Promise.all([
-    loadCabinetGameplayEffects(db, gameState, options?.productionTurn),
-    politicalMetricsCollection(db)
-      .find({}, { projection: { countryId: 1, values: 1 } })
-      .toArray(),
-    resetCountries.length > 0
-      ? resetMetricSnapshotsCollection<ResetMetricSnapshot>(db)
-          .find(
-            { worldId: gameState!.resetWorldId, countryId: { $in: resetCountries } },
-            {
-              projection: RESET_APPROVAL_BOARD_PROJECTION,
-            }
-          )
-          .toArray()
-      : [],
-  ]);
+  const [cabinetEffects, politicalRows, resetBoards] = await politicalReads;
   const politicalDocs = politicalRows.map((doc) => ({
     ...doc,
     values: applyCabinetPoliticalInputs(

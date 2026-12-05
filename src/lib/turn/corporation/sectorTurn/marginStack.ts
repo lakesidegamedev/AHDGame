@@ -35,7 +35,7 @@ import { getSubsidyMarginModifier } from "@/lib/subsidies/subsidyEffects";
 import { politicalSoeInputs } from "@/lib/politicalLegislation/marginAdapter";
 import { computeExportPremium } from "@/lib/trade/exportPremium";
 import { applyExtractionResourceCapacityToSupply } from "@/lib/corporations/extractionResourceSupply";
-import { computeStateMetricMarginModifier } from "@/lib/corporations/sectorMetricMarginProfiles";
+import { computeStateMetricMarginTotals } from "@/lib/corporations/sectorMetricMarginProfiles";
 import {
   computeDisasterPenaltySplit,
   disasterProductionFactor,
@@ -89,6 +89,7 @@ export interface MarginStackInput {
     weights: ReturnType<typeof getTariffBlendWeights>;
     domesticMalus: number;
   };
+  subsidies?: CorporationLookups["activeSubsidies"];
   strategySupply: Partial<Record<CommodityType, number>> | undefined;
   strategyDemand: Partial<Record<CommodityType, number>> | undefined;
   strategyIsTransitioning: boolean;
@@ -100,6 +101,7 @@ export interface MarginStackInput {
   turn: number | undefined;
   currentTurn: number;
   plantsEnabled: boolean;
+  isFunded?: boolean;
   plantsRampLambda: number;
   newNegativeProductionTurns: number;
   newPolicyLevel: number;
@@ -143,7 +145,7 @@ export interface MarginStackResult {
   sovereignDefaultMod: number;
   transitionProgress: number;
   strategyMarginMod: number;
-  stateMetricMargin: ReturnType<typeof computeStateMetricMarginModifier>;
+  stateMetricMargin: ReturnType<typeof computeStateMetricMarginTotals>;
   typeSwitchMod: number;
   dominanceMarginPenalty: number;
   /**
@@ -264,7 +266,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   const domesticTariffMod = sectorCountryId === corpCountry ? tariffMarket.domesticMalus : 0;
   // Subsidy bonus: +7.5pp of margin per qualifying active subsidy (federal and state stack freely)
   const subsidyMod = getSubsidyMarginModifier(
-    lookups.activeSubsidies,
+    input.subsidies ?? lookups.activeSubsidies,
     corp.headquartersState,
     operatingSectorType,
     sector.stateId,
@@ -290,17 +292,19 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // input (demand) down. No-op for commodities a node doesn't target.
   const effectiveSupply = scaleCommodityRates(baseSupply, techEffects.outputRateMult);
   const effectiveDemand = scaleCommodityRates(strategyDemand ?? {}, techEffects.inputRateMult);
-  const { inputMod: commodityMod, surplusMod } = computeBlendedMarginModifiers(
-    operatingSectorType,
-    wideCommodityBalances,
-    nationalBalances,
-    stateBalances,
-    globalWeight,
-    nationalWeight,
-    localWeight,
-    effectiveSupply,
-    effectiveDemand
-  );
+  const { inputMod: commodityMod, surplusMod } = input.isFunded
+    ? { inputMod: 0, surplusMod: 0 }
+    : computeBlendedMarginModifiers(
+        operatingSectorType,
+        wideCommodityBalances,
+        nationalBalances,
+        stateBalances,
+        globalWeight,
+        nationalWeight,
+        localWeight,
+        effectiveSupply,
+        effectiveDemand
+      );
   // Export reward: margin premium for commodities this country exports into foreign deficits (export intensity from prior turn's trade snapshot, one-turn lag). Empty map before first trade turn means 0.
   // Under the trade-exposure embargo, remaining sales are domestic, so no export-reward premium.
   const exportPremiumMod = embargoTradeExposureActive
@@ -363,7 +367,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       ? transitionProgress * STRATEGY_TRANSITION_MARGIN_PENALTY
       : STRATEGY_TRANSITION_MARGIN_PENALTY
     : 0;
-  const stateMetricMargin = computeStateMetricMarginModifier({
+  const stateMetricMargin = computeStateMetricMarginTotals({
     sectorType: operatingSectorType,
     strategyId: sector.strategyId ?? "standard",
     transitionFromStrategyId: sector.transitionFromStrategyId,

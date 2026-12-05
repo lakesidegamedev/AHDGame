@@ -9,7 +9,7 @@ import { getStrategy } from "@/lib/constants/sectorStrategies";
 import { bucketKey } from "@/lib/market/marketBuckets";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
-import type { SectorBuildOrder } from "@/lib/db/types";
+import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
 import { addDemandClaim, isRegionalBookSupplyMix } from "@/lib/turn/npp/rules/demandClaims";
 
 export interface DemandClaimCell {
@@ -62,27 +62,30 @@ export function undeliveredUnits(
 export async function loadInFlightDemandClaims(
   db: Db,
   countryOfState: ReadonlyMap<string, string>,
-  turn: number
+  turn: number,
+  preloadedSectors?: readonly CorporateSector[]
 ): Promise<Map<string, number>> {
-  const queued = await corporateSectorsCollection(db)
-    .find(
-      { "buildQueue.0": { $exists: true } },
-      {
-        projection: {
-          stateId: 1,
-          countryId: 1,
-          sectorType: 1,
-          strategyId: 1,
-          "buildQueue.unitsOrdered": 1,
-          "buildQueue.startTurn": 1,
-          "buildQueue.onlineTurn": 1,
-          "buildQueue.smooth": 1,
-          "buildQueue.deliveryBaseFraction": 1,
-          "buildQueue.strategyId": 1,
-        },
-      }
-    )
-    .toArray();
+  const queued =
+    preloadedSectors?.filter((sector) => (sector.buildQueue?.length ?? 0) > 0) ??
+    (await corporateSectorsCollection(db)
+      .find(
+        { "buildQueue.0": { $exists: true } },
+        {
+          projection: {
+            stateId: 1,
+            countryId: 1,
+            sectorType: 1,
+            strategyId: 1,
+            "buildQueue.unitsOrdered": 1,
+            "buildQueue.startTurn": 1,
+            "buildQueue.onlineTurn": 1,
+            "buildQueue.smooth": 1,
+            "buildQueue.deliveryBaseFraction": 1,
+            "buildQueue.strategyId": 1,
+          },
+        }
+      )
+      .toArray());
   const claims = new Map<string, number>();
   for (const sector of queued) {
     const countryId = sector.countryId ?? countryOfState.get(sector.stateId);

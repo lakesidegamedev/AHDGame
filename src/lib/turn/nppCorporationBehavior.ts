@@ -293,6 +293,9 @@ async function processNppCorporationDecisions(
           .toArray()
       ).filter((corp) => corp.ceoType === "npp" || isAutopilotRun(corp));
   const parity = preloaded?.cohortParity;
+  if (parity && !preloaded?.globalSectors) {
+    throw new Error("NPP cohort decisions require preloaded world sectors");
+  }
   const nppCorps = parity
     ? eligibleNppCorps.filter((corp) =>
         parity.modulus === 4
@@ -329,18 +332,83 @@ async function processNppCorporationDecisions(
 
   const { corporationIds: corpIds, ceoNppIds } = nppDecisionCohortIds(nppCorps);
   // Extraction headroom and the conversion allowance use both cohorts' sectors.
-  const eligibleCorpIds = parity ? eligibleNppCorps.map((corp) => corp._id) : corpIds;
   const [allSectors, ceoNpps, commodityPriceDocs, states] = await Promise.all([
-    // full-read(corporateSectors): buildQueue and plantsPnl drive NPP build and divest decisions
     (await getCorporateSectorsCollection(db))
-      .find({ corporationId: { $in: eligibleCorpIds } })
+      .find(
+        { corporationId: { $in: corpIds } },
+        {
+          projection: {
+            _id: 1,
+            corporationId: 1,
+            stateId: 1,
+            countryId: 1,
+            sectorType: 1,
+            strategyId: 1,
+            transitionFromStrategyId: 1,
+            transitionStartTurn: 1,
+            capitalStock: 1,
+            capacityBookAnchor: 1,
+            buildQueue: 1,
+            plantsPnl: 1,
+            revenue: 1,
+            realizedRevenue: 1,
+            profit: 1,
+            profitMargin: 1,
+            activeCapacityPercent: 1,
+            productionPolicyLevel: 1,
+            productionPolicy: 1,
+            targetGrowthRate: 1,
+            currentGrowthCost: 1,
+            producedUnits: 1,
+            soldUnits: 1,
+            soldFraction: 1,
+            retoolRescaleApplied: 1,
+            mothballed: 1,
+            embargoSuspended: 1,
+            producerSettlement: 1,
+            producerZeroSalesTurns: 1,
+            fundedLowSaleTurns: 1,
+            pnlLossTurns: 1,
+            manualReactivatedTurn: 1,
+            transitionCooldownUntilTurn: 1,
+            nationalizedAtTurn: 1,
+            demandThrottleFactor: 1,
+            lowFillTurns: 1,
+            forSale: 1,
+            constructionFinancing: 1,
+          },
+        }
+      )
       .toArray(),
     ceoNppIds.length > 0
       ? (await getNppsCollection(db))
           .find({ _id: { $in: ceoNppIds } }, { projection: { personality: 1 } })
           .toArray()
       : Promise.resolve([]),
-    commodityPricesCollection(db).find({}).toArray(),
+    commodityPricesCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            commodity: 1,
+            globalDemand: 1,
+            globalSupply: 1,
+            globalPrice: 1,
+            basePrice: 1,
+            stateDemand: 1,
+            stateSupply: 1,
+            statePrices: 1,
+            nationalPrices: 1,
+            reachablePrices: 1,
+            nationalDemand: 1,
+            nationalSupply: 1,
+            turn: 1,
+            stateInputAvailability: 1,
+            statePlacedSupply: 1,
+          },
+        }
+      )
+      .toArray(),
     preloaded?.states
       ? Promise.resolve([...preloaded.states])
       : statesCollection(db)
@@ -358,9 +426,25 @@ async function processNppCorporationDecisions(
   // All independent cohort reads run together instead of three sequential waterfalls.
   const [placementSignals, openMarketPartition, nationalCorpIds, globalSectors, strategyGate] =
     await Promise.all([
-      loadNppPlacementSignals(db, turn, allSectors, statePriceRatioOf),
+      loadNppPlacementSignals(
+        db,
+        turn,
+        preloaded?.globalSectors ?? allSectors,
+        statePriceRatioOf,
+        preloaded?.globalSectors,
+        preloaded?.corporations,
+        preloaded?.fxByCurrency
+      ),
       partitionOpenMarkets(db, states),
-      loadNationalCorpIds(db),
+      preloaded
+        ? Promise.resolve(
+            new Set(
+              preloaded.corporations
+                .filter((corp) => corp.countryOwnerId != null)
+                .map((corp) => corp._id.toString())
+            )
+          )
+        : loadNationalCorpIds(db),
       preloaded?.globalSectors
         ? Promise.resolve([...preloaded.globalSectors])
         : (await getCorporateSectorsCollection(db))
@@ -381,6 +465,8 @@ async function processNppCorporationDecisions(
                   capitalStock: 1,
                   // Physical saturation per cell: see rules/marketSaturation.
                   demandThrottleFactor: 1,
+                  capacityBookAnchor: 1,
+                  buildQueue: 1,
                   // Funded worlds read sell-through from the receipt instead.
                   "producerSettlement.worldEpoch": 1,
                   "producerSettlement.offeredUnits": 1,
@@ -467,7 +553,7 @@ async function processNppCorporationDecisions(
   // Batch independent DB lookups needed for gap, pacing, prior prices, and V2 plant state.
   const [demandClaims, fundedBook, storeSalesLast, priorPrices, manufacturingProductProjectState] =
     await Promise.all([
-      loadInFlightDemandClaims(db, countryOfState, turn),
+      loadInFlightDemandClaims(db, countryOfState, turn, preloaded?.globalSectors),
       loadFundedBuildDemand(
         db,
         strategyGate?.worldEpochId
@@ -616,7 +702,12 @@ async function processNppCorporationDecisions(
             }
           ),
           loadWorldEraUnitScale(db),
-          loadGroupDominanceSectorResolver(db, turn),
+          loadGroupDominanceSectorResolver(
+            db,
+            turn,
+            preloaded?.corporations,
+            preloaded?.globalSectors
+          ),
         ])
       : Promise.resolve(null),
     techTreesEnabled
@@ -839,13 +930,12 @@ async function processNppCorporationDecisions(
   // Pace AI free conversions: a per-country allowance of capacity book value per turn.
   const capacityBookByCountry = new Map<string, number>();
   if (conversionPaceShare > 0)
-    for (const corpSectors of sectorsByCorp.values())
-      for (const s of corpSectors)
-        if (s.mothballed !== true && s.countryId)
-          capacityBookByCountry.set(
-            String(s.countryId),
-            (capacityBookByCountry.get(String(s.countryId)) ?? 0) + (s.capacityBookAnchor ?? 0)
-          );
+    for (const s of globalSectors)
+      if (s.mothballed !== true && s.countryId)
+        capacityBookByCountry.set(
+          String(s.countryId),
+          (capacityBookByCountry.get(String(s.countryId)) ?? 0) + (s.capacityBookAnchor ?? 0)
+        );
   const conversionBudgets = buildConversionBudgets(capacityBookByCountry, conversionPaceShare);
 
   const autopilotAlerts: Array<{ corp: Corporation; kinds: CorpAutopilotAdvisory[] }> = [];
