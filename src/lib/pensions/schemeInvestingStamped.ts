@@ -24,7 +24,7 @@ export async function runStampedPensionSchemeInvestments(
 
   // Finish any investment whose cash already left a scheme before anything new starts.
   const unfinished = await pensionSchemesCollection<PensionScheme>(db)
-    .find({ pendingInvestment: { $ne: null } }, { projection: { _id: 1 } })
+    .find({ "pendingInvestment.turn": { $exists: true } }, { projection: { _id: 1 } })
     .toArray();
   const finishedThisTurn = new Set<string>();
   let receiptRate: number | undefined;
@@ -61,10 +61,17 @@ export async function runStampedPensionSchemeInvestments(
   const schemes = await pensionSchemesCollection<PensionScheme>(db)
     .find(
       { assetsAnchor: { $gt: 0 }, pendingInvestment: null, lastInvestedTurn: { $ne: currentTurn } },
-      { projection: { _id: 1 } }
+      { projection: { _id: 1, assetsAnchor: 1, benefitsInPaymentAnchor: 1 } }
     )
     .toArray();
-  if (schemes.length === 0) return result;
+  const investableSchemes = schemes.filter(
+    (scheme) =>
+      pensionInvestableCashAnchor({
+        cashAnchor: scheme.assetsAnchor,
+        benefitsInPaymentAnchor: scheme.benefitsInPaymentAnchor ?? 0,
+      }) > 0 && !finishedThisTurn.has(scheme._id.toString())
+  );
+  if (investableSchemes.length === 0) return result;
 
   const funds = await indexFundsCollection<IndexFund>(db)
     .find(
@@ -75,7 +82,7 @@ export async function runStampedPensionSchemeInvestments(
   if (funds.length === 0) return result;
   const currentReceiptRate = await loadReceiptRate();
 
-  for (const candidate of schemes) {
+  for (const candidate of investableSchemes) {
     try {
       const invested = await withSessionDb(db, async (db) => {
         const scheme = await pensionSchemesCollection<PensionScheme>(db).findOne({

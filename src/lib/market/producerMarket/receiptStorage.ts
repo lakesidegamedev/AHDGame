@@ -73,6 +73,7 @@ function needsVisit(item: object, checkTraversal: () => void): boolean {
     )
       return true;
     const value = record[key];
+    if (Array.isArray(value) && value.length > 8) return true;
     if (value !== null && typeof value === "object" && needsVisit(value, checkTraversal))
       return true;
   }
@@ -123,6 +124,7 @@ type RawChunk = { id: string; bytes: Buffer };
 
 function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<RawChunk, string> {
   const chunkIds = new Set<string>();
+  const stringListChunks = new Map<string, { $producerReceiptArray: string[]; count: number }>();
   function* saveChunk(json: string): Generator<RawChunk, string> {
     const bytes = Buffer.from(json);
     const id = hash(bytes);
@@ -133,6 +135,14 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
     return id;
   }
   const arrays = new WeakMap<unknown[], unknown>();
+  function* saveStringList(json: string, count: number): Generator<RawChunk, unknown> {
+    const cached = stringListChunks.get(json);
+    if (cached) return cached;
+    const id = yield* saveChunk(json);
+    const marker = { $producerReceiptArray: [id], count };
+    if (stringListChunks.size < 512) stringListChunks.set(json, marker);
+    return marker;
+  }
   let visited = 0;
   const checkTraversal = () => {
     // Route graphs contain millions of scalar ids. Check in bounded traversal
@@ -169,9 +179,8 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
           checkBudget?.();
           const json = JSON.stringify(item);
           if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
-            const id = yield* saveChunk(json);
+            const marker = yield* saveStringList(json, len);
             checkBudget?.();
-            const marker = { $producerReceiptArray: [id], count: len };
             arrays.set(item, marker);
             return marker;
           }
@@ -234,8 +243,7 @@ function* prepareReceipt(value: unknown, checkBudget?: () => void): Generator<Ra
         if (allStrings && stringCharacters > 256 && stringCharacters <= ARRAY_CHUNK_BYTES) {
           const json = JSON.stringify(item);
           if (Buffer.byteLength(json) + 1 <= ARRAY_CHUNK_BYTES) {
-            const id = yield* saveChunk(json);
-            const marker = { $producerReceiptArray: [id], count: len };
+            const marker = yield* saveStringList(json, len);
             arrays.set(item, marker);
             return marker;
           }
@@ -393,7 +401,7 @@ export async function stageReceiptChunks(
   const noteInserted = (ids: Record<number, unknown>) => {
     for (const id of Object.values(ids)) inserted.add(String(id));
   };
-  const CHUNK_WRITE_LANES = 4;
+  const CHUNK_WRITE_LANES = 8;
   if (ops.length <= 8) {
     noteInserted((await collection.bulkWrite(ops, { ordered: false })).upsertedIds);
   } else {

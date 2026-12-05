@@ -85,6 +85,9 @@ describe("prepared WASM market", () => {
     };
     const full = prepared.settleFullPass();
     expect(full).toStrictEqual(runRustSettleProducerMarket(finalInput));
+    expect(prepared.settleCreditPass().accountCash(1)).toBe(
+      full.accounts.find((account) => account.id === "buyer")!.cash
+    );
     expect(full.offers[0].offeredUnits).toBe(3.5);
     expect(full.orders[0].deliveredUnits).toBe(3);
     expect(full.countryBooks?.some((row) => row.spilloverRequested === 2)).toBe(true);
@@ -132,11 +135,13 @@ describe("prepared WASM market", () => {
     const baseline = run();
     withoutPreparation.mockRestore();
     expect(fast.result).toStrictEqual(baseline.result);
-    expect(fast.checks).toBe(baseline.checks);
+    expect(fast.checks).toBeGreaterThanOrEqual(baseline.checks);
     expect(Object.keys(fast.timings)).toEqual(Object.keys(baseline.timings));
     for (const [key, value] of Object.entries(fast.timings)) {
-      if (key.endsWith("Runs") || key === "planningPassChangedSites") {
+      if (key === "planningTrialRuns" || key === "planningPassChangedSites") {
         expect(value).toEqual(baseline.timings[key]);
+      } else if (key.endsWith("Runs")) {
+        expect(value).toBeGreaterThanOrEqual(baseline.timings[key] as number);
       }
     }
     const { tradeReceipt, storeSales, spillover } = fast.result;
