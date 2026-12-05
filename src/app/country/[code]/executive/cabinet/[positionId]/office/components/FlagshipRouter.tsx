@@ -21,6 +21,9 @@ import type {
   ArsenalView,
   DefenceContractView,
   DefenceSupplierView,
+  DefenceBoardPostingView,
+  DefenceBoardActivityView,
+  DefenceContractorView,
 } from "../useCabinetOffice";
 import type { CommanderRef } from "@/lib/military/types";
 
@@ -31,6 +34,9 @@ type ForceData = {
   manpower?: ManpowerView;
   arsenal?: ArsenalView;
   contracts?: DefenceContractView[];
+  board?: DefenceBoardPostingView[];
+  boardActivity?: DefenceBoardActivityView[];
+  contractors?: DefenceContractorView[];
   suppliers?: DefenceSupplierView[];
   lotPricePerLot?: number | null;
 } | null;
@@ -107,6 +113,9 @@ export function FlagshipRouter({
         manpower={force.manpower}
         arsenal={force.arsenal}
         contracts={force.contracts}
+        board={force.board}
+        boardActivity={force.boardActivity}
+        contractors={force.contractors}
         suppliers={force.suppliers}
         lotPricePerLot={force.lotPricePerLot}
         canAct={canAct}

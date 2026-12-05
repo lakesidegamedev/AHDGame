@@ -24,6 +24,7 @@ const contract = (over: Partial<CorporationContractView> = {}): CorporationContr
   lotsDelivered: 40,
   pricePerLot: 1_000,
   status: "active",
+  awardedTurn: 4,
   projectedLotsPerTurn: 20,
   earned: 40_000,
   lotsBuiltNotDelivered: 0,
@@ -44,6 +45,7 @@ const defence = (over: Partial<CorporationDefenceView> = {}): CorporationDefence
   boardPlants: [],
   standing: 100,
   pendingCount: 0,
+  currentTurn: 10,
   gradeCeiling: 2,
   totalEarned: 40_000,
   totalNetMargin: 24_000,
@@ -67,7 +69,8 @@ describe("DefenceContractsTab", () => {
 
   it("names the plant the order is on, so 4 lines are not read as 4 plants", () => {
     setup();
-    expect(screen.getByText(/RU · ground · SEE/)).toBeTruthy();
+    expect(screen.getByText("RU · ground")).toBeTruthy();
+    expect(screen.getByText("SEE")).toBeTruthy();
     expect(screen.getByText(/of 4 lines at SEE/)).toBeTruthy();
     expect(screen.getByText(/they do not add plants/)).toBeTruthy();
   });
@@ -107,6 +110,138 @@ describe("DefenceContractsTab", () => {
     setup({ defence: undefined });
     expect(screen.getByText("Order book")).toBeTruthy();
     expect(screen.getByText("None")).toBeTruthy();
+  });
+
+  // dueTurn and the late fee were stored on every board order but never rendered, so a CEO
+  // read the delivery rate with no idea whether it cleared the deadline.
+  it("shows the deadline and forecasts a late finish with its fee", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            dueTurn: 12,
+            deliveryWindowTurns: 8,
+            deadlineForecast: { projectedTurn: 15, lateTurns: 3, lateFee: 6_000 },
+          }),
+        ],
+      }),
+    });
+    expect(screen.getByText("Turn 12")).toBeTruthy();
+    expect(screen.getByText("Turn 15")).toBeTruthy();
+    expect(screen.getByText("Late fee at risk")).toBeTruthy();
+    expect(screen.getAllByText("$6,000").length).toBeGreaterThan(0);
+    expect(screen.getByText(/finishes turn 15, 3 late, costing \$6,000 in late fees/)).toBeTruthy();
+  });
+
+  // The whole point of the schedule: the gap between the deadline and the projected
+  // finish is drawn, so a late order is visible before the fee is settled.
+  it("draws the deadline and the projected finish on one track", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            dueTurn: 12,
+            deadlineForecast: { projectedTurn: 15, lateTurns: 3, lateFee: 6_000 },
+          }),
+        ],
+      }),
+    });
+    expect(
+      screen.getByRole("img", {
+        name: /Signed turn 4\. Due turn 12\. Projected finish turn 15/,
+      })
+    ).toBeTruthy();
+    expect(screen.getByText("Signed turn 4")).toBeTruthy();
+    expect(screen.getByText("Due turn 12")).toBeTruthy();
+    expect(screen.getByText("Finish turn 15")).toBeTruthy();
+    expect(screen.getByText("now turn 10")).toBeTruthy();
+  });
+
+  it("quotes no fee at risk when the current output clears the deadline", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            dueTurn: 20,
+            deadlineForecast: { projectedTurn: 15, lateTurns: 0, lateFee: 0 },
+          }),
+        ],
+      }),
+    });
+    const risk = screen.getByText("Late fee at risk").closest("div") as HTMLElement;
+    expect(within(risk).getByText("None")).toBeTruthy();
+    expect(screen.getByText(/before the deadline/)).toBeTruthy();
+  });
+
+  it("says the finish is unknown rather than on time when the plant builds nothing", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            projectedLotsPerTurn: 0,
+            dueTurn: 12,
+            deadlineForecast: { projectedTurn: null, lateTurns: 0, lateFee: 0 },
+          }),
+        ],
+      }),
+    });
+    expect(screen.getByText("No output")).toBeTruthy();
+    expect(screen.getByText(/will not finish by it/)).toBeTruthy();
+  });
+
+  it("says so when current output clears the deadline", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            dueTurn: 20,
+            deadlineForecast: { projectedTurn: 15, lateTurns: 0, lateFee: 0 },
+          }),
+        ],
+      }),
+    });
+    expect(screen.getByText(/finishes turn 15, before the deadline/)).toBeTruthy();
+  });
+
+  it("reports the settled fee on a completed late order", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            status: "complete",
+            lotsDelivered: 100,
+            projectedLotsPerTurn: 0,
+            dueTurn: 5,
+            completedTurn: 8,
+            lateFee: 120,
+            lateFeePaid: true,
+          }),
+        ],
+      }),
+    });
+    expect(
+      screen.getByText(
+        /Delivered turn 8, 3 turns past the turn 5 deadline\. The \$120 late fee was charged\./
+      )
+    ).toBeTruthy();
+  });
+
+  it("warns a pending offer would land late before it is accepted", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            status: "pending",
+            lotsDelivered: 0,
+            dueTurn: 14,
+            deadlineForecast: { projectedTurn: 18, lateTurns: 4, lateFee: 4_000 },
+          }),
+        ],
+        pendingCount: 1,
+      }),
+    });
+    expect(screen.getByText("Turn 18")).toBeTruthy();
+    expect(screen.getByText(/finish turn 18, 4 late, which would cost \$4,000/)).toBeTruthy();
   });
 });
 
@@ -174,7 +309,7 @@ describe("DefenceContractsTab — answering an offer", () => {
   it("keeps an unanswered offer out of outstanding and throughput", () => {
     setup({ defence: pending() });
     expect(screen.getByText("Offers awaiting you")).toBeTruthy();
-    expect(screen.getByText("awaiting your answer")).toBeTruthy();
+    expect(screen.getByText(/Awaiting your answer/)).toBeTruthy();
     // Outstanding and per-turn are both 0 while nothing is accepted.
     expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(2);
   });
@@ -184,7 +319,7 @@ describe("DefenceContractsTab — answering an offer", () => {
     expect(screen.queryByText("Offers awaiting you")).toBeNull();
     expect(screen.queryByText("Offers awaiting your answer")).toBeNull();
     expect(screen.queryByText("awaiting your answer")).toBeNull();
-    expect(screen.getByText("awaiting the CEO's answer")).toBeTruthy();
+    expect(screen.getByText(/Awaiting the CEO's answer/)).toBeTruthy();
     expect(screen.queryByText("Accept")).toBeNull();
     expect(screen.queryByText("Decline")).toBeNull();
   });
@@ -220,6 +355,7 @@ describe("DefenceContractsTab — requirements board", () => {
     note: "the army is short of rifles",
     postedTurn: 10,
     expiresTurn: 18,
+    turnsLeft: 5,
     eligible: true,
     ...over,
   });
@@ -263,6 +399,26 @@ describe("DefenceContractsTab — requirements board", () => {
     expect(screen.getByText("Out of reach for now")).toBeTruthy();
     expect(screen.getByText(/research reaches grade 1 of 2/)).toBeTruthy();
     expect(screen.getByText("Locked")).toBeTruthy();
+  });
+
+  // The description states the lifetime; the column is what makes a closing posting visible
+  // without counting turns by hand.
+  it("shows how many turns are left to answer each posting", () => {
+    setup({
+      defence: defence({
+        board: [
+          offer({ _id: "closing", name: "Rifle lots", turnsLeft: 1 }),
+          offer({ _id: "fresh", name: "Tank lots", turnsLeft: 7 }),
+        ],
+        boardPlants: [plant],
+      }),
+    });
+
+    expect(screen.getByText("Turns left")).toBeTruthy();
+    const closing = screen.getByText("Rifle lots").closest("tr") as HTMLElement;
+    const fresh = screen.getByText("Tank lots").closest("tr") as HTMLElement;
+    expect(within(closing).getByText("1")).toBeTruthy();
+    expect(within(fresh).getByText("7")).toBeTruthy();
   });
 
   it("ranks the postings it can sign by value", () => {

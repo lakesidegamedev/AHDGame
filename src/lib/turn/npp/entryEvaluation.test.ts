@@ -192,8 +192,8 @@ describe("critical freight shortage", () => {
     expect(entry.diagnostic.reason).toBe("strategy_disallowed");
   });
 
-  it("leaves other sector types under the lever and ordinary cohort", () => {
-    const held = evaluate({
+  it("applies the same critical-shortage expansion rule uniformly to every sector type", () => {
+    const allowed = evaluate({
       corporation: corp(),
       pools: [pool("manufacturing")],
       allowExpansion: false,
@@ -201,11 +201,10 @@ describe("critical freight shortage", () => {
       wideEligible: true,
       prices: () => 2,
     });
-    expect(held.criticalShortage).toBe(true);
-    expect(held.allowExpansion).toBe(false);
-    expect(held.expansion).toBeNull();
-    expect(held.marketEntryEligible).toBe(false);
-    expect(held.diagnostic.reason).toBe("strategy_disallowed");
+    expect(allowed.criticalShortage).toBe(true);
+    expect(allowed.allowExpansion).toBe(true);
+    expect(allowed.expansion).not.toBeNull();
+    expect(allowed.marketEntryEligible).toBe(true);
   });
 
   it("does not report profit or margin blocks for a critical candidate", () => {

@@ -50,7 +50,9 @@ describe("foundDueOrganizations", () => {
 
   it("is idempotent — an existing leadership row means already founded", async () => {
     gameState({ currentYear: 1994, preset: "1979-default" });
-    db.collection("organizationLeadership").findOne.mockResolvedValue({ organizationId: "EU" });
+    db.collection("organizationLeadership").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ organizationId: "EU" }]),
+    });
     expect(await foundDueOrganizations(db as unknown as Db, 750)).toBe(0);
     expect(db.collectionMocks.organizationLeadership!.insertOne).not.toHaveBeenCalled();
   });

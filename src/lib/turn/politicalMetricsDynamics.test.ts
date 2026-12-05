@@ -84,7 +84,9 @@ describe("processPoliticalMetricsDynamics", () => {
     ]) {
       db.collection(name);
     }
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue(null);
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() => cursorOf([]));
   });
 
   function wire({
@@ -329,12 +331,11 @@ describe("processPoliticalMetricsDynamics", () => {
         { _id: "R1", countryId: "UK", values, residuals: equilibriumResiduals("UK", values) },
       ],
     });
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue({
-      _id: "UK",
-      countryId: "UK",
-      contribution: { [family]: 5 },
-      turn: 4,
-    });
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() =>
+        cursorOf([{ _id: "UK", countryId: "UK", contribution: { [family]: 5 }, turn: 4 }])
+      );
 
     const result = await processPoliticalMetricsDynamics(db as unknown as Db, 5);
     expect(result.regionsDrifted).toBeGreaterThanOrEqual(1);
@@ -377,17 +378,21 @@ describe("processPoliticalMetricsDynamics", () => {
         },
       ],
     });
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue({
-      _id: "UK",
-      countryId: "UK",
-      contribution: { [family]: 5 },
-      regional: { R1: { [family]: 2 } },
-      sources: {
-        settings: { contribution: { [family]: 5 }, regional: {} },
-        estates: { contribution: {}, regional: { R1: { [family]: 2 } } },
-      },
-      turn: 4,
-    });
+    db.collectionMocks.politicalCabinetContribution.find = vi.fn().mockImplementation(() =>
+      cursorOf([
+        {
+          _id: "UK",
+          countryId: "UK",
+          contribution: { [family]: 5 },
+          regional: { R1: { [family]: 2 } },
+          sources: {
+            settings: { contribution: { [family]: 5 }, regional: {} },
+            estates: { contribution: {}, regional: { R1: { [family]: 2 } } },
+          },
+          turn: 4,
+        },
+      ])
+    );
 
     await processPoliticalMetricsDynamics(db as unknown as Db, 5);
     const op = (db.collectionMocks.politicalMetrics.bulkWrite as ReturnType<typeof vi.fn>).mock
@@ -430,13 +435,17 @@ describe("processPoliticalMetricsDynamics", () => {
         },
       ],
     });
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue({
-      _id: "UK",
-      countryId: "UK",
-      contribution: {},
-      regional: { R1: { [family]: 5 } },
-      turn: 4,
-    });
+    db.collectionMocks.politicalCabinetContribution.find = vi.fn().mockImplementation(() =>
+      cursorOf([
+        {
+          _id: "UK",
+          countryId: "UK",
+          contribution: {},
+          regional: { R1: { [family]: 5 } },
+          turn: 4,
+        },
+      ])
+    );
 
     await processPoliticalMetricsDynamics(db as unknown as Db, 5);
     const ops = (db.collectionMocks.politicalMetrics.bulkWrite as ReturnType<typeof vi.fn>).mock
@@ -546,7 +555,9 @@ describe("trend history (§5)", () => {
     ]) {
       db.collection(name);
     }
-    db.collectionMocks.politicalCabinetContribution.findOne = vi.fn().mockResolvedValue(null);
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() => cursorOf([]));
     const values = flatValues(50);
     // The phase derives its country list from the collection, so a fixture
     // without `distinct` would process nothing at all.

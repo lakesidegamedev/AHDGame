@@ -2,19 +2,13 @@ import { loadFinancialExposure } from "./financialExposure";
 import { PANDEMIC_KEY, pandemicParticipants } from "./rules/pandemic";
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
-import type {
-  Crisis,
-  CrisisDecisionNode,
-  CrisisTemplate,
-  GlobalResponseRole,
-} from "@/lib/db/types/crisis";
+import type { CrisisDecisionNode, CrisisTemplate, GlobalResponseRole } from "@/lib/db/types/crisis";
 import { createCrisisFromTemplate } from "@/lib/crises/createCrisisFromTemplate";
 import { logWireEvent } from "@/lib/wireEvent";
 import { listNuclearPrograms } from "@/lib/db/collections/nuclearPrograms";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
 import { ACTIVE_MACRO_COUNTRY_FILTER } from "@/lib/world/macro/retirement";
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";
-import type { Referendum } from "@/lib/db/types/referendum";
 import { nuclearStandoffPossible } from "@/lib/military/nuclearProgram";
 import { allLivingConflictDefs } from "./registry";
 import { loadConflictState, saveConflictState } from "./driver";
@@ -195,11 +189,9 @@ export async function processLivingConflictsTurn(
   currentYear: number | null | undefined
 ): Promise<LivingConflictTurnResult> {
   await migrateLegacyVietnamState(db);
-  const [tension, activeWars] = await Promise.all([
+  const [tension, activeWars, countryRows, macroCountries] = await Promise.all([
     coldWarTensionCollection<{ _id: string; value?: number }>(db).findOne({ _id: "current" }),
     getConflictsCollection(db).find({ status: "active" }).toArray(),
-  ]);
-  const [countryRows, macroCountries] = await Promise.all([
     statesCollection<{ countryId?: string }>(db)
       .find({}, { projection: { countryId: 1, _id: 0 } })
       .toArray(),
