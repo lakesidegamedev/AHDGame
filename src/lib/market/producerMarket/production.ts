@@ -1189,13 +1189,13 @@ export function advanceProducerEconomy(
     const clearFinalMarket = (track: boolean, keepReceipt = true, creditLikelyClean = false) => {
       spilloverUnits = new Map();
       const hasSpillover = (input.spilloverShare ?? 0) > 0 && householdIds.size > 0;
+      const provisional = !keepReceipt && usePrepared;
       const trialsBeforeFinal = trialRuns;
-      // Spillover calculations read provisional spill-book fills.
       let market = settleWithinCredit(
         hasSpillover ? false : track,
         hasSpillover ? usePrepared : !keepReceipt,
         creditLikelyClean,
-        hasSpillover && usePrepared
+        hasSpillover ? usePrepared : provisional
       );
       clock.lap("finalClearingMs");
       addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
@@ -1261,7 +1261,7 @@ export function advanceProducerEconomy(
           spilloverUnits = next.extraUnits;
           const trialsBeforeSpillover = trialRuns;
           clock.lap("spilloverPrepMs");
-          market = settleWithinCredit(track, !keepReceipt, true);
+          market = settleWithinCredit(track, !keepReceipt, true, provisional);
           clock.lap("spilloverClearingMs");
           addStageTiming(timings, "spilloverTrialRuns", trialRuns - trialsBeforeSpillover);
           spillover = { ...next.stats, recovered: spend(market.orders) - before };
@@ -1269,7 +1269,7 @@ export function advanceProducerEconomy(
           // Rare path: spillover generated zero extra units, so rebuild full
           // receipt and country books for the kept pre-spillover market.
           const trialsBeforeRebuild = trialRuns;
-          market = settleWithinCredit(track, !keepReceipt, true);
+          market = settleWithinCredit(track, !keepReceipt, true, provisional);
           clock.lap("finalClearingMs");
           addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeRebuild);
         }
@@ -1361,7 +1361,7 @@ export function advanceProducerEconomy(
     for (const order of market.orders)
       cashChanges.add(buyerById.get(order.id)!.accountId, -order.cost);
     clock.lap("attributionMs");
-    const { closingAccounts } = buildProducerOperatingResults({
+    const { closingAccounts, resultById } = buildProducerOperatingResults({
       market,
       input,
       postedOffers,
@@ -1417,7 +1417,6 @@ export function advanceProducerEconomy(
     // throughput. Wholesale value is bought by the household at the producer's
     // price, so it adds nothing to the store's own cash or profit.
     if (storeSales?.stores?.length) {
-      const resultById = new Map(results.map((r) => [r.id, r]));
       const planById = new Map(plans.map((p) => [p.id, p]));
       for (const row of storeSales.stores) {
         const result = resultById.get(row.storeId);

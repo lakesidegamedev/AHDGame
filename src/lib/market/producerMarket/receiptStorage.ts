@@ -232,15 +232,20 @@ function prepareReceipt(
         }
         for (let index = 0; index < len; index++) {
           if (options?.trustedPlain && index + 16 <= len) {
-            const slice = item.slice(index, index + 16);
-            if (
-              slice.every(
-                (row) => row !== undefined && typeof row !== "function" && typeof row !== "symbol"
-              )
-            ) {
-              const batch = slice.map((row) =>
-                row !== null && typeof row === "object" ? visit(row) : row
-              );
+            let valid = true;
+            for (let offset = 0; offset < 16; offset++) {
+              const row = item[index + offset];
+              if (row === undefined || typeof row === "function" || typeof row === "symbol") {
+                valid = false;
+                break;
+              }
+            }
+            if (valid) {
+              const batch = new Array<unknown>(16);
+              for (let offset = 0; offset < 16; offset++) {
+                const row = item[index + offset];
+                batch[offset] = row !== null && typeof row === "object" ? visit(row) : row;
+              }
               const serialized = JSON.stringify(batch);
               if (serialized !== undefined) {
                 const body = serialized.slice(1, -1);

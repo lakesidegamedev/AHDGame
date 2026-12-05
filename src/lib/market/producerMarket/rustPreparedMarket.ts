@@ -207,17 +207,21 @@ export class PreparedRustMarket {
     for (const order of consumerOrders) {
       const index = this.orderIndex(order.id)!;
       const slot = marketOrderUnitsSlot(this.packed, index);
-      this.packed.f64s[slot] = nonNegative(order.units, "order units");
-      this.packed.f64s[slot + 2] =
+      const units = nonNegative(order.units, "order units");
+      const spend =
         order.maximumSpend == null ? 0 : nonNegative(order.maximumSpend, "order spending limit");
-      this.dirtyOrders.add(index);
+      if (this.packed.f64s[slot] !== units || this.packed.f64s[slot + 2] !== spend) {
+        this.packed.f64s[slot] = units;
+        this.packed.f64s[slot + 2] = spend;
+        this.dirtyOrders.add(index);
+      }
       if (order.spendGroup) {
         const group = marketSpendGroup(this.packed, index);
-        this.packed.f64s[spendStart + group] = nonNegative(
-          order.spendGroup.maximumSpend,
-          "spend group limit"
-        );
-        this.dirtySpendGroups.add(group);
+        const maximumSpend = nonNegative(order.spendGroup.maximumSpend, "spend group limit");
+        if (this.packed.f64s[spendStart + group] !== maximumSpend) {
+          this.packed.f64s[spendStart + group] = maximumSpend;
+          this.dirtySpendGroups.add(group);
+        }
       }
       this.buyerOrders.set(order.id, order);
     }
@@ -225,9 +229,11 @@ export class PreparedRustMarket {
       if (seen.has(id)) continue;
       const index = this.orderIndex(id)!;
       const slot = marketOrderUnitsSlot(this.packed, index);
-      this.packed.f64s[slot] = 0;
-      this.packed.f64s[slot + 2] = 0;
-      this.dirtyOrders.add(index);
+      if (this.packed.f64s[slot] !== 0 || this.packed.f64s[slot + 2] !== 0) {
+        this.packed.f64s[slot] = 0;
+        this.packed.f64s[slot + 2] = 0;
+        this.dirtyOrders.add(index);
+      }
       this.buyerOrders.delete(id);
     }
     return true;
@@ -240,37 +246,48 @@ export class PreparedRustMarket {
   setOfferUnits(index: number, units: number) {
     nonNegative(units, "offer units");
     this.offerUnits[index] = units;
-    this.packed.f64s[marketOfferUnitsSlot(this.packed, index)] = Math.min(
-      units,
-      this.input.offers[index].deliverableUnits ?? units
-    );
-    this.dirtyOffers.add(index);
+    const slot = marketOfferUnitsSlot(this.packed, index);
+    const packedUnits = Math.min(units, this.input.offers[index].deliverableUnits ?? units);
+    if (this.packed.f64s[slot] !== packedUnits) {
+      this.packed.f64s[slot] = packedUnits;
+      this.dirtyOffers.add(index);
+    }
   }
 
   setOrderUnits(index: number, units: number, groupUnits?: number) {
     const { f64s, quantityGroupF64Start } = this.packed;
-    f64s[marketOrderUnitsSlot(this.packed, index)] = nonNegative(units, "order units");
-    this.dirtyOrders.add(index);
+    const slot = marketOrderUnitsSlot(this.packed, index);
+    const packedUnits = nonNegative(units, "order units");
+    if (f64s[slot] !== packedUnits) {
+      f64s[slot] = packedUnits;
+      this.dirtyOrders.add(index);
+    }
     if (groupUnits !== undefined) {
       const group = marketQuantityGroup(this.packed, index);
       if (group !== NONE) {
-        f64s[quantityGroupF64Start + group] = nonNegative(groupUnits, "group quantity");
-        this.dirtyQtyGroups.add(group);
+        const packedGroupUnits = nonNegative(groupUnits, "group quantity");
+        if (f64s[quantityGroupF64Start + group] !== packedGroupUnits) {
+          f64s[quantityGroupF64Start + group] = packedGroupUnits;
+          this.dirtyQtyGroups.add(group);
+        }
       }
     }
   }
 
   setAccountCash(index: number, cash: number) {
-    this.packed.f64s[index] = nonNegative(cash, "operating cash");
-    this.cashDirty = true;
+    const value = nonNegative(cash, "operating cash");
+    if (this.packed.f64s[index] !== value) {
+      this.packed.f64s[index] = value;
+      this.cashDirty = true;
+    }
   }
 
   setAccountCredit(index: number, credit: number) {
-    this.packed.f64s[this.creditStart + index] = Math.max(
-      0,
-      nonNegative(credit, "intra-turn credit")
-    );
-    this.dirtyCredit.add(index);
+    const value = Math.max(0, nonNegative(credit, "intra-turn credit"));
+    if (this.packed.f64s[this.creditStart + index] !== value) {
+      this.packed.f64s[this.creditStart + index] = value;
+      this.dirtyCredit.add(index);
+    }
   }
 
   setSpilloverUnits(orderIndex: number, units: number): boolean {

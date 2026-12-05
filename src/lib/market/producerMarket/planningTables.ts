@@ -105,6 +105,12 @@ export function buildPlanningTables(input: {
   const inputIdsByProducer = new Map<string, Map<string, string[]>>();
   const planPlanningInputs = plans.map((p, pi) => {
     const byCommodity = new Map<string, string[]>();
+    const stockByCommodity = new Map<string, number>();
+    for (const item of p.inputStock)
+      stockByCommodity.set(
+        item.commodity,
+        (stockByCommodity.get(item.commodity) ?? 0) + item.units
+      );
     inputIdsByProducer.set(p.id, byCommodity);
     refUnitVal[pi] = p.outputs.reduce(
       (sum, output) => sum + output.unitsPerOutput * output.referenceUnitPrice,
@@ -115,11 +121,9 @@ export function buildPlanningTables(input: {
     planned[pi] = start > 0 ? start : physicalMaximum.get(p.id)!;
     if (!(start > 0)) plannedById.set(p.id, planned[pi]);
     return p.inputs.map((recipe) => {
-      let stock = 0;
-      for (const item of p.inputStock) if (item.commodity === recipe.commodity) stock += item.units;
       const orderIds = buildOrderIdsForInput(p.id, recipe.commodity);
       byCommodity.set(recipe.commodity, orderIds);
-      return { ...recipe, stock, orderIds };
+      return { ...recipe, stock: stockByCommodity.get(recipe.commodity) ?? 0, orderIds };
     });
   });
   const planningInputs: PlanningInputRow[][] = planPlanningInputs.map((rows) => {
@@ -127,19 +131,14 @@ export function buildPlanningTables(input: {
     const weights = used.map((row) =>
       Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice))
     );
-    const minorWeights = used.map((row) => row.unitsPerOutput * Math.max(0, row.maximumUnitPrice));
     const total = weights.reduce((sum, weight) => sum + weight, 0);
-    const minorTotal = minorWeights.reduce((sum, weight) => sum + weight, 0);
     return used.map((row, k) => ({
       unitsPerOutput: row.unitsPerOutput,
       maximumUnitPrice: row.maximumUnitPrice,
       stock: row.stock,
       orderIds: row.orderIds,
       orderIndices: new Int32Array(row.orderIds.length).fill(-1),
-      minor:
-        minorTotal > 0 &&
-        Number.isFinite(minorTotal) &&
-        minorWeights[k] / minorTotal <= MINOR_INPUT_COST_SHARE,
+      minor: total > 0 && Number.isFinite(total) && weights[k] / total <= MINOR_INPUT_COST_SHARE,
       inputShare: total > 0 ? weights[k] / total : 1 / used.length,
     }));
   });
