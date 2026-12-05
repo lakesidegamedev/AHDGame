@@ -206,17 +206,12 @@ export function producerCashTransition(input: {
     });
   }
   if (overdrawn.length > 0) throw new ProducerCashOverdrawError(overdrawn);
-  legs.sort((a, b) =>
-    a.kind === b.kind
-      ? a.collection < b.collection
-        ? -1
-        : a.collection > b.collection
-          ? 1
-          : 0
-      : a.kind === "debit"
-        ? -1
-        : 1
-  );
+  legs.sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === "debit" ? -1 : 1;
+    const ca = a.collection ?? "";
+    const cb = b.collection ?? "";
+    return ca < cb ? -1 : ca > cb ? 1 : 0;
+  });
   if (
     !Number.isFinite(net) ||
     !Number.isFinite(gross) ||
