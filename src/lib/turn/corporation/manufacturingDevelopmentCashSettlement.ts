@@ -70,20 +70,15 @@ export async function applyOperatingCashThenDevelopmentCash(
   args: OperatingThenDevelopmentCashArgs
 ): Promise<{ paidReceipts: number; paidAmountAnchor: number }> {
   await args.applyOperatingCashWrites();
+  const corporationIds =
+    args.mediaProductSlatesEnabled || args.productLinesV2Enabled
+      ? args.corporations.map((corp) => corp._id)
+      : [];
   const mediaAdvertisingIds = args.mediaProductSlatesEnabled
-    ? await settleMediaProductAdvertisingObligations(
-        args.db,
-        args.corporations.map((corp) => corp._id),
-        args.turn
-      )
+    ? await settleMediaProductAdvertisingObligations(args.db, corporationIds, args.turn)
     : [];
   const manufacturingAdvertisingIds = args.productLinesV2Enabled
-    ? await settleProductAdvertisingObligations(
-        args.db,
-        args.corporations.map((corp) => corp._id),
-        args.turn,
-        "manufacturing"
-      )
+    ? await settleProductAdvertisingObligations(args.db, corporationIds, args.turn, "manufacturing")
     : [];
   return settleManufacturingDevelopmentCash(args, [
     ...mediaAdvertisingIds,
@@ -118,6 +113,7 @@ export async function settleManufacturingDevelopmentCash(
     if (args.journal)
       await applyJournaledOps(args.journal, "developmentCash", args.operations, write, {
         stamp: false,
+        parallelById: true,
       });
     else await write(args.operations);
   }

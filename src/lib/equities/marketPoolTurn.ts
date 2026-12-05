@@ -1,12 +1,13 @@
 /** Per-turn sizing and savings flow for finite equity market pools. */
 
 import { calibratedPoolTarget } from "@/lib/moneySupply/rules/poolTarget";
-import type { Db } from "mongodb";
+import { runInLanes } from "@/lib/turn/settlementLanes";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { EquityMarketPool } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { debitEquityPoolGated, EQUITY_POOL_M2_SHARE } from "./marketPool";
 import { poolConservationResidual } from "./poolConservation";
-import { moneySupplySnapshotsCollection } from "@/lib/db/repositories/moneySupplySnapshots";
+import { latestMoneySupplyByCurrency } from "@/lib/bonds/marketPoolTurn";
 import { equityMarketPoolsCollection } from "@/lib/db/repositories/equityMarketPools";
 
 const EQUITY_POOL_SWEEP_TRIGGER_MULTIPLE = 2;
@@ -56,45 +57,47 @@ export async function processEquityMarketPoolTurn(
   activeCurrencies: CurrencyCode[];
   sweptLocalByCurrency: Record<string, number>;
 }> {
-  const pools = await equityMarketPoolsCollection<EquityMarketPool>(db).find({}).toArray();
+  const poolCollection = equityMarketPoolsCollection<EquityMarketPool>(db);
+  const pools = await poolCollection
+    .find(
+      {},
+      {
+        projection: {
+          cashLocal: 1,
+          cashRemainderLocal: 1,
+          targetCashLocal: 1,
+          m2Local: 1,
+          poolAccountingVersion: 1,
+          seedLocal: 1,
+          lifetime: 1,
+        },
+      }
+    )
+    .toArray();
   const result = {
-    poolsProcessed: 0,
+    poolsProcessed: pools.length,
     activeCurrencies: pools.map((pool) => pool._id),
     sweptLocalByCurrency: {} as Record<string, number>,
   };
+  if (pools.length === 0) return result;
+
+  const latestByCurrency = await latestMoneySupplyByCurrency(db, result.activeCurrencies);
+  const updates: AnyBulkWriteOperation<EquityMarketPool>[] = [];
+  const sweeps: { currency: CurrencyCode; amount: number }[] = [];
   for (const pool of pools) {
-    const latest = await moneySupplySnapshotsCollection<{
-      currencyCode: string;
-      m2?: number;
-      turn: number;
-      accountingVersion?: number;
-    }>(db)
-      .find(
-        { currencyCode: pool._id },
-        { projection: { m2: 1, accountingVersion: 1 }, sort: { turn: -1 }, limit: 1 }
-      )
-      .toArray();
-    const m2 = latest[0]?.m2;
+    const snapshot = latestByCurrency.get(pool._id);
     const calibration = calibratedPoolTarget({
       previousLiquidityTarget: pool.targetCashLocal,
       previousM2: pool.m2Local,
       previousVersion: pool.poolAccountingVersion,
-      latestM2: m2,
-      latestVersion: latest[0]?.accountingVersion,
+      latestM2: snapshot?.m2,
+      latestVersion: snapshot?.accountingVersion,
       share: EQUITY_POOL_M2_SHARE,
     });
     const targetCashLocal = calibration.liquidityTargetLocal;
     const move = planEquityPoolCashMove({ cashLocal: pool.cashLocal, targetCashLocal });
-    if (move.sweep > 0) {
-      const debit = await debitEquityPoolGated(db, pool._id, move.sweep, "sweepOut", now);
-      if (debit.ok) result.sweptLocalByCurrency[pool._id] = move.sweep;
-    }
+    if (move.sweep > 0) sweeps.push({ currency: pool._id, amount: move.sweep });
 
-    // A pool that has never been backfilled reports NaN, which is "cannot
-    // evaluate", not "breached". Warn rather than throw: this runs inside the
-    // hourly turn processor, and aborting every player's turn over an
-    // accounting discrepancy in one currency trades a reporting problem for a
-    // stranded turn lock.
     const residual = poolConservationResidual(pool);
     if (Number.isFinite(residual) && residual > 1) {
       console.warn(
@@ -102,23 +105,34 @@ export async function processEquityMarketPoolTurn(
           `more than seed + inflows - outflows`
       );
     }
-    await equityMarketPoolsCollection<EquityMarketPool>(db).updateOne(
-      { _id: pool._id },
-      {
-        $set: {
-          targetCashLocal,
-          lastTurn: turn,
-          updatedAt: now,
-          ...(calibration.m2Local !== undefined
-            ? {
-                m2Local: calibration.m2Local,
-                poolAccountingVersion: calibration.poolAccountingVersion,
-              }
-            : {}),
+    updates.push({
+      updateOne: {
+        filter: { _id: pool._id },
+        update: {
+          $set: {
+            targetCashLocal,
+            lastTurn: turn,
+            updatedAt: now,
+            ...(calibration.m2Local !== undefined
+              ? {
+                  m2Local: calibration.m2Local,
+                  poolAccountingVersion: calibration.poolAccountingVersion,
+                }
+              : {}),
+          },
         },
-      }
-    );
-    result.poolsProcessed++;
+      },
+    });
+  }
+
+  const debited = new Set<CurrencyCode>();
+  await runInLanes(sweeps, 4, async ({ currency, amount }) => {
+    const debit = await debitEquityPoolGated(db, currency, amount, "sweepOut", now);
+    if (debit.ok) debited.add(currency);
+  });
+  await poolCollection.bulkWrite(updates, { ordered: false });
+  for (const { currency, amount } of sweeps) {
+    if (debited.has(currency)) result.sweptLocalByCurrency[currency] = amount;
   }
   return result;
 }
