@@ -639,3 +639,153 @@ it("blocks plateau unlocks whenever shortage_breadth (or any brake) is active", 
   expect(blocked.nextState.plateauIndex).toBe(0);
   expect(blocked.nextState.greenStreakAtPlateau).toBe(0);
 });
+
+it("tapers glideShare smoothly under mild brakeHeat (< 0.5) and snaps to 0 at tripwire heat (>= 0.5)", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampMaxRise: 0.1,
+    demandScaleRampMaxLead: 0.14,
+    demandScaleRampGlideShare: 1,
+  });
+  const prev: DemandScaleRampCountryState = {
+    demandScale: 0.002,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 0,
+    turn: 10,
+    medianPriceEma: 1.0,
+    p90PriceEma: 1.1,
+    maxPriceEma: 1.25,
+    shortageShareEma: 0.1,
+  };
+  // Mild heat (~0.25 from walletTurns = 2.5): glide tapers to ~50% rather than hard-stalling at capacityTarget.
+  const mild = stepDemandScaleRamp(
+    prev,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.5 },
+    cfg,
+    11
+  );
+  const noGlide = stepDemandScaleRamp(
+    prev,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.5 },
+    { ...cfg, glideShare: 0 },
+    11
+  );
+  expect(mild.brakeHeat).toBeCloseTo(0.25, 6);
+  expect(mild.tripwireReason).toBeNull();
+  expect(mild.demandScale).toBeGreaterThan(noGlide.demandScale);
+
+  // At brakeHeat >= 0.5 (tripwire active): glide snaps cleanly to 0 and matches capacityTarget.
+  const atTripwire = stepDemandScaleRamp(
+    prev,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.7 },
+    cfg,
+    11
+  );
+  const atTripwireNoGlide = stepDemandScaleRamp(
+    prev,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0018, householdWalletTurns: 2.7 },
+    { ...cfg, glideShare: 0 },
+    11
+  );
+  expect(atTripwire.brakeHeat).toBeCloseTo(0.5, 6);
+  expect(atTripwire.tripwireReason).toBe("wallet_overhang");
+  expect(atTripwire.demandScale).toBeCloseTo(atTripwireNoGlide.demandScale, 12);
+});
+
+it("clears extraction wall heat at 0.85 utilization while still braking below 0.82", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampHoldTurns: 12,
+    demandScaleRampPlateaus: [0.01, 0.05],
+  });
+  const prev: DemandScaleRampCountryState = {
+    demandScale: 0.0098,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 5,
+    turn: 20,
+    medianPriceEma: 1.0,
+    p90PriceEma: 1.1,
+    maxPriceEma: 1.25,
+    shortageShareEma: 0.1,
+  };
+  const healthyExt = stepDemandScaleRamp(
+    prev,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0095, extractionCeilingFactor: 0.85 },
+    cfg,
+    21
+  );
+  expect(healthyExt.brakeHeat).toBe(0);
+  expect(healthyExt.tripwireReason).toBeNull();
+  expect(healthyExt.nextState.greenStreakAtPlateau).toBe(6);
+
+  const tightExt = stepDemandScaleRamp(
+    prev,
+    { ...CALM_TELEMETRY, activeCapacityGdpShare: 0.0095, extractionCeilingFactor: 0.75 },
+    cfg,
+    21
+  );
+  expect(tightExt.brakeHeat).toBeGreaterThanOrEqual(0.5);
+  expect(tightExt.tripwireReason).toBe("physical_supply_wall");
+  expect(tightExt.nextState.greenStreakAtPlateau).toBe(0);
+});
+
+it("widens tail-price deadband during broad disinflation while still catching extreme tail spikes and inflationary drift", () => {
+  const cfg = normalizeDemandScaleRampConfig({ demandScaleRampStage: 2 });
+  const prev: DemandScaleRampCountryState = {
+    demandScale: 0.004,
+    plateauIndex: 0,
+    greenStreakAtPlateau: 0,
+    turn: 434,
+    medianPriceEma: 2.6,
+    p90PriceEma: 5.3,
+    maxPriceEma: 6.3,
+    shortageShareEma: 0.22,
+  };
+
+  // Broad disinflation (median falling -4%) with one hot p90 sector (+10% over EMA): does not stall ramp.
+  const disinflationOutlier = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      medianPriceRatio: 2.5,
+      p90PriceRatio: 5.83, // +10% drift
+      maxPriceRatio: 6.35,
+    },
+    cfg,
+    435
+  );
+  expect(disinflationOutlier.medianPriceDrift).toBeLessThan(0);
+  expect(disinflationOutlier.brakeHeat).toBe(0);
+  expect(disinflationOutlier.tripwireReason).toBeNull();
+
+  // Same +10% p90 drift when median prices are rising (+1% drift): still brakes at 0.5 immediately.
+  const inflationaryDrift = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      medianPriceRatio: 2.63,
+      p90PriceRatio: 5.83,
+      maxPriceRatio: 6.35,
+    },
+    cfg,
+    435
+  );
+  expect(inflationaryDrift.medianPriceDrift).toBeGreaterThan(0);
+  expect(inflationaryDrift.brakeHeat).toBeCloseTo(0.5, 2);
+  expect(inflationaryDrift.tripwireReason).toBe("tail_price_spike");
+
+  // Extreme p90 surge (+25% over EMA) STILL triggers tail_price_spike even during broad disinflation.
+  const extremeTailDuringDisinflation = stepDemandScaleRamp(
+    prev,
+    {
+      ...CALM_TELEMETRY,
+      medianPriceRatio: 2.5,
+      p90PriceRatio: 6.625, // +25% drift
+      maxPriceRatio: 6.8,
+    },
+    cfg,
+    435
+  );
+  expect(extremeTailDuringDisinflation.brakeHeat).toBeGreaterThanOrEqual(0.5);
+  expect(extremeTailDuringDisinflation.tripwireReason).toBe("tail_price_spike");
+});

@@ -65,6 +65,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { computeSectorCommodityUnits } from "@/lib/corporations/corpCommodityFlows";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
 import { estimateStateFullCapacityOneHopFreightTeu } from "@/lib/logistics/freightVisibility";
 import { SHIPPED_COMMODITIES } from "@/lib/logistics/freightClass";
 import {
@@ -443,6 +444,8 @@ export async function getCommodityDetailData(
             inputDemandRealPhaseStartTurn?: number;
             producerExtractionRebalanceStage?: number;
             producerExtractionRebalanceStartTurn?: number;
+            producerConsumerEconomyStage?: number;
+            producerConsumerEconomyStartTurn?: number;
           }>(db).findOne(
             { _id: "default" },
             {
@@ -451,6 +454,8 @@ export async function getCommodityDetailData(
                 inputDemandRealPhaseStartTurn: 1,
                 producerExtractionRebalanceStage: 1,
                 producerExtractionRebalanceStartTurn: 1,
+                producerConsumerEconomyStage: 1,
+                producerConsumerEconomyStartTurn: 1,
               },
             }
           ),
@@ -646,6 +651,11 @@ export async function getCommodityDetailData(
           currentTurn
         ),
         commandEconomyEnabled: gameConfigDoc?.commandEconomyEnabled === true,
+        consumerShare: consumerEconomyShare(
+          gameConfigDoc?.producerConsumerEconomyStage,
+          gameConfigDoc?.producerConsumerEconomyStartTurn,
+          currentTurn
+        ),
         stateResourcesByState,
       };
       const realized = aggregateRealizedCommodityVolumes(
