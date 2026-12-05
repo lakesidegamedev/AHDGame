@@ -840,6 +840,22 @@ export async function processBankTreasuryTurn(
   const [sovereignBonds, pools] = await Promise.all([
     bondsCollection(db)
       .find({ issuerType: "sovereign", matured: { $ne: true }, defaulted: { $ne: true } })
+      .project<Bond>({
+        _id: 1,
+        issuerType: 1,
+        issuerName: 1,
+        countryId: 1,
+        currencyCode: 1,
+        couponRate: 1,
+        maturityTurn: 1,
+        marketPrice: 1,
+        publicFloat: 1,
+        unsoldUnits: 1,
+        holders: 1,
+        defaulted: 1,
+        matured: 1,
+        sovereignMaturityClaim: 1,
+      })
       .toArray(),
     loadBondPoolsByCurrency(db),
   ]);

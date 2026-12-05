@@ -273,28 +273,26 @@ async function processBondTurnInScope(
   const corporationActionsPaused = gameState?.corporationActionsPaused === true;
   const captureSovereignCashProceeds = config?.captureSovereignCashProceeds === true;
 
-  await Promise.all([
+  const [, , poolLedgerContext] = await Promise.all([
     corporationsCollection(db).updateMany(
       { bondDefaultCreditPenaltyUntilTurn: { $lte: turn } },
       { $unset: { bondDefaultCreditPenaltyUntilTurn: "" }, $set: { updatedAt: now } }
     ),
     issueScheduledSovereignBondSeries(db, turn, now, { preset: gameState?.preset }),
+    loadBondPoolLedgerContext(db, turn),
   ]);
   steps.mark("sovereignIssuance");
   // Snapshot new at-par issuance before the placement sweep can add cash to
   // those same bonds. Reconcile tranches convert existing debt, not proceeds.
   const atParIssues: { countryId: string; face: number }[] = [];
-  const [issued, poolLedgerContext] = await Promise.all([
-    captureSovereignCashProceeds
-      ? bondsCollection(db)
-          .find(
-            { issuerType: "sovereign", issuedAtTurn: turn, reconcile: { $ne: true } },
-            { projection: { countryId: 1, totalIssued: 1 } }
-          )
-          .toArray()
-      : [],
-    loadBondPoolLedgerContext(db, turn),
-  ]);
+  const issued = captureSovereignCashProceeds
+    ? await bondsCollection(db)
+        .find(
+          { issuerType: "sovereign", issuedAtTurn: turn, reconcile: { $ne: true } },
+          { projection: { countryId: 1, totalIssued: 1 } }
+        )
+        .toArray()
+    : [];
   for (const bond of issued) {
     if (!bond.countryId || !Number.isSafeInteger(bond.totalIssued) || bond.totalIssued < 0) {
       throw new Error("Sovereign cash capture found an invalid at-par issue");
@@ -433,7 +431,7 @@ async function processBondTurnInScope(
   // Get all issuing corporations
   const corporateBonds = activeBonds.filter(isCorporateBond);
   const corpIds = [...new Set(corporateBonds.map((bond) => bond.corporationId.toString()))];
-  // Holder corps may differ from issuer corps — include any corp that receives
+  // Holder corps may differ from issuer corps - include any corp that receives
   // coupon or maturity cash this turn so we can convert to each's home currency.
   const holderCorpIds = new Set<string>();
   for (const bond of activeBonds) {
@@ -495,9 +493,9 @@ async function processBondTurnInScope(
   }
   steps.mark("loadAndPlacement");
 
-  // Track payments — currency-aware for forex support.
+  // Track payments - currency-aware for forex support.
   // `amountAnchor` is ₳ (bond face × units for maturity, or perTurnCouponPayment × units for
-  // coupons — both in anchor units). Character / imperial balances live in
+  // coupons - both in anchor units). Character / imperial balances live in
   // currencyBalances.personal.<code> per-currency post-forex, so convert via the bond's
   // own denomination FX rate before tagging (Task-18B: `bond.currencyCode` is canonical).
   const charPayments = new Map<string, Map<CurrencyCode, number>>();
@@ -535,7 +533,7 @@ async function processBondTurnInScope(
   }
   // v3 autonomous NPP bondholders: coupon/maturity are INVESTMENT returns, so
   // they accumulate in ₳ (anchor) and credit the personal forex account
-  // (`nppInvestmentCashAnchor`) — NOT the campaign war chest. No LoC garnish /
+  // (`nppInvestmentCashAnchor`) - NOT the campaign war chest. No LoC garnish /
   // national accounting (mirrors the NPP investment-account isolation).
   const nppPaymentsAnchor = new Map<string, number>(); // nppId -> coupon/maturity (₳)
   const nppReturnKinds = new Map<string, NppBondReturns>();
@@ -557,7 +555,7 @@ async function processBondTurnInScope(
   // Maturity face-value flows pre-computed in Phase 1.5 so they enter the
   // unified pre-default delta (Phase 2) instead of the post-default Phase 5.
   // Tracked per-bond as well so a newly-defaulted issuer's maturity flows can
-  // be rolled back (Phase 3.5) — the bond becomes defaulted, not matured, and
+  // be rolled back (Phase 3.5) - the bond becomes defaulted, not matured, and
   // holders never actually receive face value.
   const corpMaturityIncome = new Map<string, number>(); // holder corp -> face value (₳)
   const corpMaturityCost = new Map<string, number>(); // issuer corp -> face value (₳)
@@ -581,7 +579,7 @@ async function processBondTurnInScope(
   }[] = [];
   const maturedBonds: Bond[] = [];
   const defaultedCorps = new Set<string>();
-  // Collected to insertMany once after all phases — avoids N concurrent
+  // Collected to insertMany once after all phases - avoids N concurrent
   // insertOne fan-out per matured/due-soon bond.
   const notifications: NotificationInput[] = [];
 
@@ -622,7 +620,7 @@ async function processBondTurnInScope(
   let couponsPaid = 0;
   let totalCouponsPaid = 0;
 
-  // FX spreads skimmed from corp holders' foreign-currency coupon income — same
+  // FX spreads skimmed from corp holders' foreign-currency coupon income - same
   // rate players pay on auto_coupon conversion. Distributed to the CB system
   // after balances settle (skimmed before crediting so it can't push a corp
   // negative or affect the default check). fee is denominated in the bond currency.
@@ -682,7 +680,7 @@ async function processBondTurnInScope(
       holderCorpCreditsAnchor: new Map(),
     };
 
-    // Holder credits — corp holders only. Char/imperial maturity payouts stay
+    // Holder credits - corp holders only. Char/imperial maturity payouts stay
     // in Phase 5 since they don't participate in the corp default check.
     for (const holder of bond.holders) {
       if (!holder.corporationId) continue;
@@ -704,7 +702,7 @@ async function processBondTurnInScope(
       corpMaturityIncome.set(key, (corpMaturityIncome.get(key) ?? 0) + creditAnchor);
     }
 
-    // Issuer debit — corporate bonds only. Sovereign maturity is settled
+    // Issuer debit - corporate bonds only. Sovereign maturity is settled
     // separately (settleSovereignBondMaturity in Phase 5) and doesn't touch
     // a corporation's liquidCapital.
     if (isCorporateBond(bond)) {
@@ -733,7 +731,7 @@ async function processBondTurnInScope(
   const corpDeltaOps = [];
   for (const corpIdStr of allCorpDeltaIds) {
     // `corp` may be either an issuer (in corpCouponCosts/corpMaturityCost) or
-    // a pure holder (only in corpPayments/corpMaturityIncome) — the FX path
+    // a pure holder (only in corpPayments/corpMaturityIncome) - the FX path
     // is the same: convert the net ₳ delta into the corp's liquidCapital
     // currency before $inc.
     const corp = corpMap.get(corpIdStr);
@@ -1028,10 +1026,9 @@ async function processBondTurnInScope(
       `bonds:${bond._id.toHexString()}`,
       ...holderLegs.map((leg) => `${leg.collection}:${String(leg.filter._id)}`),
     ];
-    // Bank claims settle the whole budget's claim book against bank escrows
-    // and the insurance funds, so any bond that may touch them takes one
-    // shared key.
-    if (bankUnits > 0 || budgetsWithBankClaims.has(budgetId)) keys.push("bankSovereignClaims");
+    // Bank claims in one currency share an insurance fund.
+    if (bankUnits > 0 || budgetsWithBankClaims.has(budgetId))
+      keys.push(`bankSovereignClaims:${bondCcy}`);
     return lock.run(keys, () =>
       settleSovereignBondMaturityBond({
         db,
@@ -1233,45 +1230,12 @@ async function processBondTurnInScope(
         }
       }
       if (fxTasks.length > 0) {
-        // Group FX tasks into connected components sharing a character or currency
-        // so trades touching the same character or central bank run serially while
-        // disjoint currency/character components execute concurrently.
-        const parent = Array.from({ length: fxTasks.length }, (_, i) => i);
-        const findRoot = (x: number): number => {
-          while (parent[x] !== x) {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-          }
-          return x;
-        };
-        const union = (a: number, b: number) => {
-          const ra = findRoot(a);
-          const rb = findRoot(b);
-          if (ra !== rb) parent[rb] = ra;
-        };
-        const ownerByKey = new Map<string, number>();
-        for (let i = 0; i < fxTasks.length; i++) {
-          const t = fxTasks[i];
-          for (const key of [`c:${t.charIdStr}`, `fx:${t.fromCurrency}`, `fx:${t.toCurrency}`]) {
-            const prev = ownerByKey.get(key);
-            if (prev === undefined) ownerByKey.set(key, i);
-            else union(prev, i);
-          }
-        }
-        const lanes = new Map<number, CouponFxTask[]>();
-        for (let i = 0; i < fxTasks.length; i++) {
-          const root = findRoot(i);
-          let lane = lanes.get(root);
-          if (!lane) {
-            lane = [];
-            lanes.set(root, lane);
-          }
-          lane.push(fxTasks[i]);
-        }
-        await Promise.all(
-          [...lanes.values()].map(async (lane) => {
-            for (const task of lane) {
-              await executeMarketMakerTrade(db, {
+        const fxQueue = new KeyedQueue();
+        await runInLanes(fxTasks, 8, (task) =>
+          fxQueue.run(
+            [`c:${task.charIdStr}`, `fx:${task.fromCurrency}`, `fx:${task.toCurrency}`],
+            () =>
+              executeMarketMakerTrade(db, {
                 characterId: task.char._id,
                 countryId: task.char.countryId as CountryId,
                 fromCurrency: task.fromCurrency,
@@ -1281,9 +1245,8 @@ async function processBondTurnInScope(
                 source: "auto_coupon",
                 commandId: `bond-coupon:${turn}:${task.charIdStr}:${task.fromCurrency}`,
                 quoteContext,
-              });
-            }
-          })
+              }).then(() => {})
+          )
         );
       }
     }

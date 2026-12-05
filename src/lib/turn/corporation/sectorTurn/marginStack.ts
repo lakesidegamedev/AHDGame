@@ -230,8 +230,11 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     marginLevelTrimPp,
   } = input;
   const operatingSectorType = sector.sectorType;
+  const revenueEffects = lookups.revenueEffects;
+  const revenueEffectsOn = revenueEffects?.enabled === true;
+  const skipFundedMarginSupply = isFunded && !revenueEffectsOn;
 
-  // P3.5 SEAM — active-disaster penalties are split at their source
+  // P3.5 SEAM - active-disaster penalties are split at their source
   // (disasterMarginPenalty.ts) into a financial leg and a physical leg.
   // The physical leg gates TONNAGE: pre-P3.5 a blackout shipped a full load
   // at a thinner margin. The financial leg is consumed unchanged below in
@@ -299,18 +302,22 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     lookups.nationalCommodityBalancesByCountry.get(sectorCountryId) ?? EMPTY_BALANCES;
   // Commodity shortage modifier: logarithmic penalty for input shortages.
   // The blended modifier uses `strategyRates` so it reflects what the sector
-  // actually produces/consumes on its current strategy — without that
+  // actually produces/consumes on its current strategy - without that
   // override, sectors on non-standard strategies would be priced against
   // SECTOR_DEMAND/SECTOR_SUPPLY (the "standard" recipe).
   const stateBalances = lookups.rawStateBalances.get(sector.stateId) ?? EMPTY_BALANCES;
-  const baseSupply = applyExtractionResourceCapacityToSupply(
-    operatingSectorType,
-    strategySupply ?? {},
-    lookups.stateResourceCapacityByState.get(sector.stateId)
-  );
+  const baseSupply = skipFundedMarginSupply
+    ? (strategySupply ?? {})
+    : applyExtractionResourceCapacityToSupply(
+        operatingSectorType,
+        strategySupply ?? {},
+        lookups.stateResourceCapacityByState.get(sector.stateId)
+      );
   // Tech production-method effects: scale specific commodity output up and
   // input (demand) down. No-op for commodities a node doesn't target.
-  const effectiveSupply = scaleCommodityRates(baseSupply, techEffects.outputRateMult);
+  const effectiveSupply = skipFundedMarginSupply
+    ? baseSupply
+    : scaleCommodityRates(baseSupply, techEffects.outputRateMult);
   const effectiveDemand = isFunded
     ? (strategyDemand ?? {})
     : scaleCommodityRates(strategyDemand ?? {}, techEffects.inputRateMult);
@@ -329,21 +336,22 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       );
   // Export reward: margin premium for commodities this country exports into foreign deficits (export intensity from prior turn's trade snapshot, one-turn lag). Empty map before first trade turn means 0.
   // Under the trade-exposure embargo, remaining sales are domestic, so no export-reward premium.
-  const exportPremiumMod = embargoTradeExposureActive
-    ? 0
-    : (input.turnCache?.exportPremiumFor(
-        sectorCountryId,
-        operatingSectorType,
-        sector.strategyId ?? "standard",
-        effectiveSupply,
-        !strategyIsTransitioning &&
-          operatingSectorType !== "extraction" &&
-          Object.keys(techEffects.outputRateMult ?? {}).length === 0
-      ) ??
-      computeExportPremium(
-        effectiveSupply,
-        lookups.exportIntensityByCountry.get(sectorCountryId) ?? EMPTY_EXPORT_INTENSITY
-      ));
+  const exportPremiumMod =
+    embargoTradeExposureActive || skipFundedMarginSupply
+      ? 0
+      : (input.turnCache?.exportPremiumFor(
+          sectorCountryId,
+          operatingSectorType,
+          sector.strategyId ?? "standard",
+          effectiveSupply,
+          !strategyIsTransitioning &&
+            operatingSectorType !== "extraction" &&
+            Object.keys(techEffects.outputRateMult ?? {}).length === 0
+        ) ??
+        computeExportPremium(
+          effectiveSupply,
+          lookups.exportIntensityByCountry.get(sectorCountryId) ?? EMPTY_EXPORT_INTENSITY
+        ));
   // Home state +5%, home nation +2.5%, international 0%
   const homeLocationMod = getHomeLocationMarginBonus(
     sector.stateId,
@@ -380,7 +388,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   const inflationMod = lookups.macroInflationByCountry.get(sectorCountryId) ?? 0;
   const debtToGdpMod = lookups.macroDebtToGdpByCountry.get(sectorCountryId) ?? 0;
   const deficitMod = lookups.macroDeficitByCountry.get(sectorCountryId) ?? 0;
-  // Sovereign-default sector margin penalty (Phase 7) — local + global contagion
+  // Sovereign-default sector margin penalty (Phase 7) - local + global contagion
   // already aggregated per-corp in buildLookups. Defaults to 0 outside a crisis.
   const sovereignDefaultMod = lookups.sovereignDefaultMarginByCorpId.get(corpId) ?? 0;
   // Operating strategy: −5% margin penalty while transitioning between strategies.
@@ -459,8 +467,6 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   const sprawlMod = cappedSize.sprawl;
   const managementOverheadMod = cappedSize.overhead;
   const dominanceMarginPenalty = cappedSize.dominance;
-  const revenueEffects = lookups.revenueEffects;
-  const revenueEffectsOn = revenueEffects?.enabled === true;
   const sharesInput = {
     localSharePct: dominanceShares.local,
     nationalSharePct: dominanceShares.national,
@@ -500,7 +506,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // All modifiers are additive percentage-point adjustments to sector.profitMargin.
   // Positive = boost to profitability; negative = drag.
   // The total is uncapped here; effectiveMargin below clamps the result to ≤100,
-  // but negative effective margins are intentional — loss-making sectors drain cash.
+  // but negative effective margins are intentional - loss-making sectors drain cash.
   // See docs/design/corporations.md for modifier magnitudes and balance rationale.
   // Expropriation-risk drag (spec §12.4 feed 1): low investor confidence drags
   // PRIVATE corp margins; SOEs are exempt (the state cannot expropriate itself).
@@ -509,7 +515,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     : getExpropriationRiskMarginModifier(
         lookups.investorConfidenceByCountry?.get(sectorCountryId) ?? null
       );
-  // §6.2 (P7b): corp alignment to the country's (lagged) economic model —
+  // §6.2 (P7b): corp alignment to the country's (lagged) economic model -
   // favored sectors earn higher margins, off-model a mild penalty. 0 when no
   // named model / mixed (parity). Applies to SOEs too: the state's identity favors its
   // own strategic sectors.
@@ -521,7 +527,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // production haircut (`disasterOutputFactor`); adding it here too would
   // charge the same disaster twice. `disasterPhysicalDeferred` is the part of
   // the physical leg the plants ramp has not taken over yet (all of it on the
-  // flip turn, none of it once λ reaches 1) — it stays a margin hit so the two
+  // flip turn, none of it once λ reaches 1) - it stays a margin hit so the two
   // legs partition the penalty instead of dropping a slice of it.
   const disasterMarginMod = disasterPenalty.marginPenalty + disasterPhysicalDeferred;
   const regionalConditionMarginMod =
@@ -580,7 +586,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   // corps get 0. Same shared function feeds the budget estimate + display.
   const sectorMetrics = lookups.stateMetricsByState?.get(sector.stateId) ?? null;
   // SP4: playable regions' governance reads come from the political board
-  // (their political stateMetrics are demolished) — legacy scales preserved,
+  // (their political stateMetrics are demolished) - legacy scales preserved,
   // including the corruption inversion (politicalSoeInputs).
   const politicalSoe = politicalBoard ? politicalSoeInputs(politicalBoard) : null;
   const soeMandate = resolveSectorMandate(corp, sector);
@@ -600,7 +606,7 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
           concentrationMultiplier: soeConcentrationMultiplier,
         })
       : 0;
-  // Margin can go negative — sectors in terrible commodity markets drain cash.
+  // Margin can go negative - sectors in terrible commodity markets drain cash.
   // The high side is soft-capped (not a hard min(100)) so a stacked modifier
   // pile asymptotes toward the ceiling instead of pinning it as free profit.
   const effectiveMargin = softCapEffectiveMargin(

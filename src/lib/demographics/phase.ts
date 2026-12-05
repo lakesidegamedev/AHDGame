@@ -156,6 +156,7 @@ interface RegionWork {
   vector: AgeSexVector; // intermediate (post-local) → final (post-internal)
   flows: CohortFlowTallies;
   m: MetricsDoc | undefined;
+  turnsPerStep: number;
   militaryServicePop: number; // active conscription withdrawal (§4.5)
   servingMaleByAge: readonly number[];
   servingFemaleByAge: readonly number[];
@@ -241,7 +242,8 @@ export async function runDemographicFlows(
   turn: number,
   suppliedWorldEpochId?: string,
   v2Ready: ResetV2Readiness = RESET_V2_READY,
-  cadence = 1
+  cadence = 1,
+  scope: "all" | "v2" = "all"
 ): Promise<{ regionsProcessed: number; circuitBreakerTrips: number }> {
   const worldEpochId = suppliedWorldEpochId ?? (await ensureDemographicWorldEpoch(db));
   const prior = await resumeDemographicFlowReceipt(db, worldEpochId, turn);
@@ -255,7 +257,7 @@ export async function runDemographicFlows(
   if (attempt.matchedCount !== 1)
     throw new Error("Population world identity changed before planning");
   // SP5: population/economic inputs live on macroMetrics; the healthcare
-  // inputs (lifeExpectancy/preventableMortality) stay political — present for
+  // inputs (lifeExpectancy/preventableMortality) stay political - present for
   // non-playables on stateMetrics, absent for playables, which now resolve them
   // from the political board instead of falling to the neutral constants
   // (Bridge A, below). Both halves are projected identically and merged.
@@ -339,12 +341,6 @@ export async function runDemographicFlows(
     loadPendingConflictCivilianLosses(db, worldEpochId, turn),
     loadPendingCrisisPopulationOrders(db, worldEpochId, turn),
   ]);
-  const lastFlowTurn = (
-    demos[0] as ((typeof demos)[number] & { populationFlowStamp?: { turn?: number } }) | undefined
-  )?.populationFlowStamp?.turn;
-  const elapsedTurns =
-    lastFlowTurn === undefined ? 1 : Math.max(1, Math.min(cadence, turn - lastFlowTurn));
-  const turnsPerStep = TURNS_PER_YEAR / elapsedTurns;
   const receptionOrders = [...conflictReceptions, ...crisisOrders.reception];
   const civilianLossOrders = [...conflictLosses, ...crisisOrders.civilianLoss];
 
@@ -364,7 +360,11 @@ export async function runDemographicFlows(
     )
   );
   const metricsById = new Map<string, MetricsDoc>(macroMetrics.map((m) => [m._id, m]));
-  const real = demos.filter((d) => !NATIONAL_SCOPE_IDS.has(d._id));
+  const real = demos.filter(
+    (d) =>
+      !NATIONAL_SCOPE_IDS.has(d._id) &&
+      (scope === "all" || v2Countries.has(d.countryId as "US" | "UK" | "JP"))
+  );
   if (real.length === 0) return { regionsProcessed: 0, circuitBreakerTrips: 0 };
 
   const v2HealthByRegion = new Map<string, ResetMetricSnapshot>();
@@ -453,24 +453,32 @@ export async function runDemographicFlows(
     m: ReturnType<typeof metricsById.get>;
     countryId: string;
     cappedNet: number;
+    turnsPerStep: number;
     conscription: ReturnType<typeof estimateConscriptionEffects>;
     conscriptionPolicy: ConscriptionPolicy;
   }
   const preps: RegionPrep[] = [];
   let blocPop = 0;
+  let blocTurnExposure = 0;
   for (const demo of real) {
+    const lastFlowTurn = (demo as typeof demo & { populationFlowStamp?: { turn?: number } })
+      .populationFlowStamp?.turn;
+    const elapsedTurns =
+      lastFlowTurn === undefined ? 1 : Math.max(1, Math.min(cadence, turn - lastFlowTurn));
+    const turnsPerStep = TURNS_PER_YEAR / elapsedTurns;
     const before = demo.ages as AgeSexVector;
     const state = stateById.get(demo._id);
     const m = metricsById.get(demo._id);
     const popNow = state?.population ?? totalPopulation(before);
     blocPop += popNow;
+    blocTurnExposure += popNow * elapsedTurns;
 
     // Per-region international net from its migrationRate metric (annual % → per-turn migrants),
     // then scaled by ECONOMIC PULL: a stronger regional economy attracts
     // more foreign migrants (and a weaker one sheds more). Sign-aware + policy-gated; a neutral
     // economy / missing metrics → ×1.0 (parity). Capped per-region at ±MAX%/yr
     // AFTER the pull so a high-growth boom can't push net past the ceiling.
-    // Bridge A — same shape as birthRate: the seeded rate is authored per
+    // Bridge A - same shape as birthRate: the seeded rate is authored per
     // region. For legacy countries society.integration shifts it ±1.5 annual
     // percentage points at the board extremes, unchanged at 50. Playables read
     // the enacted migration laws below instead.
@@ -543,7 +551,7 @@ export async function runDemographicFlows(
     );
 
     // Conscription (§4.5): resolve the country's policy and withdraw the serving
-    // slice — serving women leave the childbearing pool (fertility ↓); the total
+    // slice - serving women leave the childbearing pool (fertility ↓); the total
     // is exposed as militaryServicePopulation for the P1c labor subtraction.
     const policy = resolveConscriptionPolicy(
       demo.countryId,
@@ -557,6 +565,7 @@ export async function runDemographicFlows(
       m,
       countryId: demo.countryId,
       cappedNet,
+      turnsPerStep,
       conscription,
       conscriptionPolicy: policy,
     });
@@ -579,6 +588,7 @@ export async function runDemographicFlows(
     );
   }
   const memberCountries = [...memberPopulation.keys()].sort();
+  const stepByCountry = new Map(preps.map((prep) => [prep.countryId, prep.turnsPerStep]));
   const migrationPlan = planBilateralMigration(
     preps.map((prep) => ({
       regionId: prep.demo._id,
@@ -597,14 +607,18 @@ export async function runDemographicFlows(
               memberPopulation.get(destinationCountryId)!
             ) *
               MAX_NET_MIGRATION_PCT_PER_YEAR) /
-            (100 * turnsPerStep),
+            (100 *
+              Math.max(
+                stepByCountry.get(originCountryId) ?? TURNS_PER_YEAR,
+                stepByCountry.get(destinationCountryId) ?? TURNS_PER_YEAR
+              )),
         }))
     )
   );
   const migrationScale = worldMigrationScale(
     Object.values(migrationPlan.unmatchedByRegion),
-    blocPop,
-    turnsPerStep
+    blocTurnExposure || blocPop,
+    TURNS_PER_YEAR
   );
 
   // Country demography paths (2027 world): the national TFR follows the
@@ -629,9 +643,10 @@ export async function runDemographicFlows(
   // Pass 1c: advance each cohort with the bounded net.
   const works: RegionWork[] = [];
   for (const p of preps) {
+    const turnsPerStep = p.turnsPerStep;
     const unmatched = migrationPlan.unmatchedByRegion[p.demo._id] ?? p.cappedNet;
     const netInternationalMigrants = unmatched >= 0 ? unmatched * migrationScale : unmatched;
-    // Bridge A — mortality is SUBSTITUTED: healthcare.* is absent for playable
+    // Bridge A - mortality is SUBSTITUTED: healthcare.* is absent for playable
     // regions, so without this every playable country shares one curve.
     const politicalLife = politicalInputs.legacyUnit(p.demo._id, "healthcare.lifeExpectancy");
     const politicalPrev = politicalInputs.legacyUnit(p.demo._id, "healthcare.preventableMortality");
@@ -682,7 +697,7 @@ export async function runDemographicFlows(
               .observations["19"]!.value!,
           }
         : {
-            // Real-unit neutral defaults (years / per-100k) — the 0-100/centered-50
+            // Real-unit neutral defaults (years / per-100k) - the 0-100/centered-50
             // defaults mis-fed healthcareMortalityModifier (P2b Task 0a).
             lifeExpectancy:
               politicalLife ?? val(p.m?.healthcare?.lifeExpectancy, LIFE_EXPECTANCY_MID),
@@ -741,6 +756,7 @@ export async function runDemographicFlows(
       vector,
       flows,
       m: p.m,
+      turnsPerStep,
       militaryServicePop: p.conscription.activeServingPop,
       servingMaleByAge: serving.male,
       servingFemaleByAge: serving.female,
@@ -803,7 +819,7 @@ export async function runDemographicFlows(
           vector: work.vector,
           remainingMigrationCapacity: Math.max(
             0,
-            capNetMigrants(Number.MAX_VALUE, totalPopulation(work.before), turnsPerStep) -
+            capNetMigrants(Number.MAX_VALUE, totalPopulation(work.before), work.turnsPerStep) -
               Math.abs(work.flows.netMigration)
           ),
           servingMaleByAge: work.servingMaleByAge,
@@ -848,7 +864,7 @@ export async function runDemographicFlows(
       ])
     );
     const pop = new Map(countryWorks.map((w) => [w.id, totalPopulation(w.vector)]));
-    const targets = computeInternalNetTargets(attract, pop, turnsPerStep);
+    const targets = computeInternalNetTargets(attract, pop, countryWorks[0].turnsPerStep);
     const vectorsMap = new Map(countryWorks.map((w) => [w.id, w.vector]));
     const preInternalPopulation = new Map(
       countryWorks.map((w) => [w.id, totalPopulation(w.vector)])
@@ -882,6 +898,7 @@ export async function runDemographicFlows(
     fertility,
     mortality,
     fertilityPolicyIndex: policyIndex,
+    turnsPerStep,
   } of works) {
     const newPop = Math.max(1, totalPopulation(vector));
     const eligible = Math.round(votingAgePopulation(vector, votingAgeFor(countryId)));

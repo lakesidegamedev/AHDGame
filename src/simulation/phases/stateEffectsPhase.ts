@@ -7,7 +7,7 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
  * The `stateEffectsAndNationalAggregation` turn-phase adapter, moved verbatim
  * out of turnPhaseRegistry.ts (pure code motion). getTurnPhaseRegistry splices
  * it back into the registry array at the exact same position, so phase
- * registration ORDER — which is behavior — is unchanged.
+ * registration ORDER - which is behavior - is unchanged.
  */
 import { shouldPauseFoundingCrisisOpenings } from "@/lib/crises/rules/foundingCrisisPause";
 import type { CountryId } from "@/lib/constants/countries";
@@ -310,7 +310,7 @@ export async function executeStateEffectsAndNationalAggregation(
         );
         return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
       }),
-      // Covers every country carrying `onePartyRegionalBudget`, not just CN —
+      // Covers every country carrying `onePartyRegionalBudget`, not just CN -
       // DD joined when the unified Germany was left with no regional processor
       // at all (#1323). The phase key deliberately keeps its original CN-only
       // name, for the same reason `cnPresidentSync` below does: it is the
@@ -412,7 +412,7 @@ export async function executeStateEffectsAndNationalAggregation(
       }
     : null;
   // The phase now reconciles every chair-synced country, not just CN. Reported as
-  // the count that actually moved — a per-country action list would be mostly
+  // the count that actually moved - a per-country action list would be mostly
   // "noop" and the diagnostics only need to know whether anything changed.
   phaseResults.cnPresidentSync = cnPresidentSyncResult
     ? {
@@ -448,21 +448,25 @@ export async function executeStateEffectsAndNationalAggregation(
     runtimeConfig.demographicFlowsEveryTurns(),
     context.config?.simSandbox === true
   );
-  const demographicDue =
+  const allCountryDemographicDue =
     newTurn % demographicCadence === 1 % demographicCadence ||
     context.calendarTurn % TURNS_PER_YEAR === 1 ||
     !gameState.worldEpochId ||
-    // Reset v2 health boards consume cohort receipts each turn. The flow
-    // scaling handles elapsed turns, but those board inputs cannot lag.
-    RESET_V2_COUNTRIES.some(
-      (country) =>
-        resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
-    ) ||
     (await hasPendingDemographicFlows(db, gameState.worldEpochId, newTurn));
+  const v2DemographicDue = RESET_V2_COUNTRIES.some(
+    (country) => resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).metrics === "v2"
+  );
   let demographicFlowsResult: Awaited<ReturnType<typeof runDemographicFlows>> | null = null;
-  if (demographicDue) {
+  if (allCountryDemographicDue || v2DemographicDue) {
     demographicFlowsResult = await runtime.runPhase("demographicFlows", () =>
-      runDemographicFlows(db, newTurn, gameState.worldEpochId, RESET_V2_READY, demographicCadence)
+      runDemographicFlows(
+        db,
+        newTurn,
+        gameState.worldEpochId,
+        RESET_V2_READY,
+        demographicCadence,
+        allCountryDemographicDue ? "all" : "v2"
+      )
     );
   } else {
     await runtime.markPhaseSkipped(
@@ -503,7 +507,7 @@ export async function executeStateEffectsAndNationalAggregation(
   };
 
   // Decade-era crossing: stamps gameState.currentEraId + posts wire news
-  // in Week 1 of years ending in 0 (same trigger cadence as the census —
+  // in Week 1 of years ending in 0 (same trigger cadence as the census -
   // the decade rolls over once, both fire). A mid-decade start
   // self-heals the marker quietly (healed: true, no news).
   const eraCrossingResult = await runtime.runPhase("eraCrossing", () =>
@@ -637,7 +641,7 @@ export async function executeStateEffectsAndNationalAggregation(
   if (gameState.forexEnabled) {
     // Pass the world's reset preset so the macro-target anchor (baseRate)
     // stays the SEEDED era rate table for the world's life (1953/1979/1991
-    // pegs, modern otherwise — re-anchoring on era crossings would snap
+    // pegs, modern otherwise - re-anchoring on era crossings would snap
     // rates), and the CURRENT in-game year so the target's inflation/
     // prime-rate deviations are judged against the era monetary baselines
     // the world has graduated into (monetaryEra.ts).
@@ -748,7 +752,7 @@ export async function executeStateEffectsAndNationalAggregation(
         };
       }
 
-      // Referendum lifecycle — advances any active UK independence/reunification
+      // Referendum lifecycle - advances any active UK independence/reunification
       // referendum's state machine. Runs after independenceDesireDrift so a
       // settled No-vote dampens the just-updated desire value.
       const referendumResult = await runtime.runPhase("referendumLifecycle", () =>

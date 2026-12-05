@@ -63,7 +63,8 @@ import { effectiveBankRatesFromPrime } from "@/lib/banking/rates";
 
 import { savingsApyPercent } from "@/lib/currency/rules/savingsInterest";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
-import { loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import { loadIncomePayoutReferenceContext } from "@/lib/budget/incomePayoutContext";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
@@ -371,7 +372,28 @@ async function runBankingTurn(
     passCaches.txThresholds = txThresholds;
     passCaches.eraUnitScale = eraUnitScale;
   } else {
-    ({ lockKeysByBank } = await loadBankPassLocksAndDepositors(db, turn, depositTakers));
+    const locksAndDepositors = await loadBankPassLocksAndDepositors(db, turn, depositTakers);
+    lockKeysByBank = locksAndDepositors.lockKeysByBank;
+    passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
+  }
+  if (policy.savingsAccounts === "authoritative" && passCaches.depositorsByBankKey) {
+    const depositorTargets = new Map<
+      string,
+      { characterId: import("mongodb").ObjectId; ownerCollection: "characters" }
+    >();
+    for (const rows of passCaches.depositorsByBankKey.values())
+      for (const depositor of rows)
+        depositorTargets.set(depositor._id.toHexString(), {
+          characterId: depositor._id,
+          ownerCollection: "characters",
+        });
+    if (depositorTargets.size > 0)
+      passCaches.referenceContext = await loadIncomePayoutReferenceContext(
+        db,
+        [...depositorTargets.values()],
+        turn
+      );
+    passCaches.depositInterestEntries = [];
   }
   passCaches.insuredCapByCurrency = new Map(
     await Promise.all(
@@ -423,6 +445,15 @@ async function runBankingTurn(
       })
     )
   );
+  if (passCaches.depositInterestEntries?.length)
+    await emitTxBulk(
+      db,
+      passCaches.depositInterestEntries,
+      passCaches.txThresholds ?? (await loadTxThresholds(db)),
+      {
+        turnLengthMinutes: passCaches.turnLengthMinutes,
+      }
+    );
   for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 
   steps.mark("depositTakers");

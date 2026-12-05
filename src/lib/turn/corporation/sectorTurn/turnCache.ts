@@ -29,6 +29,7 @@ const turnCaches = new WeakMap<SectorTurnEnv, ReturnType<typeof createTurnCache>
 function createTurnCache(env: SectorTurnEnv) {
   const { lookups, market, turn } = env;
   const basePrices = eraScaledBasePrices(lookups.eraUnitScale);
+  const labourWithWages = { ...env.labour, wagesEnabled: true };
   const strategies = new Map<string, Map<string, StrategyMarketData>>();
   const tariffByCountry = new Map<CountryId, CorporationLookups["allTariffs"]>();
   const tariffByMarket = new Map<string, ReturnType<typeof resolveTariffMarket>>();
@@ -184,10 +185,10 @@ function createTurnCache(env: SectorTurnEnv) {
     sectorType: CorporateSector["sectorType"],
     input: StateMetricMarginInput
   ) {
-    if (input.strategyId !== "standard" || input.transitionFromStrategyId) {
+    if (input.transitionFromStrategyId) {
       return computeStateMetricMarginTotals(input);
     }
-    const key = `${stateId}|${sectorType}`;
+    const key = `${stateId}|${sectorType}|${input.strategyId ?? "standard"}`;
     let result = stateMetricMargins.get(key);
     if (!result) {
       result = computeStateMetricMarginTotals(input);
@@ -216,6 +217,7 @@ function createTurnCache(env: SectorTurnEnv) {
 
   return {
     basePrices,
+    labourWithWages,
     strategyFor,
     countryFor,
     tariffMarketFor,
