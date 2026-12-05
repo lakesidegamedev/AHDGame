@@ -46,6 +46,23 @@ import { getManufacturingProductKind } from "@/lib/products/manufacturingCatalog
 import { isLegalManufacturingProductForPlant } from "@/lib/products/rules/manufacturingEligibility";
 
 import type { ProcessSectorStageContext } from "@/lib/turn/corporation/sectorTurn";
+import type { ManufacturingProductProject } from "@/lib/products/manufacturingProject";
+
+const productAllocationsByProject = new WeakMap<
+  ManufacturingProductProject,
+  Map<string, ManufacturingProductProject["allocations"][number]>
+>();
+
+function productAllocationFor(project: ManufacturingProductProject, sectorId: string) {
+  let bySector = productAllocationsByProject.get(project);
+  if (!bySector) {
+    bySector = new Map();
+    for (const allocation of project.allocations)
+      if (!bySector.has(allocation.sectorId)) bySector.set(allocation.sectorId, allocation);
+    productAllocationsByProject.set(project, bySector);
+  }
+  return bySector.get(sectorId);
+}
 
 export function settleSectorAccounts(
   context: ProcessSectorStageContext,
@@ -126,9 +143,9 @@ export function settleSectorAccounts(
   const productProject = context.lookups.productLinesV2Enabled
     ? context.lookups.manufacturingProductByCorpId?.get(context.corpId)
     : undefined;
-  const productAllocation = productProject?.allocations.find(
-    (allocation) => allocation.sectorId === context.sectorId
-  );
+  const productAllocation = productProject
+    ? productAllocationFor(productProject, context.sectorId)
+    : undefined;
   const productKind = productProject
     ? getManufacturingProductKind(productProject.kindId)
     : undefined;

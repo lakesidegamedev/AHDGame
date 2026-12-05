@@ -1000,7 +1000,8 @@ export async function publishFundedProducerTurn(
   ]);
   // Any wider-economy wallet means it ran this turn (also on a resumed turn).
   const wideRan = wideEconomyWallets.length > 0;
-  const isWideAccount = (id: string) => context.scopeById.get(id)?.kind === "wideEconomy";
+  const wideAccountIds = new Set(wideEconomyWallets.map(([id]) => id));
+  const isWideAccount = (id: string) => wideAccountIds.has(id);
   const wideShortage = wideRan
     ? wideEconomyLaneShortage({
         outcomes: settled.result.orderOutcomes ?? [],
