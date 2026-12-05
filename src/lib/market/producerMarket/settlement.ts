@@ -11,7 +11,7 @@ import type { LedgerEntry } from "@/lib/ledger/types";
 import { ObjectId, type Db } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { settleTransition } from "@/lib/banking/settlementJournal";
-import { encodeReceipt, decodeReceipt, stageReceiptChunks } from "./receiptStorage";
+import { encodeReceiptAsync, decodeReceipt, stageReceiptChunks } from "./receiptStorage";
 import { roundStageTimings, stageClock, type StageTimings } from "./stageTimings";
 import { verifyOpeningProducerPayables, publishProducerPayables } from "./payablesSettlement";
 import { producerPayableReceiptKeys, type ProducerPayable } from "./payablesRules";
@@ -756,7 +756,7 @@ export async function settleProducerTurn(
       // expensive clearing only: encoding and staging a finished receipt must not
       // discard it, because a retry recomputes the same market against the same
       // ceiling. The phase timeout still bounds this tail and keeps late completion.
-      const encoded = encodeReceipt(payload);
+      const encoded = await encodeReceiptAsync(payload);
       phaseSteps.mark("producerMarket.encodeReceipt");
       clock.lap("encodeReceiptMs");
       const candidate: ProducerTurnRecord = {
