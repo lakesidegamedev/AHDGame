@@ -33,15 +33,13 @@ export function RequirementsBoardPanel({
       <div className="border-b border-card-border px-5 py-4">
         <h2 className="text-heading font-semibold">Requirements board</h2>
         <p className="mt-1 max-w-3xl text-body text-muted">
-          What the defence ministry is short of, posted at the same anchored lot price a tender is
-          awarded at. Any defence corporation can sign one from its Defence contracts tab, which
-          turns it into a live order with a delivery deadline.
+          What the ministry is short of. Any defence corporation can sign one from its Defence
+          contracts tab and it becomes an order with a delivery deadline.
         </p>
       </div>
       {postings.length === 0 ? (
         <p className="px-5 py-6 text-body text-muted">
-          Nothing is posted for {countryName} right now, which means the arsenal is at its reserve
-          target.
+          No postings for {countryName}. The arsenal is at its reserve target.
         </p>
       ) : (
         <>

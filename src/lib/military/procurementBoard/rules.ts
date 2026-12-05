@@ -24,8 +24,11 @@ export const BOARD_MAX_OPEN_PER_COUNTRY = 80;
  * a market with work on it, not as one contract a quarter.
  */
 export const BOARD_NEW_OFFERS_PER_TURN = 20;
-/** An unsigned offer is withdrawn after this many turns, so the board keeps moving. */
-export const BOARD_OFFER_LIFETIME_TURNS = 8;
+/**
+ * Turns an unsigned offer stays on the board. Turns are hourly, so this is half a day:
+ * long enough for a player to find it after work, short enough that stale work clears.
+ */
+export const BOARD_OFFER_LIFETIME_TURNS = 12;
 /**
  * Share of the annual defence line the ministry wants held as finished materiel.
  *
@@ -36,8 +39,13 @@ export const BOARD_OFFER_LIFETIME_TURNS = 8;
 export const BOARD_RESERVE_SHARE_OF_DEFENCE_LINE = 0.2;
 /** Lots a single posted order may ask for. Small orders keep the list long and shared. */
 export const BOARD_MAX_LOTS_PER_OFFER = 6;
-/** Turns of slack added to every deadline on top of the requested build rate. */
-export const BOARD_DEADLINE_SLACK_TURNS = 6;
+/**
+ * Turns of slack added to every deadline on top of the requested build rate.
+ *
+ * A turn is an hour, so this is a day. A deadline that lands hours after signing is not a
+ * deadline a plant can plan a run around, and it made late fees fire on good suppliers.
+ */
+export const BOARD_DEADLINE_SLACK_TURNS = 24;
 /** Lots per turn the ministry plans a supplier's line at when it sets a deadline. */
 export const BOARD_PLANNED_LOTS_PER_TURN = 2;
 /** Late delivery costs this share of the order's value for each turn past the deadline. */

@@ -77,7 +77,7 @@ describe("POST defence-board", () => {
         basis: "manual",
         status: "open",
         postedTurn: 10,
-        expiresTurn: 18,
+        expiresTurn: 22,
       })
     );
     expect(await res.json()).toMatchObject({ success: true, lots: 3 });
