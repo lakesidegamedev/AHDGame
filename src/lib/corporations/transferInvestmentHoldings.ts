@@ -1,5 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
-import type { BondHolder, CorporationShareholder } from "@/lib/db/types";
+import type { BondHolder, Shareholder } from "@/lib/db/types";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPositions";
@@ -14,25 +14,25 @@ export interface InvestmentHoldingsTransferResult {
 }
 
 function mergeShareholderEntries(
-  existing: CorporationShareholder,
-  incoming: CorporationShareholder
-): CorporationShareholder {
+  existing: Shareholder,
+  incoming: Shareholder
+): Shareholder {
   const existingShares = existing.shares ?? 0;
   const incomingShares = incoming.shares ?? 0;
   const totalShares = existingShares + incomingShares;
-  const merged: CorporationShareholder = {
+  const merged: Shareholder = {
     ...existing,
     shares: totalShares,
   };
   if (
-    typeof existing.averageBuyPrice === "number" &&
-    Number.isFinite(existing.averageBuyPrice) &&
-    typeof incoming.averageBuyPrice === "number" &&
-    Number.isFinite(incoming.averageBuyPrice) &&
+    typeof existing.avgCostPerShare === "number" &&
+    Number.isFinite(existing.avgCostPerShare) &&
+    typeof incoming.avgCostPerShare === "number" &&
+    Number.isFinite(incoming.avgCostPerShare) &&
     totalShares > 0
   ) {
-    merged.averageBuyPrice =
-      (existing.averageBuyPrice * existingShares + incoming.averageBuyPrice * incomingShares) /
+    merged.avgCostPerShare =
+      (existing.avgCostPerShare * existingShares + incoming.avgCostPerShare * incomingShares) /
       totalShares;
   }
   return merged;

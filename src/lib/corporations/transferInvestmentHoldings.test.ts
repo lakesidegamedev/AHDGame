@@ -103,14 +103,14 @@ describe("transferCorporationInvestmentHoldings", () => {
           {
             _id: thirdCorpA,
             shareholders: [
-              { corporationId: toId, shares: 100, averageBuyPrice: 10 },
-              { corporationId: fromId, shares: 100, averageBuyPrice: 20 },
+              { corporationId: toId, shares: 100, avgCostPerShare: 10 },
+              { corporationId: fromId, shares: 100, avgCostPerShare: 20 },
             ],
           },
           // Third corp where only subsidiary held shares -> reassign
           {
             _id: thirdCorpB,
-            shareholders: [{ corporationId: fromId, shares: 50, averageBuyPrice: 30 }],
+            shareholders: [{ corporationId: fromId, shares: 50, avgCostPerShare: 30 }],
           },
           // Parent itself -> return self-held shares to publicFloat
           {
@@ -182,7 +182,7 @@ describe("transferCorporationInvestmentHoldings", () => {
       filter: { _id: thirdCorpA },
       update: {
         $set: {
-          shareholders: [{ corporationId: toId, shares: 200, averageBuyPrice: 15 }],
+          shareholders: [{ corporationId: toId, shares: 200, avgCostPerShare: 15 }],
           updatedAt: now,
         },
       },
@@ -192,7 +192,7 @@ describe("transferCorporationInvestmentHoldings", () => {
       filter: { _id: thirdCorpB },
       update: {
         $set: {
-          shareholders: [{ corporationId: toId, shares: 50, averageBuyPrice: 30 }],
+          shareholders: [{ corporationId: toId, shares: 50, avgCostPerShare: 30 }],
           updatedAt: now,
         },
       },
