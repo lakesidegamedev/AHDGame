@@ -424,7 +424,48 @@ async function prepareRunFundedProducerTurn(
       : [],
   ]);
   recordPhaseSubstep("fundedProducer.prepareReads", performance.now() - prepareReadsStarted);
-  await admitNewProducerEntrants(db, lookups, worldEpoch, turn);
+  const [entrants, postureHistory, baselineHistory] = await Promise.allSettled([
+    admitNewProducerEntrants(db, lookups, worldEpoch, turn),
+    lastOutcome && !lastOutcome.lanePostureAnchors
+      ? producerMarketOutcomesCollection<{
+          _id: string;
+          laneClearingPrices?: Record<string, number>;
+        }>(db)
+          .find(
+            {
+              _id: {
+                $in: Array.from(
+                  { length: POSTURE_ANCHOR_SEED_TURNS },
+                  (_, i) => `${worldEpoch}:${openingTurn - i}`
+                ),
+              },
+            },
+            { projection: { laneClearingPrices: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]),
+    wideEconomyOn && !storedWideEconomyBaseline
+      ? producerMarketOutcomesCollection<{
+          _id: string;
+          rows?: { commodity: string; supply: number; demand: number }[];
+        }>(db)
+          .find(
+            {
+              _id: {
+                $in: Array.from(
+                  { length: WIDE_ECONOMY_BASELINE_TURNS },
+                  (_, i) => `${worldEpoch}:${openingTurn - i}`
+                ),
+              },
+            },
+            { projection: { rows: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+  if (entrants.status === "rejected") throw entrants.reason;
+  if (postureHistory.status === "rejected") throw postureHistory.reason;
+  if (baselineHistory.status === "rejected") throw baselineHistory.reason;
   const traders = background.traders;
   const traderCurrencyByCountry = new Map<string, CurrencyCode>();
   for (const trader of traders)
@@ -447,23 +488,9 @@ async function prepareRunFundedProducerTurn(
   // The first turn with no stored posture anchors seeds them from the recent
   // clearing history (postureAnchorRules), one bounded read.
   if (lastOutcome && !lastOutcome.lanePostureAnchors) {
-    const recent = await producerMarketOutcomesCollection<{
-      _id: string;
-      laneClearingPrices?: Record<string, number>;
-    }>(db)
-      .find(
-        {
-          _id: {
-            $in: Array.from(
-              { length: POSTURE_ANCHOR_SEED_TURNS },
-              (_, i) => `${worldEpoch}:${openingTurn - i}`
-            ),
-          },
-        },
-        { projection: { laneClearingPrices: 1 } }
-      )
-      .toArray();
-    lastOutcome.lanePostureAnchors = seedPostureAnchors(recent.map((o) => o.laneClearingPrices));
+    lastOutcome.lanePostureAnchors = seedPostureAnchors(
+      postureHistory.value.map((o) => o.laneClearingPrices)
+    );
   }
   const lastClearing = clearingOn ? lastOutcome?.clearingPrices : undefined;
   const lastPressure = shortageOn ? lastOutcome?.bookPressure : undefined;
@@ -490,24 +517,8 @@ async function prepareRunFundedProducerTurn(
         ...(stored.weight ? { weight: stored.weight } : {}),
       };
     } else {
-      const recent = await producerMarketOutcomesCollection<{
-        _id: string;
-        rows?: { commodity: string; supply: number; demand: number }[];
-      }>(db)
-        .find(
-          {
-            _id: {
-              $in: Array.from(
-                { length: WIDE_ECONOMY_BASELINE_TURNS },
-                (_, i) => `${worldEpoch}:${openingTurn - i}`
-              ),
-            },
-          },
-          { projection: { rows: 1 } }
-        )
-        .toArray();
       // Stored rows are on the price phase's per-day basis; the buyer orders per turn.
-      wideEconomyBaselineTurns = recent
+      wideEconomyBaselineTurns = baselineHistory.value
         .map((doc) =>
           (doc.rows ?? []).map((r) => ({
             commodity: r.commodity,

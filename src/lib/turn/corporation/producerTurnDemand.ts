@@ -270,6 +270,15 @@ export async function buildProducerTurnDemand(
   const tagCountry = (countryId: string | undefined) =>
     (env.fundedBookStage ?? 0) >= 1 && countryId ? { countryId } : {};
   const { lookups } = input;
+  const statesRead = statesCollection<{
+    _id: unknown;
+    countryId?: string;
+    gdp?: number;
+    population?: number;
+    workingAgePopulation?: number;
+  }>(db)
+    .find({}, { projection: { countryId: 1, gdp: 1, population: 1, workingAgePopulation: 1 } })
+    .toArray();
   const pricingPolicies = lookups.corporations.some(
     (c) =>
       c.internalSupplyPolicy?.transferPricing && c.internalSupplyPolicy.transferPricing !== "free"
@@ -540,15 +549,7 @@ export async function buildProducerTurnDemand(
     healthyPlantCommodities
   );
   input.stage?.("demand.plants");
-  const states = await statesCollection<{
-    _id: unknown;
-    countryId?: string;
-    gdp?: number;
-    population?: number;
-    workingAgePopulation?: number;
-  }>(db)
-    .find({}, { projection: { countryId: 1, gdp: 1, population: 1, workingAgePopulation: 1 } })
-    .toArray();
+  const states = await statesRead;
   // Households live in every populated state of a country with a budget, not
   // only where a plant pays wages: they get a wallet, and spending power tops it up.
   const budgetCurrencyByCountry = new Map<string, CurrencyCode>();
