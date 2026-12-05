@@ -810,6 +810,8 @@ export async function settleProducerTurn(
       // expensive clearing only: encoding and staging a finished receipt must not
       // discard it, because a retry recomputes the same market against the same
       // ceiling. The phase timeout still bounds this tail and keeps late completion.
+      const verificationPromise = verifyPhysicalTargets(db, payload);
+      void verificationPromise.catch(() => {});
       const encoded = await encodeReceiptAsync(payload, undefined, { trustedPlain: true });
       phaseSteps.mark("producerMarket.encodeReceipt");
       clock.lap("encodeReceiptMs");
@@ -827,7 +829,7 @@ export async function settleProducerTurn(
       };
       // Validate native balances and restricted cash targets before claiming any receipt.
       const [verification, stageMs] = await Promise.all([
-        verifyPhysicalTargets(db, payload),
+        verificationPromise,
         (async () => {
           const started = performance.now();
           await stageReceiptChunks(db, encoded.chunks);
