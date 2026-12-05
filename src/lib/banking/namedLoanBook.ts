@@ -24,6 +24,7 @@ import {
   releaseConstructionServiceLease,
 } from "@/lib/banking/constructionServiceLease";
 import { emitTx, emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
+import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { loanCharterEpochFilter } from "@/lib/banking/loanEpoch";
 import {
@@ -258,7 +259,8 @@ export async function serviceNamedLoanBook(
   turn: number,
   corp: Pick<Corporation, "_id" | "name">,
   currency: CurrencyCode,
-  charteredTurn: number
+  charteredTurn: number,
+  txThresholds?: TxThresholds
 ): Promise<LoanServiceResult> {
   const total: LoanServiceResult = {
     interestCollected: 0,
@@ -517,7 +519,8 @@ export async function serviceNamedLoanBook(
     leftoverGroups.set(key, [...(leftoverGroups.get(key) ?? []), loan]);
   }
   for (const group of leftoverGroups.values()) await serviceBorrower(group);
-  if (txEntries.length > 0) await emitTxBulk(db, txEntries, await loadTxThresholds(db));
+  if (txEntries.length > 0)
+    await emitTxBulk(db, txEntries, txThresholds ?? (await loadTxThresholds(db)));
   return total;
 
   async function serviceConstructionBatch(candidates: readonly BankLoan[]): Promise<BankLoan[]> {

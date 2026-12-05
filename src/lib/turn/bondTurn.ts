@@ -15,7 +15,7 @@ import { readFundedBankMaturityCash } from "./bondTurnBankMaturityCash";
  * processBondTurn shares one monetary quote snapshot across payout conversions.
  */
 import { loadPoolCashPerFaceByCountry } from "@/lib/bonds/sovereignPrimarySettlement";
-import { substepMarker } from "@/lib/observability/phaseSubsteps";
+import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
 import { withSettlementReadSnapshot } from "@/lib/banking/settlementReadSnapshot";
 import {
   withSovereignPricingSnapshot,
@@ -82,7 +82,6 @@ import { readCapturedSovereignIssuance } from "./bondTurnIssuance";
 import { payNppBondReturns, type NppBondReturns } from "./nppBondCash";
 import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
 import type { BondTurnResult, SovereignMaturityPlan } from "./bondTurnTypes";
-import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { accrueBondCoupons } from "./bondTurnCoupons";
 import { resolveBondMaturitiesAndDefaults, payMaturedBonds } from "./bondTurnMaturities";
 import { createSovereignMaturityPlanner } from "./bondTurnSovereignPlan";
@@ -122,6 +121,70 @@ const ACTIVE_BOND_PROJECTION = {
   restructureHaircutPercent: 1,
 } satisfies Partial<Record<keyof Bond, 1>>;
 
+async function waitForBondWork<const T extends readonly unknown[]>(
+  inputs: T
+): Promise<{
+  -readonly [K in keyof T]: Awaited<T[K]>;
+}> {
+  try {
+    return await Promise.all(inputs);
+  } catch (error) {
+    // Report failure only after all started settlement writes have drained.
+    await Promise.allSettled(inputs);
+    throw error;
+  }
+}
+
+async function loadFrozenBondQuotes(
+  db: Awaited<ReturnType<typeof getDb>>,
+  turn: number,
+  worldId: string,
+  forexEnabled: boolean,
+  union: Parameters<typeof loadConversionQuoteContext>[1]
+) {
+  const quoteContext = forexEnabled ? await loadConversionQuoteContext(db, union) : undefined;
+  const rates = quoteContext
+    ? euroSettlementRates(
+        quoteContext.union,
+        Object.fromEntries(
+          [...quoteContext.quotes].map(([currency, quote]) => [currency, quote.rate])
+        )
+      )
+    : await loadFxRatesByCurrency(db);
+  if (quoteContext?.union && !rates.has(quoteContext.union.anchorCurrency)) {
+    throw new Error("Bond settlement requires the common monetary anchor quote.");
+  }
+  if (!rates.has("USD")) rates.set("USD", 1);
+
+  const [frozenRates, frozenSpreads] = await waitForBondWork([
+    frozenBondTurnInput(
+      db,
+      "rates",
+      turn,
+      async () => [...rates].map(([currency, rate]) => ({ currency, rate })),
+      worldId
+    ),
+    frozenBondTurnInput(
+      db,
+      "spreads",
+      turn,
+      async () =>
+        [...(quoteContext?.quotes ?? [])].map(([currency, quote]) => ({
+          currency,
+          strength: quote.forexSpreadStrength,
+        })),
+      worldId
+    ),
+  ]);
+  return {
+    quoteContext,
+    fxByCurrency: new Map(frozenRates.map(({ currency, rate }) => [currency, rate])),
+    spreadStrengths: Object.fromEntries(
+      frozenSpreads.map(({ currency, strength }) => [currency, strength])
+    ),
+  };
+}
+
 export type { BondTurnResult } from "./bondTurnTypes";
 
 /**
@@ -132,26 +195,27 @@ export type { BondTurnResult } from "./bondTurnTypes";
  * 4. Settle matured bonds (return face value to holders)
  */
 export async function processBondTurn(
-  ...args: Parameters<typeof processBondTurnInScope>
+  turn: number,
+  config?: BondTurnConfig
 ): Promise<BondTurnResult> {
   const db = await getDb();
-  const previous = await readTurnValueSettlement<BondTurnResult>(db, "bond-turn-complete", args[0]);
+  const previous = await readTurnValueSettlement<BondTurnResult>(db, "bond-turn-complete", turn);
   if (previous.applied) return previous.result!;
   try {
     const result = await withSovereignPricingSnapshot(() =>
-      withSettlementReadSnapshot(() => processBondTurnInScope(...args))
+      withSettlementReadSnapshot(() => processBondTurnInScope(db, turn, previous.worldId, config))
     );
     const completed = await withTurnValueSettlement(
       db,
       "bond-turn-complete",
-      args[0],
+      turn,
       async () => result,
-      { sourceKey: String(args[0]), expectedWorldId: previous.worldId }
+      { sourceKey: String(turn), expectedWorldId: previous.worldId }
     );
     try {
       await bankMoneyMovesCollection(db).deleteMany({
         kind: "frozen-bond-turn-input",
-        turn: args[0],
+        turn: turn,
         worldId: previous.worldId,
       });
     } catch (error) {
@@ -160,28 +224,28 @@ export async function processBondTurn(
     return completed;
   } catch (error) {
     // A competing completed host may have retired its temporary input chunks.
-    const winner = await readTurnValueSettlement<BondTurnResult>(db, "bond-turn-complete", args[0]);
+    const winner = await readTurnValueSettlement<BondTurnResult>(db, "bond-turn-complete", turn);
     if (winner.applied && winner.worldId === previous.worldId) return winner.result!;
     throw error;
   }
 }
 
+type BondTurnConfig = Pick<
+  GameConfig,
+  "treasuryCashLedgerEnabled" | "fiscalScaleStage" | "sovereignRolloverConsolidationEnabled"
+> & {
+  captureSovereignCashProceeds?: boolean;
+};
+
 async function processBondTurnInScope(
+  db: Awaited<ReturnType<typeof getDb>>,
   turn: number,
-  config?: Pick<
-    GameConfig,
-    "treasuryCashLedgerEnabled" | "fiscalScaleStage" | "sovereignRolloverConsolidationEnabled"
-  > & {
-    captureSovereignCashProceeds?: boolean;
-  }
+  worldId: string,
+  config?: BondTurnConfig
 ): Promise<BondTurnResult> {
-  const db = await getDb();
   const steps = substepMarker();
   const now = new Date();
-  const forexEnabled = await isForexEnabled();
-  // Gates default DETECTION only, in Phase 3. Coupon and maturity
-  // settlement runs regardless.
-  const gameState = await getGameState(db);
+  const [forexEnabled, gameState] = await Promise.all([isForexEnabled(), getGameState(db)]);
   const corporationActionsPaused = gameState?.corporationActionsPaused === true;
   const captureSovereignCashProceeds = config?.captureSovereignCashProceeds === true;
 
@@ -195,27 +259,23 @@ async function processBondTurnInScope(
   // Snapshot new at-par issuance before the placement sweep can add cash to
   // those same bonds. Reconcile tranches convert existing debt, not proceeds.
   const atParIssues: { countryId: string; face: number }[] = [];
-  if (captureSovereignCashProceeds) {
-    const issued = await bondsCollection(db)
-      .find(
-        {
-          issuerType: "sovereign",
-          issuedAtTurn: turn,
-          reconcile: { $ne: true },
-        },
-        { projection: { countryId: 1, totalIssued: 1 } }
-      )
-      .toArray();
-    for (const bond of issued) {
-      if (!bond.countryId || !Number.isSafeInteger(bond.totalIssued) || bond.totalIssued < 0) {
-        throw new Error("Sovereign cash capture found an invalid at-par issue");
-      }
-      atParIssues.push({ countryId: bond.countryId, face: bond.totalIssued });
+  const [issued, poolLedgerContext] = await Promise.all([
+    captureSovereignCashProceeds
+      ? bondsCollection(db)
+          .find(
+            { issuerType: "sovereign", issuedAtTurn: turn, reconcile: { $ne: true } },
+            { projection: { countryId: 1, totalIssued: 1 } }
+          )
+          .toArray()
+      : [],
+    loadBondPoolLedgerContext(db, turn),
+  ]);
+  for (const bond of issued) {
+    if (!bond.countryId || !Number.isSafeInteger(bond.totalIssued) || bond.totalIssued < 0) {
+      throw new Error("Sovereign cash capture found an invalid at-par issue");
     }
+    atParIssues.push({ countryId: bond.countryId, face: bond.totalIssued });
   }
-  // Size each currency's bond market pool, let savings flow toward its target,
-  // and refresh its appetite for each sovereign issuer before anyone trades.
-  const poolLedgerContext = await loadBondPoolLedgerContext(db, turn);
   // Funded Treasury cash needs a currency valuation even when shadow-ledger
   // publication is off. Keep this additional read strictly behind its flag.
   const treasuryCashRates =
@@ -244,10 +304,15 @@ async function processBondTurnInScope(
   invalidateSovereignPricingSnapshot();
   steps.mark("sovereignLegislative");
 
-  const activeBonds = await frozenBondTurnInput(db, "bonds", turn, (tx) =>
-    bondsCollection(tx)
-      .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 })
-      .toArray()
+  const activeBonds = await frozenBondTurnInput(
+    db,
+    "bonds",
+    turn,
+    (tx) =>
+      bondsCollection(tx)
+        .find({ matured: false }, { projection: ACTIVE_BOND_PROJECTION, batchSize: 2_000 })
+        .toArray(),
+    worldId
   );
   steps.mark("load.frozenActiveBonds");
 
@@ -311,92 +376,71 @@ async function processBondTurnInScope(
       if (h.corporationId) holderCorpIds.add(h.corporationId.toString());
   }
   const allCorpIds = new Set([...corpIds, ...holderCorpIds]);
-  const corporations = await frozenBondTurnInput<Corporation>(
-    db,
-    "corporations",
-    turn,
-    async (tx) =>
-      allCorpIds.size === 0
-        ? []
-        : (await getCorporationsCollection(tx))
-            .find({ _id: { $in: [...allCorpIds].map((id) => new ObjectId(id)) } })
-            .project<Corporation>(SETTLEMENT_HISTORY_EXCLUDED)
-            .toArray()
-  );
+  const [corporations, { quoteContext, fxByCurrency, spreadStrengths }, centralBanks, funds] =
+    await waitForBondWork([
+      frozenBondTurnInput<Corporation>(
+        db,
+        "corporations",
+        turn,
+        async (tx) =>
+          allCorpIds.size === 0
+            ? []
+            : corporationsCollection(tx)
+                .find(
+                  { _id: { $in: [...allCorpIds].map((id) => new ObjectId(id)) } },
+                  {
+                    projection: {
+                      countryId: 1,
+                      countryOwnerId: 1,
+                      liquidCurrencyCode: 1,
+                      liquidCapital: 1,
+                      sharePrice: 1,
+                      totalShares: 1,
+                      bondDefaultCreditPenaltyUntilTurn: 1,
+                      operatingCashArrearsByCurrency: 1,
+                      federalTaxArrearsAnchorByCountry: 1,
+                      userId: 1,
+                      name: 1,
+                      sequentialId: 1,
+                    } satisfies Partial<Record<keyof Corporation, 1>>,
+                  }
+                )
+                .toArray(),
+        worldId
+      ),
+      loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
+      centralBanksCollection(db)
+        .find({})
+        .project<Pick<CentralBank, "_id" | "countryId" | "primeRate" | "monetaryAuthorityId">>({
+          countryId: 1,
+          primeRate: 1,
+          monetaryAuthorityId: 1,
+        })
+        .toArray(),
+      indexFundsCollection<Document>(db)
+        .find({}, { projection: { anchorCurrencyCode: 1 } })
+        .toArray(),
+    ]);
+  steps.mark("load.corporationsAndPricing");
   const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
-  steps.mark("load.frozenCorporations");
-  // Natcorp set is consulted in every later phase (coupon-cost skip, default
-  // detection, issuer-coupon ledger row); compute once up-front so Phase 1
-  // can also gate the new issuer-side bond_coupon emission on it.
   const natcorpIds = new Set(
     corporations.filter((c) => !!c.countryOwnerId).map((c) => c._id.toString())
   );
-  // Index the active, non-defaulted corporate bonds by issuer once; the rate
-  // pass re-filtered the whole book per bond before this.
   const activeCorporateBondsByIssuer = indexActiveCorporateBondsByIssuer(activeBonds);
-
-  // FX rates for converting ₳-denominated coupon/face values into each corp's
-  // liquidCapital home currency before $inc. Loaded once per turn.
-  const quoteContext = forexEnabled
-    ? await loadConversionQuoteContext(db, gameState?.euroMonetaryUnion)
-    : undefined;
-  let fxByCurrency = quoteContext
-    ? euroSettlementRates(
-        quoteContext.union,
-        Object.fromEntries(
-          [...quoteContext.quotes].map(([currency, quote]) => [currency, quote.rate])
-        )
-      )
-    : await loadFxRatesByCurrency(db);
-  if (quoteContext?.union && !fxByCurrency.has(quoteContext.union.anchorCurrency)) {
-    throw new Error("Bond settlement requires the common monetary anchor quote.");
-  }
-  // USD remains the shared accounting anchor when no explicit quote is stored.
-  if (!fxByCurrency.has("USD")) fxByCurrency.set("USD", 1);
-  fxByCurrency = new Map(
-    (
-      await frozenBondTurnInput(db, "rates", turn, async () =>
-        [...fxByCurrency].map(([currency, rate]) => ({ currency, rate }))
-      )
-    ).map((row) => [row.currency, row.rate])
-  );
-  const spreadStrengths = Object.fromEntries(
-    (
-      await frozenBondTurnInput(db, "spreads", turn, async () =>
-        [...(quoteContext?.quotes ?? [])].map(([currency, quote]) => ({
-          currency,
-          strength: quote.forexSpreadStrength,
-        }))
-      )
-    ).map((row) => [row.currency, row.strength])
-  );
-  steps.mark("load.fxAndSpreads");
-
-  // Primary market: place unsold units from earlier issues as the pools'
-  // cash allows, and fund the issuers for them. Runs after this turn's
-  // active-bond snapshot, so newly placed units start earning next turn.
-  const placement = await placeUnsoldBondUnits(db, turn, now);
-  steps.mark("load.placeUnsold");
-  steps.mark("loadAndPlacement");
-  if (placement.unitsPlaced > 0) {
-    await settlePlacementProceeds(db, placement, fxByCurrency, now);
-  }
-
-  // Get central bank rates for price calculations
-  const centralBanks = await centralBanksCollection(db)
-    .find({})
-    .project<Pick<CentralBank, "_id" | "countryId" | "primeRate" | "monetaryAuthorityId">>({
-      countryId: 1,
-      primeRate: 1,
-      monetaryAuthorityId: 1,
-    })
-    .toArray();
   const cbByCountry = new Map(
     [...buildPrimeRateByCountry(centralBanks)].map(([countryId, primeRate]) => [
       countryId,
       { _id: countryId, countryId, primeRate },
     ])
   );
+
+  // Newly placed units start earning after the servicing snapshot.
+  const placement = await placeUnsoldBondUnits(db, turn, now);
+  steps.mark("load.placeUnsold");
+  if (placement.unitsPlaced > 0) {
+    await settlePlacementProceeds(db, placement, fxByCurrency, now);
+  }
+  steps.mark("loadAndPlacement");
 
   // Track payments — currency-aware for forex support.
   // `amountAnchor` is ₳ (bond face × units for maturity, or perTurnCouponPayment × units for
@@ -496,11 +540,7 @@ async function processBondTurnInScope(
   const sovereignDebtFaceRetiredByCountry = new Map<string, number>();
   // Fund-holder coupon/maturity rows are fund-subject legs: book them against fund:<id> (the stock-checked cash account), not a phantom corporation:<fundId>. One projected read: funds are few and currency is stable mid-turn.
   const fundCurrencyById = new Map(
-    (
-      await indexFundsCollection<Document>(db)
-        .find({}, { projection: { anchorCurrencyCode: 1 } })
-        .toArray()
-    ).map((f) => [
+    funds.map((f) => [
       String(f._id),
       typeof f.anchorCurrencyCode === "string" ? f.anchorCurrencyCode : "",
     ])
@@ -676,6 +716,8 @@ async function processBondTurnInScope(
     );
   }
 
+  steps.mark("couponsAndMaturities");
+
   // ── Phase 3: Check for defaults (negative liquidCapital) ──────────────────
   // Re-fetch corporations after Phase 2 deltas. Detection only. Credit
   // penalty application is deferred until after the Phase 3.5 cascade
@@ -700,6 +742,13 @@ async function processBondTurnInScope(
     }))
   );
   const issuerIds = new Set(corpIds);
+  const maturityFlowsByIssuer = new Map<string, number[]>();
+  for (const [index, flow] of bondMaturityFlows.entries()) {
+    const id = String(flow.bond.corporationId);
+    const flows = maturityFlowsByIssuer.get(id) ?? [];
+    flows.push(index);
+    maturityFlowsByIssuer.set(id, flows);
+  }
   const defaultBatches = packBondSettlementComponents(components).map((ids, index) => ({
     ids,
     index,
@@ -707,11 +756,11 @@ async function processBondTurnInScope(
   const defaultsByBatch: string[][] = [];
   // A connected component includes every issuer and holder a rollback can write.
   await runInLanes(defaultBatches, CORPORATE_SETTLEMENT_LANES, async ({ ids, index }) => {
-    const component = new Set(ids);
     const componentIssuers = ids.filter((id) => issuerIds.has(id) && !natcorpIds.has(id));
-    const componentFlows = bondMaturityFlows.filter((flow) =>
-      component.has(String(flow.bond.corporationId))
-    );
+    const componentFlows = ids
+      .flatMap((id) => maturityFlowsByIssuer.get(id) ?? [])
+      .sort((a, b) => a - b)
+      .map((index) => bondMaturityFlows[index]);
     defaultsByBatch[index] = await withTurnValueSettlement(
       db,
       "bond-default-cascade",
@@ -790,7 +839,6 @@ async function processBondTurnInScope(
     );
   });
   for (const ids of defaultsByBatch) for (const id of ids) defaultedCorps.add(id);
-  steps.mark("couponsAndMaturities");
 
   // ── Phase 3.6: Apply credit penalty to all defaulted corps ────────────────
   // Run once after cascade resolution so initial + cascaded defaults all get
@@ -858,6 +906,8 @@ async function processBondTurnInScope(
     }
   );
 
+  steps.mark("defaultsAndRollback");
+
   // ── Phase 5: Settle matured bonds ─────────────────────────────────────────
   // Sovereign maturities settle first. A country's whole wave of maturing bonds
   // moves as one funding debit and a run of batched payouts; the chains the wave
@@ -870,14 +920,14 @@ async function processBondTurnInScope(
       sovereignMaturityCandidateIds.has(bond._id.toHexString()) &&
       bond.countryId
   );
-  const maturityWave = await loadSovereignMaturityWave(db, dueSovereignBonds);
-  const budgetsWithBankClaims = maturityWave.budgetsWithBankClaims;
-  // Under the fiscal scale split the pool float is repaid at book face times
-  // the country's scale, the same rate the pool pays for a placement.
-  const poolCashPerFaceByCountry =
+  // Pool repayments use the same fiscal sizing as primary placements.
+  const [maturityWave, poolCashPerFaceByCountry] = await Promise.all([
+    loadSovereignMaturityWave(db, dueSovereignBonds),
     dueSovereignBonds.length > 0
-      ? await loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage)
-      : new Map<string, number>();
+      ? loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage)
+      : new Map<string, number>(),
+  ]);
+  const budgetsWithBankClaims = maturityWave.budgetsWithBankClaims;
   const lock = new KeyedQueue();
   const { buildSovereignMaturityPlan } = createSovereignMaturityPlanner({
     gameState,
@@ -994,65 +1044,19 @@ async function processBondTurnInScope(
     await bondsCollection(db).bulkWrite(bondOps, { ordered: false });
   }
 
-  if (poolCreditsLocal.size > 0) {
-    await Promise.all(
-      [...poolCreditsLocal].map(([currency, credit]) =>
-        withTurnValueSettlement(
-          db,
-          "bond-pool-payout",
-          turn,
-          async (tx) => {
-            await creditBondPool(tx, currency, credit.couponsIn, "couponsIn", now, {
-              ledgerContext: poolLedgerContext,
-            });
-            await creditBondPool(tx, currency, credit.maturitiesIn, "maturitiesIn", now, {
-              ledgerContext: poolLedgerContext,
-            });
-            return true;
-          },
-          { sourceKey: `${turn}:${currency}` }
-        )
-      )
-    );
-  }
+  steps.mark("maturitySettlement");
 
-  if (fundPaymentsAnchor.size > 0) {
-    const fundPaymentOps = [...fundPaymentsAnchor]
-      .filter(([, amountAnchor]) => amountAnchor > 0)
-      .map(([fundIdStr, amountAnchor]) => ({
-        updateOne: {
-          filter: { _id: new ObjectId(fundIdStr) },
-          update: {
-            $inc: { cashAnchor: Math.round(amountAnchor * 100) / 100 },
-            $set: { updatedAt: now },
-          },
+  const fundPaymentOps = [...fundPaymentsAnchor]
+    .filter(([, amountAnchor]) => amountAnchor > 0)
+    .map(([fundIdStr, amountAnchor]) => ({
+      updateOne: {
+        filter: { _id: new ObjectId(fundIdStr) },
+        update: {
+          $inc: { cashAnchor: Math.round(amountAnchor * 100) / 100 },
+          $set: { updatedAt: now },
         },
-      }));
-    if (fundPaymentOps.length > 0) {
-      await settleBondTurnBatches(
-        db,
-        "funds",
-        turn,
-        fundPaymentOps,
-        (tx, ops) => indexFundsCollection<Document>(tx).bulkWrite(ops),
-        CORPORATE_SETTLEMENT_LANES
-      );
-    }
-  }
-
-  // v3: credit autonomous NPP bondholders (coupons + maturity returns) to their
-  // personal forex account (nppInvestmentCashAnchor, ₳) — investment returns,
-  // NOT campaign funds. Isolated bulkWrite — no LoC garnish / national
-  // accounting (mirrors the NPP investment-account isolation).
-  if (nppPaymentsAnchor.size > 0)
-    await settleBondTurnBatches(
-      db,
-      "npp-holders",
-      turn,
-      [...nppReturnKinds],
-      (tx, rows) => payNppBondReturns(tx, new Map(rows), turn, now),
-      CORPORATE_SETTLEMENT_LANES
-    );
+      },
+    }));
 
   // Coupons are taxable earnings; maturity principal is neither taxed nor
   // garnished as income. Both destinations share an atomic net credit.
@@ -1088,7 +1092,49 @@ async function processBondTurnInScope(
           arrearsExempt: gross - income,
         });
       }
-  const netCredits = await creditIncomeAfterTax(db, "bonds", turn, now, payoutCredits);
+  // Each group owns separate payout accounts. The ledger rows use distinct receipts.
+  const [netCredits] = await waitForBondWork([
+    creditIncomeAfterTax(db, "bonds", turn, now, payoutCredits),
+    waitForBondWork(
+      [...poolCreditsLocal].map(([currency, credit]) =>
+        withTurnValueSettlement(
+          db,
+          "bond-pool-payout",
+          turn,
+          async (tx) => {
+            await creditBondPool(tx, currency, credit.couponsIn, "couponsIn", now, {
+              ledgerContext: poolLedgerContext,
+            });
+            await creditBondPool(tx, currency, credit.maturitiesIn, "maturitiesIn", now, {
+              ledgerContext: poolLedgerContext,
+            });
+            return true;
+          },
+          { sourceKey: `${turn}:${currency}` }
+        )
+      )
+    ),
+    fundPaymentOps.length > 0
+      ? settleBondTurnBatches(
+          db,
+          "funds",
+          turn,
+          fundPaymentOps,
+          (tx, ops) => indexFundsCollection<Document>(tx).bulkWrite(ops),
+          CORPORATE_SETTLEMENT_LANES
+        )
+      : undefined,
+    nppPaymentsAnchor.size > 0
+      ? settleBondTurnBatches(
+          db,
+          "npp-holders",
+          turn,
+          [...nppReturnKinds],
+          (tx, rows) => payNppBondReturns(tx, new Map(rows), turn, now),
+          CORPORATE_SETTLEMENT_LANES
+        )
+      : undefined,
+  ]);
   for (const credit of netCredits)
     (credit.ownerCollection === "characters" ? charPayments : imperialPayments)
       .get(credit.characterId.toHexString())
@@ -1187,66 +1233,8 @@ async function processBondTurnInScope(
     }
   }
 
-  // Corporate holder coupon income + maturity face-value returns were already
-  // applied in Phase 2 (the unified per-corp delta) so they could enter the
-  steps.mark("defaultsAndRollback");
-  // Phase 3 default check. Newly-defaulted issuers' maturity flows are rolled
-  // back in Phase 3.5 — by here the corp ledger is fully settled.
+  steps.mark("couponAndMaturityCredits");
 
-  const settledCouponClaims = await withTurnValueSettlement(
-    db,
-    "bond-paid-coupons",
-    turn,
-    async (tx) => {
-      const paid = new Map(couponClaimsByBond);
-      if (config?.treasuryCashLedgerEnabled === true) {
-        const rows = await sovereignCouponClaimsCollection<SovereignCouponClaimRecord>(tx)
-          .find(
-            { settledTurn: turn },
-            {
-              projection: {
-                "claim.bondId": 1,
-                "claim.amountLocal": 1,
-                "claim.anchorRate": 1,
-                bondAmountsAnchor: 1,
-              },
-            }
-          )
-          .toArray();
-        for (const row of rows) {
-          const { claim } = row;
-          if (!Number.isFinite(claim.anchorRate) || claim.anchorRate <= 0)
-            throw new Error("Paid sovereign coupon valuation is invalid");
-          for (const part of row.bondAmountsAnchor ?? [
-            { bondId: claim.bondId, amountAnchor: claim.amountLocal / claim.anchorRate },
-          ])
-            paid.set(part.bondId, (paid.get(part.bondId) ?? 0) + part.amountAnchor);
-        }
-      }
-      return [...paid];
-    }
-  );
-  steps.mark("tail.paidCoupons");
-  // ── Phase 7: Snapshot bond price history ───────────────────────────────────
-  const bondHistorySnapshots = await withTurnValueSettlement(db, "bond-history", turn, (tx) =>
-    snapshotBondHistory({
-      db: tx,
-      activeBonds,
-      fxByCurrency,
-      paidInterestAnchorByBond: new Map(settledCouponClaims),
-      turn,
-      now,
-    })
-  );
-
-  steps.mark("tail.bondHistory");
-  // Emit bond_coupon / bond_maturity for character holders + gov_coupon_payment
-  await withTurnValueSettlement(db, "bond-financial-log", turn, async (tx) => {
-    await emitBondTurnLedger({ db: tx, txBondEntries, govCouponByCountry, turn, now });
-    return true;
-  });
-
-  steps.mark("tail.financialLog");
   const couponFeesByCorp = new Map<string, number>();
   for (const entry of txBondEntries) {
     const fee = entry.meta?.fxSpreadAnchor;
@@ -1262,30 +1250,95 @@ async function processBondTurnInScope(
       couponFeesByCorp.set(id, (couponFeesByCorp.get(id) ?? 0) + fee);
     }
   }
-  await recordBondCouponFees(db, turn, couponFeesByCorp, corpPayments, corpCouponCosts);
+  let bondHistorySnapshots = 0;
+  // Each reporting lane owns a separate collection and drains before the phase can fail.
+  const reportSteps = [
+    [
+      "tail.bondHistory",
+      async () => {
+        const settledCouponClaims = await withTurnValueSettlement(
+          db,
+          "bond-paid-coupons",
+          turn,
+          async (tx) => {
+            const paid = new Map(couponClaimsByBond);
+            if (config?.treasuryCashLedgerEnabled === true) {
+              const rows = await sovereignCouponClaimsCollection<SovereignCouponClaimRecord>(tx)
+                .find(
+                  { settledTurn: turn },
+                  {
+                    projection: {
+                      "claim.bondId": 1,
+                      "claim.amountLocal": 1,
+                      "claim.anchorRate": 1,
+                      bondAmountsAnchor: 1,
+                    },
+                  }
+                )
+                .toArray();
+              for (const row of rows) {
+                const { claim } = row;
+                if (!Number.isFinite(claim.anchorRate) || claim.anchorRate <= 0)
+                  throw new Error("Paid sovereign coupon valuation is invalid");
+                for (const part of row.bondAmountsAnchor ?? [
+                  { bondId: claim.bondId, amountAnchor: claim.amountLocal / claim.anchorRate },
+                ])
+                  paid.set(part.bondId, (paid.get(part.bondId) ?? 0) + part.amountAnchor);
+              }
+            }
+            return [...paid];
+          }
+        );
 
-  // Flush bond-issuer notifications (due-soon reminders + maturity confirms)
-  // collected during phases 4 and 5. Single insertMany instead of one
-  // insertOne per fan-out point.
-  await createNotifications(notifications);
-  steps.mark("tail.couponFeesAndNotify");
-
-  // Route the FX spreads skimmed from corp foreign-coupon income into the CB
-  // system (reserve slice → recipient corp's CB; revenue → bond-currency CB),
-  // matching how player auto_coupon conversions build reserves.
-  await withTurnValueSettlement(db, "bond-fx-fees", turn, async (tx) => {
-    await distributeConversionSpreadsBatch(
-      tx,
-      corpCouponSpreadFees.map(({ fromCurrency, toCurrency, fee }) => ({
-        fromCurrency,
-        toCurrency,
-        fee: Math.round(fee),
-      }))
-    );
-    return true;
+        bondHistorySnapshots = await withTurnValueSettlement(db, "bond-history", turn, (tx) =>
+          snapshotBondHistory({
+            db: tx,
+            activeBonds,
+            fxByCurrency,
+            paidInterestAnchorByBond: new Map(settledCouponClaims),
+            turn,
+            now,
+          })
+        );
+      },
+    ],
+    [
+      "tail.financialLog",
+      () =>
+        withTurnValueSettlement(db, "bond-financial-log", turn, async (tx) => {
+          await emitBondTurnLedger({ db: tx, txBondEntries, govCouponByCountry, turn, now });
+          return true;
+        }),
+    ],
+    [
+      "tail.couponFees",
+      () => recordBondCouponFees(db, turn, couponFeesByCorp, corpPayments, corpCouponCosts),
+    ],
+    [
+      "tail.fxFees",
+      () =>
+        withTurnValueSettlement(db, "bond-fx-fees", turn, async (tx) => {
+          await distributeConversionSpreadsBatch(
+            tx,
+            corpCouponSpreadFees.map(({ fromCurrency, toCurrency, fee }) => ({
+              fromCurrency,
+              toCurrency,
+              fee: Math.round(fee),
+            }))
+          );
+          return true;
+        }),
+    ],
+  ] as const;
+  await runInLanes(reportSteps, reportSteps.length, async ([name, report]) => {
+    const started = performance.now();
+    await report();
+    recordPhaseSubstep(name, performance.now() - started);
   });
+  steps.mark("tail.reporting");
+  await createNotifications(notifications);
+  steps.mark("tail.notify");
 
-  steps.mark("tail.fxFees");
   // Phase 7: auto-resolve lingering corporate defaults. This phase can
   // SELL a corporation's sectors, justified by the CEO having had at least one
   // turn to act. While corporation actions are paused they have had no such turn
