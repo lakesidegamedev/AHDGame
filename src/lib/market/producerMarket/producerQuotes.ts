@@ -451,8 +451,9 @@ export function forEachProducerTradeFlowIndexed(
   const orderBookIdArr = new Int32Array(orderCount);
   const orderRestrictedArr = new Uint8Array(orderCount);
   const orderEligibleMasks: Array<Uint8Array | null> = new Array(orderCount);
-  const orderFallbackSets: Array<Set<string> | null> = new Array(orderCount);
+  const orderFallbackSets: Array<Uint8Array | null> = new Array(orderCount);
   const eligibleMaskCache = new Map<ReadonlySet<string>, Uint8Array>();
+  const fallbackMaskCache = new Map<readonly string[], Uint8Array>();
   for (let i = 0; i < orderCount; i++) {
     const o = ordersArr[i]!;
     orderBookIdArr[i] = bookIdByKey.get(`${o.commodity}\0${o.book}`) ?? -1;
@@ -473,8 +474,21 @@ export function forEachProducerTradeFlowIndexed(
     } else {
       orderEligibleMasks[i] = null;
     }
-    orderFallbackSets[i] =
-      o.fallbackOfferIds && o.fallbackOfferIds.length > 0 ? new Set(o.fallbackOfferIds) : null;
+    const fallbackIds = o.fallbackOfferIds;
+    if (fallbackIds && fallbackIds.length > 0) {
+      let mask = fallbackMaskCache.get(fallbackIds);
+      if (!mask) {
+        mask = new Uint8Array(offerCount);
+        for (const id of fallbackIds) {
+          const idx = offerIdxById.get(id);
+          if (idx !== undefined) mask[idx] = 1;
+        }
+        fallbackMaskCache.set(fallbackIds, mask);
+      }
+      orderFallbackSets[i] = mask;
+    } else {
+      orderFallbackSets[i] = null;
+    }
   }
 
   const seenEpoch = new Int32Array(offerCount);
@@ -716,7 +730,7 @@ export function forEachProducerTradeFlowIndexed(
           const idx = candIdxs[i]!;
           if (
             offerAccountIdx[idx] !== orderAcctIdx &&
-            (eligibleMask[idx] === 1 || fallback.has(offers[idx]!.id))
+            (eligibleMask[idx] === 1 || fallback[idx] === 1)
           ) {
             groupIdxScratch[groupLen++] = idx;
           }
@@ -738,15 +752,10 @@ export function forEachProducerTradeFlowIndexed(
         )
           continue;
         if (supplierOfferId && offer.id !== supplierOfferId) continue;
-        if (eligibleMask && eligibleMask[idx] === 0 && !(fallback && fallback.has(offer.id)))
-          continue;
+        if (eligibleMask && eligibleMask[idx] === 0 && !(fallback && fallback[idx] === 1)) continue;
         if (sellerState && offer.stateId !== sellerState) continue;
         if (homeCountry && offer.countryId !== orderCountryId) continue;
-        if (
-          spillBook &&
-          offer.countryId !== orderCountryId &&
-          !(fallback && fallback.has(offer.id))
-        )
+        if (spillBook && offer.countryId !== orderCountryId && !(fallback && fallback[idx] === 1))
           continue;
         if (ownTier != null && ownTierOf(order, offer) !== ownTier) continue;
         if (skipOutsideFirst && offer.sellOutsideFirst) continue;

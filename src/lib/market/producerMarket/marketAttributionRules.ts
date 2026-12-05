@@ -92,6 +92,15 @@ export function attributeCountryBooks(input: {
   offerResults: ReadonlyMap<string, { deliveredUnits: number }>;
   kindOf: (accountId: string) => MarketAccountKind;
 }): { books: CountryBookAttribution[]; companies: CompanyBookRow[] } {
+  const kindByAccount = new Map<string, MarketAccountKind>();
+  const kindOf = (accountId: string): MarketAccountKind => {
+    let kind = kindByAccount.get(accountId);
+    if (kind === undefined) {
+      kind = input.kindOf(accountId);
+      kindByAccount.set(accountId, kind);
+    }
+    return kind;
+  };
   const books = new Map<string, CountryBookAttribution>();
   const book = (countryId: string, commodity: string) => {
     const key = `${countryId}\0${commodity}`;
@@ -115,7 +124,7 @@ export function attributeCountryBooks(input: {
 
   for (const offer of input.offers) {
     if (!offer.countryId) continue;
-    const kind = input.kindOf(offer.accountId);
+    const kind = kindOf(offer.accountId);
     const sold = positive(input.offerResults.get(offer.id)?.deliveredUnits);
     const available = Math.min(
       positive(offer.units),
@@ -144,7 +153,7 @@ export function attributeCountryBooks(input: {
   const groupCounted = new Set<string>();
   for (const o of input.orders) {
     if (!o.countryId) continue;
-    const kind = input.kindOf(o.accountId);
+    const kind = kindOf(o.accountId);
     const b = book(o.countryId, o.commodity);
     const delivered = positive(input.orderResults.get(o.id)?.deliveredUnits);
     const lowerStep = !!(o.demandStep && o.demandStep > 0);

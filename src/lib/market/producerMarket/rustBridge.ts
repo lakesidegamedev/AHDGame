@@ -73,6 +73,7 @@ export interface PreparedBinMarketBinding {
   settle_credit(): Float64Array;
   settle_store(): Float64Array;
   settle_full(flags: number): Uint8Array;
+  trade_flow_summary(orderKinds: Uint32Array, kindCount: number): Float64Array;
   wide_seeded_fills(): Float64Array;
 }
 
@@ -896,18 +897,16 @@ export function unpackRustMarket(
       kind: (fl & FL_INTERNAL) !== 0 ? "internalTransfer" : "sale",
       unitPrice,
       units,
+      reservedUnits: reservedUnits === reservedUnits ? reservedUnits : undefined,
+      sellerCountry: sc !== NONE ? countryList[sc] : undefined,
+      buyerCountry: bc !== NONE ? countryList[bc] : undefined,
+      sellerState: ss !== NONE ? stateList[ss] : undefined,
+      homeCountry: (fl & FL_HOME_COUNTRY) !== 0 ? true : undefined,
+      spillBook: sb !== NONE ? bookList[sb] : undefined,
+      ownTier: (fl & FL_HAS_OWN_TIER) !== 0 ? (((fl >> 4) & 3) as 0 | 1 | 2) : undefined,
+      skipOutsideFirst: (fl & FL_SKIP_OUTSIDE_FIRST) !== 0 ? true : undefined,
+      supplierOfferIds: supSetIdx !== NONE ? supSetTable[supSetIdx] : undefined,
     };
-    if (reservedUnits === reservedUnits) fill.reservedUnits = reservedUnits;
-    if (sc !== NONE) fill.sellerCountry = countryList[sc];
-    if (bc !== NONE) fill.buyerCountry = countryList[bc];
-    if (ss !== NONE) fill.sellerState = stateList[ss];
-    if ((fl & FL_HOME_COUNTRY) !== 0) fill.homeCountry = true;
-    if (sb !== NONE) fill.spillBook = bookList[sb];
-    if (fl !== 0) {
-      if ((fl & FL_HAS_OWN_TIER) !== 0) fill.ownTier = ((fl >> 4) & 3) as 0 | 1 | 2;
-      if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
-    }
-    if (supSetIdx !== NONE) fill.supplierOfferIds = supSetTable[supSetIdx];
     fills[i] = fill;
   }
 

@@ -20,6 +20,8 @@ import {
   type RustMarketInput,
 } from "./rustBridge";
 import { nonNegative } from "./producerQuotes";
+import { fundedBuyerKind } from "./fundedBuyerDemandRules";
+import { seedProducerTradeFlowSummary } from "./tradeFlowSummary";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 
 type FullPassOptions = Pick<RustMarketInput, "omitReceiptFills" | "trackCountryBooks"> & {
@@ -73,6 +75,13 @@ export class PreparedRustMarket {
   private planningValues: Float64Array = new Float64Array(0);
   private readonly buyerIds: Set<string>;
   private readonly buyerOrders = new Map<string, PurchaseOrder>();
+  private readonly snapshotOfferIndices = new Set<number>();
+  private readonly snapshotOrderIndices = new Set<number>();
+  private readonly snapshotQtyGroups = new Set<number>();
+  private readonly ordersByQtyGroup = new Map<number, number[]>();
+  private readonly orderKindIds: Uint32Array;
+  private readonly kindLabels: string[] = [];
+  private readonly accountIds: string[];
   private readonly templateIds: Set<string>;
   private spilloverUnitsByOrder: ReadonlyMap<string, number> | undefined;
 
@@ -89,9 +98,27 @@ export class PreparedRustMarket {
     this.templateIds = new Set(templateOrderIds);
     this.baseFlags = packed.u32s[0] & ~(HF_TRACK_COUNTRY_BOOKS | HF_OMIT_RECEIPT_FILLS);
     this.offerUnits = Float64Array.from(input.offers, (offer) => offer.units);
+    this.accountIds = input.accounts.map((account) => account.id);
+    const kinds = new Map<string, number>();
+    this.orderKindIds = Uint32Array.from(input.orders, (order) => {
+      const label = fundedBuyerKind(order.accountId) ?? "companies";
+      let id = kinds.get(label);
+      if (id === undefined) {
+        id = this.kindLabels.length;
+        this.kindLabels.push(label);
+        kinds.set(label, id);
+      }
+      return id;
+    });
     this.creditStart = input.accounts.length;
     for (let i = 0; i < input.orders.length; i++) {
       if (input.orders[i].wholeUnits) this.wholeOrderFlags.push(marketOrderFlagsSlot(packed, i));
+      const group = marketQuantityGroup(packed, i);
+      if (group !== NONE) {
+        const indices = this.ordersByQtyGroup.get(group) ?? [];
+        indices.push(i);
+        this.ordersByQtyGroup.set(group, indices);
+      }
     }
     packed.spilloverOrderIndices.forEach((index, i) => {
       this.spilloverSlots.set(index, packed.spilloverF64Start + i);
@@ -224,6 +251,7 @@ export class PreparedRustMarket {
         }
       }
       this.buyerOrders.set(order.id, order);
+      this.snapshotOrderIndices.add(index);
     }
     for (const id of this.buyerIds) {
       if (seen.has(id)) continue;
@@ -235,6 +263,7 @@ export class PreparedRustMarket {
         this.dirtyOrders.add(index);
       }
       this.buyerOrders.delete(id);
+      this.snapshotOrderIndices.add(index);
     }
     return true;
   }
@@ -246,6 +275,7 @@ export class PreparedRustMarket {
   setOfferUnits(index: number, units: number) {
     nonNegative(units, "offer units");
     this.offerUnits[index] = units;
+    this.snapshotOfferIndices.add(index);
     const slot = marketOfferUnitsSlot(this.packed, index);
     const packedUnits = Math.min(units, this.input.offers[index].deliverableUnits ?? units);
     if (this.packed.f64s[slot] !== packedUnits) {
@@ -261,6 +291,7 @@ export class PreparedRustMarket {
     if (f64s[slot] !== packedUnits) {
       f64s[slot] = packedUnits;
       this.dirtyOrders.add(index);
+      this.snapshotOrderIndices.add(index);
     }
     if (groupUnits !== undefined) {
       const group = marketQuantityGroup(this.packed, index);
@@ -269,6 +300,7 @@ export class PreparedRustMarket {
         if (f64s[quantityGroupF64Start + group] !== packedGroupUnits) {
           f64s[quantityGroupF64Start + group] = packedGroupUnits;
           this.dirtyQtyGroups.add(group);
+          this.snapshotQtyGroups.add(group);
         }
       }
     }
@@ -370,20 +402,37 @@ export class PreparedRustMarket {
       (omitReceiptFills ? HF_OMIT_RECEIPT_FILLS : 0) |
       (skipPrices ? HF_SKIP_PRICES : 0);
     this.flushPatches();
+    const snapshot = this.snapshotRows();
+    const bytes = this.wasmMarket.settle_full(flags);
+    const rawSummary = omitReceiptFills
+      ? null
+      : this.wasmMarket.trade_flow_summary(this.orderKindIds, Math.max(1, this.kindLabels.length));
     const result = unpackRustMarket(
       {
         ...this.input,
         trackCountryBooks,
         omitReceiptFills,
         spilloverUnitsByOrder: this.spilloverUnitsByOrder,
-        ...this.snapshotRows(),
+        ...snapshot,
       },
       this.packed,
-      this.wasmMarket.settle_full(flags)
+      bytes
     );
-    if (this.templateIds.size === 0) return result;
+    if (this.templateIds.size === 0) {
+      if (rawSummary)
+        seedProducerTradeFlowSummary(
+          result.tradeReceipt,
+          rawSummary,
+          this.kindLabels,
+          snapshot.orders,
+          this.accountIds,
+          this.packed.countryList,
+          this.packed.commList
+        );
+      return result;
+    }
     const active = (id: string) => !this.templateIds.has(id) || this.buyerOrders.has(id);
-    return {
+    const filtered = {
       ...result,
       orders: result.orders.filter((order) => active(order.id)),
       tradeReceipt: {
@@ -391,6 +440,17 @@ export class PreparedRustMarket {
         orders: result.tradeReceipt.orders.filter((order) => active(order.id)),
       },
     };
+    if (rawSummary)
+      seedProducerTradeFlowSummary(
+        filtered.tradeReceipt,
+        rawSummary,
+        this.kindLabels,
+        snapshot.orders,
+        this.accountIds,
+        this.packed.countryList,
+        this.packed.commList
+      );
+    return filtered;
   }
 
   wideSeededFills(): Map<string, { units: number; cost: number }> {
@@ -404,7 +464,7 @@ export class PreparedRustMarket {
   private snapshotRows() {
     const { f64s, quantityGroupF64Start } = this.packed;
     let offers: ProducerOffer[] | undefined;
-    for (let i = 0; i < this.input.offers.length; i++) {
+    for (const i of this.snapshotOfferIndices) {
       const offer = this.input.offers[i];
       const units = this.offerUnits[i];
       if (!Object.is(units, offer.units)) {
@@ -413,7 +473,10 @@ export class PreparedRustMarket {
     }
     let orders: PurchaseOrder[] | undefined;
     const groups = new Map<string, NonNullable<PurchaseOrder["quantityGroup"]>>();
-    for (let i = 0; i < this.input.orders.length; i++) {
+    for (const group of this.snapshotQtyGroups)
+      for (const index of this.ordersByQtyGroup.get(group) ?? [])
+        this.snapshotOrderIndices.add(index);
+    for (const i of this.snapshotOrderIndices) {
       const original = this.input.orders[i];
       const order = this.buyerOrders.get(original.id) ?? original;
       const slot = marketOrderUnitsSlot(this.packed, i);
