@@ -4,7 +4,8 @@ export function settleWithinProducerCredit<Result extends { accounts: readonly B
   fullTrial: () => Result,
   creditTrial: (() => readonly Balance[]) | undefined,
   credit: Record<string, number>,
-  cutCredit: (id: string, closingCash: number) => boolean
+  cutCredit: (id: string, closingCash: number) => boolean,
+  options: { creditLikelyClean?: boolean } = {}
 ): Result {
   const cut = (accounts: readonly Balance[]) => {
     let changed = false;
@@ -29,6 +30,10 @@ export function settleWithinProducerCredit<Result extends { accounts: readonly B
     if (!cut(afterZero.accounts)) return afterZero;
     for (const id of Object.keys(credit)) delete credit[id];
     return fullTrial();
+  }
+  if (options.creditLikelyClean) {
+    const settled = fullTrial();
+    if (!cut(settled.accounts)) return settled;
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     if (!cut(creditTrial())) return fullTrial();

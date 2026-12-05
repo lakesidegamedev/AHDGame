@@ -376,6 +376,9 @@ export async function publishFundedProducerTurn(
       recordPhaseSubstep(`fundedProducer.tail.${name}`, performance.now() - started);
     }
   };
+  const requireFulfilled = async (pending: Promise<PromiseSettledResult<unknown>[]>) => {
+    for (const result of await pending) if (result.status === "rejected") throw result.reason;
+  };
   const treasuryFunded = context.treasuryFunded;
   const plannedNewIncome = context.demand.newHouseholdIncome;
   const supportBySector =
@@ -490,6 +493,57 @@ export async function publishFundedProducerTurn(
       },
     });
   }
+  const buildFactor = context.input.env.shortageBuildFactor;
+  const buildSpeedupOn = typeof buildFactor === "number" && buildFactor > 0 && buildFactor < 1;
+  const restartOn = (context.input.env.fundedRestartStage ?? 0) >= 1;
+  const pressureNow =
+    context.shortageOn || restartOn || buildSpeedupOn
+      ? bookPressure(settled.result.orderOutcomes ?? [])
+      : undefined;
+  const pressureByBookNow = pressureNow ? new Map(Object.entries(pressureNow)) : undefined;
+  sectorUpdates.push(
+    ...context.idleSectorIds.map((id): AnyBulkWriteOperation<CorporateSector> => ({
+      updateOne: {
+        filter: {
+          _id: new ObjectId(id),
+          "producerCapacity.worldEpoch": context.worldEpoch,
+          "producerCapacity.turn": { $gte: context.openingTurn, $lt: context.turn },
+        },
+        update: {
+          $set: {
+            producerCapacity: { worldEpoch: context.worldEpoch, turn: context.turn },
+            "producerInventory.worldEpoch": context.worldEpoch,
+            "producerInventory.turn": context.turn,
+            ...fundedInputThroughput(null),
+          },
+        },
+      },
+    }))
+  );
+  if (buildSpeedupOn && pressureNow) {
+    sectorUpdates.push(
+      ...(fundedShortageBuildOps({
+        sectors: settled.closingSectors.map((s) => {
+          const r = s.producerSettlement;
+          return {
+            _id: s._id,
+            buildQueue: s.buildQueue,
+            mothballed: s.mothballed,
+            pressure:
+              r && r.turn === context.turn
+                ? plantPressure(
+                    (r as { products?: Parameters<typeof plantPressure>[0] }).products,
+                    pressureByBookNow
+                  )
+                : undefined,
+          };
+        }),
+        currentTurn: context.turn,
+        factor: buildFactor,
+        now: new Date(),
+      }) as AnyBulkWriteOperation<CorporateSector>[])
+    );
+  }
   const wideEconomyWallets = [...context.scopeById].filter(([, s]) => s.kind === "wideEconomy");
   // Return the observed cash so the debit guard sees the same balance as the plan.
   const publicReturnWallets = context.demand.funding.map((f) => ({
@@ -540,28 +594,6 @@ export async function publishFundedProducerTurn(
     }),
     timedTail("corporateSectorsWrites", async () => {
       await writeFundedTurnBatches(sectorDocs, sectorUpdates);
-      // Advance the generation of idle sectors so they can produce next turn.
-      await writeFundedTurnBatches(
-        sectorDocs,
-        context.idleSectorIds.map((id) => ({
-          updateOne: {
-            filter: {
-              _id: new ObjectId(id),
-              "producerCapacity.worldEpoch": context.worldEpoch,
-              "producerCapacity.turn": { $gte: context.openingTurn, $lt: context.turn },
-            },
-            update: {
-              $set: {
-                producerCapacity: { worldEpoch: context.worldEpoch, turn: context.turn },
-                "producerInventory.worldEpoch": context.worldEpoch,
-                "producerInventory.turn": context.turn,
-                // Nothing ran, so no input bound; the legacy gauge no longer writes it.
-                ...fundedInputThroughput(null),
-              },
-            },
-          },
-        }))
-      );
     }),
     returnWalletIds.length > 0
       ? producerEconomyAccountsCollection<{ _id: string; cash: number }>(context.db)
@@ -653,14 +685,6 @@ export async function publishFundedProducerTurn(
     unitScale: TURNS_PER_DAY,
   });
   // Measured shortage per book (shortage growth) and per recipe (AI restarts).
-  const restartOn = (context.input.env.fundedRestartStage ?? 0) >= 1;
-  const buildFactor = context.input.env.shortageBuildFactor;
-  const buildSpeedupOn = typeof buildFactor === "number" && buildFactor > 0 && buildFactor < 1;
-  const pressureNow =
-    context.shortageOn || restartOn || buildSpeedupOn
-      ? bookPressure(settled.result.orderOutcomes ?? [])
-      : undefined;
-  const pressureByBookNow = pressureNow ? new Map(Object.entries(pressureNow)) : undefined;
   // World-book clearing price per commodity, for next turn's buyer references, and
   // per lane in every book, for next turn's automatic asks.
   const clearingPrices: Record<string, number> = {};
@@ -839,7 +863,6 @@ export async function publishFundedProducerTurn(
   const paidByCountry = new Map(
     Object.entries((close?.meta?.paidByCountry as Record<string, number> | undefined) ?? {})
   );
-  for (const result of await sourceWrites) if (result.status === "rejected") throw result.reason;
   markTail("backgroundTradeHouseholdSourceAndSummaries");
   async function publishMarketOutcome() {
     return producerMarketOutcomesCollection<{ _id: string }>(context.db).replaceOne(
@@ -997,9 +1020,8 @@ export async function publishFundedProducerTurn(
     );
   }
 
-  const outcomes = await Promise.allSettled(outcomeWrites.map(async (write) => write()));
+  const outcomes = Promise.allSettled(outcomeWrites.map(async (write) => write()));
   markTail("publishMarketOutcomeAndCompanyBooks");
-  for (const result of outcomes) if (result.status === "rejected") throw result.reason;
   const carryTarget =
     (settled.result.close?.meta?.publicCarryTarget as Record<string, LineCarry> | undefined) ?? {};
   const keptCarry: Record<string, LineCarry> = {};
@@ -1018,18 +1040,22 @@ export async function publishFundedProducerTurn(
     keptCarry[countryId] = kept;
     keptLocal.set(id, Math.min(held, keptTotal * rate));
   }
-  if (context.carryShare > 0)
-    await producerPublicCarryCollection<{ _id: string }>(context.db).replaceOne(
-      { _id: `${context.worldEpoch}:${context.turn}` },
-      {
-        _id: `${context.worldEpoch}:${context.turn}`,
-        worldEpoch: context.worldEpoch,
-        turn: context.turn,
-        byCountry: keptCarry,
-        at: new Date(),
-      } as never,
-      { upsert: true }
-    );
+  const carryWrite =
+    context.carryShare > 0
+      ? timedTail("producerPublicCarry", () =>
+          producerPublicCarryCollection<{ _id: string }>(context.db).replaceOne(
+            { _id: `${context.worldEpoch}:${context.turn}` },
+            {
+              _id: `${context.worldEpoch}:${context.turn}`,
+              worldEpoch: context.worldEpoch,
+              turn: context.turn,
+              byCountry: keptCarry,
+              at: new Date(),
+            } as never,
+            { upsert: true }
+          )
+        )
+      : Promise.resolve();
   markTail("producerPublicCarry");
   const returnRow = (countryId: string, id: string) => {
     const left = (heldLocal.get(id) ?? 0) - (keptLocal.get(id) ?? 0);
@@ -1130,40 +1156,11 @@ export async function publishFundedProducerTurn(
         { statePublicBatchWorldEpoch: context.worldEpoch }
       );
   };
-  const returns = await Promise.allSettled([
+  const returns = Promise.allSettled([
     ...walletReturns.map(async (moves) => (0, context.apply)(moves)),
     returnStatePublicWallets(),
   ]);
   markTail("walletReturns");
-  for (const result of returns) if (result.status === "rejected") throw result.reason;
-  // Faster construction where the funded book is short (fresh worlds start far
-  // short of real demand; gameConfig.producerShortageBuildFactor).
-  if (buildSpeedupOn && pressureNow) {
-    const pressureByBook = pressureByBookNow!;
-    const ops = fundedShortageBuildOps({
-      sectors: settled.closingSectors.map((s) => {
-        const r = s.producerSettlement;
-        return {
-          _id: s._id,
-          buildQueue: s.buildQueue,
-          mothballed: s.mothballed,
-          pressure:
-            r && r.turn === context.turn
-              ? plantPressure(
-                  (r as { products?: Parameters<typeof plantPressure>[0] }).products,
-                  pressureByBook
-                )
-              : undefined,
-        };
-      }),
-      currentTurn: context.turn,
-      factor: buildFactor,
-      now: new Date(),
-    });
-    if (ops.length > 0)
-      await writeFundedTurnBatches(corporateSectorsCollection<Document>(context.db), ops as never);
-  }
-  markTail("corporateSectorsBuildSpeedup");
   // Collected import tariffs go to each importer's Treasury cash.
   const tariffSweep = tariffSweepMoves({
     worldEpoch: context.worldEpoch,
@@ -1178,20 +1175,25 @@ export async function publishFundedProducerTurn(
     rateOf: context.rateOf,
     levyAnchorByCountry: tariffMeta?.automationLevy?.collectedByCountry,
   });
-  for (const batch of sweepBatches(context.worldEpoch, context.turn, tariffSweep))
-    await (0, context.apply)(batch);
-  await recordLevyReceipts(context.db, tariffSweep);
+  const sweepWrites = Promise.allSettled([
+    ...sweepBatches(context.worldEpoch, context.turn, tariffSweep).map((batch) =>
+      (0, context.apply)(batch)
+    ),
+    recordLevyReceipts(context.db, tariffSweep),
+  ]);
   markTail("sweepBatchesAndLevyReceipts");
 
   // Transition relief for sectors that struggle after the switch (owner
   // decision 2026-10-21): mark them and tell their owners once.
-  await markStrugglingTransitionSectors(
-    context.db,
-    context.lookups,
-    receiptsBySectorId,
-    context.turn,
-    context.input.firstFundedTurn,
-    (context.input.env.captiveDeliveryStage ?? 0) >= 3
+  const strugglingWrite = timedTail("markStrugglingSectors", () =>
+    markStrugglingTransitionSectors(
+      context.db,
+      context.lookups,
+      receiptsBySectorId,
+      context.turn,
+      context.input.firstFundedTurn,
+      (context.input.env.captiveDeliveryStage ?? 0) >= 3
+    )
   );
   markTail("markStrugglingSectors");
 
@@ -1213,6 +1215,15 @@ export async function publishFundedProducerTurn(
     });
     deferredDistributions.set(transfer.fromAccountId, distributions);
   }
+  const writes = await Promise.allSettled([
+    requireFulfilled(sourceWrites),
+    requireFulfilled(outcomes),
+    carryWrite,
+    requireFulfilled(returns),
+    requireFulfilled(sweepWrites),
+    strugglingWrite,
+  ]);
+  for (const write of writes) if (write.status === "rejected") throw write.reason;
   return {
     advertisingProducts,
     receiptsBySectorId,

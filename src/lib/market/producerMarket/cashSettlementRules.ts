@@ -206,6 +206,17 @@ export function producerCashTransition(input: {
     });
   }
   if (overdrawn.length > 0) throw new ProducerCashOverdrawError(overdrawn);
+  legs.sort((a, b) =>
+    a.kind === b.kind
+      ? a.collection < b.collection
+        ? -1
+        : a.collection > b.collection
+          ? 1
+          : 0
+      : a.kind === "debit"
+        ? -1
+        : 1
+  );
   if (
     !Number.isFinite(net) ||
     !Number.isFinite(gross) ||
