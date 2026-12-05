@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync, zstdDecompressSync } from "node:zlib";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
@@ -10,7 +10,40 @@ import {
   stageReceiptChunks,
 } from "./receiptStorage";
 
+const decompress = (payload: string) => {
+  const bytes = Buffer.from(payload, "base64");
+  return bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd
+    ? zstdDecompressSync(bytes)
+    : gunzipSync(bytes);
+};
+const sameContent = (
+  left: ReturnType<typeof encodeReceipt>,
+  right: ReturnType<typeof encodeReceipt>
+) => {
+  expect(left.digest).toBe(right.digest);
+  expect(left.chunks.map((chunk) => chunk._id)).toEqual(right.chunks.map((chunk) => chunk._id));
+  expect(decompress(left.payload)).toEqual(decompress(right.payload));
+  left.chunks.forEach((chunk, index) =>
+    expect(decompress(chunk.payload)).toEqual(decompress(right.chunks[index].payload))
+  );
+};
+
 describe("chunked producer receipts", () => {
+  it("writes native zstd frames while accepting legacy gzip roots", async () => {
+    const source = { turn: 8, rows: [1, 2, 3] };
+    const encoded = encodeReceipt(source);
+    expect(Buffer.from(encoded.payload, "base64").subarray(0, 4)).toEqual(
+      Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
+    );
+    expect(await decodeReceipt(createInMemoryDb() as unknown as Db, encoded)).toEqual(source);
+    const json = decompress(encoded.payload);
+    expect(
+      await decodeReceipt(createInMemoryDb() as unknown as Db, {
+        ...encoded,
+        payload: gzipSync(json).toString("base64"),
+      })
+    ).toEqual(source);
+  });
   it("queries chunk ids once and skips writes for existing chunks", async () => {
     const memory = createInMemoryDb();
     const chunks = encodeReceipt({ rows: Array.from({ length: 300 }, (_, id) => ({ id })) }).chunks;
@@ -94,7 +127,7 @@ describe("chunked producer receipts", () => {
     const original = { rows: Array.from({ length: 300 }, (_, id) => ({ id, value: id / 7 })) };
     const encoded = encodeReceipt(original);
     for (const chunk of encoded.chunks) {
-      const json = gunzipSync(Buffer.from(chunk.payload, "base64"));
+      const json = decompress(chunk.payload);
       memory.collection("producerEconomyTurnChunks").docs.push({
         _id: chunk._id,
         payload: gzipSync(json, { level: 9 }).toString("base64"),
@@ -167,7 +200,7 @@ describe("chunked producer receipts", () => {
       value: { rows: { $producerReceiptArray: [id], count: rows.length } },
     });
     expect(receipt.chunks.map((chunk) => chunk._id)).toEqual([id]);
-    expect(gunzipSync(Buffer.from(receipt.chunks[0].payload, "base64"))).toEqual(Buffer.from(json));
+    expect(decompress(receipt.chunks[0].payload)).toEqual(Buffer.from(json));
     expect(receipt.digest).toBe(createHash("sha256").update(manifest).digest("hex"));
   });
 
@@ -198,9 +231,9 @@ describe("chunked producer receipts", () => {
     const json = JSON.stringify(rows);
     const id = createHash("sha256").update(json).digest("hex");
     const receipt = await encodeReceiptAsync({ rows });
-    expect(receipt).toEqual(encodeReceipt({ rows }));
+    sameContent(receipt, encodeReceipt({ rows }));
     expect(receipt.chunks.map((chunk) => chunk._id)).toEqual([id]);
-    expect(gunzipSync(Buffer.from(receipt.chunks[0].payload, "base64")).toString()).toBe(json);
+    expect(decompress(receipt.chunks[0].payload).toString()).toBe(json);
   });
 
   it("uses the receipt traversal for special values inside chunk rows", async () => {
@@ -238,7 +271,7 @@ describe("chunked producer receipts", () => {
     }));
     const source = { rows, repeated: rows, shortList };
     const receipt = await encodeReceiptAsync(source);
-    expect(receipt).toEqual(encodeReceipt(source));
+    sameContent(receipt, encodeReceipt(source));
     expect(receipt.chunks.length).toBeGreaterThan(8);
     await stageReceiptChunks(db, receipt.chunks);
     const restored = (await decodeReceipt(db, receipt)) as typeof source;
@@ -258,7 +291,7 @@ describe("chunked producer receipts", () => {
     const source = { supplierOfferIds, rows };
     const trusted = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
     expect(trusted).toEqual(await encodeReceiptAsync(source));
-    expect(trusted).toEqual(encodeReceipt(source));
+    sameContent(trusted, encodeReceipt(source));
   });
 
   it("rejects invalid rows and still checks the budget across async compression", async () => {

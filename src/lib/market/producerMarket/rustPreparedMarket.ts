@@ -22,7 +22,9 @@ import {
 import { nonNegative } from "./producerQuotes";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 
-type FullPassOptions = Pick<RustMarketInput, "omitReceiptFills" | "trackCountryBooks">;
+type FullPassOptions = Pick<RustMarketInput, "omitReceiptFills" | "trackCountryBooks"> & {
+  skipPrices?: boolean;
+};
 
 export function canPrepareRustSettleProducerMarket(
   input: Pick<RustMarketInput, "electricityNetwork">
@@ -36,12 +38,19 @@ export function canPrepareRustSettleProducerMarket(
 
 export function prepareRustSettleProducerMarket(
   input: RustMarketInput,
-  buyerOrderIds: readonly string[] = input.orders.map((order) => order.id)
+  buyerOrderIds: readonly string[] = input.orders.map((order) => order.id),
+  templateOrderIds: readonly string[] = []
 ): PreparedRustMarket | null {
   if (rustProducerMarketMode() !== "on") return null;
   const Kernel = rustPreparedMarketKernel(input);
   return Kernel
-    ? new PreparedRustMarket(input, packRustMarket(input, true), Kernel, buyerOrderIds)
+    ? new PreparedRustMarket(
+        input,
+        packRustMarket(input, true),
+        Kernel,
+        buyerOrderIds,
+        templateOrderIds
+      )
     : null;
 }
 
@@ -64,15 +73,20 @@ export class PreparedRustMarket {
   private planningValues: Float64Array = new Float64Array(0);
   private readonly buyerIds: Set<string>;
   private readonly buyerOrders = new Map<string, PurchaseOrder>();
+  private readonly templateIds: Set<string>;
+  private spilloverUnitsByOrder: ReadonlyMap<string, number> | undefined;
 
   constructor(
     private readonly input: RustMarketInput,
     private readonly packed: PackedRustMarket,
     Kernel: NonNullable<ReturnType<typeof rustPreparedMarketKernel>>,
-    buyerOrderIds: readonly string[]
+    buyerOrderIds: readonly string[],
+    templateOrderIds: readonly string[] = []
   ) {
     this.wasmMarket = new Kernel(packed.u32s, packed.f64s);
+    this.spilloverUnitsByOrder = input.spilloverUnitsByOrder;
     this.buyerIds = new Set(buyerOrderIds);
+    this.templateIds = new Set(templateOrderIds);
     this.baseFlags = packed.u32s[0] & ~(HF_TRACK_COUNTRY_BOOKS | HF_OMIT_RECEIPT_FILLS);
     this.offerUnits = Float64Array.from(input.offers, (offer) => offer.units);
     this.creditStart = input.accounts.length;
@@ -143,7 +157,7 @@ export class PreparedRustMarket {
       this.wasmMarket.patch_spillover(
         f64s.subarray(
           this.packed.spilloverF64Start,
-          this.packed.spilloverF64Start + this.spilloverSlots.size
+          this.packed.spilloverF64Start + this.packed.spilloverOrderIndices.length
         )
       );
       this.spilloverDirty = false;
@@ -155,7 +169,7 @@ export class PreparedRustMarket {
   }
 
   patchBuyerOrdersIfCompatible(consumerOrders: readonly PurchaseOrder[]): boolean {
-    if (consumerOrders.length !== this.buyerIds.size) return false;
+    if (consumerOrders.length > this.buyerIds.size) return false;
     const groups = new Map<string, number>();
     const seen = new Set<string>();
     for (const order of consumerOrders) {
@@ -206,6 +220,15 @@ export class PreparedRustMarket {
         this.dirtySpendGroups.add(group);
       }
       this.buyerOrders.set(order.id, order);
+    }
+    for (const id of this.buyerIds) {
+      if (seen.has(id)) continue;
+      const index = this.orderIndex(id)!;
+      const slot = marketOrderUnitsSlot(this.packed, index);
+      this.packed.f64s[slot] = 0;
+      this.packed.f64s[slot + 2] = 0;
+      this.dirtyOrders.add(index);
+      this.buyerOrders.delete(id);
     }
     return true;
   }
@@ -258,6 +281,19 @@ export class PreparedRustMarket {
     return true;
   }
 
+  patchSpilloverUnits(units: ReadonlyMap<string, number>) {
+    if (this.spilloverUnitsByOrder === units) return;
+    this.spilloverUnitsByOrder = units;
+    for (const [orderIndex, slot] of this.spilloverSlots) {
+      const id = this.input.orders[orderIndex].id;
+      const value = units.get(id) ?? 0;
+      if (this.packed.f64s[slot] !== value) {
+        this.packed.f64s[slot] = value;
+        this.spilloverDirty = true;
+      }
+    }
+  }
+
   private setWholeUnits(enabled: boolean) {
     if (enabled === this.wholeUnits) return;
     this.wholeUnits = enabled;
@@ -308,18 +344,44 @@ export class PreparedRustMarket {
   settleFullPass({
     trackCountryBooks = this.input.trackCountryBooks,
     omitReceiptFills = this.input.omitReceiptFills,
+    skipPrices = false,
   }: FullPassOptions = {}) {
     this.setWholeUnits(true);
     const flags =
       this.baseFlags |
       (trackCountryBooks === true ? HF_TRACK_COUNTRY_BOOKS : 0) |
-      (omitReceiptFills ? HF_OMIT_RECEIPT_FILLS : 0);
+      (omitReceiptFills ? HF_OMIT_RECEIPT_FILLS : 0) |
+      (skipPrices ? HF_SKIP_PRICES : 0);
     this.flushPatches();
-    return unpackRustMarket(
-      { ...this.input, trackCountryBooks, omitReceiptFills, ...this.snapshotRows() },
+    const result = unpackRustMarket(
+      {
+        ...this.input,
+        trackCountryBooks,
+        omitReceiptFills,
+        spilloverUnitsByOrder: this.spilloverUnitsByOrder,
+        ...this.snapshotRows(),
+      },
       this.packed,
       this.wasmMarket.settle_full(flags)
     );
+    if (this.templateIds.size === 0) return result;
+    const active = (id: string) => !this.templateIds.has(id) || this.buyerOrders.has(id);
+    return {
+      ...result,
+      orders: result.orders.filter((order) => active(order.id)),
+      tradeReceipt: {
+        ...result.tradeReceipt,
+        orders: result.tradeReceipt.orders.filter((order) => active(order.id)),
+      },
+    };
+  }
+
+  wideSeededFills(): Map<string, { units: number; cost: number }> {
+    const values = this.wasmMarket.wide_seeded_fills();
+    const out = new Map<string, { units: number; cost: number }>();
+    for (let i = 0; i < values.length; i += 3)
+      out.set(this.input.orders[values[i]].id, { units: values[i + 1], cost: values[i + 2] });
+    return out;
   }
 
   private snapshotRows() {
@@ -337,7 +399,9 @@ export class PreparedRustMarket {
     for (let i = 0; i < this.input.orders.length; i++) {
       const original = this.input.orders[i];
       const order = this.buyerOrders.get(original.id) ?? original;
-      const units = f64s[marketOrderUnitsSlot(this.packed, i)];
+      const slot = marketOrderUnitsSlot(this.packed, i);
+      const units = f64s[slot];
+      const maximumSpend = order.maximumSpend == null ? undefined : f64s[slot + 2];
       const baseGroup = order.quantityGroup;
       let quantityGroup = baseGroup;
       if (baseGroup) {
@@ -350,10 +414,16 @@ export class PreparedRustMarket {
           }
         }
       }
-      if (order !== original || !Object.is(units, order.units) || quantityGroup !== baseGroup) {
+      if (
+        order !== original ||
+        !Object.is(units, order.units) ||
+        !Object.is(maximumSpend, order.maximumSpend) ||
+        quantityGroup !== baseGroup
+      ) {
         (orders ??= [...this.input.orders])[i] = {
           ...order,
           units,
+          ...(maximumSpend !== undefined ? { maximumSpend } : {}),
           ...(quantityGroup ? { quantityGroup } : {}),
         };
       }
@@ -456,6 +526,8 @@ export function bindPreparedProductionMarket(
     },
     patchBuyerOrdersIfCompatible: (orders: readonly PurchaseOrder[]) =>
       market.patchBuyerOrdersIfCompatible(orders),
+    patchSpilloverUnits: (units: ReadonlyMap<string, number>) => market.patchSpilloverUnits(units),
+    wideSeededFills: () => market.wideSeededFills(),
     orderIndex: (id: string) => market.orderIndex(id),
     creditAccounts,
   };

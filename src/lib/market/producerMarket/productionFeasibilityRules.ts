@@ -4,7 +4,11 @@
  * A bounded-variable simplex keeps one row per commodity, rather than adding
  * one dense row per plant just to enforce its nameplate ceiling.
  */
-import { runRustFeasibleProduction, rustProducerMarketMode } from "./rustBridge";
+import {
+  runRustFeasibleProduction,
+  runRustFeasibleProductionSparse,
+  rustProducerMarketMode,
+} from "./rustBridge";
 
 export interface SparseProductionConstraint {
   available: number;
@@ -33,6 +37,44 @@ export function feasibleProductionSparse(input: {
   }
   if (n === 0) return [];
   if (m === 0) return Array<number>(n).fill(1);
+  if (rustProducerMarketMode() === "on") {
+    const columns: Array<Array<[number, number]>> = Array.from({ length: n }, () => []);
+    const available = new Float64Array(m);
+    for (let i = 0; i < m; i++) {
+      const constraint = input.constraints[i];
+      if (!Number.isFinite(constraint.available) || constraint.available < 0)
+        throw new Error("Invalid production resource constraint");
+      available[i] = constraint.available;
+      for (const [j, value] of constraint.entries) {
+        if (!Number.isInteger(j) || j < 0 || j >= n || !Number.isFinite(value))
+          throw new Error("Invalid production resource constraint");
+        if (value !== 0) columns[j].push([i, value]);
+      }
+    }
+    const colPtr = new Uint32Array(n + 1);
+    for (let j = 0; j < n; j++) colPtr[j + 1] = colPtr[j] + columns[j].length;
+    const rowIdx = new Uint32Array(colPtr[n]);
+    const vals = new Float64Array(colPtr[n]);
+    for (let j = 0; j < n; j++) {
+      let k = colPtr[j];
+      for (const [i, value] of columns[j]) {
+        rowIdx[k] = i;
+        vals[k++] = value;
+      }
+    }
+    const rust = runRustFeasibleProductionSparse({
+      colPtr,
+      rowIdx,
+      vals,
+      available,
+      values: Float64Array.from(input.activities, (a) => a.value),
+      maximumPivots: input.maximumPivots,
+    });
+    if (rust) {
+      if (rust.nonConverged) productionRepairStats.nonConverged++;
+      return reconcileProductionSparse(rust.values, input.constraints);
+    }
+  }
   // Group identical columns in O(nnz) using sparse entries.
   const colNonZeros: string[][] = Array.from({ length: n }, (_, j) => [
     String(input.activities[j].value),
@@ -142,7 +184,6 @@ function reconcileProductionSparse(
     productionRepairStats.uniformScales++;
     for (let j = 0; j < result.length; j++) result[j] *= scale * (1 - 1e-12);
   }
-  if (worst > LOGGED_RESIDUAL) logFeasibilityRepair(worst, scale);
   return result;
 }
 
@@ -161,11 +202,41 @@ export function feasibleProduction(input: {
       throw new Error("Invalid production activity");
     ids.add(a.id);
   }
-  // Avoid JSON-serializing huge dense matrices through the JSON WASM bridge;
-  // column-reduced small/medium problems benefit from Rust simplex, while
-  // large dense matrices stay in V8 typed arrays without JSON overhead.
-  if (rustProducerMarketMode() === "on" && n > 0 && m > 0 && m * n <= 200_000) {
-    const rustResult = runRustFeasibleProduction(input);
+  if (rustProducerMarketMode() === "on" && n > 0 && m > 0) {
+    const colPtr = new Uint32Array(n + 1);
+    const rowIndices: number[] = [];
+    const entries: number[] = [];
+    const available = new Float64Array(m);
+    for (let i = 0; i < m; i++) {
+      const constraint = input.constraints[i];
+      if (
+        !Number.isFinite(constraint.available) ||
+        constraint.available < 0 ||
+        constraint.coefficients.length !== n
+      )
+        throw new Error("Invalid production resource constraint");
+      available[i] = constraint.available;
+    }
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < m; i++) {
+        const value = input.constraints[i].coefficients[j];
+        if (!Number.isFinite(value)) throw new Error("Invalid production resource constraint");
+        if (value !== 0) {
+          rowIndices.push(i);
+          entries.push(value);
+        }
+      }
+      colPtr[j + 1] = rowIndices.length;
+    }
+    const rustResult =
+      runRustFeasibleProductionSparse({
+        colPtr,
+        rowIdx: Uint32Array.from(rowIndices),
+        vals: Float64Array.from(entries),
+        available,
+        values: Float64Array.from(input.activities, (a) => a.value),
+        maximumPivots: input.maximumPivots,
+      }) ?? (m * n <= 200_000 ? runRustFeasibleProduction(input) : null);
     if (rustResult) {
       if (rustResult.nonConverged) productionRepairStats.nonConverged++;
       return rustResult.values;
@@ -352,9 +423,6 @@ export function feasibleProduction(input: {
   // feasible, so the current one is a valid, if not optimal, plan: use it
   // rather than halting the turn, and count it.
   productionRepairStats.nonConverged++;
-  console.warn(
-    `[production] feasibility pivot limit reached (${productionRepairStats.nonConverged} so far): using the last feasible plan`
-  );
   const fallback = Array.from(nonbasic.slice(0, n));
   for (let i = 0; i < m; i++) if (basic[i] < n) fallback[basic[i]] = values[i];
   return reconcileProduction(fallback, input.constraints);
@@ -369,7 +437,7 @@ export function feasibleProduction(input: {
  * consumers, then, if any row is still over, every activity is scaled by one
  * common factor. That always works: all limits are non-negative, so scaling
  * toward the zero opening can only lower a row's net use. Repairs beyond
- * rounding noise are counted and logged.
+ * rounding noise are counted.
  */
 /** Consecutive zero-length pivots after which the solve switches to Bland's rule. */
 const DEGENERATE_PIVOTS_BEFORE_BLAND = 48;
@@ -382,13 +450,6 @@ export const productionRepairStats = {
   nonConverged: 0,
 };
 const NOISE_RESIDUAL = 1e-9;
-const LOGGED_RESIDUAL = 1e-6;
-
-function logFeasibilityRepair(worst: number, scale: number): void {
-  console.warn(
-    `[production] feasibility residual repaired: worst=${worst.toExponential(2)} uniformScale=${scale.toFixed(6)}`
-  );
-}
 
 export function reconcileProduction(
   result: number[],
@@ -444,6 +505,5 @@ export function reconcileProduction(
     productionRepairStats.uniformScales++;
     for (let j = 0; j < result.length; j++) result[j] *= scale * (1 - 1e-12);
   }
-  if (worst > LOGGED_RESIDUAL) logFeasibilityRepair(worst, scale);
   return result;
 }

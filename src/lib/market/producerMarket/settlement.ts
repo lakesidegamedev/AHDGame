@@ -744,11 +744,12 @@ export async function settleProducerTurn(
     // companies a first run would overdraw kept out of buying.
     const freeze = async () => {
       const runStarted = performance.now();
+      const frozenRequest: EconomyInput = { ...production, eligibleOffersByOrder: undefined };
       const payload: FrozenProducerTurn = {
         version: 1,
         createdAt: new Date().toISOString(),
         worldEpoch: input.worldEpoch,
-        request: production,
+        request: frozenRequest,
         bindings: input.bindings,
         targets: input.targets,
         capacities,
@@ -770,7 +771,10 @@ export async function settleProducerTurn(
           clock.lap("advanceEconomyMs"); // total; the economy's own stages are itemised by advanceProducerEconomy
           // Freeze the actual pass count so offline replay does not need a clock.
           // The requested ceiling and stop reason remain in the diagnostics.
-          if (market.planning) production.maximumPlanningPasses = market.planning.passes;
+          if (market.planning) {
+            production.maximumPlanningPasses = market.planning.passes;
+            frozenRequest.maximumPlanningPasses = market.planning.passes;
+          }
           return input.close
             ? applySettlementClose(
                 market,
@@ -897,88 +901,91 @@ export async function settleProducerTurn(
   clock.lap("settleTransitionMs");
   if (settled.status !== "applied" && settled.status !== "replayed")
     throw new Error(settled.error ?? "Producer cash settlement is incomplete");
-  await publishProducerPayables(db, {
+  const publishStarted = performance.now();
+  const payablesPublished = publishProducerPayables(db, {
     worldEpoch: frozen.worldEpoch,
     turn,
     bindings: prepared.bindings,
     openingPayables: prepared.request.payables ?? [],
     closingPayables: prepared.result.payables,
-  });
-  clock.lap("publishPayablesMs");
-  const results = new Map(frozen.result.producers.map((p) => [p.id, p]));
-  // Only turn-owned absolute receipt fields are published here. Replaying a
-  // completed batch changes no cash, stock quantity or user command field.
-  // Targets have distinct sector _ids, so split large cohorts into bounded
-  // concurrent bulk writes to overlap server and network time.
-  {
-    const targets = frozen.targets;
-    const ops = targets.map((target) => ({
-      updateOne: {
-        filter: {
-          // Keyed by sector id only: a sector sold or spun off mid-turn keeps
-          // its physical receipt. Cash still settled with the frozen owner.
-          _id: new ObjectId(target.sectorId),
-          $or: [
-            {
-              "producerSettlement.worldEpoch": frozen.worldEpoch,
-              "producerSettlement.turn": turn,
-              "producerCapacity.worldEpoch": frozen.worldEpoch,
-              "producerCapacity.turn": turn,
-              capitalStock: capacities.get(target.producerId)!.state.ownedDailyUnits,
-              capacityBookAnchor: capacities.get(target.producerId)!.state.paidBookAnchor,
-              "producerInventory.worldEpoch": frozen.worldEpoch,
-              "producerInventory.turn": turn,
-            },
-            {
-              "producerCapacity.worldEpoch": frozen.worldEpoch,
-              "producerCapacity.turn": target.capacity.completedTurn,
-              capitalStock: target.capacity.ownedDailyUnits,
-              capacityBookAnchor: target.capacity.paidBookAnchor,
-              "producerInventory.worldEpoch": frozen.worldEpoch,
-              "producerInventory.turn": target.capacity.completedTurn,
-              $or: [
-                { producerSettlement: { $exists: false } },
-                {
-                  "producerSettlement.worldEpoch": frozen.worldEpoch,
-                  "producerSettlement.turn": { $lt: turn },
-                },
-              ],
-            },
-          ],
-        },
-        update: {
-          $set: {
-            ...physicalWrite(target, capacities.get(target.producerId)!),
-            producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
-            producerInventory: closingInventories.get(target.producerId),
-            producerSettlement: {
-              ...results.get(target.producerId)!,
-              worldEpoch: frozen.worldEpoch,
-              turn,
+  }).then(() => addStageTiming(timings, "publishPayablesMs", performance.now() - publishStarted));
+  const sectorsPublished = (async () => {
+    const results = new Map(frozen.result.producers.map((p) => [p.id, p]));
+    // Only turn-owned absolute receipt fields are published here. Replaying a
+    // completed batch changes no cash, stock quantity or user command field.
+    // Targets have distinct sector _ids, so split large cohorts into bounded
+    // concurrent bulk writes to overlap server and network time.
+    {
+      const targets = frozen.targets;
+      const ops = targets.map((target) => ({
+        updateOne: {
+          filter: {
+            // Keyed by sector id only: a sector sold or spun off mid-turn keeps
+            // its physical receipt. Cash still settled with the frozen owner.
+            _id: new ObjectId(target.sectorId),
+            $or: [
+              {
+                "producerSettlement.worldEpoch": frozen.worldEpoch,
+                "producerSettlement.turn": turn,
+                "producerCapacity.worldEpoch": frozen.worldEpoch,
+                "producerCapacity.turn": turn,
+                capitalStock: capacities.get(target.producerId)!.state.ownedDailyUnits,
+                capacityBookAnchor: capacities.get(target.producerId)!.state.paidBookAnchor,
+                "producerInventory.worldEpoch": frozen.worldEpoch,
+                "producerInventory.turn": turn,
+              },
+              {
+                "producerCapacity.worldEpoch": frozen.worldEpoch,
+                "producerCapacity.turn": target.capacity.completedTurn,
+                capitalStock: target.capacity.ownedDailyUnits,
+                capacityBookAnchor: target.capacity.paidBookAnchor,
+                "producerInventory.worldEpoch": frozen.worldEpoch,
+                "producerInventory.turn": target.capacity.completedTurn,
+                $or: [
+                  { producerSettlement: { $exists: false } },
+                  {
+                    "producerSettlement.worldEpoch": frozen.worldEpoch,
+                    "producerSettlement.turn": { $lt: turn },
+                  },
+                ],
+              },
+            ],
+          },
+          update: {
+            $set: {
+              ...physicalWrite(target, capacities.get(target.producerId)!),
+              producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
+              producerInventory: closingInventories.get(target.producerId),
+              producerSettlement: {
+                ...results.get(target.producerId)!,
+                worldEpoch: frozen.worldEpoch,
+                turn,
+              },
             },
           },
         },
-      },
-    }));
-    const SECTOR_WRITE_BATCH = 1500;
-    let matchedCount = 0;
-    if (ops.length <= SECTOR_WRITE_BATCH) {
-      const published = await sectors.bulkWrite(ops, { ordered: false });
-      matchedCount = published.matchedCount;
-    } else {
-      const chunks: (typeof ops)[] = [];
-      for (let i = 0; i < ops.length; i += SECTOR_WRITE_BATCH) {
-        chunks.push(ops.slice(i, i + SECTOR_WRITE_BATCH));
+      }));
+      const SECTOR_WRITE_BATCH = 500;
+      let matchedCount = 0;
+      if (ops.length <= SECTOR_WRITE_BATCH) {
+        const published = await sectors.bulkWrite(ops, { ordered: false });
+        matchedCount = published.matchedCount;
+      } else {
+        const chunks: (typeof ops)[] = [];
+        for (let i = 0; i < ops.length; i += SECTOR_WRITE_BATCH) {
+          chunks.push(ops.slice(i, i + SECTOR_WRITE_BATCH));
+        }
+        await runInLanes(chunks, 8, async (batch) => {
+          const published = await sectors.bulkWrite(batch, { ordered: false });
+          matchedCount += published.matchedCount;
+        });
       }
-      await runInLanes(chunks, 4, async (batch) => {
-        const published = await sectors.bulkWrite(batch, { ordered: false });
-        matchedCount += published.matchedCount;
-      });
+      if (matchedCount !== targets.length)
+        throw new Error("Producer receipt publication lost its target");
     }
-    if (matchedCount !== targets.length)
-      throw new Error("Producer receipt publication lost its target");
-  }
-  clock.lap("sectorBulkWriteMs");
+  })().then(() => addStageTiming(timings, "sectorBulkWriteMs", performance.now() - publishStarted));
+  await Promise.all([payablesPublished, sectorsPublished]);
+  clock.lap("publishMs");
   // Only the call that froze this turn records timings; replays and resumes skip them.
   const stageTimingsMs = claimedPayload
     ? { ...roundStageTimings(timings), settleTotalMs: Math.round(performance.now() - startedAt) }

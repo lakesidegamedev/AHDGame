@@ -94,7 +94,7 @@ export function attributeCountryBooks(input: {
 }): { books: CountryBookAttribution[]; companies: CompanyBookRow[] } {
   const books = new Map<string, CountryBookAttribution>();
   const book = (countryId: string, commodity: string) => {
-    const key = JSON.stringify([countryId, commodity]);
+    const key = `${countryId}\0${commodity}`;
     let b = books.get(key);
     if (!b) {
       b = { countryId, commodity, supplyBy: {}, demandBy: {}, requestedBy: {}, filledBy: {} };
@@ -104,7 +104,7 @@ export function attributeCountryBooks(input: {
   };
   const companies = new Map<string, CompanyBookRow>();
   const company = (countryId: string, commodity: string, accountId: string) => {
-    const key = JSON.stringify([countryId, commodity, accountId]);
+    const key = `${countryId}\0${commodity}\0${accountId}`;
     let c = companies.get(key);
     if (!c) {
       c = { countryId, commodity, accountId, offered: 0, sold: 0, requested: 0, filled: 0 };
@@ -214,7 +214,7 @@ export function marketAttributionGaps(
   >[],
   attribution: readonly CountryBookAttribution[]
 ): MarketAttributionGap[] {
-  const parts = new Map(attribution.map((a) => [JSON.stringify([a.countryId, a.commodity]), a]));
+  const parts = new Map(attribution.map((a) => [`${a.countryId}\0${a.commodity}`, a]));
   const gaps: MarketAttributionGap[] = [];
   const check = (
     row: (typeof books)[number],
@@ -228,7 +228,7 @@ export function marketAttributionGaps(
       gaps.push({ countryId: row.countryId, commodity: row.commodity, measure, total, attributed });
   };
   for (const row of books) {
-    const a = parts.get(JSON.stringify([row.countryId, row.commodity]));
+    const a = parts.get(`${row.countryId}\0${row.commodity}`);
     check(row, "supply", row.supply, a?.supplyBy);
     check(row, "demand", row.demand, a?.demandBy);
     check(row, "requested", row.requested, a?.requestedBy);
@@ -250,7 +250,7 @@ export function scaleUnits(units: UnitsByKind, factor: number): UnitsByKind {
  * own sites come out of that offer, so they do not change it. Part of the
  * company supply, on the same per-turn basis; kept apart
  * so screens can tell new output from an old stock overhang. Keyed by
- * JSON [countryId, commodity]; books without stock are absent.
+ * country and commodity; books without stock are absent.
  */
 export function carriedStockByBook(
   producers: readonly {
@@ -272,7 +272,7 @@ export function carriedStockByBook(
     for (const x of p.products) {
       const stock = positive(x.offeredUnits) - positive(x.producedUnits);
       if (!(stock > 1e-9)) continue;
-      const key = JSON.stringify([countryId, x.commodity]);
+      const key = `${countryId}\0${x.commodity}`;
       out.set(key, (out.get(key) ?? 0) + stock);
     }
   }
@@ -286,7 +286,7 @@ export function withCarriedStock(
 ): CountryBookAttribution[] {
   return books.map((b) => {
     const units = Math.min(
-      stock.get(JSON.stringify([b.countryId, b.commodity])) ?? 0,
+      stock.get(`${b.countryId}\0${b.commodity}`) ?? 0,
       b.supplyBy.company ?? 0
     );
     return units > 0 ? { ...b, carriedStock: units } : b;

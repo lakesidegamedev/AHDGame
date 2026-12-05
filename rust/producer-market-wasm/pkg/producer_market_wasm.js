@@ -179,6 +179,15 @@ class PreparedBinMarket {
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
         return v1;
     }
+    /**
+     * @returns {Float64Array}
+     */
+    wide_seeded_fills() {
+        const ret = wasm.preparedbinmarket_wide_seeded_fills(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
 }
 if (Symbol.dispose) PreparedBinMarket.prototype[Symbol.dispose] = PreparedBinMarket.prototype.free;
 exports.PreparedBinMarket = PreparedBinMarket;
@@ -208,6 +217,36 @@ function feasible_production_json(input_json) {
     }
 }
 exports.feasible_production_json = feasible_production_json;
+
+/**
+ * @param {Uint32Array} col_ptr
+ * @param {Uint32Array} row_idx
+ * @param {Float64Array} vals
+ * @param {Float64Array} available
+ * @param {Float64Array} values
+ * @param {number} max_pivots
+ * @returns {Float64Array}
+ */
+function feasible_production_sparse_bin(col_ptr, row_idx, vals, available, values, max_pivots) {
+    const ptr0 = passArray32ToWasm0(col_ptr, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passArray32ToWasm0(row_idx, wasm.__wbindgen_malloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passArrayF64ToWasm0(vals, wasm.__wbindgen_malloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passArrayF64ToWasm0(available, wasm.__wbindgen_malloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ptr4 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+    const len4 = WASM_VECTOR_LEN;
+    const ret = wasm.feasible_production_sparse_bin(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, max_pivots);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v6 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v6;
+}
+exports.feasible_production_sparse_bin = feasible_production_sparse_bin;
 
 /**
  * @param {Uint32Array} u32s

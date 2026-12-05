@@ -15,9 +15,48 @@ export type RustMarketInput = SettleProducerMarketStageContext["input"];
 
 interface ProducerMarketWasmModule {
   feasible_production_json(inputJson: string): string;
+  feasible_production_sparse_bin(
+    colPtr: Uint32Array,
+    rowIdx: Uint32Array,
+    vals: Float64Array,
+    available: Float64Array,
+    values: Float64Array,
+    maxPivots: number
+  ): Float64Array;
   settle_producer_market_json(inputJson: string): string;
   settle_producer_market_bin(u32s: Uint32Array, f64s: Float64Array): Uint8Array;
   PreparedBinMarket?: new (u32s: Uint32Array, f64s: Float64Array) => PreparedBinMarketBinding;
+}
+
+export function runRustFeasibleProductionSparse(input: {
+  values: Float64Array;
+  available: Float64Array;
+  colPtr: Uint32Array;
+  rowIdx: Uint32Array;
+  vals: Float64Array;
+  maximumPivots?: number;
+}): { values: number[]; nonConverged: boolean } | null {
+  if (
+    input.maximumPivots !== undefined &&
+    (!Number.isSafeInteger(input.maximumPivots) ||
+      input.maximumPivots < 1 ||
+      input.maximumPivots > 0xffff_ffff)
+  )
+    throw new Error("Invalid production pivot limit");
+  const mod = loadWasmModule();
+  if (!mod?.feasible_production_sparse_bin) return null;
+  const result = mod.feasible_production_sparse_bin(
+    input.colPtr,
+    input.rowIdx,
+    input.vals,
+    input.available,
+    input.values,
+    input.maximumPivots ?? 0
+  );
+  return {
+    values: Array.from(result.subarray(0, -1)),
+    nonConverged: result[result.length - 1] !== 0,
+  };
 }
 
 export interface PreparedBinMarketBinding {
@@ -34,6 +73,7 @@ export interface PreparedBinMarketBinding {
   settle_credit(): Float64Array;
   settle_store(): Float64Array;
   settle_full(flags: number): Uint8Array;
+  wide_seeded_fills(): Float64Array;
 }
 
 let cachedModule: ProducerMarketWasmModule | null | undefined;
@@ -524,7 +564,12 @@ export function packRustMarket(input: RustMarketInput, owned: boolean) {
   // Spillover units by order
   const spOrderIdxs: number[] = [];
   const spUnits: number[] = [];
-  if (input.spilloverUnitsByOrder && (owned || input.trackCountryBooks)) {
+  if (owned) {
+    for (const [id, oi] of orderIdxById) {
+      spOrderIdxs.push(oi);
+      spUnits.push(input.spilloverUnitsByOrder?.get(id) ?? 0);
+    }
+  } else if (input.spilloverUnitsByOrder && input.trackCountryBooks) {
     for (const [id, u] of input.spilloverUnitsByOrder) {
       const oi = orderIdxById.get(id);
       if (oi !== undefined) {
