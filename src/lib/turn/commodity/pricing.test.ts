@@ -607,4 +607,25 @@ describe("decoupled funded price pace, smoothing and attribution reconciliation"
     expect(retry.priceAttribution).toEqual(first.priceAttribution);
     expect(retry.scarcityMult).toBe(first.scarcityMult);
   });
+
+  it("moves funded published prices toward real traded laneClearingPrices and unwinds frozen scarcityMult", () => {
+    const before = commodityPrice({
+      commodity: "oil",
+      basePrice: 80,
+      globalPrice: 500,
+      scarcityMult: 6.25,
+    });
+    const ctx = pricingContext(
+      { supply: 1000, demand: 1000 },
+      {
+        fundedPricing: true,
+        laneClearingPrices: { "oil|world": 180 },
+        fundedPricePace: { maxMove: 0.15, maxMultiplier: 10 },
+        existingPriceMap: new Map([["oil", before]]),
+      }
+    );
+    const out = priceCommodity(ctx, "oil", new Set()).priceOp.updateOne.update.$set;
+    expect(out.globalPrice).toBeLessThan(500);
+    expect(out.scarcityMult).toBeLessThan(6.25);
+  });
 });
