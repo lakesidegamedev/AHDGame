@@ -81,15 +81,14 @@ async function checkCollectionCash(
   const paths = [...group.paths].filter(
     (path) => ![...group.paths].some((parent) => path.startsWith(`${parent}.`))
   );
-  const rows = await moneyMoveTargetsCollection<CashTarget>(db, name)
-    .find(
-      { _id: { $in: [...group.ids.values()] } },
-      {
-        projection: Object.fromEntries(["_id", ...paths, ...extraFields].map((path) => [path, 1])),
-        batchSize: name === "corporations" || name === "producerEconomyAccounts" ? 5000 : 1000,
-      }
-    )
-    .toArray();
+  const cursor = moneyMoveTargetsCollection<CashTarget>(db, name).find(
+    { _id: { $in: [...group.ids.values()] } },
+    { projection: Object.fromEntries(["_id", ...paths, ...extraFields].map((path) => [path, 1])) }
+  );
+  if (typeof cursor.batchSize === "function") {
+    cursor.batchSize(name === "corporations" || name === "producerEconomyAccounts" ? 5000 : 1000);
+  }
+  const rows = await cursor.toArray();
   const byId = new Map(rows.map((row) => [idKey(row._id), row]));
   const valid = group.legs.every((leg) => {
     const row = byId.get(idKey(leg.filter!._id));
