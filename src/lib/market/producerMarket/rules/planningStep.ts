@@ -25,15 +25,15 @@ export function dampProducerPlanningStep(
   oscillationBound = Infinity
 ): number {
   const delta = target - previous;
-  if (reversalCount >= 2)
-    return (
-      previous +
-      Math.sign(delta) * Math.min(Math.abs(delta) / (reversalCount + 1), oscillationBound)
+  const reversed = reverses(delta, previousDelta);
+  if (reversalCount >= 2 || reversed) {
+    // Keep the 1/4 reversal bound while capping ongoing multi-step cycles by oscillationBound.
+    const step = Math.min(
+      reversed ? Math.abs(previousDelta) / 4 : Math.abs(delta) / (reversalCount + 1),
+      reversed ? Math.abs(delta) / 2 : oscillationBound,
+      reversalCount >= 2 ? oscillationBound : Infinity
     );
-  if (reverses(delta, previousDelta)) {
-    // Bound a reversal by the last step so even a discontinuous target settles.
-    const limit = Math.abs(previousDelta) / 4;
-    return previous + Math.sign(delta) * Math.min(Math.abs(delta) / 2, limit);
+    return previous + Math.sign(delta) * step;
   }
   return target <= previous ? target : (previous + target) / 2;
 }
