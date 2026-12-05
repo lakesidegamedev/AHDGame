@@ -371,8 +371,13 @@ export function OrderBookCard({
         )}
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-card-border/70 px-4 py-2 sm:grid-cols-3 lg:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-card-border/70 px-4 py-2 sm:grid-cols-3 lg:grid-cols-6">
         {money("Per lot", formatAmount(order.pricePerLot))}
+        {money(
+          "Earned",
+          formatAmount(order.earned),
+          "Revenue so far: lots delivered x the struck price"
+        )}
         {money(
           "Margin",
           margin == null ? "n/a" : formatAmount(margin),

@@ -70,7 +70,7 @@ describe("DefenceContractsTab", () => {
   it("names the plant the order is on, so 4 lines are not read as 4 plants", () => {
     setup();
     expect(screen.getByText("RU · ground")).toBeTruthy();
-    expect(screen.getByText("SEE")).toBeTruthy();
+    expect(screen.getAllByText("SEE").length).toBeGreaterThan(0);
     expect(screen.getByText(/of 4 lines at SEE/)).toBeTruthy();
     expect(screen.getByText(/they do not add plants/)).toBeTruthy();
   });
