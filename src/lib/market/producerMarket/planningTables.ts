@@ -127,11 +127,16 @@ export function buildPlanningTables(input: {
     });
   });
   const planningInputs: PlanningInputRow[][] = planPlanningInputs.map((rows) => {
-    const used = rows.filter((row) => row.unitsPerOutput > 0);
-    const weights = used.map((row) =>
-      Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice))
-    );
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    const used: typeof rows = [];
+    const weights: number[] = [];
+    let total = 0;
+    for (const row of rows) {
+      if (!(row.unitsPerOutput > 0)) continue;
+      used.push(row);
+      const weight = Math.max(0, row.unitsPerOutput * Math.max(0, row.maximumUnitPrice));
+      weights.push(weight);
+      total += weight;
+    }
     return used.map((row, k) => ({
       unitsPerOutput: row.unitsPerOutput,
       maximumUnitPrice: row.maximumUnitPrice,

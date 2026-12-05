@@ -208,11 +208,17 @@ export function buildProducerInputOrders({
   // turn; pre-build monomorphic base order objects once so every trial's
   // inputOrders() call avoids conditional spreads and repeated map lookups.
   let totalInputOrderCount = 0;
-  const inputOrderTemplates = plans.flatMap((p) =>
-    p.inputs.map((recipe) => {
+  const inputOrderTemplates = plans.flatMap((p) => {
+    const stockByCommodity = new Map<string, number>();
+    for (const stock of p.inputStock)
+      stockByCommodity.set(
+        stock.commodity,
+        (stockByCommodity.get(stock.commodity) ?? 0) + stock.units
+      );
+    const country = countryOfProducer?.(p.id);
+    const internalAccounting = internalAccountingAccounts.has(p.accountId);
+    return p.inputs.map((recipe) => {
       const id = JSON.stringify([p.id, "input", recipe.commodity]);
-      const country = countryOfProducer?.(p.id);
-      const internalAccounting = internalAccountingAccounts.has(p.accountId);
       const publicEligible = input.eligibleOffersByOrder?.[id];
       const basePublicOrder: PurchaseOrder = {
         id,
@@ -242,20 +248,16 @@ export function buildProducerInputOrders({
         return { reservation, baseReservedOrder };
       });
       totalInputOrderCount += 1 + reserved.length;
-      let stock = 0;
-      for (let si = 0; si < p.inputStock.length; si++) {
-        if (p.inputStock[si].commodity === recipe.commodity) stock += p.inputStock[si].units;
-      }
       return {
         planId: p.id,
         unitsPerOutput: recipe.unitsPerOutput,
         id,
-        stock,
+        stock: stockByCommodity.get(recipe.commodity) ?? 0,
         basePublicOrder,
         reserved,
       };
-    })
-  );
+    });
+  });
   const inputOrders = (): PurchaseOrder[] => {
     const out = new Array<PurchaseOrder>(totalInputOrderCount);
     let pos = 0;

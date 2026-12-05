@@ -805,6 +805,7 @@ export function unpackRustMarket(
   }
 
   const offersOut: ProducerMarketResult["offers"] = new Array(outNumOffers);
+  const offerIds = new Array<string>(outNumOffers);
   for (let i = 0; i < outNumOffers; i++) {
     const soldUnits = outF64[rf++];
     const internalDeliveredUnits = outF64[rf++];
@@ -812,7 +813,7 @@ export function unpackRustMarket(
     const revenue = outF64[rf++];
     const internalValue = outF64[rf++];
     const row: ProducerMarketResult["offers"][number] = {
-      id: input.offers[i].id,
+      id: (offerIds[i] = input.offers[i].id),
       offeredUnits: f64s[marketOfferUnitsSlot(packed, i)],
       soldUnits,
       internalDeliveredUnits,
@@ -824,13 +825,14 @@ export function unpackRustMarket(
   }
 
   const ordersOut: ProducerMarketResult["orders"] = new Array(outNumOrders);
+  const orderIds = new Array<string>(outNumOrders);
   for (let i = 0; i < outNumOrders; i++) {
     const deliveredUnits = outF64[rf++];
     const cost = outF64[rf++];
     const internalCost = outF64[rf++];
     const internalDeliveredUnits = outF64[rf++];
     const row: ProducerMarketResult["orders"][number] = {
-      id: input.orders[i].id,
+      id: (orderIds[i] = input.orders[i].id),
       requestedUnits: input.orders[i].units,
       deliveredUnits,
       cost,
@@ -870,14 +872,13 @@ export function unpackRustMarket(
     const s1 = outU32[supOffsetsBase + s + 1];
     const ids: string[] = new Array(s1 - s0);
     for (let k = s0; k < s1; k++) {
-      ids[k - s0] = input.offers[outU32[supElemsBase + k]].id;
+      ids[k - s0] = offerIds[outU32[supElemsBase + k]];
     }
     supSetTable[s] = ids;
   }
   ru += outTotalSupElems;
 
   const fills: ProducerTradeReceipt["fills"] = new Array(outNumFills);
-  const inputOrdersArr = input.orders;
   for (let i = 0; i < outNumFills; i++) {
     const unitPrice = outF64[rf++];
     const units = outF64[rf++];
@@ -891,7 +892,7 @@ export function unpackRustMarket(
     const sb = outU32[ub + 5];
     const supSetIdx = outU32[ub + 6];
     const fill: ProducerTradeReceipt["fills"][number] = {
-      orderId: inputOrdersArr[oi].id,
+      orderId: orderIds[oi],
       kind: (fl & FL_INTERNAL) !== 0 ? "internalTransfer" : "sale",
       unitPrice,
       units,
@@ -917,7 +918,7 @@ export function unpackRustMarket(
       const units = outF64[rf++];
       const fi = outU32[ru++];
       const oi = outU32[ru++];
-      arr[i] = { offerId: input.offers[fi].id, orderId: input.orders[oi].id, units };
+      arr[i] = { offerId: offerIds[fi], orderId: orderIds[oi], units };
     }
     arr.sort((a, b) => compareId(a.offerId, b.offerId) || compareId(a.orderId, b.orderId));
     internalDeliveries = arr;

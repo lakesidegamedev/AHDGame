@@ -831,7 +831,8 @@ function* replayTrades(
   accountId: string | undefined,
   withIds: boolean
 ): Generator<ProducerTrade | ProducerTradeFlow> {
-  const orders = new Map(receipt.orders.map((order) => [order.id, order]));
+  const orders = new Map<string, PurchaseOrder>();
+  for (const order of receipt.orders) orders.set(order.id, order);
   const poolByOffer = new Map<string, ProducerSupplyPool>();
   const pools = new Map<string, ProducerSupplyPool>();
   const blockedPairs = new Map(
@@ -842,24 +843,27 @@ function* replayTrades(
     if (blocked.size) restrictedAccounts.add(account);
     for (const other of blocked) restrictedAccounts.add(other);
   }
+  const books = new Map<string, ProducerOffer[]>();
+  const offersById = new Map<string, ProducerOffer>();
   for (const offer of receipt.offers) {
+    offersById.set(offer.id, offer);
     const key = JSON.stringify([offer.commodity, offer.book, offer.unitPrice]);
     const pool = pools.get(key) ?? new ProducerSupplyPool();
     pool.add(offer.id, Math.min(offer.units, offer.deliverableUnits ?? offer.units));
     pools.set(key, pool);
     poolByOffer.set(offer.id, pool);
+    const book = bookKey(offer.commodity, offer.book);
+    let rows = books.get(book);
+    if (!rows) {
+      rows = [];
+      books.set(book, rows);
+    }
+    rows.push(offer);
   }
   const remaining = {
     get: (id: string) => poolByOffer.get(id)!.remaining(id),
     set: (id: string, units: number) => poolByOffer.get(id)!.setRemaining(id, units),
   };
-  const books = new Map<string, ProducerOffer[]>();
-  for (const offer of receipt.offers) {
-    const key = bookKey(offer.commodity, offer.book);
-    const rows = books.get(key) ?? [];
-    rows.push(offer);
-    books.set(key, rows);
-  }
   // The replay asks for one price level at a time: an ordinary order can only
   // take offers posted at the fill's price, so a book-wide filter every fill
   // is quadratic in offers × fills. Bucket each book by posted price once,
@@ -875,7 +879,6 @@ function* replayTrades(
     }
     priceBuckets.set(key, byPrice);
   }
-  const offersById = new Map(receipt.offers.map((o) => [o.id, o]));
   // A fill naming its suppliers draws only on them, so it is replayed from
   // those offers in book order instead of filtering the whole price level.
   const bookRank = new Map<ProducerOffer, number>();
@@ -885,13 +888,17 @@ function* replayTrades(
       bookRank.set(offer, rank);
       bookOf.set(offer, key);
     });
+  const seenSupplierIds = new Set<string>();
   const namedSuppliers = (
     ids: readonly string[],
     book: string,
     unitPrice: number | null
   ): ProducerOffer[] => {
     const named: ProducerOffer[] = [];
-    for (const id of new Set(ids)) {
+    seenSupplierIds.clear();
+    for (const id of ids) {
+      if (seenSupplierIds.has(id)) continue;
+      seenSupplierIds.add(id);
       const offer = offersById.get(id);
       if (!offer || bookOf.get(offer) !== book) continue;
       if (unitPrice != null && !sameValueZero(offer.unitPrice, unitPrice)) continue;
