@@ -17,6 +17,11 @@ import { measureCorporateLaborPool, type EmploymentState } from "@/lib/labour/ru
 import type { FundedCountryBookRow } from "@/lib/market/producerMarket/fundedBookRules";
 import type { HouseholdSpec } from "@/lib/market/producerMarket/householdDemandRules";
 import {
+  FUNDED_BUYER_PRICE_HEADROOM,
+  withHouseholdBidCeiling,
+} from "@/lib/market/producerMarket/householdRules";
+import { DEFAULT_HOUSEHOLD_PRICE_HEADROOM } from "@/lib/market/producerMarket/tieredHouseholdDemandRules";
+import {
   householdSpendingPowerOn,
   spendingPowerTopUps,
   type SpendingPowerPlant,
@@ -821,9 +826,13 @@ export function reconcileRampHouseholdsWithConfirmedTransfers(input: {
     input.confirmed.remainingBroadMoneyAnchorByCountry
   );
   if (rebuilt.tieredHouseholdSpecs.length > 0) {
+    const withCeiling = withHouseholdBidCeiling(
+      rebuilt.tieredHouseholdSpecs,
+      FUNDED_BUYER_PRICE_HEADROOM / DEFAULT_HOUSEHOLD_PRICE_HEADROOM
+    );
     const nextHouseholds = input.publicTransitOn
-      ? rebuilt.tieredHouseholdSpecs.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
-      : rebuilt.tieredHouseholdSpecs;
+      ? withCeiling.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
+      : withCeiling;
     if (eligibleByKey.size > 0) {
       for (const h of nextHouseholds) {
         for (const p of h.products) {
