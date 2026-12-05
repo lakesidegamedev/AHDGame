@@ -213,9 +213,7 @@ async function deployBondReserve(
      */
     bondPools?: Map<CurrencyCode, BondMarketPool>;
     /**
-     * Pass-level sink for the fund-subject ledger rows of settled purchases.
-     * Those rows already commit after the purchase transaction, so the caller
-     * writes them once for the pass instead of once per fund.
+     * Pass-level sink for ledger rows from purchases that settle individually.
      */
     ledgerSink?: TxInput[];
   }
@@ -417,6 +415,7 @@ async function deployBondReserve(
         if (!session) throw new Error("Bond batch requires a transaction");
         await settleBondPurchasesInTransaction(tx, session, fund, planned);
         await insertFundTransactionsBulk(tx, transactions);
+        // The fund's cash witness must commit with its debit.
         if (ledgerEntries.length > 0)
           await emitTxBulk(tx, ledgerEntries, thresholds ?? (await loadTxThresholds(tx)));
       });

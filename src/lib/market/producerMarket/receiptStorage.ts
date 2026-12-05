@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 import type { Db } from "mongodb";
 import { producerEconomyTurnChunksCollection } from "@/lib/db/repositories/producerEconomyTurnChunks";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 
 interface ReceiptChunk {
   _id: string;
@@ -29,6 +30,43 @@ const hash = (value: string | Uint8Array) => createHash("sha256").update(value).
 const encode = (json: string) => gzipSync(json, { level: 1 }).toString("base64");
 const decode = (payload: string, limit: number) =>
   gunzipSync(Buffer.from(payload, "base64"), { maxOutputLength: limit });
+
+const JSON_ESCAPE_RE = /[\\"\p{Cc}\ud800-\udfff]/u;
+
+/**
+ * Serialize primitive receipt rows without allocating a recursively visited copy.
+ */
+function serializePlainPrimitiveObject(item: object): string | null {
+  if (Object.getPrototypeOf(item) !== Object.prototype) return null;
+  const rec = item as Record<string, unknown>;
+  if ("$producerReceiptArray" in rec || "$producerReceiptVersion" in rec)
+    throw new Error("Reserved producer receipt field");
+  if (typeof rec.toJSON === "function") return null;
+  let out = "{";
+  let first = true;
+  for (const key in rec) {
+    if (!Object.prototype.hasOwnProperty.call(rec, key)) continue;
+    if (key === "__proto__") return null;
+    const val = rec[key];
+    if (val === undefined) continue;
+    const t = typeof val;
+    if (t === "object" && val !== null) return null;
+    if (t === "function" || t === "symbol" || t === "bigint") return null;
+    if (first) first = false;
+    else out += ",";
+    out += JSON_ESCAPE_RE.test(key) ? `${JSON.stringify(key)}:` : `"${key}":`;
+    if (typeof val === "string") {
+      out += JSON_ESCAPE_RE.test(val) ? JSON.stringify(val) : `"${val}"`;
+    } else if (t === "number") {
+      out += Number.isFinite(val) ? String(val) : "null";
+    } else if (t === "boolean") {
+      out += val ? "true" : "false";
+    } else {
+      out += "null";
+    }
+  }
+  return out + "}";
+}
 
 export function encodeReceipt(value: unknown, checkBudget?: () => void): EncodedReceipt {
   const chunks = new Map<string, ReceiptChunk>();
@@ -93,8 +131,18 @@ export function encodeReceipt(value: unknown, checkBudget?: () => void): Encoded
           // Compact nested supplier lists before serializing their containing row.
           // Otherwise every order/fill repeats the complete route graph.
           const row = item[index];
-          const visitedRow = row !== null && typeof row === "object" ? visit(row) : row;
-          const json = JSON.stringify(visitedRow);
+          let json: string | undefined;
+          if (row !== null && typeof row === "object") {
+            if ((visited++ & 1023) === 0) checkBudget?.();
+            const fast = serializePlainPrimitiveObject(row);
+            if (fast !== null) {
+              json = fast;
+            } else {
+              json = JSON.stringify(visit(row));
+            }
+          } else {
+            json = JSON.stringify(row);
+          }
           if (json === undefined) throw new Error("Unserializable producer receipt row");
           const size = Buffer.byteLength(json) + 1;
           if (size + 2 > ARRAY_CHUNK_BYTES)
@@ -217,16 +265,26 @@ export async function stageReceiptChunks(
   if (!chunks.length) return;
   checkBudget?.();
   // Content hash is the primary key. Mongo's built-in unique _id index is sufficient.
-  await producerEconomyTurnChunksCollection<ReceiptChunk>(db).bulkWrite(
-    chunks.map((chunk) => ({
-      updateOne: { filter: { _id: chunk._id }, update: { $setOnInsert: chunk }, upsert: true },
-    })),
-    { ordered: false }
-  );
+  // Split large chunk sets into bounded parallel batches to overlap wire and server time.
+  const collection = producerEconomyTurnChunksCollection<ReceiptChunk>(db);
+  const ops = chunks.map((chunk) => ({
+    updateOne: { filter: { _id: chunk._id }, update: { $setOnInsert: chunk }, upsert: true },
+  }));
+  const CHUNK_WRITE_LANES = 4;
+  if (ops.length <= 8) {
+    await collection.bulkWrite(ops, { ordered: false });
+  } else {
+    const batchSize = Math.ceil(ops.length / CHUNK_WRITE_LANES);
+    const batches: (typeof ops)[] = [];
+    for (let i = 0; i < ops.length; i += batchSize) {
+      batches.push(ops.slice(i, i + batchSize));
+    }
+    await runInLanes(batches, CHUNK_WRITE_LANES, async (batch) => {
+      await collection.bulkWrite(batch, { ordered: false });
+    });
+  }
   const expected = new Map(chunks.map((chunk) => [chunk._id, encodedChunks.get(chunk)]));
-  const stored = producerEconomyTurnChunksCollection<ReceiptChunk>(db)
-    .find({ _id: { $in: chunks.map((chunk) => chunk._id) } })
-    .batchSize(64);
+  const stored = collection.find({ _id: { $in: chunks.map((chunk) => chunk._id) } }).batchSize(64);
   let count = 0;
   for await (const chunk of stored) {
     checkBudget?.();

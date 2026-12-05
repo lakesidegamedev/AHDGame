@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import * as makeDoRules from "./makeDoRules";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
 
 function request() {
@@ -80,6 +81,42 @@ describe("production planning execution limits", () => {
       siteChanges: [],
     });
     expect(elapsedMs).toHaveBeenCalledTimes(2);
+  });
+
+  it("converges when one site's clearing target oscillates across a shortage threshold", () => {
+    const input = request();
+    const [factory] = input.producers;
+    factory.inputStock = [{ commodity: "energy", units: 90, value: 90 }];
+    input.producers = [factory];
+    input.externalOrders = [];
+    // The pre-pass can see this supply, but the bid cannot buy it in clearing.
+    const externalOffers = [
+      {
+        id: "premium-energy",
+        accountId: "power",
+        commodity: "energy",
+        book: "world",
+        units: 10,
+        unitPrice: 2,
+      },
+    ];
+    const targets = vi
+      .spyOn(makeDoRules, "makeDoOutput")
+      .mockImplementation((plan, [energy]) => (energy.fill > 90 / 99.328 ? plan : plan * 0.9916));
+    try {
+      const { planning } = advanceProducerEconomy({ ...input, externalOffers });
+      expect(planning).toMatchObject({
+        passes: 5,
+        converged: true,
+        stopReason: "converged",
+        siteChanges: [],
+      });
+      expect(targets.mock.results.map(({ value }) => value)).toEqual([
+        99.16, 100, 99.16, 100, 99.16,
+      ]);
+    } finally {
+      targets.mockRestore();
+    }
   });
 
   it("completes clearing at a runtime cutoff and can replay the actual pass count without a clock", () => {

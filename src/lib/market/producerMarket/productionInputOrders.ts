@@ -206,62 +206,76 @@ export function buildProducerInputOrders({
       .map((p) => p.accountId)
   );
   // Everything about a plant's input orders except the units is fixed for the
-  // turn; only the units follow the plan, so the rest is worked out once.
+  // turn; pre-build monomorphic base order objects once so every trial's
+  // inputOrders() call avoids conditional spreads and repeated map lookups.
+  let totalInputOrderCount = 0;
   const inputOrderTemplates = plans.flatMap((p) =>
     p.inputs.map((recipe) => {
       const id = JSON.stringify([p.id, "input", recipe.commodity]);
       const country = countryOfProducer?.(p.id);
-      return {
-        p,
-        recipe,
-        id,
-        stock: p.inputStock
-          .filter((s) => s.commodity === recipe.commodity)
-          .reduce((n, s) => n + s.units, 0),
-        reserved: (reservations.get(id) ?? []).map((reservation) => ({
-          reservation,
-          reservedId: JSON.stringify([id, "reservation", reservation.id]),
-        })),
-        internalAccounting: internalAccountingAccounts.has(p.accountId),
-        country,
-      };
-    })
-  );
-  const inputOrders = (): PurchaseOrder[] => {
-    const out: PurchaseOrder[] = [];
-    for (let i = 0; i < inputOrderTemplates.length; i++) {
-      const { p, recipe, id, stock, reserved, internalAccounting, country } =
-        inputOrderTemplates[i];
-      const units = Math.max(0, plannedById.get(p.id)! * recipe.unitsPerOutput - stock);
-      const quantityGroup = reserved.length ? { id, maximumUnits: units } : undefined;
-      const publicOrder: PurchaseOrder = {
+      const internalAccounting = internalAccountingAccounts.has(p.accountId);
+      const publicEligible = input.eligibleOffersByOrder?.[id];
+      const basePublicOrder: PurchaseOrder = {
         id,
         ...(internalAccounting ? { internalAccountingSiteId: p.id } : {}),
         accountId: p.accountId,
         commodity: recipe.commodity,
         book: recipe.book,
-        units,
+        units: 0,
         maximumUnitPrice: recipe.maximumUnitPrice,
         priority: 1,
         fairShare: true,
-        eligibleOfferIds: input.eligibleOffersByOrder?.[id],
+        eligibleOfferIds: publicEligible,
         ...(country ? { countryId: country } : {}),
         ...(p.stateId ? { stateId: p.stateId } : {}),
-        ...(quantityGroup ? { quantityGroup } : {}),
       };
-      out.push(publicOrder);
-      for (let j = 0; j < reserved.length; j++) {
-        const { reservation, reservedId } = reserved[j];
-        out.push({
-          ...publicOrder,
+      const reserved = (reservations.get(id) ?? []).map((reservation) => {
+        const reservedId = JSON.stringify([id, "reservation", reservation.id]);
+        const baseReservedOrder: PurchaseOrder = {
+          ...basePublicOrder,
           id: reservedId,
-          units: Math.min(units, reservation.units),
+          units: 0,
           maximumUnitPrice: reservation.unitPrice,
           contractUnitPrice: reservation.unitPrice,
           supplierOfferId: reservation.supplierOfferId,
-          eligibleOfferIds:
-            input.eligibleOffersByOrder?.[reservedId] ?? publicOrder.eligibleOfferIds,
-        });
+          eligibleOfferIds: input.eligibleOffersByOrder?.[reservedId] ?? publicEligible,
+        };
+        return { reservation, baseReservedOrder };
+      });
+      totalInputOrderCount += 1 + reserved.length;
+      let stock = 0;
+      for (let si = 0; si < p.inputStock.length; si++) {
+        if (p.inputStock[si].commodity === recipe.commodity) stock += p.inputStock[si].units;
+      }
+      return {
+        planId: p.id,
+        unitsPerOutput: recipe.unitsPerOutput,
+        id,
+        stock,
+        basePublicOrder,
+        reserved,
+      };
+    })
+  );
+  const inputOrders = (): PurchaseOrder[] => {
+    const out = new Array<PurchaseOrder>(totalInputOrderCount);
+    let pos = 0;
+    for (let i = 0; i < inputOrderTemplates.length; i++) {
+      const t = inputOrderTemplates[i];
+      const units = Math.max(0, plannedById.get(t.planId)! * t.unitsPerOutput - t.stock);
+      if (t.reserved.length === 0) {
+        out[pos++] = { ...t.basePublicOrder, units };
+      } else {
+        const quantityGroup = { id: t.id, maximumUnits: units };
+        out[pos++] = { ...t.basePublicOrder, units, quantityGroup };
+        for (let j = 0; j < t.reserved.length; j++) {
+          const r = t.reserved[j];
+          out[pos++] = {
+            ...r.baseReservedOrder,
+            units: Math.min(units, r.reservation.units),
+            quantityGroup,
+          };
+        }
       }
     }
     return out;

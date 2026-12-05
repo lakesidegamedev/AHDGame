@@ -7,7 +7,6 @@ import type { CommodityOutputBasis } from "@/lib/corporations/corpCommoditySnaps
 import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
-import type { CorporationHistory } from "@/lib/db/types";
 import { marketAtLeast } from "@/lib/market/featureFlag";
 import { buildCommodityFlowDocs, COMMODITY_FLOW_RETENTION_TURNS } from "@/lib/market/flowLedger";
 import { clearAllCommodities } from "@/lib/trade/snapshot";
@@ -26,6 +25,7 @@ import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSna
 
 export interface TurnPersistenceInputs {
   marketSystemMode: Parameters<typeof marketAtLeast>[0];
+  worldEpoch?: string;
   global: GlobalLedger;
   byCountry: CountryLedger;
   corporationIds: readonly ObjectId[];
@@ -243,30 +243,33 @@ export async function persistTurnOutputs(
     { upsert: true }
   );
 
-  await Promise.all([priceHistoryTask, flowLedgerTask, tradeSnapshotTask]);
-
   // The ledger is the sole authority for corporation commodity output. It has
   // now applied real plant production, extraction realization/capacity, output
   // mixes, embargoes, policy, and diversions. Overwrite every current-turn row,
   // including non-producers with {}, so retries cannot retain a stale snapshot.
-  if (corporationIds.length > 0) {
-    // On a funded turn the settled market says what each company offered, per
-    // turn, the same units the market screens show (perTurnUnits).
-    const settled = await settledCompanyOutput(db, turn);
-    await corporationHistoryCollection(db).bulkWrite(
-      settled
-        ? buildCorporationCommodityOutputOps(
-            corporationIds,
-            settled,
-            turn,
-            "market-receipts-per-turn-v1"
-          )
-        : buildCorporationCommodityOutputOps(corporationIds, supplyByCorporation, turn),
-      {
-        ordered: false,
-      }
-    );
-  }
+  const corpOutputTask =
+    corporationIds.length > 0
+      ? (async () => {
+          // On a funded turn the settled market says what each company offered, per
+          // turn, the same units the market screens show (perTurnUnits).
+          const settled = await settledCompanyOutput(db, turn, inputs.worldEpoch);
+          await corporationHistoryCollection(db).bulkWrite(
+            settled
+              ? buildCorporationCommodityOutputOps(
+                  corporationIds,
+                  settled,
+                  turn,
+                  "market-receipts-per-turn-v1"
+                )
+              : buildCorporationCommodityOutputOps(corporationIds, supplyByCorporation, turn),
+            {
+              ordered: false,
+            }
+          );
+        })()
+      : Promise.resolve();
+
+  await Promise.all([priceHistoryTask, flowLedgerTask, tradeSnapshotTask, corpOutputTask]);
 
   return { tradeClearedVolume: tradeSnapshot.world.clearedVolume };
 }
@@ -274,11 +277,13 @@ export async function persistTurnOutputs(
 /** What each company offered on this turn's settled market, per turn, or null off a funded turn. */
 async function settledCompanyOutput(
   db: Db,
-  turn: number
+  turn: number,
+  preloadedEpoch?: string
 ): Promise<Map<string, Map<CommodityType, number>> | null> {
-  const epoch = (
-    await gameStateCollection(db).findOne({ _id: "current" }, { projection: { worldEpochId: 1 } })
-  )?.worldEpochId;
+  const epoch =
+    preloadedEpoch ??
+    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { worldEpochId: 1 } }))
+      ?.worldEpochId;
   if (!epoch) return null;
   const docs = await producerMarketCompanyBooksCollection<ProducerMarketCompanyBooksDoc>(db)
     .find({ worldEpoch: epoch, turn })
