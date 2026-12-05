@@ -608,8 +608,8 @@ export async function settleProductAdvertisingObligations(
   };
 
   // Orders of different buyers share no document except their currency's
-  // clearing pool, whose credits are atomic increments. Rows therefore
-  // run in bounded lanes, serialized per buyer and, for a
+  // clearing pool, whose credit legs need one writer at a time. Rows therefore
+  // run in bounded lanes, serialized per buyer, per clearing pool and, for a
   // resumed order that may still pay sellers directly, per seller.
   const lock = new KeyedQueue();
   const touchedByRow: string[][] = parsed.map(() => []);
@@ -622,6 +622,7 @@ export async function settleProductAdvertisingObligations(
     async ({ entry, index }) => {
       const keys = [`corporations:${entry.row._id.toHexString()}`];
       entry.due.forEach((obligation, i) => {
+        keys.push(`pool:${clearingPoolId(family, obligation.buyerCurrencyCode)}`);
         if (!priorKeys.has(entry.keys[i])) return;
         for (const seller of obligation.sellerAllocations)
           keys.push(`corporations:${seller.corporationId}`);

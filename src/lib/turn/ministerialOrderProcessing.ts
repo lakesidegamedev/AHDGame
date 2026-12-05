@@ -587,10 +587,7 @@ export async function processMinisterialOrders(
   ]);
 
   const domesticEffects = (async () => {
-    // 4c. Cabinet estates — per in-scope (country, seat): domestic estates tilt their
-    // sited region's metrics, foreign estates tilt national soft-power, upkeep-vs-envelope
-    // tilts national budget balance, and condition drifts toward the funding baseline.
-    // One budget read for every estate country instead of one per seat.
+    // 4c. Cabinet estates: index preloaded estate budgets and seats once.
     const estateBudgetByCountry = new Map(
       estateBudgets.map((budget) => [budget.countryId, budget])
     );
@@ -658,24 +655,24 @@ export async function processMinisterialOrders(
   // both nations' live units + reports.
   await resolveBattleDeclarations(db, currentTurn);
 
-  // 4b-ii-a. Resolve proxy wars pinned at a pole for three turns. Runs AFTER battles
-  // so a front pushed off the pole this turn has cleared its stamp.
-  //
-  // Must be a turn step, not a check inside `applyOccupation`: once pinned at 100
-  // the front cannot move, so nothing would re-enter it and the timer would never
-  // fire.
-  // 4b-ii-a-i. Finish non-proxy wars that reached a pole before their 24-turn
-  // minimum and still hold it now. This runs after battles for the same reason as
-  // the proxy hold sweep: a counterattack this turn must clear the pole first.
-  // 4b-ii-a-ii. White-peace any won war whose dictate window has lapsed. A real
-  // sweep rather than lazy expiry: nothing forces a victor to open the conflict
-  // document, so a window nobody answered would leave the war frozen for ever with
-  // both rosters already stood down.
   await Promise.all([
     processGeneralTenure(db, currentTurn),
     (async () => {
+      // 4b-ii-a. Resolve proxy wars pinned at a pole for three turns. Runs AFTER battles
+      // so a front pushed off the pole this turn has cleared its stamp.
+      //
+      // Must be a turn step, not a check inside `applyOccupation`: once pinned at 100
+      // the front cannot move, so nothing would re-enter it and the timer would never
+      // fire.
       await resolveColdWarHolds(db, currentTurn);
+      // 4b-ii-a-i. Finish non-proxy wars that reached a pole before their 24-turn
+      // minimum and still hold it now. This runs after battles for the same reason as
+      // the proxy hold sweep: a counterattack this turn must clear the pole first.
       await resolveMatureWarPoles(db, currentTurn);
+      // 4b-ii-a-ii. White-peace any won war whose dictate window has lapsed. A real
+      // sweep rather than lazy expiry: nothing forces a victor to open the conflict
+      // document, so a window nobody answered would leave the war frozen for ever with
+      // both rosters already stood down.
       await resolvePeaceWindows(db, currentTurn);
     })(),
   ]);
