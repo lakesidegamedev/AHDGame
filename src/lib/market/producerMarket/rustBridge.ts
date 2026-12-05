@@ -79,6 +79,11 @@ const FL_HOME_COUNTRY = 1 << 1;
 const FL_SKIP_OUTSIDE_FIRST = 1 << 2;
 const FL_HAS_OWN_TIER = 1 << 3;
 
+// The synchronous WASM binding copies its numeric inputs. No views escape settlement.
+let rowScratch = new Uint32Array(0);
+let u32Scratch = new Uint32Array(0);
+let f64Scratch = new Float64Array(0);
+
 const sortByIdIfNeeded = <T extends { id: string }>(arr: T[]): T[] => {
   for (let i = 1; i < arr.length; i++) {
     if (compareId(arr[i - 1].id, arr[i].id) > 0) {
@@ -99,16 +104,34 @@ export function runRustSettleProducerMarket(
 
   if (!Number.isSafeInteger(input.turn) || input.turn < 0) throw new Error("Invalid market turn");
 
-  // 1. Index accounts & validate
   const numAccounts = input.accounts.length;
+  const numOffers = input.offers.length;
+  const numOrders = input.orders.length;
+  const rowLength = numOffers * 8 + numOrders * 16;
+  if (rowLength > rowScratch.length) {
+    rowScratch = new Uint32Array(Math.max(rowLength, rowScratch.length * 2));
+  }
+  const offerU32 = rowScratch.subarray(0, numOffers * 8);
+  const orderU32 = rowScratch.subarray(numOffers * 8, rowLength);
+
+  const offerF64Start = numAccounts * 2;
+  const orderF64Start = offerF64Start + numOffers * 4;
+  const baseF64Length = orderF64Start + numOrders * 5;
+  if (baseF64Length > f64Scratch.length) {
+    f64Scratch = new Float64Array(Math.max(baseF64Length, f64Scratch.length * 2));
+  }
+  const acctCredit = f64Scratch.subarray(numAccounts, offerF64Start);
+  acctCredit.fill(0);
+  const offerF64 = f64Scratch.subarray(offerF64Start, orderF64Start);
+  const orderF64 = f64Scratch.subarray(orderF64Start, baseF64Length);
+
+  // 1. Index accounts & validate
   const acctIdxById = new Map<string, number>();
-  const acctCash = new Float64Array(numAccounts);
-  const acctCredit = new Float64Array(numAccounts);
   for (let i = 0; i < numAccounts; i++) {
     const a = input.accounts[i];
     if (!a.id || acctIdxById.has(a.id)) throw new Error("Duplicate or empty account id");
     acctIdxById.set(a.id, i);
-    acctCash[i] = nonNegative(a.cash, "operating cash");
+    f64Scratch[i] = nonNegative(a.cash, "operating cash");
   }
   if (input.credit) {
     for (const [id, line] of Object.entries(input.credit)) {
@@ -188,10 +211,7 @@ export function runRustSettleProducerMarket(
   };
 
   // 2. Index offers & validate
-  const numOffers = input.offers.length;
   const offerIdxById = new Map<string, number>();
-  const offerU32 = new Uint32Array(numOffers * 8);
-  const offerF64 = new Float64Array(numOffers * 4);
   for (let i = 0; i < numOffers; i++) {
     const offer = input.offers[i];
     if (!offer.id || offerIdxById.has(offer.id)) throw new Error("Duplicate or empty offer id");
@@ -245,10 +265,7 @@ export function runRustSettleProducerMarket(
   }
 
   // 3. Index orders & validate
-  const numOrders = input.orders.length;
   const orderIdxById = new Map<string, number>();
-  const orderU32 = new Uint32Array(numOrders * 16);
-  const orderF64 = new Float64Array(numOrders * 5);
 
   const qtyGroupMap = new Map<
     string,
@@ -433,15 +450,6 @@ export function runRustSettleProducerMarket(
       break;
     }
   }
-  const sortedOrders = new Uint32Array(numOrders);
-  if (ordersSorted) {
-    for (let i = 0; i < numOrders; i++) sortedOrders[i] = i;
-  } else {
-    const tmp = Array.from({ length: numOrders }, (_, i) => i);
-    tmp.sort(compareOrders);
-    for (let i = 0; i < numOrders; i++) sortedOrders[i] = tmp[i];
-  }
-
   // Market-first accounts
   const marketFirstAccts: number[] = [];
   if (input.marketFirstAccounts) {
@@ -521,7 +529,10 @@ export function runRustSettleProducerMarket(
     spOrderIdxs.length +
     prefAcctIdxs.length;
 
-  const u32s = new Uint32Array(totalU32);
+  if (totalU32 > u32Scratch.length) {
+    u32Scratch = new Uint32Array(Math.max(totalU32, u32Scratch.length * 2));
+  }
+  const u32s = u32Scratch.subarray(0, totalU32);
   u32s[0] = hflags;
   u32s[1] = numAccounts;
   u32s[2] = numOffers;
@@ -554,7 +565,12 @@ export function runRustSettleProducerMarket(
   u += numOffers * 8;
   u32s.set(orderU32, u);
   u += numOrders * 16;
-  u32s.set(sortedOrders, u);
+  if (ordersSorted) {
+    for (let i = 0; i < numOrders; i++) u32s[u + i] = i;
+  } else {
+    const indices = Array.from({ length: numOrders }, (_, i) => i).sort(compareOrders);
+    u32s.set(indices, u);
+  }
   u += numOrders;
 
   let eOff = 0;
@@ -580,24 +596,19 @@ export function runRustSettleProducerMarket(
   u32s.set(prefAcctIdxs, u);
 
   const totalF64 =
-    numAccounts * 2 +
-    numOffers * 4 +
-    numOrders * 5 +
+    baseF64Length +
     qtyGroupMax.length +
     spendGroupMax.length +
     spUnits.length +
     1 +
     prefVals.length;
-  const f64s = new Float64Array(totalF64);
-  let f = 0;
-  f64s.set(acctCash, f);
-  f += numAccounts;
-  f64s.set(acctCredit, f);
-  f += numAccounts;
-  f64s.set(offerF64, f);
-  f += numOffers * 4;
-  f64s.set(orderF64, f);
-  f += numOrders * 5;
+  if (totalF64 > f64Scratch.length) {
+    const grown = new Float64Array(Math.max(totalF64, f64Scratch.length * 2));
+    grown.set(f64Scratch.subarray(0, baseF64Length));
+    f64Scratch = grown;
+  }
+  const f64s = f64Scratch.subarray(0, totalF64);
+  let f = baseF64Length;
   f64s.set(qtyGroupMax, f);
   f += qtyGroupMax.length;
   f64s.set(spendGroupMax, f);
@@ -660,7 +671,7 @@ export function runRustSettleProducerMarket(
     const internalValue = outF64[rf++];
     const row: ProducerMarketResult["offers"][number] = {
       id: input.offers[i].id,
-      offeredUnits: offerF64[i * 4],
+      offeredUnits: f64s[offerF64Start + i * 4],
       soldUnits,
       internalDeliveredUnits,
       deliveredUnits,
