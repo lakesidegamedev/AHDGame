@@ -259,10 +259,7 @@ it.each(["corporations", "federalBudget", "ledgerEntries", "bankMoneyMoves"])(
     const f = fixture();
     const faulty = withInjectedCrash(f.memory, {
       collection,
-      op:
-        collection === "ledgerEntries" || collection === "bankMoneyMoves"
-          ? "insertMany"
-          : "bulkWrite",
+      op: collection === "ledgerEntries" ? "insertMany" : "bulkWrite",
       onCall: 1,
       afterWrite: true,
     });

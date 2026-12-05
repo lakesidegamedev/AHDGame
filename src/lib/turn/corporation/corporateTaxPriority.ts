@@ -374,10 +374,10 @@ async function settleCorporateTaxPriorityBatch(
       if (ledger.length)
         await ledgerEntriesCollection<Document>(db).insertMany(ledger, { session, ordered: false });
       if (receipts.length)
-        await bankMoneyMovesCollection<Document>(db).insertMany(receipts, {
-          session,
-          ordered: false,
-        });
+        await bankMoneyMovesCollection<Document>(db).bulkWrite(
+          receipts.map((document) => ({ insertOne: { document } })),
+          { session, ordered: false }
+        );
       if (treasuryOps.length) {
         const updated = await federalBudgetCollection(db).bulkWrite(treasuryOps, {
           session,

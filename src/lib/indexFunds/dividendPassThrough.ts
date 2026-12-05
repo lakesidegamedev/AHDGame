@@ -2,12 +2,11 @@ import { dividendRemainder, cappedUnitDividend } from "./rules/dividendRemainder
 import { afterCommit, boundSession, unboundDb } from "@/lib/db/sessionDb";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { createHash } from "node:crypto";
+import { creditIncomeAfterTax, type IncomeCredit } from "@/lib/budget/incomePayout";
 import {
-  creditIncomeAfterTax,
   loadIncomePayoutReferenceContext,
-  type IncomeCredit,
   type IncomePayoutReferenceContext,
-} from "@/lib/budget/incomePayout";
+} from "@/lib/budget/incomePayoutContext";
 import type { TxThresholds } from "@/lib/db/types";
 import { emitTxBulk } from "@/lib/financialTxLog/emit";
 /**
