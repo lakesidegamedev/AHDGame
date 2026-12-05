@@ -773,7 +773,10 @@ export async function issueScheduledSovereignBondSeries(
     countriesByCurrency.set(currency, countries);
   }
   await runInLanes([...countriesByCurrency.values()], 8, async (countries) => {
-    for (const countryId of countries) issuancesCreated += await issueCountry(countryId);
+    for (const countryId of countries) {
+      const created = await issueCountry(countryId);
+      issuancesCreated += created;
+    }
   });
 
   return issuancesCreated;

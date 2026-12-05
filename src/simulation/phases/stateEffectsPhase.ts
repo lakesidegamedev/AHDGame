@@ -82,6 +82,20 @@ function resolveDriftCadence(configured: string | undefined, simSandbox: boolean
   return Number.isFinite(parsed) && parsed !== 0 ? Math.max(1, Math.floor(parsed)) : 4;
 }
 
+async function runEraCheckpointsTurnSafe(
+  db: Parameters<typeof processEraCheckpointsTurn>[0],
+  turn: number,
+  legTypes?: Parameters<typeof processEraCheckpointsTurn>[3]
+): Promise<void> {
+  try {
+    await (legTypes === undefined
+      ? processEraCheckpointsTurn(db, turn, "US")
+      : processEraCheckpointsTurn(db, turn, "US", legTypes));
+  } catch (err) {
+    console.error("[eraCheckpoints] turn processing failed:", err);
+  }
+}
+
 export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
   key: "stateEffectsAndNationalAggregation",
   async execute(context, runtime) {
@@ -257,11 +271,7 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
             context.calendarTurn % TURNS_PER_YEAR === 1;
           if (!due) {
             await runtime.markPhaseSkipped("demographicEffects", "conditional", "cadence");
-            try {
-              await processEraCheckpointsTurn(db, newTurn, "US");
-            } catch (err) {
-              console.error("[eraCheckpoints] turn processing failed:", err);
-            }
+            await runEraCheckpointsTurnSafe(db, newTurn);
             return null;
           }
           const yearProgress = (context.calendarTurn - 1) % TURNS_PER_YEAR;
@@ -269,11 +279,7 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
           return runtime.runPhase("demographicEffects", async () => {
             const legTypes = await getLegislationTypes();
             const result = await processAllStateDemographics(db, legTypes, newTurn, elapsed);
-            try {
-              await processEraCheckpointsTurn(db, newTurn, "US", legTypes);
-            } catch (err) {
-              console.error("[eraCheckpoints] turn processing failed:", err);
-            }
+            await runEraCheckpointsTurnSafe(db, newTurn, legTypes);
             return result;
           });
         })(),
