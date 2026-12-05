@@ -11,7 +11,7 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
-import type { CharacterStateOrg, ElectionCandidate, NPP } from "@/lib/db/types";
+import type { CharacterStateOrg, ElectionCandidate } from "@/lib/db/types";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { characterStateOrgCollection } from "@/lib/db/repositories/characterStateOrg";
@@ -41,18 +41,36 @@ export async function loadRegionalBonusMaps(
   db: Db,
   input: RegionalBonusInput
 ): Promise<RegionalBonusMaps> {
-  const { candidates, homeStateByCharacterId, homeStateByNppId } = input;
+  const rows = await loadRegionalBonusRows(db, input.candidates);
+  return buildRegionalBonusMaps(input, rows);
+}
 
-  const characterIds: ObjectId[] = candidates
-    .filter((c) => !c.isNPP && c.characterId)
-    .map((c) => c.characterId);
+type RegionalBonusRow = Pick<CharacterStateOrg, "characterId" | "stateId" | "level">;
 
-  const stateOrgRows = characterIds.length
-    ? await characterStateOrgCollection(db)
-        .find({ characterId: { $in: characterIds }, level: { $gt: 0 } })
-        .toArray()
-    : [];
+export async function loadRegionalBonusRows(
+  db: Db,
+  candidates: readonly RegionalBonusInput["candidates"][number][]
+): Promise<RegionalBonusRow[]> {
+  const characterIds = [
+    ...new Map(
+      candidates
+        .filter((c) => !c.isNPP && c.characterId)
+        .map((c) => [c.characterId.toString(), c.characterId])
+    ).values(),
+  ];
+  if (!characterIds.length) return [];
+  return characterStateOrgCollection(db)
+    .find(
+      { characterId: { $in: characterIds }, level: { $gt: 0 } },
+      { projection: { _id: 0, characterId: 1, stateId: 1, level: 1 } }
+    )
+    .toArray();
+}
 
+export function buildRegionalBonusMaps(
+  { candidates, homeStateByCharacterId, homeStateByNppId }: RegionalBonusInput,
+  stateOrgRows: readonly RegionalBonusRow[]
+): RegionalBonusMaps {
   const characterIdToCandidateId = new Map<string, string>();
   for (const c of candidates) {
     if (!c.isNPP && c.characterId) {

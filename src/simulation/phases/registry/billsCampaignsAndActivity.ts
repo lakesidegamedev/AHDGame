@@ -32,6 +32,7 @@ import { processNppActions } from "@/lib/turn/nppActionProcessing";
 
 import { processActivityLogging } from "@/lib/turn/activityLogging";
 
+import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
 export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
   return [
@@ -163,67 +164,42 @@ export function getBillsCampaignsAndActivityPhases(): TurnPhaseAdapter[] {
           phaseResultsRecord.resetLawEnactmentReconciliation = resetLawReconciliation;
         }
 
-        // Country social-axis drift, runs sequentially AFTER bill enactment so
-        // it reads the statePolicies rows the bill phases just wrote this turn.
-        // Pass gameState.currentTurn (NOT newTurn): the bill phases stamp
-        // enactedTurn with the pre-increment currentTurn, which the turn system
-        // only advances to newTurn after every phase has run.
-        const socialAxisDriftResult = await runtime.runPhase("socialAxisDrift", () =>
-          processSocialAxisDrift(db, gameState.currentTurn)
+        // Social drift reads enacted policy; office seeding reads sitting executives.
+        const [socialAxisDriftResult, officeStateSeedResult] = await runParallelPhases(
+          runtime,
+          ["socialAxisDrift", () => processSocialAxisDrift(db, gameState.currentTurn)],
+          ["officeStateSeed", () => seedOfficeStates(db, newTurn)]
         );
-        if (socialAxisDriftResult) {
-          phaseResults.socialAxisDrift = socialAxisDriftResult;
-        }
+        if (socialAxisDriftResult) phaseResults.socialAxisDrift = socialAxisDriftResult;
+        if (officeStateSeedResult) phaseResults.officeStateSeed = officeStateSeedResult;
 
-        // Governor's Office maintenance, runs sequentially AFTER bill enactment so
-        // supersession of executive orders by same-turn bills is deterministic.
-        //
-        // Ensure an office-state row exists for every current regional executive
-        // + national seat BEFORE regen. `seedOfficeStates` only ever runs at
-        // bootstrap/reset, so a region added later (e.g. the Ireland build-out)
-        // has no `governorOfficeState` row, its office AP reads `?? 0` and
-        // `governorAPRegen` has nothing to increment, freezing AP at 0 forever.
-        // The seed is idempotent (skips existing rows) and creates any missing
-        // row at the action cap, so it self-heals here and the row is then
-        // eligible for regen on the same turn.
+        // Regenerate AP only after missing office rows exist. Executive orders
+        // can change the policies that social drift has finished reading.
         const [
-          officeRegenResult,
+          governorAPRegenResult,
           governorOrdersResult,
           governorAddressExpiryResult,
           governorEndorsementsResult,
           executiveEndorsementsResult,
           playerEndorsementSweepResult,
-        ] = await Promise.all([
-          (async () => {
-            const officeStateSeedResult = await runtime.runPhase("officeStateSeed", () =>
-              seedOfficeStates(db, newTurn)
-            );
-            const governorAPRegenResult = await runtime.runPhase("governorAPRegen", () =>
-              processGovernorAPRegen(db, newTurn)
-            );
-            return { officeStateSeedResult, governorAPRegenResult };
-          })(),
-          runtime.runPhase("governorExecutiveOrders", () =>
-            processGovernorExecutiveOrders(db, newTurn)
-          ),
-          runtime.runPhase("governorAddressExpiry", () =>
-            processGovernorAddressExpiry(db, newTurn)
-          ),
-          runtime.runPhase("governorEndorsements", () => processGovernorEndorsements(db)),
-          runtime.runPhase("executiveEndorsements", () => processExecutiveEndorsements(db)),
-          runtime.runPhase("playerEndorsementPartySweep", async () => {
-            const { sweepPartyMismatchedPlayerEndorsements } =
-              await import("@/lib/elections/playerEndorsements");
-            return sweepPartyMismatchedPlayerEndorsements(db, newTurn, realNow);
-          }),
-        ]);
-        if (officeRegenResult.officeStateSeedResult) {
-          phaseResults.officeStateSeed = officeRegenResult.officeStateSeedResult;
-        }
-        if (typeof officeRegenResult.governorAPRegenResult === "number") {
-          phaseResults.governorAPRegen = {
-            actionsGranted: officeRegenResult.governorAPRegenResult,
-          };
+        ] = await runParallelPhases(
+          runtime,
+          ["governorAPRegen", () => processGovernorAPRegen(db, newTurn)],
+          ["governorExecutiveOrders", () => processGovernorExecutiveOrders(db, newTurn)],
+          ["governorAddressExpiry", () => processGovernorAddressExpiry(db, newTurn)],
+          ["governorEndorsements", () => processGovernorEndorsements(db)],
+          ["executiveEndorsements", () => processExecutiveEndorsements(db)],
+          [
+            "playerEndorsementPartySweep",
+            async () => {
+              const { sweepPartyMismatchedPlayerEndorsements } =
+                await import("@/lib/elections/playerEndorsements");
+              return sweepPartyMismatchedPlayerEndorsements(db, newTurn, realNow);
+            },
+          ]
+        );
+        if (typeof governorAPRegenResult === "number") {
+          phaseResults.governorAPRegen = { actionsGranted: governorAPRegenResult };
         }
         if (governorOrdersResult) {
           phaseResults.governorExecutiveOrders = governorOrdersResult;

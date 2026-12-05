@@ -212,6 +212,8 @@ export interface BargainingPhasePreload {
   employerKnownToExist: boolean;
   noActiveAgreement: boolean;
   lastEndedAtTurn: ReadonlyMap<string, number>;
+  locals?: readonly MandateLocal[];
+  costOfLivingByState?: Map<string, number>;
 }
 
 export function bargainingPairKey(unionId: ObjectId, employerId: ObjectId): string {
@@ -342,16 +344,17 @@ export async function openBargainingCampaignFromLiveConditions(
     preloaded?.employerKnownToExist
       ? Promise.resolve({ _id: employerId })
       : corporationsCollection(db).findOne({ _id: employerId }, { projection: { _id: 1 } }),
-    corporateSectorsCollection(db)
-      .find(
-        {
-          corporationId: employerId,
-          countryId: union.countryId,
-          sectorType: union.sectorType,
-        },
-        { projection: MANDATE_LOCAL_PROJECTION }
-      )
-      .toArray(),
+    preloaded?.locals ??
+      corporateSectorsCollection(db)
+        .find(
+          {
+            corporationId: employerId,
+            countryId: union.countryId,
+            sectorType: union.sectorType,
+          },
+          { projection: MANDATE_LOCAL_PROJECTION }
+        )
+        .toArray(),
     preloaded?.noActiveAgreement
       ? Promise.resolve(null)
       : collectiveAgreementsCollection(db).findOne({
@@ -412,7 +415,8 @@ export async function openBargainingCampaignFromLiveConditions(
     treasury: union.treasury,
     laborTightness: macro.laborTightness,
     lawSupport: macro.lawSupport,
-    costOfLivingByState: await memoCostOfLiving(db, sectors, readCache),
+    costOfLivingByState:
+      preloaded?.costOfLivingByState ?? (await memoCostOfLiving(db, sectors, readCache)),
   });
   const now = new Date();
   const campaign = openBargainingCampaign({
@@ -479,14 +483,27 @@ export async function persistBargainingCounter(
     now: new Date(),
   });
   if ("ok" in next) return { ...next, status: 400 };
-  const result = await bargainingCampaignsCollection(db).updateOne(
-    {
+  const { filter, update } = bargainingCounterWrite(campaign, next, currentTurn);
+  const result = await bargainingCampaignsCollection(db).updateOne(filter, update);
+  if (result.modifiedCount === 0) {
+    return { ok: false, status: 409, error: "Campaign state changed. Reload and try again." };
+  }
+  return campaignResult(next);
+}
+
+function bargainingCounterWrite(
+  campaign: BargainingCampaign,
+  next: BargainingCampaign,
+  currentTurn: number
+) {
+  return {
+    filter: {
       _id: campaign._id,
       status: campaign.status,
       "currentOffer.revision": campaign.currentOffer.revision,
       "ratification.status": campaign.ratification?.status ?? { $exists: false },
     },
-    {
+    update: {
       $set: {
         currentOffer: next.currentOffer,
         lastActionTurn: next.lastActionTurn,
@@ -500,12 +517,27 @@ export async function persistBargainingCounter(
         }),
       },
       $push: { offers: next.currentOffer },
-    }
-  );
-  if (result.modifiedCount === 0) {
-    return { ok: false, status: 409, error: "Campaign state changed. Reload and try again." };
-  }
-  return campaignResult(next);
+    },
+  };
+}
+
+export async function persistBargainingCounters(
+  db: Db,
+  counters: readonly {
+    campaign: BargainingCampaign;
+    proposedBy: "union" | "employer";
+    terms: BargainingTerms;
+  }[],
+  currentTurn: number
+): Promise<number> {
+  const now = new Date();
+  const ops = counters.flatMap(({ campaign, proposedBy, terms }) => {
+    const next = counterBargainingOffer({ campaign, proposedBy, terms, currentTurn, now });
+    return "ok" in next ? [] : [{ updateOne: bargainingCounterWrite(campaign, next, currentTurn) }];
+  });
+  if (ops.length === 0) return 0;
+  const result = await bargainingCampaignsCollection(db).bulkWrite(ops, { ordered: false });
+  return result.modifiedCount;
 }
 
 async function persistBargainingDispute(
