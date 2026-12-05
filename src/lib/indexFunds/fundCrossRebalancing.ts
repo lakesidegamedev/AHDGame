@@ -87,6 +87,14 @@ type RebalanceParticipant = {
   driftShares: number;
 };
 
+type FundPlanningRow = {
+  fund: CrossRebalanceFund;
+  holdingsByCorpId: Map<string, number>;
+  targetsByCorpId: Map<string, number>;
+  holdingsValueAnchor?: number;
+  totalBackingAnchor?: number;
+};
+
 // ── Planning ──────────────────────────────────────────────────────────────
 
 export function planFundCrossRebalancing(input: {
@@ -108,6 +116,25 @@ export function planFundCrossRebalancing(input: {
   // credited back within a pass - that only keeps us more conservative.)
   const fundCashRemaining = new Map<string, number>();
   const fundEquityRemaining = new Map<string, number>();
+  const fundRows: FundPlanningRow[] = input.funds
+    .filter((fund) => fund.status === "active" && fund.mandate?.mode !== "picked_stocks")
+    .map((fund) => {
+      const holdingsByCorpId = new Map<string, number>();
+      for (const holding of fund.holdings) {
+        const id = holding.corporationId.toString();
+        if (!holdingsByCorpId.has(id)) holdingsByCorpId.set(id, holding.shares);
+      }
+      const targetsByCorpId = new Map<string, number>();
+      for (const target of fund.targetConstituents) {
+        const id = target.corporationId.toString();
+        if (!targetsByCorpId.has(id)) targetsByCorpId.set(id, target.targetWeight);
+      }
+      return {
+        fund,
+        holdingsByCorpId,
+        targetsByCorpId,
+      };
+    });
 
   for (const corp of input.corps) {
     const executionPrice = resolveShareExecutionPrice(corp);
@@ -115,7 +142,7 @@ export function planFundCrossRebalancing(input: {
 
     const participants = buildCorpParticipants({
       corp,
-      funds: input.funds,
+      fundRows,
       exchangeRates: input.exchangeRates,
       bondPrincipalByFundId,
     });
@@ -196,36 +223,33 @@ export function planFundCrossRebalancing(input: {
 
 function buildCorpParticipants(input: {
   corp: CrossRebalanceCorp;
-  funds: CrossRebalanceFund[];
+  fundRows: FundPlanningRow[];
   exchangeRates: Partial<Record<CurrencyCode, number>>;
   bondPrincipalByFundId: Map<string, number>;
 }): RebalanceParticipant[] {
-  const { corp, funds, exchangeRates, bondPrincipalByFundId } = input;
+  const { corp, fundRows, exchangeRates, bondPrincipalByFundId } = input;
   const executionPrice = resolveShareExecutionPrice(corp);
   if (!Number.isFinite(executionPrice) || executionPrice <= 0) return [];
 
+  const priceAnchor = convertLocalPriceToAnchor(
+    executionPrice,
+    corp.liquidCurrencyCode,
+    exchangeRates
+  );
+  if (priceAnchor === null || priceAnchor <= 0) return [];
+
   const participants: RebalanceParticipant[] = [];
+  const corpId = corp._id.toString();
 
-  for (const fund of funds) {
-    if (fund.status !== "active" || fund.mandate?.mode === "picked_stocks") continue;
-
-    const priceAnchor = convertLocalPriceToAnchor(
-      executionPrice,
-      corp.liquidCurrencyCode,
-      exchangeRates
-    );
-    if (priceAnchor === null || priceAnchor <= 0) continue;
-
-    const holding = fund.holdings.find((h) => h.corporationId.toString() === corp._id.toString());
-    const target = fund.targetConstituents.find(
-      (t) => t.corporationId.toString() === corp._id.toString()
-    );
-
-    const shares = holding?.shares ?? 0;
-    const targetWeight = target?.targetWeight ?? 0;
-    const holdingsValueAnchor = computeHoldingsValueAnchor(fund);
-    const bondPrincipalAnchor = bondPrincipalByFundId.get(fund._id.toString()) ?? 0;
-    const totalBackingAnchor = fund.cashAnchor + holdingsValueAnchor + bondPrincipalAnchor;
+  for (const row of fundRows) {
+    const { fund } = row;
+    const shares = row.holdingsByCorpId.get(corpId) ?? 0;
+    const targetWeight = row.targetsByCorpId.get(corpId) ?? 0;
+    const holdingsValueAnchor = (row.holdingsValueAnchor ??= computeHoldingsValueAnchor(fund));
+    const totalBackingAnchor = (row.totalBackingAnchor ??=
+      fund.cashAnchor +
+      holdingsValueAnchor +
+      (bondPrincipalByFundId.get(fund._id.toString()) ?? 0));
 
     if (totalBackingAnchor <= 0) continue;
 

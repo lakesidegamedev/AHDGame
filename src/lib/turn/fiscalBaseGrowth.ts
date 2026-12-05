@@ -127,16 +127,35 @@ export async function processFiscalBaseGrowth(
   _turn: number
 ): Promise<{ countriesProcessed: number; statesProcessed: number }> {
   const db = await getDb();
-  const [allFederalBudgets, stateBudgets, allStateMetrics, states, gameConfig] = await Promise.all([
-    (await getFederalBudgetCollection(db)).find({}).toArray(),
-    stateBudgetsCollection(db).find({}).toArray(),
-    macroMetricsCollection(db).find({}).toArray(),
-    (await getStatesCollection(db)).find({}).toArray(),
-    gameConfigCollection<LabourWageGameConfig & { _id: string }>(db).findOne(
-      { _id: "default" },
-      { projection: LABOUR_WAGE_CONFIG_PROJECTION }
-    ),
-  ]);
+  const [allFederalBudgets, stateBudgets, allStateMetrics, states, gameConfig, liveCountries] =
+    await Promise.all([
+      (await getFederalBudgetCollection(db)).find({}).toArray(),
+      stateBudgetsCollection(db)
+        .find({}, { projection: { _id: 1, taxBases: 1 } })
+        .toArray(),
+      macroMetricsCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              "economic.wageGrowth.value": 1,
+              "economic.tradeGrowth.value": 1,
+              "economic.gdpGrowth.value": 1,
+              "economic.unemploymentRate.value": 1,
+            },
+          }
+        )
+        .toArray(),
+      (await getStatesCollection(db))
+        .find({}, { projection: { _id: 1, countryId: 1, gdp: 1 } })
+        .toArray(),
+      gameConfigCollection<LabourWageGameConfig & { _id: string }>(db).findOne(
+        { _id: "default" },
+        { projection: LABOUR_WAGE_CONFIG_PROJECTION }
+      ),
+      getRegisteredCountryIdSet(db),
+    ]);
   // Labour stage: wage growth follows each country's labour market instead of
   // the national doc's rate (or the flat 3.0 where there is none).
   const labourWage: LabourWageParams | null = labourWageParams(gameConfig);
@@ -146,13 +165,19 @@ export async function processFiscalBaseGrowth(
 
   // Dissolved countries keep their budget doc but must not be simulated against
   // it; see `getRegisteredCountryIdSet`.
-  const liveCountries = await getRegisteredCountryIdSet(db);
   const federalBudgets = allFederalBudgets.filter((b) =>
     liveCountries.has(String(b.countryId ?? b._id))
   );
 
   const metricsById = new Map(allStateMetrics.map((m) => [String(m._id), m]));
   const stateBudgetById = new Map(stateBudgets.map((b) => [String(b._id), b]));
+  const statesByCountry = new Map<string, typeof states>();
+  for (const state of states) {
+    if (NATIONAL_SCOPE_IDS.has(String(state._id))) continue;
+    const countryStates = statesByCountry.get(state.countryId) ?? [];
+    countryStates.push(state);
+    statesByCountry.set(state.countryId, countryStates);
+  }
 
   let countriesProcessed = 0;
   let statesProcessed = 0;
@@ -167,9 +192,7 @@ export async function processFiscalBaseGrowth(
       // computed here first so the federal gravity pull (guardrail against the
       // wage/trade-vs-GDP structural drift, see taxBaseGdpShareBaseline) has a
       // live current-GDP figure rather than the smoothed `budget.gdp` basis.
-      const countryStates = states.filter(
-        (s) => s.countryId === countryId && !NATIONAL_SCOPE_IDS.has(String(s._id))
-      );
+      const countryStates = statesByCountry.get(countryId) ?? [];
       const currentGdp = countryStates.reduce((sum, s) => sum + (s.gdp || 0), 0) * 1_000_000;
       const nationalDocId = getNationalDocId(countryId);
       const national = nationalDocId ? metricsById.get(nationalDocId) : undefined;

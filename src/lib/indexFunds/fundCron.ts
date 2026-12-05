@@ -116,13 +116,13 @@ import {
   loadIndexFundCandidateCorporations,
   loadOpenBuyBidsByFundId,
   loadExchangeRates,
-  applyMarkToMarketIfNeeded,
   shouldRebalanceIndexFundConstituents,
   shouldRunCrossFundRebalancing,
   rebalanceFundToTarget,
   rebalanceConstituents,
   type FundCronResult,
 } from "./fundCronRebalance";
+import { applyFundMarkToMarket, indexFundQuotesByCorpId } from "./fundCronMarkToMarket";
 import { loadEquityPoolsByCurrency } from "@/lib/equities/marketPool";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import type { CorpQuoteRow } from "./fundRedemptionLiquidity";
@@ -481,6 +481,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     listServiceableFunds(db),
   ]);
   const floatCorps = candidateCorps.filter((corp) => (corp.publicFloat ?? 0) > 0);
+  const candidateCorpById = indexFundQuotesByCorpId(candidateCorps);
   const absorptionRemainingByCorpId = new Map(
     floatCorps.map((corp) => [
       corp._id.toString(),
@@ -535,12 +536,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     INDEX_FUND_NAV_CONCURRENCY,
     async (fund): Promise<NavPreparation> => {
       try {
-        const workingFund = await applyMarkToMarketIfNeeded(
-          db,
-          fund,
-          candidateCorps,
-          exchangeRates
-        );
+        const workingFund = await applyFundMarkToMarket(db, fund, candidateCorpById, exchangeRates);
 
         const bondPrincipalAnchor =
           initialBondPrincipalByFundId.get(workingFund._id.toString()) ?? 0;
