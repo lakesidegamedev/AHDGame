@@ -14,7 +14,6 @@ import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
 import type { CommodityType } from "@/lib/constants/commodities";
-import { eraScaledBasePrices } from "@/lib/constants/commodities";
 import {
   commodityMixWeights,
   mixWeightFor as mixWeightFrom,
@@ -37,17 +36,14 @@ import { sociMultiplier } from "@/lib/nationalization/concentration";
 import { nationalizationProductivityFactor } from "@/lib/nationalization/transitionShock";
 
 import { lawAdjustedLabourFactor, lawWageCostMultiplier } from "@/lib/automationPolicy/policies";
-import { resolveSectorTechEffects } from "./sectorTurn/sectorTechEffects";
-
-import { getCountryConfig } from "@/lib/constants/countries";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
-import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 
 import { computeMarketTiers } from "./sectorTurn/marketTiers";
 import { computePlantsCapacity } from "./sectorTurn/plantsCapacity";
 import { accumulateMarginModifiers } from "./sectorTurn/marginStack";
 import { resolvePlantsRevenue } from "./sectorTurn/plantsRevenue";
 import { computeGrowthAndRegulatory } from "./sectorTurn/sectorCosts";
+import { getSectorTurnCache } from "./sectorTurn/turnCache";
 import { resolveBuildQueueTurn } from "./sectorBuildQueueTurn";
 
 import { resolveSectorGrowthPolicy } from "./sectorGrowthPolicy";
@@ -105,7 +101,6 @@ function prepareProcessSector(
     turn,
     currentTurn,
     now,
-    techTreesEnabled,
     currentYear,
     commandEconomyEnabled,
     labour,
@@ -121,16 +116,9 @@ function prepareProcessSector(
   const sectorId = sector._id.toString();
   const corpId = corp._id.toString();
   const operatingSectorType = sector.sectorType;
-
-  // Per-sector tech effects (see sectorTurn/sectorTechEffects.ts).
-  const techEffects = resolveSectorTechEffects(
-    corp,
-    sector,
-    lookups,
-    techTreesEnabled,
-    currentYear,
-    operatingSectorType
-  );
+  const turnCache = getSectorTurnCache(env);
+  const { basePrices } = turnCache;
+  const techEffects = turnCache.techEffectsFor(corp, sector);
   // Normalize host-currency revenue to anchor currency. Recover corrupt values
   // here so NaN cannot spread through corporate totals and tax accruals.
   const rawSectorRevenue = Number.isFinite(sector.revenue) ? sector.revenue : 0;
@@ -147,10 +135,6 @@ function prepareProcessSector(
   const useTradeExposureEmbargo = lookups.embargoTradeExposureEnabled === true;
   const plantsEnabled = market.plantsEnabled;
   const explicitPlantCostsEnabled = plantsEnabled && market.explicitPlantCostsEnabled === true;
-  // The era-scaled base price table depends only on the world's unit scale, so
-  // this sector builds it once and every leg below reads the same object
-  // instead of rebuilding all 27 rows per reader.
-  const basePrices = eraScaledBasePrices(lookups.eraUnitScale);
   const {
     brakedTargetRate,
     newCurrentGrowthRate,
@@ -182,11 +166,21 @@ function prepareProcessSector(
   // same book clearing fills it from — so a sector behind an embargo wall is
   // margin-priced and input-throttled against the market it actually trades
   // in. Modern worlds build no books → the worldwide aggregate, unchanged.
-  const wideCommodityBalances =
-    lookups.countryClearingBooks?.get(sectorCountryId) ?? lookups.globalCommodityBalances;
-  const primeRate =
-    lookups.primeRateByCountry.get(sectorCountryId) ??
-    getCountryConfig(sectorCountryId).centralBank.defaultPrimeRate;
+  const {
+    wideBalances: wideCommodityBalances,
+    foreignDemand,
+    priceRatios: countryPriceRatios,
+    primeRate,
+  } = turnCache.countryFor(sectorCountryId);
+  const stateBalances = lookups.rawStateBalances?.get(sector.stateId);
+  const statePriceRatios = lookups.statePriceRatioByState?.get(sector.stateId);
+  const throttleLegBalance = (commodity: CommodityType) =>
+    isStateScopedCommodity(commodity)
+      ? stateBalances?.get(commodity)
+      : liftedThrottleBalance(
+          wideCommodityBalances?.get(commodity) ?? lookups.globalCommodityBalances?.get(commodity),
+          foreignDemand?.get(commodity)
+        );
   const sectorMarketSharePct = lookups.marketShareBySectorId.get(sectorId) ?? 0;
   // The owning corp's aggregate share of this (country, sectorType) across every
   // state. The per-cell share above is a LOCAL contest (50% threshold); a corp
@@ -272,15 +266,8 @@ function prepareProcessSector(
   // capacity haircut, price realization, and the blended commodity margin
   // modifiers (so non-standard strategies are priced against what the
   // sector actually produces/consumes).
-  const strategyRates = getEffectiveStrategyRates(
-    sector.sectorType,
-    sector.strategyId ?? "standard",
-    sector.transitionFromStrategyId,
-    sector.transitionStartTurn,
-    turn ?? 0,
-    lookups.preset,
-    lookups.hardwareInputReliefStartTurn
-  );
+  const strategy = turnCache.strategyFor(sector);
+  const strategyRates = strategy.rates;
   // No-buyer phase-out: a mine whose recipe has no leg its state can extract
   // put nothing on the clearing book, yet the deposit ramps kept crediting it
   // with output. Those ramps close for such mines over 24 turns from the
@@ -318,12 +305,13 @@ function prepareProcessSector(
   } = computeMarketTiers({
     sector,
     market,
+    priceRealization: strategy.priceRealization,
     priceRatioByCommodity: lookups.priceRatioByCommodity,
     stateInputAvailabilityByState: lookups.stateInputAvailabilityByState,
     strategySupply: strategyRates.supply,
     strategyDemand: strategyRates.demand,
     wideCommodityBalances,
-    stateBalances: lookups.rawStateBalances?.get(sector.stateId),
+    stateBalances,
     stateId: sector.stateId,
     currentTurn,
     preFlipNameplateRevenue,
@@ -361,17 +349,7 @@ function prepareProcessSector(
       const commodity = rawCommodity as CommodityType;
       if (!((supplyRates[commodity] ?? 0) > 0)) continue;
       // The book the throttle leg reads, so parking and throttling agree on demand.
-      outputBooks.push(
-        liftedThrottleBalance(
-          isStateScopedCommodity(commodity)
-            ? lookups.rawStateBalances?.get(sector.stateId)?.get(commodity)
-            : (lookups.countryClearingBooks?.get(sectorCountryId)?.get(commodity) ??
-                lookups.globalCommodityBalances?.get(commodity)),
-          isStateScopedCommodity(commodity) || !lookups.countryClearingBooks?.has(sectorCountryId)
-            ? 0
-            : lookups.unmetForeignDemandByCountry?.get(sectorCountryId)?.get(commodity)
-        )
-      );
+      outputBooks.push(throttleLegBalance(commodity));
     }
     operatingCapacityTarget = nppOperatingCapacityTarget({
       eligible: true,
@@ -556,8 +534,6 @@ function prepareProcessSector(
   const restarting =
     plantsEnabled && !mothballed && plantsCapacity > 0 && sector.producedUnits === 0;
   const restartRunShare = restarting ? RESTART_RUN_SHARE : 1;
-  // Per-sector output mix weights, built on first use by the throttle legs.
-  let throttleMixWeights: Map<CommodityType, number> | undefined;
   // A cold plant (no crew on site last turn) hires straight to its run; one
   // whose crew stayed through an outage keeps the gradual-layoff path.
   const coldRestart = restarting && (sector.workers ?? 0) <= 1;
@@ -644,21 +620,9 @@ function prepareProcessSector(
     // state book for state-scoped outputs, else the sector's reachable book.
     throttleLegPriceRatio: (commodity) =>
       isStateScopedCommodity(commodity)
-        ? lookups.statePriceRatioByState?.get(sector.stateId)?.get(commodity)
-        : lookups.reachablePriceRatioByCountry?.get(sectorCountryId)?.get(commodity),
-    throttleLegBalance: (commodity) =>
-      liftedThrottleBalance(
-        isStateScopedCommodity(commodity)
-          ? lookups.rawStateBalances?.get(sector.stateId)?.get(commodity)
-          : (lookups.countryClearingBooks?.get(sectorCountryId)?.get(commodity) ??
-              lookups.globalCommodityBalances?.get(commodity)),
-        // Only a country-scoped book pins an exporter's demand to its supply.
-        // Local services never cross a state line, and a single worldwide book
-        // already holds every country's demand, so neither adds foreign room.
-        isStateScopedCommodity(commodity) || !lookups.countryClearingBooks?.has(sectorCountryId)
-          ? 0
-          : lookups.unmetForeignDemandByCountry?.get(sectorCountryId)?.get(commodity)
-      ),
+        ? statePriceRatios?.get(commodity)
+        : countryPriceRatios?.get(commodity),
+    throttleLegBalance,
     // The extraction "sold at least half" allowance reads the WIDE book. For a
     // country-scoped output that is the same reachable book the sold-out leg
     // reads, so it needs the same lift: an exporter's raw book pins demand to
@@ -667,15 +631,11 @@ function prepareProcessSector(
     throttleWideBalance: (commodity) =>
       liftedThrottleBalance(
         wideCommodityBalances.get(commodity),
-        isStateScopedCommodity(commodity) || !lookups.countryClearingBooks?.has(sectorCountryId)
-          ? 0
-          : lookups.unmetForeignDemandByCountry?.get(sectorCountryId)?.get(commodity)
+        isStateScopedCommodity(commodity) ? 0 : foreignDemand?.get(commodity)
       ),
     throttleLegMixWeight: (commodity) => {
-      // One mix total for the whole sector, built only when a sold-out plant
-      // asks for a leg weight.
-      throttleMixWeights ??= commodityMixWeights(strategyRates.supply, basePrices);
-      return mixWeightFrom(throttleMixWeights, commodity);
+      strategy.mixWeights ??= commodityMixWeights(strategyRates.supply, basePrices);
+      return mixWeightFrom(strategy.mixWeights, commodity);
     },
   });
   if (capacityBindingEvent) {

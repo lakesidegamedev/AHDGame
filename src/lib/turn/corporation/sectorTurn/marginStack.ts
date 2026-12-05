@@ -170,15 +170,19 @@ function scaleCommodityRates<T extends Partial<Record<string, number>>>(
   rates: T,
   mult: Record<string, number>
 ): T {
-  if (!mult || Object.keys(mult).length === 0) return rates;
-  const out: Record<string, number | undefined> = { ...rates };
-  for (const [commodity, m] of Object.entries(mult)) {
-    if (out[commodity] != null) out[commodity] = (out[commodity] as number) * m;
+  if (!mult) return rates;
+  let out: Record<string, number | undefined> | undefined;
+  for (const commodity in mult) {
+    if (!Object.hasOwn(mult, commodity)) continue;
+    out ??= { ...rates };
+    const rate = out[commodity];
+    if (rate != null) out[commodity] = rate * mult[commodity];
   }
-  return out as T;
+  return out ? (out as T) : rates;
 }
 
 const EMPTY_EXPORT_INTENSITY: ReadonlyMap<CommodityType, number> = new Map();
+const EMPTY_BALANCES: CorporationLookups["globalCommodityBalances"] = new Map();
 
 export function accumulateMarginModifiers(input: MarginStackInput): MarginStackResult {
   const {
@@ -273,13 +277,13 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     lookups.ftaCoverage
   );
   const nationalBalances =
-    lookups.nationalCommodityBalancesByCountry.get(sectorCountryId) ?? new Map();
+    lookups.nationalCommodityBalancesByCountry.get(sectorCountryId) ?? EMPTY_BALANCES;
   // Commodity shortage modifier: logarithmic penalty for input shortages.
   // The blended modifier uses `strategyRates` so it reflects what the sector
   // actually produces/consumes on its current strategy — without that
   // override, sectors on non-standard strategies would be priced against
   // SECTOR_DEMAND/SECTOR_SUPPLY (the "standard" recipe).
-  const stateBalances = lookups.rawStateBalances.get(sector.stateId) ?? new Map();
+  const stateBalances = lookups.rawStateBalances.get(sector.stateId) ?? EMPTY_BALANCES;
   const baseSupply = applyExtractionResourceCapacityToSupply(
     operatingSectorType,
     strategySupply ?? {},
