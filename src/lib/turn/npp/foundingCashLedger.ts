@@ -191,12 +191,12 @@ export async function flushNppFoundingCashWitnesses(
 }
 
 /** The real corporation cash writer and observer share the same failure boundary. */
-export async function applyCorporationCashWrites<T extends Document>(
+export async function applyCorporationCashWrites(
   db: Db,
-  operations: AnyBulkWriteOperation<T>[],
+  operations: AnyBulkWriteOperation<Document>[],
   pending: readonly NppFoundingCashWitness[],
   reinvestments: readonly NppReinvestmentCashWitness[] = [],
-  applyPlan?: (plan: AnyBulkWriteOperation<T>[]) => Promise<unknown>
+  applyPlan?: (plan: AnyBulkWriteOperation<Document>[]) => Promise<unknown>
 ) {
   try {
     const plan = mergeCorporationCashOps(operations);
@@ -204,7 +204,7 @@ export async function applyCorporationCashWrites<T extends Document>(
       await applyPlan(plan);
       return;
     }
-    return await corporationsCollection<T>(db).bulkWrite(plan);
+    return await corporationsCollection<Document>(db).bulkWrite(plan);
   } finally {
     // A partial write may have landed debits. Atomic stamps prove them.
     await Promise.all([

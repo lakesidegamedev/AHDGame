@@ -357,7 +357,7 @@ export async function runCorporationTurnSideEffects({
   await applyJournaledOps(
     journal,
     "sectorWrites",
-    sectorOps,
+    sectorOps as AnyBulkWriteOperation<Document>[],
     (chunk) =>
       partitionedBulkWrite(
         corporateSectorsCollection<Document>(db),
@@ -395,7 +395,7 @@ export async function runCorporationTurnSideEffects({
         if (corpOps.length === 0) return;
         await applyCorporationCashWrites(
           db,
-          corpOps,
+          corpOps as AnyBulkWriteOperation<Document>[],
           foundingCashWitnesses,
           reinvestmentCashWitnesses,
           (plan) =>
@@ -404,7 +404,11 @@ export async function runCorporationTurnSideEffects({
               "corporationCash",
               plan,
               (chunk) =>
-                partitionedBulkWrite(corporationsCollection(db), chunk, journal.stage >= 2 ? 1 : 4),
+                partitionedBulkWrite(
+                  corporationsCollection<Document>(db),
+                  chunk,
+                  journal.stage >= 2 ? 1 : 4
+                ),
               { parallelById: true }
             )
         );
