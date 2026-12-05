@@ -261,6 +261,33 @@ export function checkCohort(cohort: string, f: CohortFlows): CohortCheck {
   };
 }
 
+/** Parse book scope ("state:XX" / "country:YY" / "world") into (stateId, countryId) for reference lookup. */
+export function parseBookLocation(book: string): { stateId: string; countryId?: string } {
+  return {
+    stateId: book.startsWith("state:") ? book.slice(6) : "",
+    countryId: book.startsWith("country:") ? book.slice(8) : undefined,
+  };
+}
+
+/** Legacy plantsPnl this turn, read from the sector writes already computed (no I/O). */
+export function legacyPnlBySectorId(
+  sectorOps: readonly unknown[]
+): Map<string, { revenue: number; profit: number }> {
+  const out = new Map<string, { revenue: number; profit: number }>();
+  for (const op of sectorOps as {
+    updateOne?: {
+      filter?: { _id?: { toString(): string } };
+      update?: { $set?: { plantsPnl?: { revenue?: number; profit?: number } } };
+    };
+  }[]) {
+    const id = op.updateOne?.filter?._id?.toString();
+    const pnl = op.updateOne?.update?.$set?.plantsPnl;
+    if (id && pnl && Number.isFinite(pnl.revenue) && Number.isFinite(pnl.profit))
+      out.set(id, { revenue: pnl.revenue!, profit: pnl.profit! });
+  }
+  return out;
+}
+
 /**
  * Whole-shadow conservation: every account's closing cash equals opening cash
  * plus identified external sources minus identified sinks. Internal transfers

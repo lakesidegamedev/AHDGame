@@ -164,20 +164,10 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
   // remain authoritative. This is deliberately limited to the same threshold
   // used by the exceptional-shortage credit path.
   //
-  // Non-tradeable domestic services cannot be imported, so a critical shortage
-  // relaxes the strategy expansion lever and uses the widened cohort slot.
-  const NON_TRADEABLE_SERVICE_SECTORS = new Set([
-    "logistics",
-    "healthcare",
-    "real_estate",
-    "construction",
-    "telecommunications",
-  ]);
-  const criticalDomesticService =
-    criticalShortage &&
-    entryCandidate != null &&
-    NON_TRADEABLE_SERVICE_SECTORS.has(entryCandidate.sectorType);
-  const allowExpansion = input.allowExpansion || criticalDomesticService;
+  // Uniform rule across all sectors: any measured critical shortage relaxes the
+  // strategy expansion lever and uses the widened cohort slot (no sector allowlist).
+  const criticalShortageOverride = criticalShortage && entryCandidate != null;
+  const allowExpansion = input.allowExpansion || criticalShortageOverride;
   const expansion =
     allowExpansion &&
     ((input.profitable && input.marginPct >= input.marginFloorPct) || criticalShortage) &&
@@ -187,10 +177,10 @@ export function evaluateNppEntry(input: NppEntryEvaluationInput): NppEntryEvalua
   const hasLogisticsCapacity = input.sectorCount < input.logisticsSupportedSectors;
   const marketEntryEligible =
     input.ordinaryEntryEligible !== false ||
-    (criticalDomesticService && input.criticalLogisticsEntryEligible === true);
+    (criticalShortageOverride && input.criticalLogisticsEntryEligible === true);
   const shortageEntryEligible =
     input.shortageEntryEligible === true ||
-    (criticalDomesticService && input.criticalLogisticsShortageEligible === true);
+    (criticalShortageOverride && input.criticalLogisticsShortageEligible === true);
   const exceptionalShortageEntry =
     expansion !== null &&
     criticalShortage &&
