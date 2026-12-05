@@ -35,6 +35,35 @@ import {
   type EquityLiquidityListing,
 } from "./equityLiquidityFacility";
 import { equityLiquidityBidHeadroom } from "./equityLiquidity/rules";
+import { getIndexFundHeavyPasses } from "./fundCron";
+
+describe("index fund heavy pass cadence", () => {
+  it.each([
+    [1, true, true],
+    [2, true, true],
+    [3, false, true],
+    [4, true, false],
+  ])(
+    "selects the scheduled passes on turn %i",
+    (currentTurn, deployBondReserves, refreshEquityQuotes) => {
+      expect(getIndexFundHeavyPasses({ currentTurn })).toEqual({
+        deployBondReserves,
+        refreshEquityQuotes,
+      });
+    }
+  );
+
+  it("allows callers to run both passes regardless of parity", () => {
+    expect(getIndexFundHeavyPasses({ currentTurn: 4, heavyPassCadence: "every-turn" })).toEqual({
+      deployBondReserves: true,
+      refreshEquityQuotes: true,
+    });
+    expect(getIndexFundHeavyPasses()).toEqual({
+      deployBondReserves: true,
+      refreshEquityQuotes: true,
+    });
+  });
+});
 
 function fund(corporationIds: ObjectId[]): IndexFund {
   return {
