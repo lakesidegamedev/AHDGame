@@ -4,7 +4,10 @@ import { processNationalCommitteeElections } from "@/lib/elections/party/nationa
 import { processNPPTurn } from "@/lib/turn/nppBehavior";
 import { processPartyRenewal } from "@/lib/parties/partyRenewal";
 import { processChallengerGeneration } from "@/lib/turn/npp/challengerSupply";
-import { processNppBillSponsorship } from "@/lib/turn/npp/billSponsorship";
+import {
+  runNppBillSponsorshipForTurn,
+  runNppPhaseWithHourlyFallback,
+} from "@/lib/turn/subhour/nppSubhourTick";
 
 import { processGovernorLegislationQueue } from "@/lib/turn/governorLegislationQueue";
 
@@ -182,36 +185,15 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
           phaseResults.governorLegislationQueue = governorQueueResult;
         }
 
-        // NPP autonomous bill sponsorship and challenger filing both run BEFORE
-        // nppBehavior: NPPs vote on the just-introduced bills in the same turn,
-        // and nppBehavior reloads context afterward so it sees the filed
-        // candidates. The two are independent of each other and run together.
-        // Sponsorship reads only office holders (and their NPP docs) and writes
-        // only `bills` inserts. Challenger filing reads elections, candidacies,
-        // free NPPs and statePartyOrg and inserts electionCandidates and new
-        // NPPs; a fresh challenger never holds an office, so it can never enter
-        // the sponsor pool. Some direct chamber families are outside
-        // RACE_PRIORITY, while low-priority races can be starved by the shared
-        // NPP pool, which is why bench challengers are filed directly here.
+        // The fallback vote pass must see new bills and filed challengers.
         await Promise.all([
-          runtime.runPhase("nppBillSponsorship", async () => {
-            // Load a lightweight NPP context scoped to the current turn so we have
-            // nppOfficials + nppMap without the full voting/election machinery.
-            const { loadNPPContext } = await import("@/lib/turn/npp/context");
-            const sponsorCtx = await loadNPPContext(gameNow, {
-              billDeadlineNow: realNow,
-              currentTurn: newTurn,
-            });
-            const billsProposed = await processNppBillSponsorship(sponsorCtx);
-            if (billsProposed > 0) {
-              console.log(`[Turn] NPP bill sponsorship: ${billsProposed} bills introduced`);
-            }
-            return { billsProposed };
-          }),
+          runNppPhaseWithHourlyFallback(context, runtime, "nppBillSponsorship", () =>
+            runNppBillSponsorshipForTurn(db, gameNow, realNow, newTurn)
+          ),
           runtime.runPhase("generateChallengers", () => processChallengerGeneration(gameNow)),
         ]);
 
-        const nppResult = await runtime.runPhase("nppBehavior", () =>
+        const nppResult = await runNppPhaseWithHourlyFallback(context, runtime, "nppBehavior", () =>
           processNPPTurn(gameNow, {
             billDeadlineNow: realNow,
             currentTurn: newTurn,
