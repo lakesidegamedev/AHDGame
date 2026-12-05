@@ -25,7 +25,7 @@ import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSna
 
 export interface TurnPersistenceInputs {
   marketSystemMode: Parameters<typeof marketAtLeast>[0];
-  worldEpoch?: string;
+  worldEpoch?: string | null;
   global: GlobalLedger;
   byCountry: CountryLedger;
   corporationIds: readonly ObjectId[];
@@ -278,15 +278,23 @@ export async function persistTurnOutputs(
 async function settledCompanyOutput(
   db: Db,
   turn: number,
-  preloadedEpoch?: string
+  preloadedEpoch?: string | null
 ): Promise<Map<string, Map<CommodityType, number>> | null> {
   const epoch =
-    preloadedEpoch ??
-    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { worldEpochId: 1 } }))
-      ?.worldEpochId;
+    preloadedEpoch !== undefined
+      ? preloadedEpoch
+      : (
+          await gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { worldEpochId: 1 } }
+          )
+        )?.worldEpochId;
   if (!epoch) return null;
   const docs = await producerMarketCompanyBooksCollection<ProducerMarketCompanyBooksDoc>(db)
-    .find({ worldEpoch: epoch, turn })
+    .find(
+      { worldEpoch: epoch, turn },
+      { projection: { _id: 0, commodity: 1, "rows.accountId": 1, "rows.offered": 1 } }
+    )
     .toArray();
   if (docs.length === 0) return null;
   const out = new Map<string, Map<CommodityType, number>>();
