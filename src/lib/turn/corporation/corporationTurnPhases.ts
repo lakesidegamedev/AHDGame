@@ -9,6 +9,7 @@ import { fillPendingShareOrders } from "./shareOrders";
 import { trimCorporateBuyOrdersToReserve } from "./shareOrderReserveTrim";
 import { expireShareListings } from "./shareListings";
 import { snapshotMarketCap } from "./marketCapSnapshot";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { Character, Corporation, FederalBudget, StateBudget } from "@/lib/db/types";
@@ -76,10 +77,10 @@ async function applyLabourIndices(args: {
   const { db, wagesEnabled, labourWageIndexByState, automationIndexByState } = args;
   if (wagesEnabled && labourWageIndexByState.size > 0) {
     // v2-2/v2-3b: capture each state's PRIOR wage + automation index before
-    // this turn's overwrite (this is the corp turn — the only place that
+    // this turn's overwrite (this is the corp turn - the only place that
     // still has last turn's value) so the metric engine can Δ-passthrough the
     // changes into medianIncome / unemployment. Missing prior (cold start /
-    // labour just turned on) ⇒ delta 0 — no false first-turn signal.
+    // labour just turned on) ⇒ delta 0 - no false first-turn signal.
     // automationIndexByState shares its keyset with labourWageIndexByState by
     // construction (both accumulate inside the same per-sector conditional).
     const stateIds = Array.from(labourWageIndexByState.keys());
@@ -409,7 +410,7 @@ export async function updateCorporateTaxBases(args: {
 
   // Federal tax bases: split domestic/foreign. Each side blends 75% GDP-derived floor
   // (scaled by its own factor, 6% domestic / 2% foreign of GDP) with 25% actual annualized
-  // corp income. A budget is written to if EITHER pool has contributions — the other side
+  // corp income. A budget is written to if EITHER pool has contributions - the other side
   // falls back to just the GDP-floor.
   const federalTaxBaseOps: AnyBulkWriteOperation<FederalBudget>[] = lookups.federalBudgets
     .filter(
@@ -486,7 +487,7 @@ export async function updateCorporateTaxBases(args: {
     }
   }
 
-  // Phase 4b: Diagnostic — per-turn split of annualized operating income by domestic/foreign.
+  // Phase 4b: Diagnostic - per-turn split of annualized operating income by domestic/foreign.
   // Staged post-split so we can eyeball the 75/25 bootstrap ratio settling toward actuals.
   // Remove or gate behind a flag if log volume becomes noisy.
   {
@@ -671,7 +672,7 @@ export async function emitCorporationTurnTx(args: {
         // via the npps bulkWrite above, they have no character/imperial name to
         // resolve, and emitCharRecipientTx skips them. The raw key here is the
         // unstripped "npp:<id>" string, so feeding it to new ObjectId() would
-        // throw BSONError and abort the entire corporation turn — skip it.
+        // throw BSONError and abort the entire corporation turn - skip it.
         continue;
       } else {
         allRegularIds.push(new ObjectId(id));
@@ -696,7 +697,7 @@ export async function emitCorporationTurnTx(args: {
   );
 
   // For dividend tx, we'd love to attribute each row to a single paying
-  // corp. The map shape doesn't carry that — `dividendPayments` is keyed by
+  // corp. The map shape doesn't carry that - `dividendPayments` is keyed by
   // recipient, not by source. We log the aggregate here and rely on
   // `corporationHistory.dividendPaidPerTurn` for the source-corp breakdown.
   // counterpartyName is left unset for the same reason.
@@ -801,7 +802,8 @@ export async function settleShareMarketTurn(args: {
       now,
       rng,
       dividendIncomeReceivedByCorpId,
-      dividendTaxPaidByCountry
+      dividendTaxPaidByCountry,
+      deferAfterTurn
     );
   mark("snapshotMarketCap");
 }

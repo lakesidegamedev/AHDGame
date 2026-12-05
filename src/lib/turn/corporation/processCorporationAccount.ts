@@ -37,7 +37,7 @@ import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/c
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 
 import { fundedSectorResult } from "@/lib/market/producerMarket/fundedSectorRules";
-import { processSector } from "@/lib/turn/corporation/sectorTurn";
+import { processFundedSector, processSector } from "@/lib/turn/corporation/sectorTurn";
 import type { SectorTurnResult } from "@/lib/turn/corporation/sectorTurnTypes";
 import { fundedSectorValuation } from "@/lib/turn/corporation/fundedSectorValuation";
 import {
@@ -128,26 +128,44 @@ function prepareProcessCorporationAccount(
     );
     const sectorIdStr = sector._id.toString();
     const fundedReceipt = context.funded?.receiptsBySectorId.get(sectorIdStr);
+    const inlineFunded =
+      fundedReceipt != null &&
+      context.sectorTurnEnv.isFunded === true &&
+      context.sectorTurnEnv.market.plantsEnabled &&
+      (context.lookups.fundedValuationStage ?? 0) >= 1;
     const legacyResult =
       context.internalSupplyResults?.get(sectorIdStr) ??
-      processSector(
-        context.sectorTurnEnv,
-        corp,
-        sector,
-        sectors.length,
-        sectorCurrencyCode,
-        sectorFxRate,
-        context.sectorTurnEnv.isFunded === true && fundedReceipt != null
-      );
+      (inlineFunded
+        ? processFundedSector(
+            context.sectorTurnEnv,
+            corp,
+            sector,
+            sectors.length,
+            sectorCurrencyCode,
+            sectorFxRate,
+            fundedReceipt!
+          )
+        : processSector(
+            context.sectorTurnEnv,
+            corp,
+            sector,
+            sectors.length,
+            sectorCurrencyCode,
+            sectorFxRate,
+            context.sectorTurnEnv.isFunded === true && fundedReceipt != null
+          ));
     const fundedResult = fundedReceipt
-      ? fundedSectorResult<SectorTurnResult>(legacyResult, fundedReceipt)
+      ? inlineFunded
+        ? (legacyResult as ReturnType<typeof fundedSectorResult<SectorTurnResult>>)
+        : fundedSectorResult<SectorTurnResult>(legacyResult, fundedReceipt)
       : null;
     const r: SectorTurnResult = fundedResult ?? legacyResult;
     if (fundedResult) {
       context.fundedResults.set(sectorIdStr, fundedResult);
-      context.fundedDaily.set(sectorIdStr, (anchorPerTurn: number) =>
-        writeCorpEconomicLocal(anchorPerTurn * TURNS_PER_DAY, sectorCurrencyCode, sectorFxRate)
-      );
+      if (!inlineFunded)
+        context.fundedDaily.set(sectorIdStr, (anchorPerTurn: number) =>
+          writeCorpEconomicLocal(anchorPerTurn * TURNS_PER_DAY, sectorCurrencyCode, sectorFxRate)
+        );
     }
     corpGrowthNumer += (r.newCurrentGrowthRate / 100) * r.hourlyRevenue;
     corpGrowthDenom += r.hourlyRevenue;
@@ -155,16 +173,23 @@ function prepareProcessCorporationAccount(
     // earned, not on the legacy nameplate P&L run beside it.
     const fundedValue =
       fundedReceipt && (context.lookups.fundedValuationStage ?? 0) >= 1
-        ? fundedSectorValuation({
+        ? ((inlineFunded
+            ? context.sectorTurnEnv.fundedValuationBySectorId?.get(sectorIdStr)
+            : undefined) ??
+          fundedSectorValuation({
             sector,
             receipt: fundedReceipt,
             result: r,
             currentTurn: context.currentTurn,
             currentYear: context.currentYear,
             eraUnitScale: context.lookups.eraUnitScale,
-          })
+          }))
         : null;
-    if (fundedValue) context.fundedProfitHistory.set(sectorIdStr, fundedValue.profitHistory);
+    if (fundedValue) {
+      if (!inlineFunded) {
+        context.fundedProfitHistory.set(sectorIdStr, fundedValue.profitHistory);
+      }
+    }
     corpSectorNPV += fundedValue ? fundedValue.valueAnchor : r.npvContribution;
     corpRealOutput += fundedValue?.realOutputAnchor ?? 0;
 

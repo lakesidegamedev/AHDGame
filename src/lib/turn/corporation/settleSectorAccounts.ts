@@ -46,6 +46,12 @@ import { getManufacturingProductKind } from "@/lib/products/manufacturingCatalog
 import { isLegalManufacturingProductForPlant } from "@/lib/products/rules/manufacturingEligibility";
 
 import type { ProcessSectorStageContext } from "@/lib/turn/corporation/sectorTurn";
+import {
+  fundedSectorResult,
+  stampFundedSectorUpdate,
+  type FundedReceipt,
+} from "@/lib/market/producerMarket/fundedSectorRules";
+import { fundedSectorValuation } from "@/lib/turn/corporation/fundedSectorValuation";
 import type { ManufacturingProductProject } from "@/lib/products/manufacturingProject";
 
 const productAllocationsByProject = new WeakMap<
@@ -66,7 +72,9 @@ function productAllocationFor(project: ManufacturingProductProject, sectorId: st
 
 export function settleSectorAccounts(
   context: ProcessSectorStageContext,
-  isFunded = false
+  isFunded = false,
+  fundedReceipt?: FundedReceipt,
+  fundedValuationBySectorId?: Map<string, ReturnType<typeof fundedSectorValuation>>
 ): SectorTurnResult {
   // ─── P3.5: physical cost decomposition (plants only) ──────────────────────
   // Pure computation in `sectorTurn/sectorCosts.ts`; names are unchanged.
@@ -897,6 +905,27 @@ export function settleSectorAccounts(
       if (sectorUpdate.internalSupplyReceipt)
         sectorUpdate.internalSupplyReceipt.discountCostAnchor = cost * TURNS_PER_DAY;
     };
+  }
+  if (isFunded && fundedReceipt && context.plantsEnabled && fundedValuationOwnsNpv) {
+    const fundedResult = fundedSectorResult(result, fundedReceipt);
+    const fundedValue = fundedSectorValuation({
+      sector: context.sector,
+      receipt: fundedReceipt,
+      result: fundedResult,
+      currentTurn: context.currentTurn,
+      currentYear: context.currentYear,
+      eraUnitScale: context.lookups.eraUnitScale,
+    });
+    fundedValuationBySectorId?.set(context.sectorId, fundedValue);
+    stampFundedSectorUpdate(
+      sectorUpdate,
+      fundedReceipt,
+      fundedResult,
+      context.sectorCurrencyCode ? context.sectorFxRate : 1,
+      TURNS_PER_DAY,
+      fundedValue.profitHistory
+    );
+    return fundedResult;
   }
   return result;
 }

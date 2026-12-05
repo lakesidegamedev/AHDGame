@@ -124,7 +124,8 @@ async function loadLabourWagePlantsByState(
 }
 
 export async function processFiscalBaseGrowth(
-  _turn: number
+  _turn: number,
+  cadence = 1
 ): Promise<{ countriesProcessed: number; statesProcessed: number }> {
   const db = await getDb();
   const [allFederalBudgets, stateBudgets, allStateMetrics, states, gameConfig, liveCountries] =
@@ -270,7 +271,11 @@ export async function processFiscalBaseGrowth(
           currentGdp > 0 && shareBaseline && Object.keys(shareBaseline).length > 0
             ? { currentGdp, shareBaseline }
             : undefined;
-        set.taxBases = applyPerTurnGrowthToFederalBases(budget.taxBases, factors, gravity);
+        let grown = budget.taxBases;
+        for (let step = 0; step < cadence; step++) {
+          grown = applyPerTurnGrowthToFederalBases(grown, factors, gravity);
+        }
+        set.taxBases = grown;
       }
       // Same one-time self-heal for the non-tax receipts line, so `other` tracks
       // the economy's size instead of the frozen absolute it was seeded with.
@@ -353,10 +358,14 @@ export async function processFiscalBaseGrowth(
             metadata: { stateId: String(sb._id), repaired },
           });
         }
+        let grown = cleanBases;
+        for (let step = 0; step < cadence; step++) {
+          grown = applyPerTurnGrowthToStateBases(grown, stFactors);
+        }
         stateOps.push({
           updateOne: {
             filter: { _id: String(sb._id) },
-            update: { $set: { taxBases: applyPerTurnGrowthToStateBases(cleanBases, stFactors) } },
+            update: { $set: { taxBases: grown } },
           },
         });
         statesProcessed += 1;

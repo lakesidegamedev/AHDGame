@@ -343,16 +343,16 @@ export function settleCorporationAccounts(
     }
   }
 
-  if (funded && context.fundedResults.size > 0) {
+  if (funded && context.fundedDaily.size > 0) {
     const kept = fundedSectorOpsAll(
       context.sectorOps as Parameters<typeof fundedSectorOpsAll>[0],
       new Map(
-        [...context.fundedResults].map(([sectorId, result]) => [
+        [...context.fundedDaily].map(([sectorId, daily]) => [
           sectorId,
           {
             receipt: funded.receiptsBySectorId.get(sectorId)!,
-            result,
-            daily: context.fundedDaily.get(sectorId)!,
+            result: context.fundedResults.get(sectorId)!,
+            daily,
             valuationProfitHistory: context.fundedProfitHistory.get(sectorId),
           },
         ])

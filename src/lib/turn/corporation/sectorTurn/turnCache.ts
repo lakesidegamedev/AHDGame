@@ -13,6 +13,9 @@ import type { SectorTurnEnv } from "../sectorTurnTypes";
 import type { CorporationLookups } from "../types";
 import { createSectorTechEffectsResolver } from "./sectorTechEffects";
 import { computeDisasterPenaltySplit } from "@/lib/crises/disasterMarginPenalty";
+import { computeStateMetricMarginTotals } from "@/lib/corporations/sectorMetricMarginProfiles";
+import type { StateMetricMarginInput } from "@/lib/corporations/stateMetricMarginTypes";
+import { computeExportPremium } from "@/lib/trade/exportPremium";
 
 interface StrategyMarketData {
   rates: EffectiveStrategyRates;
@@ -33,6 +36,8 @@ function createTurnCache(env: SectorTurnEnv) {
   const stateSubsidies = new Map<string, CorporationLookups["activeSubsidies"]>();
   const subsidiesByMarket = new Map<string, CorporationLookups["activeSubsidies"]>();
   const disasterPenalties = new Map<string, ReturnType<typeof computeDisasterPenaltySplit>>();
+  const stateMetricMargins = new Map<string, ReturnType<typeof computeStateMetricMarginTotals>>();
+  const exportPremiums = new Map<string, number>();
   for (const subsidy of lookups.activeSubsidies) {
     if (subsidy.scope === "state") {
       const stateId = subsidy.stateId;
@@ -174,6 +179,41 @@ function createTurnCache(env: SectorTurnEnv) {
     return data;
   }
 
+  function stateMetricMarginFor(
+    stateId: string,
+    sectorType: CorporateSector["sectorType"],
+    input: StateMetricMarginInput
+  ) {
+    if (input.strategyId !== "standard" || input.transitionFromStrategyId) {
+      return computeStateMetricMarginTotals(input);
+    }
+    const key = `${stateId}|${sectorType}`;
+    let result = stateMetricMargins.get(key);
+    if (!result) {
+      result = computeStateMetricMarginTotals(input);
+      stateMetricMargins.set(key, result);
+    }
+    return result;
+  }
+
+  function exportPremiumFor(
+    country: CountryId,
+    sectorType: CorporateSector["sectorType"],
+    strategyId: string,
+    supply: Partial<Record<CommodityType, number>>,
+    cacheable: boolean
+  ) {
+    const intensity = lookups.exportIntensityByCountry.get(country) ?? new Map();
+    if (!cacheable) return computeExportPremium(supply, intensity);
+    const key = `${country}|${sectorType}|${strategyId}`;
+    let premium = exportPremiums.get(key);
+    if (premium === undefined) {
+      premium = computeExportPremium(supply, intensity);
+      exportPremiums.set(key, premium);
+    }
+    return premium;
+  }
+
   return {
     basePrices,
     strategyFor,
@@ -181,6 +221,8 @@ function createTurnCache(env: SectorTurnEnv) {
     tariffMarketFor,
     subsidiesFor,
     disasterPenaltyFor,
+    stateMetricMarginFor,
+    exportPremiumFor,
     marginLevelTrimPp: stagedMarginTrimPp(lookups.marginLevelTrimPp, market.marketRecoveryStage),
     techEffectsFor: createSectorTechEffectsResolver(env),
   };

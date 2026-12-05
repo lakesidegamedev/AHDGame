@@ -11,6 +11,9 @@ import { logger } from "@/lib/observability/logger";
 import { isSingleplayer } from "@/lib/singleplayer";
 import { computeGameNow } from "@/lib/time/computeGameNow";
 import { getEconomyPausePredicate } from "@/lib/turn/economyPause";
+import { shouldPauseFoundingCrisisOpenings } from "@/lib/crises/rules/foundingCrisisPause";
+import { processAutoDisasterTurn } from "@/lib/turn/autoDisasterTurn";
+import { processAutoCrisisTurn } from "@/lib/turn/autoCrisisTurn";
 import { processNppBillSponsorship } from "@/lib/turn/npp/billSponsorship";
 import { processNppActions } from "@/lib/turn/nppActionProcessing";
 import { processNPPTurn } from "@/lib/turn/nppBehavior";
@@ -37,7 +40,7 @@ const GROUP_PHASES = {
     "nppPartyRenewal",
     "nppActionProcessing",
   ],
-  preTurn: ["nppFundInvesting"],
+  preTurn: ["autoDisasterTurn", "autoCrisisTurn", "nppFundInvesting"],
 } as const;
 
 export type NppSubhourGroup = keyof typeof GROUP_PHASES;
@@ -120,6 +123,8 @@ export async function runNppSubhourTick(
           resetWorldId: 1,
           worldEpochId: 1,
           corporationActionsPaused: 1,
+          autoCrisisPaused: 1,
+          autoDisastersEnabled: 1,
           subhourNppTurns: 1,
         },
       }
@@ -139,7 +144,10 @@ export async function runNppSubhourTick(
     (phase) =>
       economyAllows?.(phase) !== false &&
       profileAllows?.(phase) !== false &&
-      (phase !== "nppCorporateAttacks" || !state.corporationActionsPaused)
+      (phase !== "nppCorporateAttacks" || !state.corporationActionsPaused) &&
+      (!(phase === "autoDisasterTurn" || phase === "autoCrisisTurn") ||
+        !state.corporationActionsPaused) &&
+      (phase !== "autoCrisisTurn" || !shouldPauseFoundingCrisisOpenings(state.preIteration, turn))
   );
   const hasCatchup =
     group === "groupB" &&
@@ -208,6 +216,20 @@ export async function runNppSubhourTick(
     const currentYear =
       (state.startingYear ?? STARTING_YEAR) + Math.floor((calendar - 1) / TURNS_PER_YEAR);
     const run = {
+      autoDisasterTurn: async () => {
+        await processAutoDisasterTurn(database, turn, {
+          autoCrisisPaused:
+            shouldPauseFoundingCrisisOpenings(state.preIteration, turn) ||
+            state.autoCrisisPaused === true,
+          autoDisastersEnabled: state.autoDisastersEnabled,
+          startingYear: state.startingYear,
+        });
+        return { completed: true };
+      },
+      autoCrisisTurn: async () => {
+        await processAutoCrisisTurn(database, turn, state);
+        return { completed: true };
+      },
       nppCorporateAttacks: async () => ({
         attacks: await runNppCorporateAttacks(database, turn, gameNow),
       }),

@@ -21,6 +21,7 @@ describe("turn phase registry", () => {
       "expiredBannedShareholderCleanup",
       "inactiveShareholderShareRelease",
       "resourceAndFinanceStart",
+      "financialTail",
       "demographicsAndPartySetup",
       "billsCampaignsAndActivity",
       "electionResolutionAndGovernment",
@@ -228,6 +229,7 @@ describe("turn phase registry", () => {
           newTurn: 6,
           currentYear: 2020,
           gameState: {},
+          engine: resolveTurnEngine({}).engine,
           phaseResults: {},
           warnings: [],
         } as never,
@@ -243,6 +245,36 @@ describe("turn phase registry", () => {
     for (const phase of phases) {
       expect(runPhase).not.toHaveBeenCalledWith(phase, expect.any(Function));
     }
+  });
+
+  it("starts index funds after forex while the state effects tail runs", async () => {
+    const adapter = getTurnPhaseRegistry().find(
+      (entry) => entry.key === "stateEffectsAndNationalAggregation"
+    )!;
+    const events: string[] = [];
+    const runPhase = vi.fn(async (name: string) => {
+      events.push(`start:${name}`);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      events.push(`end:${name}`);
+      return null;
+    });
+    await adapter.execute(
+      {
+        db: {},
+        newTurn: 6,
+        calendarTurn: 6,
+        currentYear: 2020,
+        gameState: { forexEnabled: true, startingYear: 2019 },
+        engine: resolveTurnEngine({}).engine,
+        phaseResults: {},
+        warnings: [],
+      } as never,
+      { runPhase, markPhaseSkipped: vi.fn().mockResolvedValue(undefined) } as never
+    );
+    const at = (event: string) => events.indexOf(event);
+    expect(at("end:policyEffects")).toBeLessThan(at("start:indexFunds"));
+    expect(at("end:forexTurn")).toBeLessThan(at("start:indexFunds"));
+    expect(at("start:indexFunds")).toBeLessThan(at("end:centralBankChairTurn"));
   });
 
   it("runs macroCountryTurn before commodityPrices so same-turn refreshes apply", () => {
@@ -687,7 +719,7 @@ describe("independent phase overlaps", () => {
       expect(i, `${event} must be recorded`).toBeGreaterThanOrEqual(0);
       return i;
     };
-    return { runtime: { runPhase, markPhaseSkipped } as never, idx };
+    return { runtime: { runPhase, markPhaseSkipped } as never, idx, runPhase };
   }
 
   function adapter(key: string) {
@@ -719,6 +751,14 @@ describe("independent phase overlaps", () => {
     expect(idx("end:partyInfluenceTurn")).toBeLessThan(idx("start:caucusTax"));
     expect(idx("end:corporationTurn")).toBeLessThan(idx("start:treasuryTurn"));
     expect(idx("start:macroCountryTurn")).toBeLessThan(idx("end:bankingTurn"));
+    for (const phase of [
+      "departmentProgramSettlement",
+      "savingsInterestTurn",
+      "npcBankPolicyTurn",
+    ]) {
+      expect(idx(`start:${phase}`)).toBeLessThan(idx("end:treasuryTurn"));
+      expect(idx(`end:${phase}`)).toBeLessThan(idx("start:bankingTurn"));
+    }
     // Both $inc npps.funds: caucusTax must finish before nppFundGeneration.
     expect(idx("end:caucusTax")).toBeLessThan(idx("start:nppFundGeneration"));
     expect(idx("end:treasuryTurn")).toBeLessThan(idx("start:nppFundGeneration"));
@@ -744,5 +784,30 @@ describe("independent phase overlaps", () => {
     expect(idx("end:governorLegislationQueue")).toBeLessThan(idx("start:nppBillSponsorship"));
     expect(idx("end:nppBillSponsorship")).toBeLessThan(idx("start:nppBehavior"));
     expect(idx("end:generateChallengers")).toBeLessThan(idx("start:nppBehavior"));
+  });
+
+  it("staggered party work keeps campaign decay on every turn", async () => {
+    const party = adapter("demographicsAndPartySetup");
+    for (const turn of [2, 3]) {
+      const { runtime, runPhase } = recordingRuntime();
+      await party.execute(
+        {
+          stateMap: new Map(),
+          newTurn: turn,
+          gameNow: new Date(),
+          realNow: new Date(),
+          currentYear: 1960,
+          db: {},
+          gameState: {},
+          phaseResults: {},
+        } as never,
+        runtime
+      );
+      const names = runPhase.mock.calls.map(([name]) => name);
+      expect(names).toContain("campaignBoostDecay");
+      expect(names).toContain("supportDecay");
+      expect(names.includes("partyTierTurn")).toBe(turn === 2);
+      expect(names.includes("regDriftDecay")).toBe(turn === 3);
+    }
   });
 });
