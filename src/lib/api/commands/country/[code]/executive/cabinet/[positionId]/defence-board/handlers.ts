@@ -40,6 +40,8 @@ interface RouteParams {
 const MANUAL_POSTING_SCHEMA = z.object({
   component: z.enum(["ground", "naval", "air", "rocket", "marine", "space"]),
   lots: z.number().int().min(1).max(BOARD_MAX_LOTS_PER_OFFER),
+  /** Pay for speed: a rush order is due sooner and costs more. */
+  urgent: z.boolean().optional(),
 });
 
 const REFUSAL_TEXT: Record<ManualPostingRefusal, string> = {
@@ -104,6 +106,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       eraMaxGrade: maxTechTierForPreset(state?.preset ?? DEFAULT_SEED_PRESET),
       anchorPrice: pricePerLot,
       liquidity,
+      urgent: parsed.data.urgent === true,
       openCount: open.length,
       outstandingLots: open.reduce((sum, offer) => sum + offer.lots, 0),
       windowLots: defenceContractLotCaps(defenceLine, boardBasePrice(pricePerLot, liquidity))
@@ -123,6 +126,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       windowTurns: result.draft.windowTurns,
       minStanding: result.draft.minStanding,
       basis: result.draft.basis,
+      urgency: result.draft.urgency,
       note: result.draft.note,
       postedTurn: turn,
       expiresTurn: turn + BOARD_OFFER_LIFETIME_TURNS,

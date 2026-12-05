@@ -221,7 +221,16 @@ describe("ArsenalTab requirements board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Post a requirement" }));
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Post requirement" }));
-    await waitFor(() => expect(onPostRequirement).toHaveBeenCalledWith("ground", 3));
+    await waitFor(() => expect(onPostRequirement).toHaveBeenCalledWith("ground", 3, false));
+  });
+
+  it("marks a hand-written posting as a rush when the minister asks for one", async () => {
+    const onPostRequirement = vi.fn(async () => true);
+    setup({ onPostRequirement });
+    fireEvent.click(screen.getByRole("button", { name: "Post a requirement" }));
+    fireEvent.click(screen.getByLabelText(/Rush/));
+    fireEvent.click(screen.getByRole("button", { name: "Post requirement" }));
+    await waitFor(() => expect(onPostRequirement).toHaveBeenCalledWith("ground", 2, true));
   });
 
   it("offers no manual posting to a viewer who cannot act", () => {

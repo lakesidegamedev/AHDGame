@@ -171,6 +171,9 @@ export default function DefenceContractsTab({
           <span className="ml-1.5 text-body-sm text-muted">{o.note}</span>
         </Td>
         <Td className="text-muted">
+          {o.urgency === "urgent" ? (
+            <span className="font-semibold text-warning">Rush · </span>
+          ) : null}
           {o.basisText} · {o.component} grade {o.grade}
         </Td>
         <Td align="right">{o.lots.toLocaleString("en-US")}</Td>
