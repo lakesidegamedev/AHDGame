@@ -292,7 +292,7 @@ export function withWideEconomyFallback(
 ): PurchaseOrder[] {
   if (offers.length === 0) return [...orders];
   const prefix = wideEconomyFillBook("");
-  const byLane = new Map<string, Map<string, ProducerOffer[]>>();
+  const byLane = new Map<string, Map<string | undefined, ProducerOffer[]>>();
   const worldByLane = new Map<string, ProducerOffer[]>();
   const sellers = new Set<string>();
   for (const offer of offers) {
