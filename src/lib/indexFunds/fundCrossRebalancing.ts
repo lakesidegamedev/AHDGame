@@ -30,6 +30,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+import { KeyedQueue } from "@/lib/turn/settlementLanes";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -281,16 +282,52 @@ export async function executeFundCrossRebalancing(
 
   if (plans.length === 0) return result;
 
-  for (const plan of plans) {
-    try {
-      const executed = await executeSingleTransfer(db, plan, currentTurn);
+  let rates: Awaited<ReturnType<typeof loadFxRatesByCurrency>>;
+  try {
+    rates = await loadFxRatesByCurrency(db);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    result.errors = plans.map(
+      (plan) =>
+        `Cross-rebalance ${plan.corporationId} ${plan.sellerFundId}→${plan.buyerFundId}: ${message}`
+    );
+    return result;
+  }
+  const locks = new KeyedQueue();
+  const running = new Set<Promise<void>>();
+  const outcomes = await Promise.allSettled(
+    plans.map((plan) =>
+      locks.run(
+        [`fund:${plan.sellerFundId}`, `fund:${plan.buyerFundId}`, `corp:${plan.corporationId}`],
+        async () => {
+          while (running.size >= 8) await Promise.race(running);
+          const work = executeSingleTransfer(db, plan, currentTurn, rates);
+          const done = work.then(
+            () => {},
+            () => {}
+          );
+          running.add(done);
+          try {
+            return await work;
+          } finally {
+            running.delete(done);
+          }
+        }
+      )
+    )
+  );
+  for (const [index, outcome] of outcomes.entries()) {
+    const plan = plans[index];
+    if (outcome.status === "fulfilled") {
+      const executed = outcome.value;
       if (executed) {
         result.transfers++;
         result.sharesTransferred += executed.shares;
         result.valueTransferred += executed.valueAnchor;
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+    } else {
+      const message =
+        outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
       result.errors.push(
         `Cross-rebalance ${plan.corporationId} ${plan.sellerFundId}→${plan.buyerFundId}: ${message}`
       );
@@ -303,7 +340,8 @@ export async function executeFundCrossRebalancing(
 async function executeSingleTransfer(
   db: Db,
   plan: PlannedCrossTransfer,
-  currentTurn: number
+  currentTurn: number,
+  rates: Awaited<ReturnType<typeof loadFxRatesByCurrency>>
 ): Promise<{ shares: number; valueAnchor: number } | null> {
   const outcome = await withAtomicResult(db, (db) =>
     withTurnValueSettlement(
@@ -326,7 +364,10 @@ async function executeSingleTransfer(
         const [seller, buyer, corp] = await Promise.all([
           getFundById(db, plan.sellerFundId),
           getFundById(db, plan.buyerFundId),
-          corporationsCollection(db).findOne({ _id: plan.corporationId }),
+          corporationsCollection(db).findOne(
+            { _id: plan.corporationId },
+            { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
+          ),
         ]);
         if (
           !seller ||
@@ -346,7 +387,7 @@ async function executeSingleTransfer(
           return refused;
         const currency = resolveCorpLiquidCurrencyCode(corp);
         if (!currency) return refused;
-        const rate = requireCurrencyRate(currency, (await loadFxRatesByCurrency(db)).get(currency));
+        const rate = requireCurrencyRate(currency, rates.get(currency));
         const executionPrice = plan.pricePerShareAnchor * rate;
         if (!Number.isFinite(executionPrice) || executionPrice <= 0) return refused;
         const now = new Date();

@@ -350,7 +350,18 @@ async function loadScheduledLengths(
   const withInteraction = crises.filter((crisis) => crisis.interactionDefinition);
   if (withInteraction.length === 0) return lengths;
   const interactions = await crisisInteractionsCollection(db)
-    .find({ crisisId: { $in: withInteraction.map((crisis) => crisis._id) } })
+    .find(
+      { crisisId: { $in: withInteraction.map((crisis) => crisis._id) } },
+      {
+        projection: {
+          crisisId: 1,
+          collectiveCurrent: 1,
+          collectiveTarget: 1,
+          decisionTree: 1,
+          resolutionPath: 1,
+        },
+      }
+    )
     .toArray();
   const byCrisis = new Map(interactions.map((row) => [row.crisisId.toString(), row]));
   for (const crisis of withInteraction) {

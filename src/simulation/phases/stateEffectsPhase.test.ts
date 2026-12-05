@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { stateEffectsAndNationalAggregationPhase } from "@/simulation/phases/stateEffectsPhase";
 import { loadCountryTiers } from "@/lib/country/countryTier";
+import { processEraCheckpointsTurn } from "@/lib/turn/eraCheckpointTurn";
+
+vi.mock("@/lib/turn/eraCheckpointTurn", () => ({
+  processEraCheckpointsTurn: vi.fn(async () => ({ checkpointsActive: 0, statesUpdated: 0 })),
+}));
 
 // Regional phases gate on the country tier. The harness DB is empty, so the
 // tier read is stubbed: nothing is background unless a test says so.
@@ -17,6 +22,7 @@ vi.mock("@/lib/country/countryTier", () => ({
 beforeEach(() => {
   backgroundCountries.clear();
   vi.mocked(loadCountryTiers).mockClear();
+  vi.mocked(processEraCheckpointsTurn).mockClear();
 });
 
 /**
@@ -93,21 +99,72 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
   });
 
   it("runs political metrics on its staggered turn", async () => {
-    const skipped = makeHarness(1000);
+    const skipped = makeHarness(1001);
     await stateEffectsAndNationalAggregationPhase.execute(
       skipped.context as never,
       skipped.runtime as never
     );
     expect(skipped.events).not.toContain("start:politicalMetricsDynamics");
-    const due = makeHarness(1001);
+    const due = makeHarness(1003);
     await stateEffectsAndNationalAggregationPhase.execute(
       due.context as never,
       due.runtime as never
     );
     expect(due.events).toContain("start:politicalMetricsDynamics");
   });
+  it("spreads the four drift phases across distinct turns", async () => {
+    for (const [turn, due] of [
+      [1000, "independenceDesireDrift"],
+      [1001, "demographicFlows"],
+      [1002, "demographicEffects"],
+      [1003, "politicalMetricsDynamics"],
+    ] as const) {
+      const harness = makeHarness(turn);
+      await stateEffectsAndNationalAggregationPhase.execute(
+        harness.context as never,
+        harness.runtime as never
+      );
+      expect(harness.events).toContain(`start:${due}`);
+      for (const phase of [
+        "independenceDesireDrift",
+        "demographicEffects",
+        "politicalMetricsDynamics",
+      ]) {
+        if (phase === due) continue;
+        expect(harness.runtime.markPhaseSkipped).toHaveBeenCalledWith(
+          phase,
+          "conditional",
+          "cadence"
+        );
+      }
+    }
+  });
+  it("keeps era checkpoints on skipped demographic-effect turns", async () => {
+    const harness = makeHarness(1000);
+    await stateEffectsAndNationalAggregationPhase.execute(
+      harness.context as never,
+      harness.runtime as never
+    );
+    expect(harness.runtime.markPhaseSkipped).toHaveBeenCalledWith(
+      "demographicEffects",
+      "conditional",
+      "cadence"
+    );
+    expect(processEraCheckpointsTurn).toHaveBeenCalledWith(harness.context.db, 1000, "US");
+  });
+  it("runs drift every turn in a simulation sandbox", async () => {
+    const harness = makeHarness(1001);
+    const context = { ...harness.context, config: { simSandbox: true } };
+    await stateEffectsAndNationalAggregationPhase.execute(
+      context as never,
+      harness.runtime as never
+    );
+    expect(harness.events).toContain("start:independenceDesireDrift");
+    expect(harness.events).toContain("start:demographicEffects");
+    expect(harness.events).toContain("start:politicalMetricsDynamics");
+  });
   it("serializes the stateMetrics writers: crisisTurn → ministerialOrders → policyEffects", async () => {
-    const { events, runtime, context } = makeHarness();
+    const { events, runtime, context } = makeHarness(1002);
 
     await stateEffectsAndNationalAggregationPhase.execute(context as never, runtime as never);
 
@@ -177,7 +234,7 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
   });
 
   it("keeps non-conflicting phases parallel with the serialized writer chain", async () => {
-    const { events, runtime, context } = makeHarness();
+    const { events, runtime, context } = makeHarness(1002);
 
     await stateEffectsAndNationalAggregationPhase.execute(context as never, runtime as never);
 

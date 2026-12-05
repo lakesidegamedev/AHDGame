@@ -82,6 +82,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 export { refreshSovereignDebtTerms } from "./sovereignFunding";
 
 export const SOVEREIGN_ISSUANCE_INTERVAL_TURNS = 12;
@@ -642,11 +643,11 @@ export async function issueScheduledSovereignBondSeries(
       if (history) rateHistoryByCountry.set(countryId, history);
     }
   }
-  for (const countryId of sovereignCountries) {
+  const issueCountry = async (countryId: CountryId): Promise<number> => {
     const budget = budgetByCountry.get(countryId);
-    if (!budget) continue;
+    if (!budget) return 0;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
-    if (await primarySettlementExists(db, key)) continue;
+    if (await primarySettlementExists(db, key)) return 0;
 
     // Derived, not read: `surplus` is a cache of `revenue.total - spending.total`
     // that drifts intra-turn through every writer's read-modify-write (same
@@ -661,7 +662,7 @@ export async function issueScheduledSovereignBondSeries(
     // see their bond float drain to zero as existing issues mature.
     const rolloverAmount = await calculateSovereignRolloverAmount(db, countryId, turn);
     const issueAmount = deficitAmount + rolloverAmount;
-    if (issueAmount < BOND_UNIT_FACE_VALUE) continue;
+    if (issueAmount < BOND_UNIT_FACE_VALUE) return 0;
 
     // Exclude reconcile-flagged bonds: the admin reconcile endpoint may issue
     // 1yr (48t) tranches at any turn (stamped reconcile:true). Without this
@@ -675,7 +676,7 @@ export async function issueScheduledSovereignBondSeries(
       issuedAtTurn: turn,
       reconcile: { $ne: true },
     });
-    if (existingSeries) continue;
+    if (existingSeries) return 0;
 
     const budgetId = getNationalBudgetId(countryId);
     const [budgetDoc, centralBank, countryCorporation, democraticSpreadPp] = await Promise.all([
@@ -695,7 +696,7 @@ export async function issueScheduledSovereignBondSeries(
       findPrimaryNationalCorporation(db, countryId),
       loadDemocraticSovereignSpread(db, countryId),
     ]);
-    if (!budgetDoc) continue;
+    if (!budgetDoc) return 0;
 
     const primeRate =
       centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
@@ -755,9 +756,25 @@ export async function issueScheduledSovereignBondSeries(
         bondDocs,
         accounting,
       });
-      issuancesCreated += funded.length;
+      return funded.length;
     }
+    return 0;
+  };
+
+  const countriesByCurrency = new Map<CurrencyCode, CountryId[]>();
+  for (const countryId of sovereignCountries) {
+    const budget = budgetByCountry.get(countryId)!;
+    const currency =
+      resolveCountryCurrencyCode({ countryId, currencyCode: budget.currencyCode }) ??
+      COUNTRY_CURRENCY_MAP[countryId] ??
+      "USD";
+    const countries = countriesByCurrency.get(currency) ?? [];
+    countries.push(countryId);
+    countriesByCurrency.set(currency, countries);
   }
+  await runInLanes([...countriesByCurrency.values()], 8, async (countries) => {
+    for (const countryId of countries) issuancesCreated += await issueCountry(countryId);
+  });
 
   return issuancesCreated;
 }
