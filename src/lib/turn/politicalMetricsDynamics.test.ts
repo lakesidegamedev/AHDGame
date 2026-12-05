@@ -15,6 +15,7 @@ import { lawTargets } from "@/lib/politicalLegislation/dynamics";
 import { processPoliticalMetricsDynamics } from "./politicalMetricsDynamics";
 import { TIER2_SOURCES } from "@/lib/politicalMetrics/macroFamilySources";
 import { ENGINE_PATHS_BY_FAMILY } from "@/lib/politicalMetrics/engineTerm";
+import { foldCabinetResidualsBySource } from "@/lib/politicalMetrics/cabinetResidual";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
@@ -353,6 +354,32 @@ describe("processPoliticalMetricsDynamics", () => {
     expect(op.updateOne.update.$set.cabinetResiduals[family]).toBeGreaterThan(4);
     // …and the value drifts UP toward the cabinet-lifted target (was 50).
     expect(op.updateOne.update.$set.values[family]).toBeGreaterThan(50);
+  });
+
+  it("folds cabinet drift once per elapsed turn on a cadence update", async () => {
+    const values = flatValues(50);
+    const family = unmodelledFamilies(values)[0];
+    wire({
+      metricsDocs: [
+        { _id: "R1", countryId: "UK", values, residuals: equilibriumResiduals("UK", values) },
+      ],
+    });
+    db.collectionMocks.politicalCabinetContribution.find = vi
+      .fn()
+      .mockImplementation(() =>
+        cursorOf([{ _id: "UK", countryId: "UK", contribution: { [family]: 5 }, turn: 7 }])
+      );
+    await processPoliticalMetricsDynamics(db as never, 7, 4);
+    const ops = db.collectionMocks.politicalMetrics.bulkWrite.mock.calls[0][0] as Array<{
+      updateOne: {
+        update: { $set: { cabinetResidualsBySource: Record<string, Record<string, number>> } };
+      };
+    }>;
+    let expected: Record<string, Record<string, number>> = {};
+    for (let step = 0; step < 4; step++) {
+      expected = foldCabinetResidualsBySource(expected, { legacy: { [family]: 5 } });
+    }
+    expect(ops[0].updateOne.update.$set.cabinetResidualsBySource).toEqual(expected);
   });
 
   /**

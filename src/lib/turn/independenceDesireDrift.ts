@@ -5,7 +5,10 @@
 import type { Db } from "mongodb";
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
-import type { IndependenceDesireDriftResult } from "@/lib/governorOffice/devolution/rules";
+import {
+  computeIndependenceDesireDriftSnapshot,
+  type IndependenceDesireDriftResult,
+} from "@/lib/governorOffice/devolution/rules";
 import { loadIndependenceDesireSnapshots } from "@/lib/governorOffice/devolution/queries";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 export * from "@/lib/governorOffice/devolution/rules";
@@ -16,10 +19,42 @@ export {
 
 export async function processIndependenceDesireDrift(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  cadence = 1
 ): Promise<IndependenceDesireDriftResult | null> {
+  const steps = Number.isFinite(cadence) ? Math.max(1, Math.floor(cadence)) : 1;
   return withTurnValueSettlement(db, "independence-desire-drift", currentTurn, async (db) => {
-    const perRegion = await loadIndependenceDesireSnapshots(db);
+    const snapshots = await loadIndependenceDesireSnapshots(db);
+    const perRegion = snapshots.map((row) => {
+      if (steps === 1) return row;
+      let next = row.previous;
+      const drivers = {
+        policy: 0,
+        westminsterPolicy: 0,
+        regionalApproval: 0,
+        nationalApproval: 0,
+        inflation: 0,
+        meanReversion: 0,
+      };
+      for (let step = 0; step < steps; step++) {
+        const drift = computeIndependenceDesireDriftSnapshot({
+          previous: next,
+          policy: row.policy,
+          westminsterPolicy: row.westminsterPolicy,
+          ...row.inputs,
+        });
+        next = drift.next;
+        for (const key of Object.keys(drivers) as (keyof typeof drivers)[]) {
+          drivers[key] += drift.drivers[key];
+        }
+      }
+      return {
+        ...row,
+        next,
+        delta: Math.round((next - row.previous) * 1_000_000) / 1_000_000,
+        drivers,
+      };
+    });
     if (perRegion.length === 0) return null;
     const now = new Date();
     const writes = perRegion.map(({ stateId, previous, next, delta }) => ({

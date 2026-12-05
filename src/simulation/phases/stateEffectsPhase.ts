@@ -76,6 +76,26 @@ import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVe
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 
+function resolveDriftCadence(configured: string | undefined, simSandbox: boolean): number {
+  if (simSandbox) return 1;
+  const parsed = Number(configured);
+  return Number.isFinite(parsed) && parsed !== 0 ? Math.max(1, Math.floor(parsed)) : 4;
+}
+
+async function runEraCheckpointsTurnSafe(
+  db: Parameters<typeof processEraCheckpointsTurn>[0],
+  turn: number,
+  legTypes?: Parameters<typeof processEraCheckpointsTurn>[3]
+): Promise<void> {
+  try {
+    await (legTypes === undefined
+      ? processEraCheckpointsTurn(db, turn, "US")
+      : processEraCheckpointsTurn(db, turn, "US", legTypes));
+  } catch (err) {
+    console.error("[eraCheckpoints] turn processing failed:", err);
+  }
+}
+
 export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
   key: "stateEffectsAndNationalAggregation",
   async execute(context, runtime) {
@@ -238,27 +258,31 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
         );
         return { ...crisisResults, ...militaryResults, policyResult };
       })();
+      const cadence = (configured: string | undefined) =>
+        resolveDriftCadence(configured, context.config?.simSandbox === true);
       return Promise.all([
         policyEffectsPromise,
-        runtime.runPhase("demographicEffects", async () => {
-          const cadence = Math.max(
-            1,
-            Math.floor(Number(runtimeConfig.demographicEveryTurns()) || 4)
+        (async () => {
+          const effectsCadence = cadence(
+            runtimeConfig.demographicEffectsEveryTurns() ?? runtimeConfig.demographicEveryTurns()
           );
-          const due = newTurn % cadence === 0 || context.calendarTurn % TURNS_PER_YEAR === 1;
-          const legTypes = await getLegislationTypes();
-          const yearProgress = (context.calendarTurn - 1) % TURNS_PER_YEAR;
-          const elapsed = Math.max(1, Math.min(cadence, yearProgress));
-          const result = due
-            ? await processAllStateDemographics(db, legTypes, newTurn, elapsed)
-            : null;
-          try {
-            await processEraCheckpointsTurn(db, newTurn, "US", legTypes);
-          } catch (err) {
-            console.error("[eraCheckpoints] turn processing failed:", err);
+          const due =
+            newTurn % effectsCadence === 2 % effectsCadence ||
+            context.calendarTurn % TURNS_PER_YEAR === 1;
+          if (!due) {
+            await runtime.markPhaseSkipped("demographicEffects", "conditional", "cadence");
+            await runEraCheckpointsTurnSafe(db, newTurn);
+            return null;
           }
-          return result;
-        }),
+          const yearProgress = (context.calendarTurn - 1) % TURNS_PER_YEAR;
+          const elapsed = Math.max(1, Math.min(effectsCadence, yearProgress));
+          return runtime.runPhase("demographicEffects", async () => {
+            const legTypes = await getLegislationTypes();
+            const result = await processAllStateDemographics(db, legTypes, newTurn, elapsed);
+            await runEraCheckpointsTurnSafe(db, newTurn, legTypes);
+            return result;
+          });
+        })(),
         // bucketApprovalDecay (snapshot tx on npps) and nppStanceDrift (bulkWrite
         // on npps) are chained to prevent WiredTiger WriteConflict aborts.
         (async () => {
@@ -301,20 +325,13 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
           // Regional delivery factors are outcomes inputs. Wait outside runPhase
           // so politicalMetricsDynamics timing reflects its own work.
           await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
-          const cadence = Math.max(
-            1,
-            Math.floor(Number(runtimeConfig.politicalMetricsEveryTurns()) || 4)
-          );
-          if (newTurn % cadence !== 1 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
-            await runtime.markPhaseSkipped(
-              "politicalMetricsDynamics",
-              "conditional",
-              `Skipped until the next ${cadence}-turn political metrics update.`
-            );
+          const politicalCadence = cadence(runtimeConfig.politicalMetricsEveryTurns());
+          if (newTurn % politicalCadence !== 3 % politicalCadence) {
+            await runtime.markPhaseSkipped("politicalMetricsDynamics", "conditional", "cadence");
             return null;
           }
           return runtime.runPhase("politicalMetricsDynamics", () =>
-            processPoliticalMetricsDynamics(db, newTurn, cadence)
+            processPoliticalMetricsDynamics(db, newTurn, politicalCadence)
           );
         })(),
         // Phase key deliberately keeps its original CN-only name even though the step
@@ -427,9 +444,9 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
     // birthRate / healthcare / migrationRate metrics it produces) and BEFORE
     // national aggregation (they write state.population + population metrics
     // that the national rollup consumes).
-    const demographicCadence = Math.max(
-      1,
-      Math.floor(Number(runtimeConfig.demographicFlowsEveryTurns()) || 4)
+    const demographicCadence = resolveDriftCadence(
+      runtimeConfig.demographicFlowsEveryTurns(),
+      context.config?.simSandbox === true
     );
     const demographicDue =
       newTurn % demographicCadence === 1 % demographicCadence ||
@@ -692,9 +709,18 @@ export const stateEffectsAndNationalAggregationPhase: TurnPhaseAdapter = {
         // UK Independence/Reunification Desire drift. Runs after inflationRecalc
         // (so the inflation driver reads the just-updated value) and before
         // metricHistory (so the snapshot captures the new desire value).
-        const independenceDesireResult = await runtime.runPhase("independenceDesireDrift", () =>
-          processIndependenceDesireDrift(db, newTurn)
+        const desireCadence = resolveDriftCadence(
+          runtimeConfig.independenceDesireEveryTurns(),
+          context.config?.simSandbox === true
         );
+        const independenceDesireResult =
+          newTurn % desireCadence === 0
+            ? await runtime.runPhase("independenceDesireDrift", () =>
+                processIndependenceDesireDrift(db, newTurn, desireCadence)
+              )
+            : await runtime
+                .markPhaseSkipped("independenceDesireDrift", "conditional", "cadence")
+                .then(() => null);
         if (independenceDesireResult) {
           phaseResults.independenceDesireDrift = {
             regionsProcessed: independenceDesireResult.regionsProcessed,
