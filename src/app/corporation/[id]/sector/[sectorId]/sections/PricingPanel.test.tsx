@@ -148,9 +148,11 @@ describe("PricingPanel asking prices", () => {
     const [marketBtn, costPlusBtn] = Array.from(
       document.querySelectorAll('[aria-label="Pricing basis"] button')
     );
-    expect(costPlusBtn.getAttribute("aria-pressed")).toBe("true");
-    expect(costPlusBtn.className).toContain("bg-primary/10");
-    expect(marketBtn.getAttribute("aria-pressed")).toBe("false");
-    expect(marketBtn.className).not.toContain("bg-primary/10");
+    expect(marketBtn).toBeDefined();
+    expect(costPlusBtn).toBeDefined();
+    expect(costPlusBtn!.getAttribute("aria-pressed")).toBe("true");
+    expect(costPlusBtn!.className).toContain("bg-primary/10");
+    expect(marketBtn!.getAttribute("aria-pressed")).toBe("false");
+    expect(marketBtn!.className).not.toContain("bg-primary/10");
   });
 });
