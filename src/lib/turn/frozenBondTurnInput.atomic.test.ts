@@ -4,6 +4,18 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { frozenBondTurnInput, settleBondTurnBatches } from "./frozenBondTurnInput";
 describe("frozen bond cash stages", () => {
+  it("replays compressed chunks in book order", async () => {
+    const { db, memory } = createTransactionalMemoryDb();
+    memory.seed("gameState", [{ _id: "current", resetWorldId: "bond-test" }]);
+    const original = Array.from({ length: 2_001 }, (_, index) => ({ index, id: new ObjectId() }));
+    const load = async () => original;
+    expect(await frozenBondTurnInput(db, "bonds", 10, load)).toEqual(original);
+    const replay = await frozenBondTurnInput(db, "bonds", 10, async () => {
+      throw new Error("The frozen book should be replayed");
+    });
+    expect(replay).toEqual(original);
+  });
+
   it("retains original holder claims after retirement and commits a cash chunk once", async () => {
     const f = createTransactionalMemoryDb(),
       id = new ObjectId();

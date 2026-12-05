@@ -667,12 +667,12 @@ export async function insertFundTransaction(
 export async function insertFundTransactionsBulk(
   db: Db,
   txs: Omit<IndexFundTransaction, "_id">[],
-  options?: FundQueryOptions
+  options?: FundQueryOptions & { ordered?: boolean }
 ): Promise<void> {
   if (txs.length === 0) return;
   await indexFundTransactionsCollection<IndexFundTransaction>(db).insertMany(
     txs as IndexFundTransaction[],
-    mongoOptions(options)
+    { ...mongoOptions(options), ordered: options?.ordered }
   );
 }
 

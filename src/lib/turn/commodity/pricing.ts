@@ -193,9 +193,9 @@ export function priceCommodity(
   const basePrice = ledgerBasePrices[commodity];
   const globalBal = global.get(commodity)!;
   const existing = commodityPricingOpening(existingPriceMap.get(commodity), turn);
-  const nudgeMap = new Map(ctx.nudgeMap);
-  if (!nudgeMap.has(commodity) && existing?.nudgeTurn === turn && existing.nudgePrice != null)
-    nudgeMap.set(commodity, existing.nudgePrice);
+  const nudge =
+    ctx.nudgeMap.get(commodity) ??
+    (existing?.nudgeTurn === turn ? (existing.nudgePrice ?? undefined) : undefined);
 
   // Scarcity drift: advance this commodity's multiplier on the CURRENT
   // aggregate balance, then scale the base price so the global, national
@@ -310,14 +310,14 @@ export function priceCommodity(
     priceKnee,
     previousPrice: existing?.globalPrice,
     hardPeg: existing?.hardPeg ?? undefined,
-    nudge: nudgeMap.get(commodity) ?? undefined,
+    nudge,
     resolveDriftRate: fundedPricing ? (prev, target) => fundedDriftRate(prev, target) : undefined,
   });
   // Funded turns: the configured pace bounds the published price, not only
   // the scarcity multiplier. Admin pegs and nudges are never clamped.
   const paced = (next: number, previous: number | undefined) =>
     fundedPricing ? clampFundedPrice(next, previous, nominalBasePrice, fundedPricePace) : next;
-  const globalPegged = existing?.hardPeg != null || nudgeMap.has(commodity);
+  const globalPegged = existing?.hardPeg != null || nudge !== undefined;
   const tradedLanePrice = (book: string): number | undefined => {
     if (!fundedPricing || !laneClearingPrices) return undefined;
     const p = laneClearingPrices[laneKeyOf(commodity, book)];
@@ -440,7 +440,7 @@ export function priceCommodity(
   // value, matching the precedence the state/global legs apply.
   const reachablePrices: Record<string, number> = {};
   {
-    const pegged = existing?.hardPeg ?? nudgeMap.get(commodity);
+    const pegged = existing?.hardPeg ?? nudge;
     for (const countryId of reachableBooks.keys()) {
       const book = reachableBooks.get(countryId)?.get(commodity);
       if (!book || (book.supply <= 0 && book.demand <= 0)) continue;
@@ -473,6 +473,7 @@ export function priceCommodity(
 
   // Write a state price for every state. Even states with no local activity
   // get a composite price so the regional map can always render a full view.
+  const deliveredByState = freightSettlement?.deliveredSupplyByCommodity.get(commodity);
   for (const state of allStates) {
     if (NATIONAL_SCOPE_IDS.has(state._id)) continue;
     const stateId = state._id;
@@ -490,8 +491,8 @@ export function priceCommodity(
       statePrice = existing.stateNudges[stateId];
     } else if (existing?.hardPeg != null) {
       statePrice = existing.hardPeg;
-    } else if (nudgeMap.has(commodity)) {
-      statePrice = nudgeMap.get(commodity)!;
+    } else if (nudge !== undefined) {
+      statePrice = nudge;
     } else {
       // Three-leg blend: 50% reachable-market + 25% national + 25% regional.
       // For macro-driven commodities the regional leg redirects to national.
@@ -505,9 +506,7 @@ export function priceCommodity(
       // Ramp the cap in: blend from full supply (R=0) toward the
       // freight-limited delivered supply (R=1). At R=1 this is the plain
       // capped value; a partial ramp softens the sales cap proportionally.
-      const cappedDelivered =
-        freightSettlement?.deliveredSupplyByCommodity.get(commodity)?.get(stateId) ??
-        stateBal.supply;
+      const cappedDelivered = deliveredByState?.get(stateId) ?? stateBal.supply;
       const deliveredSupply =
         stateBal.supply + freightRampFraction * (cappedDelivered - stateBal.supply);
       const regionalLeg = isMacroPriceBlend
@@ -551,9 +550,7 @@ export function priceCommodity(
     stateDemand[stateId] = Math.round(stateBal.demand * 100) / 100;
   }
 
-  const deliveredSupply = Object.fromEntries(
-    freightSettlement?.deliveredSupplyByCommodity.get(commodity)?.entries() ?? []
-  );
+  const deliveredSupply = Object.fromEntries(deliveredByState?.entries() ?? []);
   const inputAvailability = Object.fromEntries(
     freightSettlement?.inputAvailabilityByCommodity.get(commodity)?.entries() ?? []
   );
@@ -609,9 +606,7 @@ export function priceCommodity(
               existing
                 ? {
                     ...existing,
-                    ...(nudgeMap.has(commodity)
-                      ? { nudgePrice: nudgeMap.get(commodity), nudgeTurn: turn }
-                      : {}),
+                    ...(nudge !== undefined ? { nudgePrice: nudge, nudgeTurn: turn } : {}),
                   }
                 : undefined
             ),
