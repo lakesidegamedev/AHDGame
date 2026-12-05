@@ -41,10 +41,25 @@ export async function findMergedRegionMetricsMany(
   db: Db,
   filter: Record<string, unknown>
 ): Promise<StateMetrics[]> {
-  const macro = await macroMetricsCollection<MacroMetricsDoc>(db)
-    .find(filter as Filter<MacroMetricsDoc>)
-    .toArray();
-  return macro
+  const macro = await macroMetricsCollection<MacroMetricsDoc>(db).find(
+    filter as Filter<MacroMetricsDoc>,
+    {
+      projection: {
+        _id: 1,
+        countryId: 1,
+        lastUpdated: 1,
+        labourEmployment: 1,
+        economic: 1,
+        population: 1,
+        economicModel: 1,
+        independenceDesire: 1,
+        governance: 1,
+      },
+    }
+  );
+  if (typeof macro.batchSize === "function") macro.batchSize(1000);
+  const rows = await macro.toArray();
+  return rows
     .map((doc) => mergeRegionMetrics(doc))
     .filter((doc): doc is StateMetrics => doc != null);
 }

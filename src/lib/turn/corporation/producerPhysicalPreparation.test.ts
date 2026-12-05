@@ -5,10 +5,12 @@ import { ObjectId } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types";
 import { eraScaledBasePrices, type CommodityType } from "@/lib/constants/commodities";
 import { makeCorporation } from "@/lib/test-utils/factories";
+import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree";
 import { producerRunBudget } from "@/lib/market/producerMarket/productionPlan";
 import { newEntrantProducerBooks } from "@/lib/market/producerMarket/openingState";
 import { shadowCountryBooks } from "@/lib/market/producerMarket/shadowCarryRules";
 import {
+  createProducerPhysicalScratch,
   prepareProducerPhysicalSector,
   withStateBooks,
   type ProducerPhysicalEnv,
@@ -61,6 +63,43 @@ function fixture() {
 }
 
 describe("physical producer preparation", () => {
+  it("reuses normalized recipes for matching strategy, tech and policy inputs", () => {
+    const { input } = fixture();
+    const tech = {
+      ...NEUTRAL_TECH_EFFECTS,
+      outputRateMult: { financial_services: 1.2 },
+      inputRateMult: { software: 1.1 },
+    };
+    const scratch = createProducerPhysicalScratch();
+    const strategyRatesCache = new Map();
+    const first = prepareProducerPhysicalSector({
+      ...input,
+      ...scratch,
+      resolvedTechEffects: tech,
+      strategyRatesCache,
+    }).prepared.plan;
+    const second = prepareProducerPhysicalSector({
+      ...input,
+      ...scratch,
+      resolvedTechEffects: tech,
+      strategyRatesCache,
+    }).prepared.plan;
+    expect(second.inputs).toEqual(first.inputs);
+    expect(second.outputs).toEqual(first.outputs);
+    expect(scratch.normalizedRecipeCache.get(tech)?.size).toBe(1);
+  });
+  it("reuses strategy rates after a retained transition timestamp has expired", () => {
+    const { input, env, sector } = fixture();
+    env.currentTurn = 20;
+    sector.transitionFromStrategyId = "standard";
+    sector.transitionStartTurn = 1;
+    sector.retoolRescaleApplied = true;
+    sector.producerCapacity!.turn = 19;
+    sector.producerInventory!.turn = 19;
+    const strategyRatesCache = new Map();
+    prepareProducerPhysicalSector({ ...input, strategyRatesCache });
+    expect(strategyRatesCache.size).toBe(1);
+  });
   it("maps country-scoped plan books without changing the source sector", () => {
     const { input, sector } = fixture();
     sector.sectorType = "logistics";

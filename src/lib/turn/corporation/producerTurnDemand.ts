@@ -77,6 +77,7 @@ import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
 import {
+  createProducerPhysicalScratch,
   prepareProducerPhysicalSector,
   type ProducerPhysicalEnv,
 } from "./producerPhysicalPreparation";
@@ -228,6 +229,7 @@ export async function buildProducerTurnDemand(
       ? Rates
       : never
   >();
+  const physicalScratch = createProducerPhysicalScratch();
   const walletIds = new Map<string, string>();
   const marketBaseCache = new Map<
     string,
@@ -386,6 +388,7 @@ export async function buildProducerTurnDemand(
           resolvedTechEffects:
             env.currentYear != null ? techEffectsFor(corp, openedSector) : undefined,
           strategyRatesCache,
+          ...physicalScratch,
           marketBaseCache,
           disasterCache,
           walletIds,
@@ -419,7 +422,7 @@ export async function buildProducerTurnDemand(
             dispatchableDepots.push({ plan, countryId: sectorCountry, gap: freightGap });
           }
         }
-        preparedSectors.push({ ...prepared, plan });
+        preparedSectors.push(prepared);
         const settled = openedSector.producerSettlement;
         const openingTurn =
           env.producerOpeningTurnsBySector?.get(sectorId) ??

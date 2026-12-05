@@ -1,4 +1,4 @@
-import { ObjectId, type AnyBulkWriteOperation, type Db, type Filter } from "mongodb";
+import { Db, ObjectId, type AnyBulkWriteOperation, type Filter } from "mongodb";
 import type { Bill, TariffProvision } from "@/lib/db/types";
 import type { Tariff } from "@/lib/db/types";
 import { applyTariffProvision, tariffProvisionFilter } from "@/lib/tariffs/tariffEffects";
@@ -15,6 +15,7 @@ const BASELINE_TARIFF_COUNTRIES = [
   COUNTRY_CONFIGS.DE.id,
 ] as const satisfies readonly CountryId[];
 const reconciledBills = new WeakMap<Db, Map<string, string>>();
+const confirmedBaselineCountries = new WeakMap<Db, Set<string>>();
 
 type BaselineTariffCountryId = "US" | "UK" | "JP" | "DE";
 
@@ -35,6 +36,8 @@ async function ensureBaselineEconomyWideTariffs(db: Db, countryId?: CountryId): 
       BASELINE_TARIFF_COUNTRIES.includes(candidate)
   );
   if (countries.length === 0) return;
+  const confirmed = db instanceof Db ? confirmedBaselineCountries.get(db) : undefined;
+  if (countries.every((candidate) => confirmed?.has(candidate))) return;
   const existingCursor = tariffsCollection(db).find(
     { countryId: { $in: countries }, scopeType: "economy_wide" },
     { projection: { countryId: 1 } }
@@ -73,6 +76,13 @@ async function ensureBaselineEconomyWideTariffs(db: Db, countryId?: CountryId): 
     });
   }
   if (pending.length > 0) await tariffsCollection(db).bulkWrite(pending, { ordered: true });
+  if (db instanceof Db) {
+    const present = confirmed ?? new Set<string>();
+    for (const candidate of existingCountries) present.add(candidate);
+    for (const operation of pending)
+      if ("updateOne" in operation) present.add(operation.updateOne.filter.countryId as string);
+    confirmedBaselineCountries.set(db, present);
+  }
 }
 
 /**

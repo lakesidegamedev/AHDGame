@@ -223,6 +223,11 @@ const SECTOR_TURN_BASE_PROJECTION = {
   workersDesired: 1,
 } as const;
 
+function batched<T extends { batchSize?: (size: number) => unknown }>(cursor: T, size: number): T {
+  if (typeof cursor.batchSize === "function") cursor.batchSize(size);
+  return cursor;
+}
+
 /** Issues the parallel reads the lookups are built from. */
 export async function loadCorporationLookupInputs({
   db,
@@ -251,6 +256,9 @@ export async function loadCorporationLookupInputs({
   embargoTurn: number;
   reconciliation?: Promise<void>;
 }) {
+  const orgMembershipDocsPromise = organizationMembershipsCollection(db)
+    .find({}, { projection: { countryId: 1, organizationId: 1 } })
+    .toArray();
   const [
     loadedCorporations,
     loadedSectors,
@@ -273,8 +281,8 @@ export async function loadCorporationLookupInputs({
     activeManufacturingProjects,
     activeMediaProductProjects,
   ] = await Promise.all([
-    corporationsCollection(db)
-      .find(
+    batched(
+      corporationsCollection(db).find(
         {},
         {
           projection: {
@@ -292,6 +300,16 @@ export async function loadCorporationLookupInputs({
             dividendHistory: 0,
             auditLog: 0,
             lastTurnBreakdown: 0,
+            bankUnderwritingReceipts: 0,
+            bankTreasuryEscrows: 0,
+            bankSovereignEscrows: 0,
+            bankPropForexVolume: 0,
+            ceoHistory: 0,
+            autopilotProposals: 0,
+            autopilotAdvisories: 0,
+            description: 0,
+            logoUrl: 0,
+            headerImageUrl: 0,
             ...(options?.mediaEditorialEnabled === true ? {} : { editorialStance: 0 }),
             ...(options?.productLinesV2Enabled === true
               ? {}
@@ -310,12 +328,13 @@ export async function loadCorporationLookupInputs({
                 }),
           },
         }
-      )
-      .toArray(),
+      ),
+      5000
+    ).toArray(),
     // Explicit schema fields keep unknown payload out of the hot turn read.
     // The construction and PnL documents are written by their own owners.
-    corporateSectorsCollection(db)
-      .find(
+    batched(
+      corporateSectorsCollection(db).find(
         {},
         {
           projection: {
@@ -349,8 +368,9 @@ export async function loadCorporationLookupInputs({
               : {}),
           },
         }
-      )
-      .toArray(),
+      ),
+      10000
+    ).toArray(),
     // Legacy-shaped view so the headline maps, condition modifiers, and the
     // margin engine's stored-value reads keep their single-doc shape.
     findMergedRegionMetricsMany(db, {}),
@@ -392,8 +412,8 @@ export async function loadCorporationLookupInputs({
     // All active bonds : sovereigns included. Issuer-side filtering (corporate-only)
     // happens in the bondsByCorpId loop below; holder-side keeps everything so
     // sovereign bonds held by corps contribute to portfolio anchor / share price.
-    bondsCollection(db)
-      .find(
+    batched(
+      bondsCollection(db).find(
         { matured: false },
         {
           projection: {
@@ -417,8 +437,9 @@ export async function loadCorporationLookupInputs({
             primaryUnderwriting: 1,
           },
         }
-      )
-      .toArray(),
+      ),
+      5000
+    ).toArray(),
     federalBudgetCollection(db)
       .find(
         {},
@@ -466,8 +487,8 @@ export async function loadCorporationLookupInputs({
         }
       )
       .toArray(),
-    stateBudgetsCollection(db)
-      .find(
+    batched(
+      stateBudgetsCollection(db).find(
         {},
         {
           projection: {
@@ -482,8 +503,9 @@ export async function loadCorporationLookupInputs({
             "taxRates.incomeTax": 1,
           },
         }
-      )
-      .toArray(),
+      ),
+      1000
+    ).toArray(),
     (reconciliation ?? Promise.resolve()).then(() =>
       tariffsCollection(db)
         .find(
@@ -504,8 +526,8 @@ export async function loadCorporationLookupInputs({
         .toArray()
     ),
     getActiveSubsidies(db),
-    statesCollection(db)
-      .find(
+    batched(
+      statesCollection(db).find(
         {},
         {
           projection: {
@@ -519,8 +541,9 @@ export async function loadCorporationLookupInputs({
               : {}),
           },
         }
-      )
-      .toArray(),
+      ),
+      1000
+    ).toArray(),
     // Only currencyCode + rate read; consumed only as exchangeRatesByCurrency map.
     exchangeRatesCollection(db)
       .find({}, { projection: { currencyCode: 1, rate: 1 } })
@@ -539,7 +562,7 @@ export async function loadCorporationLookupInputs({
         }
       )
       .toArray(),
-    loadActiveFtaPairs(db),
+    orgMembershipDocsPromise.then((members) => loadActiveFtaPairs(db, members)),
     // Latest trade-flow snapshot (prev turn) → per-country export intensity for
     // the export-reward margin premium. One small doc.
     tradeFlowSnapshotsCollection(db)
@@ -560,9 +583,7 @@ export async function loadCorporationLookupInputs({
     // Trade-graph inputs for the market partition (era worlds): shared org
     // blocs and ALL active embargoes (the suppression query above keeps only
     // comprehensive ones; the affinity graph needs every block/cap lane).
-    organizationMembershipsCollection(db)
-      .find({}, { projection: { countryId: 1, organizationId: 1 } })
-      .toArray(),
+    orgMembershipDocsPromise,
     (reconciliation ?? Promise.resolve()).then(() =>
       tradeEmbargoesCollection(db)
         .find(

@@ -67,7 +67,8 @@ export async function loadResetApprovalModifiers(
   gameState: GameState | null,
   turn?: number,
   prefetchedBoards?: readonly ResetMetricSnapshot[],
-  prefetchedCabinetEffects?: readonly TemporaryTargetEffect[]
+  prefetchedCabinetEffects?: readonly TemporaryTargetEffect[],
+  options?: { modifiersOnly?: boolean }
 ): Promise<{
   modifiersByRegion: Map<string, ActiveModifier[]>;
   metrics: StateMetrics[];
@@ -148,6 +149,30 @@ export async function loadResetApprovalModifiers(
   const modifiersByRegion = new Map<string, ActiveModifier[]>();
   const cabinetEffects =
     prefetchedCabinetEffects ?? (await loadCabinetGameplayEffects(db, gameState, turn));
+  if (options?.modifiersOnly) {
+    const regionalEffects = cabinetEffects.filter((effect) => effect.scope !== "Nat");
+    for (const id of stateIds) {
+      const modifiers = evaluateResetApprovalModifiers(read(id), context);
+      const response = cabinetApprovalResponse(
+        cabinetEffectsForRegion(regionalEffects, countryId, id)
+      );
+      if (response > 0)
+        modifiers.push({
+          id: "cabinet_service_response",
+          label: "Cabinet service delivery",
+          effect: response,
+          marginEffect: 0,
+          source: "cabinet",
+        });
+      modifiersByRegion.set(id, modifiers);
+    }
+    return {
+      modifiersByRegion,
+      metrics: [],
+      basesByRegion: new Map(),
+      nationalModifiers: [],
+    };
+  }
   const performanceInputs = (regionId?: string): PerformanceInput[] => {
     const observations = read(regionId);
     const board = byId.get(`${countryId}:${regionId ?? "national"}`)!;
