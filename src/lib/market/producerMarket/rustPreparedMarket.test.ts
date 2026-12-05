@@ -358,10 +358,10 @@ describe("prepared WASM market", () => {
     expect(full.mock.calls.length).toBeGreaterThan(1);
     expect(
       full.mock.calls.some(
-        ([options]) => options.omitReceiptFills && options.skipPrices && !options.trackCountryBooks
+        ([options]) => options?.omitReceiptFills && options.skipPrices && !options.trackCountryBooks
       )
     ).toBe(true);
-    expect(full.mock.calls.filter(([options]) => !options.omitReceiptFills)).toHaveLength(1);
+    expect(full.mock.calls.filter(([options]) => !options?.omitReceiptFills)).toHaveLength(1);
     const creditLines = credit.mock.calls.map(([, line]) => line);
     expect(creditLines[0]).toBeGreaterThan(0);
     expect(creditLines.some((line) => line < creditLines[0])).toBe(true);
@@ -396,15 +396,15 @@ describe("prepared WASM market", () => {
     const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
     const fast = advanceProducerEconomy(input);
     expect(
-      full.mock.calls.some(([options]) => options.omitReceiptFills && options.skipPrices)
+      full.mock.calls.some(([options]) => options?.omitReceiptFills && options.skipPrices)
     ).toBe(true);
-    expect(full.mock.calls.filter(([options]) => !options.omitReceiptFills)).toHaveLength(1);
+    expect(full.mock.calls.filter(([options]) => !options?.omitReceiptFills)).toHaveLength(1);
     const withoutPreparation = vi
       .spyOn(preparedMarket, "canPrepareRustSettleProducerMarket")
       .mockReturnValue(false);
     const baselineInput = producerEconomy();
     baselineInput.residualOrders = [
-      { ...baselineInput.residualOrders[0], commodity: "missing-commodity" },
+      { ...baselineInput.residualOrders![0], commodity: "missing-commodity" },
     ];
     const baseline = advanceProducerEconomy(baselineInput);
     withoutPreparation.mockRestore();
