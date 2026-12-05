@@ -17,10 +17,10 @@ function fakeDb(queued: unknown[], reads: { count: number }): Db {
 }
 
 describe("demandClaimKeyOf", () => {
-  it("keys local service lanes per bucket and other lanes per country and lane", () => {
+  it("keys all domestic services and tradeables per country and lane", () => {
     const base = { countryId: "US" };
     expect(demandClaimKeyOf({ ...base, stateId: "CA", sectorType: "healthcare" })).toBe(
-      "CA:healthcare"
+      demandClaimKeyOf({ ...base, stateId: "NJ", sectorType: "healthcare" })
     );
     expect(demandClaimKeyOf({ ...base, stateId: "CA", sectorType: "manufacturing" })).toBe(
       demandClaimKeyOf({ ...base, stateId: "NJ", sectorType: "manufacturing" })
@@ -74,7 +74,9 @@ describe("loadInFlightDemandClaims", () => {
     ] as CorporateSector[];
     const claims = await loadInFlightDemandClaims(fakeDb([], reads), new Map(), 1, sectors);
     expect(reads.count).toBe(0);
-    expect(claims.get("CA:healthcare")).toBe(9);
+    expect(
+      claims.get(demandClaimKeyOf({ stateId: "CA", countryId: "US", sectorType: "healthcare" }))
+    ).toBe(9);
   });
   it("sums queued units per claim key in one read and resolves a missing country from the region", async () => {
     const reads = { count: 0 };
@@ -100,8 +102,9 @@ describe("loadInFlightDemandClaims", () => {
       1
     );
     expect(reads.count).toBe(1);
-    expect(claims.get("CA:healthcare")).toBe(5_005);
-    expect(claims.get("NJ:healthcare")).toBe(7);
+    expect(
+      claims.get(demandClaimKeyOf({ stateId: "CA", countryId: "US", sectorType: "healthcare" }))
+    ).toBe(5_012);
     expect(claims.has("ZZ:healthcare")).toBe(false);
   });
 
