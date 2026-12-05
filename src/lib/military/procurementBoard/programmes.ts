@@ -47,7 +47,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1953,
     lots: 14,
-    note: "Light reconnaissance armour",
+    note: "Light recon battalion",
   },
   {
     id: "m101-howitzer",
@@ -56,7 +56,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1953,
     lots: 20,
-    note: "Towed field artillery",
+    note: "Towed 105mm howitzers",
   },
   {
     id: "m59-apc",
@@ -65,7 +65,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 0,
     fromYear: 1954,
     lots: 16,
-    note: "Infantry carrier",
+    note: "Armoured personnel carriers",
   },
   {
     id: "f86-sabre",
@@ -83,7 +83,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1953,
     lots: 8,
-    note: "Strategic bomber group",
+    note: "Strategic bomber wing",
   },
   {
     id: "c119-boxcar",
@@ -92,7 +92,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 0,
     fromYear: 1953,
     lots: 12,
-    note: "Theatre airlift squadron",
+    note: "Transport squadron",
   },
   {
     id: "forrest-sherman",
@@ -110,7 +110,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1953,
     lots: 5,
-    note: "Coastal attack boats",
+    note: "Coastal submarines",
   },
   {
     id: "essex-refit",
@@ -119,7 +119,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1953,
     lots: 3,
-    note: "Carrier air group",
+    note: "Carrier air wing",
   },
   {
     id: "honest-john",
@@ -128,7 +128,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1953,
     lots: 10,
-    note: "Field rocket artillery",
+    note: "Rocket artillery battery",
   },
   {
     id: "nike-ajax",
@@ -137,7 +137,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1954,
     lots: 8,
-    note: "Surface-to-air battery",
+    note: "Surface-to-air missile battery",
   },
   {
     id: "lvtp5",
@@ -146,7 +146,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 0,
     fromYear: 1953,
     lots: 12,
-    note: "Amphibious assault tractors",
+    note: "Amphibious tractors",
   },
   {
     id: "vanguard",
@@ -155,7 +155,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1957,
     lots: 4,
-    note: "Orbital launch capability",
+    note: "Test launch vehicle",
   },
 
   // ── 1960s ─────────────────────────────────────────────────────────────────
@@ -175,7 +175,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1961,
     lots: 24,
-    note: "Mechanised infantry carrier",
+    note: "Infantry carriers",
   },
   {
     id: "m109-paladin",
@@ -193,7 +193,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1968,
     lots: 10,
-    note: "Mobile air defence",
+    note: "Mobile anti-aircraft guns",
   },
   {
     id: "f4-phantom",
@@ -229,7 +229,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1969,
     lots: 6,
-    note: "Escort squadron",
+    note: "Frigate squadron",
   },
   {
     id: "sturgeon-sub",
@@ -238,7 +238,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1967,
     lots: 5,
-    note: "Fast attack boats",
+    note: "Attack submarines",
   },
   {
     id: "minuteman-ii",
@@ -256,7 +256,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1960,
     lots: 10,
-    note: "Medium-range air defence",
+    note: "Medium-range SAM battery",
   },
   {
     id: "a4-skyhawk",
@@ -265,7 +265,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 1,
     fromYear: 1959,
     lots: 10,
-    note: "Marine light attack",
+    note: "Light attack aircraft",
   },
   {
     id: "gemini-logistics",
@@ -274,7 +274,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1965,
     lots: 4,
-    note: "Crewed orbital support",
+    note: "Crewed capsule flights",
   },
 
   // ── 1970s ─────────────────────────────────────────────────────────────────
@@ -285,7 +285,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1979,
     lots: 16,
-    note: "Upgraded tank battalion",
+    note: "Main battle tank battalion",
   },
   {
     id: "m2-bradley",
@@ -294,7 +294,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1981,
     lots: 18,
-    note: "Fighting vehicle battalion",
+    note: "Infantry fighting vehicles",
   },
   {
     id: "f15-eagle",
@@ -330,7 +330,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1976,
     lots: 5,
-    note: "Nuclear attack boats",
+    note: "Attack submarines",
   },
   {
     id: "tomahawk",
@@ -339,7 +339,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1983,
     lots: 12,
-    note: "Land attack missile salvo",
+    note: "Cruise missile stocks",
   },
   {
     id: "patriot",
@@ -348,7 +348,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1984,
     lots: 8,
-    note: "Area air defence battery",
+    note: "Air defence battery",
   },
   {
     id: "gps-block-i",
@@ -357,7 +357,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 1978,
     lots: 4,
-    note: "Navigation constellation",
+    note: "Navigation satellites",
   },
 
   // ── 1980s ─────────────────────────────────────────────────────────────────
@@ -368,7 +368,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1980,
     lots: 16,
-    note: "Armoured battalion",
+    note: "Main battle tank battalion",
   },
   {
     id: "m270-mlrs",
@@ -395,7 +395,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1983,
     lots: 6,
-    note: "Stealth strike flight",
+    note: "Stealth strike aircraft",
   },
   {
     id: "ticonderoga",
@@ -404,7 +404,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1983,
     lots: 5,
-    note: "Aegis cruiser",
+    note: "Cruiser squadron",
   },
   {
     id: "ohio-sub",
@@ -413,7 +413,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1981,
     lots: 4,
-    note: "Ballistic missile boats",
+    note: "Ballistic missile submarines",
   },
   {
     id: "peacekeeper",
@@ -422,7 +422,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1986,
     lots: 6,
-    note: "Heavy silo missile",
+    note: "Heavy ICBM squadron",
   },
   {
     id: "ah64-apache",
@@ -440,7 +440,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1994,
     lots: 4,
-    note: "Secure communications satellite",
+    note: "Communications satellites",
   },
 
   // ── 1990s ─────────────────────────────────────────────────────────────────
@@ -451,7 +451,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1992,
     lots: 14,
-    note: "Modernised armour battalion",
+    note: "Main battle tank battalion",
   },
   {
     id: "stryker",
@@ -460,7 +460,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 2002,
     lots: 18,
-    note: "Brigade combat team",
+    note: "Infantry carrier battalion",
   },
   {
     id: "f22-raptor",
@@ -469,7 +469,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2005,
     lots: 8,
-    note: "Air dominance squadron",
+    note: "Air superiority squadron",
   },
   {
     id: "b2-spirit",
@@ -487,7 +487,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1991,
     lots: 6,
-    note: "Aegis destroyer squadron",
+    note: "Destroyer squadron",
   },
   {
     id: "virginia-sub",
@@ -496,7 +496,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2004,
     lots: 5,
-    note: "Attack boat flotilla",
+    note: "Attack submarines",
   },
   {
     id: "javelin",
@@ -505,7 +505,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 1996,
     lots: 14,
-    note: "Anti-armour missile stocks",
+    note: "Anti-tank missile stocks",
   },
   {
     id: "thaad",
@@ -514,7 +514,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2008,
     lots: 6,
-    note: "Terminal phase defence",
+    note: "Ballistic missile interceptors",
   },
   {
     id: "lpd17",
@@ -523,7 +523,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2006,
     lots: 5,
-    note: "Marine expeditionary lift",
+    note: "Amphibious transport ship",
   },
   {
     id: "aehf",
@@ -532,7 +532,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2010,
     lots: 4,
-    note: "Protected communications",
+    note: "Communications satellites",
   },
 
   // ── 2000s and later ───────────────────────────────────────────────────────
@@ -543,7 +543,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 2007,
     lots: 20,
-    note: "Protected mobility fleet",
+    note: "Armoured patrol vehicles",
   },
   {
     id: "f35-lightning",
@@ -552,7 +552,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2015,
     lots: 14,
-    note: "Joint strike wing",
+    note: "Multi-role fighter wing",
   },
   {
     id: "mq9-reaper",
@@ -561,7 +561,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2007,
     lots: 10,
-    note: "Persistent strike patrol",
+    note: "Armed drone flight",
   },
   {
     id: "ford-carrier",
@@ -570,7 +570,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2017,
     lots: 3,
-    note: "Carrier strike group",
+    note: "Carrier and air wing",
   },
   {
     id: "constellation",
@@ -579,7 +579,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2026,
     lots: 6,
-    note: "Escort flotilla",
+    note: "Frigate squadron",
   },
   {
     id: "lrasm",
@@ -588,7 +588,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2018,
     lots: 10,
-    note: "Anti-ship missile salvo",
+    note: "Anti-ship missile stocks",
   },
   {
     id: "prsm",
@@ -597,7 +597,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2023,
     lots: 10,
-    note: "Deep fires battery",
+    note: "Long-range rocket battery",
   },
   {
     id: "dark-eagle",
@@ -606,7 +606,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2025,
     lots: 5,
-    note: "Hypersonic battery",
+    note: "Hypersonic missile battery",
   },
   {
     id: "m10-booker",
@@ -615,7 +615,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2025,
     lots: 10,
-    note: "Mobile protected fires",
+    note: "Light tank battalion",
   },
   {
     id: "counter-drone",
@@ -624,7 +624,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2024,
     lots: 12,
-    note: "Layered drone defence",
+    note: "Drone interceptor battery",
   },
   {
     id: "b21-raider",
@@ -633,7 +633,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2027,
     lots: 4,
-    note: "Long-range strike flight",
+    note: "Stealth bomber flight",
   },
   {
     id: "ngad",
@@ -642,7 +642,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2030,
     lots: 5,
-    note: "Crewed-uncrewed air wing",
+    note: "Air superiority wing",
   },
   {
     id: "columbia-sub",
@@ -651,7 +651,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2031,
     lots: 3,
-    note: "Strategic deterrent boats",
+    note: "Ballistic missile submarines",
   },
   {
     id: "silent-barker",
@@ -660,7 +660,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2024,
     lots: 4,
-    note: "Geosynchronous sentry",
+    note: "Orbital surveillance satellites",
   },
   {
     id: "orbital-interceptor",
@@ -669,7 +669,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 3,
     fromYear: 2032,
     lots: 4,
-    note: "Counter-satellite patrol",
+    note: "Anti-satellite interceptors",
   },
   {
     id: "lvar",
@@ -678,7 +678,7 @@ export const BOARD_PROGRAMMES: readonly BoardProgramme[] = [
     grade: 2,
     fromYear: 2020,
     lots: 12,
-    note: "Ship-to-shore lift",
+    note: "Landing craft flotilla",
   },
 ];
 

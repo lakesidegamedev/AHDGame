@@ -375,7 +375,7 @@ describe("DefenceContractsTab — requirements board", () => {
   it("keeps the board in place and says why it is empty", () => {
     setup();
     expect(screen.getByText("DOD requirements board")).toBeTruthy();
-    expect(screen.getByText(/Nothing is posted for this country right now/)).toBeTruthy();
+    expect(screen.getByText(/Nothing posted right now/)).toBeTruthy();
   });
 
   it("leads with what can be signed and names why the rest are out of reach", () => {
