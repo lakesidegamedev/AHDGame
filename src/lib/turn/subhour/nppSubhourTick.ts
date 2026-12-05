@@ -23,6 +23,7 @@ import { getSimTurnPhasePredicate } from "@/simulation/phases/simTurnProfiles";
 
 const GROUP_PHASES = {
   postTurn: [
+    "nppCorpDecisions",
     "nppSupplyAgreements",
     "nppCeoCareerPasses",
     "equityLiquidity",
@@ -215,6 +216,10 @@ export async function runNppSubhourTick(
       nppBehavior: () =>
         processNPPTurn(gameNow, { billDeadlineNow: now, currentTurn: turn, currentYear }),
       nppActionProcessing: () => processNppActions(database, turn),
+      nppCorpDecisions: async () =>
+        (
+          await import("@/lib/turn/corporation/corporationTurnSideEffects")
+        ).runNppCorporationDecisionsSubhour(database, turn, now, state.worldEpochId),
       nppSupplyAgreements: async () =>
         (await import("@/lib/turn/npp/nppSupplyAgreements")).processNppSupplyAgreements(
           database,
@@ -241,10 +246,13 @@ export async function runNppSubhourTick(
         (await import("@/lib/indexFunds/fundCron")).runNppFundInvestingSubhour(database, turn),
     };
     const complete = async (phase: NppSubhourPhase) => {
-      steps[phase] = await runInAuditContext<Promise<object>>(
+      const result = await runInAuditContext<Promise<object>>(
         `npp-subhour:${turn}:${phase}`,
         run[phase]
       );
+      steps[phase] = result;
+      if (phase === "nppCorpDecisions" && "completed" in result && result.completed === false)
+        return;
       const stamp = await collection.updateOne(owned, {
         $set: { [`subhourNppTurns.completed.${phase}`]: turn },
       });

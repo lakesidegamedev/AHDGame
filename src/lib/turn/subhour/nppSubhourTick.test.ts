@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   behavior: vi.fn().mockResolvedValue({ entered: 1 }),
   actions: vi.fn().mockResolvedValue({ actionsExecuted: 1 }),
   supply: vi.fn().mockResolvedValue({ accepted: 1, cancelled: 0, proposed: 0 }),
+  decisions: vi.fn().mockResolvedValue({ completed: true, corporations: 2, sectors: 1 }),
   ceo: vi.fn().mockResolvedValue({ completed: true }),
   equity: vi.fn().mockResolvedValue({ quotePairs: 1, depthAnchor: 10 }),
   stale: vi.fn().mockResolvedValue(undefined),
@@ -31,6 +32,9 @@ vi.mock("@/lib/turn/npp/billSponsorship", () => ({ processNppBillSponsorship: mo
 vi.mock("@/lib/turn/nppBehavior", () => ({ processNPPTurn: mocks.behavior }));
 vi.mock("@/lib/turn/nppActionProcessing", () => ({ processNppActions: mocks.actions }));
 vi.mock("@/lib/turn/npp/nppSupplyAgreements", () => ({ processNppSupplyAgreements: mocks.supply }));
+vi.mock("@/lib/turn/corporation/corporationTurnSideEffects", () => ({
+  runNppCorporationDecisionsSubhour: mocks.decisions,
+}));
 vi.mock("@/lib/turn/corporation/nppCeoPay", () => ({ runNppCeoCareerSubhour: mocks.ceo }));
 vi.mock("@/lib/indexFunds/fundCron", () => ({
   runEquityLiquiditySubhour: mocks.equity,
@@ -114,7 +118,7 @@ describe("NPP sub-hour ticks", () => {
     const context = {
       newTurn: 57,
       gameState: await state(),
-    } as unknown as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
+    } as never as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
     const runPhase = vi.fn(async (_phase, run: () => Promise<object>) => run());
     const markPhaseSkipped = vi.fn();
     const runtime = { runPhase, markPhaseSkipped } as unknown as TurnPhaseRuntime;
@@ -151,14 +155,69 @@ describe("NPP sub-hour ticks", () => {
     mocks.ceo.mockRejectedValueOnce(new Error("career failed"));
     const tick = await runNppSubhourTick("postTurn", now, db);
     expect(tick?.steps).toMatchObject({
+      nppCorpDecisions: { completed: true, corporations: 2, sectors: 1 },
       nppSupplyAgreements: { accepted: 1 },
       nppCeoCareerPasses: { error: "career failed" },
       equityLiquidity: { quotePairs: 1 },
       staleCandidateCleanup: { completed: true },
     });
     expect((await state())?.subhourNppTurns).toMatchObject({
-      completed: { nppSupplyAgreements: 57, equityLiquidity: 57, staleCandidateCleanup: 57 },
+      completed: {
+        nppCorpDecisions: 57,
+        nppSupplyAgreements: 57,
+        equityLiquidity: 57,
+        staleCandidateCleanup: 57,
+      },
     });
+    expect(mocks.decisions).toHaveBeenCalledExactlyOnceWith(db, 57, now, undefined);
+  });
+
+  it("claims post-turn decisions only once and skips their hourly phase after completion", async () => {
+    const { db, state } = world();
+    await Promise.all([
+      runNppSubhourTick("postTurn", now, db),
+      runNppSubhourTick("postTurn", now, db),
+    ]);
+    expect(mocks.decisions).toHaveBeenCalledTimes(1);
+    expect(await runNppSubhourTick("postTurn", now, db)).toBeNull();
+    const context = {
+      newTurn: 57,
+      gameState: await state(),
+      config: null,
+    } as unknown as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
+    const work = vi.fn().mockResolvedValue({});
+    const runtime = {
+      runPhase: vi.fn(async (_phase, run: () => Promise<object>) => run()),
+      markPhaseSkipped: vi.fn(),
+    } as never as TurnPhaseRuntime;
+    await runNppPhaseWithHourlyFallback(context, runtime, "nppCorpDecisions", work);
+    expect(work).not.toHaveBeenCalled();
+    expect(runtime.markPhaseSkipped).toHaveBeenCalledWith(
+      "nppCorpDecisions",
+      "conditional",
+      "handled in sub-hour tick"
+    );
+  });
+
+  it("leaves deferred post-turn decisions for the hourly fallback", async () => {
+    mocks.decisions.mockResolvedValueOnce({ completed: false, corporations: 0, sectors: 0 });
+    const { db, state } = world();
+    await runNppSubhourTick("postTurn", now, db);
+    expect(await state()).not.toMatchObject({
+      subhourNppTurns: { completed: { nppCorpDecisions: 57 } },
+    });
+    const context = {
+      newTurn: 57,
+      gameState: await state(),
+      config: null,
+    } as never as Pick<TurnExecutionContext, "newTurn" | "gameState" | "config">;
+    const work = vi.fn().mockResolvedValue({});
+    const runtime = {
+      runPhase: vi.fn(async (_phase, run: () => Promise<object>) => run()),
+      markPhaseSkipped: vi.fn(),
+    } as never as TurnPhaseRuntime;
+    await runNppPhaseWithHourlyFallback(context, runtime, "nppCorpDecisions", work);
+    expect(work).toHaveBeenCalledTimes(1);
   });
 
   it("stamps the NPP fund cohort in the pre-turn slot", async () => {

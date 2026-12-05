@@ -68,6 +68,19 @@ import { resilienceStageOf } from "./resume/rules";
 // Optional sim-run salt, same convention as nppActionProcessing.ts's RNG.
 export const CORP_TURN_RNG_SALT = workerConfig.simRngSalt() ? `:${workerConfig.simRngSalt()}` : "";
 
+export async function insertNppNewSectors(
+  db: Db,
+  journal: JournalContext,
+  sectors: (Omit<CorporateSector, "_id"> & { _id: ObjectId })[]
+): Promise<void> {
+  if (sectors.length === 0) return;
+  await runJournaledStep(journal, "nppNewSectors", "refuse", () =>
+    corporateSectorsCollection<Document>(db)
+      .insertMany(sectors)
+      .then(() => undefined)
+  );
+}
+
 /** Sends capacity notices, writes audits, pays dividends and settles payouts; returns per-character currency income. */
 export async function settleCorporationTurnPayouts({
   capacityBindingEvents,
@@ -201,13 +214,7 @@ export async function settleCorporationTurnPayouts({
   // restates `revenue` from capacity next tick. Below plants the nameplate is
   // the operative figure. The quantity that matters is written by the builder,
   // not here.
-  if (nppNewSectors.length > 0) {
-    await runJournaledStep(journal, "nppNewSectors", "refuse", () =>
-      corporateSectorsCollection<Document>(db)
-        .insertMany(nppNewSectors)
-        .then(() => undefined)
-    );
-  }
+  await insertNppNewSectors(db, journal, nppNewSectors);
 
   // Business Acumen use-growth: each turn, every active player CEO accrues
   // Business Acumen XP (flushed by the action-refresh phase). Mirrors how
