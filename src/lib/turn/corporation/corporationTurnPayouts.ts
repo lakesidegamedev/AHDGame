@@ -86,6 +86,7 @@ export async function settleCorporationTurnPayouts({
   corpDividendTaxedAtSourceAnchorByCorpId,
   thresholds,
   supplyAgreementsEnabled,
+  supplyProjectionsResumed,
   settleableAgreements,
   contractSettlementByCorp,
   buyerDemandByCorpCommodity,
@@ -129,6 +130,7 @@ export async function settleCorporationTurnPayouts({
   corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
   thresholds: TxThresholds;
   supplyAgreementsEnabled: boolean;
+  supplyProjectionsResumed?: boolean;
   settleableAgreements: SettleableSupplyAgreement[] | undefined;
   contractSettlementByCorp: Map<string, Map<string, number>>;
   buyerDemandByCorpCommodity: Map<string, Map<string, number>> | undefined;
@@ -325,7 +327,8 @@ export async function settleCorporationTurnPayouts({
   // supplier is credited and the buyer debited the same ₳ premium delta.
   if (supplyAgreementsEnabled && settleableAgreements && settleableAgreements.length > 0) {
     try {
-      const legacyStep = (await readJournal(journal))?.phases?.supplyAgreementSettlement;
+      const legacyStep =
+        journal.stage >= 2 && (await readJournal(journal))?.phases?.supplyAgreementSettlement;
       const { settledCount, settledPremiums } = await runJournaledStepWithOutput(
         journal,
         legacyStep ? "supplyAgreementSettlement" : "supplyAgreementSettlementV2",
@@ -350,6 +353,7 @@ export async function settleCorporationTurnPayouts({
             turn: turn ?? 0,
             now,
             thresholds,
+            pendingProjectionsResumed: supplyProjectionsResumed,
           });
           return { settledCount: settled.settledCount, settledPremiums: settled.settledPremiums };
         }

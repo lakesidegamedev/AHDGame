@@ -14,6 +14,7 @@ import {
 import { turnMoveKey } from "@/lib/banking/moneyMove";
 import { resumeSettlement, settleTransition } from "@/lib/banking/settlementJournal";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 
 /**
@@ -169,6 +170,7 @@ export async function insurancePremiumBasisForTurn(
     playerDeposits: number;
     playerInterestSettled: number;
     cashReserves: number;
+    reserveRatioRequired?: number;
   }
 ): Promise<{
   insuredDeposits: number;
@@ -179,7 +181,10 @@ export async function insurancePremiumBasisForTurn(
   const postInterestBalances = input.depositorSavings.map(
     ({ id, balance }) => balance + (input.interestPaidByDepositor.get(id) ?? 0)
   );
-  const insuredCap = await getInsuredCap(db, input.currency);
+  const [insuredCap, reserveRatioRequired] = await Promise.all([
+    getInsuredCap(db, input.currency),
+    input.reserveRatioRequired ?? getReserveRequirement(db, input.currency),
+  ]);
   const insuredDeposits =
     sumInsuredPlayerDeposits(postInterestBalances, insuredCap) + input.npcDeposits;
   // In pointer mode the bank does not hold player savings, so reserves cover
@@ -192,7 +197,7 @@ export async function insurancePremiumBasisForTurn(
     insuredDeposits,
     playerCashDeposits,
     reserveRatioActual: computeReserveRatioActual(input.cashReserves, depositBaseForRatio),
-    reserveRatioRequired: await getReserveRequirement(db, input.currency),
+    reserveRatioRequired,
   };
 }
 
@@ -299,7 +304,8 @@ async function readOriginalCharterCash(
 export async function settleInsurancePremiumForTurn(
   db: Db,
   input: SettleInsurancePremiumInput,
-  priorReceipt?: FrozenInsurancePremiumReceipt | null
+  priorReceipt?: FrozenInsurancePremiumReceipt | null,
+  initializedFunds?: Set<CurrencyCode>
 ): Promise<SettleInsurancePremiumResult> {
   const key = insurancePremiumReceiptKey(input.bankId, input.charteredTurn, input.turn);
   let existing = priorReceipt;
@@ -341,7 +347,25 @@ export async function settleInsurancePremiumForTurn(
       applied: true,
     };
 
-  const fund = await ensureFund(db, input.currency);
+  // Same-currency banks run in order. Only the first premium needs an upsert;
+  // the pricing balance and accumulated exposure still come from a fresh read.
+  const fund =
+    (initializedFunds?.has(input.currency)
+      ? await depositInsuranceFundsCollection(db).findOne(
+          { _id: input.currency },
+          {
+            projection: {
+              balance: 1,
+              pricingEvidenceStartTurn: 1,
+              insuredDepositExposureTurnsLifetime: 1,
+              measuredPaidClaimsSincePricingStart: 1,
+              measuredGrossClaimsSincePricingStart: 1,
+              measuredRecoveriesSincePricingStart: 1,
+            },
+          }
+        )
+      : null) ?? (await ensureFund(db, input.currency));
+  initializedFunds?.add(input.currency);
   const premiumBaseRate = computeEvidenceBasedPremiumAnnualRate({
     currentTurn: input.turn,
     firstMeasuredTurn: fund.pricingEvidenceStartTurn ?? input.turn,

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import type { IndexFund } from "@/lib/db/types";
+import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 
 const orderMocks = vi.hoisted(() => ({
   cancelFundShareOrder: vi.fn(),
@@ -8,7 +9,8 @@ const orderMocks = vi.hoisted(() => ({
   placeFundShareSellOrder: vi.fn(),
   // These cases pin the one-order-at-a-time path, which the batched helpers
   // fall back to when they decline. fundShareOrders tests cover the batches.
-  cancelFundShareOrdersBatch: vi.fn().mockResolvedValue(false),
+  cancelFacilityQuoteChunk: vi.fn().mockResolvedValue(false),
+  placeFacilityQuoteChunk: vi.fn().mockResolvedValue(null),
   placeFundQuotesBatch: vi.fn().mockResolvedValue(null),
 }));
 const ledgerMocks = vi.hoisted(() => ({
@@ -658,5 +660,77 @@ describe("refreshEquityLiquidityFacility", () => {
       stressLossAtRiskAnchor: 5_000,
       participatingFunds: 1,
     });
+  });
+});
+
+describe("facility quote chunks", () => {
+  it("commits escrow and issuer fences across funds, then refunds the same escrow", async () => {
+    const { placeFacilityQuoteChunk, cancelFacilityQuoteChunk } =
+      await vi.importActual<typeof import("./fundShareOrders")>("./fundShareOrders");
+    const { db, memory } = createTransactionalMemoryDb();
+    const issuer = listing(new ObjectId()).corporation;
+    const providers = [fund([issuer._id]), fund([issuer._id])];
+    memory.seed("corporations", [issuer]);
+    memory.seed("indexFunds", providers as unknown as Record<string, unknown>[]);
+    const groups = providers.map((provider, i) => ({
+      fundId: provider._id,
+      placements: [
+        {
+          bid: {
+            fund: provider,
+            corp: issuer,
+            shares: 2 + i,
+            limitPriceLocal: 10,
+            fxRate: 1,
+            turn: 8,
+          },
+        },
+      ],
+    }));
+
+    const refused = await placeFacilityQuoteChunk(
+      db,
+      [
+        groups[0],
+        {
+          ...groups[1],
+          placements: [
+            {
+              bid: {
+                ...groups[1].placements[0].bid,
+                corp: { ...issuer, liquidCurrencyCode: "CAD" },
+              },
+            },
+          ],
+        },
+      ],
+      { turnLengthMinutes: 60 }
+    );
+    expect(refused).toBeNull();
+    expect(memory.collection("shareOrders").docs).toHaveLength(0);
+    expect(memory.collection("indexFunds").docs.map((row) => row.cashAnchor)).toEqual([
+      10_000_000, 10_000_000,
+    ]);
+
+    const placed = await placeFacilityQuoteChunk(db, groups, { turnLengthMinutes: 60 });
+    expect(placed?.map((rows) => rows[0].bid.ok)).toEqual([true, true]);
+    expect(memory.collection("corporations").docs[0].shareMarketRevision).toBe(2);
+    expect(memory.collection("indexFunds").docs.map((row) => row.cashAnchor)).toEqual([
+      9_999_980, 9_999_970,
+    ]);
+
+    const cancellationGroups = providers.map((provider, i) => ({
+      fund: provider,
+      orderIds: [placed![i][0].bid.orderId!],
+    }));
+    await cancelFacilityQuoteChunk(db, cancellationGroups, 8, { turnLengthMinutes: 60 });
+    await cancelFacilityQuoteChunk(db, cancellationGroups, 8, { turnLengthMinutes: 60 });
+    expect(memory.collection("shareOrders").docs.map((row) => row.status)).toEqual([
+      "cancelled",
+      "cancelled",
+    ]);
+    expect(memory.collection("indexFunds").docs.map((row) => row.cashAnchor)).toEqual([
+      10_000_000, 10_000_000,
+    ]);
   });
 });

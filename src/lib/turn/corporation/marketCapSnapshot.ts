@@ -227,7 +227,7 @@ export async function snapshotMarketCap(
   // still survive. One grouped query gives us the prior survivor universe
   // without a query per corporation.
   const indexCorpIds = corporations.map((corp) => corp._id);
-  const [previousMarketCapRow, previousSurvivorRows] = await Promise.all([
+  const [previousMarketCapRow, previousSurvivorRows, prevRatingByCorp] = await Promise.all([
     marketCapHistoryCollection(db).findOne(
       { turn: { $lt: turn } },
       {
@@ -271,6 +271,12 @@ export async function snapshotMarketCap(
           ])
           .toArray()
       : Promise.resolve([]),
+    corpSnapshots.length > 0
+      ? loadPriorCreditRatings(
+          db,
+          corpSnapshots.map((snapshot) => snapshot.corpId)
+        )
+      : new Map<string, string>(),
   ]);
 
   const previousSurvivorCapsByExchange: Record<string, number> = {};
@@ -411,9 +417,6 @@ export async function snapshotMarketCap(
 
   // Per-corporation history snapshots
   if (corpSnapshots.length > 0) {
-    const corpIdsForPrev = corpSnapshots.map((s) => s.corpId);
-    const prevRatingByCorp = await loadPriorCreditRatings(db, corpIdsForPrev);
-
     // Per-corp history fields are denominated in the corp's home currency.
     // CorpSnapshot fields are mostly ₳-valued (revenue, income, tax, bond flows,
     // sectorNPV) — convert each to local via the corp's rate. liquidCapital is

@@ -678,6 +678,7 @@ export async function settleSupplyAgreements(args: {
   turn: number;
   now: Date;
   thresholds: TxThresholds;
+  pendingProjectionsResumed?: boolean;
 }): Promise<{
   settledCount: number;
   totalPremiumAnchor: number;
@@ -697,7 +698,8 @@ export async function settleSupplyAgreements(args: {
       damages: [],
     };
 
-  await resumePendingSupplyProjections(db, args.thresholds, now);
+  if (!args.pendingProjectionsResumed)
+    await resumePendingSupplyProjections(db, args.thresholds, now);
   const manifest = await prepareSupplyCashPlan(db, turn, now, async (db) => {
     // Income, dividends and other corporation-turn writes have already landed in
     // MongoDB, while `lookups.corpById` is the pre-turn snapshot. The solvency
@@ -709,7 +711,6 @@ export async function settleSupplyAgreements(args: {
         agreements.flatMap((agreement) => [agreement.supplierCorpId, agreement.buyerCorpId])
       ),
     ].filter(ObjectId.isValid);
-    const freshCapitalByCorpId = new Map<string, number>();
     const freshCorporationsById = new Map<string, Corporation>();
     if (participantIds.length > 0) {
       const currentBalances = await corporationsCollection<Corporation>(db)
@@ -727,13 +728,16 @@ export async function settleSupplyAgreements(args: {
         )
         .toArray();
       for (const current of currentBalances) {
-        freshCapitalByCorpId.set(current._id.toString(), current.liquidCapital ?? 0);
         freshCorporationsById.set(current._id.toString(), current);
       }
     }
 
     step.mark("settle.balances");
 
+    const infoByCorpId = new Map<string, SettleCorpInfo>();
+    const premiumReserveAnchor = getNppCashFloorAnchor(
+      args.plantsEnabled ? lookups.preset : undefined
+    );
     const {
       deltaByCorp,
       txEntries,
@@ -754,29 +758,24 @@ export async function settleSupplyAgreements(args: {
       fundedPairFlows: args.fundedPairFlows,
       realisedSupplierPrices: args.realisedSupplierPrices,
       corpInfo: (corpId) => {
+        const cached = infoByCorpId.get(corpId);
+        if (cached) return cached;
         const current = freshCorporationsById.get(corpId);
         const prior = lookups.corpById.get(corpId);
         if (!current || !prior) return undefined;
         const corp = { ...prior, ...current };
-        return {
+        const ccy = resolveCorpLiquidCurrencyCode(corp);
+        const fxRate = fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency);
+        const info = {
           _id: corp._id,
           name: corp.name,
-          ccy: resolveCorpLiquidCurrencyCode(corp),
-          fxRate: fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency),
-          // C6 solvency floor: the payer's own balance, in ₳.
-          liquidCapitalAnchor: corpCapitalToAnchor(
-            freshCapitalByCorpId.get(corpId) ?? corp.liquidCapital ?? 0,
-            resolveCorpLiquidCurrencyCode(corp),
-            fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency)
-          ),
-          ...(corp.ceoType === "npp" && corp.ceoId
-            ? {
-                premiumReserveAnchor: getNppCashFloorAnchor(
-                  args.plantsEnabled ? lookups.preset : undefined
-                ),
-              }
-            : {}),
+          ccy,
+          fxRate,
+          liquidCapitalAnchor: corpCapitalToAnchor(current.liquidCapital ?? 0, ccy, fxRate),
+          ...(corp.ceoType === "npp" && corp.ceoId ? { premiumReserveAnchor } : {}),
         };
+        infoByCorpId.set(corpId, info);
+        return info;
       },
       turn,
       now,
@@ -801,7 +800,7 @@ export async function settleSupplyAgreements(args: {
             update: { $inc: { liquidCapital: delta }, $set: { updatedAt: now } },
           },
         });
-        const balance = (freshCapitalByCorpId.get(corpId) ?? corp.liquidCapital ?? 0) + delta;
+        const balance = (corp.liquidCapital ?? 0) + delta;
         if (!Number.isFinite(balance) || balance < 0)
           throw new Error("Supply settlement cash is invalid");
         cashClosings.push({ corporationId: corpId, balance });

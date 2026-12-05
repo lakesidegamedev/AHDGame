@@ -91,12 +91,8 @@ export async function processActionRefresh(
   turnNumber?: number
 ): Promise<void> {
   const db = await getDb();
-  const turn =
-    turnNumber ??
-    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }))
-      ?.currentTurn ??
-    0;
   const executives = new Map<CountryId, NationalExecutiveParty>();
+  const characterIds = characters.map((character) => character._id);
   // Preload all read-only role/accountability tables in parallel BEFORE
   // opening the settlement transaction (inside withTurnValueSettlement, the
   // bound session forces Promise.all queries to execute strictly serially).
@@ -104,6 +100,7 @@ export async function processActionRefresh(
     .filter((c) => c.currentOffice && CABINET_OFFICE_TYPES.has(c.currentOffice.type))
     .map((c) => c._id);
   const [
+    gameState,
     accountability,
     chairRows,
     justiceSeatRows,
@@ -116,19 +113,28 @@ export async function processActionRefresh(
     partyChairOrgs,
     electedRows,
   ] = await Promise.all([
+    turnNumber === undefined
+      ? gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } })
+      : null,
     observeGovernmentAccountability(db, executives),
     centralBanksCollection(db)
-      .find({ chairCharacterId: { $ne: null } }, { projection: { chairCharacterId: 1 } })
+      .find({ chairCharacterId: { $in: characterIds } }, { projection: { chairCharacterId: 1 } })
       .toArray(),
     supremeCourtSeatsCollection(db)
-      .find({ justiceCharacterId: { $ne: null } }, { projection: { justiceCharacterId: 1 } })
+      .find(
+        { justiceCharacterId: { $in: characterIds } },
+        { projection: { justiceCharacterId: 1 } }
+      )
       .toArray(),
     congressLeadersCollection(db)
-      .find({ characterId: { $ne: null } }, { projection: { characterId: 1, role: 1 } })
+      .find({ characterId: { $in: characterIds } }, { projection: { characterId: 1, role: 1 } })
       .toArray(),
     loadPresidingOfficerRoles(db),
     getCabinetMembersCollection(db)
-      .find({}, { projection: { characterId: 1, countryId: 1, acting: 1 } })
+      .find(
+        { characterId: { $in: characterIds } },
+        { projection: { characterId: 1, countryId: 1, acting: 1 } }
+      )
       .toArray(),
     loadOppositionRoles(db),
     loadCeoCandidates(db),
@@ -163,29 +169,33 @@ export async function processActionRefresh(
     electedRows,
   };
 
+  const turn = turnNumber ?? gameState?.currentTurn ?? 0;
   await withTurnValueSettlement(db, "actor-stat-refresh", turn, async (txDb) => {
-    const fresh = await charactersCollection(txDb)
-      .find(
-        { _id: { $in: characters.map((c) => c._id) } },
-        {
-          projection: {
-            userId: 1,
-            countryId: 1,
-            homeState: 1,
-            party: 1,
-            currentOffice: 1,
-            stats: 1,
-            statXp: 1,
-            nationalInfluence: 1,
-            politicalInfluence: 1,
-            favorability: 1,
-            infamy: 1,
-            ceoNiTenure: 1,
-            debateDecayAnchor: 1,
-          },
-        }
-      )
-      .toArray();
+    const fresh =
+      characters.length === 0
+        ? []
+        : await charactersCollection(txDb)
+            .find(
+              { _id: { $in: characterIds } },
+              {
+                projection: {
+                  userId: 1,
+                  countryId: 1,
+                  homeState: 1,
+                  party: 1,
+                  currentOffice: 1,
+                  stats: 1,
+                  statXp: 1,
+                  nationalInfluence: 1,
+                  politicalInfluence: 1,
+                  favorability: 1,
+                  infamy: 1,
+                  ceoNiTenure: 1,
+                  debateDecayAnchor: 1,
+                },
+              }
+            )
+            .toArray();
     await refreshActorStats(txDb, fresh, config, now, turn, preloadedRoles);
   });
 }
@@ -525,25 +535,29 @@ async function decayNppStats(
       : 1;
   };
   // NPP stat decay mirrors player decay and keeps both stats in the 0-100 range.
-  const nppCursor = (await getNppsCollection(db)).find(
-    { retiredAt: null },
-    {
-      projection: {
-        _id: 1,
-        countryId: 1,
-        homeState: 1,
-        party: 1,
-        politicalInfluence: 1,
-        favorability: 1,
-      },
-    }
-  );
+  const npps = await (
+    await getNppsCollection(db)
+  )
+    .find(
+      { retiredAt: null },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          homeState: 1,
+          party: 1,
+          politicalInfluence: 1,
+          favorability: 1,
+        },
+      }
+    )
+    .toArray();
 
   const nppOps: {
     updateOne: { filter: { _id: ObjectId }; update: { $set: Record<string, number> } };
   }[] = [];
 
-  for await (const npp of nppCursor) {
+  for (const npp of npps) {
     const currentInfluence = npp.politicalInfluence ?? 0;
     // NPPs floor at their seed value (10); the decay rate matches players, but
     // their weaker replenishment means the floor keeps them from bleeding to 0.
@@ -567,6 +581,7 @@ async function decayNppStats(
       Math.max(0, currentFavorability - favPenalty - governmentDrain)
     );
 
+    if (newInfluence === npp.politicalInfluence && newFavorability === npp.favorability) continue;
     nppOps.push({
       updateOne: {
         filter: { _id: npp._id },

@@ -1,7 +1,6 @@
 import type { Db } from "mongodb";
-import type { CorporateSector, GameConfig, GameState } from "@/lib/db/types";
+import type { CorporateSector } from "@/lib/db/types";
 import type { MarketCandidate } from "@/lib/turn/npp/marketCandidates";
-import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -33,7 +32,8 @@ export async function loadNppPlacementSignals(
   sectors: CorporateSector[],
   statePriceRatioOf: NonNullable<PlacementSignals["statePriceRatioOf"]>
 ): Promise<PlacementSignals> {
-  const [capacity, eraUnitScale, config, gameState] = await Promise.all([
+  const extractionSectors = sectors.filter((sector) => sector.sectorType === "extraction");
+  const [capacity, eraUnitScale, config, gameState, revenueAnchorOf] = await Promise.all([
     stateResourceCapacityCollection(db)
       .find({}, { projection: { stateId: 1, resources: 1 } })
       .toArray(),
@@ -53,10 +53,9 @@ export async function loadNppPlacementSignals(
       { _id: "current" },
       { projection: { currentYear: 1, startingYear: 1, currentTurn: 1 } }
     ),
+    loadExtractionRevenueAnchorOf(db, extractionSectors),
   ]);
   const extractionOutputScaleEnabled = await getExtractionOutputScaleEnabled(config);
-  const extractionSectors = sectors.filter((sector) => sector.sectorType === "extraction");
-  const revenueAnchorOf = await loadExtractionRevenueAnchorOf(db, extractionSectors);
   const extractionHeadroomByState = computeExtractionHeadroomByState(
     capacity,
     extractionSectors,
