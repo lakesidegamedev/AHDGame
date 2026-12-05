@@ -66,7 +66,7 @@ import {
   loadDepartmentDeliveryMultipliersByCountry,
   loadRegionalDeliveryMultipliersByRegion,
 } from "@/lib/governmentFinance/deliveryMultipliers";
-import { getGameStateCollection } from "@/lib/db/collections/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
@@ -138,28 +138,38 @@ async function processPoliticalMetricsDynamicsWork(
   let countriesProcessed = 0;
   let regionsDrifted = 0;
 
-  // Every country that HAS a board, not just the four with a law catalog.
-  // Since the step-6 cutover the non-playables' consumers read the board, so a
-  // board nothing ever writes would freeze their approval, corp margins and
-  // crisis triggers at their seeded values forever. Their law target composes
-  // to zero (empty catalog), the self-heal adopts their seeded values as
-  // equilibrium so there is no lurch, and Bridge B's macro term is what moves
-  // them until their legislation is ported.
-  //
-  // Read from the collection rather than a constant: the seeded set is the
-  // authority, so adding a country to the board cannot leave it undriven.
-  const countryIds = (await politicalMetricsCollection(db).distinct("countryId")).filter(Boolean);
+  // The regional boards define the country roster.
+  const docsByCountry = new Map<PoliticalMetricsDoc["countryId"], PoliticalMetricsDoc[]>();
+  const allDocs = await politicalMetricsCollection(db)
+    .find(
+      {},
+      {
+        projection: {
+          countryId: 1,
+          values: 1,
+          residuals: 1,
+          cabinetResiduals: 1,
+          cabinetResidualsBySource: 1,
+          labourResiduals: 1,
+          livingConflictResiduals: 1,
+        },
+      }
+    )
+    .toArray();
+  for (const doc of allDocs) {
+    if (!doc.countryId) continue;
+    const docs = docsByCountry.get(doc.countryId) ?? [];
+    docs.push(doc);
+    docsByCountry.set(doc.countryId, docs);
+  }
+  const countryIds = [...docsByCountry.keys()];
+  if (!countryIds.length) return { countriesProcessed, regionsDrifted };
+  const publishHistory = turnNumber % HISTORY_CADENCE_TURNS === 0;
+  const catalogByCountry = new Map(countryIds.map((id) => [id, getCatalog(id)]));
+  const allProgramLawIds = new Set<string>();
+  for (const catalog of catalogByCountry.values())
+    for (const law of catalog) if (law.kind !== "tax") allProgramLawIds.add(law.id);
 
-  // Inputs for the ENGINE TERM — the metric engine's political nodes, which
-  // model outcomes causally (spending -> attainment, inequality -> safety) and
-  // used to own values in the retired legacy store. They are evaluated HERE
-  // rather than in `runMetricEngine` because `stateEffectsPhase` runs that
-  // engine in PARALLEL with this phase: anything it persisted would only be
-  // readable here a turn late, and every political outcome would lag its cause.
-  //
-  // These three providers are read by the engine too. The duplicate read is the
-  // price of the parallelism above; sharing them would mean serializing the two
-  // phases, which costs more than the queries do.
   const [
     spendingRollup,
     approvalByCountry,
@@ -171,7 +181,6 @@ async function processPoliticalMetricsDynamicsWork(
     pandemicSignal,
     deliveryByCountry,
     deliveryByRegion,
-    allDocs,
     allMacroDocs,
     allRegionalRecords,
     allStates,
@@ -181,7 +190,7 @@ async function processPoliticalMetricsDynamicsWork(
     spendingProvider(db),
     governmentApprovalProvider(db),
     sectorRevenueTaxProvider(db),
-    (await getGameStateCollection(db)).findOne(
+    gameStateCollection(db).findOne(
       { _id: "current" },
       {
         projection: {
@@ -197,39 +206,25 @@ async function processPoliticalMetricsDynamicsWork(
     loadPandemicSignal(db),
     loadDepartmentDeliveryMultipliersByCountry(db, turnNumber, true, countryIds),
     loadRegionalDeliveryMultipliersByRegion(db, turnNumber, true),
-    politicalMetricsCollection(db)
-      .find({ countryId: { $in: countryIds } })
-      .toArray(),
     macroMetricsCollection<MacroMetricsDoc>(db)
       .find(
         { countryId: { $in: countryIds } },
         { projection: { countryId: 1, economic: 1, population: 1 } }
       )
       .toArray(),
-    statePoliciesCollection(db)
-      .find(
-        {
-          scope: "state",
-          legislationTypeId: {
-            $in: [
-              ...new Set(
-                countryIds.flatMap((countryId) =>
-                  getCatalog(countryId)
-                    .filter((law) => law.kind !== "tax")
-                    .map((law) => law.id)
-                )
-              ),
-            ],
-          },
-        },
-        { projection: { countryId: 1, stateId: 1, legislationTypeId: 1, policyOptionIndex: 1 } }
-      )
-      .toArray(),
-    turnNumber % HISTORY_CADENCE_TURNS === 0
+    allProgramLawIds.size
+      ? statePoliciesCollection(db)
+          .find(
+            { scope: "state", legislationTypeId: { $in: [...allProgramLawIds] } },
+            { projection: { countryId: 1, stateId: 1, legislationTypeId: 1, policyOptionIndex: 1 } }
+          )
+          .toArray()
+      : [],
+    publishHistory
       ? statesCollection(db)
           .find({ countryId: { $in: countryIds } }, { projection: { countryId: 1, population: 1 } })
           .toArray()
-      : Promise.resolve([]),
+      : [],
     getEnactedLevelsByCountry(db, countryIds),
     loadPoliticalCabinetContributions(db, countryIds),
   ]);
@@ -240,10 +235,21 @@ async function processPoliticalMetricsDynamicsWork(
   const allMetricOps: AnyBulkWriteOperation<PoliticalMetricsDoc>[] = [];
   const allHistoryOps: AnyBulkWriteOperation<PoliticalMetricsHistoryDoc>[] = [];
   const allRegionHistoryOps: AnyBulkWriteOperation<PoliticalMetricsRegionHistoryDoc>[] = [];
-  for (const countryId of countryIds) {
-    const docs = allDocs.filter((doc) => doc.countryId === countryId);
-    if (!docs.length) continue;
-    const macroDocs = allMacroDocs.filter((doc) => doc.countryId === countryId);
+  const macroByRegion = new Map(allMacroDocs.map((doc) => [String(doc._id), doc]));
+  const populationsByCountry = new Map<string, Map<string, number>>();
+  for (const state of allStates) {
+    const populations = populationsByCountry.get(state.countryId) ?? new Map<string, number>();
+    populations.set(state._id, state.population ?? 0);
+    populationsByCountry.set(state.countryId, populations);
+  }
+  const policyRecordsByRegion = new Map<string, typeof allRegionalRecords>();
+  for (const record of allRegionalRecords) {
+    const records = policyRecordsByRegion.get(record.stateId) ?? [];
+    records.push(record);
+    policyRecordsByRegion.set(record.stateId, records);
+  }
+  for (const [countryId, docs] of docsByCountry) {
+    const catalog = catalogByCountry.get(countryId)!;
     const nationalLevels = levelsByCountry.get(countryId) ?? new Map<string, number>();
     const cabinetSnapshot = cabinetByCountry.get(countryId) ?? {
       contribution: {},
@@ -263,46 +269,26 @@ async function processPoliticalMetricsDynamicsWork(
     const nextLabour: Record<string, number> = {};
     for (const [id, value] of labourRelationsContribution ?? []) nextLabour[id] = value;
 
-    const macroByRegion = new Map<string, Record<string, number>>();
-    for (const m of macroDocs) {
-      const flat: Record<string, number> = {};
-      for (const category of ["economic", "population"] as const) {
-        const cat = m[category];
-        if (!cat) continue;
-        for (const [metricId, mv] of Object.entries(cat)) {
-          const v = mv?.value;
-          if (typeof v === "number" && Number.isFinite(v)) flat[`${category}.${metricId}`] = v;
-        }
-      }
-      macroByRegion.set(String(m._id), flat);
-    }
-
-    // Regional enactments (supplements): one query, grouped per region.
-    const catalogLawIds = getCatalog(countryId)
-      .filter((law) => law.kind !== "tax")
-      .map((law) => law.id);
-    const regionIds = new Set(docs.map((doc) => doc._id));
-    const lawIds = new Set(catalogLawIds);
-    const regionalRecords = allRegionalRecords.filter(
-      (record) =>
-        regionIds.has(record.stateId) &&
-        lawIds.has(record.legislationTypeId) &&
-        (!record.countryId || record.countryId === countryId)
-    );
-    const regionalLevelsByRegion = new Map<string, Map<string, number>>();
-    for (const record of regionalRecords) {
-      const levels = regionalLevelsByRegion.get(record.stateId) ?? new Map<string, number>();
-      levels.set(record.legislationTypeId, Math.max(0, Math.min(4, record.policyOptionIndex ?? 0)));
-      regionalLevelsByRegion.set(record.stateId, levels);
-    }
-
+    const lawIds = new Set(catalog.filter((law) => law.kind !== "tax").map((law) => law.id));
     const now = new Date();
     const ops: AnyBulkWriteOperation<PoliticalMetricsDoc>[] = [];
     for (const doc of docs) {
-      const regionalLevels = regionalLevelsByRegion.get(doc._id);
+      const levels = new Map<string, number>();
+      for (const record of policyRecordsByRegion.get(doc._id) ?? []) {
+        if (
+          lawIds.has(record.legislationTypeId) &&
+          (!record.countryId || record.countryId === countryId)
+        ) {
+          levels.set(
+            record.legislationTypeId,
+            Math.max(0, Math.min(4, record.policyOptionIndex ?? 0))
+          );
+        }
+      }
+      const regionalLevels = levels.size > 0 ? levels : null;
       const regionalMultipliers = new Map(deliveryByRegion.get(doc._id) ?? []);
       if (regionalLevels) {
-        for (const law of getCatalog(countryId)) {
+        for (const law of catalog) {
           if (
             law.kind !== "tax" &&
             law.allowedScope !== "national" &&
@@ -382,7 +368,11 @@ async function processPoliticalMetricsDynamicsWork(
       // there is no stored legacy political value to read any more, and that
       // projection is the exact inverse of the derivation, so a node sees the
       // same number a display would.
-      const regionMacro = macroByRegion.get(String(doc._id)) ?? {};
+      const macro = macroByRegion.get(String(doc._id));
+      const regionMacro =
+        macro?.countryId === countryId
+          ? flattenLegacy({ economic: macro.economic, population: macro.population })
+          : {};
       const nodeTargets = politicalNodeTargets({
         countryId,
         stateId: String(doc._id),
@@ -494,10 +484,11 @@ async function processPoliticalMetricsDynamicsWork(
     allMetricOps.push(...ops);
 
     // §5 trend history: national aggregate snapshot on cadence.
-    if (turnNumber % HISTORY_CADENCE_TURNS === 0) {
-      const states = allStates.filter((state) => state.countryId === countryId);
-      const populationByRegion = new Map(states.map((s) => [s._id, s.population ?? 0]));
-      const values = aggregateNationalPoliticalMetrics(docs, populationByRegion);
+    if (publishHistory) {
+      const values = aggregateNationalPoliticalMetrics(
+        docs,
+        populationsByCountry.get(countryId) ?? new Map()
+      );
       const now = new Date();
       allHistoryOps.push({
         updateOne: {

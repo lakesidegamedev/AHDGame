@@ -50,6 +50,7 @@ export interface PlantsCapacityInput {
    */
   activeCapacityPercent?: number | null;
   plantsEnabled: boolean;
+  plantsMixPriceYield?: number;
   isFlipTurn: boolean;
   preFlipNameplateRevenue: number;
   strategySupply: Partial<Record<CommodityType, number>> | undefined;
@@ -307,7 +308,7 @@ export function computePlantsCapacity(input: PlantsCapacityInput): PlantsCapacit
   // 0 plus a starter build) is an absorbing zero. Yield is scale-free, so it
   // matches the positive-revenue case and keeps working at revenue 0.
   const plantsMixPriceYield = plantsEnabled
-    ? unitYieldForSupply(strategySupply ?? {}, eraUnitScale)
+    ? (input.plantsMixPriceYield ?? unitYieldForSupply(strategySupply ?? {}, eraUnitScale))
     : 0;
   const plantsMixPrice = plantsMixPriceYield > 0 ? 1 / plantsMixPriceYield : 0;
   const plantsCapacity =

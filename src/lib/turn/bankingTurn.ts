@@ -2,7 +2,11 @@ import { publishBankLoanInterestHistory } from "@/lib/banking/publishLoanInteres
 import * as Sentry from "@sentry/nextjs";
 import type { DepositTaker, BankPassCaches } from "@/lib/banking/processBank";
 import { processOneBank } from "@/lib/banking/processBank";
-import { BANK_CHARTER_ONLY, BROAD_MONEY_ONLY } from "@/lib/banking/npcBulkLoanService";
+import {
+  BANK_CHARTER_ONLY,
+  BROAD_MONEY_ONLY,
+  loadNpcBulkInputs,
+} from "@/lib/banking/npcBulkLoanService";
 import {
   loadLegacyInterestAudit,
   loadLegacyInterestReceipts,
@@ -11,7 +15,7 @@ import { turnMoveKey } from "@/lib/banking/moneyMove";
 import { loadBankPassLocksAndDepositors } from "./bankingPassLocks";
 
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
-import { interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
+import { interleaveByKey, KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 
 import { resumeTreasuryReserveTransfers } from "@/lib/budget/treasuryReserveTransfer";
 /**
@@ -297,6 +301,7 @@ async function runBankingTurn(
       eraUnitScale,
       legacyReceipts,
       turnLengthMinutes,
+      npcBulkInputs,
     ] = await Promise.all([
       loadBankPassLocksAndDepositors(db, turn, depositTakers),
       corporateSectorsCollection(db)
@@ -325,7 +330,17 @@ async function runBankingTurn(
           )
         : undefined,
       policy.savingsAccounts === "authoritative" ? loadTurnLengthMinutes(db) : undefined,
+      // Deposit funding and named loan servicing do not write household tranches.
+      loadNpcBulkInputs(
+        db,
+        turn,
+        depositTakers.map(({ corp, charter }) => ({
+          bankId: corp._id,
+          charteredTurn: charter.charteredTurn,
+        }))
+      ),
     ]);
+    passCaches.npcBulkInputsByBank = npcBulkInputs;
     passCaches.turnLengthMinutes = turnLengthMinutes;
     passCaches.initializedInsuranceFunds = new Set();
     passCaches.legacyInterestReceipts = legacyReceipts;
@@ -363,22 +378,30 @@ async function runBankingTurn(
     summary.npcBulkShortfall += bankResult.npcBulkShortfall;
     summary.premiumShortfall += bankResult.premiumShortfall;
   };
-  let waiting = interleaveByKey(depositTakers, (row) => String(row.charter.currency));
-  while (waiting.length) {
-    const reserved = new Set<string>();
-    const ready: DepositTaker[] = [];
-    const next: DepositTaker[] = [];
-    for (const row of waiting) {
-      const keys = lockKeysByBank.get(String(row.corp._id)) ?? [];
-      const overlaps = keys.some((key) => reserved.has(key));
-      // A blocked bank still reserves its places in the per-account queues.
-      for (const key of keys) reserved.add(key);
-      if (overlaps) next.push(row);
-      else ready.push(row);
-    }
-    await runInLanes(ready, BANKING_LANES, runBank);
-    waiting = next;
-  }
+  const bankLocks = new KeyedQueue();
+  const running = new Set<Promise<void>>();
+  let failed = false;
+  const outcomes = await Promise.allSettled(
+    interleaveByKey(depositTakers, (row) => row.charter.currency).map((row) =>
+      bankLocks.run(lockKeysByBank.get(String(row.corp._id)) ?? [], async () => {
+        while (!failed && running.size >= BANKING_LANES) await Promise.race(running);
+        if (failed) return;
+
+        // Only a bank whose account locks are ready occupies a settlement lane.
+        const work = runBank(row);
+        const done = work.catch(() => {
+          failed = true;
+        });
+        running.add(done);
+        try {
+          await work;
+        } finally {
+          running.delete(done);
+        }
+      })
+    )
+  );
+  for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 
   steps.mark("depositTakers");
 

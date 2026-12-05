@@ -33,13 +33,17 @@ export async function frozenBondTurnInput<T extends Document>(
   db: Db,
   name: string,
   turn: number,
-  load: (db: Db) => Promise<T[]>
+  load: (db: Db) => Promise<T[]>,
+  worldId?: string
 ): Promise<T[]> {
-  const state = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { resetWorldId: 1, worldEpochId: 1 } }
-  );
-  const world = String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
+  if (worldId === undefined) {
+    const state = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { resetWorldId: 1, worldEpochId: 1 } }
+    );
+    worldId = String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
+  }
+  const world = worldId;
   let loadedNow: { keys: string[]; values: T[] } | undefined;
   const keys = await withTurnValueSettlement(
     db,

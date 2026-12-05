@@ -330,8 +330,13 @@ async function deliverLegacyDepositInterest(
     if (!(before.get(id)?.[SETTLED_KEYS_FIELD] ?? []).includes(stamp))
       result.newlyCredited.set(id, netCreditsByCharacter.get(id) ?? credit.amount);
   }
-  await persistReceipts(db, "financialTxLog", plan.receipts);
-  await persistReceipts(db, "ledgerEntries", plan.ledgerReceipts);
+  const publications = await Promise.allSettled([
+    persistReceipts(db, "financialTxLog", plan.receipts),
+    persistReceipts(db, "ledgerEntries", plan.ledgerReceipts),
+  ]);
+  for (const publication of publications) {
+    if (publication.status === "rejected") throw publication.reason;
+  }
   await bankMoneyMovesCollection<InterestRecord>(db).updateOne(
     { _id: record._id },
     {

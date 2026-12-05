@@ -57,29 +57,42 @@ describe("frozen supply cash and bounded receipt tails", () => {
       afterWrite: true,
     });
     let prepared = 0;
+    let freshPartCount: number | undefined;
     const run = () =>
-      prepareSupplyCashPlan(fault.db, 5, new Date(0), async (db) => {
-        prepared++;
-        await db
-          .collection<{ _id: string; liquidCapital: number }>("corporations")
-          .updateOne({ _id: "buyer" }, { $inc: { liquidCapital: -100 } });
-        await db
-          .collection<{ _id: string; liquidCapital: number }>("corporations")
-          .updateOne({ _id: "seller" }, { $inc: { liquidCapital: 100 } });
-        return plan();
-      });
+      prepareSupplyCashPlan(
+        fault.db,
+        5,
+        new Date(0),
+        async (db) => {
+          prepared++;
+          await db
+            .collection<{ _id: string; liquidCapital: number }>("corporations")
+            .updateOne({ _id: "buyer" }, { $inc: { liquidCapital: -100 } });
+          await db
+            .collection<{ _id: string; liquidCapital: number }>("corporations")
+            .updateOne({ _id: "seller" }, { $inc: { liquidCapital: 100 } });
+          return plan();
+        },
+        (parts) => {
+          freshPartCount = parts.length;
+        }
+      );
     await expect(run()).rejects.toThrow();
     expect(fault.crashed).toBe(true);
     expect(memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual([
       1000, 0,
     ]);
     expect(memory.collection("bankMoneyMoves").docs).toHaveLength(0);
+    expect(freshPartCount).toBeUndefined();
     const manifest = await run();
+    expect(freshPartCount).toBe(3);
     expect(manifest.chunkKeys).toHaveLength(3);
     expect(memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual([
       900, 100,
     ]);
+    freshPartCount = undefined;
     expect(await run()).toEqual(manifest);
+    expect(freshPartCount).toBeUndefined();
     expect(prepared).toBe(2);
     expect(memory.collection("corporations").docs.map((row) => row.liquidCapital)).toEqual([
       900, 100,
@@ -87,7 +100,16 @@ describe("frozen supply cash and bounded receipt tails", () => {
   });
   it("retries only unfinished projection chunks and retains discoverable older tails", async () => {
     const { db, memory } = fixture();
-    const manifest = await prepareSupplyCashPlan(db, 5, new Date(0), async () => plan());
+    let freshParts: Parameters<typeof replaySupplyPlan>[3];
+    const manifest = await prepareSupplyCashPlan(
+      db,
+      5,
+      new Date(0),
+      async () => plan(),
+      (parts) => {
+        freshParts = parts;
+      }
+    );
     const fault = withInjectedCrash(memory, {
       collection: "bankMoneyMoves",
       op: "insertOne",
@@ -100,7 +122,7 @@ describe("frozen supply cash and bounded receipt tails", () => {
         .collection<{ _id: string; count: number }>("projectionCount")
         .updateOne({ _id: "all" }, { $inc: { count: part.deliveries.length } });
     };
-    await expect(replaySupplyPlan(fault.db, manifest, apply)).rejects.toThrow();
+    await expect(replaySupplyPlan(fault.db, manifest, apply, freshParts)).rejects.toThrow();
     expect(fault.crashed).toBe(true);
     expect(memory.collection("projectionCount").docs[0].count).toBeGreaterThanOrEqual(1024);
     expect(memory.collection("projectionCount").docs[0].count).toBeLessThan(2500);

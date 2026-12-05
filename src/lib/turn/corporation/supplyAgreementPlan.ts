@@ -61,10 +61,12 @@ export async function prepareSupplyCashPlan(
     db: Db
   ) => Promise<
     SupplyAgreementSettlements & { cashClosings: SupplyCashPlanManifest["cashClosings"] }
-  >
+  >,
+  receiveFreshParts?: (parts: SupplyPlanPart[]) => void
 ): Promise<SupplyCashPlanManifest> {
   const worldId = await worldIdentity(db);
-  return withTurnValueSettlement(
+  let prepared: { manifest: SupplyCashPlanManifest; freshParts: SupplyPlanPart[] } | undefined;
+  const manifest = await withTurnValueSettlement(
     db,
     CASH_PHASE,
     turn,
@@ -100,7 +102,7 @@ export async function prepareSupplyCashPlan(
       }
       if (docs.length)
         await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: false });
-      return {
+      const manifest: SupplyCashPlanManifest = {
         worldId,
         turn,
         chunkKeys: docs.map((doc) => doc._id),
@@ -108,9 +110,22 @@ export async function prepareSupplyCashPlan(
         totalPremiumAnchor: plan.totalPremiumAnchor,
         cashClosings: plan.cashClosings,
       };
+      // Legacy rows can carry undefined fields that BSON stores as null.
+      if (
+        receiveFreshParts &&
+        !plan.damages.some(
+          (row) => row.agreementId === undefined || row.producedUnits === undefined
+        ) &&
+        !plan.txEntries.some((row) => row.subjectName === undefined)
+      )
+        prepared = { manifest, freshParts: docs.map((doc) => doc.result) };
+      return manifest;
     },
     { sourceKey: String(turn), expectedWorldId: worldId }
   );
+  // A retry can adopt another transaction's receipt. Only reuse the plan that committed here.
+  if (prepared?.manifest === manifest) receiveFreshParts?.(prepared.freshParts);
+  return manifest;
 }
 
 /** Unfinished projection tails remain discoverable even after their cash turn completes. */
@@ -142,29 +157,52 @@ export async function pendingSupplyCashPlans(db: Db): Promise<SupplyCashPlanMani
 export async function replaySupplyPlan(
   db: Db,
   manifest: SupplyCashPlanManifest,
-  apply: (db: Db, part: SupplyPlanPart) => Promise<void>
+  apply: (db: Db, part: SupplyPlanPart) => Promise<void>,
+  freshParts?: SupplyPlanPart[]
 ): Promise<SupplyPlanPart[]> {
   if ((await worldIdentity(db)) !== manifest.worldId)
     throw new Error("Supply projection world changed");
-  const stored = manifest.chunkKeys.length
-    ? await bankMoneyMovesCollection<StoredPlanPart>(db)
-        .find(
-          {
-            _id: { $in: manifest.chunkKeys },
-            phase: CHUNK_PHASE,
-            status: "applied",
-            worldId: manifest.worldId,
-            turn: manifest.turn,
-          },
-          { projection: { result: 1 } }
-        )
-        .toArray()
-    : [];
-  const parts = new Map(stored.map((row) => [row._id, row.result]));
-  if (parts.size !== manifest.chunkKeys.length)
-    throw new Error("Frozen supply settlement plan is incomplete");
-  await runInLanes(manifest.chunkKeys, 6, async (key) => {
-    const part = parts.get(key)!;
+  const projectionKeys = manifest.chunkKeys.map(
+    (key) => `source-value:${manifest.worldId}:${PROJECTION_PHASE}:${key}`
+  );
+  const receipts = bankMoneyMovesCollection<
+    Omit<StoredPlanPart, "phase"> & { phase: string; sourceKey?: string }
+  >(db);
+  const completed = new Set<string>();
+  let parts = freshParts ?? [];
+  if (!freshParts && manifest.chunkKeys.length) {
+    const stored = await receipts
+      .find(
+        {
+          _id: { $in: [...manifest.chunkKeys, ...projectionKeys] },
+          status: "applied",
+          worldId: manifest.worldId,
+          turn: manifest.turn,
+        },
+        { projection: { result: 1, kind: 1, phase: 1, sourceKey: 1 } }
+      )
+      .toArray();
+    const chunks = new Map<string, SupplyPlanPart>();
+    for (const row of stored) {
+      if (row.kind !== "turn-value-settlement") continue;
+      if (row.phase === CHUNK_PHASE) chunks.set(row._id, row.result);
+      if (
+        row.phase === PROJECTION_PHASE &&
+        row.sourceKey &&
+        row._id === `source-value:${manifest.worldId}:${PROJECTION_PHASE}:${row.sourceKey}`
+      )
+        completed.add(row._id);
+    }
+    parts = manifest.chunkKeys.map((key) => {
+      const part = chunks.get(key);
+      if (!part) throw new Error("Frozen supply settlement plan is incomplete");
+      return part;
+    });
+  }
+  const pending = manifest.chunkKeys.flatMap((key, index) =>
+    completed.has(projectionKeys[index]!) ? [] : [{ key, part: parts[index]! }]
+  );
+  await runInLanes(pending, 6, async ({ key, part }) => {
     await withTurnValueSettlement(
       db,
       PROJECTION_PHASE,
@@ -179,9 +217,7 @@ export async function replaySupplyPlan(
   const receiptKeys = [
     `source-value:${manifest.worldId}:${CASH_PHASE}:${manifest.turn}`,
     ...manifest.chunkKeys,
-    ...manifest.chunkKeys.map(
-      (key) => `source-value:${manifest.worldId}:${PROJECTION_PHASE}:${key}`
-    ),
+    ...projectionKeys,
   ];
   const saved = await bankMoneyMovesCollection<{
     _id: string;
@@ -198,5 +234,5 @@ export async function replaySupplyPlan(
   );
   if (saved.matchedCount !== receiptKeys.length)
     throw new Error("Supply receipts disappeared before projection completion");
-  return manifest.chunkKeys.map((key) => parts.get(key)!);
+  return parts;
 }
