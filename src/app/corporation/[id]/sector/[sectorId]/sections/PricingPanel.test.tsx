@@ -151,7 +151,7 @@ describe("PricingPanel asking prices", () => {
     expect(marketBtn).toBeDefined();
     expect(costPlusBtn).toBeDefined();
     expect(costPlusBtn!.getAttribute("aria-pressed")).toBe("true");
-    expect(costPlusBtn!.className).toContain("bg-emerald-600");
+    expect(costPlusBtn!.className).toContain("bg-primary");
     expect(marketBtn!.getAttribute("aria-pressed")).toBe("false");
     expect(marketBtn!.className).not.toContain("bg-primary");
     expect(screen.queryByRole("button", { name: "-20%" })).toBeNull();

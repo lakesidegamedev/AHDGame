@@ -281,7 +281,7 @@ export default function PricingPanel({
                 aria-pressed={pricingMode === "costPlus"}
                 className={`rounded-md px-3 py-1.5 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
                   pricingMode === "costPlus"
-                    ? "bg-emerald-600 text-white shadow-sm"
+                    ? "bg-primary text-white shadow-sm"
                     : "text-muted hover:text-foreground"
                 }`}
               >
