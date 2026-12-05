@@ -732,31 +732,20 @@ async function prepareRunFundedProducerTurn(
     rateOf,
     statePublicWallet,
   });
-  if (statePublicMoves.length > 0)
-    await apply(statePublicMoves, {
-      tolerateRejected: true,
-      statePublicBatchWorldEpoch: worldEpoch,
-    });
-  await apply(
-    batchProducerMoves(
-      worldEpoch,
-      turn,
-      investmentFundingMoves(
-        worldEpoch,
-        turn,
-        demand.investmentFunding.map((f) => {
-          const currency = countryCurrency.get(f.countryId)!;
-          const rate = rateOf(currency);
-          return {
-            countryId: f.countryId,
-            walletId: investmentWallet(f.countryId),
-            amountLocal: f.fundingLocal * rate,
-            currencyCode: currency,
-            localPerAnchor: rate,
-          };
-        })
-      )
-    )
+  const investmentMoves = investmentFundingMoves(
+    worldEpoch,
+    turn,
+    demand.investmentFunding.map((f) => {
+      const currency = countryCurrency.get(f.countryId)!;
+      const rate = rateOf(currency);
+      return {
+        countryId: f.countryId,
+        walletId: investmentWallet(f.countryId),
+        amountLocal: f.fundingLocal * rate,
+        currencyCode: currency,
+        localPerAnchor: rate,
+      };
+    })
   );
 
   // Each background country's import budget (its orders' spend limits) and
@@ -764,53 +753,60 @@ async function prepareRunFundedProducerTurn(
   // close. One batch: two batches of the same kind share one key, and the
   // second one replaced the first, so background countries lost their budget.
   const backgroundFunding = backgroundFundingByAccount(demand.backgroundOrders);
-  await apply(
-    batchProducerMoves(
-      worldEpoch,
-      turn,
-      backgroundFundingMoves(worldEpoch, turn, [
-        ...traders.flatMap((t) => {
-          const anchor = backgroundFunding.get(t.accountId) ?? 0;
-          if (!(anchor > 0)) return [];
-          const rate = rateOf(t.currency);
-          return [
-            {
-              countryId: t.countryId,
-              walletId: t.accountId,
-              amountLocal: anchor * rate,
-              currencyCode: t.currency,
-              localPerAnchor: rate,
-            },
-          ];
-        }),
-        ...wideEconomyScopes.flatMap((s) => {
-          const walletId = wideEconomyWallet(s.countryId);
-          const anchor = wideEconomyFunding.get(walletId) ?? 0;
-          if (!(anchor > 0)) return [];
-          const rate = rateOf(s.currency);
-          return [
-            {
-              countryId: s.countryId,
-              walletId,
-              amountLocal: anchor * rate,
-              currencyCode: s.currency,
-              localPerAnchor: rate,
-            },
-          ];
-        }),
-      ])
-    )
-  );
+  const backgroundMoves = backgroundFundingMoves(worldEpoch, turn, [
+    ...traders.flatMap((t) => {
+      const anchor = backgroundFunding.get(t.accountId) ?? 0;
+      if (!(anchor > 0)) return [];
+      const rate = rateOf(t.currency);
+      return [
+        {
+          countryId: t.countryId,
+          walletId: t.accountId,
+          amountLocal: anchor * rate,
+          currencyCode: t.currency,
+          localPerAnchor: rate,
+        },
+      ];
+    }),
+    ...wideEconomyScopes.flatMap((s) => {
+      const walletId = wideEconomyWallet(s.countryId);
+      const anchor = wideEconomyFunding.get(walletId) ?? 0;
+      if (!(anchor > 0)) return [];
+      const rate = rateOf(s.currency);
+      return [
+        {
+          countryId: s.countryId,
+          walletId,
+          amountLocal: anchor * rate,
+          currencyCode: s.currency,
+          localPerAnchor: rate,
+        },
+      ];
+    }),
+  ]);
 
   // Persist pre-move opening household wallet balances before any same-turn
   // household transfer runs so crash retries see exact opening cash.
-  if (rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot) {
-    await persistRampOpeningWalletCashSnapshot(db, {
-      worldEpoch,
-      turn,
-      cashByCountry: liveWalletSnapshot.cashByCountry,
-    });
-  }
+  const investmentBatch = batchProducerMoves(worldEpoch, turn, investmentMoves);
+  const backgroundBatch = batchProducerMoves(worldEpoch, turn, backgroundMoves);
+  const funding = await Promise.allSettled([
+    statePublicMoves.length > 0
+      ? apply(statePublicMoves, {
+          tolerateRejected: true,
+          statePublicBatchWorldEpoch: worldEpoch,
+        })
+      : undefined,
+    apply(investmentBatch),
+    apply(backgroundBatch),
+    rampMeasureOn && liveWalletSnapshot && !liveWalletSnapshot.fromPersistedSnapshot
+      ? persistRampOpeningWalletCashSnapshot(db, {
+          worldEpoch,
+          turn,
+          cashByCountry: liveWalletSnapshot.cashByCountry,
+        })
+      : undefined,
+  ]);
+  for (const result of funding) if (result.status === "rejected") throw result.reason;
 
   await apply(
     batchProducerMoves(
@@ -930,7 +926,8 @@ async function prepareRunFundedProducerTurn(
 
   // Real guarded household <-> bank deposit moves (`producerEconomyAccounts` <-> `centralBanks.externalBroadMoney`).
   // Higher rates move savings into banks for fractional-reserve lending; lower rates pull savings out to spend.
-  if (bankDepositsOn) {
+  const settleBankDeposits = async () => {
+    if (!bankDepositsOn) return;
     demand.nextHouseholdBankDepositByState = await settleHouseholdBankMoves(db, {
       worldEpoch,
       turn,
@@ -960,7 +957,7 @@ async function prepareRunFundedProducerTurn(
         })
       ),
     });
-  }
+  };
 
   const corpById = new Map(lookups.corporations.map((c) => [c._id.toHexString(), c]));
   const corpParty = (id: string): CloseParty => {
@@ -1264,10 +1261,16 @@ async function prepareRunFundedProducerTurn(
     rates,
     treasuryCurrency: (countryId: string) => countryCurrency.get(countryId),
   };
-  const stateAdvances = await advanceStateRuns(db, advanceCtx, {
-    plans: demand.preparedSectors.map((p) => p.plan),
-    stateCorpIds,
-  });
+  // Advances touch corporations and Treasury cash; deposits touch household wallets and banks.
+  const [bankDeposits, advances] = await Promise.allSettled([
+    settleBankDeposits(),
+    advanceStateRuns(db, advanceCtx, {
+      plans: demand.preparedSectors.map((p) => p.plan),
+      stateCorpIds,
+    }),
+  ]);
+  if (bankDeposits.status === "rejected") throw bankDeposits.reason;
+  if (advances.status === "rejected") throw advances.reason;
   const hostContext = {
     advanceCtx,
     apply,
@@ -1295,7 +1298,7 @@ async function prepareRunFundedProducerTurn(
     rateOf,
     scopeById,
     shortageOn,
-    stateAdvances,
+    stateAdvances: advances.value,
     tariffCollector,
     tariffScopes,
     traders,
