@@ -30,9 +30,11 @@ const newChunk = (id: string, payload: string): ReceiptChunk => {
   return chunk;
 };
 const ARRAY_CHUNK_BYTES = 1024 * 1024;
+const TABLE_CHUNK_BYTES = 4 * ARRAY_CHUNK_BYTES;
+const TABLE_ROWS_PER_CHUNK = 8192;
 const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
-const CHUNK_DECODE_LIMIT = 2 * ARRAY_CHUNK_BYTES;
+const CHUNK_DECODE_LIMIT = 2 * TABLE_CHUNK_BYTES;
 const COMPRESSION_LANES = 8;
 const ZSTD_OPTIONS = { params: { [constants.ZSTD_c_compressionLevel]: 1 } };
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
@@ -63,7 +65,11 @@ type VisitClass = typeof PLAIN_DIRECT | typeof NEEDS_VISIT | typeof EXOTIC;
 function serializePlainPrimitiveObject(item: object): string | null {
   if (Object.getPrototypeOf(item) !== Object.prototype) return null;
   const rec = item as Record<string, unknown>;
-  if ("$producerReceiptArray" in rec || "$producerReceiptVersion" in rec)
+  if (
+    "$producerReceiptArray" in rec ||
+    "$producerReceiptVersion" in rec ||
+    "$producerReceiptTable" in rec
+  )
     throw new Error("Reserved producer receipt field");
   if (typeof rec.toJSON === "function") return null;
   const proxy = types.isProxy(rec);
@@ -77,6 +83,7 @@ function serializePlainPrimitiveObject(item: object): string | null {
   )
     snapshot = Object.create(null) as Record<string, unknown>;
   for (const key in rec) {
+    if (key.startsWith("$producerReceipt")) throw new Error("Reserved producer receipt field");
     const descriptor = proxy ? undefined : Object.getOwnPropertyDescriptor(rec, key);
     if (proxy ? !Object.hasOwn(rec, key) : !descriptor) continue;
     if (key === "__proto__") return null;
@@ -101,6 +108,101 @@ function serializePlainPrimitiveObject(item: object): string | null {
 }
 
 type RawChunk = { id: string; bytes: Buffer };
+function prepareTableChunk(rows: unknown[], start: number): { json: string; count: number } | null {
+  const end = Math.min(rows.length, start + TABLE_ROWS_PER_CHUNK);
+  const keys: string[][] = [];
+  const shapes = new Map<string, number>();
+  const values: unknown[][] = [];
+  for (let index = start; index < end; index++) {
+    const row = rows[index];
+    if (
+      row === null ||
+      typeof row !== "object" ||
+      Array.isArray(row) ||
+      types.isProxy(row) ||
+      Object.getPrototypeOf(row) !== Object.prototype ||
+      "toJSON" in row
+    )
+      return null;
+    const record = row as Record<string, unknown>;
+    const entries = Object.getOwnPropertyNames(record);
+    const names: string[] = [];
+    const cells: unknown[] = [];
+    for (const key of entries) {
+      if (key === "__proto__" || key.startsWith("$producerReceipt")) return null;
+      const descriptor = Object.getOwnPropertyDescriptor(record, key);
+      if (!descriptor || !("value" in descriptor)) return null;
+      if (!descriptor.enumerable) continue;
+      const value = descriptor.value;
+      if (value === undefined) continue;
+      if (
+        value !== null &&
+        typeof value !== "string" &&
+        typeof value !== "number" &&
+        typeof value !== "boolean"
+      )
+        return null;
+      names.push(key);
+      cells.push(value);
+    }
+    const shape = JSON.stringify(names);
+    let position = shapes.get(shape);
+    if (position === undefined) {
+      position = keys.length;
+      shapes.set(shape, position);
+      keys.push(names);
+    }
+    values.push([position, ...cells]);
+  }
+  if (values.length < 129) return null;
+  let count = values.length;
+  let json = JSON.stringify({ $producerReceiptTable: 1, keys, rows: values });
+  while (Buffer.byteLength(json) > TABLE_CHUNK_BYTES && count > 129) {
+    count = Math.ceil(count / 2);
+    json = JSON.stringify({ $producerReceiptTable: 1, keys, rows: values.slice(0, count) });
+  }
+  return Buffer.byteLength(json) <= TABLE_CHUNK_BYTES ? { json, count } : null;
+}
+
+function decodeTableChunk(value: unknown): unknown[] | null {
+  if (!value || typeof value !== "object" || !("$producerReceiptTable" in value)) return null;
+  if (value.$producerReceiptTable !== 1 || !("keys" in value) || !("rows" in value))
+    throw new Error("Invalid producer receipt table chunk");
+  const { keys, rows } = value;
+  if (
+    !Array.isArray(keys) ||
+    !Array.isArray(rows) ||
+    keys.some(
+      (shape) =>
+        !Array.isArray(shape) ||
+        shape.some(
+          (key) =>
+            typeof key !== "string" || key === "__proto__" || key.startsWith("$producerReceipt")
+        ) ||
+        new Set(shape).size !== shape.length
+    )
+  )
+    throw new Error("Invalid producer receipt table chunk");
+  return rows.map((cells: unknown) => {
+    if (
+      !Array.isArray(cells) ||
+      typeof cells[0] !== "number" ||
+      !Number.isInteger(cells[0]) ||
+      !keys[cells[0]]
+    )
+      throw new Error("Invalid producer receipt table row");
+    const shape = keys[cells[0]];
+    if (cells.length !== shape.length + 1) throw new Error("Invalid producer receipt table row");
+    const row: Record<string, unknown> = {};
+    for (let index = 0; index < shape.length; index++) {
+      const cell = cells[index + 1];
+      if (cell !== null && !["string", "number", "boolean"].includes(typeof cell))
+        throw new Error("Invalid producer receipt table row");
+      row[shape[index]] = cell;
+    }
+    return row;
+  });
+}
 
 function prepareReceipt(
   value: unknown,
@@ -231,6 +333,15 @@ function prepareReceipt(
           bytes = 2;
         }
         for (let index = 0; index < len; index++) {
+          if (options?.trustedPlain && rows.length === 0) {
+            const table = prepareTableChunk(item, index);
+            if (table) {
+              checkBudget?.();
+              ids.push(saveChunk(table.json));
+              index += table.count - 1;
+              continue;
+            }
+          }
           if (options?.trustedPlain && index + 16 <= len) {
             let valid = true;
             for (let offset = 0; offset < 16; offset++) {
@@ -332,9 +443,16 @@ function prepareReceipt(
     }
     if (options?.trustedPlain) {
       const rec = item as Record<string, unknown>;
+      if (
+        "$producerReceiptArray" in rec ||
+        "$producerReceiptVersion" in rec ||
+        "$producerReceiptTable" in rec
+      )
+        throw new Error("Reserved producer receipt field");
       let copy: Record<string, unknown> | undefined;
       for (const key in rec) {
         if (!Object.hasOwn(rec, key)) continue;
+        if (key.startsWith("$producerReceipt")) throw new Error("Reserved producer receipt field");
         const original = rec[key];
         const next =
           original !== null && typeof original === "object"
@@ -349,7 +467,11 @@ function prepareReceipt(
       }
       return copy ?? item;
     }
-    if ("$producerReceiptArray" in item || "$producerReceiptVersion" in item)
+    if (
+      "$producerReceiptArray" in item ||
+      "$producerReceiptVersion" in item ||
+      "$producerReceiptTable" in item
+    )
       throw new Error("Reserved producer receipt field");
     const proto = Object.getPrototypeOf(item);
     if (proto !== Object.prototype && proto !== null) {
@@ -365,6 +487,7 @@ function prepareReceipt(
     let copy: Record<string, unknown> | undefined;
     for (const key in rec) {
       if (!Object.prototype.hasOwnProperty.call(rec, key)) continue;
+      if (key.startsWith("$producerReceipt")) throw new Error("Reserved producer receipt field");
       const original = rec[key];
       const next = original !== null && typeof original === "object" ? visit(original) : original;
       if (copy) {
@@ -576,7 +699,8 @@ export async function decodeReceipt(
     for await (const chunk of stored) {
       const decoded = decode(chunk.payload, CHUNK_DECODE_LIMIT);
       if (hash(decoded) !== chunk._id) throw new Error("Producer receipt chunk checksum mismatch");
-      const rows: unknown = JSON.parse(decoded.toString("utf8"));
+      const parsed: unknown = JSON.parse(decoded.toString("utf8"));
+      const rows = decodeTableChunk(parsed) ?? parsed;
       if (!Array.isArray(rows)) throw new Error("Invalid producer receipt array chunk");
       chunks.set(chunk._id, rows);
       collect(rows);
