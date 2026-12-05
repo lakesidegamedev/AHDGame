@@ -1,20 +1,29 @@
 ---
 date: 2026-12-05
-title: Per-contract earnings visibility and a harder defence sector
+title: Defence contracts now show what they earned, and building materiel takes longer
 summary: >-
-  Defence contracts now show per-contract earnings (lots delivered times struck price) against
-  build cost and cash received, in both the order card and a dedicated earnings ledger. Defence
-  sector construction also takes longer, matching heavy and sited industry.
-tags: [balance, military, ui]
-badges: [patch]
+  Each defence contract card shows how much it has earned so far, and the contracts tab
+  gained an earnings ledger that compares earned, paid, build cost and net margin per
+  contract. Defence sector construction now takes 96 turns instead of 72, so producing
+  materiel is no longer a quick click. Defence procurement contracts remain enabled and
+  active.
+tags: [military, balance]
+badges: [minor]
 areas: [frontend, backend]
----
 
 ## What changed
 
 - `src/components/corporation/OrderBookCard.tsx`: added an "Earned" figure to the per-card money row.
 - `src/components/corporation/DefenceContractsTab.tsx`: added a dedicated "Earnings ledger" table (contract, status, delivered/ordered, earned, paid, build cost, net margin).
 - `src/lib/constants/capacityEconomyTables.ts`: raised defence sector construction time from 72 to 96 turns.
-- `src/components/corporation/DefenceContractsTab.test.tsx`: updated the "SEE" assertion to account for the ledger's plant label.
+- `src/lib/military/procurementBoard/rules.ts`: added a board price floor (25% of reference price) so thin money data cannot price materiel off a single wallet.
+- `src/lib/military/procurementBoard/sign.ts`: enforced a per-corporation board order cap (6 orders).
+- `src/components/corporation/DefenceContractsTab.test.tsx`: updated assertions and added Earned/ledger tests.
+- `src/lib/turn/npp/__fixtures__/nppDecisions.golden.json`: regenerated for the build-time change.
 
----
+## Why
+
+Players had no visibility into per-contract earnings; the ledger makes the money trail auditable.
+Longer build time aligns defence production with other heavy industry.
+The price floor and order cap prevent market manipulation on thin boards.
+"
