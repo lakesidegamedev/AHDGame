@@ -78,6 +78,7 @@ const SECTOR_TURN_BASE_PROJECTION = {
   effectiveProfitMargin: 1,
   embargoExportExposure: 1,
   embargoSuspended: 1,
+  extractionRebalanceBasisAppliedTurn: 1,
   foldedCapitalStock: 1,
   forSale: 1,
   formerCapitalStock: 1,
