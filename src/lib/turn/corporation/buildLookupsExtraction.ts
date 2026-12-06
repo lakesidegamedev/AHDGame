@@ -15,6 +15,7 @@ import {
   EXTRACTABLE_RESOURCES,
   SECTOR_SUPPLY,
 } from "@/lib/constants/commodities";
+
 import {
   buildDepositMarketHeatByResource,
   effectiveExtractionOutputScale,
@@ -101,6 +102,10 @@ import { crisesCollection } from "@/lib/db/repositories/crises";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { climateFeedbackStateCollection } from "@/lib/db/repositories/climateFeedbackState";
+
+const BASE_EXTRACTION_RATES = new Map(
+  (SECTOR_SUPPLY.extraction ?? []).map(({ commodity, rate }) => [commodity, rate] as const)
+);
 
 const ACTIVE_CRISIS_PROJECTION = {
   scope: 1,
@@ -335,7 +340,7 @@ export async function buildExtractionAndPortfolioLookups({
       for (const resource of EXTRACTABLE_RESOURCES) {
         const rate = strategyRates
           ? (strategyRates.supply[resource] ?? 0)
-          : ((SECTOR_SUPPLY["extraction"] ?? []).find((f) => f.commodity === resource)?.rate ?? 0);
+          : (BASE_EXTRACTION_RATES.get(resource) ?? 0);
         if (rate > 0) {
           rates[resource] = rate;
           // Identical expression to the ledger path: revenue x rate x

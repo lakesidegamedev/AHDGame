@@ -631,6 +631,20 @@ describe("frozen producer turn settlement", () => {
     expect(memory.collection("producerEconomyTurns").docs[0].status).toBe("settled");
   });
 
+  it("omits an unchanged build queue from the sector update and published image stays exact", async () => {
+    const { memory, input, db } = fixture();
+    const write = vi.spyOn(memory.collection("corporateSectors"), "bulkWrite");
+    const result = await settleProducerTurn(db, input);
+    const sectorUpdate = write.mock.calls.flatMap(([ops]) => ops).find((op) => "updateOne" in op);
+    expect(sectorUpdate).toBeDefined();
+    expect(
+      (sectorUpdate as { updateOne: { update: { $set: Record<string, unknown> } } }).updateOne
+        .update.$set
+    ).not.toHaveProperty("buildQueue");
+    expect(memory.collection("corporateSectors").docs[0].buildQueue).toEqual([]);
+    expect(result.publishedSectors?.[0].buildQueue).toEqual([]);
+  });
+
   it("still refuses a dropped stored row that holds stock, naming the sector", async () => {
     const { memory, input, db } = fixture();
     memory.collection("corporateSectors").docs[0].producerInventory = {

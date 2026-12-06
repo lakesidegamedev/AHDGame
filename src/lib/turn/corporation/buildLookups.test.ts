@@ -361,11 +361,21 @@ describe("buildCorporationLookups : bond holdings", () => {
     expect(projection).not.toHaveProperty("outputAnchorByCommodity");
     expect(projection).not.toHaveProperty("productQualityByCommodity");
     expect(projection).toHaveProperty("capacityBookAnchor", 1);
-    expect(corporationProjection).toHaveProperty("manufacturingProductAdvertisingObligationsV2", 0);
-    expect(corporationProjection).toHaveProperty("manufacturingProductAdvertisingReceiptV2", 0);
-    expect(corporationProjection).toHaveProperty("manufacturingProductDevelopmentReceiptV2", 0);
-    expect(corporationProjection).toHaveProperty("manufacturingProductDevelopmentPaidTurnV2", 0);
-    expect(corporationProjection).toHaveProperty("mediaProductAdvertisingObligationsV1", 0);
+    expect(corporationProjection).not.toHaveProperty(
+      "manufacturingProductAdvertisingObligationsV2"
+    );
+    expect(corporationProjection).not.toHaveProperty("manufacturingProductAdvertisingReceiptV2");
+    expect(corporationProjection).not.toHaveProperty("manufacturingProductDevelopmentReceiptV2");
+    expect(corporationProjection).not.toHaveProperty("manufacturingProductDevelopmentPaidTurnV2");
+    expect(corporationProjection).not.toHaveProperty("mediaProductAdvertisingObligationsV1");
+    expect(corporationProjection).toMatchObject({
+      _id: 1,
+      shareholders: 1,
+      producerPayables: 1,
+      bankCharter: 1,
+      liquidCapital: 1,
+      sharePrice: 1,
+    });
   });
 
   it("loads legacy shadow fields only for a legacy corporation turn", async () => {
@@ -406,10 +416,8 @@ describe("buildCorporationLookups : bond holdings", () => {
     expect(sectorProjection).not.toHaveProperty("constructionFinancing");
     expect(sectorProjection).not.toHaveProperty("constructionPropertyTransition");
     // Written by the paying money move, never read back.
-    expect(corporationProjection).toMatchObject({
-      settledKeys: 0,
-      politicalMediaReceipts: 0,
-    });
+    expect(corporationProjection).not.toHaveProperty("settledKeys");
+    expect(corporationProjection).not.toHaveProperty("politicalMediaReceipts");
   });
 
   it("projects product output maps only when explicitly enabled", async () => {
@@ -422,13 +430,11 @@ describe("buildCorporationLookups : bond holdings", () => {
     expect(projection).toHaveProperty("outputUnitsByCommodity", 1);
     expect(projection).toHaveProperty("outputAnchorByCommodity", 1);
     expect(projection).toHaveProperty("productQualityByCommodity", 1);
-    expect(corporationProjection).not.toHaveProperty(
-      "manufacturingProductAdvertisingObligationsV2"
-    );
-    expect(corporationProjection).not.toHaveProperty("manufacturingProductAdvertisingReceiptV2");
-    expect(corporationProjection).not.toHaveProperty("manufacturingProductDevelopmentReceiptV2");
-    expect(corporationProjection).not.toHaveProperty("manufacturingProductDevelopmentPaidTurnV2");
-    expect(corporationProjection).toHaveProperty("mediaProductAdvertisingObligationsV1", 0);
+    expect(corporationProjection).toHaveProperty("manufacturingProductAdvertisingObligationsV2", 1);
+    expect(corporationProjection).toHaveProperty("manufacturingProductAdvertisingReceiptV2", 1);
+    expect(corporationProjection).toHaveProperty("manufacturingProductDevelopmentReceiptV2", 1);
+    expect(corporationProjection).toHaveProperty("manufacturingProductDevelopmentPaidTurnV2", 1);
+    expect(corporationProjection).not.toHaveProperty("mediaProductAdvertisingObligationsV1");
   });
 
   it("reads media advertising obligations only when the media slate gate is on", async () => {
@@ -436,8 +442,8 @@ describe("buildCorporationLookups : bond holdings", () => {
 
     const corporationProjection =
       db.collectionMocks.corporations.find.mock.calls[0]?.[1]?.projection;
-    expect(corporationProjection).not.toHaveProperty("mediaProductAdvertisingObligationsV1");
-    expect(corporationProjection).not.toHaveProperty("mediaProductAdvertisingReceiptV1");
+    expect(corporationProjection).toHaveProperty("mediaProductAdvertisingObligationsV1", 1);
+    expect(corporationProjection).toHaveProperty("mediaProductAdvertisingReceiptV1", 1);
   });
 
   it("projects the budget outlay and currency the producer market shadow funds public buyers from", async () => {

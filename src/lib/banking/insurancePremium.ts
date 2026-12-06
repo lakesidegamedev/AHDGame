@@ -445,21 +445,14 @@ export async function settleInsurancePremiumForTurn(
         collection: "depositInsuranceFunds",
         filter: { _id: input.currency },
         update: {
-          $inc: { insuredDepositExposureTurnsLifetime: input.insuredDeposits },
+          $inc: {
+            insuredDepositExposureTurnsLifetime: input.insuredDeposits,
+            ...(premiumPaid > 0 ? { premiumsCollectedLifetime: premiumPaid } : {}),
+          },
           $min: { pricingEvidenceStartTurn: input.turn },
         },
         note: "Record this charter epoch's insured currency exposure once",
       },
-      ...(premiumPaid > 0
-        ? [
-            {
-              collection: "depositInsuranceFunds",
-              filter: { _id: input.currency },
-              update: { $inc: { premiumsCollectedLifetime: premiumPaid } },
-              note: "lifetime premium counter follows the cash",
-            },
-          ]
-        : []),
     ],
     event: {
       kind: "account.withdrawn",
