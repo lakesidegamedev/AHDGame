@@ -117,6 +117,16 @@ import {
 } from "@/lib/market/producerMarket/producerQuotes";
 import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
+import type { FundedDeliveryAgreement } from "./rules/contractFundedDeliveries";
+
+const contractPairsByLookups = new WeakMap<object, readonly FundedDeliveryAgreement[]>();
+
+export function registerFundedContractPairs(
+  lookups: object,
+  agreements: readonly FundedDeliveryAgreement[]
+): void {
+  contractPairsByLookups.set(lookups, agreements);
+}
 import type { DemandScaleRampCountryState } from "@/lib/market/producerMarket/rules/demandScaleRamp";
 import {
   confirmedSpendingPowerTransfersAnchor,
@@ -193,6 +203,7 @@ export async function settleFundedProducerTurn(
     walletScopes: walletsWithoutRates,
     rates: context.rates,
     demand: {
+      contractPairs: contractPairsByLookups.get(context.lookups),
       ...(context.demand.electricityNetwork
         ? { electricityNetwork: context.demand.electricityNetwork }
         : {}),

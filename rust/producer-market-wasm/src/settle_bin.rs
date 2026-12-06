@@ -357,6 +357,10 @@ struct BinMarket {
     order_kinds: Vec<u32>,
     kind_count: usize,
     flow_summary: Option<FlowSummary>,
+    contract_buyer_mask: Vec<bool>,
+    contract_seller_mask: Vec<bool>,
+    contract_pair_index: FxHashMap<(u32, u32, u32, u32), usize>,
+    contract_pair_rows: Vec<ContractPairRow>,
     has_demand_curve: bool,
     has_pref_factors: bool,
     has_blocked: bool,
@@ -485,6 +489,14 @@ struct FlowSummary {
     cross: IndexMap<(u32, u32, u32, u32), f64>,
     last_cross: Option<(u32, u32, u32, u32)>,
     last_amount: f64,
+}
+
+struct ContractPairRow {
+    buyer: u32,
+    seller: u32,
+    comm: u32,
+    state: u32,
+    units: f64,
 }
 
 struct LocalBook {
@@ -844,9 +856,9 @@ impl BinMarket {
 
     #[inline]
     fn record_flow(&mut self, order_idx: u32, offer_idx: u32, units: f64, unit_price: f64) {
-        let Some(summary) = &mut self.flow_summary else {
+        if self.flow_summary.is_none() {
             return;
-        };
+        }
         if !(units > 0.0) {
             return;
         }
@@ -855,6 +867,8 @@ impl BinMarket {
         if self.offer_acct[fi] == self.order_acct[oi] {
             return;
         }
+        self.add_contract_flow(oi, fi, units);
+        let summary = self.flow_summary.as_mut().unwrap();
         let amount = units * unit_price;
         summary.sold_by_kind[fi * self.kind_count + self.order_kinds[oi] as usize] += units;
         if units.is_finite() && amount.is_finite() && amount > 0.0 {
@@ -882,14 +896,16 @@ impl BinMarket {
 
     #[inline]
     fn release_flow(&mut self, order_idx: u32, offer_idx: u32, units: f64, unit_price: f64) {
-        let Some(summary) = &mut self.flow_summary else {
+        if self.flow_summary.is_none() {
             return;
-        };
+        }
         let oi = order_idx as usize;
         let fi = offer_idx as usize;
         if self.offer_acct[fi] == self.order_acct[oi] {
             return;
         }
+        self.subtract_contract_flow(oi, fi, units);
+        let summary = self.flow_summary.as_mut().unwrap();
         let amount = units * unit_price;
         summary.sold_by_kind[fi * self.kind_count + self.order_kinds[oi] as usize] -= units;
         if amount > 0.0 {
@@ -905,6 +921,46 @@ impl BinMarket {
                 } else if let Some(value) = summary.cross.get_mut(&key) {
                     *value -= amount;
                 }
+            }
+        }
+    }
+
+    #[inline]
+    fn add_contract_flow(&mut self, oi: usize, fi: usize, units: f64) {
+        let buyer = self.order_acct[oi];
+        let seller = self.offer_acct[fi];
+        if !self.contract_buyer_mask[buyer as usize] || !self.contract_seller_mask[seller as usize]
+        {
+            return;
+        }
+        let comm = self.order_comm[oi];
+        if let Some(&index) = self.contract_pair_index.get(&(buyer, seller, comm, NONE)) {
+            self.contract_pair_rows[index].units += units;
+        }
+        let state = self.offer_state[fi];
+        if state != NONE {
+            if let Some(&index) = self.contract_pair_index.get(&(buyer, seller, comm, state)) {
+                self.contract_pair_rows[index].units += units;
+            }
+        }
+    }
+
+    #[inline]
+    fn subtract_contract_flow(&mut self, oi: usize, fi: usize, units: f64) {
+        let buyer = self.order_acct[oi];
+        let seller = self.offer_acct[fi];
+        if !self.contract_buyer_mask[buyer as usize] || !self.contract_seller_mask[seller as usize]
+        {
+            return;
+        }
+        let comm = self.order_comm[oi];
+        if let Some(&index) = self.contract_pair_index.get(&(buyer, seller, comm, NONE)) {
+            self.contract_pair_rows[index].units -= units;
+        }
+        let state = self.offer_state[fi];
+        if state != NONE {
+            if let Some(&index) = self.contract_pair_index.get(&(buyer, seller, comm, state)) {
+                self.contract_pair_rows[index].units -= units;
             }
         }
     }
@@ -1242,6 +1298,9 @@ impl BinMarket {
         } else {
             None
         };
+        for row in &mut self.contract_pair_rows {
+            row.units = 0.0;
+        }
     }
 
     fn compile_local_book(&self, levels: Vec<(f64, Vec<u32>)>) -> LocalBook {
@@ -5408,6 +5467,10 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
         order_kinds: Vec::new(),
         kind_count: 0,
         flow_summary: None,
+        contract_buyer_mask: vec![false; num_accounts],
+        contract_seller_mask: vec![false; num_accounts],
+        contract_pair_index: FxHashMap::default(),
+        contract_pair_rows: Vec::new(),
         has_demand_curve: (hflags & HF_HAS_DEMAND_CURVE) != 0,
         has_pref_factors: (hflags & HF_HAS_PREF_FACTORS) != 0,
         has_blocked,
@@ -5861,6 +5924,56 @@ impl PreparedBinMarket {
         Ok(())
     }
 
+    pub fn set_contract_pairs(&mut self, pairs: &[u32]) -> Result<(), JsValue> {
+        if pairs.len() % 4 != 0 {
+            return Err(JsValue::from_str("Invalid contract pair rows"));
+        }
+        self.market.contract_buyer_mask.fill(false);
+        self.market.contract_seller_mask.fill(false);
+        self.market.contract_pair_index.clear();
+        self.market.contract_pair_rows.clear();
+        for row in pairs.chunks_exact(4) {
+            let (buyer, seller, comm, state) = (row[0], row[1], row[2], row[3]);
+            if buyer as usize >= self.market.num_accounts
+                || seller as usize >= self.market.num_accounts
+                || buyer == seller
+            {
+                return Err(JsValue::from_str("Invalid contract account"));
+            }
+            let key = (buyer, seller, comm, state);
+            if self.market.contract_pair_index.contains_key(&key) {
+                continue;
+            }
+            self.market.contract_buyer_mask[buyer as usize] = true;
+            self.market.contract_seller_mask[seller as usize] = true;
+            self.market
+                .contract_pair_index
+                .insert(key, self.market.contract_pair_rows.len());
+            self.market.contract_pair_rows.push(ContractPairRow {
+                buyer,
+                seller,
+                comm,
+                state,
+                units: 0.0,
+            });
+        }
+        Ok(())
+    }
+
+    pub fn contract_pair_flows(&self) -> Vec<f64> {
+        let mut out = Vec::with_capacity(self.market.contract_pair_rows.len() * 5);
+        for row in &self.market.contract_pair_rows {
+            out.extend([
+                row.buyer as f64,
+                row.seller as f64,
+                row.comm as f64,
+                row.state as f64,
+                row.units,
+            ]);
+        }
+        out
+    }
+
     pub fn patch_offers(&mut self, idxs: &[u32], avail: &[f64]) -> Result<(), JsValue> {
         if idxs.len() != avail.len() || idxs.iter().any(|&i| i as usize >= self.market.num_offers) {
             return Err(JsValue::from_str("Invalid market patch"));
@@ -5936,6 +6049,17 @@ impl PreparedBinMarket {
         self.market.record_compact_fallback = false;
         self.run()?;
         Ok(self.market.cash.clone())
+    }
+
+    pub fn read_planning_outputs(&self) -> Result<Vec<f64>, JsValue> {
+        if !self.last_run_valid {
+            return Err(JsValue::from_str("No settled market output"));
+        }
+        let mut out = Vec::with_capacity(self.market.num_accounts + self.market.num_orders * 2);
+        out.extend_from_slice(&self.market.cash);
+        out.extend_from_slice(&self.market.order_deliv);
+        out.extend_from_slice(&self.market.order_cost);
+        Ok(out)
     }
 
     pub fn settle_store(&mut self) -> Result<Vec<f64>, JsValue> {

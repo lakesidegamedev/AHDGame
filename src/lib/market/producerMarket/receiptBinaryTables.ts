@@ -31,8 +31,11 @@ export function isBinaryTableChunk(bytes: Buffer): boolean {
 
 function encodeBinaryTableSegment(
   rows: readonly unknown[],
+  start: number,
+  end: number,
+  validStringLists: WeakSet<readonly unknown[]>,
   checkBudget?: () => void
-): Buffer[] | "oversize" | null {
+): { chunks: Buffer[]; end: number } | "oversize" | null {
   const columns: Column[] = [];
   const columnIds = new Map<string, number>();
   const shapes: number[][] = [];
@@ -44,25 +47,31 @@ function encodeBinaryTableSegment(
   const listReferences = new WeakMap<object, number>();
   const groups: Header["groups"] = [];
   const groupIds = new Map<string, number>();
-  const encodedRows: { shape: number; cells: Map<number, number | null> }[] = [];
+  const encodedRows: { shape: number; cells: (number | null)[] }[] = [];
+  const shapeScratch: number[] = [];
+  const cellScratch: (number | null)[] = [];
+  let headerEstimate = 64;
+  let previousShape = -1;
   const intern = (value: string, values: string[], ids: Map<string, number>) => {
     let id = ids.get(value);
     if (id === undefined) {
       id = values.length;
       values.push(value);
       ids.set(value, id);
+      headerEstimate += Buffer.byteLength(JSON.stringify(value)) + 1;
     }
     return id;
   };
-  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-    if ((rowIndex & 1023) === 0) checkBudget?.();
+  for (let rowIndex = start; rowIndex < end; rowIndex++) {
+    if (((rowIndex - start) & 1023) === 0) checkBudget?.();
     const raw = rows[rowIndex];
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
     const row = raw as Record<string, unknown>;
-    const shape: number[] = [];
-    const cells = new Map<number, number | null>();
-    for (const name of Object.keys(row)) {
+    shapeScratch.length = 0;
+    cellScratch.length = 0;
+    for (const name in row) {
+      if (!Object.hasOwn(row, name)) continue;
       if (name === "__proto__" || name.startsWith("$producerReceipt")) return null;
       const value = row[name];
       if (value === undefined) continue;
@@ -82,16 +91,20 @@ function encodeBinaryTableSegment(
         kind = "boolean";
         encoded = value ? 1 : 0;
       } else if (Array.isArray(value) && listNames.has(name)) {
-        if (!value.every((cell) => typeof cell === "string")) return null;
         kind = "list";
         let id = listReferences.get(value);
         if (id === undefined) {
+          if (!validStringLists.has(value)) {
+            if (!value.every((cell) => typeof cell === "string")) return null;
+            validStringLists.add(value);
+          }
           const json = JSON.stringify(value);
           id = listIds.get(json);
           if (id === undefined) {
             id = lists.length;
             lists.push(value);
             listIds.set(json, id);
+            headerEstimate += Buffer.byteLength(json) + 1;
           }
           listReferences.set(value, id);
         }
@@ -119,6 +132,7 @@ function encodeBinaryTableSegment(
             id: intern(group.id as string, strings, stringIds),
             amount: group[limit] as number,
           });
+          headerEstimate += Buffer.byteLength(JSON.stringify(groups[id])) + 1;
           groupIds.set(json, id);
         }
         encoded = id;
@@ -128,22 +142,38 @@ function encodeBinaryTableSegment(
         column = columns.length;
         columnIds.set(name, column);
         columns.push({ name, kind, ...(kind === "null" ? { nullable: true } : {}) });
+        headerEstimate += Buffer.byteLength(JSON.stringify(columns[column])) + 1;
       } else if (kind === "null") {
         columns[column].nullable = true;
       } else if (columns[column].kind === "null") {
         columns[column].kind = kind;
       } else if (columns[column].kind !== kind) return null;
-      shape.push(column);
-      cells.set(column, encoded);
+      shapeScratch.push(column);
+      cellScratch.push(encoded);
     }
-    const shapeKey = shape.join(",");
-    let shapeId = shapeIds.get(shapeKey);
-    if (shapeId === undefined) {
-      shapeId = shapes.length;
-      shapes.push(shape);
-      shapeIds.set(shapeKey, shapeId);
+    const previousColumns = shapes[previousShape];
+    const sameShape =
+      previousColumns !== undefined &&
+      previousColumns.length === shapeScratch.length &&
+      shapeScratch.every((column, index) => column === previousColumns[index]);
+    let shapeId = sameShape ? previousShape : undefined;
+    if (shapeId === undefined || shapeId < 0) {
+      const shapeKey = shapeScratch.join(",");
+      shapeId = shapeIds.get(shapeKey);
+      if (shapeId === undefined) {
+        shapeId = shapes.length;
+        const shape = shapeScratch.slice();
+        shapes.push(shape);
+        shapeIds.set(shapeKey, shapeId);
+        headerEstimate += Buffer.byteLength(JSON.stringify(shape)) + 1;
+      }
     }
-    encodedRows.push({ shape: shapeId, cells });
+    previousShape = shapeId;
+    encodedRows.push({ shape: shapeId, cells: cellScratch.slice() });
+    if (headerEstimate > MAX_HEADER_BYTES - 64_000 && rowIndex + 1 < end) {
+      end = rowIndex + 1;
+      break;
+    }
   }
   const header: Header = { columns, shapes, strings, lists, groups };
   const headerBytes = Buffer.from(JSON.stringify(header));
@@ -158,8 +188,13 @@ function encodeBinaryTableSegment(
   const rowsPerChunk = Math.min(MAX_ROWS, Math.floor((MAX_ROW_BYTES - 56) / perRow));
   if (rowsPerChunk < 1) return null;
   const chunks = [first];
-  for (let start = 0; start < rows.length; start += rowsPerChunk) {
-    const count = Math.min(rowsPerChunk, rows.length - start);
+  const shapePositions = shapes.map((shape) => {
+    const positions = new Int32Array(columns.length).fill(-1);
+    shape.forEach((column, index) => (positions[column] = index));
+    return positions;
+  });
+  for (let chunkStart = 0; chunkStart < encodedRows.length; chunkStart += rowsPerChunk) {
+    const count = Math.min(rowsPerChunk, encodedRows.length - chunkStart);
     const uintCount = count * (1 + uintColumns.length);
     const floatStart = 48 + Math.ceil((uintCount * 4) / 8) * 8;
     const chunk = Buffer.alloc(floatStart + count * floatColumns.length * 8);
@@ -170,12 +205,17 @@ function encodeBinaryTableSegment(
     const uints = new Uint32Array(uintCount);
     const floats = new Float64Array(count * floatColumns.length);
     for (let index = 0; index < count; index++) {
-      const row = encodedRows[start + index];
+      const row = encodedRows[chunkStart + index];
+      const positions = shapePositions[row.shape];
       uints[index] = row.shape;
-      for (let col = 0; col < uintColumns.length; col++)
-        uints[count * (col + 1) + index] = row.cells.get(uintColumns[col]) ?? OMITTED;
+      for (let col = 0; col < uintColumns.length; col++) {
+        const position = positions[uintColumns[col]];
+        uints[count * (col + 1) + index] =
+          position < 0 ? OMITTED : (row.cells[position] ?? OMITTED);
+      }
       for (let col = 0; col < floatColumns.length; col++) {
-        const cell = row.cells.get(floatColumns[col]);
+        const position = positions[floatColumns[col]];
+        const cell = position < 0 ? undefined : row.cells[position];
         floats[count * col + index] = cell === null ? NaN : (cell ?? 0);
       }
     }
@@ -190,29 +230,37 @@ function encodeBinaryTableSegment(
     }
     chunks.push(chunk);
   }
-  return chunks;
+  return { chunks, end };
 }
 
 export function encodeBinaryTable(
   rows: readonly unknown[],
-  checkBudget?: () => void
+  checkBudget?: () => void,
+  onChunk?: (chunk: Buffer) => void
 ): Buffer[] | null {
   if (rows.length < 129) return null;
   const segmentCount = Math.ceil(rows.length / 20_000);
   const segmentSize = Math.ceil(rows.length / segmentCount);
   const chunks: Buffer[] = [];
-  const appendRange = (start: number, end: number): boolean => {
-    const encoded = encodeBinaryTableSegment(rows.slice(start, end), checkBudget);
+  const validStringLists = new WeakSet<readonly unknown[]>();
+  const appendRange = (start: number, end: number): number | null => {
+    const encoded = encodeBinaryTableSegment(rows, start, end, validStringLists, checkBudget);
     if (encoded === "oversize" && end - start > 256) {
       const mid = start + Math.floor((end - start) / 2);
-      return appendRange(start, mid) && appendRange(mid, end);
+      let cursor = appendRange(start, mid);
+      while (cursor !== null && cursor < mid) cursor = appendRange(cursor, mid);
+      return cursor === null ? null : appendRange(cursor, end);
     }
-    if (!encoded || encoded === "oversize") return false;
-    chunks.push(...encoded);
-    return true;
+    if (!encoded || encoded === "oversize") return null;
+    if (onChunk) encoded.chunks.forEach(onChunk);
+    else chunks.push(...encoded.chunks);
+    return encoded.end;
   };
-  for (let start = 0; start < rows.length; start += segmentSize)
-    if (!appendRange(start, Math.min(start + segmentSize, rows.length))) return null;
+  for (let start = 0; start < rows.length;) {
+    const next = appendRange(start, Math.min(start + segmentSize, rows.length));
+    if (next === null) return null;
+    start = next;
+  }
   return chunks;
 }
 

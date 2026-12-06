@@ -5,6 +5,8 @@ import {
   fundedPairFlowKey,
   fundedPairFlows,
   fundedPairKeysOf,
+  fundedSupplySettlementSummary,
+  seedFundedSupplySettlementSummary,
   realisedSupplierPrices,
   type FundedContractTrade,
 } from "./contractFundedDeliveries";
@@ -60,6 +62,43 @@ it("keeps contract buyer flows and prices after skipping unrelated pooled buyers
     return flows;
   };
   expect(collect(new Set(["B"]))).toEqual(collect());
+});
+
+it("uses a seeded pair summary and replays decoded receipts without a seed", () => {
+  const receipt = {
+    turn: 1,
+    offers: [
+      {
+        id: "offer",
+        accountId: "S",
+        commodity: "steel",
+        book: "world",
+        units: 2,
+        unitPrice: 3,
+        stateId: "US",
+      },
+    ],
+    orders: [
+      {
+        id: "order",
+        accountId: "B",
+        commodity: "steel",
+        book: "world",
+        units: 2,
+        maximumUnitPrice: 3,
+      },
+    ],
+    fills: [{ orderId: "order", kind: "sale", unitPrice: 3, units: 2 }],
+    tradeCount: 1,
+  } as ProducerTradeReceipt;
+  const agreements = [
+    { supplierCorpId: "S", buyerCorpId: "B", commodity: "steel", stateId: "US", volumeCap: 2 },
+  ];
+  const replayed = fundedSupplySettlementSummary({ ...receipt }, agreements);
+  const flows = new Map(replayed.pairFlows);
+  seedFundedSupplySettlementSummary(receipt, flows);
+  expect(fundedSupplySettlementSummary(receipt, agreements)).toStrictEqual(replayed);
+  expect(fundedSupplySettlementSummary({ ...receipt }, agreements)).toStrictEqual(replayed);
 });
 
 const sale = (
