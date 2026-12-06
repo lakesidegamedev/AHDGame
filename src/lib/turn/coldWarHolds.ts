@@ -1,4 +1,5 @@
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
+import { assertPreloadedSettlementWorld, readIdleTurnSettlement } from "./generalTenure";
 import type { Db, Filter } from "mongodb";
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";
@@ -32,14 +33,37 @@ export const POLE_HOLD_TURNS = 3;
  */
 export async function resolveColdWarHolds(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  expectedWorldId?: string
 ): Promise<{ resolved: number }> {
-  return withTurnValueSettlement(db, "cold-war-hold-resolution", currentTurn, (db) =>
-    settleColdWarHolds(db, currentTurn)
-  );
+  const phase = "cold-war-hold-resolution";
+  const due: Filter<ConflictDoc> = {
+    type: "cold_war",
+    status: { $ne: "resolved" },
+    poleSide: { $ne: null },
+    poleSinceTurn: { $lte: currentTurn - POLE_HOLD_TURNS },
+  };
+  if (!(await getConflictsCollection(db).findOne(due, { projection: { _id: 1 } }))) {
+    return (
+      (await readIdleTurnSettlement<{ resolved: number }>(
+        db,
+        phase,
+        currentTurn,
+        expectedWorldId
+      )) ?? { resolved: 0 }
+    );
+  }
+  return withTurnValueSettlement(db, phase, currentTurn, async (db) => {
+    await assertPreloadedSettlementWorld(db, expectedWorldId);
+    return settleColdWarHolds(db, currentTurn, due);
+  });
 }
 
-async function settleColdWarHolds(db: Db, currentTurn: number): Promise<{ resolved: number }> {
+async function settleColdWarHolds(
+  db: Db,
+  currentTurn: number,
+  due: Filter<ConflictDoc>
+): Promise<{ resolved: number }> {
   const gameState = await getGameStateCollection(db).then((col) =>
     col.findOne(
       { _id: "current" },
@@ -53,14 +77,7 @@ async function settleColdWarHolds(db: Db, currentTurn: number): Promise<{ resolv
     )
   );
 
-  const held = await getConflictsCollection(db)
-    .find({
-      type: "cold_war",
-      status: { $ne: "resolved" },
-      poleSide: { $ne: null },
-      poleSinceTurn: { $lte: currentTurn - POLE_HOLD_TURNS },
-    } as Filter<ConflictDoc>)
-    .toArray();
+  const held = await getConflictsCollection(db).find(due).toArray();
 
   // Read once for the tick, and only when something is actually resolving.
   const preset = held.length > 0 ? await getGameStatePresetOrDefault(db) : undefined;
@@ -99,7 +116,7 @@ async function settleColdWarHolds(db: Db, currentTurn: number): Promise<{ resolv
  *
  * This is the prize: a proxy war is not about the ground, it is about which side of
  * the board the host ends up on. Every host entity is admitted, not just the map
- * anchor — Vietnam is two countries and both change hands.
+ * anchor - Vietnam is two countries and both change hands.
  *
  * Silent no-op when the bloc has no accession organisation in this world, which is
  * the honest answer rather than admitting anyone into an org that does not exist.
@@ -121,7 +138,7 @@ async function admitHostsToWinningBloc(
     // Idempotent: a re-run admits nobody twice.
     await admitMember(db, organizationId, entity, currentTurn);
     // Country history is a player-facing timeline, so it only takes ids the game
-    // renders a country page for. A proxy war's hosts are usually NOT playable — the
+    // renders a country page for. A proxy war's hosts are usually NOT playable - the
     // membership is still written above, it simply has no page to be logged on.
     if (entity in COUNTRY_CONFIGS) {
       await recordOrgHistoryEvent(

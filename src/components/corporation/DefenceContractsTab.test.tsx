@@ -91,6 +91,7 @@ describe("DefenceContractsTab", () => {
         contracts: [contract({ status: "cancelled", projectedLotsPerTurn: 0 })],
       }),
     });
+    fireEvent.click(screen.getByRole("button", { name: /Contracts that Completed and Failed/ }));
     expect(screen.getByText("Terminated")).toBeTruthy();
     expect(screen.queryByText(/will not advance until that changes/)).toBeNull();
   });
@@ -219,11 +220,29 @@ describe("DefenceContractsTab", () => {
         ],
       }),
     });
+    fireEvent.click(screen.getByRole("button", { name: /Contracts that Completed and Failed/ }));
     expect(
       screen.getByText(
         /Delivered turn 8, 3 turns past the turn 5 deadline\. The \$120 late fee was charged\./
       )
     ).toBeTruthy();
+  });
+
+  it("keeps completed and failed contracts hidden until asked for", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract(),
+          contract({ _id: "c2", status: "cancelled", projectedLotsPerTurn: 0 }),
+        ],
+      }),
+    });
+    expect(screen.queryByText("Terminated")).toBeNull();
+    expect(screen.getByText(/1 open/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Contracts that Completed and Failed \(1\)/ })
+    );
+    expect(screen.getByText("Terminated")).toBeTruthy();
   });
 
   it("warns a pending offer would land late before it is accepted", () => {

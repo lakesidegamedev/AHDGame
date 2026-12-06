@@ -1,11 +1,12 @@
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
+import { LEGACY_LOT_SCALE } from "@/lib/military/arsenal";
 
 /**
  * One platform programme the defence ministry can order against.
  *
- * `lots` is the NOMINAL size of a full buy. The board posts SHORTER orders than that,
- * sized from the arsenal's actual shortfall, so a programme is a durable identity across
- * many small contracts rather than one enormous obligation.
+ * `lots` is the NOMINAL size of a full buy, in the lot unit `programmesFor` returns. The board
+ * posts SHORTER orders than that, sized from the actual shortfall, so a programme is a
+ * durable identity across many contracts rather than one enormous obligation.
  *
  * `fromYear` gates a programme behind the world clock, so a 1953 world is offered Sabres
  * and Pattons and a 2027 world is offered its own generation. Grade is the quality of
@@ -690,5 +691,8 @@ export function programmesFor(
 ): BoardProgramme[] {
   return BOARD_PROGRAMMES.filter(
     (p) => p.domain === domain && p.fromYear <= year && p.grade <= eraMaxGrade
-  );
+  ).map((p) => ({
+    ...p,
+    lots: Math.max(1, Math.round(p.lots * LEGACY_LOT_SCALE)),
+  }));
 }

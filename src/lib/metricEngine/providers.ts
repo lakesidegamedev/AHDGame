@@ -86,6 +86,7 @@ type TradeBudgets = readonly (Pick<FederalBudget, "_id" | "countryId" | "taxRate
 type TradeRates = readonly Pick<ExchangeRate, "_id" | "countryId" | "rate" | "baseRate">[];
 
 interface SectorRevenueTaxPreloads {
+  skipSalesTax?: boolean;
   states?: PreloadedMetricInput<SectorStates>;
   fxByCurrency?: PreloadedMetricInput<ReadonlyMap<CurrencyCode, number>>;
   federalBudgets?: PreloadedMetricInput<
@@ -166,21 +167,25 @@ export async function sectorRevenueTaxProvider(
       })
       .toArray(),
     preloaded?.fxByCurrency ?? loadValuationFxRates(db),
-    preloaded?.federalBudgets ??
-      federalBudgetCollection(db)
-        .find({})
-        .project<Pick<FederalBudget, "_id" | "countryId" | "taxRates">>({
-          countryId: 1,
-          taxRates: 1,
-        })
-        .toArray(),
-    preloaded?.stateBudgets ??
-      stateBudgetsCollection(db)
-        .find({})
-        .project<Pick<StateBudget, "_id" | "taxRates">>({
-          taxRates: 1,
-        })
-        .toArray(),
+    preloaded?.skipSalesTax
+      ? []
+      : (preloaded?.federalBudgets ??
+        federalBudgetCollection(db)
+          .find({})
+          .project<Pick<FederalBudget, "_id" | "countryId" | "taxRates">>({
+            countryId: 1,
+            taxRates: 1,
+          })
+          .toArray()),
+    preloaded?.skipSalesTax
+      ? []
+      : (preloaded?.stateBudgets ??
+        stateBudgetsCollection(db)
+          .find({})
+          .project<Pick<StateBudget, "_id" | "taxRates">>({
+            taxRates: 1,
+          })
+          .toArray()),
     preloaded?.gameConfig !== undefined
       ? preloaded.gameConfig
       : gameConfigCollection(db)

@@ -56,6 +56,7 @@ export default function DefenceContractsTab({
   const [sectorId, setSectorId] = useState("");
 
   const [onlySignable, setOnlySignable] = useState(false);
+  const [showClosed, setShowClosed] = useState(false);
   const board = defence?.board ?? [];
   const boardPlants = defence?.boardPlants ?? [];
   // Default to the first certified plant so a CEO can sign without picking one twice.
@@ -66,6 +67,10 @@ export default function DefenceContractsTab({
   // everything already agreed. Other viewers see pending orders in place, since it is the
   // only place they are shown.
   const bookOrders = isCeo ? contracts.filter((c) => c.status !== "pending") : contracts;
+  // Finished orders are history: keep them out of the working list until asked for, so the
+  // book does not grow into an endless scroll.
+  const liveOrders = bookOrders.filter((c) => c.status === "active" || c.status === "pending");
+  const closedOrders = bookOrders.filter((c) => c.status !== "active" && c.status !== "pending");
   const active = contracts.filter((c) => c.status === "active");
   // Throughput is the number a CEO can act on: it is what re-tooling or expanding a plant
   // changes, and it counts only lines already committed, not offers still unanswered.
@@ -452,56 +457,68 @@ export default function DefenceContractsTab({
             No contracts on the books yet, so there is nothing to earn against.
           </p>
         ) : (
-          <TableScroll>
-            <table className="w-full border-collapse">
-              <thead>
-                <tr>
-                  <Th>Contract</Th>
-                  <Th>Status</Th>
-                  <Th align="right">Delivered</Th>
-                  <Th align="right">Earned</Th>
-                  <Th align="right">Paid</Th>
-                  <Th align="right">Build cost</Th>
-                  <Th align="right">Net</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {contracts.map((c) => {
-                  const net = c.amountPaid - c.productionCostPaid;
-                  return (
-                    <tr key={c._id}>
-                      <Td className="text-foreground">
-                        {c.component}
-                        <span className="ml-1.5 text-body-sm text-muted">{c.plantLabel}</span>
-                      </Td>
-                      <Td className="text-muted">{c.status}</Td>
-                      <Td align="right">
-                        {c.lotsDelivered.toLocaleString("en-US")} /{" "}
-                        {c.lotsOrdered.toLocaleString("en-US")}
-                      </Td>
-                      <Td align="right">{formatAmount(c.earned)}</Td>
-                      <Td align="right">{formatAmount(c.amountPaid)}</Td>
-                      <Td align="right">{formatAmount(c.productionCostPaid)}</Td>
-                      <Td align="right" className={net >= 0 ? "text-success" : "text-error"}>
-                        {formatAmount(net)}
-                      </Td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
+          <div className="max-h-96 overflow-y-auto">
+            <TableScroll>
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr>
+                    <Th>Contract</Th>
+                    <Th>Status</Th>
+                    <Th align="right">Delivered</Th>
+                    <Th align="right">Earned</Th>
+                    <Th align="right">Paid</Th>
+                    <Th align="right">Build cost</Th>
+                    <Th align="right">Net</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contracts.map((c) => {
+                    const net = c.amountPaid - c.productionCostPaid;
+                    return (
+                      <tr key={c._id}>
+                        <Td className="text-foreground">
+                          {c.component}
+                          <span className="ml-1.5 text-body-sm text-muted">{c.plantLabel}</span>
+                        </Td>
+                        <Td className="text-muted">{c.status}</Td>
+                        <Td align="right">
+                          {c.lotsDelivered.toLocaleString("en-US")} /{" "}
+                          {c.lotsOrdered.toLocaleString("en-US")}
+                        </Td>
+                        <Td align="right">{formatAmount(c.earned)}</Td>
+                        <Td align="right">{formatAmount(c.amountPaid)}</Td>
+                        <Td align="right">{formatAmount(c.productionCostPaid)}</Td>
+                        <Td align="right" className={net >= 0 ? "text-success" : "text-error"}>
+                          {formatAmount(net)}
+                        </Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          </div>
         )}
       </section>
 
       <section aria-labelledby="order-book">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-card-border pb-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-card-border pb-1.5">
           <h2 id="order-book" className="text-body font-semibold text-foreground">
             Order book
           </h2>
-          {bookOrders.length > 0 && (
-            <span className="text-body-sm text-muted">{bookOrders.length}</span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {liveOrders.length > 0 && (
+              <span className="text-body-sm text-muted">{liveOrders.length} open</span>
+            )}
+            {closedOrders.length > 0 && (
+              <SmallButton
+                title="Show or hide contracts that completed and failed"
+                onClick={() => setShowClosed((shown) => !shown)}
+              >
+                Contracts that Completed and Failed ({closedOrders.length})
+              </SmallButton>
+            )}
+          </div>
         </div>
         <p className="py-1 text-body-sm text-muted">
           Every order this corporation has been offered. Each pays per lot on delivery. Nothing is
@@ -518,18 +535,41 @@ export default function DefenceContractsTab({
             Every order on the books is still an offer. Answer the offers above to start building.
           </p>
         ) : (
-          <div className="space-y-2 py-1">
-            {bookOrders.map((c) => (
-              <OrderBookCard
-                key={c._id}
-                order={c}
-                isCeo={isCeo}
-                busy={busyId === c._id}
-                currentTurn={defence?.currentTurn}
-                onFactories={(n) => void setFactories(c._id, n)}
-              />
-            ))}
-          </div>
+          <>
+            {liveOrders.length === 0 && !showClosed && (
+              <p className="py-2 text-body-sm text-muted">
+                No open orders. Contracts that completed or failed are hidden above.
+              </p>
+            )}
+            {(liveOrders.length > 0 || showClosed) && (
+              <div className="max-h-[32rem] space-y-2 overflow-y-auto py-1 pr-1">
+                {liveOrders.map((c) => (
+                  <OrderBookCard
+                    key={c._id}
+                    order={c}
+                    isCeo={isCeo}
+                    busy={busyId === c._id}
+                    currentTurn={defence?.currentTurn}
+                    onFactories={(n) => void setFactories(c._id, n)}
+                  />
+                ))}
+                {showClosed && closedOrders.length > 0 && (
+                  <>
+                    <h3 className="pt-2 font-semibold text-foreground">Completed and failed</h3>
+                    {closedOrders.map((c) => (
+                      <OrderBookCard
+                        key={c._id}
+                        order={c}
+                        isCeo={isCeo}
+                        busy={busyId === c._id}
+                        currentTurn={defence?.currentTurn}
+                      />
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>
