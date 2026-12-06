@@ -360,6 +360,17 @@ export function producerRecipeCommodities(
   return commodities;
 }
 
+export function createProducerPhysicalScratch() {
+  return {
+    normalizedRecipeCache: new WeakMap<object, Map<string, ReturnType<typeof producerRecipe>>>(),
+    marketScratch: new Map<
+      CommodityType,
+      { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
+    >(),
+    commodityScratch: new Set<string>(),
+  };
+}
+
 /**
  * Price choices and last turn's sell-through never determine physical capacity.
  * Demand and affordability constrain the prepared work inside funded settlement.
@@ -384,6 +395,12 @@ export function prepareProducerPhysicalSector(input: {
       baseRecipe: ReturnType<typeof producerRecipe>;
     }
   >;
+  normalizedRecipeCache?: WeakMap<object, Map<string, ReturnType<typeof producerRecipe>>>;
+  marketScratch?: Map<
+    CommodityType,
+    { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
+  >;
+  commodityScratch?: Set<string>;
   marketBaseCache?: Map<string, { book: string; referenceUnitPrice: number; cleared?: number }>;
   disasterCache?: Map<string, ReturnType<typeof computeDisasterPenaltySplit>>;
   walletIds?: Map<string, string>;
@@ -447,7 +464,9 @@ export function prepareProducerPhysicalSector(input: {
   // Automation levies are paid to the treasury at settlement, not folded into input rates.
   const tech = transitionTech;
   const strategyKey =
-    !sector.transitionFromStrategyId && sector.transitionStartTurn == null
+    !sector.transitionFromStrategyId ||
+    sector.transitionStartTurn == null ||
+    currentTurn - sector.transitionStartTurn >= STRATEGY_TRANSITION_TURNS
       ? `${sector.sectorType}|${sector.strategyId ?? "standard"}|${currentYear ?? ""}|${lookups.preset ?? ""}|${lookups.hardwareInputReliefStartTurn ?? ""}|${env.advertisingInput === true}`
       : null;
   const cachedStrategy = strategyKey ? input.strategyRatesCache?.get(strategyKey) : undefined;
@@ -548,7 +567,12 @@ export function prepareProducerPhysicalSector(input: {
   // full bill for the share it cannot extract.
   const inputYieldSupply = scaledCommodityRates(recipe.supply, tech.outputRateMult);
   const prices = input.basePrices ?? eraScaledBasePrices(lookups.eraUnitScale);
-  const commodities = producerRecipeCommodities(recipe, sector);
+  const commodities = input.commodityScratch ?? new Set<string>();
+  commodities.clear();
+  for (const commodity in recipe.supply) commodities.add(commodity);
+  for (const commodity in recipe.demand) commodities.add(commodity);
+  for (const stock of sector.producerInventory?.outputStock ?? [])
+    if (stock.units > 0) commodities.add(stock.commodity);
   // Economic willingness to pay: estimate expected revenue per unit of recipe
   // output at current references so a profitable factory is not hard-blocked
   // from buying a needed input (e.g. freight) by a stale 1.25x local reference.
@@ -568,10 +592,13 @@ export function prepareProducerPhysicalSector(input: {
     (sum, r) => sum + (typeof r === "number" && r > 0 ? r : 0),
     0
   );
-  const markets = new Map<
-    CommodityType,
-    { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
-  >();
+  const markets =
+    input.marketScratch ??
+    new Map<
+      CommodityType,
+      { book: string; referenceUnitPrice: number; maximumInputUnitPrice: number }
+    >();
+  markets.clear();
   for (const key of commodities) {
     const commodity = producerCommodity(key);
     const scope = commodityBookScope(commodity);
@@ -624,6 +651,32 @@ export function prepareProducerPhysicalSector(input: {
       : { marginPenalty: 0, productionPenalty: 0 };
     input.disasterCache?.set(disasterKey, disaster);
   }
+  let normalizedRecipe =
+    outputYield > 0 &&
+    supply === recipe.supply &&
+    demand === recipe.demand &&
+    inputYieldSupply === recipe.supply
+      ? baseRecipe
+      : undefined;
+  if (!normalizedRecipe && strategyKey && operatingType !== "extraction") {
+    let byKey = input.normalizedRecipeCache?.get(tech);
+    if (!byKey && input.normalizedRecipeCache) {
+      byKey = new Map();
+      input.normalizedRecipeCache.set(tech, byKey);
+    }
+    const key = `${strategyKey}|${policyLevel}|${outputYield > 0}`;
+    normalizedRecipe = byKey?.get(key);
+    if (!normalizedRecipe) {
+      normalizedRecipe = producerRecipe({
+        supply: outputYield > 0 ? supply : recipe.supply,
+        demand,
+        eraUnitScale: lookups.eraUnitScale,
+        outputRateValueBasis,
+        ...(outputYield > 0 ? { inputYieldSupply } : {}),
+      });
+      byKey?.set(key, normalizedRecipe);
+    }
+  }
   const prepared = prepareProducerSector({
     worldEpoch: input.worldEpoch,
     turn: currentTurn,
@@ -638,12 +691,7 @@ export function prepareProducerPhysicalSector(input: {
       outputRateValueBasis,
       ...(outputYield > 0 ? { inputYieldSupply } : {}),
     },
-    ...(outputYield > 0 &&
-    supply === recipe.supply &&
-    demand === recipe.demand &&
-    inputYieldSupply === recipe.supply
-      ? { normalizedRecipe: baseRecipe }
-      : {}),
+    ...(normalizedRecipe ? { normalizedRecipe } : {}),
     markets,
     outputMultiplier: 0,
     operatingRecipeRatio:
