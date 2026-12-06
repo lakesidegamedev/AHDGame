@@ -137,10 +137,10 @@ export async function buildCorporationLookups(
     gameState?: GameState | null;
   }
 ): Promise<CorporationLookups> {
-  const embargoTurn = options?.gameState?.currentTurn ?? (await getCurrentTurn(db));
+  const embargoTurnRead = Promise.resolve(options?.gameState?.currentTurn ?? getCurrentTurn(db));
   const reconciliation = Promise.all([
     reconcileSignedTariffBills(db),
-    reconcileSignedEmbargoBills(db, embargoTurn),
+    embargoTurnRead.then((turn) => reconcileSignedEmbargoBills(db, turn)),
   ]).then(() => undefined);
   const earlyAutomationPoliciesRead =
     options?.gameState !== undefined
@@ -159,17 +159,17 @@ export async function buildCorporationLookups(
     (options.gameConfig?.honestBalanceSheetsStage ?? 0) >= HONEST_LOANS_STAGE
       ? loadCorporateLoanDebtRows(db)
       : undefined;
-  const earlyExtractionReads =
-    options?.gameState !== undefined
-      ? startExtractionIndependentReads(
-          db,
-          options.gameState,
-          options.productionTurn,
-          options.productionTurn ?? options.gameState?.currentTurn ?? embargoTurn
-        )
-      : undefined;
+  const earlyExtractionReads = options?.gameState
+    ? startExtractionIndependentReads(
+        db,
+        options.gameState,
+        options.productionTurn,
+        options.productionTurn ?? options.gameState.currentTurn
+      )
+    : undefined;
 
   const [
+    embargoTurn,
     {
       loadedCorporations,
       loadedSectors,
@@ -197,13 +197,16 @@ export async function buildCorporationLookups(
     earlyAutomationPolicies,
     earlyBlockadeClosure,
   ] = await Promise.all([
-    loadCorporationLookupInputs({
-      db,
-      options,
-      embargoTurn,
-      gameState: options?.gameState,
-      reconciliation,
-    }),
+    embargoTurnRead,
+    embargoTurnRead.then((embargoTurn) =>
+      loadCorporationLookupInputs({
+        db,
+        options,
+        embargoTurn,
+        gameState: options?.gameState,
+        reconciliation,
+      })
+    ),
     options?.gameConfig !== undefined
       ? Promise.resolve(options.gameConfig)
       : gameConfigCollection<{
@@ -261,28 +264,30 @@ export async function buildCorporationLookups(
             },
           }
         ),
-    sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
-      .find(
-        { turn: { $lte: embargoTurn } },
-        {
-          projection: {
-            ownRouteDelivered: 1,
-            ...(options?.moneyWiringEnabled ? { landedPremiums: 1 } : {}),
-            ...(options?.canonicalFreightBillingEnabled
-              ? {
-                  turn: 1,
-                  freightCharges: 1,
-                  freightHaulRevenue: 1,
-                  freightDemand: 1,
-                  freightSupply: 1,
-                }
-              : {}),
-          },
-        }
-      )
-      .sort({ turn: -1 })
-      .limit(1)
-      .toArray(),
+    embargoTurnRead.then((embargoTurn) =>
+      sourcingNetworkLoadCollection<SourcingNetworkDoc>(db)
+        .find(
+          { turn: { $lte: embargoTurn } },
+          {
+            projection: {
+              ownRouteDelivered: 1,
+              ...(options?.moneyWiringEnabled ? { landedPremiums: 1 } : {}),
+              ...(options?.canonicalFreightBillingEnabled
+                ? {
+                    turn: 1,
+                    freightCharges: 1,
+                    freightHaulRevenue: 1,
+                    freightDemand: 1,
+                    freightSupply: 1,
+                  }
+                : {}),
+            },
+          }
+        )
+        .sort({ turn: -1 })
+        .limit(1)
+        .toArray()
+    ),
     earlyAutomationPoliciesRead ?? Promise.resolve(undefined),
     earlyBlockadeClosureRead ?? Promise.resolve(undefined),
   ]);

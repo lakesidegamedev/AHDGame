@@ -63,6 +63,71 @@ function fixture() {
 }
 
 describe("physical producer preparation", () => {
+  it("reuses matching market snapshots and separates different policy bids", () => {
+    const { input, env, sector } = fixture();
+    env.lookups.reachablePriceRatioByCountry = new Map([
+      ["US", new Map<CommodityType, number>([["financial_services", 1.2]])],
+      ["DE", new Map<CommodityType, number>([["financial_services", 1.8]])],
+    ]);
+    env.lookups.statePriceRatioByState = new Map([
+      ["CA", new Map<CommodityType, number>([["financial_services", 1.1]])],
+      ["TX", new Map<CommodityType, number>([["financial_services", 1.5]])],
+    ]);
+    const scratch = createProducerPhysicalScratch();
+    const tech = NEUTRAL_TECH_EFFECTS;
+    const first = prepareProducerPhysicalSector({
+      ...input,
+      ...scratch,
+      resolvedTechEffects: tech,
+      strategyRatesCache: new Map(),
+    }).prepared.plan;
+    const second = prepareProducerPhysicalSector({
+      ...input,
+      ...scratch,
+      resolvedTechEffects: tech,
+      strategyRatesCache: new Map(),
+    }).prepared.plan;
+    expect(second.inputs).toEqual(first.inputs);
+    expect(second.outputs).toEqual(first.outputs);
+    expect(scratch.marketsByTech.get(tech)?.size).toBe(1);
+
+    const changed = prepareProducerPhysicalSector({
+      ...input,
+      sector: { ...sector, productionPolicyLevel: 20 },
+      ...scratch,
+      resolvedTechEffects: tech,
+    }).prepared.plan;
+    const uncached = prepareProducerPhysicalSector({
+      ...input,
+      sector: { ...sector, productionPolicyLevel: 20 },
+      resolvedTechEffects: tech,
+    }).prepared.plan;
+    expect(changed.inputs).toEqual(uncached.inputs);
+    expect(changed.outputs).toEqual(uncached.outputs);
+    expect(scratch.marketsByTech.get(tech)?.size).toBe(2);
+
+    for (const location of [
+      { stateId: "TX", countryId: "US" as const },
+      { stateId: "CA", countryId: "DE" as const },
+    ]) {
+      const locationSector = { ...sector, ...location };
+      const cached = prepareProducerPhysicalSector({
+        ...input,
+        sector: locationSector,
+        ...scratch,
+        resolvedTechEffects: tech,
+      }).prepared.plan;
+      const fresh = prepareProducerPhysicalSector({
+        ...input,
+        sector: locationSector,
+        resolvedTechEffects: tech,
+      }).prepared.plan;
+      expect(cached.inputs).toEqual(fresh.inputs);
+      expect(cached.outputs).toEqual(fresh.outputs);
+    }
+    expect(scratch.marketsByTech.get(tech)?.size).toBe(4);
+  });
+
   it("reuses normalized recipes for matching strategy, tech and policy inputs", () => {
     const { input } = fixture();
     const tech = {

@@ -15,6 +15,8 @@ import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import type { ProducerQuotePolicy } from "@/lib/market/producerMarket/rules";
 import type { ProducerSectorTarget } from "@/lib/market/producerMarket/sectorTarget";
 
+const COMMODITY_SET: ReadonlySet<string> = new Set(COMMODITY_TYPES);
+
 type SectorFacts = Pick<
   CorporateSector,
   | "_id"
@@ -193,9 +195,9 @@ export function prepareProducerSector(input: {
     retained.set(stock.commodity, rows);
   }
   for (const [name, rows] of [...retained].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const commodity = COMMODITY_TYPES.find((item) => item === name);
-    if (!commodity || !isStorable(commodity))
+    if (!COMMODITY_SET.has(name) || !isStorable(name as CommodityType))
       throw new Error("Unrecognized retained producer goods");
+    const commodity = name as CommodityType;
     const market = marketFor(commodity);
     if (rows.some((stock) => stock.book !== market.book))
       throw new Error("Retained stock requires market-scope reconciliation");
