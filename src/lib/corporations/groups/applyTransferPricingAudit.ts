@@ -174,13 +174,13 @@ export async function applyTransferPricingAudit(
       }
     )
     .toArray();
-function optionalExport<T>(getter: () => T): T | undefined {
-  try {
-    return getter();
-  } catch {
-    return undefined;
+  function optionalExport<T>(getter: () => T): T | undefined {
+    try {
+      return getter();
+    } catch {
+      return undefined;
+    }
   }
-}
 
   const assessmentLocks = new KeyedQueue();
   const loadTxThresholdsFn = optionalExport(() => financialTxEmit.loadTxThresholds);
