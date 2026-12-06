@@ -309,6 +309,7 @@ function prepareProcessSector(
     !corp.ceoVacant &&
     corp.subsidiaryFormalizedAtTurn == null;
   const physicalInputsAvailable =
+    !operatingCapacityEligible ||
     !market.throughputEnabled ||
     allInputsAvailable(
       strategyRates.demand,

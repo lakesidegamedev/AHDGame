@@ -200,12 +200,15 @@ export function buildCommodityBalanceLookups({
   // ratio either.
   const reachableInputPriceRatiosByCountry = new Map<string, Map<CommodityType, number>>();
   for (const [countryId, byCommodity] of reachablePriceRatioByCountry) {
-    const merged = new Map(priceRatioByCommodity);
+    let merged: Map<CommodityType, number> | undefined;
     for (const [commodity, ratio] of byCommodity) {
       const world = priceRatioByCommodity.get(commodity);
-      merged.set(commodity, capInputPriceRatioAtWorld(world, ratio));
+      const capped = capInputPriceRatioAtWorld(world, ratio);
+      if (capped === world) continue;
+      merged ??= new Map(priceRatioByCommodity);
+      merged.set(commodity, capped);
     }
-    reachableInputPriceRatiosByCountry.set(countryId, merged);
+    reachableInputPriceRatiosByCountry.set(countryId, merged ?? priceRatioByCommodity);
   }
 
   // Per-country export intensity from the latest trade snapshot: for each
