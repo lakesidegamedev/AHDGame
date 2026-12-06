@@ -306,6 +306,23 @@ async function readClaimedStatePublicFunding(db: Db, worldEpoch: string, turn: n
   );
 }
 
+export interface PublicTransitReads {
+  enactedPolicies: Awaited<ReturnType<typeof loadEnactedTransportPolicyLevels>>;
+  claimedStatePublicFunding: readonly ClaimedStatePublicFunding[];
+}
+
+export async function prefetchPublicTransitReads(
+  db: Db,
+  worldEpoch: string,
+  turn: number
+): Promise<PublicTransitReads> {
+  const [enactedPolicies, claimedStatePublicFunding] = await Promise.all([
+    loadEnactedTransportPolicyLevels(db),
+    readClaimedStatePublicFunding(db, worldEpoch, turn),
+  ]);
+  return { enactedPolicies, claimedStatePublicFunding };
+}
+
 /** Loads enacted transport laws and canonical state/regional cash in parallel and builds the mobility overlay. */
 export async function loadPublicTransitOverlay<T extends FundingEntryWithBudgetLines>(
   db: Db,
@@ -317,6 +334,7 @@ export async function loadPublicTransitOverlay<T extends FundingEntryWithBudgetL
     states: ReadonlyArray<{ _id: unknown; countryId?: string; gdp?: number; population?: number }>;
     plantShareByCountry: ReadonlyMap<string, number>;
     basket?: Readonly<Partial<Record<CommodityType, number>>>;
+    prefetched?: PublicTransitReads;
   }
 ) {
   const transportStates = input.states
@@ -326,12 +344,11 @@ export async function loadPublicTransitOverlay<T extends FundingEntryWithBudgetL
         (input.lookups.stateTransportSpendingByState?.get(String(s._id)) ?? 0) > 0
     )
     .map((s) => ({ stateId: String(s._id), countryId: String(s.countryId) }));
-  const [enactedPolicies, statePublicBudgets, claimedStatePublicFunding] = await Promise.all([
-    loadEnactedTransportPolicyLevels(db),
+  const [{ enactedPolicies, claimedStatePublicFunding }, statePublicBudgets] = await Promise.all([
+    input.prefetched ?? prefetchPublicTransitReads(db, input.worldEpoch, input.turn),
     transportStates.length > 0
       ? loadStatePublicFundingBudgets(db, transportStates)
-      : Promise.resolve(new Map<string, StateBudgetCashSource>()),
-    readClaimedStatePublicFunding(db, input.worldEpoch, input.turn),
+      : new Map<string, StateBudgetCashSource>(),
   ]);
   const overlay = buildPublicTransitOverlay({
     ...input,
