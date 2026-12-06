@@ -6,6 +6,17 @@ import { bookKey } from "@/lib/market/producerMarket/bookKey";
 import { nextAutoAsk } from "@/lib/market/producerMarket/autoAskRules";
 import { belowMarketAskFloor } from "@/lib/market/producerMarket/rules/belowMarketFloor";
 
+export const rustBinaryFillViews = new WeakMap<
+  readonly unknown[],
+  {
+    fillsU32: Uint32Array;
+    fillsF64: Float64Array;
+    supSetTable: readonly (readonly string[])[];
+    books: readonly string[];
+    states: readonly string[];
+  }
+>();
+
 export interface ProducerOffer {
   id: string;
   accountId: string;
@@ -518,8 +529,37 @@ export function forEachProducerTradeFlowIndexed(
   >();
 
   const fills = receipt.fills;
+  const binary = rustBinaryFillViews.get(fills);
+  const binaryFill: ProducerTradeReceipt["fills"][number] = {
+    orderId: "",
+    kind: "sale",
+    unitPrice: 0,
+    units: 0,
+  };
   for (let fillIdx = 0; fillIdx < fills.length; fillIdx++) {
-    const fill = fills[fillIdx]!;
+    let fill = binary ? binaryFill : fills[fillIdx]!;
+    if (binary) {
+      const u = fillIdx * 8;
+      const f = fillIdx * 3;
+      const words = binary.fillsU32;
+      const flags = words[u + 1];
+      const oi = words[u];
+      binaryFill.orderId = ordersArr[oi]!.id;
+      binaryFill.kind = (flags & 1) !== 0 ? "internalTransfer" : "sale";
+      binaryFill.unitPrice = binary.fillsF64[f];
+      binaryFill.units = binary.fillsF64[f + 1];
+      const reservedUnits = binary.fillsF64[f + 2];
+      binaryFill.reservedUnits = Number.isNaN(reservedUnits) ? undefined : reservedUnits;
+      binaryFill.sellerState =
+        words[u + 4] === 0xffffffff ? undefined : binary.states[words[u + 4]];
+      binaryFill.homeCountry = (flags & 2) !== 0 ? true : undefined;
+      binaryFill.spillBook = words[u + 5] === 0xffffffff ? undefined : binary.books[words[u + 5]];
+      binaryFill.supplierOfferIds =
+        words[u + 6] === 0xffffffff ? undefined : binary.supSetTable[words[u + 6]];
+      binaryFill.ownTier = (flags & 8) !== 0 ? (((flags >> 4) & 3) as 0 | 1 | 2) : undefined;
+      binaryFill.skipOutsideFirst = (flags & 4) !== 0 ? true : undefined;
+      fill = binaryFill;
+    }
     const reserved = fill.reservedUnits ?? fill.units;
     if (!Number.isFinite(reserved) || reserved < fill.units)
       throw new Error("Invalid producer trade reservation");
@@ -577,7 +617,7 @@ export function forEachProducerTradeFlowIndexed(
       continue;
     }
 
-    const ordIdx = orderIdxById.get(fill.orderId);
+    const ordIdx = binary ? binary.fillsU32[fillIdx * 8] : orderIdxById.get(fill.orderId);
     if (ordIdx === undefined) throw new Error("Missing producer trade order");
     const order = ordersArr[ordIdx]!;
     const bId = fill.spillBook

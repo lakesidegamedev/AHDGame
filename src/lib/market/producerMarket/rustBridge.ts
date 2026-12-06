@@ -7,7 +7,12 @@ import {
 import { bookKey } from "./bookKey";
 import { registerRustBinaryFills } from "./receiptBinaryFills";
 import { sortFundedCountryBookRows, type FundedCountryBookRow } from "./fundedBookRules";
-import { compareId, nonNegative, type ProducerTradeReceipt } from "./producerQuotes";
+import {
+  compareId,
+  nonNegative,
+  rustBinaryFillViews,
+  type ProducerTradeReceipt,
+} from "./producerQuotes";
 import type { ProducerMarketResult, SettleProducerMarketStageContext } from "./rules";
 
 export { rustProducerMarketMode, type RustProducerMarketMode };
@@ -76,7 +81,8 @@ export interface PreparedBinMarketBinding {
   settle_full(flags: number): Uint8Array;
   encode_last_output(): Uint8Array;
   trade_flow_summary(orderKinds: Uint32Array, kindCount: number): Float64Array;
-  wide_seeded_fills(): Float64Array;
+  set_trade_flow_kinds(orderKinds: Uint32Array, kindCount: number): void;
+  wide_seeded_fills(wideBookIds: Uint32Array): Float64Array;
 }
 
 let cachedModule: ProducerMarketWasmModule | null | undefined;
@@ -133,6 +139,7 @@ const HF_OWN_SITES_FIRST = 1 << 2;
 export const HF_TRACK_INTERNAL_DELIV = 1 << 3;
 export const HF_OMIT_RECEIPT_FILLS = 1 << 4;
 export const HF_SKIP_PRICES = 1 << 8;
+export const HF_TRACK_TRADE_FLOWS = 1 << 9;
 const HF_HAS_DEMAND_CURVE = 1 << 5;
 const HF_HAS_PREF_FACTORS = 1 << 6;
 const HF_HAS_BLOCKED_PAIRS = 1 << 7;
@@ -901,11 +908,14 @@ export function unpackRustMarket(
 
   const fillsF64 = outF64.subarray(rf, rf + outNumFills * 3);
   const fillsU32 = outU32.subarray(fillsU32Base, fillsU32Base + outNumFills * 8);
-  const fills: ProducerTradeReceipt["fills"] = new Array(outNumFills);
-  for (let i = 0; i < outNumFills; i++) {
-    const unitPrice = outF64[rf++];
-    const units = outF64[rf++];
-    const reservedUnits = outF64[rf++];
+  const backing: ProducerTradeReceipt["fills"] = new Array(outNumFills);
+  const materializeFill = (i: number): ProducerTradeReceipt["fills"][number] => {
+    const existing = backing[i];
+    if (existing) return existing;
+    const fb = i * 3;
+    const unitPrice = fillsF64[fb];
+    const units = fillsF64[fb + 1];
+    const reservedUnits = fillsF64[fb + 2];
     const ub = fillsU32Base + i * 8;
     const oi = outU32[ub];
     const fl = outU32[ub + 1];
@@ -931,8 +941,49 @@ export function unpackRustMarket(
       if ((fl & FL_SKIP_OUTSIDE_FIRST) !== 0) fill.skipOutsideFirst = true;
     }
     if (supSetIdx !== NONE) fill.supplierOfferIds = supSetTable[supSetIdx];
-    fills[i] = fill;
-  }
+    backing[i] = fill;
+    return fill;
+  };
+  const fills: ProducerTradeReceipt["fills"] =
+    outNumFills < 129
+      ? backing
+      : new Proxy(backing, {
+          has(target, key) {
+            if (typeof key === "string") {
+              const index = Number(key);
+              if (
+                Number.isInteger(index) &&
+                index >= 0 &&
+                index < outNumFills &&
+                String(index) === key
+              )
+                return true;
+            }
+            return Reflect.has(target, key);
+          },
+          get(target, key, receiver) {
+            if (typeof key === "string") {
+              const index = Number(key);
+              if (
+                Number.isInteger(index) &&
+                index >= 0 &&
+                index < outNumFills &&
+                String(index) === key
+              )
+                return materializeFill(index);
+            }
+            return Reflect.get(target, key, receiver);
+          },
+        });
+  if (outNumFills < 129) for (let i = 0; i < outNumFills; i++) materializeFill(i);
+  rf += outNumFills * 3;
+  rustBinaryFillViews.set(fills, {
+    fillsU32,
+    fillsF64,
+    supSetTable,
+    books: bookList,
+    states: stateList,
+  });
   registerRustBinaryFills(fills, {
     count: outNumFills,
     fillsU32,

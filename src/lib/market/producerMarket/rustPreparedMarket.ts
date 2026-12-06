@@ -3,6 +3,7 @@ import {
   HF_SKIP_PRICES,
   HF_TRACK_COUNTRY_BOOKS,
   HF_TRACK_INTERNAL_DELIV,
+  HF_TRACK_TRADE_FLOWS,
   NONE,
   OF_WHOLE_UNITS,
   marketOfferUnitsSlot,
@@ -83,6 +84,7 @@ export class PreparedRustMarket {
   private readonly ordersByQtyGroup = new Map<number, number[]>();
   private readonly orderKindIds: Uint32Array;
   private readonly kindLabels: string[] = [];
+  private readonly wideBookIds: Uint32Array;
   private readonly accountIds: string[];
   private readonly templateIds: Set<string>;
   private spilloverUnitsByOrder: ReadonlyMap<string, number> | undefined;
@@ -112,6 +114,10 @@ export class PreparedRustMarket {
       }
       return id;
     });
+    this.wasmMarket.set_trade_flow_kinds(this.orderKindIds, Math.max(1, this.kindLabels.length));
+    this.wideBookIds = Uint32Array.from(
+      packed.bookList.flatMap((book, index) => (book.startsWith("wide:") ? [index] : []))
+    );
     this.creditStart = input.accounts.length;
     for (let i = 0; i < input.orders.length; i++) {
       if (input.orders[i].wholeUnits) this.wholeOrderFlags.push(marketOrderFlagsSlot(packed, i));
@@ -421,7 +427,8 @@ export class PreparedRustMarket {
       this.baseFlags |
       (trackCountryBooks === true ? HF_TRACK_COUNTRY_BOOKS : 0) |
       (omitReceiptFills ? HF_OMIT_RECEIPT_FILLS : 0) |
-      (skipPrices ? HF_SKIP_PRICES : 0);
+      (skipPrices ? HF_SKIP_PRICES : 0) |
+      (!omitReceiptFills ? HF_TRACK_TRADE_FLOWS : 0);
     this.flushPatches();
     const bytes = this.wasmMarket.settle_full(flags);
     return this.decodeFullPass(bytes, { trackCountryBooks, omitReceiptFills, skipPrices });
@@ -497,7 +504,7 @@ export class PreparedRustMarket {
   }
 
   wideSeededFills(): Map<string, { units: number; cost: number }> {
-    const values = this.wasmMarket.wide_seeded_fills();
+    const values = this.wasmMarket.wide_seeded_fills(this.wideBookIds);
     const out = new Map<string, { units: number; cost: number }>();
     for (let i = 0; i < values.length; i += 3)
       out.set(this.input.orders[values[i]].id, { units: values[i + 1], cost: values[i + 2] });
