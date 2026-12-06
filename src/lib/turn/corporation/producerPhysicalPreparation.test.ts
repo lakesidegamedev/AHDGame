@@ -107,8 +107,8 @@ describe("physical producer preparation", () => {
     expect(scratch.marketsByTech.get(tech)?.size).toBe(2);
 
     for (const location of [
-      { stateId: "TX", countryId: "US" },
-      { stateId: "CA", countryId: "DE" },
+      { stateId: "TX", countryId: "US" as const },
+      { stateId: "CA", countryId: "DE" as const },
     ]) {
       const locationSector = { ...sector, ...location };
       const cached = prepareProducerPhysicalSector({

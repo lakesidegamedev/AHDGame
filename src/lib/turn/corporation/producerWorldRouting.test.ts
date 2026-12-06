@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import { buildWorldRouteOffers } from "./producerWorldRouting";
 
 describe("buildWorldRouteOffers", () => {
@@ -11,7 +10,7 @@ describe("buildWorldRouteOffers", () => {
         { commodity: "electricity", book: "state:CA" },
         { commodity: "food", book: "world" },
       ],
-    } as ProductionPlan;
+    };
     const offers = buildWorldRouteOffers(
       [{ plan }],
       [{ id: "background:DE:steel", commodity: "steel", countryId: "DE" }],

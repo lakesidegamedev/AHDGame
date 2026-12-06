@@ -1,8 +1,9 @@
-import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import type { RouteOffer } from "@/lib/market/producerMarket/routeRules";
 
 export function buildWorldRouteOffers(
-  producers: readonly { plan: ProductionPlan }[],
+  producers: readonly {
+    plan: { id: string; outputs: readonly { commodity: string; book: string }[] };
+  }[],
   backgroundOffers: readonly { id: string; commodity: string; countryId?: string }[],
   planCountry: ReadonlyMap<string, string>
 ): RouteOffer[] {
