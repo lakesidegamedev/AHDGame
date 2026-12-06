@@ -4,6 +4,7 @@ import { belowMarketAskFloor } from "./rules/belowMarketFloor";
 
 export interface CompiledQuoteBook {
   demandPrices: number[];
+  demandVolumes: number[];
   demandAfter: number[];
   maxPositiveDemandPrice: number;
   demandOwners: ReadonlyMap<string, ReadonlyMap<number, number>>;
@@ -13,7 +14,7 @@ export interface CompiledQuoteBook {
   supplyBefore: number[];
   supplyAfter: number[];
   laneCandidates: number[];
-  laneDemandAfter: number[];
+  laneDemandIndices: number[];
   laneSupplyBefore: number[];
   laneSupplyTied: number[];
   laneSupplyAfter: number[];
@@ -21,12 +22,13 @@ export interface CompiledQuoteBook {
 
 export function compileLaneQuoteBooks(
   demandBooks: QuoteVolumes,
-  supplyBooks: QuoteVolumes
+  supplyBooks: ReadonlyMap<string, { levels: ReadonlyMap<number, number>; sortedPrices: number[] }>
 ): Map<string, CompiledQuoteBook> {
   const compiled = new Map<string, CompiledQuoteBook>();
   for (const [lane, supply] of supplyBooks) {
     const demand = demandBooks.get(lane);
     const demandPrices = demand?.sortedPrices ?? [];
+    const demandVolumes = demandPrices.map((price) => demand!.levels.get(price)!);
     const supplyPrices = supply.sortedPrices;
     const supplyVolumes = supplyPrices.map((price) => supply.levels.get(price)!);
     const scalarSupplyExact =
@@ -47,7 +49,7 @@ export function compileLaneQuoteBooks(
     for (let i = supplyPrices.length - 1; i >= 0; i--)
       supplyAfter[i] = supplyAfter[i + 1] + supplyVolumes[i];
     const laneCandidates: number[] = [];
-    const laneDemandAfter: number[] = [];
+    const laneDemandIndices: number[] = [];
     const laneSupplyBefore: number[] = [];
     const laneSupplyTied: number[] = [];
     const laneSupplyAfter: number[] = [];
@@ -60,7 +62,7 @@ export function compileLaneQuoteBooks(
           ? demandPrices[di]
           : supplyPrices[si];
       laneCandidates.push(price);
-      laneDemandAfter.push(demandAfter[di]);
+      laneDemandIndices.push(di);
       laneSupplyBefore.push(supplyBefore[si]);
       laneSupplyTied.push(supplyPrices[si] === price ? supplyVolumes[si] : 0);
       laneSupplyAfter.push(supplyAfter[si]);
@@ -69,6 +71,7 @@ export function compileLaneQuoteBooks(
     }
     compiled.set(lane, {
       demandPrices,
+      demandVolumes,
       demandAfter,
       maxPositiveDemandPrice,
       demandOwners: demand?.owners ?? new Map(),
@@ -78,7 +81,7 @@ export function compileLaneQuoteBooks(
       supplyBefore,
       supplyAfter,
       laneCandidates,
-      laneDemandAfter,
+      laneDemandIndices,
       laneSupplyBefore,
       laneSupplyTied,
       laneSupplyAfter,
@@ -95,13 +98,7 @@ export function quoteProducerOnLaneBook(
   ownUnits: number,
   exact: () => ReturnType<typeof quoteProducer>
 ): ReturnType<typeof quoteProducer> {
-  if (
-    !book ||
-    input.policy.kind !== "automatic" ||
-    input.autoAsk ||
-    (book.demandOwners.get(sellerAccountId)?.size ?? 0) > 0
-  )
-    return exact();
+  if (!book || input.policy.kind !== "automatic" || input.autoAsk) return exact();
   const reference = nonNegative(input.referenceUnitPrice, "reference price");
   const variable = nonNegative(input.variableUnitCost, "variable unit cost");
   const fixed = nonNegative(input.fixedCost, "fixed cost");
@@ -134,6 +131,15 @@ export function quoteProducerOnLaneBook(
   const minAskFloor = Math.max(postureFloor, costFloor);
   const ceiling = Math.max(undercut, minAskFloor);
   const candidates = book.laneCandidates;
+  const ownDemand = book.demandOwners.get(sellerAccountId);
+  let demandAfter = book.demandAfter;
+  if (ownDemand?.size) {
+    demandAfter = new Array<number>(book.demandPrices.length + 1).fill(0);
+    for (let i = book.demandPrices.length - 1; i >= 0; i--)
+      demandAfter[i] =
+        demandAfter[i + 1] +
+        Math.max(0, book.demandVolumes[i] - (ownDemand.get(book.demandPrices[i]) ?? 0));
+  }
   let lo = 0;
   let hi = candidates.length;
   while (lo < hi) {
@@ -151,6 +157,7 @@ export function quoteProducerOnLaneBook(
   hi = bound;
   let bestPrice = 0;
   let bestSold = 0;
+  let anySold = false;
   let bestProfit = -Infinity;
   let runnerProfit = -Infinity;
   const score = (
@@ -169,6 +176,7 @@ export function quoteProducerOnLaneBook(
       denominator > 0
         ? Math.min(units, (Math.max(0, reach - otherBefore) * units) / denominator)
         : 0;
+    if (sold > 0) anySold = true;
     const profit = sold * price - variable * units - fixed;
     if (profit > bestProfit || (profit === bestProfit && price < bestPrice)) {
       if (bestPrice !== price) runnerProfit = Math.max(runnerProfit, bestProfit);
@@ -182,7 +190,7 @@ export function quoteProducerOnLaneBook(
   for (let i = lo; i < hi; i++)
     score(
       candidates[i],
-      book.laneDemandAfter[i],
+      demandAfter[book.laneDemandIndices[i]],
       book.laneSupplyBefore[i],
       book.laneSupplyTied[i],
       book.laneSupplyAfter[i]
@@ -204,7 +212,7 @@ export function quoteProducerOnLaneBook(
       else end = mid;
     }
     return [
-      book.demandAfter[d],
+      demandAfter[d],
       book.supplyBefore[s],
       book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
       book.supplyAfter[s],
@@ -214,26 +222,45 @@ export function quoteProducerOnLaneBook(
     const [reach, cheaper, tied, atOrAbove] = lookup(price);
     score(price, reach, cheaper, tied, atOrAbove);
   }
-  if (bestProfit - runnerProfit <= 1e-12) return exact();
-  const exactAt = (price: number): ReturnType<typeof quoteProducer> => {
-    let cheaper = 0;
-    let tied = 0;
-    let atOrAbove = 0;
+  if (bestProfit - runnerProfit <= 1e-12 && (anySold || lookup(minAskFloor)[0] > 0)) return exact();
+  let excludedSupply: { before: number[]; after: number[] } | undefined;
+  const supplyExcept = () => {
+    if (excludedSupply) return excludedSupply;
+    const excludedBefore = new Array<number>(book.supplyPrices.length + 1).fill(0);
+    const excludedAfter = new Array<number>(book.supplyPrices.length + 1).fill(0);
     for (let i = 0; i < book.supplyPrices.length; i++) {
       const current = book.supplyPrices[i];
       const volume = Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
-      if (current < price) cheaper += volume;
-      if (current === price) tied = volume;
+      excludedBefore[i + 1] = excludedBefore[i] + volume;
     }
     for (let i = book.supplyPrices.length - 1; i >= 0; i--) {
       const current = book.supplyPrices[i];
-      if (current < price) break;
-      atOrAbove += Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
+      excludedAfter[i] =
+        excludedAfter[i + 1] +
+        Math.max(0, book.supplyVolumes[i] - (current === ownPrice ? ownUnits : 0));
     }
+    excludedSupply = { before: excludedBefore, after: excludedAfter };
+    return excludedSupply;
+  };
+  const exactAt = (price: number): ReturnType<typeof quoteProducer> => {
+    const excluded = supplyExcept();
+    let lo = 0;
+    let hi = book.supplyPrices.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (book.supplyPrices[mid] < price) lo = mid + 1;
+      else hi = mid;
+    }
+    const before = excluded.before[lo];
+    const after = excluded.after[lo];
+    const tied =
+      book.supplyPrices[lo] === price
+        ? Math.max(0, book.supplyVolumes[lo] - (ownPrice === price ? ownUnits : 0))
+        : 0;
     const reach = lookup(price)[0];
-    const denominator = units + (input.competitorsMatch ? atOrAbove : tied);
+    const denominator = units + (input.competitorsMatch ? after : tied);
     const sold =
-      denominator > 0 ? Math.min(units, (Math.max(0, reach - cheaper) * units) / denominator) : 0;
+      denominator > 0 ? Math.min(units, (Math.max(0, reach - before) * units) / denominator) : 0;
     return {
       unitPrice: price,
       breakEvenUnitPrice: breakEven,
@@ -288,7 +315,7 @@ export function quoteProducerOnLaneBook(
   for (let i = lo; i < hi; i++)
     tieScore(
       candidates[i],
-      book.laneDemandAfter[i],
+      demandAfter[book.laneDemandIndices[i]],
       book.laneSupplyBefore[i],
       book.laneSupplyTied[i],
       book.laneSupplyAfter[i]
