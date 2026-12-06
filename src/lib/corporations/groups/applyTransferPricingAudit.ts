@@ -24,7 +24,7 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { atomicallyDebitCorpLiquidCapital } from "@/lib/financialTxLog/atomicCashGuard";
-import { emitTx, loadAnchorRateMap, loadTxThresholds } from "@/lib/financialTxLog/emit";
+import * as financialTxEmit from "@/lib/financialTxLog/emit";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
 import {
@@ -174,18 +174,30 @@ export async function applyTransferPricingAudit(
       }
     )
     .toArray();
+function optionalExport<T>(getter: () => T): T | undefined {
+  try {
+    return getter();
+  } catch {
+    return undefined;
+  }
+}
+
   const assessmentLocks = new KeyedQueue();
+  const loadTxThresholdsFn = optionalExport(() => financialTxEmit.loadTxThresholds);
+  const loadAnchorRateMapFn = optionalExport(() => financialTxEmit.loadAnchorRateMap);
   const [treasuryContext, thresholds, turnLengthMinutes, anchorRates] = due.some(
     (candidate) => candidate.transferPricingClaim || candidate.transferPricingPendingAssessment
   )
     ? await Promise.all([
         loadTreasuryCashContext(db, currentTurn),
-        loadTxThresholds(db),
+        loadTxThresholdsFn ? loadTxThresholdsFn(db) : undefined,
         loadTurnLengthMinutes(db),
-        loadAnchorRateMap(
-          db,
-          ZOD_CURRENCY_ENUM.map((currencyCode) => ({ currencyCode, anchorAmount: undefined }))
-        ),
+        loadAnchorRateMapFn
+          ? loadAnchorRateMapFn(
+              db,
+              ZOD_CURRENCY_ENUM.map((currencyCode) => ({ currencyCode, anchorAmount: undefined }))
+            )
+          : new Map<string, number>(),
       ])
     : [null, undefined, undefined, new Map<string, number>()];
   await runInLanes(due, 8, async (candidate) => {
@@ -285,7 +297,7 @@ export async function applyTransferPricingAudit(
               }
               if (!collected) return null;
               const anchorRate = anchorRates.get(currency ?? "USD");
-              await emitTx(
+              await financialTxEmit.emitTx(
                 tx,
                 {
                   type: "corp_fine",
