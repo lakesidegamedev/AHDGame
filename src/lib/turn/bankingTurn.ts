@@ -309,7 +309,7 @@ async function runBankingTurn(
   const passCaches: BankPassCaches = {
     npcShareByBankId,
     cbById,
-    premiumReceiptByKey: await premiumReceiptPromise,
+    premiumReceiptByKey: new Map(),
     npcLoanInterestEntries: [],
   };
   let lockKeysByBank: Map<string, string[]>;
@@ -322,6 +322,7 @@ async function runBankingTurn(
       legacyReceipts,
       turnLengthMinutes,
       npcBulkInputs,
+      premiumReceipts,
     ] = await Promise.all([
       loadBankPassLocksAndDepositors(db, turn, depositTakers),
       corporateSectorsCollection(db)
@@ -359,7 +360,9 @@ async function runBankingTurn(
           charteredTurn: charter.charteredTurn,
         }))
       ),
+      premiumReceiptPromise,
     ]);
+    passCaches.premiumReceiptByKey = premiumReceipts;
     passCaches.npcBulkInputsByBank = npcBulkInputs;
     passCaches.turnLengthMinutes = turnLengthMinutes;
     passCaches.initializedInsuranceFunds = new Set();
@@ -385,10 +388,15 @@ async function runBankingTurn(
     passCaches.txThresholds = txThresholds;
     passCaches.eraUnitScale = eraUnitScale;
   } else {
-    const locksAndDepositors = await loadBankPassLocksAndDepositors(db, turn, depositTakers);
+    const [locksAndDepositors, premiumReceipts] = await Promise.all([
+      loadBankPassLocksAndDepositors(db, turn, depositTakers),
+      premiumReceiptPromise,
+    ]);
+    passCaches.premiumReceiptByKey = premiumReceipts;
     lockKeysByBank = locksAndDepositors.lockKeysByBank;
     passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
   }
+  let referenceContextPromise: ReturnType<typeof loadIncomePayoutReferenceContext> | undefined;
   if (policy.savingsAccounts === "authoritative" && passCaches.depositorsByBankKey) {
     const depositorTargets = new Map<
       string,
@@ -401,17 +409,19 @@ async function runBankingTurn(
           ownerCollection: "characters",
         });
     if (depositorTargets.size > 0)
-      passCaches.referenceContext = await loadIncomePayoutReferenceContext(
+      referenceContextPromise = loadIncomePayoutReferenceContext(
         db,
         [...depositorTargets.values()],
         turn
       );
     passCaches.depositInterestEntries = [];
   }
-  const [insuredCaps, insuranceFunds] = await Promise.all([
+  const [insuredCaps, insuranceFunds, referenceContext] = await Promise.all([
     insuredCapPromise,
     insuranceFundPromise,
+    referenceContextPromise,
   ]);
+  passCaches.referenceContext = referenceContext;
   passCaches.insuredCapByCurrency = new Map(insuredCaps);
   passCaches.insuranceFundByCurrency = new Map(insuranceFunds);
   const stageLocks = new KeyedQueue();
