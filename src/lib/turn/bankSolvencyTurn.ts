@@ -7,7 +7,7 @@ import { ensureBankFailureResponseWindow } from "@/lib/crises/bankFailureRespons
  */
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types";
-import type { BankCharter, BankLoan } from "@/lib/db/types/bank";
+import type { BankCharter } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -28,6 +28,7 @@ import {
   markBook,
 } from "@/lib/banking/propTrading";
 import { getReserveRequirement } from "@/lib/banking/reserves";
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { discountWindowStigma } from "@/lib/banking/discountWindow";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
 import { charterMay } from "@/lib/banking/rules/capabilities";
@@ -153,12 +154,39 @@ export async function processBankSolvencyTurn(
   const summary: BankSolvencyTurnSummary = { ...ZERO_SUMMARY };
 
   if (candidates.length > 0) {
-    const reserveByCurrency = new Map<CurrencyCode, number>();
+    const currencies = [
+      ...new Set(candidates.map((corp) => corp.bankCharter!.currency as CurrencyCode)),
+    ];
+    const [reservePairs, loanExposureByBank] = await Promise.all([
+      Promise.all(
+        currencies.map(
+          async (currency) => [currency, await getReserveRequirement(db, currency)] as const
+        )
+      ),
+      loadLoanExposureByBank(db, candidates, turn),
+    ]);
+    const reserveByCurrency = new Map<CurrencyCode, number>(reservePairs);
     const evals: EvalResult[] = [];
+    const evaluated = new Map<string, NonNullable<Awaited<ReturnType<typeof evaluateOneBank>>>>();
+    const centralBankLocks = new KeyedQueue();
 
     const solvencyStarted = Date.now();
+    await runInLanes(candidates, 8, async (corp) => {
+      await centralBankLocks.run([`centralBanks:${corp.bankCharter!.currency}`], async () => {
+        const result = await evaluateOneBank(
+          db,
+          turn,
+          corp,
+          reserveByCurrency,
+          loanExposureByBank,
+          policy
+        );
+        if (!result) return;
+        evaluated.set(corp._id.toString(), result);
+      });
+    });
     for (const corp of candidates) {
-      const result = await evaluateOneBank(db, turn, corp, reserveByCurrency, policy);
+      const result = evaluated.get(corp._id.toString());
       if (!result) continue;
       evals.push(result.row);
       summary.banksEvaluated += 1;
@@ -306,6 +334,7 @@ async function evaluateOneBank(
   turn: number,
   corp: Corporation,
   reserveByCurrency: Map<CurrencyCode, number>,
+  loanExposureByBank: Map<string, LoanExposure>,
   policy: BankingPolicySnapshot
 ): Promise<{ row: EvalResult; forcedLiquidation: boolean } | null> {
   const propEnabled = policy.propTrading;
@@ -408,14 +437,9 @@ async function evaluateOneBank(
   }
   const reserveRatioRequired = reserveByCurrency.get(currency) ?? 0;
 
-  const [arrearsOutstanding, retailDefaultsLastTurn, interbankDefaultsLastTurn] = await Promise.all(
-    [
-      sumLoanOutstanding(db, corp._id, { status: "arrears" }),
-      sumLoanOutstanding(db, corp._id, { status: "defaulted", lastProcessedTurn: turn }),
-      sumInterbankDefaultsLastTurn(db, corp._id, turn),
-    ]
-  );
-  const defaultsLastTurn = retailDefaultsLastTurn + interbankDefaultsLastTurn;
+  const exposure = loanExposureByBank.get(corp._id.toString());
+  const arrearsOutstanding = exposure?.arrears ?? 0;
+  const defaultsLastTurn = (exposure?.retailDefaults ?? 0) + (exposure?.interbankDefaults ?? 0);
 
   const postedCapital = Math.max(0, charter.postedCapital ?? 0);
   const { confidence, band } = computeConfidence({
@@ -708,46 +732,63 @@ async function writeOffLenderSideInterbankOnFailure(
   );
 }
 
-async function sumLoanOutstanding(
-  db: Db,
-  bankCorporationId: ObjectId,
-  filter: { status: BankLoan["status"]; lastProcessedTurn?: number }
-): Promise<number> {
-  const match: Record<string, unknown> = {
-    bankCorporationId,
-    status: filter.status,
-    borrowerType: { $in: ["character", "corporation"] },
-  };
-  if (filter.lastProcessedTurn !== undefined) {
-    match.lastProcessedTurn = filter.lastProcessedTurn;
-  }
-  const rows = await bankLoansCollection(db)
-    .aggregate<{ total: number }>([
-      { $match: match },
-      { $group: { _id: null, total: { $sum: "$outstanding" } } },
-    ])
-    .toArray();
-  const total = rows[0]?.total ?? 0;
-  return typeof total === "number" && Number.isFinite(total) ? total : 0;
-}
+type LoanExposure = { arrears: number; retailDefaults: number; interbankDefaults: number };
 
-async function sumInterbankDefaultsLastTurn(
+async function loadLoanExposureByBank(
   db: Db,
-  lenderCorporationId: ObjectId,
+  candidates: readonly Corporation[],
   turn: number
-): Promise<number> {
-  const rows = await interbankLoansCollection(db)
-    .aggregate<{ total: number }>([
-      {
-        $match: {
-          lenderCorporationId,
-          status: "defaulted",
-          lastProcessedTurn: turn,
+): Promise<Map<string, LoanExposure>> {
+  const ids = candidates.map((corp) => corp._id);
+  const [retailRows, interbankRows] = await Promise.all([
+    bankLoansCollection(db)
+      .aggregate<{ _id: { bankCorporationId: ObjectId; status: string }; total: number }>([
+        {
+          $match: {
+            bankCorporationId: { $in: ids },
+            borrowerType: { $in: ["character", "corporation"] },
+            $or: [{ status: "arrears" }, { status: "defaulted", lastProcessedTurn: turn }],
+          },
         },
-      },
-      { $group: { _id: null, total: { $sum: "$outstanding" } } },
-    ])
-    .toArray();
-  const total = rows[0]?.total ?? 0;
-  return typeof total === "number" && Number.isFinite(total) ? total : 0;
+        {
+          $group: {
+            _id: { bankCorporationId: "$bankCorporationId", status: "$status" },
+            total: { $sum: "$outstanding" },
+          },
+        },
+      ])
+      .toArray(),
+    interbankLoansCollection(db)
+      .aggregate<{ _id: ObjectId; total: number }>([
+        {
+          $match: {
+            lenderCorporationId: { $in: ids },
+            status: "defaulted",
+            lastProcessedTurn: turn,
+          },
+        },
+        { $group: { _id: "$lenderCorporationId", total: { $sum: "$outstanding" } } },
+      ])
+      .toArray(),
+  ]);
+  const exposures = new Map<string, LoanExposure>();
+  const forBank = (id: string) => {
+    const existing = exposures.get(id);
+    if (existing) return existing;
+    const created = { arrears: 0, retailDefaults: 0, interbankDefaults: 0 };
+    exposures.set(id, created);
+    return created;
+  };
+  for (const row of retailRows) {
+    if (!row._id?.bankCorporationId) continue;
+    const exposure = forBank(String(row._id.bankCorporationId));
+    const total = Number.isFinite(row.total) ? row.total : 0;
+    if (row._id.status === "arrears") exposure.arrears = total;
+    if (row._id.status === "defaulted") exposure.retailDefaults = total;
+  }
+  for (const row of interbankRows) {
+    if (!row._id) continue;
+    forBank(String(row._id)).interbankDefaults = Number.isFinite(row.total) ? row.total : 0;
+  }
+  return exposures;
 }

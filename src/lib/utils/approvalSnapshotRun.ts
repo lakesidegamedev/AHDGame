@@ -16,7 +16,16 @@ import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";
 import { WAR_DEFEAT_WINDOW_TURNS } from "@/lib/military/rules/warDefeat";
 import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
-import { snapshotApprovalHistory } from "@/lib/utils/governmentApproval";
+import {
+  loadElectorateGroups,
+  snapshotApprovalHistory,
+  type ApprovalSnapshotWorldReads,
+} from "@/lib/utils/governmentApproval";
+import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
+import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
+import type { GovernorAddress } from "@/lib/db/types";
 import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 import {
   belligerentsOf,
@@ -75,6 +84,12 @@ export async function snapshotApprovalsForTurn(
     bankFailures,
     marketAdjustment,
     fiscalConsolidation,
+    gameStateDoc,
+    worldStates,
+    worldMetrics,
+    groupsByState,
+    addresses,
+    formations,
   ] = await Promise.all([
     getConflictsCollection(db)
       .find({
@@ -102,7 +117,69 @@ export async function snapshotApprovalsForTurn(
     loadBankFailureEffects(db, turn, bankFailurePolitics),
     loadMarketAdjustmentEffects(db, turn, marketAdjustmentStage),
     loadFiscalConsolidationApprovalEffects(db, turn),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          currentYear: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          manuallyEnabledSeats: 1,
+          preset: 1,
+        },
+      }
+    ),
+    statesCollection<{ _id: string; countryId: string; population?: number }>(db)
+      .find({}, { projection: { _id: 1, countryId: 1, population: 1 } })
+      .toArray(),
+    findMergedRegionMetricsMany(db, {}),
+    loadElectorateGroups(db, {}),
+    governorAddressesCollection<GovernorAddress>(db)
+      .find(
+        { "approvalEffect.expiresAtTurn": { $gt: turn } },
+        {
+          projection: {
+            countryId: 1,
+            stateId: 1,
+            title: 1,
+            deliveredByName: 1,
+            approvalEffect: 1,
+          },
+        }
+      )
+      .toArray(),
+    getGovernmentFormationsCollection(db)
+      .find({}, { projection: { formedTurn: 1 } })
+      .toArray(),
   ]);
+
+  const statesByCountry: ApprovalSnapshotWorldReads["statesByCountry"] = new Map();
+  for (const state of worldStates) {
+    const list = statesByCountry.get(state.countryId) ?? [];
+    list.push(state);
+    statesByCountry.set(state.countryId, list);
+  }
+  const metricsByCountry: ApprovalSnapshotWorldReads["metricsByCountry"] = new Map();
+  for (const metric of worldMetrics) {
+    if (!metric.countryId) continue;
+    const list = metricsByCountry.get(metric.countryId) ?? [];
+    list.push(metric);
+    metricsByCountry.set(metric.countryId, list);
+  }
+  const addressesByCountry: ApprovalSnapshotWorldReads["addressesByCountry"] = new Map();
+  for (const address of addresses) {
+    const list = addressesByCountry.get(address.countryId) ?? [];
+    list.push(address);
+    addressesByCountry.set(address.countryId, list);
+  }
+  const world: ApprovalSnapshotWorldReads = {
+    gameStateDoc,
+    statesByCountry,
+    metricsByCountry,
+    groupsByState,
+    addressesByCountry,
+    formationsByCountry: new Map(formations.map((formation) => [formation._id, formation])),
+  };
 
   const known = (id: unknown): id is CountryId => typeof id === "string" && id in COUNTRY_CONFIGS;
   const conflictsByCountry = new Map<CountryId, ConflictDoc[]>();
@@ -135,7 +212,8 @@ export async function snapshotApprovalsForTurn(
       turn,
       telemetryCtx,
       modifiers,
-      conflictsByCountry.get(id) ?? []
+      conflictsByCountry.get(id) ?? [],
+      world
     );
   });
 

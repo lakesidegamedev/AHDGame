@@ -5,6 +5,7 @@ import {
   LEDGER_TURNOVER_BY_TURN_COLLECTION,
   LEDGER_TURNOVER_LIVE_TURNS,
   loadLedgerTurnover,
+  loadLedgerTurnoverAndCount,
 } from "./ledgerTurnoverCache";
 
 const ACCOUNTS = ["corp:a:cash", "corp:b:cash", "treasury:US", "household:US"];
@@ -82,5 +83,21 @@ describe("loadLedgerTurnover", () => {
       .collection(LEDGER_TURNOVER_BY_TURN_COLLECTION)
       .docs.find((d) => d._id === 4);
     expect(empty?.accounts).toEqual([]);
+  });
+
+  it("keeps the window entry count exact across cache fills and late live writes", async () => {
+    const memory = seed([5, 6, 7, 8, 9, 10, 11]);
+    const db = memory as unknown as Db;
+    const first = await loadLedgerTurnoverAndCount(db, 6, 11);
+    expect(first.ledgerEntryCount).toBe(30);
+    expect(asMap(first.ledgerTurnover)).toEqual(direct(memory, 6, 11));
+
+    memory.collection("ledgerEntries").docs.push(entry(11, 99));
+    const second = await loadLedgerTurnoverAndCount(db, 6, 11);
+    expect(second.ledgerEntryCount).toBe(31);
+    expect(asMap(second.ledgerTurnover)).toEqual(direct(memory, 6, 11));
+
+    const next = await loadLedgerTurnoverAndCount(db, 7, 12);
+    expect(next.ledgerEntryCount).toBe(26);
   });
 });

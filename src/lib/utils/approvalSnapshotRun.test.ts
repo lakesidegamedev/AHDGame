@@ -5,6 +5,7 @@ import type { ConflictDoc } from "@/lib/db/types/conflict";
 
 vi.mock("@/lib/utils/governmentApproval", () => ({
   snapshotApprovalHistory: vi.fn().mockResolvedValue(undefined),
+  loadElectorateGroups: vi.fn().mockResolvedValue(new Map()),
 }));
 
 import { snapshotApprovalsForTurn } from "./approvalSnapshotRun";

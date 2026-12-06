@@ -44,6 +44,7 @@ export interface TurnPersistenceInputs {
   tradeClearing: ReturnType<typeof clearAllCommodities>;
   reachableBooks: ReturnType<typeof buildReachableBooks>;
   countries: CountryId[];
+  persistSourcing?: () => Promise<void>;
   /** Lane rules for the price-gap routing shadow (#4379); absent skips it. */
   tradeLanes?: {
     affinityFor: (commodity: CommodityType, exporter: CountryId, importer: CountryId) => number;
@@ -282,7 +283,13 @@ export async function persistTurnOutputs(
         })()
       : Promise.resolve();
 
-  await Promise.all([priceHistoryTask, flowLedgerTask, tradeSnapshotTask, corpOutputTask]);
+  await Promise.all([
+    priceHistoryTask,
+    flowLedgerTask,
+    tradeSnapshotTask,
+    corpOutputTask,
+    inputs.persistSourcing?.(),
+  ]);
 
   return { tradeClearedVolume: tradeSnapshot.world.clearedVolume };
 }

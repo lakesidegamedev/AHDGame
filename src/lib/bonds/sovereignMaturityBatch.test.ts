@@ -21,6 +21,8 @@ import { countRoundTrips } from "@/lib/test-utils/roundTripCounter";
 import { BOND_UNIT_FACE_VALUE, type Bond } from "@/lib/db/types/bond";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { KeyedQueue } from "@/lib/turn/settlementLanes";
+import { BASE_DEMAND } from "@/lib/sovereignDefault/constants";
+import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import type { PartialTxEntry } from "@/lib/turn/bondTurnLedger";
 import { settleSovereignBondMaturityBond } from "./sovereignMaturityBond";
 import { settleSovereignMaturityWaves } from "./sovereignMaturityBatch";
@@ -28,13 +30,16 @@ import {
   loadSovereignMaturityWave,
   planSovereignMaturityCountryWaves,
   planSovereignMaturityWave,
+  prepareSovereignPublicFloatNovationWave,
   sovereignMaturityWaveIneligibility,
   type SovereignMaturityPlan,
 } from "./sovereignMaturityWave";
 import { loadSovereignMaturityLiveTargets } from "./sovereignMaturityPayoutTargets";
 
 vi.mock("@/lib/db/runRequiredTransaction", () => ({
-  runRequiredTransaction: async (body: (session: unknown) => Promise<unknown>) => body({} as never),
+  runRequiredTransaction: vi.fn(async (body: (session: unknown) => Promise<unknown>) =>
+    body({} as never)
+  ),
 }));
 
 const TURN = 48;
@@ -65,6 +70,7 @@ interface BondSpec {
   countryIndex: number;
   holders: Array<{ kind: HolderKind; units: number; shared?: boolean; bankLot?: boolean }>;
   publicFloat?: number;
+  couponRate?: number;
   centralBankUnits?: number;
   forcedRollover?: boolean;
 }
@@ -220,7 +226,7 @@ function seedWorld(specs: BondSpec[]): World {
       countryId: country.countryId,
       currencyCode: country.currency,
       faceValue: BOND_UNIT_FACE_VALUE,
-      couponRate: 4,
+      couponRate: spec.couponRate ?? 4,
       maturityTurns: 48,
       issuedAtTurn: 0,
       maturityTurn: TURN,
@@ -420,7 +426,8 @@ function planForBond(bond: Bond): SovereignMaturityPlan {
 async function runMaturityPhase(
   world: World,
   mode: "perBond" | "wave",
-  turn = TURN
+  turn = TURN,
+  options: { batchNovation?: boolean; consolidateRollover?: boolean } = {}
 ): Promise<{ settled: Map<string, PartialTxEntry[] | null>; trips: number; summary: string }> {
   const counter = countRoundTrips(world.memory);
   const dueBonds = await world.db
@@ -457,6 +464,16 @@ async function runMaturityPhase(
       lanes: LANES,
     });
     for (const [bondId, entries] of result.settled) settled.set(bondId, entries);
+    const preFrozen = options.batchNovation
+      ? await prepareSovereignPublicFloatNovationWave(
+          world.db,
+          result.perBond,
+          maturityPlans,
+          live,
+          turn,
+          NOW
+        )
+      : undefined;
     for (const bond of result.perBond) {
       const plan = maturityPlans.get(bond._id.toHexString())!;
       settled.set(
@@ -472,6 +489,9 @@ async function runMaturityPhase(
           bondCcy: countryOf(bond).currency,
           budgetsWithBankClaims: new Set(live.budgetsWithBankClaims),
           liveTargets,
+          maturityWave: options.batchNovation ? live : undefined,
+          frozenQuote: preFrozen?.get(bond._id.toHexString()),
+          consolidateRollover: options.consolidateRollover,
         })
       );
     }
@@ -492,6 +512,8 @@ async function runMaturityPhase(
           bondCcy: countryOf(bond).currency,
           budgetsWithBankClaims: new Set(live.budgetsWithBankClaims),
           liveTargets,
+          maturityWave: options.batchNovation ? live : undefined,
+          consolidateRollover: options.consolidateRollover,
         })
       );
     }
@@ -664,6 +686,56 @@ describe("sovereign maturity wave", () => {
       "sovereign-maturity-wave:US:48:payout:0",
     ]);
     expect(waveReceipts.every((doc) => doc.status === "applied")).toBe(true);
+  }, 120_000);
+
+  it("batches two pool novations into one replacement and pays the residual claims", async () => {
+    const specs: BondSpec[] = [
+      { countryIndex: 0, holders: [{ kind: "character", units: 1 }], couponRate: 4.37 },
+      {
+        countryIndex: 0,
+        holders: [{ kind: "character", units: 1 }],
+        publicFloat: 2,
+        couponRate: 4.21,
+      },
+      {
+        countryIndex: 0,
+        holders: [{ kind: "character", units: 2 }],
+        publicFloat: 3,
+        couponRate: 4.13,
+      },
+      { countryIndex: 0, holders: [{ kind: "character", units: 2 }], couponRate: 4.33 },
+    ];
+    const baseline = seedWorld(specs);
+    const batched = seedWorld(specs);
+    for (const world of [baseline, batched])
+      await world.db
+        .collection<{ _id: string }>("bondMarketPools")
+        .updateOne({ _id: "USD" }, { $set: { appetiteByCountry: { US: BASE_DEMAND } } });
+    vi.mocked(runRequiredTransaction).mockClear();
+    const expected = await runMaturityPhase(baseline, "wave", TURN, {
+      consolidateRollover: true,
+    });
+    const perBondTransactions = vi.mocked(runRequiredTransaction).mock.calls.length;
+    vi.mocked(runRequiredTransaction).mockClear();
+    const actual = await runMaturityPhase(batched, "wave", TURN, {
+      batchNovation: true,
+      consolidateRollover: true,
+    });
+    expect(vi.mocked(runRequiredTransaction).mock.calls.length).toBeLessThan(perBondTransactions);
+    expect(entriesOf(actual.settled)).toEqual(entriesOf(expected.settled));
+    expect(economicState(batched)).toEqual(economicState(baseline));
+    const replacement = batched.memory
+      .collection("bonds")
+      .docs.filter((bond) => bond.issuedAtTurn === TURN);
+    expect(replacement).toHaveLength(1);
+    const statuses = batched.bonds.map((bond) => {
+      const row = batched.memory
+        .collection("bonds")
+        .docs.find((candidate) => String(candidate._id) === String(bond._id));
+      const claim = row?.sovereignMaturityClaim as Bond["sovereignMaturityClaim"] | undefined;
+      return claim?.publicFloatDisposition?.status;
+    });
+    expect(statuses.slice(1, 3)).toEqual(["applied", "applied"]);
   }, 120_000);
 
   it("keeps the per-bond path for the shapes a wave cannot express", async () => {

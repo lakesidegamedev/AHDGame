@@ -24,7 +24,7 @@ vi.mock("./withTurnValueSettlement", () => ({
   ) => work(db),
 }));
 /**
- * Unit tests for processBondTurn — bond interest, maturity, and default handling.
+ * Unit tests for processBondTurn: bond interest, maturity, and default handling.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
@@ -40,6 +40,7 @@ import { resetCorpFxRateCacheForTests } from "@/lib/currency/corporationCapital"
 // carries no per-test timeout, so no zombie can form. vi.mock is hoisted above
 // these imports, so every name below still resolves to its mock.
 import { processBondTurn } from "./bondTurn";
+import { drainDeferredTurnWork } from "./deferredTurnWork";
 import { processLegacyFederationServiceTurn } from "@/lib/world/succession/legacyServiceTurn";
 import { processContinuingFederationServiceTurn } from "@/lib/world/succession/continuingServiceTurn";
 import { getDb } from "@/lib/mongodb";
@@ -118,7 +119,7 @@ vi.mock("@/lib/constants/bonds", async (importOriginal) => ({
   calculateBondMarketPrice: vi.fn().mockReturnValue(1.02),
   calculateCreditScore: vi.fn().mockReturnValue({ rating: "BBB", score: 50 }),
   getBondCouponRate: vi.fn().mockReturnValue(5.0),
-  // LOCAL value per post-Task-18B convention — output is in bond.currencyCode,
+  // LOCAL value per post-Task-18B convention: output is in bond.currencyCode,
   // not ₳. bondTurn normalizes LOCAL → ₳ before feeding addCharPayment /
   // corpCouponCosts, which then re-multiply by destination FX.
   perTurnCouponPayment: vi.fn().mockReturnValue(10),
@@ -241,7 +242,10 @@ describe("processBondTurn", () => {
     }
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(async () => {
+    await drainDeferredTurnWork();
+    vi.unstubAllEnvs();
+  });
 
   it("returns zero counts when no active bonds exist", async () => {
     // bonds.find returns empty by default
@@ -880,7 +884,7 @@ describe("processBondTurn", () => {
 
     expect(result.couponsPaid).toBeGreaterThan(0);
     // V3 account wall: coupon income is an INVESTMENT return, credited to the
-    // NPP's personal forex account (nppInvestmentCashAnchor, ₳) — never to
+    // NPP's personal forex account (nppInvestmentCashAnchor, ₳): never to
     // campaign `funds` (see the nppPaymentsAnchor bulkWrite in bondTurn).
     expect(db.collectionMocks["npps"]!.bulkWrite).toHaveBeenCalled();
     const nppOps = db.collectionMocks["npps"]!.bulkWrite.mock.calls[0][0];
@@ -1170,7 +1174,7 @@ describe("processBondTurn", () => {
     // The pause skips `corporationTurn` (sector revenue, operating income,
     // dividends) but not bond servicing, so a paused corp keeps paying coupons
     // with its income switched off. Declaring it insolvent for the resulting
-    // cash hole blames the corp for the admin's pause — corporation #624 was
+    // cash hole blames the corp for the admin's pause: corporation #624 was
     // defaulted twice that way at turns 416 and 418. Settlement still runs;
     // only the decision to liquidate waits for corporations to be live again.
     function arrangeCashNegativeIssuer(paused: boolean) {
@@ -1349,7 +1353,7 @@ describe("processBondTurn", () => {
   it("anchor-normalizes LOCAL coupon before bond-country FX payout (forex)", async () => {
     // Post-Task-18B JP sovereign bond: perTurnCouponPayment mock = 10 (LOCAL JPY per unit).
     // bondTurn normalizes 10 JPY → 0.1 ₳ via JPY rate 100, then addCharPayment applies the
-    // same rate again to land ¥40 in currencyBalances.personal.JPY — i.e. the bond's native
+    // same rate again to land ¥40 in currencyBalances.personal.JPY: i.e. the bond's native
     // LOCAL coupon, NOT the pre-fix ¥4000 (which double-applied FX and over-paid by 100×).
     const charId = new ObjectId();
     const bond = {
@@ -1411,7 +1415,7 @@ describe("processBondTurn", () => {
     expect(jpyOp).toBeDefined();
     const jpyAmt = jpyOp!.updateOne!.update!.$inc!["currencyBalances.personal.JPY"];
     // LOCAL JPY at source = 10 × 4 = 40. After LOCAL → ₳ (÷100) and ₳ → JPY (×100)
-    // in addCharPayment, the holder lands at exactly ¥40 — the bond's face LOCAL
+    // in addCharPayment, the holder lands at exactly ¥40: the bond's face LOCAL
     // coupon. Pre-A13 (broken) this path produced ¥4000 via double FX.
     expect(jpyAmt).toBe(40);
   });
@@ -1810,7 +1814,7 @@ describe("processBondTurn", () => {
 
     // Post default-ordering fix the issuer is debited via Phase 2's unified
     // delta bulkWrite. Total = $10,000 face value (10 units × $1000) plus
-    // $100 turn coupon (10 units × mocked $10 coupon-per-unit) — both flow
+    // $100 turn coupon (10 units × mocked $10 coupon-per-unit): both flow
     // through the same per-corp delta so the default check observes them.
     const corpBulkWrite = db.collectionMocks["corporations"]!.bulkWrite;
     const allCorpOps = corpBulkWrite.mock.calls.flatMap(
@@ -1839,7 +1843,7 @@ describe("processBondTurn", () => {
     // Pre-fix Phase 2: bondTurn aggregated coupon costs into corpCouponCosts,
     // deducted them via $inc, and never emitted a tx row. Holder-side coupon
     // inflows were logged (per Phase 1), but the issuer's matching outflow
-    // was invisible — billions in coupon obligations went unaudited.
+    // was invisible: billions in coupon obligations went unaudited.
     const issuerCorpId = new ObjectId();
     const charHolderId = new ObjectId();
     const bondId = new ObjectId();
@@ -1967,7 +1971,7 @@ describe("processBondTurn", () => {
 
   it("emits a bond_maturity tx for the issuing corp paying out face value", async () => {
     // Pre-fix Phase 5: bondTurn deducted face value from the issuing corp's
-    // liquidCapital silently — no financialTxLog row recorded the outflow.
+    // liquidCapital silently: no financialTxLog row recorded the outflow.
     // Holder-side rows captured inflows, but the corp's matching debit was
     // invisible to wealth audits and reconciliation. This pins the new
     // issuer-side emission so every maturity is double-entry visible.
@@ -2037,7 +2041,7 @@ describe("processBondTurn", () => {
 
   it("emits a bond_maturity tx for each corporation holder receiving face value", async () => {
     // Pre-fix Phase 5: corp-holder maturity payouts only credited the
-    // corpPayments map and silently $inc'd liquidCapital — no
+    // corpPayments map and silently $inc'd liquidCapital: no
     // financialTxLog row was emitted. A corp holding e.g. a £500M
     // sovereign bond received the full face value at maturity with zero
     // ledger trail, while character/imperial holders got bond_maturity
@@ -2358,20 +2362,15 @@ describe("processBondTurn", () => {
     const result = await processBondTurn(10);
 
     expect(result.bondHistorySnapshots).toBe(1);
-    expect(db.collectionMocks["bondHistory"]!.bulkWrite).toHaveBeenCalledWith(
+    expect(db.collectionMocks["bondHistory"]!.insertMany).not.toHaveBeenCalled();
+    await drainDeferredTurnWork();
+    expect(db.collectionMocks["bondHistory"]!.insertMany).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
-          updateOne: expect.objectContaining({
-            update: {
-              $setOnInsert: expect.objectContaining({
-                bondId,
-                turn: 10,
-                marketPrice: 1.02,
-                totalInterestPaid: expect.any(Number),
-              }),
-            },
-            upsert: true,
-          }),
+          bondId,
+          turn: 10,
+          marketPrice: 1.02,
+          totalInterestPaid: expect.any(Number),
         }),
       ]),
       { ordered: false }
@@ -2394,16 +2393,17 @@ describe("processBondTurn", () => {
 
     mockBondFinds([bond], [{ _id: bondId, marketPrice: 0.99 }]);
     db.collectionMocks["centralBanks"]!.find.mockReturnValue(makeCursor([]));
-    // Simulate prior history — bond has already paid $50 interest
+    // Simulate prior history: bond has already paid $50 interest
     db.collectionMocks["bondHistory"]!.aggregate.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([{ _id: bondId, maxInterest: 50 }]),
     });
 
     await processBondTurn(10);
+    await drainDeferredTurnWork();
 
-    const insertCalls = db.collectionMocks["bondHistory"]!.bulkWrite.mock.calls;
+    const insertCalls = db.collectionMocks["bondHistory"]!.insertMany.mock.calls;
     expect(insertCalls.length).toBe(1);
-    const historyDoc = insertCalls[0][0][0].updateOne.update.$setOnInsert;
+    const historyDoc = insertCalls[0][0][0];
     // totalInterestPaid should be prior ($50) + this turn's coupon
     // perTurnCouponPayment mock returns 10 per call, 2 units = 20 this turn
     expect(historyDoc.totalInterestPaid).toBeGreaterThan(50);
@@ -2489,7 +2489,7 @@ describe("processBondTurn", () => {
   it("does NOT default an issuer whose coupon income covers its coupon cost", async () => {
     // Target corp is BOTH issuer (5 units publicFloat → 50 ₳ coupon owed)
     // AND holder (50 units of someone else's bond → 500 ₳ coupon income).
-    // Pre-turn liquidCapital is 2 — less than the gross coupon cost (50)
+    // Pre-turn liquidCapital is 2: less than the gross coupon cost (50)
     // but well covered by net flow (+450). Pre-fix: -48 → DEFAULT. Post-fix
     // (income credited before default check): +452 → solvent.
     const targetCorpId = new ObjectId();
@@ -2671,7 +2671,7 @@ describe("processBondTurn", () => {
     const result = await processBondTurn(10);
 
     // Both bonds belong to the defaulted issuer; the maturing bond is marked
-    // defaulted instead of matured (existing Phase 4 semantics — defaultedCorps
+    // defaulted instead of matured (existing Phase 4 semantics: defaultedCorps
     // wins over isMatured).
     expect(result.bondsDefaulted).toBeGreaterThanOrEqual(1);
     expect(result.bondsMatured).toBe(0);
@@ -2752,11 +2752,11 @@ describe("processBondTurn", () => {
   });
 
   it("cascades default through three levels (A defaults → B → C)", async () => {
-    // Three issuers. C issues bondYC (matures this turn) — C has no cash and
+    // Three issuers. C issues bondYC (matures this turn): C has no cash and
     // big maturity obligation → defaults. B holds bondYC for face-value income
-    // it relies on to cover its own coupon — clawback when C defaults pushes
+    // it relies on to cover its own coupon: clawback when C defaults pushes
     // B underwater → cascade. A holds B's maturing bondYB for the same kind
-    // of dependency — second clawback push A underwater. Each cascading corp
+    // of dependency: second clawback push A underwater. Each cascading corp
     // also issues a non-maturing bond Z to verify the issuer's bond gets
     // marked defaulted.
     const idC = new ObjectId();
