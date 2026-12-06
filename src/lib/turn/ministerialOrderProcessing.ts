@@ -48,7 +48,7 @@ import {
   settleBoardLateFees,
 } from "./defenceBoardTurn";
 import { loadBoardLiquidity } from "@/lib/military/procurementBoard/liquidity";
-import { applyDefenceRefit } from "./defenceRefitTurn";
+import { applyDefenceRefit, unitRefitLotsNeeded } from "./defenceRefitTurn";
 import { applyNavalRepair } from "./navalRepairTurn";
 import { applyStateArmsProduction, planStateArmsProduction } from "./stateArmsTurn";
 import { applyNuclearProduction } from "./nuclearProductionTurn";
@@ -59,7 +59,7 @@ import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
 import { resolveGameYear } from "@/lib/era/era";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { DEFENSE_POSITION_BY_COUNTRY, getUnitArchetype } from "@/lib/constants/military";
+import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";
 import { applyEstateEffects } from "./estateEffects";
 import { ESTATE_PORTFOLIO_BY_COUNTRY } from "@/lib/constants/cabinetEstates";
 import { getCabinetEstatesCollection } from "@/lib/db/collections/cabinetEstates";
@@ -89,7 +89,6 @@ import { getEnergyPlantsCollection } from "@/lib/db/collections/energyPlants";
 import { getInfraProjectsCollection } from "@/lib/db/collections/infraProjects";
 import { pinnedUpkeep } from "@/lib/military/seedRosterUpkeepPin";
 import { seedRosterUpkeepFor } from "@/lib/military/seedRosterUpkeep";
-import { lotsRequired, lotsToFillUnit } from "@/lib/military/arsenal";
 import { FREE_REPAIR_CEILING } from "@/lib/navair/repair";
 
 /**
@@ -631,8 +630,7 @@ export async function processMinisterialOrders(
       const receivedLots = (delivery?.lots ?? 0) > 0 || (arms?.lots ?? 0) > 0;
       const repairOrRefitUnits = units.filter(
         (unit) =>
-          (receivedLots || (stock[unit.domain] ?? 0) > 0) &&
-          getUnitArchetype(unit.domain, unit.type)
+          (receivedLots || (stock[unit.domain] ?? 0) > 0) && unitRefitLotsNeeded(unit) !== null
       );
       if (
         repairOrRefitUnits.some(
@@ -646,12 +644,7 @@ export async function processMinisterialOrders(
           expectedWorldId,
         });
       }
-      if (
-        repairOrRefitUnits.some((unit) => {
-          const archetype = getUnitArchetype(unit.domain, unit.type);
-          return archetype && lotsToFillUnit(unit, lotsRequired(archetype)) > 0;
-        })
-      ) {
+      if (repairOrRefitUnits.some((unit) => (unitRefitLotsNeeded(unit) ?? 0) > 0)) {
         await applyDefenceRefit(db, cid, undefined, currentTurn, {
           hasEligibleWork: true,
           expectedWorldId,

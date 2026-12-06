@@ -18,6 +18,13 @@ export interface RefitResult {
   lotsUsed: number;
 }
 
+export function unitRefitLotsNeeded(
+  unit: Pick<MilitaryUnit, "domain" | "type" | "equipment">
+): number | null {
+  const spec = getUnitArchetype(unit.domain, unit.type);
+  return spec ? lotsToFillUnit(unit, lotsRequired(spec)) : null;
+}
+
 /**
  * Issue available materiel to under-equipped units after paid repair.
  * Fit the nearest-to-complete formations first so scarce stock restores
@@ -58,12 +65,10 @@ async function applyDefenceRefitInTransaction(db: Db, countryId: string): Promis
     if ((arsenal.stock[domain as keyof typeof arsenal.stock] ?? 0) <= 0) continue;
 
     for (const unit of refitOrder(domainUnits)) {
-      const archetype = getUnitArchetype(unit.domain, unit.type);
-      // An unrecognised archetype has no known materiel requirement; leave it alone rather
-      // than guessing one.
-      if (!archetype) continue;
-
-      const needed = lotsToFillUnit(unit, lotsRequired(archetype));
+      const spec = getUnitArchetype(unit.domain, unit.type);
+      if (!spec) continue;
+      const fullLots = lotsRequired(spec);
+      const needed = lotsToFillUnit(unit, fullLots);
       if (needed <= 0) continue;
 
       const drawn = Math.min(
@@ -72,7 +77,6 @@ async function applyDefenceRefitInTransaction(db: Db, countryId: string): Promis
       );
       if (drawn <= 0) break; // this domain's store is exhausted
 
-      const fullLots = lotsRequired(archetype);
       // Preserve the sub-track value of every lot and redirect it toward tracks that
       // still need equipment. Rounding per track would consume small deliveries
       // without changing the unit.

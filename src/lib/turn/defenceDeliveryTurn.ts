@@ -80,7 +80,7 @@ export interface DeliveryResult {
  * The delivery and payment commit together, with the turn receipt guarding
  * against replay.
  *
- * @param currentYear Game year used to cap the supplier's technology grade.
+ * @param currentYear Game year capping the supplier's technology grade.
  * @param maxGrade Worldwide ceiling on delivered grade.
  */
 export async function applyDefenceDeliveries(

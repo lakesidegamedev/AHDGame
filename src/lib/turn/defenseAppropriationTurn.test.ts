@@ -73,6 +73,7 @@ const budgetWith = (extra: Record<string, unknown>) => ({
   countryId: "US",
   gdp: 387_000_000_000,
   spending: { byCategory: { defense: 52_800_000_000 } },
+  treasuryBalance: 0,
   ...extra,
 });
 
