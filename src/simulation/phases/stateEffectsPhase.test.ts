@@ -34,19 +34,7 @@ beforeEach(() => {
   vi.mocked(runDemographicFlows).mockClear();
 });
 
-/**
- * S4 (2026-07-16 core-sim audit): crisisTurn, ministerialOrders, and
- * policyEffects all write the same stateMetrics "<cat>.<metric>.value" paths
- * ($inc, $inc, and read-modify-write $set respectively). They must be strictly
- * serialized - crisisTurn → ministerialOrders → policyEffects - while the
- * non-conflicting phases stay parallel.
- *
- * The runtime stub records start/end events per phase and resolves each phase
- * on a macrotask, so phases launched concurrently all record their "start"
- * before any "end". If the three writers ever regress to running inside the
- * parallel Promise.all, their starts interleave and these assertions fail.
- * Phase fns are never invoked, so no DB access happens.
- */
+/** Record phase boundaries without executing database work. */
 function makeHarness(newTurn = 1000) {
   const events: string[] = [];
   const runtime = {
@@ -261,7 +249,7 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
     expect(harness.events).toContain("start:demographicEffects");
     expect(harness.events).toContain("start:politicalMetricsDynamics");
   });
-  it("serializes the stateMetrics writers: crisisTurn → ministerialOrders → policyEffects", async () => {
+  it("serializes crisis, navair, ministerial, and policy phases before the metric engine", async () => {
     const { events, runtime, context } = makeHarness(1000);
 
     await stateEffectsAndNationalAggregationPhase.execute(context as never, runtime as never);
@@ -273,13 +261,68 @@ describe("stateEffectsAndNationalAggregation phase ordering", () => {
     };
 
     // Strict serialization: each writer fully completes before the next starts.
-    expect(idx("end:crisisTurn")).toBeLessThan(idx("start:ministerialOrders"));
+    expect(idx("end:crisisTurn")).toBeLessThan(idx("start:crisisV2Turn"));
+    expect(idx("end:crisisV2Turn")).toBeLessThan(idx("start:navairOperations"));
+    expect(idx("end:navairOperations")).toBeLessThan(idx("start:ministerialOrders"));
     expect(idx("end:ministerialOrders")).toBeLessThan(idx("start:policyEffects"));
     expect(idx("end:regionalBudgetProcessing")).toBeLessThan(idx("start:policyEffects"));
 
     // The metric engine consumes the settled metric values and must run after
     // the last writer finishes.
     expect(idx("end:policyEffects")).toBeLessThan(idx("start:metricEngine"));
+  });
+
+  it("isolates conflicting writers while keeping independent work parallel", async () => {
+    vi.stubEnv("AHD_REGIONAL_BUDGET_EVERY_TURNS", "1");
+    try {
+      const { events, runtime, context } = makeHarness(1003);
+      await stateEffectsAndNationalAggregationPhase.execute(
+        { ...context, config: { simSandbox: true } } as never,
+        runtime as never
+      );
+      const before = (earlier: string, later: string) => {
+        expect(events).toContain(earlier);
+        expect(events).toContain(later);
+        expect(events.indexOf(earlier)).toBeLessThan(events.indexOf(later));
+      };
+
+      for (const phase of [
+        "demographicEffects",
+        "frontierRaces",
+        "cnPresidentSync",
+        "regionalBudgetProcessing",
+        "jpRegionalBudgetProcessing",
+      ]) {
+        before(`start:${phase}`, "end:crisisTurn");
+      }
+      before("end:crisisTurn", "start:bucketApprovalDecay");
+      before("start:bucketApprovalDecay", "end:crisisV2Turn");
+      before("end:bucketApprovalDecay", "start:nppStanceDrift");
+
+      for (const phase of [
+        "ministerialOrders",
+        "regionalBudgetProcessing",
+        "jpRegionalBudgetProcessing",
+      ]) {
+        before(`end:${phase}`, "start:intelligenceTurn");
+        before(`end:${phase}`, "start:policyEffects");
+      }
+      before("start:policyEffects", "end:intelligenceTurn");
+      before("end:intelligenceTurn", "start:investorConfidenceDecay");
+      before("end:investorConfidenceDecay", "start:stateOwnershipConcentration");
+      before("end:stateOwnershipConcentration", "start:subsidyBudget");
+      for (const phase of [
+        "crisisV2Turn",
+        "ministerialOrders",
+        "regionalBudgetProcessing",
+        "jpRegionalBudgetProcessing",
+        "subsidyBudget",
+      ]) {
+        before(`end:${phase}`, "start:politicalMetricsDynamics");
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("skips RU regional budgets without running them when RU is background", async () => {

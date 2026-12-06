@@ -4,6 +4,7 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 import { getDb } from "@/lib/mongodb";
 import { processBucketApprovalDecay } from "./bucketApprovalDecay";
+import { withTurnValueSettlement } from "./withTurnValueSettlement";
 
 describe("approval decay turn persistence", () => {
   let db: MockDb;
@@ -27,9 +28,9 @@ describe("approval decay turn persistence", () => {
       nppsProcessed: 6,
     });
     for (const name of ["characters", "npps"]) {
-      expect(db.collectionMocks[name]!.find).toHaveBeenCalledTimes(1);
+      expect(db.collectionMocks[name]!.find).toHaveBeenCalledTimes(2);
       expect(db.collectionMocks[name]!.find.mock.calls[0]![1]).toEqual({
-        projection: { bucketApprovals: 1 },
+        projection: { _id: 1, bucketApprovals: 1 },
       });
       expect(db.collectionMocks[name]!.bulkWrite).toHaveBeenCalledTimes(1);
       const writes = db.collectionMocks[name]!.bulkWrite.mock.calls[0]![0];
@@ -86,6 +87,23 @@ describe("approval decay turn persistence", () => {
     expect(live.small).toBe(0.28);
   });
 
+  it("chunks NPP writes and sums their modified counts", async () => {
+    const rows = Array.from({ length: 501 }, () => ({
+      _id: new ObjectId(),
+      bucketApprovals: { small: 0.18 },
+    }));
+    const npps = db.collection("npps");
+    npps.find.mockReturnValue({ toArray: async () => rows });
+    npps.bulkWrite.mockResolvedValueOnce({ modifiedCount: 499 }).mockResolvedValueOnce({
+      modifiedCount: 1,
+    });
+    expect(await processBucketApprovalDecay(3)).toEqual({
+      charactersProcessed: 0,
+      nppsProcessed: 500,
+    });
+    expect(npps.bulkWrite.mock.calls.map(([ops]: [unknown[]]) => ops.length)).toEqual([500, 1]);
+  });
+
   it("does not write empty or already-zero balances", async () => {
     const rows = [{ _id: new ObjectId(), bucketApprovals: { zero: 0 } }];
     for (const name of ["characters", "npps"])
@@ -94,6 +112,7 @@ describe("approval decay turn persistence", () => {
       charactersProcessed: 0,
       nppsProcessed: 0,
     });
+    expect(withTurnValueSettlement).not.toHaveBeenCalled();
     expect(db.collectionMocks.characters!.bulkWrite).not.toHaveBeenCalled();
     expect(db.collectionMocks.npps!.bulkWrite).not.toHaveBeenCalled();
   });
@@ -101,10 +120,7 @@ describe("approval decay turn persistence", () => {
 
 // Formula/transport fixture; the recurrence atomic suite uses the real boundary.
 vi.mock("./withTurnValueSettlement", () => ({
-  withTurnValueSettlement: async (
-    db: unknown,
-    _phase: string,
-    _turn: number,
-    work: (db: unknown) => unknown
-  ) => work(db),
+  withTurnValueSettlement: vi.fn(
+    async (db: unknown, _phase: string, _turn: number, work: (db: unknown) => unknown) => work(db)
+  ),
 }));

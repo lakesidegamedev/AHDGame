@@ -1,4 +1,6 @@
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { isDuplicateKeyError } from "@/lib/api/errors";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { getColdWarTension } from "@/lib/coldwar/tension";
@@ -29,22 +31,7 @@ export interface IntelligenceTurnResult {
   networksStalled: number;
 }
 
-/**
- * Per-turn intelligence upkeep: settle appropriation, step funded networks,
- * refresh NPP counter-intelligence posture.
- *
- * Money lives here because this pass already loads every network and agency,
- * and funding status decides whether a network advances. A separate phase
- * would need the same reads and stay adjacent to this one.
- *
- * Deliberately NOT here: coverage decay (derived on read from
- * `lastCollectedTurn`; writing every row each turn is wasteful) and player
- * operations (resolve on request, not on the tick).
- *
- * NPP posture is refreshed regardless of the NPP OPERATIONS switch: the
- * switch decides whether an NPP country ACTS, never whether it RESISTS.
- * Otherwise most of the world would defend at a constant default forever.
- */
+/** Settle appropriation and step funded networks before refreshing counter-intelligence. */
 async function processIntelligenceTurnInTransaction(
   db: Db,
   turn: number,
@@ -56,20 +43,28 @@ async function processIntelligenceTurnInTransaction(
 ): Promise<IntelligenceTurnResult> {
   const networksCollection = await getIntelligenceNetworksCollection(db);
   const agenciesCollection = await getIntelligenceAgenciesCollection(db);
-  const networks = await networksCollection.find({}).toArray();
+  const networks = await networksCollection
+    .find(
+      {},
+      {
+        projection: {
+          _id: 1,
+          ownerCountryId: 1,
+          targetCountryId: 1,
+          level: 1,
+          funding: 1,
+          progress: 1,
+          suspicion: 1,
+          status: 1,
+          cooledUntilTurn: 1,
+          lastOpTurn: 1,
+        },
+      }
+    )
+    .toArray();
   const { agencies, access, tension } = preloaded;
 
-  // ── Money first ───────────────────────────────────────────────────────────
-  //
-  // Whether a network was paid for is exactly what decides whether it advances, so
-  // the settlement has to happen before the stepping below, in the same pass.
-  // Every country with a LINE, plus every country that owns a network.
-  //
-  // Not just network owners: a service that has just been funded owns nothing yet, and
-  // gating accrual on owning a network would deadlock it — no network means no money,
-  // and no money means it can never run the operation that would build one. Not just
-  // countries with a line either: a service whose line has since lapsed to zero still
-  // owns networks, and their upkeep must still be charged against what it has left.
+  // Funded countries accrue even before building their first network.
   const networkOwners = new Set(networks.map((n) => String(n.ownerCountryId)));
   const budgetDocs = await (
     await getFederalBudgetCollection(db)
@@ -94,16 +89,13 @@ async function processIntelligenceTurnInTransaction(
   const budgetByCountry = new Map(budgetDocs.map((b) => [b.countryId, b]));
   const owners = [...new Set([...budgetByCountry.keys(), ...networkOwners])];
   const seedOps: AnyBulkWriteOperation<FederalBudget>[] = budgetDocs
-    .filter((budget) => !budget.intelligenceAppropriation)
+    .filter((budget) => budget.intelligenceAppropriation === undefined)
     .map((budget) => ({
       updateOne: {
         filter: { countryId: budget.countryId, intelligenceAppropriation: { $exists: false } },
         update: { $set: { intelligenceAppropriation: { balance: 0, accruedThroughTurn: 0 } } },
       },
     }));
-  if (seedOps.length > 0) {
-    await (await getFederalBudgetCollection(db)).bulkWrite(seedOps, { ordered: false });
-  }
 
   const fundedNetworkIds = new Set<string>();
   let countriesAccrued = 0;
@@ -163,13 +155,16 @@ async function processIntelligenceTurnInTransaction(
       },
     });
   }
-  if (budgetOps.length) {
+  if (seedOps.length || budgetOps.length) {
+    // The guarded accrual for an uninitialized budget must see its seed.
     const settled = await (
       await getFederalBudgetCollection(db)
-    ).bulkWrite(budgetOps, { ordered: false });
-    if (settled.matchedCount !== budgetOps.length)
-      throw new Error("Intelligence appropriation changed during settlement");
-    countriesAccrued = settled.modifiedCount;
+    ).bulkWrite([...seedOps, ...budgetOps], { ordered: true });
+    if (budgetOps.length) {
+      if (settled.matchedCount !== seedOps.length + budgetOps.length)
+        throw new Error("Intelligence appropriation changed during settlement");
+      countriesAccrued = settled.modifiedCount - seedOps.length;
+    }
   }
 
   const networkOps: AnyBulkWriteOperation<IntelligenceNetwork>[] = [];
@@ -211,7 +206,7 @@ async function processIntelligenceTurnInTransaction(
   // Iterate the COUNTRY LIST, not the existing agency rows.
   //
   // Agencies are created lazily when someone opens the console, and nobody ever
-  // opens an NPP country's console — so walking existing rows would refresh the
+  // opens an NPP country's console - so walking existing rows would refresh the
   // posture of exactly the countries that already had a player and leave every
   // NPP country at zero forever. That would make "defence needs no order" inert
   // and every unplayed country a free target. Upsert instead, so the row exists
@@ -255,7 +250,8 @@ async function processIntelligenceTurnInTransaction(
 /** Money, funded progress and the phase proof commit together. */
 export async function processIntelligenceTurn(
   db: Db,
-  turn: number
+  turn: number,
+  expectedWorldId?: string
 ): Promise<IntelligenceTurnResult> {
   const [access, tension, agenciesCollection] = await Promise.all([
     getAllCountryAccess(db),
@@ -264,12 +260,23 @@ export async function processIntelligenceTurn(
   ]);
   const agencies = await agenciesCollection.find({}).toArray();
   const preloaded = { access, tension, agencies };
+  const settle = (settlementDb: Db) =>
+    withTurnValueSettlement(settlementDb, "intelligence-upkeep", turn, (txDb) =>
+      processIntelligenceTurnInTransaction(txDb, turn, preloaded)
+    );
+  const settleExpectedWorld = () =>
+    withSessionDb(db, async (txDb) => {
+      const world = await gameStateCollection(txDb).findOne(
+        { _id: "current", worldEpochId: expectedWorldId },
+        { projection: { _id: 1 } }
+      );
+      if (!world) throw new Error("World changed before intelligence upkeep");
+      return settle(txDb);
+    });
   // bounded-cas-retry(maxAttempts=3): A concurrent console GET may create the same unique agency row.
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await withTurnValueSettlement(db, "intelligence-upkeep", turn, (db) =>
-        processIntelligenceTurnInTransaction(db, turn, preloaded)
-      );
+      return await (expectedWorldId === undefined ? settle(db) : settleExpectedWorld());
     } catch (error) {
       if (!isDuplicateKeyError(error) || attempt === 2) throw error;
     }
