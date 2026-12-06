@@ -1,9 +1,9 @@
 import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { nationalCrisisApprovalSnapshot } from "@/lib/approval/nationalCrisisApproval";
 import { prepareRegionalApprovalHistory } from "@/lib/approval/regionalHistory";
-import { regionalApprovalId } from "@/lib/approval/rules/regionalIdentity";
+import { approvalRegionId, regionalApprovalId } from "@/lib/approval/rules/regionalIdentity";
 import { buildApprovalBreakdown } from "@/lib/country/rules/approvalBreakdown";
-import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
+import { withSessionDb, afterCommit, boundSession, unboundDb } from "@/lib/db/sessionDb";
 import {
   adjustmentModifiers,
   unclampedApproval,
@@ -24,7 +24,14 @@ import { metricApprovalContribution } from "@/lib/utils/approvalContributionRule
 import { regionalModifierBreakdown } from "@/lib/country/rules/regionalModifierBreakdown";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
-import type { StateMetrics, MetricCategoryId, GovernorAddress } from "@/lib/db/types";
+import type {
+  StateMetrics,
+  MetricCategoryId,
+  GovernorAddress,
+  GovernmentApproval,
+  FederalBudget,
+} from "@/lib/db/types";
+import { isDuplicateKeyError } from "@/lib/api/errors";
 import type { GameState } from "@/lib/db/types/gameState";
 
 import { enforcementApprovalModifier } from "@/lib/unions/enforcementCosts";
@@ -75,7 +82,7 @@ import type { StateDemographicGroup } from "@/lib/db/types/demographics";
 import { appendApprovalTelemetry } from "@/lib/telemetry/longHorizon/telemetry";
 import type { LongHorizonContext } from "@/lib/telemetry/longHorizon/telemetry";
 // SP4: hybrid political approval for LAW_COUNTRY_IDS. Function-time-only cycle
-// with this module (the provider imports BASE_APPROVAL) — safe by hoisting.
+// with this module (the provider imports BASE_APPROVAL) - safe by hoisting.
 import {
   isPoliticalApprovalCountry,
   loadPoliticalApprovalBases,
@@ -167,7 +174,7 @@ const CATEGORIES: MetricCategoryId[] = [
 
 // Per-metric "higher is better" direction comes from the metricDefinitions
 // SSOT (via metricScoring), imported above and re-exported here. A second
-// hand-map in this file silently omitted the P2–P6 lower-better metrics and
+// hand-map in this file silently omitted the P2-P6 lower-better metrics and
 // scored them inverted in approval (childPoverty, NHS waits, knife crime,
 // debt, housing pressure). Deriving from the definitions makes omission
 // impossible. (P6d-pre consolidation.)
@@ -176,17 +183,17 @@ export { IS_HIGHER_BETTER };
 /**
  * Derived demographic readouts that must NOT contribute a monotonic approval
  * term (design §4.3.1 / §4.7 scoring-channel). They are still surfaced metrics
- * (their UI quality badge in `metricScoring.THRESHOLDS` is unaffected) — only the
+ * (their UI quality badge in `metricScoring.THRESHOLDS` is unaffected) - only the
  * approval contribution is skipped, because each is an engine-derived stock whose
  * real consequences already reach approval through the economic metrics:
- *   - `sexRatio` — target-band readout; teeth are emergent (socialCohesion).
- *   - `dependencyRatio` — structural readout (aging → fiscal drag via economy).
- *   - `populationGrowth` — pure cohort-flow output; a direct term double-counts
+ *   - `sexRatio` - target-band readout; teeth are emergent (socialCohesion).
+ *   - `dependencyRatio` - structural readout (aging → fiscal drag via economy).
+ *   - `populationGrowth` - pure cohort-flow output; a direct term double-counts
  *     the migration/fertility effect already priced into the economic metrics.
- *   - `medianAge` — pure cohort-flow output; excluding it also NEUTRALIZES the
+ *   - `medianAge` - pure cohort-flow output; excluding it also NEUTRALIZES the
  *     secular-aging approval drift (every country would otherwise slowly lose
  *     approval purely from the intended aging dynamic). (§4.7 audit-P2.)
- * `migrationRate` is deliberately NOT excluded — it is a policy lever players
+ * `migrationRate` is deliberately NOT excluded - it is a policy lever players
  * push (the intended coexistence wedge, like the economic metrics), so it keeps
  * a direct approval term.
  */
@@ -197,36 +204,36 @@ export const APPROVAL_EXCLUDED_METRICS = new Set([
   "dependencyRatio",
   "populationGrowth",
   "medianAge",
-  // Realized-flow diagnostic readout (§8.2) — surfaced for UI comparison against
+  // Realized-flow diagnostic readout (§8.2) - surfaced for UI comparison against
   // the policy migrationRate input, not an approval term.
   "realizedMigrationRate",
   // 2027 world readouts: housing pressure reaches voters through the cost of
   // living, and the education index through re-employment after automation.
   "housingPressure",
   "tertiaryAttainment",
-  // Surfaced supply-side trend (P1c-1) — redundant with the gdpGrowth it drives;
+  // Surfaced supply-side trend (P1c-1) - redundant with the gdpGrowth it drives;
   // `laborForce` is a raw headcount. Neither is an approval term.
   "potentialGrowth",
   "laborForce",
   // The growth reference Okun and migration measure against (outputTrend.ts):
   // a diagnostic of gdpGrowth's own history, not a separate outcome.
   "trendGrowth",
-  // Cyclical sector signal (P1c-2) — an intermediate; the integrated gdpGrowth
+  // Cyclical sector signal (P1c-2) - an intermediate; the integrated gdpGrowth
   // carries the approval term.
   "sectorGrowth",
-  // Dynamic fiscal-growth factors — engine intermediates that compound the tax
+  // Dynamic fiscal-growth factors - engine intermediates that compound the tax
   // base; gdpGrowth + medianIncome already carry the economic-performance signal
   // into approval, so scoring these too would double-count.
   "wageGrowth",
   "tradeGrowth",
-  // Per-state confidence drivers — they feed sector margins (consumer) and HQ
+  // Per-state confidence drivers - they feed sector margins (consumer) and HQ
   // corp valuation (investor), not approval; gdpGrowth/unemployment already carry
   // the economic-performance signal into approval, so scoring these double-counts.
   "consumerConfidence",
   "investorConfidence",
   // NOTE: the six P6a axis metrics (civilLiberties, nationalPride,
   // militaryReadiness, stateMediaControl, economicFreedom, regulatoryBurden)
-  // were excluded at birth and are now UN-EXCLUDED at the P6d cutover — they
+  // were excluded at birth and are now UN-EXCLUDED at the P6d cutover - they
   // score approval as electorate-weighted terms (each carries an axis affinity
   // so it lands on the voters who care). See metricAxisAffinity.ts.
 ]);
@@ -243,7 +250,7 @@ const PRE2000_PRESETS = new Set(["1953-default", "1979-default", "1991-default",
 
 export function getApprovalExcludedMetrics(preset: string, year?: number | null): Set<string> {
   // Flag ON (year set): the era catalog's existence windows are the SSOT for
-  // anachronism — isMetricActive gates each term per country/year — so the
+  // anachronism - isMetricActive gates each term per country/year - so the
   // preset-keyed exclusion set is superseded. Deliberate flips owned by the
   // dry-run: renewableEnergy/recyclingRate become ACTIVE in 1979/1991 worlds
   // (windows 1974/1972), carbonEmissions in 1991 worlds (window 1990).
@@ -272,11 +279,11 @@ export const PUBLIC_EXPECTATIONS_MODIFIER: ActiveModifier = {
 };
 
 /**
- * P6d — strength of electorate ideology weighting. Each demographic group
+ * P6d - strength of electorate ideology weighting. Each demographic group
  * weights a metric by `1 + k·(econLeanNorm·econAff + socialLeanNorm·socialAff)`
  * (leans normalized to [−1,1]). k=0 reproduces the ideology-blind average
  * exactly. At k=1 a maximally-aligned group double-weights a metric (×2) and a
- * maximally-opposed group ignores it (floored at 0) — a strong, interpretable
+ * maximally-opposed group ignores it (floored at 0) - a strong, interpretable
  * range that, on a polarized state, opens a ~4pt conservative-vs-progressive
  * approval gap while keeping the shift-vs-baseline within the ±5pt live bound
  * (GATE 2). Phase C: bumped from 1.0 → 1.3 to give polarized electorates more
@@ -287,7 +294,7 @@ export const APPROVAL_AXIS_WEIGHT_K = 1.3;
 /**
  * Population-weighted mean over demographic groups of each group's affinity
  * weight for one metric. Returns 1 (neutral) when k=0, there are no groups, or
- * total population is zero — so the weighting is an identity in the degenerate
+ * total population is zero - so the weighting is an identity in the degenerate
  * cases (the k=0 golden master). Per-group weights are floored at 0 so an
  * extreme group can zero-out a metric it is hostile to but never invert it.
  */
@@ -317,7 +324,7 @@ export function effectiveMetricWeight(
 const fullSimCountriesByGroups = new WeakMap<object, ReadonlySet<string>>();
 
 /**
- * P6d — each state's census electorate as voter units for electorate-weighted
+ * P6d - each state's census electorate as voter units for electorate-weighted
  * approval, keyed by `${countryId}:${stateId}` so a cross-country state-ID
  * collision (CN HB / DE HB) never returns the wrong electorate. A background
  * country's state without census cells has no entry and its approval stays
@@ -426,7 +433,7 @@ export function buildFlatMetrics(
 }
 
 /**
- * Pre-modifier state approval score — pure metric-vs-average comparison (0–100).
+ * Pre-modifier state approval score - pure metric-vs-average comparison (0-100).
  * Use calculateStateApproval for the modifier-adjusted final score.
  */
 export function computeStateApprovalBase(
@@ -439,7 +446,7 @@ export function computeStateApprovalBase(
   // every caller.
   // eslint-disable-next-line no-restricted-syntax
   preset: string = "2019-default",
-  /** Live year (null while the era flag is off) — gates inactive-metric terms. */
+  /** Live year (null while the era flag is off) - gates inactive-metric terms. */
   year: number | null = null,
   directions: Readonly<Record<string, boolean>> = IS_HIGHER_BETTER
 ): number {
@@ -464,7 +471,7 @@ export function computeStateApprovalBase(
         continue;
       const higherBetter = directions[metricId] ?? true;
       // Normalize by |avg| so the deviation's SIGN tracks (value − avg) even when
-      // the national average is negative (e.g. budgetBalance deficits) — a signed
+      // the national average is negative (e.g. budgetBalance deficits) - a signed
       // denom would invert a worse deficit into a positive approval term.
       const denom = Math.abs(avg) < 1e-6 ? 1 : Math.abs(avg);
       const pctDiff = (value - avg) / denom;
@@ -483,7 +490,7 @@ export function computeStateApprovalBase(
 }
 
 /**
- * Pre-modifier national approval — pure metric comparison on flat averages maps (0–100).
+ * Pre-modifier national approval - pure metric comparison on flat averages maps (0-100).
  */
 export function computeApprovalBaseFromAverages(
   values: Record<string, Record<string, number>>,
@@ -493,7 +500,7 @@ export function computeApprovalBaseFromAverages(
   // eslint-disable-next-line no-restricted-syntax
   preset: string = "2019-default",
   countryId?: string | null,
-  /** Live year (null while the era flag is off) — gates inactive-metric terms. */
+  /** Live year (null while the era flag is off) - gates inactive-metric terms. */
   year: number | null = null
 ): number {
   const excluded = getApprovalExcludedMetrics(preset, year);
@@ -511,7 +518,7 @@ export function computeApprovalBaseFromAverages(
       if (!Number.isFinite(value) || !Number.isFinite(avg)) continue;
       const higherBetter = IS_HIGHER_BETTER[metricId] ?? true;
       // Normalize by |avg| so the deviation's SIGN tracks (value − avg) even when
-      // the national average is negative (e.g. budgetBalance deficits) — a signed
+      // the national average is negative (e.g. budgetBalance deficits) - a signed
       // denom would invert a worse deficit into a positive approval term.
       const denom = Math.abs(avg) < 1e-6 ? 1 : Math.abs(avg);
       const pctDiff = (value - avg) / denom;
@@ -527,7 +534,7 @@ export function computeApprovalBaseFromAverages(
 
 /**
  * Compute state government approval from metrics vs national averages.
- * Applies named modifiers on top of the base metric score. Returns 0–100.
+ * Applies named modifiers on top of the base metric score. Returns 0-100.
  *
  * @param extraModifiers Optional caller-supplied modifiers (e.g. governor's
  *   State of the State address approval bump). Callers fetch active sources
@@ -548,7 +555,7 @@ export function calculateStateApproval(
   // `year` is REQUIRED for the same reason: when the era-aware approval flag is
   // on, every scoring surface must drift together or the hero, snapshot, and
   // rankings disagree again. Pass the world year (null while
-  // the flag is off) — never omit it silently.
+  // the flag is off) - never omit it silently.
   year: number | null,
   // SP4: for LAW_COUNTRY_IDS the metric base comes from the hybrid political
   // approval provider (loadPoliticalApprovalBases) instead of the legacy
@@ -691,7 +698,7 @@ interface StateApprovalBulkOp {
 /**
  * Build the per-region `stateApprovalHistory` bulk-write operations for a turn.
  * Pure (no DB) so it can be unit-tested; each op upserts the region doc and
- * pushes one history entry capped at the last 20 turns — mirroring the national
+ * pushes one history entry capped at the last 20 turns - mirroring the national
  * `governmentApprovals` snapshot at region scope.
  */
 export function buildStateApprovalBulkOps(
@@ -781,18 +788,48 @@ export async function snapshotApprovalHistory(
   conflicts?: readonly ConflictDoc[],
   world?: ApprovalSnapshotWorldReads
 ): Promise<void> {
-  await withSessionDb(db, (tx) =>
-    snapshotApprovalHistoryInSession(
-      tx,
-      countryId,
-      turn,
-      telemetryCtx,
-      bankFailureMods,
-      conflicts,
-      world
-    )
-  );
+  const run = (reads?: ApprovalSnapshotWorldReads) =>
+    withSessionDb(db, (tx) =>
+      snapshotApprovalHistoryInSession(
+        tx,
+        countryId,
+        turn,
+        telemetryCtx,
+        bankFailureMods,
+        conflicts,
+        reads
+      )
+    );
+  try {
+    await run(world);
+  } catch (error) {
+    if (
+      !world ||
+      (!world.approvalsByCountry && !world.regionalHistoryByCountry) ||
+      boundSession(db) ||
+      (error !== STALE_APPROVAL_READS && !isDuplicateKeyError(error))
+    ) {
+      throw error;
+    }
+    await run({ ...world, approvalsByCountry: undefined, regionalHistoryByCountry: undefined });
+  }
 }
+
+const STALE_APPROVAL_READS = new Error("Approval snapshot inputs changed");
+
+export const APPROVAL_SNAPSHOT_PROJECTION = {
+  lastSnapshotTurn: 1,
+  warExhaustion: 1,
+  warExhaustionConflictId: 1,
+  approvalRating: 1,
+  stateAverage: 1,
+  activeNationalModifiers: 1,
+  headOfGovernmentKey: 1,
+  headOfGovernmentSinceTurn: 1,
+  nationalCrisisApproval: 1,
+  approvalAdjustment: 1,
+  updatedAt: 1,
+} as const;
 
 export interface ApprovalSnapshotWorldReads {
   gameStateDoc: Pick<
@@ -804,6 +841,14 @@ export interface ApprovalSnapshotWorldReads {
   groupsByState: Awaited<ReturnType<typeof loadElectorateGroups>>;
   addressesByCountry: Map<string, GovernorAddress[]>;
   formationsByCountry: Map<string, { formedTurn?: number | null }>;
+  approvalsByCountry?: ReadonlyMap<string, GovernmentApproval>;
+  cabinetsByCountry?: ReadonlyMap<string, { acting?: boolean; positionId?: string }[]>;
+  unionBudgetsByCountry?: ReadonlyMap<
+    string,
+    Pick<FederalBudget, "unionsBanned" | "unionEnforcementPosture">[]
+  >;
+  regionalHistoryByCountry?: ReadonlyMap<string, StateApprovalHistory[]>;
+  orgStatementModifiersByCountry?: ReadonlyMap<string, ActiveModifier[]>;
 }
 
 async function snapshotApprovalHistoryInSession(
@@ -815,24 +860,25 @@ async function snapshotApprovalHistoryInSession(
   conflicts?: readonly ConflictDoc[],
   world?: ApprovalSnapshotWorldReads
 ): Promise<void> {
-  const approvalDoc = await governmentApprovalsCollection(db).findOne(
-    { _id: countryId },
-    {
-      projection: {
-        lastSnapshotTurn: 1,
-        warExhaustion: 1,
-        warExhaustionConflictId: 1,
-        approvalRating: 1,
-        stateAverage: 1,
-        activeNationalModifiers: 1,
-        headOfGovernmentKey: 1,
-        headOfGovernmentSinceTurn: 1,
-        nationalCrisisApproval: 1,
-        approvalAdjustment: 1,
-      },
-    }
-  );
+  const preloadedApproval = world?.approvalsByCountry?.get(countryId);
+  const approvals = governmentApprovalsCollection(db);
+  const approvalDoc =
+    preloadedApproval ??
+    (await approvals.findOne({ _id: countryId }, { projection: APPROVAL_SNAPSHOT_PROJECTION }));
   if ((approvalDoc?.lastSnapshotTurn ?? -1) >= turn) return;
+
+  // Guard preloaded inputs against concurrent decisions and competing snapshots.
+  const approvalFilter = {
+    _id: countryId,
+    ...(preloadedApproval
+      ? {
+          lastSnapshotTurn: preloadedApproval.lastSnapshotTurn ?? { $exists: false },
+          updatedAt: preloadedApproval.updatedAt ?? { $exists: false },
+          approvalAdjustment: preloadedApproval.approvalAdjustment ?? { $exists: false },
+          nationalCrisisApproval: preloadedApproval.nationalCrisisApproval ?? { $exists: false },
+        }
+      : {}),
+  };
 
   const gameStateDoc = world
     ? world.gameStateDoc
@@ -874,7 +920,7 @@ async function snapshotApprovalHistoryInSession(
   // both sides of it. Exhaustion integrates one point per in-game year in
   // whichever direction the country is currently going, so it only reaches the
   // right value if it is stepped EVERY turn. A country that returned early here
-  // would freeze its exhaustion — and, once at peace, never finish healing.
+  // would freeze its exhaustion - and, once at peace, never finish healing.
   const war = await computeWarApproval(
     db,
     countryId,
@@ -893,38 +939,43 @@ async function snapshotApprovalHistoryInSession(
     // rating that still includes them. A stale list matching a stale rating is
     // better than a fresh list that contradicts it.
     //
-    // `upsert: false` — a country with neither metrics nor an approval document
+    // `upsert: false` - a country with neither metrics nor an approval document
     // has no exhaustion to heal, and inventing one here would create a document
     // missing every other required field.
-    await governmentApprovalsCollection(db).updateOne(
-      { _id: countryId },
-      {
-        $set: {
-          lastSnapshotTurn: turn,
-          warApprovalTotal: war.total,
-          warExhaustion: war.exhaustion,
-          warExhaustionConflictId: war.conflictId,
-        },
-      }
-    );
+    const write = await approvals.updateOne(approvalFilter, {
+      $set: {
+        lastSnapshotTurn: turn,
+        warApprovalTotal: war.total,
+        warExhaustion: war.exhaustion,
+        warExhaustionConflictId: war.conflictId,
+      },
+    });
+    if (preloadedApproval && write.matchedCount === 0) throw STALE_APPROVAL_READS;
     return;
   }
 
   const statePopMap = new Map(allStates.map((s) => [s._id, s.population ?? 0]));
   const nationalAverages = computeNationalAveragesFromMetrics(allMetrics);
-  // Run all four independent per-country modifier/history reads in parallel.
+  const regionalRows = world?.regionalHistoryByCountry
+    ? (world.regionalHistoryByCountry.get(countryId) ?? [])
+    : undefined;
+  const canonicalRows = regionalRows?.every(
+    (row) => row._id === regionalApprovalId(countryId, approvalRegionId(row))
+  )
+    ? regionalRows
+    : undefined;
   const [politicalBases, addressModifiersByState, fairnessModifiersByState, prevByState] =
     await Promise.all([
       isPoliticalApprovalCountry(countryId, true)
         ? loadPoliticalApprovalBases(db, countryId, turn)
         : Promise.resolve(null),
       world
-        ? Promise.resolve(
-            activeAddressModifiersByState(world.addressesByCountry.get(countryId) ?? [])
-          )
+        ? activeAddressModifiersByState(world.addressesByCountry.get(countryId) ?? [])
         : getActiveAddressModifiersByState(db, countryId, turn),
       getActiveFairnessGapModifiers(db, countryId),
-      prepareRegionalApprovalHistory(db, countryId),
+      canonicalRows
+        ? new Map(canonicalRows.map((row) => [approvalRegionId(row), row]))
+        : prepareRegionalApprovalHistory(db, countryId),
     ]);
   const stateApprovals = allMetrics.map((metrics) => {
     const stateId = metrics._id;
@@ -1004,13 +1055,15 @@ async function snapshotApprovalHistoryInSession(
         .filter((address) => address.stateId === getNationalStateId(countryId))
         .map((address) => ({ ...activeAddressModifier(address), source: "address" as const }))
     : await getActiveNationalAddressModifier(db, countryId, turn);
-  const orgStatementMods = await getActiveOrgStatementModifiersByCountry(db, countryId, turn);
+  const orgStatementMods = world?.orgStatementModifiersByCountry
+    ? (world.orgStatementModifiersByCountry.get(countryId) ?? [])
+    : await getActiveOrgStatementModifiersByCountry(db, countryId, turn);
 
-  const cabinetMembers = await cabinetMembersCollection<{ acting?: boolean; positionId?: string }>(
-    db
-  )
-    .find({ countryId }, { projection: { acting: 1, positionId: 1 } })
-    .toArray();
+  const cabinetMembers = world?.cabinetsByCountry
+    ? (world.cabinetsByCountry.get(countryId) ?? [])
+    : await cabinetMembersCollection(db)
+        .find({ countryId }, { projection: { acting: 1, positionId: 1 } })
+        .toArray();
   const rosterSeatIds = resolveCabinetRoster(
     getCabinetPositions(countryId),
     year,
@@ -1050,29 +1103,6 @@ async function snapshotApprovalHistoryInSession(
   } catch {
     // keep the stored tenure
   }
-  // Legacy publication is deferred until the ratings commit.
-  if (storedTenure?.key && storedTenure.key !== tenure.key) {
-    const departedKey = storedTenure.key;
-    try {
-      await afterCommit(db, async () => {
-        try {
-          await recordLeaderDeparture(unboundDb(db), {
-            countryId,
-            leaderKey: departedKey,
-            sinceTurn: storedTenure.sinceTurn,
-            nextKey: tenure.key,
-            turn,
-            exitApproval:
-              typeof approvalDoc?.approvalRating === "number" ? approvalDoc.approvalRating : null,
-          });
-        } catch (err) {
-          logger.error("Approval", `Leader legacy failed for ${countryId}`, err);
-        }
-      });
-    } catch (err) {
-      logger.error("Approval", `Leader legacy failed for ${countryId}`, err);
-    }
-  }
   // The honeymoon lasts the head of government's whole term (owner).
   const countryConfig = getCountryConfig(countryId, gameStateDoc?.preset);
   const headOffice = countryConfig.officeTypes.find(
@@ -1083,10 +1113,12 @@ async function snapshotApprovalHistoryInSession(
     turn,
     expectationsRampTurns(headOffice, countryConfig.lowerElectionSystem)
   );
-  const unionBudget = await federalBudgetCollection(db).findOne(
-    { countryId },
-    { projection: { unionsBanned: 1, unionEnforcementPosture: 1 } }
-  );
+  const unionBudget = world?.unionBudgetsByCountry
+    ? world.unionBudgetsByCountry.get(countryId)?.[0]
+    : await federalBudgetCollection(db).findOne(
+        { countryId },
+        { projection: { unionsBanned: 1, unionEnforcementPosture: 1 } }
+      );
   const unionEnforcementMod = enforcementApprovalModifier(
     unionBudget?.unionsBanned === true,
     unionBudget?.unionEnforcementPosture
@@ -1095,8 +1127,8 @@ async function snapshotApprovalHistoryInSession(
   // The war block now contributes one modifier per term rather than one netted
   // total, so its positive terms compete for POSITIVE_MODIFIER_NET_CAP alongside
   // the address bump and any joint statements, where the netted block used to be
-  // immune. It only matters when the national positives clear the cap at all —
-  // roughly an address plus two endorsements plus a war going well — and then a
+  // immune. It only matters when the national positives clear the cap at all -
+  // roughly an address plus two endorsements plus a war going well - and then a
   // winning front is capped the same way every other positive is. That is the
   // consistent reading and it is deliberate; raising or exempting the cap is a
   // balance decision, not a side effect of splitting a chip.
@@ -1124,8 +1156,8 @@ async function snapshotApprovalHistoryInSession(
 
   const nationalSmoothing =
     Math.round((stateAverage - calculateNationalApproval(nationalRegions)) * 10) / 10;
-  await governmentApprovalsCollection(db).updateOne(
-    { _id: countryId },
+  const nationalWrite = await approvals.updateOne(
+    approvalFilter,
     {
       $set: {
         countryId,
@@ -1186,8 +1218,9 @@ async function snapshotApprovalHistoryInSession(
         },
       },
     },
-    { upsert: true }
+    { upsert: !preloadedApproval }
   );
+  if (preloadedApproval && nationalWrite.matchedCount === 0) throw STALE_APPROVAL_READS;
 
   // Per-region approval history (mirrors the national snapshot at region scope)
   // so the regional metrics tab can chart approval over time. Uses the same
@@ -1205,11 +1238,52 @@ async function snapshotApprovalHistoryInSession(
     new Date()
   );
   if (stateApprovalOps.length > 0) {
-    await stateApprovalHistoryCollection(db).bulkWrite(
-      stateApprovalOps as AnyBulkWriteOperation<StateApprovalHistory>[]
+    const ops = canonicalRows
+      ? stateApprovalOps.map(({ updateOne }) => {
+          const previous = prevByState.get(updateOne.update.$set.stateId);
+          return {
+            updateOne: {
+              ...updateOne,
+              filter: {
+                ...updateOne.filter,
+                approvalAdjustment: previous?.approvalAdjustment ?? { $exists: false },
+              },
+              upsert: !previous,
+            },
+          };
+        })
+      : stateApprovalOps;
+    const regionalWrite = await stateApprovalHistoryCollection(db).bulkWrite(
+      ops as AnyBulkWriteOperation<StateApprovalHistory>[]
     );
+    if (canonicalRows && regionalWrite.matchedCount + regionalWrite.upsertedCount !== ops.length) {
+      throw STALE_APPROVAL_READS;
+    }
   }
 
+  // Legacy publication is deferred until the ratings commit.
+  if (storedTenure?.key && storedTenure.key !== tenure.key) {
+    const departedKey = storedTenure.key;
+    try {
+      await afterCommit(db, async () => {
+        try {
+          await recordLeaderDeparture(unboundDb(db), {
+            countryId,
+            leaderKey: departedKey,
+            sinceTurn: storedTenure.sinceTurn,
+            nextKey: tenure.key,
+            turn,
+            exitApproval:
+              typeof approvalDoc?.approvalRating === "number" ? approvalDoc.approvalRating : null,
+          });
+        } catch (err) {
+          logger.error("Approval", `Leader legacy failed for ${countryId}`, err);
+        }
+      });
+    } catch (err) {
+      logger.error("Approval", `Leader legacy failed for ${countryId}`, err);
+    }
+  }
   // Telemetry and operational ratings share the same atomic snapshot.
   if (telemetryCtx) {
     const netOf = (value: number): number => value - (100 - value);

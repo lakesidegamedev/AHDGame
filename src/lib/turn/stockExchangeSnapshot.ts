@@ -108,7 +108,11 @@ interface RawHistorySlot {
  * Uses effective profit margin (with all modifiers) and includes bond interest costs
  * to match the corporation page's income calculation.
  */
-export async function generateStockExchangeSnapshots(currentTurn: number, db?: Db): Promise<void> {
+export async function generateStockExchangeSnapshots(
+  currentTurn: number,
+  db?: Db,
+  settledHistoryReady?: Promise<unknown>
+): Promise<void> {
   return Sentry.startSpan(
     { name: "turn.stockExchangeSnapshot", op: "turn.phase", attributes: { turn: currentTurn } },
     async () => {
@@ -116,7 +120,7 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       if (prepared.kind === "early") return prepared.value;
       const {
         atOrBeforeBranch,
-        ceoMap,
+        loadCeoMap,
         corpIds,
         corporations,
         database,
@@ -149,7 +153,25 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
             },
           ])
           .toArray();
-      const [allSectors, historySlotRows] = await Promise.all([
+      const loadSettledHistory = () =>
+        loadHistoryBranch("settled", atOrBeforeBranch("settled", currentTurn));
+      const bailoutCorps = corporations.filter((corp) => corp.imfBailoutActive === true);
+      const [
+        allSectors,
+        historySlotRows,
+        ceoMap,
+        allStateMetrics,
+        allStates,
+        allSubsidies,
+        allFederalBudgets,
+        allStateBudgetsForTax,
+        politicalDocs,
+        allBonds,
+        eraGameState,
+        fxByCurrencySnapshot,
+        privateCorpRows,
+        bailoutIncomeRows,
+      ] = await Promise.all([
         sectorsCollection
           .find(
             { corporationId: { $in: corpIds } },
@@ -179,11 +201,108 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
           .toArray(),
         Promise.all([
           loadHistoryBranch("h1", atOrBeforeBranch("h1", turn1Ago)),
-          loadHistoryBranch("settled", atOrBeforeBranch("settled", currentTurn)),
+          settledHistoryReady ? settledHistoryReady.then(loadSettledHistory) : loadSettledHistory(),
           loadHistoryBranch("h24", atOrBeforeBranch("h24", turn24Ago)),
           loadHistoryBranch("h48", atOrBeforeBranch("h48", turn48Ago)),
           loadHistoryBranch("earliest", earliestBranch()),
         ]),
+        loadCeoMap(),
+        findMergedRegionMetricsMany(database, {}, { projectFields: true }),
+        statesCollection(database)
+          .find({})
+          .project<Pick<State, "_id" | "countryId" | "name" | "sectorSpecializations">>({
+            countryId: 1,
+            name: 1,
+            sectorSpecializations: 1,
+          })
+          .toArray(),
+        getActiveSubsidies(database),
+        federalBudgetCollection(database)
+          .find(
+            {},
+            {
+              projection: {
+                countryId: 1,
+                "taxRates.domesticCorporateTax": 1,
+                "taxRates.foreignCorporateTax": 1,
+              },
+            }
+          )
+          .toArray(),
+        stateBudgetsCollection(database)
+          .find(
+            {},
+            {
+              projection: {
+                _id: 1,
+                "taxRates.domesticCorporateTax": 1,
+                "taxRates.foreignCorporateTax": 1,
+              },
+            }
+          )
+          .toArray(),
+        politicalMetricsCollection(database)
+          .find({}, { projection: { values: 1 } })
+          .toArray(),
+        bondsCollection(database)
+          .find(
+            { matured: false },
+            {
+              projection: {
+                corporationId: 1,
+                countryId: 1,
+                currencyCode: 1,
+                couponRate: 1,
+                totalIssued: 1,
+                defaulted: 1,
+                "holders.corporationId": 1,
+                "holders.units": 1,
+              },
+            }
+          )
+          .toArray(),
+        gameStateCollection<import("@/lib/db/types").GameState>(database).findOne(
+          { _id: "current" },
+          {
+            projection: {
+              currentYear: 1,
+              currentTurn: 1,
+              startingYear: 1,
+            },
+          }
+        ),
+        loadValuationFxRates(database),
+        corporationsCollection(database)
+          .aggregate<{ _id: string | null; count: number }>([
+            { $match: { hiddenFromExchange: { $ne: true }, isPrivate: true } },
+            { $group: { _id: "$countryId", count: { $sum: 1 } } },
+          ])
+          .toArray(),
+        bailoutCorps.length > 0
+          ? corporationHistoryCollection<{
+              corporationId: ObjectId;
+              income?: number;
+            }>(database)
+              .aggregate<{
+                _id: ObjectId;
+                income: number;
+                currencyCode?: string;
+                fxRateAtWrite?: number;
+              }>([
+                { $match: { corporationId: { $in: bailoutCorps.map((corp) => corp._id) } } },
+                // Sort by group key first so the {corporationId, turn} index serves the pipeline as a DISTINCT_SCAN instead of walking the full history.
+                { $sort: { corporationId: 1, turn: -1 } },
+                {
+                  $group: {
+                    _id: "$corporationId",
+                    income: { $first: "$income" },
+                    currencyCode: { $first: "$currencyCode" },
+                    fxRateAtWrite: { $first: "$fxRateAtWrite" },
+                  },
+                },
+              ])
+              .toArray()
+          : Promise.resolve([]),
       ]);
       const historyRowsById = new Map<string, HistoryRow>();
       for (const branchRows of historySlotRows) {
@@ -261,46 +380,6 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
         });
       }
 
-      // Calculate revenue, income, and growth per corp
-
-      // Fetch state metrics, states, subsidies, and budgets (for tax rates) for net-income calculation
-      const [allStateMetrics, allStates, allSubsidies, allFederalBudgets, allStateBudgetsForTax] =
-        await Promise.all([
-          findMergedRegionMetricsMany(database, {}, { projectFields: true }),
-          statesCollection(database)
-            .find({})
-            .project<Pick<State, "_id" | "countryId" | "sectorSpecializations">>({
-              countryId: 1,
-              sectorSpecializations: 1,
-            })
-            .toArray(),
-          getActiveSubsidies(database),
-          federalBudgetCollection(database)
-            .find(
-              {},
-              {
-                projection: {
-                  countryId: 1,
-                  "taxRates.domesticCorporateTax": 1,
-                  "taxRates.foreignCorporateTax": 1,
-                },
-              }
-            )
-            .toArray(),
-          stateBudgetsCollection(database)
-            .find(
-              {},
-              {
-                projection: {
-                  _id: 1,
-                  "taxRates.domesticCorporateTax": 1,
-                  "taxRates.foreignCorporateTax": 1,
-                },
-              }
-            )
-            .toArray(),
-        ]);
-
       // Build domestic/foreign rate lookups. Per-sector tax selects based on
       // corp.countryId === sector.countryId (domestic) vs. otherwise (foreign).
       const domesticFederalRateByCountry = new Map<string, number>();
@@ -325,10 +404,6 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       const stateById = new Map(allStates.map((s) => [s._id, s]));
       const stateCountryMap = new Map(allStates.map((s) => [s._id, s.countryId]));
 
-      // SP4 §4a: political margin overlays for playable regions.
-      const politicalDocs = await politicalMetricsCollection(database)
-        .find({}, { projection: { values: 1 } })
-        .toArray();
       const politicalBaseModifiersByState = new Map(
         politicalDocs.map((doc) => [String(doc._id), buildPoliticalBaseModifiers(doc.values)])
       );
@@ -338,34 +413,16 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       const incomeByCorpId = new Map<string, number>();
       const growthByCorpId = new Map<string, { total: number; count: number }>();
       const bondInterestByCorpId = new Map<string, number>();
-      // Apportioned corporate tax and bond coupon income per corp — used to compute net income
+      // Apportioned corporate tax and bond coupon income per corp - used to compute net income
       // that matches the corporation page (which is the real-world net income definition).
       const corporateTaxByCorpId = new Map<string, number>();
       const bondCouponIncomeByCorpId = new Map<string, number>();
-      // IMF facility flows per corp (daily, anchor units) — net income includes these on the corp
+      // IMF facility flows per corp (daily, anchor units) - net income includes these on the corp
       // page, so including them here keeps stock-market and corp-page numbers aligned for the
       // handful of corps currently under IMF restructuring.
       const imfFacilityInterestPaidDailyByCorpId = new Map<string, number>();
       const imfFacilityInterestReceivedDailyByCorpId = new Map<string, number>();
 
-      // Fetch outstanding bonds for interest cost calculation + coupon income from held bonds
-      const allBonds = await bondsCollection(database)
-        .find(
-          { matured: false },
-          {
-            projection: {
-              corporationId: 1,
-              countryId: 1,
-              currencyCode: 1,
-              couponRate: 1,
-              totalIssued: 1,
-              defaulted: 1,
-              "holders.corporationId": 1,
-              "holders.units": 1,
-            },
-          }
-        )
-        .toArray();
       const bondsByCorpId = new Map<string, Bond[]>();
       for (const bond of allBonds) {
         if (!bond.corporationId) continue;
@@ -376,28 +433,7 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
         bondsByCorpId.set(corpKey, corpBonds);
       }
 
-      // Live era year for the metric existence gate on margin signals. Fetched AFTER the main
-      // corp/sector fetches so call-order-sensitive test harnesses keep their
-      // queued collection mocks aligned.
-      const eraGameState = await gameStateCollection<import("@/lib/db/types").GameState>(
-        database
-      ).findOne(
-        { _id: "current" },
-        {
-          projection: {
-            currentYear: 1,
-            currentTurn: 1,
-            startingYear: 1,
-          },
-        }
-      );
       const eraYear = eraGameState ? resolveGameYear(eraGameState) : null;
-
-      // FX rates — needed for anchor-normalizing cross-currency bond cash flows below.
-      // Loaded once, reused by the coupon-income accumulation, the per-corp interest
-      // subtraction, and the listing consumer. Listing-level `fxByCurrency` still gets
-      // reloaded inline near line 613 / 689 for the secondary ranking passes.
-      const fxByCurrencySnapshot = await loadValuationFxRates(database);
 
       // Pre-compute coupon income per holder (daily) in ₳. A corp earns coupon income on
       // bonds where it appears in `bond.holders[].corporationId`, pro-rated by its held
@@ -432,32 +468,7 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       // IMF facility cash flows (borrower payment out / lender receipts in). Only bailout corps
       // pay, only corps that own the bailout-facility pay-to corp receive. Income cap basis uses
       // the borrower's latest corporationHistory.income, matching the corporation API.
-      const bailoutCorps = corporations.filter((c) => c.imfBailoutActive === true);
       if (bailoutCorps.length > 0) {
-        const bailoutCorpIds = bailoutCorps.map((c) => c._id);
-        const bailoutIncomeRows = await corporationHistoryCollection<{
-          corporationId: ObjectId;
-          income?: number;
-        }>(database)
-          .aggregate<{
-            _id: ObjectId;
-            income: number;
-            currencyCode?: string;
-            fxRateAtWrite?: number;
-          }>([
-            { $match: { corporationId: { $in: bailoutCorpIds } } },
-            // Sort by group key first so the {corporationId, turn} index serves the pipeline as a DISTINCT_SCAN instead of walking the full history.
-            { $sort: { corporationId: 1, turn: -1 } },
-            {
-              $group: {
-                _id: "$corporationId",
-                income: { $first: "$income" },
-                currencyCode: { $first: "$currencyCode" },
-                fxRateAtWrite: { $first: "$fxRateAtWrite" },
-              },
-            },
-          ])
-          .toArray();
         const bailoutIncomeById = new Map(
           bailoutIncomeRows.map((r) => [
             r._id.toString(),
@@ -661,7 +672,7 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
 
           // Calculate effective margin using the same function as corp page.
           // marketSharePercent is passed as 0 because this snapshot does not build
-          // a per-cell market-share lookup — same trade-off as
+          // a per-cell market-share lookup - same trade-off as
           // queries/corporationDetail.ts. The canonical dominance penalties are
           // applied in the turn loop (sectorCalculations.ts); this snapshot's
           // aggregate income/profit will slightly over-report for monopolists
@@ -758,14 +769,6 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
         incomeByCorpId.set(corpKey, incomeAfterBondInterest);
         growthByCorpId.set(corpKey, { total: totalGrowth, count: growthCount });
       }
-
-      // Resolve state names
-      const hqIds = [...new Set(corporations.map((c) => c.headquartersState))];
-      const states = await statesCollection(database)
-        .find({ _id: { $in: hqIds } })
-        .project<{ _id: string; name: string }>({ _id: 1, name: 1 })
-        .toArray();
-      const stateNameMap = new Map(states.map((s) => [s._id, s.name]));
 
       function getExchange(corp: Corporation): string | null {
         // No fallback. A corp whose country has no configured venue gets null and
@@ -892,7 +895,8 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
           type: corp.type,
           typeLabel: OPERATING_SECTOR_TYPE_LABELS[corp.type],
           headquartersState: corp.headquartersState,
-          headquartersStateName: stateNameMap.get(corp.headquartersState) ?? corp.headquartersState,
+          headquartersStateName:
+            stateById.get(corp.headquartersState)?.name ?? corp.headquartersState,
           logoUrl: isNatcorp
             ? (COUNTRY_CONFIGS[corp.countryOwnerId as CountryId]?.heroImage ?? corp.logoUrl)
             : corp.logoUrl,
@@ -941,15 +945,6 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
         };
       }
 
-      // Load FX rates + build per-corp currency lookup. Deferred until here so
-      // earlier DB-fetch ordering is untouched (simpler for the existing test
-      // mocks that queue mockReturnValueOnce per collection). Values read empty
-      // when the mock DB has no exchangeRates collection — rate falls back to
-      // 1.0, anchor mirrors equal local values, which is the correct pre-forex
-      // behavior.
-      // Valuation, not settlement: this snapshot is what the market page renders and
-      // what cross-corp ranking sorts on, so a currency with no rate row must fall
-      // back to its authored era rate rather than to 1.0. See loadValuationFxRates.
       const fxByCurrency = fxByCurrencySnapshot;
       const currencyByCorpId = new Map<string, { code: CurrencyCode | undefined; rate: number }>();
       for (const corp of corporations) {
@@ -961,7 +956,7 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
 
       // Build listings for each exchange. Sort by the anchor mirror so a UK corp
       // with marketCap in GBP doesn't get ranked purely on denomination against a
-      // US corp in USD — the anchor sibling gives a meaningful cross-corp order.
+      // US corp in USD - the anchor sibling gives a meaningful cross-corp order.
       // One projected audit read. Current share counts can change through
       // issuance or buybacks, neither of which is a split-adjusted price gain.
       const oldestBasisTurn = Math.min(
@@ -970,31 +965,23 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
           [h.h1?.turn, h.h24?.turn, h.h48?.turn].filter((t): t is number => t != null)
         )
       );
-      const [splitRows, privateCorpRows] = await Promise.all([
-        shareTradeHistoryCollection(database)
-          .find({
-            corporationId: { $in: corpIds },
-            kind: { $in: ["stock_split", "reverse_split"] },
-            turn: { $gte: oldestBasisTurn, $lte: currentTurn },
-            createdAt: { $lte: now },
-          })
-          .project<
-            Pick<ShareTradeHistory, "corporationId" | "turn" | "createdAt" | "structureChange">
-          >({
-            corporationId: 1,
-            turn: 1,
-            createdAt: 1,
-            "structureChange.oldTotalShares": 1,
-            "structureChange.newTotalShares": 1,
-          })
-          .toArray(),
-        corporationsCollection(database)
-          .aggregate<{ _id: string | null; count: number }>([
-            { $match: { hiddenFromExchange: { $ne: true }, isPrivate: true } },
-            { $group: { _id: "$countryId", count: { $sum: 1 } } },
-          ])
-          .toArray(),
-      ]);
+      const splitRows = await shareTradeHistoryCollection(database)
+        .find({
+          corporationId: { $in: corpIds },
+          kind: { $in: ["stock_split", "reverse_split"] },
+          turn: { $gte: oldestBasisTurn, $lte: currentTurn },
+          createdAt: { $lte: now },
+        })
+        .project<
+          Pick<ShareTradeHistory, "corporationId" | "turn" | "createdAt" | "structureChange">
+        >({
+          corporationId: 1,
+          turn: 1,
+          createdAt: 1,
+          "structureChange.oldTotalShares": 1,
+          "structureChange.newTotalShares": 1,
+        })
+        .toArray();
       const splitsByCorp = new Map<string, RecordedSplit[]>();
       for (const row of splitRows) {
         if (!row.structureChange) continue;
@@ -1018,7 +1005,7 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       });
 
       // Count privately-held corps (founded but never IPO'd, or since taken
-      // private) so the UI can explain absences instead of looking broken —
+      // private) so the UI can explain absences instead of looking broken -
       // players see every founding announced on the wire ticker regardless of
       // privacy, then land on an exchange that only lists public corps.
       const privateCorpCountByExchange = new Map<string, number>();
@@ -1053,43 +1040,42 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
         createdAt: now,
       });
 
-      // Upsert all snapshots
-      const collection = stockExchangeSnapshotsCollection(database);
-      await collection.bulkWrite(
-        snapshots.map((snapshot) => ({
-          updateOne: {
-            filter: { _id: snapshot._id },
-            update: { $set: snapshot },
-            upsert: true,
-          },
-        })),
-        { ordered: false }
-      );
-
-      // Intraday index levels for real OHLC candles. Raw anchor market cap per
-      // venue, recorded on every rebuild (turn + 15-minute refreshes), so each
-      // turn accumulates observed high/low extremes. Additive only: no pricing
-      // input, and snapshot logic above is untouched.
-      await recordIntradayLevels(
-        database,
-        currentTurn,
-        [
-          ...snapshots.map((snapshot) => ({
-            exchange: snapshot._id,
-            marketCap: snapshot.listings.reduce(
-              (sum, l) => sum + (l.marketCapAnchor ?? l.marketCap),
-              0
-            ),
+      // Vital signs reads these snapshots as soon as the phase finishes.
+      const writes = await Promise.allSettled([
+        stockExchangeSnapshotsCollection(database).bulkWrite(
+          snapshots.map((snapshot) => ({
+            updateOne: {
+              filter: { _id: snapshot._id },
+              update: { $set: snapshot },
+              upsert: true,
+            },
           })),
-          ...Object.keys(OPERATING_SECTOR_TYPE_LABELS).map((type) => ({
-            exchange: `sector:${type}`,
-            marketCap: allListings
-              .filter((l) => l.type === type)
-              .reduce((sum, l) => sum + (l.marketCapAnchor ?? l.marketCap), 0),
-          })),
-        ],
-        now
-      );
+          { ordered: false }
+        ),
+        recordIntradayLevels(
+          database,
+          currentTurn,
+          [
+            ...snapshots.map((snapshot) => ({
+              exchange: snapshot._id,
+              marketCap: snapshot.listings.reduce(
+                (sum, l) => sum + (l.marketCapAnchor ?? l.marketCap),
+                0
+              ),
+            })),
+            ...Object.keys(OPERATING_SECTOR_TYPE_LABELS).map((type) => ({
+              exchange: `sector:${type}`,
+              marketCap: allListings
+                .filter((l) => l.type === type)
+                .reduce((sum, l) => sum + (l.marketCapAnchor ?? l.marketCap), 0),
+            })),
+          ],
+          now
+        ),
+      ]);
+      for (const write of writes) {
+        if (write.status === "rejected") throw write.reason;
+      }
     }
   );
 }
