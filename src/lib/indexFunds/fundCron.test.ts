@@ -16,6 +16,7 @@ import { INDEX_FUND_INITIAL_NAV } from "@/lib/indexFunds/unitAccounting";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { staggerPhase } from "@/lib/turn/staggerPhase";
 import { getFundById, updateFundNav } from "@/lib/indexFunds/fundQueries";
+import { executeFundTargetFloatTrades, finalizeFundTargetQuotes } from "./fundCronRebalance";
 
 // ---------------------------------------------------------------------------
 // Mocks for executeFundShareBuy (avoids a live MongoDB dependency)
@@ -125,7 +126,8 @@ vi.mock("@/lib/currency/corporationCapital", () => ({
 
 vi.mock("@/lib/indexFunds/fundShareOrders", () => ({
   placeFundShareBuyOrder: vi.fn().mockResolvedValue({ ok: true }),
-  cancelFundShareOrder: vi.fn().mockResolvedValue(undefined),
+  cancelFundShareOrdersBatch: vi.fn().mockResolvedValue(true),
+  placeFundQuotesBatch: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@/lib/indexFunds/fundBidPolicy", () => ({
@@ -734,6 +736,36 @@ describe("fundCron — rebalanceFundToTarget bid logic", () => {
     vi.clearAllMocks();
   });
 
+  it("keeps quote writes in the second rebalance stage", async () => {
+    const { placeFundShareBuyOrder, cancelFundShareOrdersBatch } =
+      await import("@/lib/indexFunds/fundShareOrders");
+    const mockDb = buildBidMockDb([]);
+    const corps = [
+      inBasketCorp as unknown as Parameters<typeof executeFundTargetFloatTrades>[2][number],
+    ];
+    const float = await executeFundTargetFloatTrades(
+      mockDb as unknown as DbArg,
+      baseFund,
+      corps,
+      {},
+      new Map(),
+      5
+    );
+    expect(float).not.toBeNull();
+    expect(placeFundShareBuyOrder).not.toHaveBeenCalled();
+    expect(cancelFundShareOrdersBatch).not.toHaveBeenCalled();
+    const quotes = await finalizeFundTargetQuotes(
+      mockDb as unknown as DbArg,
+      baseFund,
+      corps,
+      {},
+      float!.plan,
+      5
+    );
+    expect(quotes.bidsPlaced).toBe(1);
+    expect(placeFundShareBuyOrder).toHaveBeenCalledTimes(1);
+  });
+
   it("places exactly one bid for underweight constituent with zero float", async () => {
     const { getFundById } = await import("@/lib/indexFunds/fundQueries");
     vi.mocked(getFundById).mockResolvedValue(baseFund);
@@ -812,7 +844,7 @@ describe("fundCron — rebalanceFundToTarget bid logic", () => {
     const { getFundById } = await import("@/lib/indexFunds/fundQueries");
     vi.mocked(getFundById).mockResolvedValue(baseFund);
 
-    const { cancelFundShareOrder } = await import("@/lib/indexFunds/fundShareOrders");
+    const { cancelFundShareOrdersBatch } = await import("@/lib/indexFunds/fundShareOrders");
     const { sellFundHoldingShares } = await import("@/lib/indexFunds/fundRedemptionLiquidity");
     vi.mocked(sellFundHoldingShares).mockResolvedValue({
       cashRaisedAnchor: 0,
@@ -872,23 +904,23 @@ describe("fundCron — rebalanceFundToTarget bid logic", () => {
     );
 
     // Off-basket bid MUST be cancelled (with the turn for the refund leg)
-    expect(cancelFundShareOrder).toHaveBeenCalledWith(
+    expect(cancelFundShareOrdersBatch).toHaveBeenCalledWith(
       expect.anything(),
-      offBasketBidId,
+      baseFund,
+      [offBasketBidId],
       5,
-      expect.objectContaining({ fund: baseFund })
+      expect.objectContaining({ ledgerSink: [] })
     );
 
     // In-basket bid MUST NOT be cancelled (regression guard for Finding 1)
-    const cancelCalls = vi.mocked(cancelFundShareOrder).mock.calls.map((c) => c[1].toString());
-    expect(cancelCalls).not.toContain(inBasketBidId.toString());
+    expect(vi.mocked(cancelFundShareOrdersBatch).mock.calls[0][2]).not.toContain(inBasketBidId);
   });
 
   it("cancels stale bids older than INDEX_FUND_BID_MAX_OPEN_TURNS", async () => {
     const { getFundById } = await import("@/lib/indexFunds/fundQueries");
     vi.mocked(getFundById).mockResolvedValue(baseFund);
 
-    const { cancelFundShareOrder } = await import("@/lib/indexFunds/fundShareOrders");
+    const { cancelFundShareOrdersBatch } = await import("@/lib/indexFunds/fundShareOrders");
     const { sellFundHoldingShares } = await import("@/lib/indexFunds/fundRedemptionLiquidity");
     vi.mocked(sellFundHoldingShares).mockResolvedValue({
       cashRaisedAnchor: 0,
@@ -931,11 +963,12 @@ describe("fundCron — rebalanceFundToTarget bid logic", () => {
     );
 
     // Stale bid must be cancelled even though corp is in basket (with the turn)
-    expect(cancelFundShareOrder).toHaveBeenCalledWith(
+    expect(cancelFundShareOrdersBatch).toHaveBeenCalledWith(
       expect.anything(),
-      staleBidId,
+      baseFund,
+      [staleBidId],
       5,
-      expect.objectContaining({ fund: baseFund })
+      expect.objectContaining({ ledgerSink: [] })
     );
   });
 });

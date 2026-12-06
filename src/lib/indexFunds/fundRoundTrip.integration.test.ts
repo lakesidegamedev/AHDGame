@@ -124,6 +124,7 @@ vi.mock("@/lib/indexFunds/fundTxLog", () => ({
 vi.mock("@/lib/indexFunds/fundShareOrders", () => ({
   placeFundShareBuyOrder: vi.fn().mockResolvedValue({ ok: true }),
   cancelFundShareOrder: vi.fn().mockResolvedValue(undefined),
+  cancelFundShareOrdersBatch: vi.fn().mockResolvedValue(true),
 }));
 vi.mock("@/lib/currency/characterFunds", () => ({
   buildPersonalBalanceInc: vi.fn().mockReturnValue({}),

@@ -84,6 +84,23 @@ describe("insurance premium durable quote replay", () => {
       legs: { amount: number }[];
     };
     const originalPaid = frozen.event.meta.premiumPaid;
+    expect(
+      (
+        frozen as unknown as {
+          projections: { projection: { update: { $inc: Record<string, number> } } }[];
+        }
+      ).projections
+    ).toHaveLength(1);
+    expect(
+      (
+        frozen as unknown as {
+          projections: { projection: { update: { $inc: Record<string, number> } } }[];
+        }
+      ).projections[0].projection.update.$inc
+    ).toMatchObject({
+      insuredDepositExposureTurnsLifetime: original.insuredDeposits,
+      premiumsCollectedLifetime: originalPaid,
+    });
     expect(originalPaid).toBeGreaterThan(0);
     expect(frozen.event.meta.premiumDue).toBe(originalPaid);
     expect(frozen.event.meta.insuredDeposits).toBe(original.insuredDeposits);

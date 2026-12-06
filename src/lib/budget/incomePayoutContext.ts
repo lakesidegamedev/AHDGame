@@ -1,5 +1,7 @@
 import type { ObjectId, Db, Document } from "mongodb";
 import type { Character } from "@/lib/db/types";
+import type { PlayerIncomeTaxAssessment as Assessment } from "@/lib/db/types/incomeTax";
+import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { loadStockWithholdingContexts, stockSellerKey } from "./stockSaleWithholding";
 import { resolvePriceIndex } from "@/lib/metricEngine/rules/priceLevel";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -9,6 +11,14 @@ import { imperialCharactersCollection } from "@/lib/db/repositories/imperialChar
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
+import { playerIncomeTaxAssessmentsCollection } from "@/lib/db/repositories/playerIncomeTaxAssessments";
+import { TAXABLE_PLAYER_INCOME_TYPES } from "./rules/incomeTaxTiers";
+
+export type IncomePayoutEarnings = Pick<
+  FinancialTxLogEntry,
+  "subjectId" | "type" | "turn" | "amount" | "anchorAmount" | "currencyCode" | "meta"
+>;
 
 export interface IncomePayoutSellerRef {
   characterId: ObjectId;
@@ -76,6 +86,50 @@ export async function loadIncomePayoutReferenceContext(
         ? Promise.resolve(undefined)
         : loadStockWithholdingContexts(db, sellers, turn, { income: true }),
     ]);
+  const sellerIds = sellers.map((seller) => seller.id);
+  const [earnings, debts] =
+    turn === undefined
+      ? [undefined, undefined]
+      : await Promise.all([
+          financialTxLogCollection(db)
+            .find(
+              {
+                subjectType: "character",
+                subjectId: { $in: sellerIds },
+                type: { $in: [...TAXABLE_PLAYER_INCOME_TYPES] },
+                amount: { $gt: 0 },
+                turn: { $gte: Math.max(0, turn - 11), $lte: turn },
+              },
+              {
+                projection: {
+                  subjectId: 1,
+                  type: 1,
+                  turn: 1,
+                  amount: 1,
+                  currencyCode: 1,
+                  anchorAmount: 1,
+                  meta: 1,
+                },
+              }
+            )
+            .toArray(),
+          playerIncomeTaxAssessmentsCollection<Assessment>(db)
+            .find({
+              worldId: state?.resetWorldId ?? "legacy",
+              status: "unpaid",
+              withheldAtSource: { $ne: true },
+              turn: { $lte: turn },
+              characterId: { $in: sellerIds },
+            })
+            .toArray(),
+        ]);
+  const debtsByActor = debts && new Map<string, Assessment[]>();
+  for (const debt of debts ?? []) {
+    const key = `${debt.ownerCollection}:${debt.characterId.toHexString()}`;
+    const rows = debtsByActor!.get(key) ?? [];
+    rows.push(debt);
+    debtsByActor!.set(key, rows);
+  }
   return {
     state,
     rates: new Map<string, number>(exchange.map((row) => [row.currencyCode, row.rate])),
@@ -92,6 +146,8 @@ export async function loadIncomePayoutReferenceContext(
       budgets.map((row) => [String(row.countryId), resolvePriceIndex(row.priceIndex)])
     ),
     contexts,
+    earnings: earnings as IncomePayoutEarnings[] | undefined,
+    debtsByActor,
   };
 }
 
