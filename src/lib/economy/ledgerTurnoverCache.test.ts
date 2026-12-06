@@ -40,7 +40,7 @@ function seed(turns: number[]): InMemoryDb {
     const rows = ledger.runPipeline(pipeline.slice(0, 1));
     expanded.seed(
       "ledgerEntries",
-      rows.flatMap((row) => {
+      rows.flatMap((row): Record<string, unknown>[] => {
         const legs = row.legs as unknown[] | undefined;
         return legs?.length
           ? legs.map((leg, legIndex) => ({ ...row, legs: leg, legIndex }))
