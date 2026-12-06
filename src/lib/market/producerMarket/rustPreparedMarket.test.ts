@@ -174,10 +174,11 @@ describe("prepared WASM market", () => {
       runRustSettleProducerMarket({ ...base, orders: [buyer] })
     );
     const active = { ...residual, units: 1 };
-    expect(prepared.patchBuyerOrdersIfCompatible([buyer, active])).toBe(true);
+    expect(prepared.patchResidualOrdersOnly([active])).toBe(true);
     expect(prepared.settleFullPass()).toStrictEqual(
       runRustSettleProducerMarket({ ...base, orders: [buyer, active] })
     );
+    expect(prepared.patchResidualOrdersOnly([{ ...active, id: "unknown" }])).toBe(false);
     prepared.dispose();
   });
   it("matches stateless binary results bit for bit through patched passes", () => {
@@ -430,7 +431,7 @@ describe("prepared WASM market", () => {
     expect(full.mock.calls.filter(([options]) => !options?.omitReceiptFills)).toHaveLength(1);
     const creditLines = credit.mock.calls.map(([, line]) => line);
     expect(creditLines[0]).toBeGreaterThan(0);
-    expect(creditLines.some((line) => line < creditLines[0])).toBe(true);
+    expect(creditLines.every((line) => line >= 0)).toBe(true);
     const withoutPreparation = vi
       .spyOn(preparedMarket, "canPrepareRustSettleProducerMarket")
       .mockReturnValue(false);

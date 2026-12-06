@@ -52,6 +52,23 @@ export function planningBuyers(orders: PurchaseOrder[]): PurchaseOrder[] {
     : orders;
 }
 
+export function indexSpilloverDemand(
+  orders: readonly PurchaseOrder[],
+  householdIds: ReadonlySet<string>,
+  laneKey: (commodity: string, book: string) => string
+) {
+  const maxHouseholdBid = new Map<string, number>();
+  const householdOrderIds = new Set<string>();
+  for (const order of orders) {
+    if (!householdIds.has(order.accountId)) continue;
+    householdOrderIds.add(order.id);
+    if (order.demandStep && order.demandStep > 0) continue;
+    const lane = laneKey(order.commodity, order.book);
+    maxHouseholdBid.set(lane, Math.max(maxHouseholdBid.get(lane) ?? 0, order.maximumUnitPrice));
+  }
+  return { maxHouseholdBid, householdOrderIds };
+}
+
 export function storeResaleRunUnits(input: {
   plans: readonly ProductionPlan[];
   storeSites: readonly { storeId: string; stateId: string; capacityValue: number }[];
@@ -266,6 +283,43 @@ export function updatePlanningPlan(
   previousDeltas[pi] = planned - previous;
   tables.planned[pi] = planned;
   return planned;
+}
+
+export function createPlanningSiteCache(tables: ReturnType<typeof buildPlanningTables>) {
+  const deliveries = new Float64Array(
+    tables.planningInputs.reduce(
+      (count, rows) => count + rows.reduce((sum, row) => sum + row.orderIndexLength, 0),
+      0
+    )
+  ).fill(NaN);
+  const previousPlans = new Float64Array(tables.planned.length);
+  const previousResale = new Float64Array(tables.planned.length);
+  const stable = new Uint8Array(tables.planned.length);
+  return {
+    unchanged(
+      pi: number,
+      plan: number,
+      resale: number | undefined,
+      deliveredOf: (id: string, index: number) => number | undefined
+    ) {
+      let same = stable[pi] !== 0 && Object.is(previousPlans[pi], plan);
+      if (!Object.is(previousResale[pi], resale ?? NaN)) same = false;
+      previousPlans[pi] = plan;
+      previousResale[pi] = resale ?? NaN;
+      for (const row of tables.planningInputs[pi])
+        for (let i = 0; i < row.orderIndexLength; i++) {
+          const offset = row.orderIndexOffset + i;
+          const value = deliveredOf(row.orderIds[i], row.orderIndexData[offset]) ?? NaN;
+          if (!Object.is(deliveries[offset], value)) same = false;
+          deliveries[offset] = value;
+        }
+      stable[pi] = same ? 1 : 0;
+      return same;
+    },
+    markStable(pi: number) {
+      stable[pi] = 1;
+    },
+  };
 }
 
 export function planningMakeDoOutput(
