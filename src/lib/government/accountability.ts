@@ -10,6 +10,7 @@ import {
 import type { GovernmentAccountability } from "@/lib/db/types/governmentAccountability";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
+import type { GameState } from "@/lib/db/types/gameState";
 import {
   responsibilityShares,
   accountabilityDrain,
@@ -39,6 +40,27 @@ export interface AccountabilityGovernmentRows {
   formations: GovernmentFormation[];
 }
 
+interface AccountabilityPreloads {
+  game?: Pick<GameState, "currentTurn" | "preset"> | null;
+  characterParty?: ReadonlyMap<string, string | undefined>;
+  nppParty?: ReadonlyMap<string, string | undefined>;
+}
+
+type ActorParty = { _id: ObjectId; party?: string };
+
+async function loadActorParties(
+  ids: ObjectId[],
+  load: (ids: ObjectId[]) => Promise<ActorParty[]>,
+  preloaded?: ReadonlyMap<string, string | undefined>
+): Promise<ReadonlyMap<string, string | undefined>> {
+  const missing = preloaded ? ids.filter((id) => !preloaded.has(String(id))) : ids;
+  if (preloaded && missing.length === 0) return preloaded;
+  const rows = await load(missing);
+  const parties = new Map(preloaded);
+  for (const row of rows) parties.set(String(row._id), row.party);
+  return parties;
+}
+
 /**
  * Observe government accountability for every country and return the
  * per-party favorability drains. When `executives` is passed it is filled with
@@ -48,14 +70,17 @@ export interface AccountabilityGovernmentRows {
 export async function observeGovernmentAccountability(
   db: Db,
   executives?: Map<CountryId, NationalExecutiveParty>,
-  sharedRows?: AccountabilityGovernmentRows
+  sharedRows?: AccountabilityGovernmentRows,
+  preloaded?: AccountabilityPreloads
 ): Promise<Map<string, number>> {
   const [game, officials, formations, approvals, regionalApprovals, previous, states, runtimes] =
     await Promise.all([
-      gameStateCollection<{ _id: string; currentTurn?: number; preset?: string }>(db).findOne(
-        { _id: "current" },
-        { projection: { currentTurn: 1, preset: 1 } }
-      ),
+      preloaded?.game !== undefined
+        ? preloaded.game
+        : gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { currentTurn: 1, preset: 1 } }
+          ),
       sharedRows?.officials ??
         electedOfficialsCollection(db)
           .find(
@@ -115,14 +140,23 @@ export async function observeGovernmentAccountability(
     ...formations.flatMap((g) => (g.pmNppId ? [g.pmNppId] : [])),
     ...officials.flatMap((o) => (o.officeType === "president" && o.nppId ? [o.nppId] : [])),
   ];
-  type Actor = { _id: ObjectId; party?: string };
-  const [characters, npps, coalitions] = await Promise.all([
-    charactersCollection<Actor>(db)
-      .find({ _id: { $in: charIds } }, { projection: { party: 1 } })
-      .toArray(),
-    nppsCollection<Actor>(db)
-      .find({ _id: { $in: nppIds } }, { projection: { party: 1 } })
-      .toArray(),
+  const [characterParty, nppParty, coalitions] = await Promise.all([
+    loadActorParties(
+      charIds,
+      (ids) =>
+        charactersCollection<ActorParty>(db)
+          .find({ _id: { $in: ids } }, { projection: { party: 1 } })
+          .toArray(),
+      preloaded?.characterParty
+    ),
+    loadActorParties(
+      nppIds,
+      (ids) =>
+        nppsCollection<ActorParty>(db)
+          .find({ _id: { $in: ids } }, { projection: { party: 1 } })
+          .toArray(),
+      preloaded?.nppParty
+    ),
     coalitionsCollection<{
       sequentialId: number;
       countryId: CountryId;
@@ -138,8 +172,6 @@ export async function observeGovernmentAccountability(
       )
       .toArray(),
   ]);
-  const characterParty = new Map(characters.map((c) => [String(c._id), c.party]));
-  const nppParty = new Map(npps.map((c) => [String(c._id), c.party]));
   const approvalByCountry = new Map(approvals.map((a) => [a._id, a.approvalRating]));
   const prior = new Map(previous.map((p) => [p._id, p]));
   const types = new Map(runtimes.map((r) => [r._id, r.governmentType]));
