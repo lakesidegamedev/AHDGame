@@ -26,9 +26,12 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import {
   anchorToCorpCapital,
   corpCapitalToAnchor,
+  fxRateForSectorHostFromMap,
   resolveCorpLiquidCurrencyCode,
+  resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import { writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
+import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
+import { shareRevenueOf } from "@/lib/corporations/rules/marketShareBasis";
 
 import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import { getShareBuybackMode } from "@/lib/corporations/shareBuybackMode";
@@ -475,8 +478,30 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
       (context.context.lookups.corporateLoanDebtByCorpId?.get(context.corp._id.toString()) ?? 0),
   });
 
+  // Aggregate share-eligible revenue (in anchor ₳) by (sectorType, stateId)
+  // so market-share history can be reconstructed for any sector and scope.
+  const sectorRevByKey = new Map<string, { sectorType: string; stateId: string; revenueAnchor: number }>();
+  for (const sec of context.sectors) {
+    const revAnchor = readCorpEconomicAnchor(
+      shareRevenueOf(sec),
+      resolveSectorHostCurrencyCode(sec, context.corp),
+      fxRateForSectorHostFromMap(sec, context.corp, context.context.lookups.exchangeRatesByCurrency)
+    );
+    if (revAnchor <= 0) continue;
+    const key = `${sec.sectorType}:${sec.stateId}`;
+    const prev = sectorRevByKey.get(key);
+    if (prev) prev.revenueAnchor += revAnchor;
+    else sectorRevByKey.set(key, { sectorType: sec.sectorType, stateId: sec.stateId, revenueAnchor: revAnchor });
+  }
+  const sectorRevenueByTypeState = [...sectorRevByKey.values()].map((e) => ({
+    sectorType: e.sectorType,
+    stateId: e.stateId,
+    revenueAnchor: Math.round(e.revenueAnchor),
+  }));
+
   // Capture snapshot for history charts + credit time series
   context.context.corpSnapshots.push({
+    ...(sectorRevenueByTypeState.length > 0 ? { sectorRevenueByTypeState } : {}),
     corpId: context.corp._id,
     revenue: context.corpRevenue,
     totalCosts: context.totalCorpCosts,

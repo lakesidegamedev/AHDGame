@@ -27,8 +27,11 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 
 const PAGE_SIZE = 15;
+const HISTORY_TURNS = 12;
+const MAX_HISTORY_SERIES = 8;
 
 const COUNTRY_IDS: CountryId[] = [...COUNTRY_ORDER];
 
@@ -200,6 +203,7 @@ export async function GET(request: Request) {
       revenue: number;
       revenueAnchor: number;
       marketSharePercent: number;
+      marketShareChange: number | null;
       isNatcorp: boolean;
     };
 
@@ -222,6 +226,7 @@ export async function GET(request: Request) {
         // Placeholder — recalculated below once totalOwnedRevenue is known.
         revenueAnchor: Math.round(revenueAnchor),
         marketSharePercent: 0,
+        marketShareChange: null,
         isNatcorp: !!corp?.countryOwnerId,
       });
     }
@@ -244,6 +249,93 @@ export async function GET(request: Request) {
     const start = (clampedPage - 1) * PAGE_SIZE;
     const pageCompanies = companies.slice(start, start + PAGE_SIZE);
 
+    // Reconstruct turn-over-turn market share history for this sector & scope.
+    const historyRows = await corporationHistoryCollection<{
+      corporationId: import("mongodb").ObjectId;
+      turn: number;
+      sectorRevenueByTypeState?: Array<{
+        sectorType: string;
+        stateId: string;
+        revenueAnchor: number;
+      }>;
+    }>(db)
+      .find(
+        { "sectorRevenueByTypeState.sectorType": sectorType },
+        { projection: { corporationId: 1, turn: 1, sectorRevenueByTypeState: 1 } }
+      )
+      .sort({ turn: -1 })
+      .toArray();
+
+    // Group scoped revenue by turn -> corpId -> revenueAnchor
+    const revByTurn = new Map<number, Map<string, number>>();
+    for (const row of historyRows) {
+      if (!row.sectorRevenueByTypeState?.length) continue;
+      let sum = 0;
+      for (const entry of row.sectorRevenueByTypeState) {
+        if (entry.sectorType === sectorType && scopedStateIds.has(entry.stateId)) {
+          sum += entry.revenueAnchor;
+        }
+      }
+      if (sum <= 0) continue;
+      let turnMap = revByTurn.get(row.turn);
+      if (!turnMap) {
+        turnMap = new Map<string, number>();
+        revByTurn.set(row.turn, turnMap);
+      }
+      const cid = row.corporationId.toString();
+      turnMap.set(cid, (turnMap.get(cid) ?? 0) + sum);
+    }
+
+    const sortedHistoryTurns = [...revByTurn.keys()].sort((a, b) => a - b).slice(-HISTORY_TURNS);
+    const shareByTurn = new Map<number, Map<string, number>>();
+    for (const turn of sortedHistoryTurns) {
+      const turnMap = revByTurn.get(turn)!;
+      let turnTotal = 0;
+      for (const rev of turnMap.values()) turnTotal += rev;
+      const pctMap = new Map<string, number>();
+      for (const [cid, rev] of turnMap) {
+        pctMap.set(cid, roundMarketSharePercent(rev, turnTotal));
+      }
+      shareByTurn.set(turn, pctMap);
+    }
+
+    // Determine previous turn for delta calculation:
+    // If there are >= 2 historical turns, compare live current share against the
+    // second-to-last turn if the last turn matches live, or against the last historical turn.
+    // Specifically: if history has turns, the most recent prior turn is:
+    // - sortedHistoryTurns[len - 2] if len >= 2 and all current shares match the last turn,
+    // - otherwise sortedHistoryTurns[len - 1] (the last completed turn before live changes).
+    let prevTurnShares: Map<string, number> | null = null;
+    if (sortedHistoryTurns.length >= 1) {
+      const lastTurnShares = shareByTurn.get(sortedHistoryTurns[sortedHistoryTurns.length - 1])!;
+      const matchesLast =
+        companies.length > 0 &&
+        companies.every((c) => Math.abs((lastTurnShares.get(c.corporationId) ?? 0) - c.marketSharePercent) < 0.005);
+      if (matchesLast) {
+        prevTurnShares =
+          sortedHistoryTurns.length >= 2
+            ? shareByTurn.get(sortedHistoryTurns[sortedHistoryTurns.length - 2])!
+            : null;
+      } else {
+        prevTurnShares = lastTurnShares;
+      }
+    }
+
+    for (const company of companies) {
+      if (prevTurnShares) {
+        const prev = prevTurnShares.get(company.corporationId) ?? 0;
+        company.marketShareChange = Math.round((company.marketSharePercent - prev) * 100) / 100;
+      }
+    }
+
+    const historySeries = pageCompanies.slice(0, MAX_HISTORY_SERIES).map((c) => ({
+      corporationId: c.corporationId,
+      corporationName: c.corporationName,
+      brandColor: c.brandColor,
+      values: sortedHistoryTurns.map((t) => shareByTurn.get(t)?.get(c.corporationId) ?? 0),
+      changePercent: c.marketShareChange,
+    }));
+
     const resolvedCountry = countryParam ?? (stateIdParam ? scopedStates[0]?.countryId : null);
 
     return NextResponse.json({
@@ -265,6 +357,10 @@ export async function GET(request: Request) {
       totalItems,
       pageSize: PAGE_SIZE,
       companies: pageCompanies,
+      history: {
+        turns: sortedHistoryTurns,
+        series: historySeries,
+      },
       suggestedCurrencyCode,
     });
   } catch (error) {
