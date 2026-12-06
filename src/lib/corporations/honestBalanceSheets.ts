@@ -34,7 +34,19 @@ export function loadCorporateLoanDebtRows(db: Db) {
         borrowerType: "corporation",
         status: { $in: LIVE_LOAN_STATUSES },
       },
-      { projection: { borrowerId: 1, outstanding: 1, currency: 1 } }
+      {
+        projection: {
+          borrowerId: 1,
+          outstanding: 1,
+          currency: 1,
+          status: 1,
+          ratePercent: 1,
+          originatedTurn: 1,
+          termTurns: 1,
+          arrearsTurns: 1,
+          unpaidInterest: 1,
+        },
+      }
     )
     .toArray();
 }

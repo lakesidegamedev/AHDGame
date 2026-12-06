@@ -49,16 +49,21 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     ((context.corp.shareholders?.length ?? 0) > 0 || (context.corp.publicFloat ?? 0) > 0)
   ) {
     const rawDividendPool = context.netIncomeBeforeDividends * (context.payoutDividendRate / 100);
+    const loanPaymentReserve = Math.max(0, context.perTurnBankLoanPaymentAnchor ?? 0);
+    const dividendCashCeiling = context.context.treasuryCashLedgerEnabled
+      ? corporatePayoutCash({
+          cash: context.liquidCapitalAnchor,
+          income: context.afterTaxOperating,
+          alreadySettled: context.context.funded?.settledProfitByCorp.get(context.corpId) ?? 0,
+          reservedDebtService: loanPaymentReserve,
+        })
+      : loanPaymentReserve > 0
+        ? Math.max(0, context.liquidCapitalAnchor + context.afterTaxOperating - loanPaymentReserve)
+        : Infinity;
     context.hourlyDividendPayout = Math.min(
       rawDividendPool,
       Math.max(0, context.netIncomeBeforeDividends),
-      context.context.treasuryCashLedgerEnabled
-        ? corporatePayoutCash({
-            cash: context.liquidCapitalAnchor,
-            income: context.afterTaxOperating,
-            alreadySettled: context.context.funded?.settledProfitByCorp.get(context.corpId) ?? 0,
-          })
-        : Infinity
+      dividendCashCeiling
     );
     // Shares issued for an IPO but not yet placed have no holder and earn no dividend.
     const unplacedIpoShares =

@@ -492,62 +492,132 @@ export default function BondsTab({
                 </div>
 
                 <div className="min-w-0 space-y-4">
-                  <KVList>
-                    <KVRow
-                      label="Rating"
-                      value={bondInfo.creditRating.rating}
-                      title={ratingTitle}
-                      hint={ratingTitle ? "CEO stake penalty" : undefined}
-                    />
-                    <KVRow
-                      label={`Coupon, ${MATURITIES.find((m) => m.turns === bondIssueMaturity)?.label ?? `${bondIssueMaturity} turns`}`}
-                      value={`${couponRate.toFixed(2)}%`}
-                    />
-                    <KVRow
-                      label="You can issue now"
-                      value={formatFull(effectiveCap)}
-                      title={`The most one issue can be today, and the slider's maximum. Set by ${bondIssueLimitText(bondInfo.issuanceLimitedBy)}.`}
-                      hint={`Limited by ${bondIssueLimitText(bondInfo.issuanceLimitedBy)}`}
-                    />
-                    <KVRow
-                      label="Per-issue cap"
-                      value={formatFull(perIssuanceCap)}
-                      hint={`Floor ${anchorRuleText(MIN_BOND_ISSUANCE_PER_ISSUE, formatAmount(MIN_BOND_ISSUANCE_PER_ISSUE))}`}
-                      title={`${Math.round(MAX_BOND_ISSUANCE_REVENUE_FRACTION * 100)}% of annual revenue, but never less than ${anchorRuleText(MIN_BOND_ISSUANCE_PER_ISSUE, formatAmount(MIN_BOND_ISSUANCE_PER_ISSUE))}. ${ANCHOR_RULE_RATE_NOTE} Debt to equity and what creditors could recover can set a lower limit, shown above.`}
-                    />
-                    {maxIssuableDebt !== null && (
-                      <KVRow
-                        label="Debt room left"
-                        title="How much more debt your equity allows in total, across issues."
-                        value={
-                          maxIssuableDebt === 0 ? (
-                            <span className="text-error">At debt limit</span>
-                          ) : (
-                            formatFull(maxIssuableDebt)
-                          )
-                        }
-                      />
-                    )}
-                    {/* `totalDebt` arrives already normalized to ₳ by
-                        sumBondPrincipalAnchor, so it takes formatFull
-                        directly. Passing it through fmtMoney, which
-                        assumes a corp-local figure, converted it a second
-                        time and overstated the debt of every corp outside
-                        the anchor currency. */}
-                    {bondInfo.totalDebt > 0 && (
-                      <KVRow label="Outstanding debt" value={formatFull(bondInfo.totalDebt)} />
-                    )}
-                  </KVList>
+                  {(() => {
+                    // Display whole-unit ceilings consistently when flooring stays above
+                    // the legal minimum so "You can issue now" and "Debt room left"
+                    // never disagree by a few hundred dollars.
+                    const displayCap =
+                      toBondUnits(effectiveCap) >= effectiveMin
+                        ? toBondUnits(effectiveCap)
+                        : effectiveCap;
+                    const displayDebtRoom =
+                      maxIssuableDebt !== null
+                        ? maxIssuableDebt
+                        : bondInfo.debtHeadroom !== undefined
+                          ? toBondUnits(bondInfo.debtHeadroom)
+                          : null;
+                    const eq = bondInfo.exitEquityBreakdown;
+                    const db = bondInfo.debtBreakdown;
+                    const assetParts: string[] = [];
+                    if (eq) {
+                      if (eq.cashNetOfArrears !== 0) {
+                        assetParts.push(`Cash ${formatAmount(eq.cashNetOfArrears)}`);
+                      }
+                      if (eq.sectorAssets > 0) {
+                        assetParts.push(`Sectors ${formatAmount(eq.sectorAssets)}`);
+                      }
+                      if (eq.heldBonds > 0) {
+                        assetParts.push(`Held bonds ${formatAmount(eq.heldBonds)}`);
+                      }
+                    }
+                    const debtParts: string[] = [];
+                    if (db) {
+                      if (db.bonds > 0) debtParts.push(`Bonds ${formatAmount(db.bonds)}`);
+                      if (db.loans > 0) debtParts.push(`Bank loans ${formatAmount(db.loans)}`);
+                      if (db.arrears > 0) debtParts.push(`Payables ${formatAmount(db.arrears)}`);
+                      if (db.imf > 0) debtParts.push(`IMF ${formatAmount(db.imf)}`);
+                    }
+                    const minFloorRuleText = anchorRuleText(
+                      MIN_BOND_ISSUANCE_PER_ISSUE,
+                      formatAmount(MIN_BOND_ISSUANCE_PER_ISSUE)
+                    );
+                    const revenuePct = Math.round(MAX_BOND_ISSUANCE_REVENUE_FRACTION * 100);
+                    return (
+                      <>
+                        <KVList>
+                          <KVRow
+                            label="Rating"
+                            value={bondInfo.creditRating.rating}
+                            title={ratingTitle}
+                            hint={ratingTitle ? "CEO stake penalty" : undefined}
+                          />
+                          <KVRow
+                            label={`Coupon, ${MATURITIES.find((m) => m.turns === bondIssueMaturity)?.label ?? `${bondIssueMaturity} turns`}`}
+                            value={`${couponRate.toFixed(2)}%`}
+                          />
+                          <KVRow
+                            label="You can issue now"
+                            value={
+                              <span className="font-semibold text-foreground">
+                                {formatFull(displayCap)}
+                              </span>
+                            }
+                            title={`The most one bond issue can be today, and the slider's maximum. Set by ${bondIssueLimitText(bondInfo.issuanceLimitedBy)}.`}
+                            hint={`Limited by ${bondIssueLimitText(bondInfo.issuanceLimitedBy)}`}
+                          />
+                        </KVList>
 
-                  {limitedByExitEquity && bondInfo.exitEquity !== undefined && (
-                    <p className="text-body-sm text-muted">
-                      Your headroom is set by what this corporation could realize by selling up (
-                      {formatFull(bondInfo.exitEquity)}), not by what it is worth as a going
-                      concern. Debt beyond that could not be repaid out of assets, so it is not
-                      offered. Building capacity, holding cash, or buying bonds all raise that
-                      figure.
-                    </p>
-                  )}
+                        <div className="rounded-lg border border-card-border/80 bg-muted-bg/25 p-3 space-y-2">
+                          <p className="text-body-sm font-medium uppercase tracking-wider text-muted">
+                            Borrowing capacity breakdown
+                          </p>
+                          <KVList>
+                            {bondInfo.exitEquity !== undefined && (
+                              <KVRow
+                                label="Asset liquidation cap"
+                                value={formatFull(bondInfo.exitEquity)}
+                                hint={
+                                  assetParts.length > 0
+                                    ? assetParts.join(" · ")
+                                    : "Cash + sector assets + held bonds"
+                                }
+                                title="Maximum total debt backed by what creditors could recover from this corporation's assets today."
+                              />
+                            )}
+                            {bondInfo.totalDebt > 0 && (
+                              <KVRow
+                                label="Less: total existing debt"
+                                value={
+                                  <span className="text-error">
+                                    −{formatFull(bondInfo.totalDebt)}
+                                  </span>
+                                }
+                                hint={debtParts.length > 0 ? debtParts.join(" · ") : undefined}
+                              />
+                            )}
+                            {displayDebtRoom !== null && (
+                              <KVRow
+                                label="Debt room left"
+                                title="Total borrowing headroom remaining before hitting your asset liquidation or 2× equity limit."
+                                value={
+                                  displayDebtRoom === 0 ? (
+                                    <span className="text-error">At debt limit</span>
+                                  ) : (
+                                    <span className="font-semibold text-foreground">
+                                      {formatFull(displayDebtRoom)}
+                                    </span>
+                                  )
+                                }
+                              />
+                            )}
+                            <KVRow
+                              label="Per-issue cap"
+                              value={formatFull(perIssuanceCap)}
+                              hint={`${revenuePct}% of annual revenue (min ${formatAmount(MIN_BOND_ISSUANCE_PER_ISSUE)})`}
+                              title={`${revenuePct}% of annual revenue, but never less than ${minFloorRuleText}. ${ANCHOR_RULE_RATE_NOTE} Debt room left sets a lower limit whenever it is smaller.`}
+                            />
+                          </KVList>
+                          {limitedByExitEquity && bondInfo.exitEquity !== undefined && (
+                            <p className="pt-1 text-caption text-muted">
+                              Total debt (bonds + bank loans) cannot exceed your asset liquidation
+                              cap ({formatFull(bondInfo.exitEquity)}). Building capacity, holding
+                              cash, paying down bank loans, or buying bonds all expand room.
+                            </p>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
 
                   {/* Live impact preview (realized retained vs new coupon,
                       ticket #1109). The principal line is the number the

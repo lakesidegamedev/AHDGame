@@ -19,6 +19,7 @@ import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import type { Corporation } from "@/lib/db/types";
 import type { BankCharter, BankCharterType, BankLoan } from "@/lib/db/types/bank";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { remainingLoanTurns } from "@/lib/banking/lendingMath";
 import { originateLoan } from "@/lib/banking/lending";
 import { processBankingTurn } from "../bankingTurn";
 
@@ -171,8 +172,8 @@ describe("named loan servicing across charter types", () => {
 
   it("advances an investment bank's corporation loan by one instalment", async () => {
     const run = await originateAndRunOneTurn("investment");
-    // remainingTurns counts from origination at TURN; one turn has passed.
-    const remaining = Math.max(1, TURN + TERM - (TURN + 1));
+    // First instalment is due on TURN + 1 with all TERM instalments remaining.
+    const remaining = remainingLoanTurns(TURN, TERM, TURN + 1);
     const interestDue = (PRINCIPAL * (run.ratePercent / 100)) / TURNS_PER_YEAR;
     const principalDue = PRINCIPAL / remaining;
 

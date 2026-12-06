@@ -163,7 +163,9 @@ describe("NPP construction funding cohort", () => {
 
   it("spends working lender and borrower headroom before selecting the next request", () => {
     const firstBank = lender("000000000000000000000301", false);
-    firstBank.snapshot.charter!.cashReserves = 80_000;
+    // Required reserves are 20% of $1,000,000 = $200,000, so $280,000 leaves
+    // $80,000 of lendable cash — enough for one $75,000 loan, not two.
+    firstBank.snapshot.charter!.cashReserves = 280_000;
     const secondBank = lender("000000000000000000000302", false);
     const funding = pool([firstBank, secondBank]);
     const working = createNppConstructionWorkingCapacity();
