@@ -635,6 +635,20 @@ export async function runCorporationTurnSideEffects({
     );
   }
   mark("sectorBulkWrite");
+  const mediaAdvertisingPushedBuyerIds: string[] = [];
+  const manufacturingAdvertisingPushedBuyerIds: string[] = [];
+  for (const operation of corpOps) {
+    if (!("updateOne" in operation)) continue;
+    const update = operation.updateOne.update;
+    if (Array.isArray(update) || !update || !("$push" in update)) continue;
+    const pushed = update.$push as Record<string, unknown> | undefined;
+    const id = operation.updateOne.filter._id;
+    if (!(id instanceof ObjectId)) continue;
+    if (pushed?.mediaProductAdvertisingObligationsV1)
+      mediaAdvertisingPushedBuyerIds.push(id.toHexString());
+    if (pushed?.manufacturingProductAdvertisingObligationsV2)
+      manufacturingAdvertisingPushedBuyerIds.push(id.toHexString());
+  }
   if (corpOps.length > 0 || manufacturingDevelopmentCashOps.length > 0) {
     // Product development is capitalized separately, after operating P&L. The
     // explicit sequence keeps its live cash guard from racing unordered corpOps.
@@ -644,6 +658,10 @@ export async function runCorporationTurnSideEffects({
       operations: manufacturingDevelopmentCashOps,
       turn: typeof turn === "number" ? turn : 1,
       corporations: lookups.corporations,
+      corpById: lookups.corpById,
+      advertisingFieldsProjected: true,
+      mediaAdvertisingPushedBuyerIds,
+      manufacturingAdvertisingPushedBuyerIds,
       snapshots: corpSnapshots,
       exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
       bondsByCorpId: lookups.bondsByCorpId,

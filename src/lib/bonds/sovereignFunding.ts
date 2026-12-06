@@ -1,7 +1,7 @@
 /** Funding a newly issued sovereign series and handling a placement shortfall. */
 import { type Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { CentralBank, FederalBudget, Bond } from "@/lib/db/types";
+import type { CentralBank, FederalBudget, Bond, BondMarketPool } from "@/lib/db/types";
 import { createNotifications } from "@/lib/notifications";
 import {
   type PrimaryAccountingContext,
@@ -89,16 +89,22 @@ export async function fundSovereignSeries(
     centralBank: CentralBank | null;
     bondDocs: Omit<Bond, "_id">[];
     accounting: PrimaryAccountingContext;
+    scheduledPool?: Pick<
+      BondMarketPool,
+      "cashLocal" | "targetCashLocal" | "m2Local" | "appetiteByCountry" | "liquidityTargetLocal"
+    > | null;
+    settlementKnownAbsent?: boolean;
   }
 ): Promise<Bond[]> {
-  if (await primarySettlementExists(db, args.key)) {
+  if (!args.settlementKnownAbsent && (await primarySettlementExists(db, args.key))) {
     return bondsCollection(db)
       .find({ _id: { $in: args.bondDocs.map((_, i) => primaryDocumentId(`${args.key}:${i}`)) } })
       .toArray();
   }
   const currency =
     resolveCountryCurrencyCode(args.budget) ?? COUNTRY_CURRENCY_MAP[args.countryId] ?? "USD";
-  const pool = await readPoolForPrimary(db, currency);
+  const pool =
+    args.scheduledPool === undefined ? await readPoolForPrimary(db, currency) : args.scheduledPool;
   let available = Math.max(0, pool?.cashLocal ?? 0);
   const requested = args.bondDocs.reduce(
     (sum, doc) => sum + Math.floor(doc.totalIssued / BOND_UNIT_FACE_VALUE),

@@ -58,6 +58,7 @@ function makeStateful(name: string, db: MockDb): Row[] {
     insertOne: Mock;
     updateOne: Mock;
     updateMany: Mock;
+    bulkWrite: Mock;
   };
   mock.find.mockImplementation((query: Row = {}) => {
     const matched = () => rows.filter((row) => matches(row, query));
@@ -91,6 +92,25 @@ function makeStateful(name: string, db: MockDb): Row[] {
     for (const row of hit) Object.assign(row, update.$set ?? {});
     return { modifiedCount: hit.length };
   });
+  mock.bulkWrite.mockImplementation(
+    async (
+      ops: Array<{
+        updateOne?: { filter?: Row; update?: { $set?: Row }; upsert?: boolean };
+      }> = []
+    ) => {
+      for (const op of ops) {
+        if (!op.updateOne) continue;
+        const { filter = {}, update = {}, upsert } = op.updateOne;
+        let row = rows.find((candidate) => matches(candidate, filter));
+        if (!row && upsert) {
+          row = { ...filter };
+          rows.push(row);
+        }
+        if (row) Object.assign(row, update.$set ?? {});
+      }
+      return { modifiedCount: ops.length };
+    }
+  );
   return rows;
 }
 

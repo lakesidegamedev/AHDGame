@@ -8,6 +8,7 @@ import { unitYieldForSupply } from "@/lib/constants/capacityEconomy";
 import { stagedMarginTrimPp } from "@/lib/market/marketRecoveryStages";
 import { getTariffBlendWeights, getDomesticTariffMalus } from "@/lib/tariffs/tariffEffects";
 import type { CorporateSector } from "@/lib/db/types";
+import { managementOverheadPpForCorp } from "../managementOverhead";
 import { computePriceRealization } from "@/lib/market/priceRealization";
 import type { SectorTurnEnv } from "../sectorTurnTypes";
 import type { CorporationLookups } from "../types";
@@ -25,6 +26,11 @@ interface StrategyMarketData {
 }
 
 const turnCaches = new WeakMap<SectorTurnEnv, ReturnType<typeof createTurnCache>>();
+const FUNDED_TARIFF_MARKET = {
+  tariffs: [],
+  weights: { globalWeight: 0, nationalWeight: 0, localWeight: 0 },
+  domesticMalus: 0,
+};
 
 function createTurnCache(env: SectorTurnEnv) {
   const { lookups, market, turn } = env;
@@ -39,6 +45,7 @@ function createTurnCache(env: SectorTurnEnv) {
   const disasterPenalties = new Map<string, ReturnType<typeof computeDisasterPenaltySplit>>();
   const stateMetricMargins = new Map<string, ReturnType<typeof computeStateMetricMarginTotals>>();
   const exportPremiums = new Map<string, number>();
+  const managementOverheadByCorp = new Map<string, number>();
   for (const subsidy of lookups.activeSubsidies) {
     if (subsidy.scope === "state") {
       const stateId = subsidy.stateId;
@@ -89,6 +96,10 @@ function createTurnCache(env: SectorTurnEnv) {
     return data;
   }
 
+  function fundedTariffMarketFor(country: CountryId, sectorType: CorporateSector["sectorType"]) {
+    return lookups.fundedTariffs ? FUNDED_TARIFF_MARKET : tariffMarketFor(country, sectorType);
+  }
+
   function subsidiesFor(country: CountryId, stateId: string) {
     const key = `${country}:${stateId}`;
     let subsidies = subsidiesByMarket.get(key);
@@ -100,6 +111,16 @@ function createTurnCache(env: SectorTurnEnv) {
       subsidiesByMarket.set(key, subsidies);
     }
     return subsidies;
+  }
+
+  function managementOverheadFor(corp: Parameters<typeof managementOverheadPpForCorp>[0]) {
+    const id = corp._id.toString();
+    let overhead = managementOverheadByCorp.get(id);
+    if (overhead === undefined) {
+      overhead = managementOverheadPpForCorp(corp, lookups);
+      managementOverheadByCorp.set(id, overhead);
+    }
+    return overhead;
   }
 
   function resolveStrategy(sector: CorporateSector, strategyId: string): StrategyMarketData {
@@ -221,7 +242,9 @@ function createTurnCache(env: SectorTurnEnv) {
     strategyFor,
     countryFor,
     tariffMarketFor,
+    fundedTariffMarketFor,
     subsidiesFor,
+    managementOverheadFor,
     disasterPenaltyFor,
     stateMetricMarginFor,
     exportPremiumFor,

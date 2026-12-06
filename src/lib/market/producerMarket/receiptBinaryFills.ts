@@ -64,19 +64,6 @@ function encodeRustBinaryFills(source: RustBinaryFillsSource): Buffer[] | null {
   const states = remap(source.states.length);
   const books = remap(source.books.length);
   const suppliers = remap(source.supSetTable.length);
-  const supplierCanonical = remap(source.supSetTable.length);
-  const supplierValues = new Map<string, number>();
-  for (let i = 0; i < source.supSetTable.length; i++) {
-    const value = source.supSetTable[i];
-    if (!Array.isArray(value) || !value.every((id) => typeof id === "string")) return null;
-    const key = JSON.stringify(value);
-    let canonical = supplierValues.get(key);
-    if (canonical === undefined) {
-      canonical = i;
-      supplierValues.set(key, canonical);
-    }
-    supplierCanonical[i] = canonical;
-  }
   const mapValue = (
     sourceId: number,
     values: readonly string[],
@@ -143,12 +130,13 @@ function encodeRustBinaryFills(source: RustBinaryFillsSource): Buffer[] | null {
         return null;
       let supplier = OMITTED;
       if (sup !== OMITTED) {
-        const canonical = supplierCanonical[sup];
-        supplier = suppliers[canonical];
+        supplier = suppliers[sup];
         if (supplier === OMITTED) {
+          const value = source.supSetTable[sup];
+          if (!Array.isArray(value) || !value.every((id) => typeof id === "string")) return null;
           supplier = dictionary.supSetTable.length;
-          dictionary.supSetTable.push(source.supSetTable[canonical]);
-          suppliers[canonical] = supplier;
+          dictionary.supSetTable.push(value);
+          suppliers[sup] = supplier;
         }
       }
       u32Scratch[row] = order;

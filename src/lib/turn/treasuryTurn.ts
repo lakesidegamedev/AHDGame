@@ -213,32 +213,37 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
 
   const holderPathsEnabled = bankTreasury || treasuryCashLedgerEnabled;
-  const [allBudgets, sovereignBonds, couponCashWitness] = await Promise.all([
-    federalBudgetCollection(db)
-      .find(
-        {},
-        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
-      )
-      .toArray(),
-    bondsCollection(db)
-      .find(
-        {
-          issuerType: "sovereign",
-          defaulted: { $ne: true },
-          matured: { $ne: true },
-          maturityTurn: { $gte: _turn },
-        },
-        {
-          projection: {
-            ...SOVEREIGN_COUPON_BOOK_PROJECTION,
-            currencyCode: 1,
-            ...(holderPathsEnabled ? { holders: 1, publicFloat: 1 } : {}),
+  const [allBudgets, sovereignBonds, couponCashWitness, priorPayouts, unfinishedBatchClaimIds] =
+    await Promise.all([
+      federalBudgetCollection(db)
+        .find(
+          {},
+          { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
+        )
+        .toArray(),
+      bondsCollection(db)
+        .find(
+          {
+            issuerType: "sovereign",
+            defaulted: { $ne: true },
+            matured: { $ne: true },
+            maturityTurn: { $gte: _turn },
           },
-        }
-      )
-      .toArray(),
-    treasuryCashLedgerEnabled ? loadCouponCashWitnessContext(db, rateByCurrency) : undefined,
-  ]);
+          {
+            projection: {
+              ...SOVEREIGN_COUPON_BOOK_PROJECTION,
+              currencyCode: 1,
+              ...(holderPathsEnabled ? { holders: 1, publicFloat: 1 } : {}),
+            },
+          }
+        )
+        .toArray(),
+      treasuryCashLedgerEnabled ? loadCouponCashWitnessContext(db, rateByCurrency) : undefined,
+      treasuryCashLedgerEnabled ? loadSovereignCouponPriorPayouts(db) : Promise.resolve(undefined),
+      treasuryCashLedgerEnabled
+        ? unfinishedSovereignCouponBatchClaimIds(db)
+        : Promise.resolve<string[]>([]),
+    ]);
   const bondsByCountry = new Map<string, typeof sovereignBonds>();
   for (const bond of sovereignBonds) {
     const country = String(bond.countryId);
@@ -259,33 +264,16 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     ).values(),
   ];
   const corporationQuotes = new Map<string, SovereignCouponCorporationQuote>();
-  if (treasuryCashLedgerEnabled && corporationIds.length > 0) {
-    const corporations = await corporationsCollection(db)
-      .find(
-        { _id: { $in: corporationIds } },
-        { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
-      )
-      .toArray();
-    for (const corp of corporations) {
-      const currencyCode = resolveCorpLiquidCurrencyCode(corp);
-      if (!currencyCode || !rateByCurrency.has(currencyCode)) continue;
-      const localPerAnchor = fxRateForCorpFromMap(
-        corp,
-        rateByCurrency as Map<CurrencyCode, number>
-      );
-      if (!Number.isFinite(localPerAnchor) || localPerAnchor <= 0) continue;
-      corporationQuotes.set(corp._id.toHexString(), {
-        id: corp._id.toHexString(),
-        countryId: String(corp.countryId ?? ""),
-        currencyCode,
-        localPerAnchor,
-        currencyFieldPresent: corp.liquidCurrencyCode !== undefined,
-        currencyFieldValue: corp.liquidCurrencyCode ?? null,
-        currencyUsesCountryFallback:
-          corp.liquidCurrencyCode == null || String(corp.liquidCurrencyCode).trim() === "",
-      });
-    }
-  }
+  const corporationsPromise =
+    treasuryCashLedgerEnabled && corporationIds.length > 0
+      ? corporationsCollection(db)
+          .find(
+            { _id: { $in: corporationIds } },
+            { projection: { _id: 1, countryId: 1, liquidCurrencyCode: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]);
+  void corporationsPromise.catch(() => {});
   function valuationFor(
     budget: FederalBudget
   ): Pick<TreasuryAccrualReceipt, "anchorRate" | "anchorRateSource" | "anchorRatePreset"> {
@@ -344,21 +332,28 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
     steps.mark("fiscalTaxes");
   }
+  for (const corp of await corporationsPromise) {
+    const currencyCode = resolveCorpLiquidCurrencyCode(corp);
+    if (!currencyCode || !rateByCurrency.has(currencyCode)) continue;
+    const localPerAnchor = fxRateForCorpFromMap(corp, rateByCurrency as Map<CurrencyCode, number>);
+    if (!Number.isFinite(localPerAnchor) || localPerAnchor <= 0) continue;
+    corporationQuotes.set(corp._id.toHexString(), {
+      id: corp._id.toHexString(),
+      countryId: String(corp.countryId ?? ""),
+      currencyCode,
+      localPerAnchor,
+      currencyFieldPresent: corp.liquidCurrencyCode !== undefined,
+      currencyFieldValue: corp.liquidCurrencyCode ?? null,
+      currencyUsesCountryFallback:
+        corp.liquidCurrencyCode == null || String(corp.liquidCurrencyCode).trim() === "",
+    });
+  }
   let countriesProcessed = 0;
   // Countries settle in bounded lanes. Each holds its budget, its bond pool,
   // every coupon payee it can move money for this turn (the settleable frozen
   // claims and the current bond holders) and, when banks are involved, the
   // shared bank-claim key, so any document two countries share is still written
   // one country at a time.
-  const [priorPayouts, unfinishedBatchClaimIds] = await Promise.all([
-    // One indexed read for every budget's claim queue. Each budget filters it
-    // to the claims it loaded, instead of building an `$or` of one `_id` regex
-    // per open claim.
-    treasuryCashLedgerEnabled ? loadSovereignCouponPriorPayouts(db) : Promise.resolve(undefined),
-    treasuryCashLedgerEnabled
-      ? unfinishedSovereignCouponBatchClaimIds(db)
-      : Promise.resolve<string[]>([]),
-  ]);
   // A partially applied per-claim receipt is resumed whatever the claim is
   // worth now, so its payees keep their locks even outside the cash bound.
   const receiptClaimIds = [

@@ -6,6 +6,7 @@ import {
   pendingSupplyCashPlans,
   replaySupplyPlan,
   loadSupplyPlanParts,
+  type SupplyCashPlanManifest,
   type SupplyPlanPart,
 } from "./supplyAgreementPlan";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
@@ -697,6 +698,7 @@ export async function settleSupplyAgreements(args: {
   settledPremiums: SettledPremium[];
   deliveries: SupplyAgreementDelivery[];
   damages: SupplyAgreementDamages[];
+  manifest?: SupplyCashPlanManifest;
 }> {
   const step = substepMarker();
   const { db, lookups, agreements, contractSettlementByCorp, priceRatioByCommodity, turn, now } =
@@ -889,12 +891,14 @@ export async function settleSupplyAgreements(args: {
   const deliveries = parts.flatMap((part) => part.deliveries);
   const damages = parts.flatMap((part) => part.damages);
   await notifySupplyAgreementDamages({ db, damages, agreements, lookups, turn });
+  step.mark("settle.damageNotifications");
   return {
     settledCount: manifest.settledCount,
     totalPremiumAnchor: manifest.totalPremiumAnchor,
     settledPremiums,
     deliveries,
     damages,
+    manifest,
   };
 }
 

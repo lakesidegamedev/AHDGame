@@ -532,7 +532,10 @@ function prepareProcessSector(
     sector,
     sectorId,
     corpId,
-    tariffMarket: turnCache.tariffMarketFor(sectorCountryId, operatingSectorType),
+    tariffMarket:
+      env.isFunded === true && (hasFundedReceipt || sectorReceipt != null)
+        ? turnCache.fundedTariffMarketFor(sectorCountryId, operatingSectorType)
+        : turnCache.tariffMarketFor(sectorCountryId, operatingSectorType),
     subsidies: turnCache.subsidiesFor(sectorCountryId, sector.stateId),
     lookups,
     turnCache,

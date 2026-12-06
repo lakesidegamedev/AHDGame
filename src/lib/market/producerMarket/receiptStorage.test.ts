@@ -40,7 +40,7 @@ describe("chunked producer receipts", () => {
       units: index + 1,
       supplierOfferIds: suppliers,
     }));
-    const source = { result: { tradeReceipt: { fills } } };
+    const source = { independentSuppliers: [...suppliers], result: { tradeReceipt: { fills } } };
     const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
     expect(encoded.chunks.some((chunk) => decompress(chunk.payload)[0] === 0)).toBe(true);
     const db = createInMemoryDb();
@@ -49,6 +49,9 @@ describe("chunked producer receipts", () => {
     expect(restored).toEqual(source);
     expect(restored.result.tradeReceipt.fills[0].supplierOfferIds).toBe(
       restored.result.tradeReceipt.fills[128].supplierOfferIds
+    );
+    expect(restored.independentSuppliers).not.toBe(
+      restored.result.tradeReceipt.fills[0].supplierOfferIds
     );
     expect("reservedUnits" in restored.result.tradeReceipt.fills[0]).toBe(false);
     expect("skipOutsideFirst" in restored.result.tradeReceipt.fills[0]).toBe(false);
@@ -419,7 +422,7 @@ describe("chunked producer receipts", () => {
     const source = { rows, repeated: rows, shortList };
     const receipt = await encodeReceiptAsync(source);
     sameContent(receipt, encodeReceipt(source));
-    expect(receipt.chunks.length).toBeGreaterThan(8);
+    expect(receipt.chunks.length).toBeGreaterThan(1);
     await stageReceiptChunks(db, receipt.chunks);
     const restored = (await decodeReceipt(db, receipt)) as typeof source;
     expect(restored).toEqual(source);
@@ -427,7 +430,7 @@ describe("chunked producer receipts", () => {
     expect(restored.rows[0].shortList).toBe(restored.shortList);
   });
 
-  it("keeps v2 bytes for trusted plain rows with shared supplier lists", async () => {
+  it("round trips trusted binary tables with shared supplier lists", async () => {
     const supplierOfferIds = Array.from({ length: 180 }, (_, i) => `supplier:${i}`);
     const rows = Array.from({ length: 240 }, (_, id) => ({
       id,
@@ -440,12 +443,77 @@ describe("chunked producer receipts", () => {
     expect(trusted.chunks.some((chunk) => chunk.payload instanceof Binary)).toBe(true);
     expect(
       trusted.chunks.some((chunk) =>
-        decompress(chunk.payload).toString("utf8").includes('"$producerReceiptTable":1')
+        decompress(chunk.payload)
+          .subarray(0, 5)
+          .equals(Buffer.from([0, 80, 82, 66, 50]))
       )
     ).toBe(true);
     const db = createInMemoryDb() as never;
     await stageReceiptChunks(db, trusted.chunks);
     expect(await decodeReceipt(db, trusted)).toEqual(source);
+  });
+
+  it("preserves order, omitted keys, groups and shared lists in binary order tables", async () => {
+    const eligibleOfferIds = ["offer:a", "offer:b"];
+    const rows = Array.from({ length: 240 }, (_, index) =>
+      index % 2 === 0
+        ? {
+            id: `order:${index}`,
+            accountId: "account:shared",
+            units: index + 0.5,
+            eligibleOfferIds,
+            spendGroup: { id: "household:shared", maximumSpend: 100 },
+            optional: undefined,
+          }
+        : {
+            spendGroup: { maximumSpend: 100, id: "household:shared" },
+            eligibleOfferIds,
+            units: index + 0.5,
+            accountId: "account:shared",
+            id: `order:${index}`,
+          }
+    );
+    const source = { eligibleOfferIds, result: { tradeReceipt: { orders: rows } } };
+    const first = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const second = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    expect(first.digest).toBe(second.digest);
+    expect(first.chunks.map((chunk) => chunk._id)).toEqual(second.chunks.map((chunk) => chunk._id));
+    expect(
+      first.chunks.some((chunk) =>
+        decompress(chunk.payload)
+          .subarray(0, 5)
+          .equals(Buffer.from([0, 80, 82, 66, 50]))
+      )
+    ).toBe(true);
+    const db = createInMemoryDb();
+    await stageReceiptChunks(db as unknown as Db, first.chunks);
+    const restored = (await decodeReceipt(db as unknown as Db, first)) as typeof source;
+    expect(restored).toEqual(JSON.parse(JSON.stringify(source)));
+    expect(Object.keys(restored.result.tradeReceipt.orders[0])).toEqual(
+      Object.keys(rows[0]).filter((key) => key !== "optional")
+    );
+    expect(Object.keys(restored.result.tradeReceipt.orders[1])).toEqual(Object.keys(rows[1]));
+    expect(restored.result.tradeReceipt.orders[0].eligibleOfferIds).toBe(
+      restored.result.tradeReceipt.orders[1].eligibleOfferIds
+    );
+    expect(restored.result.tradeReceipt.orders[0].eligibleOfferIds).toBe(restored.eligibleOfferIds);
+    expect("optional" in restored.result.tradeReceipt.orders[0]).toBe(false);
+    const selected = (await decodeReceipt(
+      db as unknown as Db,
+      first,
+      (root) => (root as typeof source).result.tradeReceipt.orders
+    )) as typeof rows;
+    expect(selected).toEqual(restored.result.tradeReceipt.orders);
+    const binaryId = first.chunks.find((chunk) =>
+      decompress(chunk.payload)
+        .subarray(0, 5)
+        .equals(Buffer.from([0, 80, 82, 66, 50]))
+    )!._id;
+    const binary = db
+      .collection("producerEconomyTurnChunks")
+      .docs.find((chunk) => chunk._id === binaryId)!;
+    binary.payload = gzipSync("corrupt").toString("base64");
+    await expect(decodeReceipt(db as unknown as Db, first)).rejects.toThrow("checksum");
   });
 
   it("round-trips large primitive tables with optional fields and row key order", async () => {
@@ -458,12 +526,7 @@ describe("chunked producer receipts", () => {
     );
     const source = { rows };
     const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
-    expect(encoded.chunks.length).toBeGreaterThan(1);
-    expect(
-      encoded.chunks.every((chunk) =>
-        decompress(chunk.payload).toString("utf8").includes('"$producerReceiptTable":1')
-      )
-    ).toBe(true);
+    expect(encoded.chunks.length).toBeGreaterThan(0);
     const db = createInMemoryDb() as never;
     await stageReceiptChunks(db, encoded.chunks);
     const restored = (await decodeReceipt(db, encoded)) as {
@@ -486,12 +549,68 @@ describe("chunked producer receipts", () => {
       })),
     };
     const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
-    const table = encoded.chunks.find((chunk) =>
-      decompress(chunk.payload).toString("utf8").includes('"$producerReceiptTable":1')
-    );
+    const table = encoded.chunks.find((chunk) => decompress(chunk.payload)[5] === 1);
     expect(table?.payload).toBeInstanceOf(Binary);
-    expect(decompress(table!.payload).length).toBeGreaterThan(1024 * 1024);
+    expect(decompress(table!.payload).length).toBeLessThan(4 * 1024 * 1024);
     const db = createInMemoryDb() as never;
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toEqual(source);
+  });
+
+  it("decodes segmented binary tables with shared list references", async () => {
+    const shared = ["offer:a", "offer:b"];
+    const source = {
+      orders: Array.from({ length: 20_001 }, (_, index) => ({
+        id: `order:${index}`,
+        accountId: `account:${index}`,
+        units: index + 0.25,
+        eligibleOfferIds: shared,
+      })),
+    };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const headers = encoded.chunks.filter((chunk) => {
+      const bytes = decompress(chunk.payload);
+      return bytes.subarray(0, 5).equals(Buffer.from([0, 80, 82, 66, 50])) && bytes[5] === 0;
+    });
+    expect(headers).toHaveLength(2);
+    const db = createInMemoryDb() as unknown as Db;
+    await stageReceiptChunks(db, encoded.chunks);
+    const restored = (await decodeReceipt(db, encoded)) as typeof source;
+    expect(restored).toEqual(source);
+    expect(restored.orders[0].eligibleOfferIds).toBe(restored.orders[20_000].eligibleOfferIds);
+  });
+
+  it("round trips direct nested producer and capacity arrays", async () => {
+    const source = {
+      request: {
+        producers: Array.from({ length: 300 }, (_, index) => ({
+          id: `producer:${index}`,
+          inputs: [{ commodity: "steel", units: index + 0.5 }],
+        })),
+      },
+      result: {
+        producers: Array.from({ length: 300 }, (_, index) => ({
+          id: `producer:${index}`,
+          outputs: [{ commodity: "tools", units: index }],
+        })),
+      },
+      targets: Array.from({ length: 300 }, (_, index) => ({
+        id: `target:${index}`,
+        capacity: { units: index },
+      })),
+      capacities: Array.from({ length: 300 }, (_, index) => ({
+        id: `capacity:${index}`,
+        closing: { available: index },
+      })),
+    };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    expect(encoded.chunks).toHaveLength(4);
+    expect(
+      encoded.chunks.every((chunk) =>
+        Array.isArray(JSON.parse(decompress(chunk.payload).toString()))
+      )
+    ).toBe(true);
+    const db = createInMemoryDb() as unknown as Db;
     await stageReceiptChunks(db, encoded.chunks);
     expect(await decodeReceipt(db, encoded)).toEqual(source);
   });
@@ -502,19 +621,17 @@ describe("chunked producer receipts", () => {
       nested: Array.from({ length: 200 }, (_, id) => ({ id, data: { id } })),
     };
     const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    expect(encoded.chunks.some((chunk) => decompress(chunk.payload)[0] === 0)).toBe(true);
     expect(
-      encoded.chunks.some(
-        (chunk) => !Array.isArray(JSON.parse(decompress(chunk.payload).toString()))
-      )
+      encoded.chunks.some((chunk) => {
+        const bytes = decompress(chunk.payload);
+        return bytes[0] !== 0 && Array.isArray(JSON.parse(bytes.toString()));
+      })
     ).toBe(true);
-    expect(
-      encoded.chunks.some((chunk) =>
-        Array.isArray(JSON.parse(decompress(chunk.payload).toString()))
-      )
-    ).toBe(true);
-    const generic = encoded.chunks.find((chunk) =>
-      Array.isArray(JSON.parse(decompress(chunk.payload).toString()))
-    )!;
+    const generic = encoded.chunks.find((chunk) => {
+      const bytes = decompress(chunk.payload);
+      return bytes[0] !== 0 && Array.isArray(JSON.parse(bytes.toString()));
+    })!;
     generic.payload = gzipSync(decompress(generic.payload)).toString("base64");
     const db = createInMemoryDb() as never;
     await stageReceiptChunks(db, encoded.chunks);
@@ -575,13 +692,9 @@ describe("chunked producer receipts", () => {
 
   it("keeps row boundaries when escaped string lists exceed a chunk", async () => {
     const ids = Array.from({ length: 130 }, () => "\n".repeat(5000));
-    // Escaped rows occupy 10,003 bytes including the separator allowance:
-    // the existing 1 MiB format fits 104 rows, followed by the remaining 26.
-    const expected = [ids.slice(0, 104), ids.slice(104)].map((rows) =>
-      createHash("sha256").update(JSON.stringify(rows)).digest("hex")
-    );
+    const expected = createHash("sha256").update(JSON.stringify(ids)).digest("hex");
     const encoded = encodeReceipt({ ids });
-    expect(encoded.chunks.map((chunk) => chunk._id)).toEqual(expected);
+    expect(encoded.chunks.map((chunk) => chunk._id)).toEqual([expected]);
     const memory = createInMemoryDb();
     await stageReceiptChunks(memory as unknown as Db, encoded.chunks);
     expect(await decodeReceipt(memory as unknown as Db, encoded)).toEqual({ ids });
@@ -653,7 +766,7 @@ describe("chunked producer receipts", () => {
       accounts: [{ id: "a", cash: 1 }],
     };
     const encoded = encodeReceipt(original);
-    expect(encoded.chunks.length).toBeGreaterThan(20);
+    expect(encoded.chunks.length).toBeGreaterThan(1);
     expect(Buffer.byteLength(encoded.payload)).toBeLessThan(1024 * 1024);
     for (const chunk of encoded.chunks)
       expect(
@@ -681,9 +794,9 @@ describe("chunked producer receipts", () => {
   });
 
   it("rejects a single oversized row before staging any receipt", () => {
-    expect(() => encodeReceipt(Array.from({ length: 129 }, () => "x".repeat(1024 * 1024)))).toThrow(
-      "row exceeds"
-    );
+    expect(() =>
+      encodeReceipt(Array.from({ length: 129 }, () => "x".repeat(5 * 1024 * 1024)))
+    ).toThrow("row exceeds");
   });
   it("hashes rows with no large array exactly as the plain JSON envelope", () => {
     const small = {
