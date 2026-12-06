@@ -373,7 +373,7 @@ export async function loadCorporationLookupInputs({
     ).toArray(),
     // Legacy-shaped view so the headline maps, condition modifiers, and the
     // margin engine's stored-value reads keep their single-doc shape.
-    findMergedRegionMetricsMany(db, {}),
+    findMergedRegionMetricsMany(db, {}, { projectFields: true }),
     // Projected to the fields actually read by this file (and the
     // buildNationalCommodityBalances helper it feeds). commodityPrices
     // documents carry per-state supply/demand maps which can be large; the
