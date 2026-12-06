@@ -314,10 +314,7 @@ describe("processActionRefresh", () => {
 
     expect(mockBulkWrite).toHaveBeenCalledTimes(1);
     expect(mockBulkWrite.mock.calls[0]?.[1]).toEqual({ ordered: false });
-    expect(settlementPhases.mock.calls).toEqual([
-      ["actor-stat-refresh", "characters:0"],
-      ["actor-stat-refresh", "npps:0"],
-    ]);
+    expect(settlementPhases.mock.calls).toEqual([["actor-stat-refresh", undefined]]);
     const [ops] = mockBulkWrite.mock.calls[0] as [BulkOp[]];
     expect(ops).toHaveLength(2);
     const grantOp = actionsGrantOp(ops, "char1");

@@ -24,7 +24,7 @@ function fixture() {
   } as Character;
   const npp = { _id: new ObjectId(), countryId: "US", politicalInfluence: 30, favorability: 50 };
   memory.seed("gameState", [{ _id: "current", worldEpochId: "fixture", currentTurn: TURN }]);
-  memory.seed("characters", [character]);
+  memory.seed("characters", [character as unknown as Record<string, unknown>]);
   memory.seed("npps", [npp]);
   vi.mocked(getDb).mockResolvedValue(db);
   return {
@@ -34,7 +34,7 @@ function fixture() {
       character: memory.collections.get("characters")!.docs[0],
       npp: memory.collections.get("npps")!.docs[0],
     }),
-    receipts: () => memory.collections.get("bankMoneyMoves")!.docs.map((row) => row.sourceKey),
+    receipts: () => memory.collections.get("bankMoneyMoves")!.docs.map((row) => row._id),
   };
 }
 
@@ -43,26 +43,24 @@ afterEach(async () => {
 });
 
 describe("action refresh settlement", () => {
-  it.each(["characters", "npps"])("replays only the failed %s settlement", async (lane) => {
+  it("rolls back characters and npps atomically when receipt insertion crashes and replays cleanly", async () => {
     const world = fixture();
     const fault = withInjectedCrash(world.memory, {
       collection: "bankMoneyMoves",
       op: "insertOne",
-      matches: ([receipt]) => (receipt as { sourceKey: string }).sourceKey === `${lane}:${TURN}`,
       onCall: 1,
       afterWrite: true,
     });
     vi.mocked(getDb).mockResolvedValue(fault.db);
 
     await expect(world.refresh()).rejects.toThrow("crash after bankMoneyMoves.insertOne");
-    const other = lane === "characters" ? "npps" : "characters";
-    expect(world.receipts()).toEqual([`${other}:${TURN}`]);
-    const partial = world.actors();
-    expect(partial.character.actions).toBe(lane === "characters" ? 5 : 9);
-    expect(partial.npp.politicalInfluence).toBeCloseTo(lane === "npps" ? 30 : 29.775);
+    expect(world.receipts()).toEqual([]);
+    const rolledBack = world.actors();
+    expect(rolledBack.character.actions).toBe(5);
+    expect(rolledBack.npp.politicalInfluence).toBe(30);
 
     await world.refresh();
-    expect(world.receipts().sort()).toEqual([`characters:${TURN}`, `npps:${TURN}`]);
+    expect(world.receipts()).toEqual([`turn-value:fixture:actor-stat-refresh:${TURN}`]);
     const complete = world.actors();
     expect(complete.character.actions).toBe(9);
     expect(complete.character.actionGrantLog).toHaveLength(1);
@@ -72,7 +70,7 @@ describe("action refresh settlement", () => {
     const snapshot = JSON.stringify(complete);
     await world.refresh();
     expect(JSON.stringify(world.actors())).toBe(snapshot);
-    expect(world.receipts()).toHaveLength(2);
+    expect(world.receipts()).toHaveLength(1);
   });
 
   it("uses a turn-scoped receipt as proof that both actor types settled", async () => {
@@ -91,6 +89,6 @@ describe("action refresh settlement", () => {
     await world.refresh();
     expect(world.actors().character.actions).toBe(5);
     expect(world.actors().npp.politicalInfluence).toBe(30);
-    expect(world.receipts()).toEqual([undefined]);
+    expect(world.receipts()).toEqual([`turn-value:fixture:actor-stat-refresh:${TURN}`]);
   });
 });

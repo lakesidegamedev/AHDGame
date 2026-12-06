@@ -270,32 +270,16 @@ export async function processActionRefresh(
     electedRows,
   };
 
-  const { turn, worldId, applied } = priorSettlement;
+  const { turn, applied } = priorSettlement;
   if (applied) return;
 
-  const settlements = [
-    withTurnValueSettlement(
-      db,
-      ACTOR_STAT_PHASE,
-      turn,
-      (txDb) => refreshActorStats(txDb, characterIds, config, now, turn, preloadedRoles),
-      { sourceKey: `characters:${turn}`, expectedWorldId: worldId }
-    ),
-    withTurnValueSettlement(
-      db,
-      ACTOR_STAT_PHASE,
-      turn,
-      (txDb) => decayNppStats(txDb, executives, accountability, preloadedNpps),
-      { sourceKey: `npps:${turn}`, expectedWorldId: worldId }
-    ),
-  ];
-  try {
-    await Promise.all(settlements);
-  } catch (error) {
-    // Let both sessions finish before the turn runner handles the failure.
-    await Promise.allSettled(settlements);
-    throw error;
-  }
+  const nppOps = buildDecayNppOps(executives, accountability, preloadedNpps);
+  await withTurnValueSettlement(db, ACTOR_STAT_PHASE, turn, async (txDb) => {
+    await refreshActorStats(txDb, characterIds, config, now, turn, preloadedRoles);
+    if (nppOps.length > 0) {
+      await nppsCollection<Document>(txDb).bulkWrite(nppOps, { ordered: false });
+    }
+  });
 }
 
 interface PreloadedActionRefreshRoles {
@@ -660,8 +644,7 @@ async function refreshActorStats(
   });
 }
 
-async function decayNppStats(
-  db: Db,
+function buildDecayNppOps(
   executives: Map<CountryId, NationalExecutiveParty>,
   accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>,
   npps: Array<{
@@ -672,7 +655,7 @@ async function decayNppStats(
     politicalInfluence?: number;
     favorability?: number;
   }>
-): Promise<void> {
+) {
   const influenceDecayMultiplier = (countryId: string | undefined, party: string | undefined) => {
     const executive = countryId ? executives.get(countryId as CountryId) : undefined;
     return executive && party && executive.party === party
@@ -723,7 +706,5 @@ async function decayNppStats(
     });
   }
 
-  if (nppOps.length > 0) {
-    await nppsCollection<Document>(db).bulkWrite(nppOps, { ordered: false });
-  }
+  return nppOps;
 }

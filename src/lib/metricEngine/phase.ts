@@ -2,6 +2,7 @@ import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 import { buildMetricStateWrites, settleMetricStates } from "@/lib/metricEngine/settleMetricStates";
 import { loadBankFailureEffects } from "@/lib/banking/failurePolitics";
 import { type ProductivityState } from "@/lib/resetMetrics/rules/productivity";
+import { type SocietyPressureState } from "@/lib/societyPressures/rules/region";
 import { loadEmploymentPolicies } from "@/lib/labour/employmentPolicies";
 import { type EmploymentState } from "@/lib/labour/rules/employment";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";

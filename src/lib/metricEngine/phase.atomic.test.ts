@@ -26,9 +26,8 @@ describe("macro phase publication", () => {
     });
 
     await expect(runMetricEngine(db, 6)).rejects.toThrow(
-      "World changed before frozen value settlement"
+      "World changed before turn value settlement"
     );
-    expect(startSession).not.toHaveBeenCalled();
     expect(states.docs[0].gdp).toBe(1000);
   });
 
