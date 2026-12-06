@@ -11,8 +11,8 @@ import {
   HONEST_LOANS_STAGE,
   corporateLoanDebtAnchorByCorpId,
   loadCorporateLoanDebtRows,
-  loadCorporateLoanDebtAnchorByCorpId,
 } from "@/lib/corporations/honestBalanceSheets";
+import { corporateLoanServiceAnchorByCorpId } from "@/lib/corporations/rules/corporateLoanService";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { soeSizeCostByCorpId as soeSizeCostByCorpIdRule } from "@/lib/corporations/rules/soeSizeCost";
 import { buildGroupDominanceShares } from "@/lib/corporations/groups/groupDominanceShares";
@@ -154,11 +154,7 @@ export async function buildCorporationLookups(
         ? loadBlockadeClosure(db)
         : Promise.resolve(undefined)
       : undefined;
-  const earlyCorporateLoanRowsRead =
-    options?.gameConfig !== undefined &&
-    (options.gameConfig?.honestBalanceSheetsStage ?? 0) >= HONEST_LOANS_STAGE
-      ? loadCorporateLoanDebtRows(db)
-      : undefined;
+  const earlyCorporateLoanRowsRead = loadCorporateLoanDebtRows(db);
   const earlyExtractionReads = options?.gameState
     ? startExtractionIndependentReads(
         db,
@@ -782,14 +778,23 @@ export async function buildCorporationLookups(
     typeof overheadCfg?.honestBalanceSheetsStage === "number"
       ? overheadCfg.honestBalanceSheetsStage
       : 0;
-  const corporateLoanDebtRead =
-    honestBalanceSheetsStage >= HONEST_LOANS_STAGE
-      ? earlyCorporateLoanRowsRead
-        ? earlyCorporateLoanRowsRead.then((rows) =>
-            corporateLoanDebtAnchorByCorpId(rows, exchangeRatesByCurrency)
-          )
-        : loadCorporateLoanDebtAnchorByCorpId(db, exchangeRatesByCurrency)
-      : Promise.resolve(new Map<string, number>());
+  const corporateLoanTurn = options?.productionTurn ?? embargoTurn;
+  const corporateLoanLookupsRead = earlyCorporateLoanRowsRead.then((rows) => {
+    const debt =
+      honestBalanceSheetsStage >= HONEST_LOANS_STAGE
+        ? corporateLoanDebtAnchorByCorpId(rows, exchangeRatesByCurrency)
+        : new Map<string, number>();
+    const service = corporateLoanServiceAnchorByCorpId(
+      rows,
+      exchangeRatesByCurrency,
+      corporateLoanTurn
+    );
+    return {
+      debt,
+      interest: service.interestAnchorByCorpId,
+      payment: service.paymentAnchorByCorpId,
+    };
+  });
   const automationPoliciesRead =
     (earlyAutomationPoliciesRead ? Promise.resolve(earlyAutomationPolicies) : undefined) ??
     (presetUsesSocietyPressures(worldPreset)
@@ -1065,7 +1070,7 @@ export async function buildCorporationLookups(
   // the identical clamp for market supply) runs AFTER sector income is
   // calculated : the capacity revenue haircut needs these while processing
   // sectors. Mirrors the revenueBasedOutput construction in commodityPriceTurn.
-  const [extractionLookups, corporateLoanDebtByCorpId, automationPolicyByCountry, ceoChars] =
+  const [extractionLookups, corporateLoanLookups, automationPolicyByCountry, ceoChars] =
     await Promise.all([
       buildExtractionAndPortfolioLookups({
         allSectors,
@@ -1087,10 +1092,13 @@ export async function buildCorporationLookups(
         econScaleByCountry,
         worldPreset: marketSharePreset,
       }),
-      corporateLoanDebtRead,
+      corporateLoanLookupsRead,
       automationPoliciesRead,
       ceoCharsRead,
     ]);
+  const corporateLoanDebtByCorpId = corporateLoanLookups.debt;
+  const corporateLoanInterestAnchorByCorpId = corporateLoanLookups.interest;
+  const corporateLoanPaymentAnchorByCorpId = corporateLoanLookups.payment;
   const ceoStatByCharId = new Map<string, number>();
   for (const ch of ceoChars) {
     ceoStatByCharId.set(ch._id.toString(), ch.stats?.businessAcumen ?? NEUTRAL_STAT);
@@ -1282,6 +1290,8 @@ export async function buildCorporationLookups(
     managementOverheadPpByCorpId,
     honestBalanceSheetsStage,
     corporateLoanDebtByCorpId,
+    corporateLoanInterestAnchorByCorpId,
+    corporateLoanPaymentAnchorByCorpId,
     fundedOverheadStage:
       typeof overheadCfg?.fundedOverheadStage === "number" ? overheadCfg.fundedOverheadStage : 1,
     fundedHeadcountStage:

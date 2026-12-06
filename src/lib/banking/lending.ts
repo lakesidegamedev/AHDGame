@@ -33,6 +33,8 @@ import { decideBankCommand } from "@/lib/banking/rules/decide";
 import type { BorrowerSnapshot } from "@/lib/banking/rules/boundary";
 import { reviveObjectIds, settleTransition } from "@/lib/banking/settlementJournal";
 import { quoteLoanOrigination } from "@/lib/banking/rules/loanFees";
+import { loadCorporateUnderwritingMetrics } from "@/lib/banking/corporateUnderwritingLoader";
+import { preDebtServiceCorpIncome } from "@/lib/banking/rules/corporateUnderwriting";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
@@ -141,13 +143,26 @@ export async function averageCorpIncomePerTurnByIds(
   if (corporationIds.length === 0) return result;
   const windowStart = Math.max(1, currentTurn - CORP_INCOME_AVERAGING_TURNS + 1);
   const rows = await corporationHistoryCollection<
-    Pick<CorporationHistory, "corporationId" | "income">
+    Pick<
+      CorporationHistory,
+      | "corporationId"
+      | "income"
+      | "dividendPaidPerTurn"
+      | "settledBondCouponIncome"
+      | "perTurnBondCouponIncome"
+    >
   >(db)
     .find({
       corporationId: { $in: [...corporationIds] },
       turn: { $gte: windowStart, $lte: currentTurn },
     })
-    .project({ corporationId: 1, income: 1 })
+    .project({
+      corporationId: 1,
+      income: 1,
+      dividendPaidPerTurn: 1,
+      settledBondCouponIncome: 1,
+      perTurnBondCouponIncome: 1,
+    })
     .toArray();
   const totals = new Map<string, { sum: number; count: number }>();
   for (const row of rows) {
@@ -156,7 +171,7 @@ export async function averageCorpIncomePerTurnByIds(
       (corporationIds.length === 1 ? corporationIds[0].toString() : undefined);
     if (!key) continue;
     const entry = totals.get(key) ?? { sum: 0, count: 0 };
-    if (typeof row.income === "number" && Number.isFinite(row.income)) entry.sum += row.income;
+    entry.sum += preDebtServiceCorpIncome(row);
     entry.count += 1;
     totals.set(key, entry);
   }
@@ -303,21 +318,29 @@ export async function loadBorrowerSnapshot(
   }
   const corp = await corporationsCollection(db).findOne({ _id: borrower.id });
   if (!corp) return { error: "Borrower corporation not found" };
+  const [incomePerTurn, namedLoanCommitted] = await Promise.all([
+    averageCorpIncomePerTurn(db, borrower.id, currentTurn),
+    committedNamedLoanPaymentPerTurn(db, borrower, currentTurn, currency, options.excludeLoanId),
+  ]);
+  const underwriting = await loadCorporateUnderwritingMetrics(
+    db,
+    corp,
+    currency,
+    currentTurn,
+    incomePerTurn,
+    options.excludeLoanId
+  );
   return {
     name: corp.name ?? "Borrower",
     snapshot: {
       type: "corporation",
       id: borrower.id.toString(),
-      incomePerTurn: await averageCorpIncomePerTurn(db, borrower.id, currentTurn),
-      committedPaymentPerTurn: await committedNamedLoanPaymentPerTurn(
-        db,
-        borrower,
-        currentTurn,
-        currency,
-        options.excludeLoanId
-      ),
+      incomePerTurn,
+      committedPaymentPerTurn: namedLoanCommitted + underwriting.otherDebtServicePerTurn,
       blocked: isBlockedBorrower(charter, { corporationId: borrower.id.toString() }, resolveFunds),
       currencyMatches: resolveCorpLiquidCurrencyCode(corp) === currency,
+      ...(corp.creditRatingSnapshot ? { creditRating: corp.creditRatingSnapshot } : {}),
+      equityCap: underwriting.equityCap,
     },
   };
 }

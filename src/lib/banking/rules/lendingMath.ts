@@ -9,12 +9,13 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 export const CHARACTER_LOAN_SPREAD_PP = 1.5;
 
 /**
- * Share of demonstrated per-turn income that may go to private-bank debt
- * service. Stricter than the central-bank LOC's 70% DTI: named loans amortize
- * (principal + interest each turn), so 70% would underwrite a huge book.
- * 35% matches the IMF facility income-capture fraction.
+ * Share of demonstrated per-turn cash flow that may go to total debt service
+ * (existing & pending private-bank loans + corporate bond coupons + IMF
+ * facility + the new loan). Raised from 35% to 40% alongside counting ALL
+ * corporate debt obligations in the denominator so bond-issuing firms are
+ * underwritten on a unified basis rather than on bank loans in isolation.
  */
-export const NAMED_LOAN_DTI_MAX_FRACTION = 0.35;
+export const NAMED_LOAN_DTI_MAX_FRACTION = 0.4;
 
 /** Corp income is a short demonstrated window, not a one-turn spike. */
 export const CORP_INCOME_AVERAGING_TURNS = 12;
@@ -84,6 +85,7 @@ export function namedLoanPrincipalCap(input: {
   bankCashReserves: number;
   lendableHeadroom: number;
   incomeCap: number;
+  equityCap?: number;
 }): number {
   const cash = Math.max(0, Number.isFinite(input.bankCashReserves) ? input.bankCashReserves : 0);
   const headroom = Math.max(
@@ -91,15 +93,20 @@ export function namedLoanPrincipalCap(input: {
     Number.isFinite(input.lendableHeadroom) ? input.lendableHeadroom : 0
   );
   const income = Math.max(0, Number.isFinite(input.incomeCap) ? input.incomeCap : 0);
-  return Math.min(cash, headroom, income);
+  const equity =
+    input.equityCap === undefined
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, Number.isFinite(input.equityCap) ? input.equityCap : 0);
+  return Math.min(cash, headroom, income, equity);
 }
 
-export type NamedLoanCapBind = "cashReserves" | "headroom" | "income";
+export type NamedLoanCapBind = "cashReserves" | "headroom" | "income" | "equity";
 
 export function bindingNamedLoanCap(input: {
   bankCashReserves: number;
   lendableHeadroom: number;
   incomeCap: number;
+  equityCap?: number;
 }): NamedLoanCapBind {
   const cash = Math.max(0, Number.isFinite(input.bankCashReserves) ? input.bankCashReserves : 0);
   const headroom = Math.max(
@@ -107,9 +114,15 @@ export function bindingNamedLoanCap(input: {
     Number.isFinite(input.lendableHeadroom) ? input.lendableHeadroom : 0
   );
   const income = Math.max(0, Number.isFinite(input.incomeCap) ? input.incomeCap : 0);
-  if (cash <= headroom && cash <= income) return "cashReserves";
-  if (headroom <= income) return "headroom";
-  return "income";
+  const equity =
+    input.equityCap === undefined
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, Number.isFinite(input.equityCap) ? input.equityCap : 0);
+  const minVal = Math.min(cash, headroom, income, equity);
+  if (cash <= minVal) return "cashReserves";
+  if (headroom <= minVal) return "headroom";
+  if (income <= minVal) return "income";
+  return "equity";
 }
 
 /** Face amount in `to` given FX rates as local-per-anchor. Same currency is identity. */

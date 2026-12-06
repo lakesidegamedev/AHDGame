@@ -89,6 +89,18 @@ function makeWorld(borrowerCash: number): {
       income: 200_000,
     }))
   );
+  db.seed("corporateSectors", [
+    {
+      _id: new ObjectId(),
+      corporationId: borrowerId,
+      countryId: "US",
+      stateId: "CA",
+      sectorType: "manufacturing",
+      revenue: 1_000_000,
+      profit: 200_000,
+      capitalStock: 20,
+    },
+  ]);
   return { db, bankId, borrowerId };
 }
 

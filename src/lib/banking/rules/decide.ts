@@ -31,6 +31,7 @@ import {
   namedLoanPrincipalCap,
 } from "@/lib/banking/rules/lendingMath";
 import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { corporateLoanSpreadPp } from "@/lib/banking/rules/corporateUnderwriting";
 import { lifecycleRefusal, type LifecycleAction } from "@/lib/banking/rules/lifecycle";
 import type { BalanceSheetOptions } from "@/lib/banking/rules/balanceSheet";
 
@@ -593,7 +594,7 @@ export function decideBankCommand(
       const ratePercent =
         command.borrower.type === "character"
           ? rates.lendingRatePercent + CHARACTER_LOAN_SPREAD_PP
-          : rates.lendingRatePercent;
+          : rates.lendingRatePercent + corporateLoanSpreadPp(command.borrower.creditRating);
       const cashReserves = namedLoanAvailableCash(
         active!,
         snapshot.reserveRatio,
@@ -606,7 +607,14 @@ export function decideBankCommand(
         termTurns: command.termTurns,
         committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
       });
-      const capInput = { bankCashReserves: cashReserves, lendableHeadroom: headroom, incomeCap };
+      const capInput = {
+        bankCashReserves: cashReserves,
+        lendableHeadroom: headroom,
+        incomeCap,
+        ...(command.borrower.equityCap !== undefined
+          ? { equityCap: command.borrower.equityCap }
+          : {}),
+      };
       const maxPrincipal = namedLoanPrincipalCap(capInput);
       if (principal > maxPrincipal) {
         const bind = bindingNamedLoanCap(capInput);
@@ -617,7 +625,9 @@ export function decideBankCommand(
             ? `Principal exceeds the bank's cash reserves (max ${max})`
             : bind === "headroom"
               ? `Principal exceeds lendable headroom (max ${max})`
-              : `Principal exceeds borrower income limit (max ${max})`
+              : bind === "equity"
+                ? `Principal exceeds corporate leverage limit (max ${max})`
+                : `Principal exceeds borrower income limit (max ${max})`
         );
       }
 
@@ -778,6 +788,15 @@ export function decideBankCommand(
         return refuse(
           { code: "cap", cap: "income", max: incomeCap },
           `Principal exceeds borrower income limit (max ${Math.floor(incomeCap)})`
+        );
+      }
+      if (
+        command.borrower.equityCap !== undefined &&
+        principal > Math.max(0, command.borrower.equityCap)
+      ) {
+        return refuse(
+          { code: "cap", cap: "equity", max: Math.max(0, command.borrower.equityCap) },
+          `Principal exceeds corporate leverage limit (max ${Math.floor(Math.max(0, command.borrower.equityCap))})`
         );
       }
       const quote = quoteLoanOrigination(principal, snapshot.currency, command.originationFee ?? 0);
