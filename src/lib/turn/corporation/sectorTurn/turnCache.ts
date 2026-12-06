@@ -17,12 +17,21 @@ import { computeDisasterPenaltySplit } from "@/lib/crises/disasterMarginPenalty"
 import { computeStateMetricMarginTotals } from "@/lib/corporations/sectorMetricMarginProfiles";
 import type { StateMetricMarginInput } from "@/lib/corporations/stateMetricMarginTypes";
 import { computeExportPremium } from "@/lib/trade/exportPremium";
+import { automationPolicyFor } from "@/lib/automationPolicy/policies";
+import {
+  automationCrewRetention,
+  subsidisedWageMultiplier,
+  type AutomationPolicy,
+} from "@/lib/automationPolicy/rules";
+import { productionProductivityMultiplier } from "@/lib/corporations/rules/productionProductivity";
+import type { AggregatedTechEffects } from "@/lib/constants/techTree";
 
 interface StrategyMarketData {
   rates: EffectiveStrategyRates;
   priceRealization: number;
   plantsMixPriceYield: number;
   mixWeights?: ReadonlyMap<CommodityType, number>;
+  outputMultiplierByTech?: WeakMap<AggregatedTechEffects, number>;
 }
 
 const turnCaches = new WeakMap<SectorTurnEnv, ReturnType<typeof createTurnCache>>();
@@ -31,6 +40,26 @@ const FUNDED_TARIFF_MARKET = {
   weights: { globalWeight: 0, nationalWeight: 0, localWeight: 0 },
   domesticMalus: 0,
 };
+const NEUTRAL_AUTOMATION_MULTIPLIERS = { crewRetention: 0, wageCost: 1 };
+
+export function createSectorAutomationResolver(
+  policyByCountry: ReadonlyMap<string, AutomationPolicy> | undefined
+) {
+  const byCountry = new Map<string, typeof NEUTRAL_AUTOMATION_MULTIPLIERS>();
+  return (countryId: string) => {
+    if (!policyByCountry?.size) return NEUTRAL_AUTOMATION_MULTIPLIERS;
+    let multipliers = byCountry.get(countryId);
+    if (!multipliers) {
+      const policy = automationPolicyFor(policyByCountry, countryId);
+      multipliers = {
+        crewRetention: automationCrewRetention(policy),
+        wageCost: subsidisedWageMultiplier(policy.hiringSubsidy),
+      };
+      byCountry.set(countryId, multipliers);
+    }
+    return multipliers;
+  };
+}
 
 function createTurnCache(env: SectorTurnEnv) {
   const { lookups, market, turn } = env;
@@ -163,6 +192,28 @@ function createTurnCache(env: SectorTurnEnv) {
     return strategy;
   }
 
+  function plantOutputMultiplierFor(
+    sector: CorporateSector,
+    strategy: StrategyMarketData,
+    tech: AggregatedTechEffects
+  ) {
+    const cache = strategy.rates.isTransitioning
+      ? undefined
+      : (strategy.outputMultiplierByTech ??= new WeakMap());
+    let multiplier = cache?.get(tech);
+    if (multiplier === undefined) {
+      multiplier = productionProductivityMultiplier({
+        sector,
+        supply: strategy.rates.supply,
+        outputRateMult: tech.outputRateMult,
+        currentTurn: env.currentTurn,
+        preset: lookups.preset,
+      });
+      cache?.set(tech, multiplier);
+    }
+    return multiplier;
+  }
+
   function resolveCountry(country: CountryId) {
     return {
       wideBalances: lookups.countryClearingBooks?.get(country) ?? lookups.globalCommodityBalances,
@@ -225,7 +276,8 @@ function createTurnCache(env: SectorTurnEnv) {
     supply: Partial<Record<CommodityType, number>>,
     cacheable: boolean
   ) {
-    const intensity = lookups.exportIntensityByCountry.get(country) ?? new Map();
+    const intensity = lookups.exportIntensityByCountry.get(country);
+    if (!intensity?.size) return 0;
     if (!cacheable) return computeExportPremium(supply, intensity);
     const key = `${country}|${sectorType}|${strategyId}`;
     let premium = exportPremiums.get(key);
@@ -248,6 +300,8 @@ function createTurnCache(env: SectorTurnEnv) {
     disasterPenaltyFor,
     stateMetricMarginFor,
     exportPremiumFor,
+    automationFor: createSectorAutomationResolver(lookups.automationPolicyByCountry),
+    plantOutputMultiplierFor,
     marginLevelTrimPp: stagedMarginTrimPp(lookups.marginLevelTrimPp, market.marketRecoveryStage),
     techEffectsFor: createSectorTechEffectsResolver(env),
   };
