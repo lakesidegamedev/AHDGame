@@ -68,7 +68,7 @@ describe("frozen bond cash stages", () => {
       })
     ).rejects.toThrow("World changed");
     expect(
-      await bankMoneyMovesCollection(db).countDocuments({
+      await bankMoneyMovesCollection<{ _id: string }>(db).countDocuments({
         _id: "source-value:bond-test:bond-input-bonds:11",
       })
     ).toBe(0);

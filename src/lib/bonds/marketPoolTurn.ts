@@ -17,7 +17,7 @@
 
 import { calibratedPoolTarget, poolLiquidityAllocation } from "@/lib/moneySupply/rules/poolTarget";
 import type { Db } from "mongodb";
-import type { BondMarketPool } from "@/lib/db/types";
+import type { Bond, BondMarketPool } from "@/lib/db/types";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { BOND_POOL_M2_SHARE, debitBondPoolGated } from "@/lib/bonds/marketPool";
@@ -165,15 +165,42 @@ export async function processBondMarketPoolTurn(
     ledgerContext === undefined ? await loadBondPoolLedgerContext(db, turn) : ledgerContext;
 
   const countriesByPool = pools.map((pool) => countriesForCurrency(pool._id));
-  const rolloverByCurrency = new Map<string, number>();
-  const [latestByCurrency, snapshotByCountry] = await Promise.all([
+  const activeBondsPromise = bondsCollection<Bond>(db)
+    .find(
+      { issuerType: "sovereign", matured: false, defaulted: false },
+      {
+        projection: {
+          countryId: 1,
+          currencyCode: 1,
+          maturityTurn: 1,
+          totalIssued: 1,
+          "holders.corporationId": 1,
+          "holders.units": 1,
+        },
+      }
+    )
+    .toArray();
+  const [latestByCurrency, activeBonds, snapshotByCountry] = await Promise.all([
     latestMoneySupplyByCurrency(
       db,
       pools.map((pool) => pool._id),
       turn
     ),
-    loadCountrySovereignSnapshots(db, countriesByPool.flat(), turn, rolloverByCurrency),
+    activeBondsPromise,
+    loadCountrySovereignSnapshots(db, countriesByPool.flat(), turn, undefined, activeBondsPromise),
   ]);
+  const rolloverByCurrency = new Map<string, number>();
+  const rolloverEnd = turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS;
+  for (const { currencyCode, maturityTurn, totalIssued } of activeBonds) {
+    if (
+      !currencyCode ||
+      typeof maturityTurn !== "number" ||
+      !(maturityTurn >= turn && maturityTurn < rolloverEnd)
+    )
+      continue;
+    const face = typeof totalIssued === "number" && totalIssued > 0 ? totalIssued : 0;
+    rolloverByCurrency.set(currencyCode, (rolloverByCurrency.get(currencyCode) ?? 0) + face);
+  }
 
   return withBondPoolLedgerBatch(db, context, async (batch) => {
     const metadataOps: import("mongodb").AnyBulkWriteOperation<BondMarketPool>[] = [];

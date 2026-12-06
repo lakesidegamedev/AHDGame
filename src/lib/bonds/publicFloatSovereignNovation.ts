@@ -122,7 +122,7 @@ function buildPublicFloatDisposition(
   input: {
     pool?: Pick<BondMarketPool, "appetiteByCountry"> | null;
     centralBank?: { primeRate: number } | null;
-    budget?: { countryId?: CountryId; currencyCode?: string } | null;
+    budget?: { countryId?: string; currencyCode?: string } | null;
     turn: number;
     allowNovation: boolean;
     now: Date;

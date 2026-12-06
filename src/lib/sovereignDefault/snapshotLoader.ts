@@ -9,6 +9,7 @@
  */
 
 import type { Db, ObjectId } from "mongodb";
+import type { Bond } from "@/lib/db/types";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { FederalBudget } from "@/lib/db/types/budget";
@@ -138,7 +139,8 @@ export async function loadCountrySovereignSnapshots(
   db: Db,
   countryCodes: readonly string[],
   currentTurn: number,
-  rolloverByCurrency?: Map<string, number>
+  rolloverByCurrency?: Map<string, number>,
+  preloadedBonds?: Promise<readonly Bond[]> | readonly Bond[]
 ): Promise<Map<string, SovereignDemandSnapshot | null>> {
   const out = new Map<string, SovereignDemandSnapshot | null>();
   const known = [...new Set(countryCodes)].filter(
@@ -152,30 +154,29 @@ export async function loadCountrySovereignSnapshots(
     $gte: currentTurn,
     $lt: currentTurn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
   };
-  const knownIssuers = { countryId: { $in: known } };
-  const activeBonds = bondsCollection(db)
-    .find(
-      {
-        issuerType: "sovereign",
-        matured: false,
-        defaulted: false,
-        // Pool targets include foreign-denominated issues even without a known issuer.
-        ...(rolloverByCurrency
-          ? { $or: [knownIssuers, { maturityTurn: rolloverWindow }] }
-          : knownIssuers),
-      },
-      {
-        projection: {
-          countryId: 1,
-          currencyCode: 1,
-          maturityTurn: 1,
-          totalIssued: 1,
-          "holders.corporationId": 1,
-          "holders.units": 1,
-        },
-      }
-    )
-    .toArray();
+  const activeBonds =
+    preloadedBonds !== undefined
+      ? Promise.resolve(preloadedBonds)
+      : bondsCollection(db)
+          .find(
+            {
+              issuerType: "sovereign",
+              matured: false,
+              defaulted: false,
+              ...(rolloverByCurrency ? {} : { countryId: { $in: known } }),
+            },
+            {
+              projection: {
+                countryId: 1,
+                currencyCode: 1,
+                maturityTurn: 1,
+                totalIssued: 1,
+                "holders.corporationId": 1,
+                "holders.units": 1,
+              },
+            }
+          )
+          .toArray();
   const [budgets, centralBanks, boards, exchangeRates, imfCorp, bonds] =
     known.length > 0
       ? await Promise.all([

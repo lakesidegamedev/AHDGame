@@ -68,7 +68,7 @@ export async function processCrisisAutoActions(
       { projection: { countryCode: 1, proposingCharacterId: 1 } }
     )
     .toArray();
-  const decisionByCountry = new Map<CountryId, (typeof decisions)[number]>();
+  const decisionByCountry = new Map<string, (typeof decisions)[number]>();
   for (const decision of decisions)
     if (!decisionByCountry.has(decision.countryCode))
       decisionByCountry.set(decision.countryCode, decision);

@@ -148,12 +148,10 @@ describe("processBondMarketPoolTurn", () => {
     db.collectionMocks.moneySupplySnapshots.aggregate.mockReturnValue({
       toArray: async () => [{ _id: "GBP", m2: 10_000, turn: 583 }],
     });
-    vi.mocked(loadCountrySovereignSnapshots).mockImplementationOnce(
-      async (_db, _countries, _turn, rolloverByCurrency) => {
-        rolloverByCurrency?.set("GBP", 6_000);
-        return new Map();
-      }
-    );
+    db.collectionMocks.bonds.find.mockReturnValue({
+      toArray: async () => [{ currencyCode: "GBP", maturityTurn: 584, totalIssued: 6_000 }],
+    });
+    vi.mocked(loadCountrySovereignSnapshots).mockResolvedValue(new Map());
 
     await processBondMarketPoolTurn(db as unknown as Db, 584, new Date());
 
