@@ -44,6 +44,7 @@ type CorpCash = Pick<
   Corporation,
   | "_id"
   | "liquidCapital"
+  | "pendingOperatingCash"
   | "liquidCurrencyCode"
   | "producerPayables"
   | "countryOwnerId"
@@ -97,7 +98,11 @@ async function frozenAnchors(db: Db, keys: readonly string[]): Promise<Map<strin
   return out;
 }
 
-async function loadStateCorps(db: Db, ids: readonly string[]): Promise<CorpCash[]> {
+async function loadStateCorps(
+  db: Db,
+  ids: readonly string[],
+  includePending = false
+): Promise<CorpCash[]> {
   if (ids.length === 0) return [];
   return corporationsCollection(db)
     .find(
@@ -105,6 +110,7 @@ async function loadStateCorps(db: Db, ids: readonly string[]): Promise<CorpCash[
       {
         projection: {
           liquidCapital: 1,
+          ...(includePending ? { pendingOperatingCash: 1 } : {}),
           liquidCurrencyCode: 1,
           producerPayables: 1,
           countryOwnerId: 1,
@@ -387,7 +393,8 @@ export async function advanceStateRuns(
 export async function returnStateRunAdvances(
   db: Db,
   ctx: StateRunAdvanceContext,
-  advances: StateAdvances
+  advances: StateAdvances,
+  closingCash?: Map<string, number>
 ): Promise<Map<string, number>> {
   const returnedLocal = new Map<string, number>();
   const ids = [...advances.keys()].sort();
@@ -396,7 +403,7 @@ export async function returnStateRunAdvances(
   const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const worldKey = stateAdvanceReturnWorldKey(ctx.worldEpoch, ctx.turn);
   const [corps, frozen, ledger, priorBatches] = await Promise.all([
-    loadStateCorps(db, ids),
+    loadStateCorps(db, ids, closingCash !== undefined),
     frozenAnchors(
       db,
       ids.map((id) => stateAdvanceReturnKey(ctx.worldEpoch, ctx.turn, id))
@@ -413,6 +420,19 @@ export async function returnStateRunAdvances(
       .toArray(),
   ]);
   corps.sort((a, b) => a._id.toHexString().localeCompare(b._id.toHexString()));
+  const liquidById = new Map(
+    corps.map((corp) => [corp._id.toHexString(), corp.liquidCapital ?? 0])
+  );
+  const pendingById = new Map(
+    corps.map((corp) => [corp._id.toHexString(), corp.pendingOperatingCash ?? 0])
+  );
+  for (const [id, liquid] of liquidById) closingCash?.set(id, liquid + (pendingById.get(id) ?? 0));
+  const refreshCash = new Set<string>();
+  const recordReturnedCash = (id: string, amount: number) => {
+    const liquid = (liquidById.get(id) ?? 0) - amount;
+    liquidById.set(id, liquid);
+    closingCash?.set(id, liquid + (pendingById.get(id) ?? 0));
+  };
   const fundedTreasury = ledger.context?.treasuryCashLedgerEnabled === true;
   const priorByKey = new Map(priorBatches.map((row) => [row._id, row]));
   const worldPrior = priorByKey.get(worldKey);
@@ -440,6 +460,7 @@ export async function returnStateRunAdvances(
   }
   const returnLanes = [...returnByCountry.values()];
   const batchedWitnesses: { key: string; index: number; entry: LedgerEntryInput }[] = [];
+  let checkExistingWitnesses = false;
   const useWorldBatch =
     !hasNewCorp && priorByKey.size === (worldPrior ? 1 : 0) && frozen.size === 0;
   if (useWorldBatch) {
@@ -514,11 +535,16 @@ export async function returnStateRunAdvances(
       };
       const result = await settleTransition(db, transition);
       if (result.status === "rejected" || result.status === "partial") {
+        if (result.status === "partial") for (const part of parts) refreshCash.add(part.id);
         Sentry.captureMessage("State operating advance return did not settle", {
           level: "warning",
           extra: { key: worldKey, status: result.status, error: result.error },
         });
       } else {
+        if (result.status !== "applied") checkExistingWitnesses = true;
+        if (result.status === "applied")
+          for (const part of parts) recordReturnedCash(part.id, part.built.corpLocal);
+        else for (const part of parts) refreshCash.add(part.id);
         const pending: LedgerEntryInput[] = [];
         const witnessOptions: TreasuryCashOptions = {
           context: ledger.context ? { ...ledger.context, pending } : null,
@@ -628,12 +654,17 @@ export async function returnStateRunAdvances(
               };
               const result = await settleTransition(db, transition);
               if (result.status === "rejected" || result.status === "partial") {
+                if (result.status === "partial") for (const part of parts) refreshCash.add(part.id);
                 Sentry.captureMessage("State operating advance return did not settle", {
                   level: "warning",
                   extra: { key: batchKey, status: result.status, error: result.error },
                 });
                 continue;
               }
+              if (result.status !== "applied") checkExistingWitnesses = true;
+              if (result.status === "applied")
+                for (const part of parts) recordReturnedCash(part.id, part.built.corpLocal);
+              else for (const part of parts) refreshCash.add(part.id);
               const pending: LedgerEntryInput[] = [];
               const witnessOptions: TreasuryCashOptions = {
                 context: ledger.context ? { ...ledger.context, pending } : null,
@@ -694,6 +725,7 @@ export async function returnStateRunAdvances(
             if (!(built.treasuryLocal > 0)) continue;
             const result = await settleTransition(db, built.transition);
             if (result.status === "rejected" || result.status === "partial") {
+              if (result.status === "partial") refreshCash.add(id);
               Sentry.captureMessage("State operating advance return did not settle", {
                 level: "warning",
                 extra: { key, status: result.status, error: result.error },
@@ -701,6 +733,7 @@ export async function returnStateRunAdvances(
               continue;
             }
             if (result.status === "applied") {
+              recordReturnedCash(id, built.corpLocal);
               await witness(
                 db,
                 ledger,
@@ -711,7 +744,7 @@ export async function returnStateRunAdvances(
                 ctx.now
               );
               returnedLocal.set(id, built.corpLocal);
-            }
+            } else refreshCash.add(id);
           }
         }
       })
@@ -724,11 +757,15 @@ export async function returnStateRunAdvances(
         createHash("sha256").update(`${key}:witness:${index}`).digest("hex").slice(0, 24)
       ),
     }));
-    const existing = await ledgerEntriesCollection(db)
-      .find({ _id: { $in: docs.map((entry) => entry._id) } }, { projection: { _id: 1 } })
-      .toArray();
+    const existing = checkExistingWitnesses
+      ? await ledgerEntriesCollection(db)
+          .find({ _id: { $in: docs.map((entry) => entry._id) } }, { projection: { _id: 1 } })
+          .toArray()
+      : [];
     const done = new Set(existing.map((entry) => entry._id.toHexString()));
-    const missing = docs.filter((entry) => !done.has(entry._id.toHexString()));
+    const missing = checkExistingWitnesses
+      ? docs.filter((entry) => !done.has(entry._id.toHexString()))
+      : docs;
     if (missing.length > 0) {
       try {
         await ledgerEntriesCollection(db).insertMany(missing, { ordered: false });
@@ -739,6 +776,14 @@ export async function returnStateRunAdvances(
         if (after.length !== docs.length) throw error;
       }
     }
+  }
+  if (closingCash && refreshCash.size > 0) {
+    const refreshed = await loadStateCorps(db, [...refreshCash], true);
+    for (const corp of refreshed)
+      closingCash.set(
+        corp._id.toHexString(),
+        (corp.liquidCapital ?? 0) + (corp.pendingOperatingCash ?? 0)
+      );
   }
   return returnedLocal;
 }

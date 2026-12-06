@@ -102,7 +102,6 @@ import {
   DEMAND_CURVE_PRICE_SENSITIVITY,
   sellerPreferenceFactor,
 } from "@/lib/market/producerMarket/demandCurveRules";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { partitionBulkOpsById } from "@/lib/turn/corporation/partitionedBulkWrite";
 import { runInLanes } from "@/lib/turn/settlementLanes";
@@ -124,14 +123,14 @@ export async function writeFundedTurnBatches<T extends Document>(
   collection: Collection<T>,
   ops: AnyBulkWriteOperation<T>[]
 ): Promise<void> {
-  const batchCount = Math.ceil(ops.length / 1500);
+  const batchCount = Math.ceil(ops.length / 500);
   if (batchCount === 0) return;
   const batches = batchCount > 1 ? partitionBulkOpsById(ops, batchCount) : null;
   if (!batches) {
     await collection.bulkWrite(ops, { ordered: false });
     return;
   }
-  await runInLanes(batches, 4, async (batch) => {
+  await runInLanes(batches, 8, async (batch) => {
     await collection.bulkWrite(batch, { ordered: false });
   });
 }
@@ -555,24 +554,48 @@ export async function publishFundedProducerTurn(
       ? bookPressure(settled.result.orderOutcomes ?? [])
       : undefined;
   const pressureByBookNow = pressureNow ? new Map(Object.entries(pressureNow)) : undefined;
+  const idleSectors = new Map<string, CorporateSector>();
+  if (context.idleSectorIds.length > 0) {
+    const idleIds = new Set(context.idleSectorIds);
+    for (const sectors of context.lookups.sectorsByCorp.values())
+      for (const sector of sectors) {
+        const id = sector._id.toHexString();
+        if (idleIds.has(id)) idleSectors.set(id, sector);
+      }
+  }
   sectorUpdates.push(
-    ...context.idleSectorIds.map((id): AnyBulkWriteOperation<CorporateSector> => ({
-      updateOne: {
-        filter: {
-          _id: new ObjectId(id),
-          "producerCapacity.worldEpoch": context.worldEpoch,
-          "producerCapacity.turn": { $gte: context.openingTurn, $lt: context.turn },
-        },
-        update: {
-          $set: {
-            producerCapacity: { worldEpoch: context.worldEpoch, turn: context.turn },
-            "producerInventory.worldEpoch": context.worldEpoch,
-            "producerInventory.turn": context.turn,
-            ...fundedInputThroughput(null),
+    ...context.idleSectorIds.flatMap((id): AnyBulkWriteOperation<CorporateSector>[] => {
+      const sector = idleSectors.get(id);
+      const idleThroughput = fundedInputThroughput(null);
+      if (
+        sector?.producerCapacity?.worldEpoch === context.worldEpoch &&
+        sector.producerCapacity.turn === context.turn &&
+        sector.producerInventory?.worldEpoch === context.worldEpoch &&
+        sector.producerInventory.turn === context.turn &&
+        sector.throughputFactor === idleThroughput.throughputFactor &&
+        sector.throughputBindingInput === idleThroughput.throughputBindingInput
+      )
+        return [];
+      return [
+        {
+          updateOne: {
+            filter: {
+              _id: new ObjectId(id),
+              "producerCapacity.worldEpoch": context.worldEpoch,
+              "producerCapacity.turn": { $gte: context.openingTurn, $lt: context.turn },
+            },
+            update: {
+              $set: {
+                producerCapacity: { worldEpoch: context.worldEpoch, turn: context.turn },
+                "producerInventory.worldEpoch": context.worldEpoch,
+                "producerInventory.turn": context.turn,
+                ...idleThroughput,
+              },
+            },
           },
         },
-      },
-    }))
+      ];
+    })
   );
   if (buildSpeedupOn && pressureNow) {
     sectorUpdates.push(
@@ -629,21 +652,18 @@ export async function publishFundedProducerTurn(
   // Corporation returns, sector writes and wallet reads touch separate documents.
   const returned = Promise.allSettled([
     timedTail("returnStateRunAdvances", async () => {
+      const closingCash = new Map<string, number>();
       const advances = await returnStateRunAdvances(
         context.db,
         context.advanceCtx,
-        context.stateAdvances
+        context.stateAdvances,
+        closingCash
       );
       if (advances.size === 0) return;
-      const rows = await corporationsCollection(context.db)
-        .find(
-          { _id: { $in: [...advances.keys()].map((id) => new ObjectId(id)) } },
-          { projection: { liquidCapital: 1, pendingOperatingCash: 1 } }
-        )
-        .toArray();
-      for (const row of rows) {
-        const corp = context.corpById.get(String(row._id));
-        if (corp) corp.liquidCapital = row.liquidCapital + (row.pendingOperatingCash ?? 0);
+      for (const [id, cash] of closingCash) {
+        if (!advances.has(id)) continue;
+        const corp = context.corpById.get(id);
+        if (corp) corp.liquidCapital = cash;
       }
     }),
   ]);
