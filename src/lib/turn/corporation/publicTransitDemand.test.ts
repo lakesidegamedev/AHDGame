@@ -29,6 +29,9 @@ import {
   PRIMARY_TRANSPORT_LAW_IDS,
   buildPublicTransitOverlay,
   loadEnactedTransportPolicyLevels,
+  loadPublicTransitOverlay,
+  planStatePublicFundingMoves,
+  prefetchPublicTransitReads,
   loadStatePublicFundingBudgets,
   stateBudgetKey,
 } from "./publicTransitDemand";
@@ -83,6 +86,75 @@ describe("publicTransitDemand turn wiring", () => {
       expect.objectContaining({ projection: expect.objectContaining({ legislationTypeId: 1 }) })
     );
     expect(extracted.nationalByCountry.get("US")).toEqual({ transit: 75, highways: 25 });
+  });
+
+  it("uses prefetched policies and claims while still reading live budget cash", async () => {
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    memory.seed("statePolicies", [
+      {
+        scope: "national",
+        countryId: "US",
+        stateId: "federal",
+        legislationTypeId: "us.infrastructure.transit.primary",
+        policyOptionIndex: 3,
+      },
+    ]);
+    const budgets = memory.seed("stateBudgets", [
+      { _id: "US_CA", countryId: "US", balance: 500 },
+      { _id: "US_NY", countryId: "US", balance: 700 },
+    ]);
+    const input = {
+      worldEpoch: "world",
+      turn: 8,
+      funding: [],
+      lookups: stubLookups({
+        stateTransportSpendingByState: new Map([
+          ["US_CA", 1_000_000_000],
+          ["US_NY", 1_000_000_000],
+        ]),
+      }),
+      states: [
+        { _id: "US_CA", countryId: "US", gdp: 1000, population: 100 },
+        { _id: "US_NY", countryId: "US", gdp: 1000, population: 100 },
+      ],
+      plantShareByCountry: new Map([["US", 1]]),
+    };
+    const overlay = await loadPublicTransitOverlay(db, input);
+    const { moves } = planStatePublicFundingMoves({
+      ...input,
+      stateTransportFunding: overlay.stateTransportFunding,
+      statePublicBudgets: overlay.statePublicBudgets,
+      countryCurrency: new Map([["US", "USD"]]),
+      rateOf: () => 1,
+      statePublicWallet: (country, state) => `wallet:${country}:${state}`,
+    });
+    const [claimedMove] = moves;
+    expect(claimedMove).toBeDefined();
+    memory.seed("bankMoneyMoves", [
+      {
+        _id: claimedMove.key,
+        kind: claimedMove.kind,
+        legs: claimedMove.legs,
+        ...claimedMove.record,
+      },
+    ]);
+
+    const prefetched = await prefetchPublicTransitReads(db, "world", 8);
+    await budgets.updateOne({ _id: "US_CA" }, { $set: { balance: 0 } });
+    await budgets.updateOne({ _id: "US_NY" }, { $set: { balance: 300 } });
+    const direct = await loadPublicTransitOverlay(db, input);
+    const policyRead = vi.spyOn(memory.collection("statePolicies"), "find");
+    const journalRead = vi.spyOn(memory.collection("bankMoneyMoves"), "find");
+    const cached = await loadPublicTransitOverlay(db, { ...input, prefetched });
+
+    expect(cached).toEqual(direct);
+    expect(cached.claimedStatePublicFunding).toHaveLength(1);
+    expect(cached.claimedStatePublicFunding[0].replay?.key).toBe(claimedMove.key);
+    expect(cached.statePublicBudgets.get("US:US_CA")?.cashLocal).toBe(500);
+    expect(cached.statePublicBudgets.get("US:US_NY")?.cashLocal).toBe(300);
+    expect(policyRead).not.toHaveBeenCalled();
+    expect(journalRead).not.toHaveBeenCalled();
   });
 
   it("resolves canonical regionalBudgets.financing.cash before stateBudgets.balance per (countryId, stateId)", async () => {
@@ -230,7 +302,7 @@ describe("publicTransitDemand turn wiring", () => {
     const txW = overlay.householdWeightsByState.get("US_TX")!;
     expect(nyW.freightWeight).toBeGreaterThan(txW.freightWeight * 3);
     expect(txW.vehiclesWeight).toBeGreaterThan(nyW.vehiclesWeight * 1.8);
-    // Federal public funding is strictly conserved — state transport lines never mix into federal funding.
+    // State transport lines use state funding, preserving the federal total.
     expect(overlay.funding[0].fundingLocal).toBeCloseTo(base[0].fundingLocal, 6);
     expect(overlay.funding[0].byBudgetLine.some((row) => row.category.startsWith("state_"))).toBe(
       false

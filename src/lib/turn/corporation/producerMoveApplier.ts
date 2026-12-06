@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { ObjectId, type Db } from "mongodb";
-import { applyMoneyMove, resumeMoneyMove, type MoneyMove } from "@/lib/banking/moneyMove";
+import {
+  applyMoneyMove,
+  resumeMoneyMove,
+  type MoneyMove,
+  type MoneyMoveLeg,
+} from "@/lib/banking/moneyMove";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
@@ -19,93 +25,91 @@ interface ProducerMoveOptions {
   onApplied?: (move: MoneyMove) => void;
   statePublicBatchWorldEpoch?: string;
   householdBankBatchWorldEpoch?: string;
+  conservedSpendingPowerBatchWorldEpoch?: string;
+  floatPayoutBatchWorldEpoch?: string;
 }
 
 export function producerMoveApplier(db: Db, turn: number) {
   const apply = async (moves: MoneyMove[], options: ProducerMoveOptions = {}) => {
-    const householdEpoch = options.householdBankBatchWorldEpoch;
-    if (
-      householdEpoch &&
-      moves.length > 1 &&
-      db.client &&
-      !boundSession(db) &&
-      (await assertTransactionSupportAtBoot())
-    ) {
-      const groups = new Map<string, MoneyMove[]>();
-      for (const move of moves) {
-        const bankLeg = move.legs.find((leg) => leg.collection === "centralBanks");
-        const key = `${move.kind}:${String(bankLeg?.filter?._id)}:${bankLeg?.valuation?.currencyCode}:${bankLeg?.valuation?.localPerAnchor}`;
-        const group = groups.get(key) ?? [];
-        group.push(move);
-        groups.set(key, group);
-      }
-      const groupsByBank = new Map<string, MoneyMove[][]>();
-      for (const group of groups.values()) {
-        const bankId = String(
-          group[0]!.legs.find((leg) => leg.collection === "centralBanks")!.filter?._id
-        );
-        const bankGroups = groupsByBank.get(bankId) ?? [];
-        bankGroups.push(group);
-        groupsByBank.set(bankId, bankGroups);
-      }
-      await runInLanes([...groupsByBank.values()], 10, async (bankGroups) => {
-        for (const group of bankGroups) {
-          const ordered = [...group].sort((a, b) => a.key.localeCompare(b.key));
-          const settleGroup = async (rows: MoneyMove[]): Promise<void> => {
-            if (rows.length === 1) {
-              await apply(rows, { ...options, householdBankBatchWorldEpoch: undefined });
-              return;
-            }
-            const bankLeg = rows[0]!.legs.find((leg) => leg.collection === "centralBanks")!;
-            const total = rows.reduce(
-              (sum, move) =>
-                sum + move.legs.find((leg) => leg.collection === "centralBanks")!.amount,
-              0
-            );
-            const mergedBankLeg = {
-              ...bankLeg,
-              amount: total,
-              filter:
-                bankLeg.kind === "debit"
-                  ? { _id: bankLeg.filter!._id, externalBroadMoney: { $gte: total } }
-                  : bankLeg.filter,
-            };
-            const merged = rows.map((move, index) => ({
-              ...move,
-              legs: [
-                ...move.legs.filter((leg) => leg.collection !== "centralBanks"),
-                ...(index === 0 ? [mergedBankLeg] : []),
-              ],
-            }));
-            const [batch] = batchProducerMoves(householdEpoch, turn, merged);
+    const batching = sharedCashBatching(options);
+    if (batching && moves.length > 1 && db.client && !boundSession(db)) {
+      const groups = groupSharedCashMoves(moves, batching);
+      if (groups.some((group) => group.length > 1) && (await assertTransactionSupportAtBoot())) {
+        const { prefix, epoch, tracksMembers } = batching;
+        const journalPrefix = `${prefix}:${epoch}:${turn}:`;
+        const settleGroup = async (rows: SharedCashMove[]): Promise<void> => {
+          if (rows.length === 1) {
+            await apply([rows[0].move], {
+              tolerateRejected: options.tolerateRejected,
+              onApplied: options.onApplied,
+            });
+            return;
+          }
+          const memberKeys = rows.map(({ move }) => move.key);
+          const batch =
+            new Set(memberKeys).size === rows.length && buildSharedCashBatch(rows, epoch, turn);
+          if (batch) {
             const digest = createHash("sha256")
-              .update(rows.map((move) => move.key).join("\n"))
+              .update(memberKeys.join("\n"))
               .digest("hex")
               .slice(0, 16);
+            const batchKey = `${journalPrefix}batch:${digest}`;
             try {
-              await withSessionDb(db, (transactionDb) =>
-                producerMoveApplier(
+              await withSessionDb(db, async (transactionDb) => {
+                if (tracksMembers) {
+                  const existing = await bankMoneyMovesCollection<{ _id: string }>(
+                    transactionDb
+                  ).findOne(
+                    {
+                      $or: [
+                        { _id: { $in: [batchKey, ...memberKeys] } },
+                        {
+                          _id: { $gte: journalPrefix, $lt: journalPrefix + "\uFFFF" },
+                          producerBatchMoveKeys: { $in: memberKeys },
+                        },
+                      ],
+                    },
+                    { projection: { _id: 1 } }
+                  );
+                  if (existing)
+                    throw new Error(
+                      `Producer cash batch member already claimed by ${existing._id}`
+                    );
+                }
+                await producerMoveApplier(
                   transactionDb,
                   turn
                 )([
                   {
                     ...batch,
-                    key: `producer-hh-bank:${householdEpoch}:${turn}:batch:${digest}`,
+                    key: batchKey,
+                    record: {
+                      ...batch.record,
+                      ...(tracksMembers ? { producerBatchMoveKeys: memberKeys } : {}),
+                    },
                   },
-                ])
-              );
-              for (const move of rows) options.onApplied?.(move);
+                ]);
+              });
+              for (const { move } of rows) options.onApplied?.(move);
+              return;
             } catch (error) {
+              // An uncertain commit must be recovered from its journal.
               if (!(error instanceof ProducerMoveDeliveryError)) throw error;
-              const midpoint = Math.floor(rows.length / 2);
-              await settleGroup(rows.slice(0, midpoint));
-              await settleGroup(rows.slice(midpoint));
             }
-          };
-          await settleGroup(ordered);
-        }
-      });
-      return;
+          }
+          const midpoint = Math.floor(rows.length / 2);
+          await settleGroup(rows.slice(0, midpoint));
+          await settleGroup(rows.slice(midpoint));
+        };
+        await runInLanes(
+          moveLanes(groups, (group) => group.flatMap(({ move }) => move.legs)),
+          10,
+          async (lane) => {
+            for (const group of lane) await settleGroup(group);
+          }
+        );
+        return;
+      }
     }
     const epoch = options.statePublicBatchWorldEpoch;
     const funding = moves[0]?.kind === "producer_state_public_funding";
@@ -203,63 +207,16 @@ export function producerMoveApplier(db: Db, turn: number) {
         });
     };
 
-    // When running outside a bound transaction session with multiple moves,
-    // partition moves into connected components sharing any target document
-    // (collection + _id) so disjoint countries/wallets run concurrently while
-    // moves sharing a central bank, pool, or budget execute strictly in order.
     if (moves.length > 1 && !boundSession(db)) {
-      const n = moves.length;
-      const parent = Array.from({ length: n }, (_, i) => i);
-      const findRoot = (x: number): number => {
-        while (parent[x] !== x) {
-          parent[x] = parent[parent[x]];
-          x = parent[x];
+      await runInLanes(
+        moveLanes(moves, (move) => move.legs),
+        12,
+        async (lane) => {
+          for (const move of lane) await applyOne(move);
         }
-        return x;
-      };
-      const union = (a: number, b: number) => {
-        const ra = findRoot(a);
-        const rb = findRoot(b);
-        if (ra !== rb) parent[rb] = ra;
-      };
-      const ownerByTarget = new Map<string, number>();
-      for (let i = 0; i < n; i++) {
-        for (const leg of moves[i].legs) {
-          if (!leg.collection) continue;
-          const idVal = leg.filter?._id;
-          const key = `${leg.collection}:${idVal !== undefined ? String(idVal) : JSON.stringify(leg.filter ?? {})}`;
-          const prev = ownerByTarget.get(key);
-          if (prev === undefined) ownerByTarget.set(key, i);
-          else union(prev, i);
-        }
-      }
-      const laneMap = new Map<number, MoneyMove[]>();
-      for (let i = 0; i < n; i++) {
-        const root = findRoot(i);
-        let lane = laneMap.get(root);
-        if (!lane) {
-          lane = [];
-          laneMap.set(root, lane);
-        }
-        lane.push(moves[i]);
-      }
-      const lanes = [...laneMap.values()];
-      const concurrency = Math.min(12, lanes.length);
-      let cursor = 0;
-      await Promise.all(
-        Array.from({ length: concurrency }, async () => {
-          while (cursor < lanes.length) {
-            const lane = lanes[cursor++];
-            for (const move of lane) {
-              await applyOne(move);
-            }
-          }
-        })
       );
     } else {
-      for (const move of moves) {
-        await applyOne(move);
-      }
+      for (const move of moves) await applyOne(move);
     }
     if (entries.length > 0)
       await ledgerEntriesCollection(db)
@@ -274,4 +231,148 @@ export function producerMoveApplier(db: Db, turn: number) {
         });
   };
   return apply;
+}
+
+interface SharedCashBatching {
+  epoch: string;
+  prefix: string;
+  collections: readonly string[];
+  tracksMembers: boolean;
+}
+
+function sharedCashBatching(options: ProducerMoveOptions): SharedCashBatching | undefined {
+  if (options.householdBankBatchWorldEpoch)
+    return {
+      epoch: options.householdBankBatchWorldEpoch,
+      prefix: "producer-hh-bank",
+      collections: ["centralBanks"],
+      tracksMembers: false,
+    };
+  if (options.conservedSpendingPowerBatchWorldEpoch)
+    return {
+      epoch: options.conservedSpendingPowerBatchWorldEpoch,
+      prefix: "producer-hh-spending-power-transfer",
+      collections: ["centralBanks"],
+      tracksMembers: true,
+    };
+  if (options.floatPayoutBatchWorldEpoch)
+    return {
+      epoch: options.floatPayoutBatchWorldEpoch,
+      prefix: "producer-float-household",
+      collections: ["equityMarketPools", "bondMarketPools"],
+      tracksMembers: true,
+    };
+}
+
+type SharedCashMove = { move: MoneyMove; shared?: MoneyMoveLeg };
+
+function groupSharedCashMoves(moves: MoneyMove[], batching: SharedCashBatching) {
+  const groups = new Map<string, SharedCashMove[]>();
+  for (const [index, move] of moves.entries()) {
+    const candidates = move.legs.filter((leg) =>
+      batching.collections.includes(leg.collection ?? "")
+    );
+    const [leg] = candidates;
+    const id = leg?.filter?._id;
+    const path = leg?.path;
+    const guard = path ? (leg.filter?.[path] as { $gte?: number } | undefined) : undefined;
+    const coalescible =
+      candidates.length === 1 &&
+      typeof id === "string" &&
+      path &&
+      leg.amount > 0 &&
+      !leg.set &&
+      !move.record &&
+      move.quoteIdentity === undefined &&
+      (leg.kind === "credit"
+        ? Object.keys(leg.filter!).length === 1
+        : leg.kind === "debit" &&
+          Object.keys(leg.filter!).length === 2 &&
+          guard?.$gte === leg.amount &&
+          Object.keys(guard).length === 1);
+    const key = coalescible
+      ? JSON.stringify([
+          leg.collection,
+          id,
+          path,
+          move.kind,
+          leg.kind,
+          leg.valuation?.currencyCode,
+          leg.valuation?.localPerAnchor,
+        ])
+      : String(index);
+    const group = groups.get(key) ?? [];
+    group.push({ move, shared: leg });
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) =>
+    group.sort((a, b) => a.move.key.localeCompare(b.move.key))
+  );
+}
+
+function buildSharedCashBatch(rows: SharedCashMove[], epoch: string, turn: number) {
+  const first = rows[0].shared!;
+  const targets = new Set([cashTarget(first)]);
+  const inc: Record<string, number> = {};
+  let amount = 0;
+  const merged: MoneyMove[] = [];
+  for (const { move, shared } of rows) {
+    amount += shared!.amount;
+    for (const [path, delta] of Object.entries(shared!.inc ?? {})) {
+      inc[path] = (inc[path] ?? 0) + delta;
+    }
+    const legs = move.legs.filter((leg) => leg !== shared);
+    for (const leg of legs) {
+      if (!leg.collection) continue;
+      const target = cashTarget(leg);
+      if (targets.has(target)) return;
+      targets.add(target);
+    }
+    merged.push({ ...move, legs });
+  }
+  merged[0].legs.push({
+    ...first,
+    amount,
+    filter: {
+      _id: first.filter!._id,
+      ...(first.kind === "debit" ? { [first.path!]: { $gte: amount } } : {}),
+    },
+    ...(Object.keys(inc).length ? { inc } : {}),
+  });
+  return batchProducerMoves(epoch, turn, merged)[0];
+}
+
+function cashTarget(leg: MoneyMoveLeg): string {
+  const id = leg.filter?._id;
+  return `${leg.collection}:${id !== undefined ? String(id) : JSON.stringify(leg.filter ?? {})}`;
+}
+
+/** Keep writes to the same target in one lane even when their funding pools differ. */
+function moveLanes<T>(items: readonly T[], legsOf: (item: T) => MoneyMoveLeg[]): T[][] {
+  const parent = items.map((_, index) => index);
+  const findRoot = (index: number): number => {
+    while (parent[index] !== index) {
+      parent[index] = parent[parent[index]];
+      index = parent[index];
+    }
+    return index;
+  };
+  const ownerByTarget = new Map<string, number>();
+  for (const [index, item] of items.entries()) {
+    for (const leg of legsOf(item)) {
+      if (!leg.collection) continue;
+      const key = cashTarget(leg);
+      const owner = ownerByTarget.get(key);
+      if (owner === undefined) ownerByTarget.set(key, index);
+      else parent[findRoot(index)] = findRoot(owner);
+    }
+  }
+  const lanes = new Map<number, T[]>();
+  for (const [index, item] of items.entries()) {
+    const root = findRoot(index);
+    const lane = lanes.get(root) ?? [];
+    lane.push(item);
+    lanes.set(root, lane);
+  }
+  return [...lanes.values()];
 }

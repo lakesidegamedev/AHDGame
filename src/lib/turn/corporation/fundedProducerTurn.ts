@@ -55,7 +55,7 @@ import {
   type CloseParty,
   type CloseTransfer,
 } from "@/lib/market/producerMarket/liveFundingRules";
-import { planStatePublicFundingMoves } from "./publicTransitDemand";
+import { planStatePublicFundingMoves, prefetchPublicTransitReads } from "./publicTransitDemand";
 import {
   demandScaleRampActive,
   demandScaleRampMeasureOn,
@@ -312,6 +312,7 @@ async function prepareRunFundedProducerTurn(
     liveWalletSnapshot,
     storedWideEconomyBaseline,
     wideEconomyHistory,
+    publicTransitReads,
   ] = await Promise.all([
     reconcileExcludedEntrants(db, lookups, worldEpoch, turn, openingTurn),
     loadBackgroundTraders(db, {
@@ -422,6 +423,9 @@ async function prepareRunFundedProducerTurn(
           )
           .toArray()
       : [],
+    (input.env.publicTransitStage ?? 0) >= 1
+      ? prefetchPublicTransitReads(db, worldEpoch, turn)
+      : undefined,
   ]);
   recordPhaseSubstep("fundedProducer.prepareReads", performance.now() - prepareReadsStarted);
   const [entrants, postureHistory, baselineHistory] = await Promise.allSettled([
@@ -568,6 +572,7 @@ async function prepareRunFundedProducerTurn(
     env: demandEnv,
     sectorOps: [],
     publicCarryIn,
+    publicTransitReads,
     householdIncomeFloor: incomeFloor,
     openingShareByCountry,
     ...(baselineMacroIncomeByState ? { baselineMacroIncomeByState } : {}),
@@ -869,7 +874,9 @@ async function prepareRunFundedProducerTurn(
         localPerAnchor: rateOf(t.currencyCode),
       }))
     );
-    await apply(await recoverFloatPayoutMoves(db, worldEpoch, turn, planned));
+    const { resumed, fresh } = await recoverFloatPayoutMoves(db, worldEpoch, turn, planned);
+    if (resumed.length) await apply(resumed);
+    if (fresh.length) await apply(fresh, { floatPayoutBatchWorldEpoch: worldEpoch });
   }
 
   // Growth income and the spending power top-up run alongside any opt-in consumer stages.
