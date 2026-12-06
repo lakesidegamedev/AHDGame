@@ -252,7 +252,7 @@ export async function GET(request: Request) {
 
     // Reconstruct turn-over-turn market share history for this sector & scope.
     // Bound the database query by turn so we never scan the entire sector history.
-    const gameState = await gameStateCollection<{ currentTurn?: number }>(db).findOne(
+    const gameState = await gameStateCollection<{ _id: string; currentTurn?: number }>(db).findOne(
       { _id: "current" },
       { projection: { currentTurn: 1 } }
     );
