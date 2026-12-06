@@ -313,11 +313,12 @@ export async function settleTransition(
     };
   }
 
+  const singleProjectionClaimedAt = transition.projections.length === 1 ? new Date() : null;
   const records: JournalProjectionRecord[] = transition.projections.map((projection) => ({
     receiptProtocol: "protected_v1",
     collection: projection.collection,
     note: projection.note,
-    claimedAt: null,
+    claimedAt: singleProjectionClaimedAt,
     appliedAt: null,
     applied: false,
     projection,
@@ -561,11 +562,7 @@ async function finishProjections(
   // A racing replay that claimed any projection makes this CAS fail, so the
   // ordinary per-projection path remains authoritative for that case.
   let ownsAllProjections = false;
-  const ownedSingleReceipt =
-    ownedRecords !== undefined &&
-    records.length === 1 &&
-    !isUpdateProjection(records[0].projection) &&
-    RECEIPT_COLLECTIONS.has(records[0].projection.collection);
+  const ownedSingleProjection = ownedRecords !== undefined && records.length === 1;
   if (ownedRecords && records.length > 1) {
     const claimedAt = new Date();
     const claim = await journal.updateOne(
@@ -658,7 +655,7 @@ async function finishProjections(
     // Claim first. On a fresh record the claim is a plain set; on a retry of
     // a claimed insert it is a no-op that still matches.
     const claim =
-      ownsAllProjections || ownedSingleReceipt
+      ownsAllProjections || ownedSingleProjection
         ? { matchedCount: 1 }
         : await journal.updateOne(
             record?.claimedAt
@@ -686,7 +683,6 @@ async function finishProjections(
     if (isUpdateProjection(projection)) continue;
     insertMarks[`projections.${i}.appliedAt`] = new Date();
     insertMarks[`projections.${i}.applied`] = true;
-    if (ownedSingleReceipt) insertMarks[`projections.${i}.claimedAt`] = new Date();
   }
 
   await flushLoanProjectionBatch(db, transition.key, loanBatch);

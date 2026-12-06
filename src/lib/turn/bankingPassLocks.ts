@@ -1,9 +1,15 @@
 import type { Db, ObjectId } from "mongodb";
-import type { Corporation, BankCharter } from "@/lib/db/types";
+import type { Corporation, BankCharter, Character } from "@/lib/db/types";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+
+export type PreloadedLoanBorrowers = {
+  characters: ReadonlyMap<string, Character>;
+  corporations: ReadonlyMap<string, Corporation>;
+};
 
 export type PreloadedDepositor = {
   _id: ObjectId;
@@ -27,6 +33,7 @@ export async function loadBankPassLocksAndDepositors(
   lockKeysByBank: Map<string, string[]>;
   depositorsByBankKey: Map<string, PreloadedDepositor[]>;
   namedLoansByBank: Map<string, BankLoan[]>;
+  loanBorrowers: PreloadedLoanBorrowers;
 }> {
   const keys = new Map<string, string[]>();
   const depositorsByBankKey = new Map<string, PreloadedDepositor[]>();
@@ -39,7 +46,9 @@ export async function loadBankPassLocksAndDepositors(
     depositorsByBankKey.set(`${currency}:${bankId}`, []);
     bankIdsByCurrency.set(currency, [...(bankIdsByCurrency.get(currency) ?? []), bankId]);
   }
-  if (!depositTakers.length) return { lockKeysByBank: keys, depositorsByBankKey, namedLoansByBank };
+  const loanBorrowers: PreloadedLoanBorrowers = { characters: new Map(), corporations: new Map() };
+  if (!depositTakers.length)
+    return { lockKeysByBank: keys, depositorsByBankKey, namedLoansByBank, loanBorrowers };
   const [depositors, loans] = await Promise.all([
     charactersCollection(db)
       .find(
@@ -85,5 +94,44 @@ export async function loadBankPassLocksAndDepositors(
     const collection = loan.borrowerType === "character" ? "characters" : "corporations";
     keys.get(bankId)?.push(`${collection}:${String(loan.borrowerId)}`);
   }
-  return { lockKeysByBank: keys, depositorsByBankKey, namedLoansByBank };
+  const banksByBorrower = new Map<string, Set<string>>();
+  for (const loan of loans) {
+    if (!loan.borrowerId) continue;
+    const key = `${loan.borrowerType}:${loan.borrowerId}`;
+    const banks = banksByBorrower.get(key) ?? new Set<string>();
+    banks.add(String(loan.bankCorporationId));
+    banksByBorrower.set(key, banks);
+  }
+  const characterIds = new Map<string, ObjectId>();
+  const corporationIds = new Map<string, ObjectId>();
+  const bankIds = new Set(depositTakers.map((row) => String(row.corp._id)));
+  for (const loan of loans) {
+    if (!loan.borrowerId) continue;
+    const id = String(loan.borrowerId);
+    if ((banksByBorrower.get(`${loan.borrowerType}:${id}`)?.size ?? 0) > 1) continue;
+    if (loan.borrowerType === "character") characterIds.set(id, loan.borrowerId);
+    if (loan.borrowerType === "corporation" && !bankIds.has(id))
+      corporationIds.set(id, loan.borrowerId);
+  }
+  const [characters, corporations] = await Promise.all([
+    characterIds.size
+      ? charactersCollection(db)
+          .find(
+            { _id: { $in: [...characterIds.values()] } },
+            { projection: { name: 1, "currencyBalances.personal": 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]),
+    corporationIds.size
+      ? corporationsCollection(db)
+          .find(
+            { _id: { $in: [...corporationIds.values()] } },
+            { projection: { name: 1, liquidCapital: 1, liquidCurrencyCode: 1, countryId: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+  loanBorrowers.characters = new Map(characters.map((row) => [String(row._id), row]));
+  loanBorrowers.corporations = new Map(corporations.map((row) => [String(row._id), row]));
+  return { lockKeysByBank: keys, depositorsByBankKey, namedLoansByBank, loanBorrowers };
 }

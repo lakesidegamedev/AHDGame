@@ -98,7 +98,8 @@ export async function creditIncomeAfterTax(
   const fingerprint = hash(JSON.stringify(credits));
   const reference =
     options.referenceContext ?? (await loadIncomePayoutReferenceContext(db, credits, turn));
-  return runWithDbSession(
+  let committedDebts: Map<string, Assessment[]> | undefined;
+  const paid = await runWithDbSession(
     db,
     async (session) => {
       const {
@@ -141,29 +142,31 @@ export async function creditIncomeAfterTax(
           (actor) => ["imperialCharacters:" + actor._id.toHexString(), actor.name] as const
         ),
       ]);
-      const earnings: EarningsEntry[] = await financialTxLogCollection(db)
-        .find(
-          {
-            subjectType: "character",
-            subjectId: { $in: sellers.map((seller) => seller.id) },
-            type: { $in: [...TAXABLE_PLAYER_INCOME_TYPES] },
-            amount: { $gt: 0 },
-            turn: { $gte: Math.max(0, turn - 11), $lte: turn },
-          },
-          {
-            session,
-            projection: {
-              subjectId: 1,
-              type: 1,
-              turn: 1,
-              amount: 1,
-              currencyCode: 1,
-              anchorAmount: 1,
-              meta: 1,
-            },
-          }
-        )
-        .toArray();
+      const earnings: EarningsEntry[] = reference.earnings
+        ? [...reference.earnings]
+        : await financialTxLogCollection(db)
+            .find(
+              {
+                subjectType: "character",
+                subjectId: { $in: sellers.map((seller) => seller.id) },
+                type: { $in: [...TAXABLE_PLAYER_INCOME_TYPES] },
+                amount: { $gt: 0 },
+                turn: { $gte: Math.max(0, turn - 11), $lte: turn },
+              },
+              {
+                session,
+                projection: {
+                  subjectId: 1,
+                  type: 1,
+                  turn: 1,
+                  amount: 1,
+                  currencyCode: 1,
+                  anchorAmount: 1,
+                  meta: 1,
+                },
+              }
+            )
+            .toArray();
       if (state?.stockHoldingTaxStartTurn !== undefined && turn >= state.stockHoldingTaxStartTurn)
         for (const actor of [...regularActors, ...imperialActors])
           for (const receipt of actor.pendingStockTaxReceipts ?? []) {
@@ -227,20 +230,26 @@ export async function creditIncomeAfterTax(
           priceIndexByCountry.get(context.countryId)
         );
       }
-      const debts = await playerIncomeTaxAssessmentsCollection<Assessment>(db)
-        .find(
-          {
-            worldId,
-            status: "unpaid",
-            withheldAtSource: { $ne: true },
-            turn: { $lte: turn },
-            characterId: { $in: sellers.map((seller) => seller.id) },
-          },
-          { session }
-        )
-        .toArray();
-      const debtsByActor = new Map<string, Assessment[]>();
-      for (const debt of debts) {
+      const debts = reference.debtsByActor
+        ? undefined
+        : await playerIncomeTaxAssessmentsCollection<Assessment>(db)
+            .find(
+              {
+                worldId,
+                status: "unpaid",
+                withheldAtSource: { $ne: true },
+                turn: { $lte: turn },
+                characterId: { $in: sellers.map((seller) => seller.id) },
+              },
+              { session }
+            )
+            .toArray();
+      const debtsByActor = reference.debtsByActor
+        ? new Map(
+            [...reference.debtsByActor].map(([key, rows]) => [key, rows.map((row) => ({ ...row }))])
+          )
+        : new Map<string, Assessment[]>();
+      for (const debt of debts ?? []) {
         const key = debt.ownerCollection + ":" + debt.characterId.toHexString();
         const rows = debtsByActor.get(key) ?? [];
         rows.push(debt);
@@ -535,6 +544,7 @@ export async function creditIncomeAfterTax(
           const slice = payment.slice;
           debt.collectedFederal = slice.previousFederal + slice.federal;
           debt.collectedRegional = slice.previousRegional + slice.regional;
+          debt.status = slice.fullyPaid ? "paid" : "unpaid";
           assessments.push({
             updateOne: {
               filter: { _id: debt._id, status: "unpaid" },
@@ -653,10 +663,20 @@ export async function creditIncomeAfterTax(
       if (previous)
         await receipts.replaceOne({ _id: receiptId, turn: previous.turn }, receipt, { session });
       else await receipts.insertOne(receipt, { session });
+      committedDebts = debtsByActor;
       return results;
     },
     { client: db.client, timeoutMS: 60000, maxCommitTimeMS: 10000 }
   ).catch((error: unknown) => {
     throw new TurnMustStopError("incomePayout", error);
   });
+  if (reference.debtsByActor && committedDebts)
+    for (const credit of credits) {
+      const key = `${credit.ownerCollection}:${credit.characterId.toHexString()}`;
+      reference.debtsByActor.set(
+        key,
+        (committedDebts.get(key) ?? []).filter((debt) => debt.status === "unpaid")
+      );
+    }
+  return paid;
 }

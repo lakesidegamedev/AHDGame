@@ -375,6 +375,7 @@ async function runBankingTurn(
     lockKeysByBank = locksAndDepositors.lockKeysByBank;
     passCaches.depositorsByBankKey = locksAndDepositors.depositorsByBankKey;
     passCaches.namedLoansByBank = locksAndDepositors.namedLoansByBank;
+    passCaches.loanBorrowers = locksAndDepositors.loanBorrowers;
     const byBank = new Map<string, CorporateSector[]>();
     for (const row of depositTakers) byBank.set(row.corp._id.toString(), []);
     for (const sector of sectors) {
@@ -599,7 +600,7 @@ async function runBankingTurn(
 }
 
 /** Concurrent bank passes; a shared document still orders them. */
-const BANKING_LANES = 12;
+const BANKING_LANES = 24;
 
 type LoanBookOnlyBank = { corp: Corporation; charter: BankCharter };
 

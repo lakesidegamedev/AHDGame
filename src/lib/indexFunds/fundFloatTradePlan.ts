@@ -685,7 +685,7 @@ export async function prepareFundFloatTrade(db: Db, input: Input) {
 }
 
 /** A batch stays well under the 16 MB document limit: the plan lives on the fund document. */
-const BATCH_MAX_TRADES = 24;
+const BATCH_MAX_TRADES = 48;
 const BATCH_MAX_CUSTODY_BYTES = 2_000_000;
 
 export type FundFloatBatchTrade = Pick<

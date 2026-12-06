@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { creditIncomeAfterTax } from "./incomePayout";
+import { creditIncomeAfterTax, loadIncomePayoutReferenceContext } from "./incomePayout";
 import { processPlayerIncomeTax } from "./playerIncomeTax";
 function clone<T>(value: T): T {
   if (value instanceof ObjectId) return new ObjectId(value.toHexString()) as T;
@@ -103,6 +103,29 @@ function fixture(
   return { memory, db: memory as unknown as Db, characterId, ownerCollection, currency, budgetId };
 }
 describe("source income settlement", () => {
+  it("shares earnings and updates paid arrears across serialized payouts", async () => {
+    const f = fixture();
+    const credit = {
+      characterId: f.characterId,
+      ownerCollection: f.ownerCollection,
+      currency: "USD" as const,
+      gross: 100,
+      income: 100,
+    };
+    const referenceContext = await loadIncomePayoutReferenceContext(f.db, [credit], 2);
+    const earningsRead = vi.spyOn(f.memory.collection("financialTxLog"), "find");
+    const debtsRead = vi.spyOn(f.memory.collection("playerIncomeTaxAssessments"), "find");
+    const first = await creditIncomeAfterTax(f.db, "salary-one", 2, now, [credit], {
+      referenceContext,
+    });
+    const second = await creditIncomeAfterTax(f.db, "salary-two", 2, now, [credit], {
+      referenceContext,
+    });
+    expect(first[0]).toMatchObject({ currentTax: 30, arrearsPaid: 50, net: 20 });
+    expect(second[0]).toMatchObject({ currentTax: 30, arrearsPaid: 0, net: 70 });
+    expect(earningsRead).not.toHaveBeenCalled();
+    expect(debtsRead).not.toHaveBeenCalled();
+  });
   it.each([
     ["US", "USD", 1],
     ["UK", "GBP", 0.8],
