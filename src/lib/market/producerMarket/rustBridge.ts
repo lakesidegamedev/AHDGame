@@ -165,7 +165,8 @@ const ORDER_F64_WIDTH = 5;
 const OFFER_U32_WIDTH = 8;
 const ORDER_U32_WIDTH = 16;
 
-const sortByIdIfNeeded = <T extends { id: string }>(arr: T[]): T[] => {
+const sortByIdIfNeeded = <T extends { id: string }>(arr: T[], sorted = false): T[] => {
+  if (sorted) return arr;
   for (let i = 1; i < arr.length; i++) {
     if (compareId(arr[i - 1].id, arr[i].id) > 0) {
       return arr.sort((a, b) => compareId(a.id, b.id));
@@ -228,8 +229,10 @@ export function packRustMarket(
 
   // 1. Index accounts & validate
   const acctIdxById = new Map<string, number>();
+  let accountsSortedById = true;
   for (let i = 0; i < numAccounts; i++) {
     const a = input.accounts[i];
+    if (i > 0 && compareId(input.accounts[i - 1].id, a.id) > 0) accountsSortedById = false;
     if (!a.id || acctIdxById.has(a.id)) throw new Error("Duplicate or empty account id");
     acctIdxById.set(a.id, i);
     f64Scratch[i] = nonNegative(a.cash, "operating cash");
@@ -367,6 +370,7 @@ export function packRustMarket(
 
   // 3. Index orders & validate
   const orderIdxById = new Map<string, number>();
+  let ordersSortedById = true;
 
   const qtyGroupMap = new Map<
     string,
@@ -393,6 +397,7 @@ export function packRustMarket(
 
   for (let i = 0; i < numOrders; i++) {
     const order = input.orders[i];
+    if (i > 0 && compareId(input.orders[i - 1].id, order.id) > 0) ordersSortedById = false;
     if (!order.id || orderIdxById.has(order.id)) throw new Error("Duplicate or empty order id");
     const aIdx = acctIdxById.get(order.accountId);
     if (aIdx === undefined) throw new Error("Unknown buyer account");
@@ -746,6 +751,9 @@ export function packRustMarket(
     f64s,
     acctIdxById,
     orderIdxById,
+    accountsSortedById,
+    offersSortedById,
+    ordersSortedById,
     orderU32Start,
     offerF64Start,
     orderF64Start,
@@ -784,7 +792,8 @@ export function marketSpendGroup(packed: PackedRustMarket, index: number) {
 export function unpackRustMarket(
   input: RustMarketInput,
   packed: PackedRustMarket,
-  outBytes: Uint8Array
+  outBytes: Uint8Array,
+  activeOrderMask?: Uint8Array
 ): ProducerMarketResult {
   const { f64s, commList, bookList, countryList, stateList } = packed;
   // Decode output directly via aligned typed array views
@@ -852,22 +861,26 @@ export function unpackRustMarket(
     offersOut[i] = row;
   }
 
-  const ordersOut: ProducerMarketResult["orders"] = new Array(outNumOrders);
+  const ordersOut: ProducerMarketResult["orders"] = [];
+  const receiptOrders: ProducerTradeReceipt["orders"] = [];
   const orderIds = new Array<string>(outNumOrders);
   for (let i = 0; i < outNumOrders; i++) {
     const deliveredUnits = outF64[rf++];
     const cost = outF64[rf++];
     const internalCost = outF64[rf++];
     const internalDeliveredUnits = outF64[rf++];
+    orderIds[i] = input.orders[i].id;
+    if (activeOrderMask && activeOrderMask[i] === 0) continue;
     const row: ProducerMarketResult["orders"][number] = {
-      id: (orderIds[i] = input.orders[i].id),
+      id: orderIds[i],
       requestedUnits: input.orders[i].units,
       deliveredUnits,
       cost,
     };
     if (!Number.isNaN(internalCost)) row.internalCost = internalCost;
     if (!Number.isNaN(internalDeliveredUnits)) row.internalDeliveredUnits = internalDeliveredUnits;
-    ordersOut[i] = row;
+    ordersOut.push(row);
+    receiptOrders.push(input.orders[i]);
   }
 
   let ru = 0;
@@ -1055,8 +1068,8 @@ export function unpackRustMarket(
   const tradeReceipt: ProducerTradeReceipt = {
     turn: input.turn,
     offers: input.offers,
-    orders: input.orders,
-    ...(input.blockedAccountPairs?.size
+    orders: activeOrderMask ? receiptOrders : input.orders,
+    ...(!input.omitReceiptFills && input.blockedAccountPairs?.size
       ? {
           blockedAccountPairs: [...input.blockedAccountPairs].map(
             ([account, blocked]) => [account, [...blocked]] as const
@@ -1068,10 +1081,10 @@ export function unpackRustMarket(
   };
 
   return {
-    accounts: sortByIdIfNeeded(accountsOut),
+    accounts: sortByIdIfNeeded(accountsOut, packed.accountsSortedById),
     tradeReceipt,
-    offers: sortByIdIfNeeded(offersOut),
-    orders: sortByIdIfNeeded(ordersOut),
+    offers: sortByIdIfNeeded(offersOut, packed.offersSortedById),
+    orders: sortByIdIfNeeded(ordersOut, packed.ordersSortedById),
     ...(internalDeliveries ? { internalDeliveries } : {}),
     prices: pricesOut,
     ...(countryBooks ? { countryBooks } : {}),
