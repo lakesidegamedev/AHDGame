@@ -25,6 +25,7 @@ import {
   extractionRebalanceShare,
   slidingDepositCapacity,
 } from "@/lib/extraction/rules/extractionRebalance";
+import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
 import {
   getSeededStateResources,
   loadSlidingDepositRuntimeInputs,
@@ -70,7 +71,16 @@ export async function computeResourceOpportunities(
     corporateSectorsCollection(db)
       .find(
         { sectorType: "extraction" },
-        { projection: { stateId: 1, revenue: 1, strategyId: 1, corporationId: 1, countryId: 1 } }
+        {
+          projection: {
+            stateId: 1,
+            revenue: 1,
+            strategyId: 1,
+            corporationId: 1,
+            countryId: 1,
+            extractionRebalanceBasisAppliedTurn: 1,
+          },
+        }
       )
       .toArray(),
     statesCollection<{ _id: string; countryId: string }>(db)
@@ -84,6 +94,7 @@ export async function computeResourceOpportunities(
           extractionOutputScaleEnabled: 1,
           producerExtractionRebalanceStage: 1,
           producerExtractionRebalanceStartTurn: 1,
+          producerExtractionCapacityRebasedTurn: 1,
         },
       }
     ),
@@ -126,7 +137,8 @@ export async function computeResourceOpportunities(
         resource,
         eraUnitScale,
         extractionOutputScaleEnabled,
-        rebalanceShare
+        rebalanceShare,
+        extractionCapacityRebased(gameConfig, sector)
       );
       forState[resource] = (forState[resource] ?? 0) + output;
     }

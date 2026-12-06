@@ -230,6 +230,7 @@ export async function buildCorporationLookups(
           producerPublicTransitStage?: number;
           producerExtractionRebalanceStage?: number;
           producerExtractionRebalanceStartTurn?: number;
+          producerExtractionCapacityRebasedTurn?: number;
         }>(db).findOne(
           { _id: "default" },
           {
@@ -256,6 +257,7 @@ export async function buildCorporationLookups(
               producerPublicTransitStage: 1,
               producerExtractionRebalanceStage: 1,
               producerExtractionRebalanceStartTurn: 1,
+              producerExtractionCapacityRebasedTurn: 1,
             },
           }
         ),

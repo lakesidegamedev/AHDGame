@@ -31,6 +31,7 @@ import {
   resolveLiveExtractionRebalanceShare,
   scaleCapacityDocForRebalance,
 } from "@/lib/extraction/rules/extractionRebalance";
+import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
 import {
   buildSlidingDepositContextForState,
   loadSlidingDepositRuntimeInputs,
@@ -62,6 +63,7 @@ export async function loadNppPlacementSignals(
           extractionOutputScaleEnabled: 1,
           producerExtractionRebalanceStage: 1,
           producerExtractionRebalanceStartTurn: 1,
+          producerExtractionCapacityRebasedTurn: 1,
           nppMarketCoverageEnabled: 1,
           nppFragileMarketSupplyEnabled: 1,
           commandEconomyEnabled: 1,
@@ -103,13 +105,15 @@ export async function loadNppPlacementSignals(
       )
     );
   }
+  const capacityRebased = extractionCapacityRebased(config);
   const extractionHeadroomByState = computeExtractionHeadroomByState(
     effectiveCapacity,
     extractionSectors,
     eraUnitScale,
     extractionOutputScaleEnabled,
     revenueAnchorOf,
-    rebalanceShare
+    rebalanceShare,
+    capacityRebased
   );
   const extractionHeadroomByStateResource = computeExtractionHeadroomByStateResource(
     effectiveCapacity,
@@ -117,7 +121,8 @@ export async function loadNppPlacementSignals(
     eraUnitScale,
     extractionOutputScaleEnabled,
     revenueAnchorOf,
-    rebalanceShare
+    rebalanceShare,
+    capacityRebased
   );
   const currentYear =
     gameState?.currentYear ??
