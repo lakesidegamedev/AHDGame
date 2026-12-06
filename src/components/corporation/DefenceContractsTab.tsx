@@ -183,14 +183,16 @@ export default function DefenceContractsTab({
           className={o.eligible ? "font-medium text-foreground" : "text-muted"}
           title={
             o.estimatedCostPerLot != null
-              ? `Estimated build cost: ${formatAmount(o.estimatedCostPerLot * o.lots)} (${formatAmount(o.estimatedCostPerLot)}/lot). Expected margin: ${formatAmount(o.value - o.estimatedCostPerLot * o.lots)} (${Math.round(((o.value - o.estimatedCostPerLot * o.lots) / o.value) * 100)}%).`
+              ? `Estimated build cost: ${formatAmount(o.estimatedCostPerLot * o.lots)} (${formatAmount(o.estimatedCostPerLot)}/lot). Bond deposit (15%): ${formatAmount(Math.round(o.estimatedCostPerLot * o.lots * 0.15))}. Expected margin: ${formatAmount(o.value - o.estimatedCostPerLot * o.lots)} (${Math.round(((o.value - o.estimatedCostPerLot * o.lots) / o.value) * 100)}%).`
               : undefined
           }
         >
           {formatAmount(o.value)}
           {o.estimatedCostPerLot != null && (
             <span className="block text-body-sm text-muted">
-              est. margin {formatAmount(o.value - o.estimatedCostPerLot * o.lots)}
+              est. build cost {formatAmount(o.estimatedCostPerLot * o.lots)} · bond{" "}
+              {formatAmount(Math.round(o.estimatedCostPerLot * o.lots * 0.15))} · est. margin{" "}
+              {formatAmount(o.value - o.estimatedCostPerLot * o.lots)}
             </span>
           )}
         </Td>
