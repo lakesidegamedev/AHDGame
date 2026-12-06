@@ -160,7 +160,7 @@ export function advanceProducerCapacity(input: {
     );
   }
   const buildQueue = state.buildQueue.every((order) => order.onlineTurn > turn)
-    ? state.buildQueue
+    ? (state.buildQueue as SectorBuildOrder[])
     : state.buildQueue.filter((order) => order.onlineTurn > turn);
   const constructionInProgressAnchor = nonNegative(
     queueUndeliveredCost(buildQueue, turn),
