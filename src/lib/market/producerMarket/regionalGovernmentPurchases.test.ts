@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { regionalGovernmentPurchases } from "./regionalGovernmentPurchases";
-import type { ProducerTradeReceipt } from "./producerQuotes";
+import { rustBinaryFillViews, type ProducerTradeReceipt } from "./producerQuotes";
+import { rustBinaryReceiptOrderIndices } from "./wideEconomyRules";
 
 const order = (
   id: string,
@@ -67,6 +68,31 @@ describe("government healthcare purchases", () => {
     expect(
       regionalGovernmentPurchases({ ...base, fills: [fill("g", 1, "wide:state:NY")] })
     ).toBeNull();
+  });
+
+  it("uses the last order classification for duplicate IDs in binary receipts", () => {
+    const orders = [order("g", government), order("g", government, "state:NY", "steel")];
+    const receipt: ProducerTradeReceipt = {
+      turn: 1,
+      offers: [],
+      orders,
+      fills: [fill("g", 2)],
+      tradeCount: 1,
+    };
+    const none = 0xffffffff;
+    rustBinaryFillViews.set(receipt.fills, {
+      fillsU32: Uint32Array.of(1, 0, none, none, none, none, none, none),
+      fillsF64: Float64Array.of(1, 2, NaN),
+      supSetTable: [],
+      books: [],
+      states: [],
+    });
+    rustBinaryReceiptOrderIndices.set(receipt.fills, Uint32Array.of(none, 0, 1));
+    expect(regionalGovernmentPurchases(receipt)).toEqual({ byState: {}, unlocated: 0 });
+    orders[1].commodity = undefined as unknown as string;
+    expect(regionalGovernmentPurchases(receipt)).toBeNull();
+    orders.pop();
+    expect(regionalGovernmentPurchases(receipt)).toEqual({ byState: { CA: 2 }, unlocated: 0 });
   });
 
   it("distinguishes a recorded empty turn from missing data", () => {

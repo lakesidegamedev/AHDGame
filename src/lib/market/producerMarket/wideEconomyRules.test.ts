@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { laneKeyOf } from "./laneKey";
-import type { ProducerOffer, PurchaseOrder } from "./producerQuotes";
+import { rustBinaryFillViews, type ProducerOffer, type PurchaseOrder } from "./producerQuotes";
 import {
   WIDE_ECONOMY_DEMAND_SHARE,
   WIDE_ECONOMY_MAX_SHARE,
+  rustBinaryReceiptOrderIndices,
   wideEconomyLaneShortage,
   wideEconomyShortageBoost,
   wideEconomySurplusBoost,
@@ -334,6 +335,70 @@ describe("short-lane boost", () => {
 });
 
 describe("real lane shortage", () => {
+  it("matches object fills with sparse order slots, spillover and missing books", () => {
+    const orders = [
+      { id: "real", commodity: "food", book: "world" },
+      { id: "spill", commodity: "food", book: "state:NY" },
+    ];
+    const input = {
+      orders,
+      outcomes: [
+        {
+          accountId: "hh",
+          commodity: "food",
+          book: "world",
+          requestedUnits: 30,
+          deliveredUnits: 23,
+          spilloverRequestedUnits: 10,
+          spilloverOrderId: "spill",
+        },
+        {
+          accountId: "other",
+          commodity: "food",
+          book: "state:NY",
+          requestedUnits: 10,
+          deliveredUnits: 10,
+        },
+      ],
+      isWideAccount: () => false,
+      laneKey: laneKeyOf,
+    };
+    const objectFills = [
+      { orderId: "real", units: 2, spillBook: "wide:world" },
+      { orderId: "spill", units: 6, spillBook: "wide:state:NY" },
+      { orderId: "real", units: 15 },
+      { orderId: "real", units: 50, spillBook: "state:NY" },
+      { orderId: "missing", units: 50, spillBook: "wide:world" },
+      { orderId: "real", units: NaN, spillBook: "wide:world" },
+    ];
+    const binaryFills = new Proxy(objectFills, {
+      get(target, key, receiver) {
+        if (key !== "length") throw new Error("Binary fills were materialized");
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const none = 0xffffffff;
+    const fillsU32 = new Uint32Array(objectFills.length * 8);
+    const fillsF64 = new Float64Array(objectFills.length * 3);
+    const books = ["wide:world", "wide:state:NY", "state:NY"];
+    for (const [i, fill] of objectFills.entries()) {
+      fillsU32[i * 8] = fill.orderId === "missing" ? 9 : fill.orderId === "real" ? 1 : 2;
+      fillsU32[i * 8 + 5] = fill.spillBook ? books.indexOf(fill.spillBook) : none;
+      fillsF64[i * 3 + 1] = fill.units;
+    }
+    rustBinaryFillViews.set(binaryFills, {
+      fillsU32,
+      fillsF64,
+      books,
+      states: [],
+      supSetTable: [],
+    });
+    rustBinaryReceiptOrderIndices.set(binaryFills, Uint32Array.of(none, 0, 1));
+    const expected = wideEconomyLaneShortage({ ...input, fills: objectFills });
+    expect(expected).toEqual({ "food|state:NY": 0, "food|world": 0.25 });
+    expect(wideEconomyLaneShortage({ ...input, fills: binaryFills })).toEqual(expected);
+  });
+
   it("counts what the wider economy filled as unmet, and leaves its own buyer out", () => {
     const shortage = wideEconomyLaneShortage({
       outcomes: [

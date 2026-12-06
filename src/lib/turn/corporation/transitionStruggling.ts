@@ -36,7 +36,8 @@ export async function markStrugglingTransitionSectors(
   turn: number,
   firstFundedTurn: number | undefined,
   /** Own-site deliveries booked at market value (producerCaptiveDeliveryStage >= 3). */
-  managementAccounts = false
+  managementAccounts = false,
+  { defer }: { defer?: (label: string, fn: () => Promise<void>) => void } = {}
 ): Promise<{ marked: number; owners: number }> {
   if (!receiptsBySectorId || firstFundedTurn == null) return { marked: 0, owners: 0 };
   if (!inTransitionWindow(turn, firstFundedTurn)) return { marked: 0, owners: 0 };
@@ -135,7 +136,10 @@ export async function markStrugglingTransitionSectors(
     });
   }
 
-  if (ops.length > 0) await corporateSectorsCollection(db).bulkWrite(ops);
-  if (notices.length > 0) await createNotifications(notices);
+  if (ops.length > 0) await corporateSectorsCollection(db).bulkWrite(ops, { ordered: false });
+  if (notices.length > 0) {
+    if (defer) defer("fundedProducer.transitionNotices", () => createNotifications(notices));
+    else await createNotifications(notices);
+  }
   return { marked: reasons.size, owners: notices.length };
 }

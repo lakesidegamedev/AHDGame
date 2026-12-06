@@ -203,7 +203,7 @@ describe("prepared WASM market", () => {
         { id: "supplier", cash: 0 },
         { id: "buyer", cash: 20 },
       ],
-      offers: [{ ...offer("wide-food", "food", 5, 2), book: "wide:world" }],
+      offers: [{ ...offer("wide-food", "food", 5, 2), book: "wide:world", deliverableUnits: 4 }],
       orders: [
         {
           id: "buyer-order",
@@ -231,6 +231,29 @@ describe("prepared WASM market", () => {
     expect(prepared.wideSeededFills()).toEqual(
       wideEconomySeededFills(fullPrepared.tradeReceipt.fills)
     );
+    const fullPass = vi.spyOn(prepared, "settleFullPass");
+    const preview = prepared.settleCompactPreviewPass();
+    expect(fullPass).not.toHaveBeenCalled();
+    const compactRows = {
+      accounts: fullPrepared.accounts,
+      offers: fullPrepared.offers.map(({ id, offeredUnits, deliveredUnits }) => ({
+        id,
+        offeredUnits,
+        deliveredUnits,
+      })),
+      orders: fullPrepared.orders.map(({ id, cost, deliveredUnits }) => ({
+        id,
+        cost,
+        deliveredUnits,
+      })),
+    };
+    expect(preview).toStrictEqual({
+      ...compactRows,
+      seededFills: new Map([["buyer-order", { units: 3, cost: 6 }]]),
+    });
+    expect(prepared.settleCompactPreviewPass(false)).toStrictEqual(compactRows);
+    prepared.settleStorePass();
+    expect(prepared.readLastCompactPreviewPass()).toStrictEqual(compactRows);
     prepared.dispose();
   });
   it("keeps zero-unit residual buyer slots ready for the after-market pass", () => {
@@ -513,18 +536,17 @@ describe("prepared WASM market", () => {
     };
     const planning = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settlePlanningPass");
     const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
+    const preview = vi.spyOn(
+      preparedMarket.PreparedRustMarket.prototype,
+      "settleCompactPreviewPass"
+    );
     const credit = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "setAccountCredit");
     const fast = run();
     expect(fast.result.planning).toBeDefined();
     expect(planning).toHaveBeenCalledTimes(fast.result.planning!.passes);
     expect(fast.result.planning!.passes).toBeGreaterThan(1);
-    expect(full.mock.calls.length).toBeGreaterThan(1);
-    expect(
-      full.mock.calls.some(
-        ([options]) => options?.omitReceiptFills && options.skipPrices && !options.trackCountryBooks
-      )
-    ).toBe(true);
-    expect(full.mock.calls.filter(([options]) => !options?.omitReceiptFills)).toHaveLength(1);
+    expect(preview.mock.calls).toEqual([[true], [false]]);
+    expect(full).toHaveBeenCalledTimes(1);
     const creditLines = credit.mock.calls.map(([, line]) => line);
     expect(creditLines[0]).toBeGreaterThan(0);
     expect(creditLines.every((line) => line >= 0)).toBe(true);
@@ -557,11 +579,13 @@ describe("prepared WASM market", () => {
     const input = producerEconomy();
     input.residualOrders = [{ ...input.residualOrders![0], commodity: "missing-commodity" }];
     const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
+    const preview = vi.spyOn(
+      preparedMarket.PreparedRustMarket.prototype,
+      "settleCompactPreviewPass"
+    );
     const fast = advanceProducerEconomy(input);
-    expect(
-      full.mock.calls.some(([options]) => options?.omitReceiptFills && options.skipPrices)
-    ).toBe(true);
-    expect(full.mock.calls.filter(([options]) => !options?.omitReceiptFills)).toHaveLength(1);
+    expect(preview.mock.calls).toEqual([[true], [false], [true]]);
+    expect(full).toHaveBeenCalledTimes(1);
     const withoutPreparation = vi
       .spyOn(preparedMarket, "canPrepareRustSettleProducerMarket")
       .mockReturnValue(false);
@@ -572,6 +596,30 @@ describe("prepared WASM market", () => {
     const baseline = advanceProducerEconomy(baselineInput);
     withoutPreparation.mockRestore();
     expect(fast).toStrictEqual(baseline);
+  });
+
+  it("publishes immediately when planning closed credit and no run refunds were needed", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const base = producerEconomy();
+    const input = {
+      ...base,
+      producers: base.producers.slice(0, 1),
+      accounts: base.accounts.map((account) =>
+        account.id === "buyers" ? { ...account, cash: 100 } : account
+      ),
+      households: [],
+      residualOrders: [],
+    };
+    const creditPass = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleCreditPass");
+    const full = vi.spyOn(preparedMarket.PreparedRustMarket.prototype, "settleFullPass");
+    const binding = vi.spyOn(preparedMarket, "bindPreparedProductionMarket");
+    const fast = advanceProducerEconomy(input);
+    expect(fast.producers[0].billedRunShare).toBeUndefined();
+    expect(binding.mock.calls[0][1].credit.mill).toBeGreaterThan(0);
+    expect(creditPass).not.toHaveBeenCalled();
+    expect(full).toHaveBeenCalledTimes(1);
+    vi.spyOn(preparedMarket, "canPrepareRustSettleProducerMarket").mockReturnValue(false);
+    expect(fast).toStrictEqual(advanceProducerEconomy(input));
   });
 
   it("keeps the existing budget check at final clearing and skips unsupported modes", () => {
