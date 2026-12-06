@@ -319,19 +319,28 @@ export function withWideEconomyFallback(
       worldOffers.push(offer);
     }
   }
+  const fallbackCache = new Map<string, Map<string, Map<number, readonly string[]>>>();
   return orders.map((o) => {
     if (!o.countryId || o.afterMarket || sellers.has(o.accountId)) return o;
     if (o.supplierOfferId || o.contractUnitPrice != null) return o;
     const lane = laneKey(o.commodity, o.book);
-    if (exportTo.has(o.accountId)) {
-      const ids = (worldByLane.get(lane) ?? [])
-        .filter((offer) => offer.countryId !== o.countryId && o.maximumUnitPrice >= offer.unitPrice)
-        .map((offer) => offer.id);
-      return ids.length > 0 ? { ...o, fallbackOfferIds: ids } : o;
+    const isExport = exportTo.has(o.accountId);
+    const candidates = isExport ? worldByLane.get(lane) : byLane.get(lane)?.get(o.countryId);
+    if (!candidates) return o;
+    const key = (isExport ? "1" : "0") + lane;
+    let byCountry = fallbackCache.get(key);
+    if (!byCountry) fallbackCache.set(key, (byCountry = new Map()));
+    let byLimit = byCountry.get(o.countryId);
+    if (!byLimit) byCountry.set(o.countryId, (byLimit = new Map()));
+    // Numeric keys share signed zero and retain every distinct price threshold.
+    let ids = byLimit.get(o.maximumUnitPrice);
+    if (!ids) {
+      const eligible: string[] = [];
+      for (const offer of candidates)
+        if ((!isExport || offer.countryId !== o.countryId) && o.maximumUnitPrice >= offer.unitPrice)
+          eligible.push(offer.id);
+      byLimit.set(o.maximumUnitPrice, (ids = eligible));
     }
-    const ids = (byLane.get(lane)?.get(o.countryId) ?? [])
-      .filter((offer) => o.maximumUnitPrice >= offer.unitPrice)
-      .map((offer) => offer.id);
     return ids.length > 0 ? { ...o, fallbackOfferIds: ids } : o;
   });
 }

@@ -22,20 +22,31 @@ export async function recoverFloatPayoutMoves(
   worldEpoch: string,
   turn: number,
   planned: MoneyMove[]
-): Promise<MoneyMove[]> {
+) {
   const prefix = `producer-float-household:${worldEpoch}:${turn}:`;
   const journal = await bankMoneyMovesCollection<{
     _id: string;
     kind: string;
     legs: MoneyMoveLeg[];
+    producerBatchMoveKeys?: string[];
   }>(db)
-    .find({ _id: { $gte: prefix, $lt: prefix + "\uFFFF" } }, { projection: { kind: 1, legs: 1 } })
+    .find(
+      { _id: { $gte: prefix, $lt: prefix + "\uFFFF" } },
+      { projection: { kind: 1, legs: 1, producerBatchMoveKeys: 1 } }
+    )
     .toArray();
-  const claimed = new Set(journal.map((record) => record._id));
-  return [
-    ...journal.map((record) => ({ key: record._id, kind: record.kind, turn, legs: record.legs })),
-    ...planned.filter((move) => !claimed.has(move.key)),
-  ];
+  const claimed = new Set(
+    journal.flatMap((record) => record.producerBatchMoveKeys ?? [record._id])
+  );
+  return {
+    resumed: journal.map((record) => ({
+      key: record._id,
+      kind: record.kind,
+      turn,
+      legs: record.legs,
+    })),
+    fresh: planned.filter((move) => !claimed.has(move.key)),
+  };
 }
 
 /** True when this one-time household opening move already landed for the world. */
