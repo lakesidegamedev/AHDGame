@@ -113,12 +113,16 @@ describe("corporateLoanServiceAnchorByCorpId", () => {
       6
     );
 
-    // EUR rate is 2 local per 1 anchor
-    const eurInterest = (96_000 * 0.06) / TURNS_PER_YEAR + 100;
+    // EUR rate is 2 local per 1 anchor; tax-deductible interest excludes carried-forward
+    // unpaidInterest (100), while scheduled payment reservation still includes it.
+    const eurCurrentInterest = (96_000 * 0.06) / TURNS_PER_YEAR;
     const eurPrincipal = 96_000 / 48;
-    expect(maps.interestAnchorByCorpId.get(corpB.toString())).toBeCloseTo(eurInterest / 2, 6);
+    expect(maps.interestAnchorByCorpId.get(corpB.toString())).toBeCloseTo(
+      eurCurrentInterest / 2,
+      6
+    );
     expect(maps.paymentAnchorByCorpId.get(corpB.toString())).toBeCloseTo(
-      (eurInterest + eurPrincipal) / 2,
+      (eurCurrentInterest + 100 + eurPrincipal) / 2,
       6
     );
   });
