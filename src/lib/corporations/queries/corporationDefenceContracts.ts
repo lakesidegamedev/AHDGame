@@ -316,7 +316,7 @@ export async function loadCorporationDefenceContracts(
       // A pending offer builds nothing yet; the projection is what it WOULD deliver, which
       // is exactly what a CEO needs to judge it by before answering.
       projectedLotsPerTurn: c.status === "active" || c.status === "pending" ? projected : 0,
-      earned: c.lotsDelivered * c.pricePerLot,
+      earned: c.amountPaid ?? c.lotsDelivered * c.pricePerLot,
       // Built-but-unshipped is the number that used to be invisible. Output banked against a
       // short appropriation looked identical to a plant producing nothing, which is how a
       // destroyed lot went unnoticed for a whole ticket cycle.

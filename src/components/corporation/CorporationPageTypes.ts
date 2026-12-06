@@ -79,7 +79,7 @@ export interface CorporationContractView {
   awardedTurn: number;
   /** Lots this plant would deliver next turn at its current output. */
   projectedLotsPerTurn: number;
-  /** Revenue earned so far — lots delivered x the struck price. */
+  /** Revenue earned so far — cash actually received (falls back to lots delivered x the struck price). */
   earned: number;
   /** Whole lots built and banked but not yet shipped, and the fraction still accumulating. */
   lotsBuiltNotDelivered: number;

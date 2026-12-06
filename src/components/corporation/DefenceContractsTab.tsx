@@ -429,8 +429,8 @@ export default function DefenceContractsTab({
           )}
         </div>
         <p className="py-1 text-body-sm text-muted">
-          What each contract has earned against what it cost to build. Earned is lots delivered
-          times the struck price; paid is the cash actually received; net is paid less build cost.
+          What each contract has earned against what it cost to build. Earned is cash received times
+          the struck price; paid is the cash actually received; net is paid less build cost.
         </p>
         {contracts.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">

@@ -119,6 +119,16 @@ export const BOARD_MAX_TARGET_LOTS = 120;
  */
 export const BOARD_PRICE_SHARE = 1 / 3;
 
+/**
+ * Floor on the money-scaled base price, as a share of the anchored board price.
+ *
+ * The money data is not always complete: a world with wallet cash but no money-supply
+ * snapshot prices a lot off one wallet, which would make materiel nearly free. The floor
+ * keeps a posting a real purchase in that case, while still letting a poor world post cheap
+ * lots down to this share of the anchor.
+ */
+export const BOARD_MIN_LIQUIDITY_PRICE_SHARE = 0.25;
+
 /** The money a posting can be sized against, in one country's own currency. */
 export interface BoardLiquidity {
   /** Liquid capital held by the country's corporations. */
@@ -144,14 +154,17 @@ export function boardLiquidityPrice(liquidity: BoardLiquidity | null | undefined
  * The base price a posting quotes per lot, before a programme's grade is applied.
  *
  * The anchored share is the ceiling and the country's own money is the other bound, so a
- * poor world posts cheap lots and a rich one posts dearer ones. Absent money data leaves
- * the anchored share as the only honest quote.
+ * poor world posts cheap lots and a rich one posts dearer ones. The money bound has a floor
+ * of its own: partial money data must not price materiel at whatever one wallet happens to
+ * hold. Absent money data leaves the anchored share as the only honest quote.
  */
 export function boardBasePrice(tenderPrice: number, liquidity?: BoardLiquidity | null): number {
   if (!(tenderPrice > 0) || !Number.isFinite(tenderPrice)) return 0;
   const anchored = Math.max(1, Math.round(tenderPrice * BOARD_PRICE_SHARE));
   const affordable = boardLiquidityPrice(liquidity);
-  return affordable > 0 ? Math.min(anchored, affordable) : anchored;
+  if (!(affordable > 0)) return anchored;
+  const floor = Math.max(1, Math.round(anchored * BOARD_MIN_LIQUIDITY_PRICE_SHARE));
+  return Math.min(anchored, Math.max(floor, affordable));
 }
 
 /** What one lot of a programme is posted at: the board base price, scaled by grade. */

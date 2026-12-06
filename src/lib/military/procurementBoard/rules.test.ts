@@ -5,6 +5,7 @@ import {
   BOARD_MAX_OPEN_PER_COUNTRY,
   BOARD_MAX_READINESS_SUPPRESSION,
   BOARD_MAX_TARGET_LOTS,
+  BOARD_MIN_LIQUIDITY_PRICE_SHARE,
   BOARD_NEW_OFFERS_PER_TURN,
   BOARD_URGENT_PRICE_MULTIPLIER,
   arsenalReadiness,
@@ -142,6 +143,19 @@ describe("money-scaled pricing", () => {
     const price = boardBasePrice(PRICE, money({ corporateCash: 100_000_000 }));
     expect(price).toBe(250_000);
     expect(price).toBeLessThan(boardBasePrice(PRICE));
+  });
+
+  // Money-supply snapshots can be missing while wallets exist, and pricing a lot off one
+  // wallet would make materiel nearly free. The money price is floored against the anchor.
+  it("floors the money price when only wallet cash is known", () => {
+    const liquidity = money({ playerCash: 4_000_000 });
+    const anchored = boardBasePrice(PRICE);
+    const floor = Math.round(anchored * BOARD_MIN_LIQUIDITY_PRICE_SHARE);
+
+    expect(boardLiquidityPrice(liquidity)).toBeLessThan(floor);
+    expect(boardBasePrice(PRICE, liquidity)).toBe(floor);
+    expect(boardBasePrice(PRICE, liquidity)).toBeGreaterThanOrEqual(boardLiquidityPrice(liquidity));
+    expect(boardBasePrice(PRICE, liquidity)).toBeLessThanOrEqual(anchored);
   });
 
   it("never quotes above the anchored share, however rich the country", () => {
