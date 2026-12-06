@@ -1,4 +1,4 @@
-import { loadLedgerTurnover } from "./ledgerTurnoverCache";
+import { loadLedgerTurnoverAndCount } from "./ledgerTurnoverCache";
 import type { Db } from "mongodb";
 import type {
   Bond,
@@ -36,7 +36,6 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
@@ -244,8 +243,7 @@ export async function snapshotEconomicVitalSigns(
     money,
     reconciliation,
     balanceSnapshot,
-    ledgerTurnover,
-    ledgerEntryCount,
+    ledgerWindow,
     groupMembership,
     exchangeRates,
     ringFencedCorps,
@@ -432,8 +430,7 @@ export async function snapshotEconomicVitalSigns(
       { turn },
       { projection: { balances: 1 } }
     ),
-    loadLedgerTurnover(db, windowStart, turn),
-    ledgerEntriesCollection(db).countDocuments({ turn: { $gte: windowStart, $lte: turn } }),
+    loadLedgerTurnoverAndCount(db, windowStart, turn),
     resolveFormalizedGroups(db),
     exchangeRatesCollection(db)
       .find({}, { projection: { currencyCode: 1, rate: 1, capitalControls: 1 } })
@@ -568,6 +565,7 @@ export async function snapshotEconomicVitalSigns(
     demandLiquidity?.indexFundBondLiquidityEnabled === true
   );
   const health = nationalInflationByCountry(demandRatings);
+  const { ledgerTurnover, ledgerEntryCount } = ledgerWindow;
   const snapshot = computeEconomicVitalSigns({
     turn,
     now: new Date(),

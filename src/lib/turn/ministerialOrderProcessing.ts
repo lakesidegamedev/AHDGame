@@ -13,8 +13,9 @@ import {
   type CabinetSourceId,
 } from "@/lib/politicalMetrics/cabinetResidual";
 import {
-  setPoliticalCabinetContribution,
+  getPoliticalCabinetContributionCollection,
   type CabinetSourceContribution,
+  type PoliticalCabinetContributionDoc,
 } from "@/lib/db/collections/politicalCabinetContribution";
 import {
   getCabinetSettingsCollection,
@@ -228,7 +229,19 @@ export async function processMinisterialOrders(
     ),
     defenceBoardEnabled(db),
     getFederalBudgetCollection(db).then((budgets) =>
-      budgets.find({ countryId: { $in: estateCountryIds } }).toArray()
+      budgets
+        .find(
+          { countryId: { $in: estateCountryIds } },
+          {
+            projection: {
+              countryId: 1,
+              spending: 1,
+              baselineSpendingByCategory: 1,
+              gdp: 1,
+            },
+          }
+        )
+        .toArray()
     ),
     getCabinetEstatesCollection(db)
       .find({ countryId: { $in: estateCountryIds as CountryId[] } })
@@ -655,9 +668,11 @@ export async function processMinisterialOrders(
   // both nations' live units + reports.
   await resolveBattleDeclarations(db, currentTurn);
 
-  await Promise.all([
-    processGeneralTenure(db, currentTurn),
-    (async () => {
+  const generalTenureResult = Promise.allSettled([processGeneralTenure(db, currentTurn)]).then(
+    ([result]) => result
+  );
+  try {
+    await (async () => {
       // 4b-ii-a. Resolve proxy wars pinned at a pole for three turns. Runs AFTER battles
       // so a front pushed off the pole this turn has cleared its stamp.
       //
@@ -674,8 +689,11 @@ export async function processMinisterialOrders(
       // document, so a window nobody answered would leave the war frozen for ever with
       // both rosters already stood down.
       await resolvePeaceWindows(db, currentTurn);
-    })(),
-  ]);
+    })();
+  } catch (error) {
+    await generalTenureResult;
+    throw error;
+  }
 
   // 4b-ii-a-iii. Report every war that has settled since the last tick. Reached from
   // a STAMP rather than from the command that settled the war: both roads to a
@@ -695,11 +713,15 @@ export async function processMinisterialOrders(
   // losses → rebuild — a formation mauled above starts rebuilding here, in place,
   // still under its own general. Deliberately covers EVERY country, not just those
   // with a defense seat — simulated nations must sustain their forces too.
-  await Promise.all(
-    Object.keys(DEFENSE_POSITION_BY_COUNTRY).map((cid) =>
-      applyReinforcement(db, cid, undefined, currentTurn)
-    )
-  );
+  const [tenureResult] = await Promise.all([
+    generalTenureResult,
+    Promise.all(
+      Object.keys(DEFENSE_POSITION_BY_COUNTRY).map((cid) =>
+        applyReinforcement(db, cid, undefined, currentTurn)
+      )
+    ),
+  ]);
+  if (tenureResult?.status === "rejected") throw tenureResult.reason;
 
   const domesticResult = await domesticEffects;
   if (domesticResult.error !== null) throw domesticResult.error;
@@ -707,7 +729,7 @@ export async function processMinisterialOrders(
   // 5. Apply all accumulated effects to region metrics, per country
   const macroMetricsBulkOps: AnyBulkWriteOperation<StateMetrics>[] = [];
 
-  const politicalContributionWrites: Promise<unknown>[] = [];
+  const politicalContributionOps: AnyBulkWriteOperation<PoliticalCabinetContributionDoc>[] = [];
   for (const [countryId, sourceBuckets] of Object.entries(effectsByCountry)) {
     const bucket = mergedBucket(sourceBuckets);
     const stateIds = stateIdsByCountry.get(countryId) ?? [];
@@ -761,16 +783,21 @@ export async function processMinisterialOrders(
           regionalPolitical[regionId] = addContributions(regionalPolitical[regionId] ?? {}, deltas);
         }
       }
-      politicalContributionWrites.push(
-        setPoliticalCabinetContribution(
-          db,
-          countryId,
-          politicalContribution,
-          currentTurn,
-          regionalPolitical,
-          sources
-        )
-      );
+      politicalContributionOps.push({
+        updateOne: {
+          filter: { _id: countryId },
+          update: {
+            $set: {
+              countryId,
+              contribution: politicalContribution,
+              regional: regionalPolitical,
+              sources,
+              turn: currentTurn,
+            },
+          },
+          upsert: true,
+        },
+      });
     }
   }
 
@@ -781,7 +808,11 @@ export async function processMinisterialOrders(
   }
   const [actionsRegenerated] = await Promise.all([
     resetMinisterialPools(db, now),
-    Promise.all(politicalContributionWrites),
+    politicalContributionOps.length > 0
+      ? getPoliticalCabinetContributionCollection(db).bulkWrite(politicalContributionOps, {
+          ordered: false,
+        })
+      : Promise.resolve(),
     macroMetricsBulkOps.length > 0
       ? macroMetricsCollection(db).bulkWrite(macroMetricsBulkOps, { ordered: false })
       : Promise.resolve(),
