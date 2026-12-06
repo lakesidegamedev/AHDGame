@@ -234,7 +234,7 @@ export async function buildProducerTurnDemand(
       ? Rates
       : never
   >();
-  const physicalScratch = createProducerPhysicalScratch(env.lookups.automationPolicyByCountry);
+  const physicalScratch = createProducerPhysicalScratch(env.lookups?.automationPolicyByCountry);
   const walletIds = new Map<string, string>();
   const marketBaseCache = new Map<
     string,
