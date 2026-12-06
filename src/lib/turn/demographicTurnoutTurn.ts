@@ -36,7 +36,7 @@ import {
 } from "@/lib/utils/demographicAlignment";
 
 import { getDb } from "@/lib/mongodb";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import {
   applyBoost,
   calculateGOTVSpend,
@@ -282,8 +282,40 @@ async function settlePartyGOTV(
       preset,
       campaignRates,
     ] = await Promise.all([
-      statePartyOrgCollection(db).find({}).toArray(),
-      politicalPartiesCollection(db).find({}).toArray(),
+      statePartyOrgCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              partyId: 1,
+              stateId: 1,
+              treasury: 1,
+              stateTaxRate: 1,
+              organization: 1,
+              registration: 1,
+            },
+          }
+        )
+        .toArray(),
+      politicalPartiesCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              sequentialId: 1,
+              treasury: 1,
+              nationalTaxRate: 1,
+              name: 1,
+              economicPosition: 1,
+              socialPosition: 1,
+            },
+          }
+        )
+        .toArray(),
       charactersCollection(db)
         .find(
           {},
@@ -431,6 +463,16 @@ async function settlePartyGOTV(
     }
   }
 
+  const turnoutByCountry = new Map<CountryId, StateDemographicTurnout[]>();
+  const turnoutById = new Map<string, StateDemographicTurnout>();
+  for (const state of stateTurnout) {
+    const countryId = state.countryId ?? DEFAULT_LEGACY_COUNTRY_ID;
+    const countryStates = turnoutByCountry.get(countryId);
+    if (countryStates) countryStates.push(state);
+    else turnoutByCountry.set(countryId, [state]);
+    if (!turnoutById.has(state._id)) turnoutById.set(state._id, state);
+  }
+
   for (const budget of partyBudgets) {
     const budgetCountry = resolveBudgetCountry(budget, statePartyOrgMap, uniqueCountryByPartyId);
     const budgetCountryId = budgetCountry.countryId;
@@ -532,9 +574,7 @@ async function settlePartyGOTV(
           // collection holds every country's docs, so the unfiltered length
           // diluted non-US parties (UK: 12 regions split ~127 ways) and
           // leaked boosts into foreign countries (ticket #1265).
-          const inScopeTurnout = stateTurnout.filter((s) =>
-            isTurnoutDocInCountry(s, budgetCountryId)
-          );
+          const inScopeTurnout = turnoutByCountry.get(budgetCountryId) ?? [];
           const boost = calculateNationalGOTVBoost(
             gotvSpend,
             inScopeTurnout.length,
@@ -547,14 +587,14 @@ async function settlePartyGOTV(
                 initializeMissingCategory: true,
               })
             ) {
-              state.lastUpdated = new Date();
+              state.lastUpdated = now;
               dirtyTurnoutIds.add(state._id);
               applied = true;
             }
           }
         } else if (alignMult !== null && budget.scope === "state") {
           // State: full spend in one state
-          const state = stateTurnout.find((s) => s._id === budget.stateId);
+          const state = turnoutById.get(budget.stateId);
           if (state) {
             const boost = calculateStateGOTVBoost(gotvSpend, DOLLARS_PER_TURNOUT_POINT, alignMult);
             applied = applyBoost(
@@ -565,7 +605,7 @@ async function settlePartyGOTV(
               { initializeMissingCategory: true }
             );
             if (applied) {
-              state.lastUpdated = new Date();
+              state.lastUpdated = now;
               dirtyTurnoutIds.add(state._id);
             }
           }
@@ -619,9 +659,7 @@ async function settlePartyGOTV(
         let applied = false;
 
         if (alignMult !== null && budget.scope === "national") {
-          const inScopeTurnout = stateTurnout.filter((s) =>
-            isTurnoutDocInCountry(s, budgetCountryId)
-          );
+          const inScopeTurnout = turnoutByCountry.get(budgetCountryId) ?? [];
           const negBoost = calculateNationalGOTVBoost(
             suppressionSpend,
             inScopeTurnout.length,
@@ -634,13 +672,13 @@ async function settlePartyGOTV(
                 initializeMissingCategory: true,
               })
             ) {
-              state.lastUpdated = new Date();
+              state.lastUpdated = now;
               dirtyTurnoutIds.add(state._id);
               applied = true;
             }
           }
         } else if (alignMult !== null && budget.scope === "state") {
-          const state = stateTurnout.find((s) => s._id === budget.stateId);
+          const state = turnoutById.get(budget.stateId);
           if (state) {
             const negBoost = calculateStateGOTVBoost(
               suppressionSpend,
@@ -655,7 +693,7 @@ async function settlePartyGOTV(
               { initializeMissingCategory: true }
             );
             if (applied) {
-              state.lastUpdated = new Date();
+              state.lastUpdated = now;
               dirtyTurnoutIds.add(state._id);
             }
           }
@@ -881,13 +919,33 @@ async function settlePartyGOTV(
   // treasury transaction rows are collected in emission order and written with
   // one insertMany below instead of one insert per party.
   const treasuryEntries: BulkTreasuryTransactionArgs[] = [];
-  if (db && statePartyTreasuryDeductions.size > 0) {
-    const ops = [...statePartyTreasuryDeductions.entries()].map(([key, amount]) => ({
-      updateOne: {
-        filter: { _id: key },
-        update: { $inc: { treasury: -amount }, $set: { updatedAt: new Date() } },
-      },
-    }));
+  if (db && (statePartyTreasuryDeductions.size > 0 || registrationRegDeltas.size > 0)) {
+    const ops: AnyBulkWriteOperation<StatePartyOrg>[] = [
+      ...statePartyTreasuryDeductions.entries(),
+    ].map(([key, amount]) => {
+      const registration = registrationRegDeltas.get(key);
+      return {
+        updateOne: {
+          filter: { _id: key },
+          update: {
+            $inc: {
+              treasury: -amount,
+              ...(registration !== undefined ? { registration } : {}),
+            },
+            $set: { updatedAt: registration !== undefined ? now : new Date() },
+          },
+        },
+      };
+    });
+    for (const [key, delta] of registrationRegDeltas) {
+      if (statePartyTreasuryDeductions.has(key)) continue;
+      ops.push({
+        updateOne: {
+          filter: { _id: key },
+          update: { $inc: { registration: delta }, $set: { updatedAt: now } },
+        },
+      });
+    }
     await statePartyOrgCollection(db).bulkWrite(ops);
 
     for (const [key, amount] of statePartyTreasuryDeductions.entries()) {
@@ -1052,20 +1110,7 @@ async function settlePartyGOTV(
     await emitTxBulk(db, txGotvEntries, thresholdsResult.value);
   }
 
-  // Commit registration-drive writes (suggestion #81): reg deltas on state-party
-  // rows, matching pool draws, and the audit ledger. Uses $inc deltas so
-  // multiple parties in the same state compose without lost updates, and so this
-  // phase composes with the later regDriftDecay phase in the same turn.
-  if (db && registrationRegDeltas.size > 0) {
-    await statePartyOrgCollection(db).bulkWrite(
-      [...registrationRegDeltas.entries()].map(([rowId, delta]) => ({
-        updateOne: {
-          filter: { _id: rowId },
-          update: { $inc: { registration: delta }, $set: { updatedAt: now } },
-        },
-      }))
-    );
-  }
+  // Pool draws and audit rows complete the registration transfer.
   const tailWrites: Promise<unknown>[] = [];
   if (db && (registrationPoolUnregDrawn.size > 0 || registrationPoolIndepDrawn.size > 0)) {
     const poolIds = new Set<string>([
@@ -1137,14 +1182,6 @@ async function settlePartyGOTV(
   await Promise.all(tailWrites);
 
   return { turnout: stateTurnout, budgets: partyBudgets as PartyBudget[] };
-}
-
-/**
- * Whether a turnout doc belongs to a budget's country. Legacy docs predate
- * country scoping (e.g. DC carries no countryId) and belong to the US.
- */
-function isTurnoutDocInCountry(doc: StateDemographicTurnout, countryId: CountryId): boolean {
-  return (doc.countryId ?? DEFAULT_LEGACY_COUNTRY_ID) === countryId;
 }
 
 function resolveBudgetCountry(

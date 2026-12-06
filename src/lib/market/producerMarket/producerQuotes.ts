@@ -379,18 +379,36 @@ export function forEachProducerTradeFlowIndexed(
     bookOfferIdxs[bId]!.push(i);
   }
   const contractSupplierIndices = new Map<string, Map<string, Set<number>>>();
+  const contractSupplierAccountsByCommodity = new Map<string, Set<string>>();
   if (contractSuppliersByBuyerCommodity) {
     for (const [buyer, byCommodity] of contractSuppliersByBuyerCommodity) {
       const indexed = new Map<string, Set<number>>();
       for (const [commodity, suppliers] of byCommodity) {
         const ids = new Set<number>();
+        let supplierAccounts = contractSupplierAccountsByCommodity.get(commodity);
+        if (!supplierAccounts) {
+          supplierAccounts = new Set();
+          contractSupplierAccountsByCommodity.set(commodity, supplierAccounts);
+        }
         for (const supplier of suppliers) {
+          supplierAccounts.add(supplier);
           const index = accountIdxById.get(supplier);
           if (index !== undefined) ids.add(index);
         }
         indexed.set(commodity, ids);
       }
       contractSupplierIndices.set(buyer, indexed);
+    }
+  }
+  const contractBookIds =
+    buyerAccountIds && accountId === undefined && contractSuppliersByBuyerCommodity
+      ? new Set<number>()
+      : undefined;
+  if (contractBookIds) {
+    for (let i = 0; i < offerCount; i++) {
+      const offer = offers[i]!;
+      if (contractSupplierAccountsByCommodity.get(offer.commodity)?.has(offer.accountId))
+        contractBookIds.add(offerBookId[i]!);
     }
   }
 
@@ -450,6 +468,11 @@ export function forEachProducerTradeFlowIndexed(
   const bookPriceBuckets: Array<Map<number, Int32Array>> = new Array(bookOfferIdxs.length);
   const bookSortedIdxs: Int32Array[] = new Array(bookOfferIdxs.length);
   for (let bId = 0; bId < bookOfferIdxs.length; bId++) {
+    if (contractBookIds && !contractBookIds.has(bId)) {
+      bookPriceBuckets[bId] = new Map();
+      bookSortedIdxs[bId] = new Int32Array(0);
+      continue;
+    }
     const idxs = bookOfferIdxs[bId]!;
     idxs.sort((ia, ib) => {
       const a = offers[ia]!;
@@ -479,13 +502,15 @@ export function forEachProducerTradeFlowIndexed(
   const orderRestrictedArr = new Uint8Array(orderCount);
   const orderEligibleMasks: Array<Uint8Array | null> = new Array(orderCount);
   const orderFallbackSets: Array<Uint8Array | null> = new Array(orderCount);
+  const orderMasksReady = contractBookIds ? new Uint8Array(orderCount) : undefined;
   const eligibleMaskCache = new Map<ReadonlySet<string>, Uint8Array>();
   const fallbackMaskCache = new Map<readonly string[], Uint8Array>();
-  for (let i = 0; i < orderCount; i++) {
+  const loadOrderMasks = (i: number): void => {
+    if (orderMasksReady) {
+      if (orderMasksReady[i]) return;
+      orderMasksReady[i] = 1;
+    }
     const o = ordersArr[i]!;
-    orderBookIdArr[i] = bookIdByKey.get(`${o.commodity}\0${o.book}`) ?? -1;
-    const pairExempt = exemptCommodities ? exemptCommodities.has(o.commodity) : false;
-    orderRestrictedArr[i] = !pairExempt && restrictedAccounts.has(o.accountId) ? 1 : 0;
     const elig = eligibleSetOf(o);
     if (elig) {
       let mask = eligibleMaskCache.get(elig);
@@ -516,6 +541,13 @@ export function forEachProducerTradeFlowIndexed(
     } else {
       orderFallbackSets[i] = null;
     }
+  };
+  for (let i = 0; i < orderCount; i++) {
+    const o = ordersArr[i]!;
+    orderBookIdArr[i] = bookIdByKey.get(`${o.commodity}\0${o.book}`) ?? -1;
+    const pairExempt = exemptCommodities ? exemptCommodities.has(o.commodity) : false;
+    orderRestrictedArr[i] = !pairExempt && restrictedAccounts.has(o.accountId) ? 1 : 0;
+    if (!contractBookIds) loadOrderMasks(i);
   }
 
   const seenEpoch = new Int32Array(offerCount);
@@ -530,6 +562,16 @@ export function forEachProducerTradeFlowIndexed(
 
   const fills = receipt.fills;
   const binary = rustBinaryFillViews.get(fills);
+  const supSetTouchesContractBook =
+    contractBookIds && binary
+      ? Uint8Array.from(binary.supSetTable, (ids) => {
+          for (let k = 0; k < ids.length; k++) {
+            const idx = offerIdxById.get(ids[k]!);
+            if (idx !== undefined && contractBookIds.has(offerBookId[idx]!)) return 1;
+          }
+          return 0;
+        })
+      : undefined;
   const binaryFill: ProducerTradeReceipt["fills"][number] = {
     orderId: "",
     kind: "sale",
@@ -537,6 +579,29 @@ export function forEachProducerTradeFlowIndexed(
     units: 0,
   };
   for (let fillIdx = 0; fillIdx < fills.length; fillIdx++) {
+    if (binary && contractBookIds) {
+      const u = fillIdx * 8;
+      const f = fillIdx * 3;
+      const oi = binary.fillsU32[u]!;
+      const order = ordersArr[oi]!;
+      const spill = binary.fillsU32[u + 5]!;
+      const supIdx = binary.fillsU32[u + 6]!;
+      const bId =
+        spill === 0xffffffff
+          ? orderBookIdArr[oi]!
+          : (bookIdByKey.get(`${order.commodity}\0${binary.books[spill]}`) ?? -1);
+      if (
+        !contractBookIds.has(bId) &&
+        (supIdx === 0xffffffff || supSetTouchesContractBook![supIdx] === 0)
+      ) {
+        const units = binary.fillsF64[f + 1]!;
+        const reservedRaw = binary.fillsF64[f + 2]!;
+        const reserved = Number.isNaN(reservedRaw) ? units : reservedRaw;
+        if (!Number.isFinite(reserved) || reserved < units)
+          throw new Error("Invalid producer trade reservation");
+        continue;
+      }
+    }
     let fill = binary ? binaryFill : fills[fillIdx]!;
     if (binary) {
       const u = fillIdx * 8;
@@ -567,8 +632,11 @@ export function forEachProducerTradeFlowIndexed(
 
     if (fill.grid) {
       const oIdx = offerIdxById.get(fill.grid.offerId);
+      if (contractBookIds && oIdx !== undefined && !contractBookIds.has(offerBookId[oIdx]!))
+        continue;
       const offer = oIdx !== undefined ? offers[oIdx]! : undefined;
       const ordIdx = orderIdxById.get(fill.orderId);
+      if (ordIdx !== undefined) loadOrderMasks(ordIdx);
       const order = ordIdx !== undefined ? ordersArr[ordIdx]! : undefined;
       const orderBookId = ordIdx !== undefined ? orderBookIdArr[ordIdx]! : -1;
       if (
@@ -623,7 +691,8 @@ export function forEachProducerTradeFlowIndexed(
     const bId = fill.spillBook
       ? (bookIdByKey.get(`${order.commodity}\0${fill.spillBook}`) ?? -1)
       : orderBookIdArr[ordIdx]!;
-    if (bId < 0) continue;
+    if (bId < 0 || (contractBookIds && !contractBookIds.has(bId))) continue;
+    loadOrderMasks(ordIdx);
 
     const eligibleMask = orderEligibleMasks[ordIdx]!;
     const fallback = orderFallbackSets[ordIdx]!;
