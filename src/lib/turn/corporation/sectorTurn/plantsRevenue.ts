@@ -62,6 +62,7 @@ export interface PlantsRevenueInput {
   corp: Pick<Corporation, "_id" | "countryId" | "bankCharter">;
   strategySupply: Partial<Record<CommodityType, number>> | undefined;
   techEffects: Pick<ReturnType<typeof getSectorTechEffects>, "outputRateMult">;
+  plantsTechOutputMultiplier?: number;
   plantsEnabled: boolean;
   /** Funded receipts own sales and profit after physical production is resolved. */
   skipLegacyRevenue?: boolean;
@@ -326,13 +327,14 @@ export function resolvePlantsRevenue(input: PlantsRevenueInput): PlantsRevenueRe
   // sectors, so the flip turn is unchanged. The 1991 energy productivity ramp is
   // folded into this multiplier, not a new leg, keeping produced == offered == ledger.
   const plantsTechOutputMultiplier = plantsEnabled
-    ? productionProductivityMultiplier({
+    ? (input.plantsTechOutputMultiplier ??
+      productionProductivityMultiplier({
         sector,
         supply: strategySupply,
         outputRateMult: techEffects.outputRateMult,
         currentTurn,
         preset,
-      })
+      }))
     : 1;
   // `baselineHourlyRevenue` is the pre-plants COUNTERFACTUAL. Under plants it is
   // the governor's clamp anchor, so it must carry the legs capital mode carried
@@ -417,11 +419,18 @@ export function resolvePlantsRevenue(input: PlantsRevenueInput): PlantsRevenueRe
       ? sector.producedUnits *
         Math.min(1, clearing.soldFraction + (clearing.regulationBlockedFraction ?? 0))
       : sector.soldUnits;
-  let outputLegs = 0;
-  if (skipLegacyRevenue && strategySupply)
-    for (const rate of Object.values(strategySupply))
-      if (typeof rate === "number" && rate > 0) outputLegs++;
-  const fundedSingleOutput = skipLegacyRevenue && plantsEnabled && !clearing && outputLegs <= 1;
+  let fundedSingleOutput = skipLegacyRevenue && plantsEnabled && !clearing;
+  if (fundedSingleOutput && strategySupply) {
+    let outputLegs = 0;
+    for (const commodity in strategySupply) {
+      if (!Object.hasOwn(strategySupply, commodity)) continue;
+      const rate = strategySupply[commodity as CommodityType];
+      if (typeof rate === "number" && rate > 0 && ++outputLegs > 1) {
+        fundedSingleOutput = false;
+        break;
+      }
+    }
+  }
   const priorThrottleSoldUnits = (() => {
     const sold = fundedSingleOutput
       ? feedbackSold
@@ -498,9 +507,7 @@ export function resolvePlantsRevenue(input: PlantsRevenueInput): PlantsRevenueRe
         // Single-output sectors read `soldUnits` unchanged.
         priorSoldUnits: priorThrottleSoldUnits,
         priorProducedUnits: priorThrottleProducedUnits,
-        guaranteedDemandUnits: marketPlantsEnabled
-          ? contractProductionTargetBySectorId?.get(sector._id.toString())
-          : undefined,
+        guaranteedDemandUnits: guaranteedUnits,
         // A plant that sold out into a book with buyers left unserved may step up
         // to that unmet demand instead of crawling 15% a turn (ticket 1393).
         marketHeadroomUnits:

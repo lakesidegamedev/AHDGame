@@ -8,7 +8,6 @@ import {
   markHomeCountryFirst,
   publicHomeFirstOn,
 } from "@/lib/market/producerMarket/publicHomeFirstRules";
-import { resolveSectorHostCurrencyCode } from "@/lib/currency/corporationCapital";
 import type { CorporateSector } from "@/lib/db/types";
 import { emptyProducerSectorOpening } from "@/lib/market/producerMarket/openingState";
 import type { Db } from "mongodb";
@@ -33,7 +32,10 @@ import {
 } from "@/lib/market/producerMarket/publicCarryRules";
 import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
-import { investmentBuyerFunding } from "@/lib/market/producerMarket/capitalSpendRules";
+import {
+  investmentBuyerFunding,
+  type BuildingSector,
+} from "@/lib/market/producerMarket/capitalSpendRules";
 import {
   CONSUMER_ECONOMY_BASKET,
   consumerEconomyShare,
@@ -87,7 +89,8 @@ import {
 } from "./producerPhysicalPreparation";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import type { CorporationLookups } from "./types";
-import { createRouteEligibility, type RouteOrder } from "@/lib/market/producerMarket/routeRules";
+import { createRouteEligibility } from "@/lib/market/producerMarket/routeRules";
+import { inputOrderId } from "@/lib/market/producerMarket/productionInputOrders";
 import { importTariffTable, type ImportTariffTable } from "@/lib/market/producerMarket/tariffRules";
 import {
   backgroundOrderEligibility,
@@ -231,7 +234,7 @@ export async function buildProducerTurnDemand(
       ? Rates
       : never
   >();
-  const physicalScratch = createProducerPhysicalScratch();
+  const physicalScratch = createProducerPhysicalScratch(env.lookups?.automationPolicyByCountry);
   const walletIds = new Map<string, string>();
   const marketBaseCache = new Map<
     string,
@@ -361,9 +364,17 @@ export async function buildProducerTurnDemand(
   const healthyPlantCommodities = new Set<string>();
   const oversupplyPlans: ProductionPlan[] = [];
   const skippedSectors: { sectorId: string; reason: string }[] = [];
+  const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
+  const buildingSectors: BuildingSector[] = [];
   for (const corp of lookups.corporations) {
-    const hostRateByCountry = new Map<string, number | undefined>();
     for (const sector of lookups.sectorsByCorp.get(corp._id.toString()) ?? []) {
+      const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
+      if (sector.buildQueue?.length)
+        buildingSectors.push({
+          countryId: sectorCountry,
+          stateId: String(sector.stateId ?? ""),
+          buildQueue: sector.buildQueue,
+        });
       try {
         const sectorId = sector._id.toString();
         const openedSector = shadowOpeningSector(
@@ -379,6 +390,7 @@ export async function buildProducerTurnDemand(
           activeValueAddedAnchor,
           extractionCeilingFactor,
           techLaborCostMultiplier,
+          hostCurrency,
         } = prepareProducerPhysicalSector({
           worldEpoch,
           env,
@@ -397,7 +409,6 @@ export async function buildProducerTurnDemand(
           wagesEnabledLabour,
           countryBook: true,
         });
-        const sectorCountry = String(sector.countryId ?? corp.countryId ?? "");
         const plan = prepared.plan;
         if (extractionCeilingFactor !== undefined)
           extractionCeilingBySector.set(sectorId, extractionCeilingFactor);
@@ -459,22 +470,20 @@ export async function buildProducerTurnDemand(
         }
         // Legacy plantsPnl is daily and in the sector host's currency; the
         // shadow is per turn in anchor units, so convert before comparing.
-        const legacyLocal = legacyBySectorId.get(sectorId) ?? null;
-        const hostCountry = sector.countryId ?? corp.countryId ?? "";
-        let hostRate = hostRateByCountry.get(hostCountry);
-        if (!hostRateByCountry.has(hostCountry)) {
-          hostRate = lookups.exchangeRatesByCurrency.get(
-            (resolveSectorHostCurrencyCode(sector, corp) ?? "USD") as never
-          );
-          hostRateByCountry.set(hostCountry, hostRate);
+        const legacyLocal = hostRateByCurrency ? legacyBySectorId.get(sectorId) : undefined;
+        let legacy = null;
+        if (hostRateByCurrency && legacyLocal) {
+          let rate = hostRateByCurrency.get(hostCurrency);
+          if (rate === undefined) {
+            rate = lookups.exchangeRatesByCurrency.get(hostCurrency) ?? 0;
+            hostRateByCurrency.set(hostCurrency, rate);
+          }
+          if (rate > 0)
+            legacy = {
+              revenue: legacyLocal.revenue / rate / TURNS_PER_DAY,
+              profit: legacyLocal.profit / rate / TURNS_PER_DAY,
+            };
         }
-        const legacy =
-          legacyLocal && hostRate && hostRate > 0
-            ? {
-                revenue: legacyLocal.revenue / hostRate / TURNS_PER_DAY,
-                profit: legacyLocal.profit / hostRate / TURNS_PER_DAY,
-              }
-            : null;
         producers.push({ plan, sectorType: sector.sectorType, legacy });
         if (legacy)
           legacyRevenueByCountry.set(
@@ -903,13 +912,7 @@ export async function buildProducerTurnDemand(
   // Construction work on outstanding build orders, bought from producers. The
   // builds were paid when placed; this gives that cash its destination.
   const investmentFunding = investmentBuyerFunding(
-    lookups.corporations.flatMap((corp) =>
-      (lookups.sectorsByCorp.get(corp._id.toString()) ?? []).map((sector) => ({
-        countryId: String(sector.countryId ?? corp.countryId ?? ""),
-        stateId: String(sector.stateId ?? ""),
-        buildQueue: sector.buildQueue ?? [],
-      }))
-    ),
+    buildingSectors,
     input.turn,
     extractionRebalance.capitalGoodsBasket
   )
@@ -1178,24 +1181,16 @@ export async function buildProducerTurnDemand(
   if (routes) {
     const open = (c: string, from: string, to: string) =>
       routes.affinityFor(c as CommodityType, from as never, to as never) > 0;
-    const offers = worldRouteOffers;
-    const orders: RouteOrder[] = [
-      ...producers.flatMap((p) =>
-        p.plan.inputs
-          .filter((r) => r.book === "world")
-          .map((r) => ({
-            id: JSON.stringify([p.plan.id, "input", r.commodity]),
-            commodity: r.commodity,
-            buyerCountry: planCountry.get(p.plan.id) ?? "",
-          }))
-      ),
-    ];
     // Reuse the route index across producers and final buyers.
-    const listFor = createRouteEligibility(offers, open);
+    const listFor = createRouteEligibility(worldRouteOffers, open);
     eligibleOffersByOrder = {};
-    for (const order of orders) {
-      const list = listFor(order.commodity, order.buyerCountry);
-      if (list) eligibleOffersByOrder[order.id] = list;
+    for (const { plan } of producers) {
+      const country = planCountry.get(plan.id) ?? "";
+      for (const { book, commodity } of plan.inputs) {
+        if (book !== "world") continue;
+        const list = listFor(commodity, country);
+        if (list) eligibleOffersByOrder[inputOrderId(plan.id, commodity)] = list;
+      }
     }
     const restrict = (row: { eligibleOfferIds?: readonly string[] }, list?: readonly string[]) => {
       if (list) row.eligibleOfferIds = list;
