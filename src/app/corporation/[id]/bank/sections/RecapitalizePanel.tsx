@@ -28,6 +28,7 @@ export function RecapitalizePanel({
   sovereignTreasuryMarkValue,
   propBookMarkValue,
   borrowings,
+  autoUpstreamPercent = 0,
   canMutate,
   onChanged,
   showToast,
@@ -41,6 +42,7 @@ export function RecapitalizePanel({
   sovereignTreasuryMarkValue: number;
   propBookMarkValue: number;
   borrowings: BankBorrowings;
+  autoUpstreamPercent?: number;
   canMutate: boolean;
   onChanged: () => Promise<void>;
   showToast: ShowToast;
@@ -55,6 +57,32 @@ export function RecapitalizePanel({
   const shortfall = capitalShortfall(position);
   const [amount, setAmount] = useState(shortfall > 0 ? String(shortfall) : "");
   const [busy, setBusy] = useState(false);
+  const [pendingSweepPct, setPendingSweepPct] = useState<number | null>(null);
+  const [savingSweep, setSavingSweep] = useState(false);
+  const sweepPct = pendingSweepPct ?? autoUpstreamPercent;
+
+  const saveAutoUpstream = async (pct: number) => {
+    setSavingSweep(true);
+    setPendingSweepPct(pct);
+    try {
+      const res = await fetch(`/api/corporations/${corporationId}/bank/upstream`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoUpstreamPercent: pct }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+      if (!res.ok) {
+        setPendingSweepPct(null);
+        showToast(apiErrorText(json, "Could not update auto-upstream setting"), "error");
+        return;
+      }
+      showToast(json.message ?? "Auto-upstream setting saved.", "success");
+      await onChanged();
+      setPendingSweepPct(null);
+    } finally {
+      setSavingSweep(false);
+    }
+  };
 
   useEffect(() => {
     if (shortfall > 0) setAmount(String(shortfall));
@@ -199,6 +227,33 @@ export function RecapitalizePanel({
                   Withdraw to treasury
                 </SmallButton>
               )}
+            </div>
+            <div className="mt-4 border-t border-card-border/70 pt-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-body-sm font-medium text-foreground">
+                  Automatic profit sweep (auto-upstream)
+                </span>
+                <span className="font-mono text-caption text-muted">
+                  {sweepPct > 0 ? `${sweepPct}% of positive net income` : "Off"}
+                </span>
+              </div>
+              <p className="text-caption text-muted">
+                Optionally sweep a share of each turn&apos;s net banking profit straight into the
+                holding company&apos;s treasury. Always capped at surplus cash above required
+                reserves while the bank stays adequate.
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[0, 25, 50, 75, 100].map((pct) => (
+                  <SmallButton
+                    key={pct}
+                    tone={sweepPct === pct ? "primary" : undefined}
+                    onClick={() => void saveAutoUpstream(pct)}
+                    disabled={savingSweep || sweepPct === pct}
+                  >
+                    {pct === 0 ? "Off" : `${pct}%`}
+                  </SmallButton>
+                ))}
+              </div>
             </div>
           </div>
         )}

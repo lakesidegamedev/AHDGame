@@ -141,8 +141,10 @@ export type ConsolePayload = {
     lastBankingSovereignCouponIncome?: number;
     lastBankingTreasuryRealizedGain?: number;
     lastBankingLoanOriginationFees?: number;
+    lastBankingNamedLoanOriginationFees?: number;
     lastBankingUnderwritingFees?: number;
     loanOriginationFeesLifetime?: number;
+    autoUpstreamPercent?: number;
     lastBankingInterbankInterestPaid: number;
     lastBankingInterbankInterestReceived: number;
     lastBankingFacilityInterest: number;

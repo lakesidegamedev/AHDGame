@@ -684,6 +684,7 @@ export interface Financials {
   byCountry?: CountryStatement[];
   bondInterestCost: number;
   bankLoanInterestCost?: number;
+  bankLoanPrincipalCost?: number;
   bondCouponIncome: number;
   /**
    * Dividend income (daily display units, local ccy) received last turn
@@ -1042,7 +1043,10 @@ export interface BalanceSheet {
     totalDebt: number;
     debtBreakdown?: Record<string, number>;
     dailyInterestCost: number;
+    dailyBankLoanInterestCost?: number;
+    dailyBankLoanPrincipalCost?: number;
     bondCount: number;
+    bankLoanCount?: number;
   };
   equity: {
     totalEquity: number;
@@ -1116,8 +1120,48 @@ interface ImfFacilitySummary {
   incomeCapturePercent: number;
 }
 
+export interface CorporateBankLoan {
+  id: string;
+  bankCorporationId: string;
+  bankName: string;
+  bankSequentialId: number | null;
+  currency: string;
+  principal: number;
+  outstanding: number;
+  outstandingAnchor: number;
+  unpaidInterest: number;
+  ratePercent: number;
+  originatedTurn: number;
+  requestedTurn: number | null;
+  termTurns: number;
+  turnsRemaining: number;
+  maturityTurn: number;
+  perTurnInterest: number;
+  perTurnPrincipal: number;
+  perTurnPayment: number;
+  status: "pending" | "current" | "arrears" | "defaulted" | "repaid" | "rejected";
+  arrearsTurns: number;
+  isConstruction: boolean;
+}
+
 export interface BondInfo {
   bonds: BondData[];
+  /** Private-bank loans owed by this corporation (active, arrears, pending, defaulted). */
+  bankLoans?: CorporateBankLoan[];
+  /** Anchor breakdown of `totalDebt` across bonds, bank loans, payables, and IMF. */
+  debtBreakdown?: {
+    bonds: number;
+    loans: number;
+    arrears: number;
+    imf: number;
+  };
+  /** Anchor breakdown of `exitEquity` (realizable asset liquidation cap). */
+  exitEquityBreakdown?: {
+    cashNetOfArrears: number;
+    sectorAssets: number;
+    heldBonds: number;
+    total: number;
+  };
   /** Present while an IMF bailout program is active for this corporation. */
   imfFacility: ImfFacilitySummary | null;
   creditRating: CreditRatingData;
@@ -1158,6 +1202,8 @@ export interface BondInfo {
     unsoldPlacementSharePerTurn: number;
   };
   isCeo: boolean;
+  /** True for the sitting CEO or the controlling parent's CEO on a managed AI subsidiary. */
+  canManageDebt?: boolean;
   cooldownTurnsRemaining: number;
   currentTurn: number;
   creditDiagnostics?: CreditDiagnostics;

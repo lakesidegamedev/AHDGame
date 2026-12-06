@@ -315,6 +315,7 @@ describe("GET /api/banking/corporation/[id]", () => {
       expect(body.bankUnderwritingReceipts).toBeUndefined();
       expect(sortedKeys(body.charter)).toEqual([
         "appliedStressLossFraction",
+        "autoUpstreamPercent",
         "blacklist",
         "bookEquity",
         "branchCapacityShare",
@@ -346,6 +347,7 @@ describe("GET /api/banking/corporation/[id]", () => {
         "lastBankingInterbankInterestReceived",
         "lastBankingLoanInterest",
         "lastBankingLoanOriginationFees",
+        "lastBankingNamedLoanOriginationFees",
         "lastBankingSovereignCouponIncome",
         "lastBankingTreasuryRealizedGain",
         "lastBankingUnderwritingFees",

@@ -1,12 +1,16 @@
 import { allowedPropOpeningAssets } from "@/lib/banking/rules/propAssets";
 import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaims";
+import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { handleRouteError } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { savingsReadsAuthoritative } from "@/lib/banking/rules/policy";
 import { lifecycleStage, stageActions } from "@/lib/banking/rules/lifecycle";
@@ -181,6 +185,7 @@ async function handleGET(_request: Request, { params }: RouteParams) {
     const unbookedBankAssetIncome = charter
       ? unbookedSovereignAssetIncome(charter)
       : { couponIncome: 0, realizedGain: 0 };
+    const unbookedNamedFees = charter ? unbookedNamedLoanOriginationFees(charter) : 0;
     const visible = ownsFinancial || hasActiveCharter;
 
     if (!visible) {
@@ -254,7 +259,8 @@ async function handleGET(_request: Request, { params }: RouteParams) {
       playerDepositsAreLiabilities: savingsReadsAuthoritative(policy, currency),
     };
 
-    const isCeo = requireCeo(corporation, auth.user) === null;
+    const ceoAuth = await requireCeoOrDirectingParent(db, corporation, auth.user);
+    const isCeo = ceoAuth.ok;
     const isAdmin = auth.user.isAdmin === true;
     let isChair = false;
     if (auth.user.character && hasActiveCharter && charter) {
@@ -584,7 +590,8 @@ async function handleGET(_request: Request, { params }: RouteParams) {
               lastBankingIncome:
                 (charter.lastBankingIncome ?? 0) +
                 unbookedBankAssetIncome.couponIncome +
-                unbookedBankAssetIncome.realizedGain,
+                unbookedBankAssetIncome.realizedGain +
+                unbookedNamedFees,
               lastBankingIncomeTurn: charter.lastBankingIncomeTurn ?? null,
               // Per-turn split behind the net: magnitudes in charter currency,
               // stamped by the same banking pass. Absent on charters last
@@ -598,9 +605,13 @@ async function handleGET(_request: Request, { params }: RouteParams) {
               lastBankingTreasuryRealizedGain:
                 (charter.lastBankingTreasuryRealizedGain ?? 0) +
                 unbookedBankAssetIncome.realizedGain,
-              lastBankingLoanOriginationFees: charter.lastBankingLoanOriginationFees ?? 0,
+              lastBankingLoanOriginationFees:
+                (charter.lastBankingLoanOriginationFees ?? 0) + unbookedNamedFees,
+              lastBankingNamedLoanOriginationFees:
+                (charter.lastBankingNamedLoanOriginationFees ?? 0) + unbookedNamedFees,
               lastBankingUnderwritingFees: charter.lastBankingUnderwritingFees ?? 0,
               loanOriginationFeesLifetime: charter.loanOriginationFeesLifetime ?? 0,
+              autoUpstreamPercent: charter.autoUpstreamPercent ?? 0,
               lastBankingInterbankInterestPaid: charter.lastBankingInterbankInterestPaid ?? 0,
               lastBankingInterbankInterestReceived:
                 charter.lastBankingInterbankInterestReceived ?? 0,
