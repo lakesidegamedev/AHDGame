@@ -9,6 +9,7 @@ import {
   encodeReceiptAsync,
   stageReceiptChunks,
 } from "./receiptStorage";
+import { registerRustBinaryFills } from "./receiptBinaryFills";
 
 const decompress = (payload: Binary | string) => {
   const bytes =
@@ -51,6 +52,69 @@ describe("chunked producer receipts", () => {
     );
     expect("reservedUnits" in restored.result.tradeReceipt.fills[0]).toBe(false);
     expect("skipOutsideFirst" in restored.result.tradeReceipt.fills[0]).toBe(false);
+  });
+
+  it("round trips own tier two in binary fills", async () => {
+    const fill = {
+      orderId: "order:tier",
+      kind: "internalTransfer" as const,
+      unitPrice: 2,
+      units: 3,
+      ownTier: 2 as const,
+    };
+    const source = { result: { tradeReceipt: { fills: Array(129).fill(fill) } } };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const db = createInMemoryDb();
+    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
+    expect(await decodeReceipt(db as unknown as Db, encoded)).toEqual(source);
+  });
+
+  it("matches Rust column buffers to plain JS receipt bytes", async () => {
+    const suppliers = ["offer:a", "offer:b"];
+    const fills = Array.from({ length: 130 }, (_, i) => ({
+      orderId: `order:${i % 3}`,
+      kind: i % 2 ? ("internalTransfer" as const) : ("sale" as const),
+      unitPrice: i + 0.5,
+      units: i + 1,
+      ...(i % 3 ? { reservedUnits: i / 2 } : {}),
+      sellerCountry: "US",
+      buyerCountry: "CA",
+      sellerState: "OH",
+      ...(i % 2
+        ? { homeCountry: true as const, ownTier: 2 as const, skipOutsideFirst: true as const }
+        : {}),
+      spillBook: "state:OH",
+      supplierOfferIds: suppliers,
+    }));
+    const u32 = new Uint32Array(fills.length * 8);
+    const f64 = new Float64Array(fills.length * 3);
+    for (let i = 0; i < fills.length; i++) {
+      const fill = fills[i];
+      u32[i * 8] = i % 3;
+      u32[i * 8 + 1] = i % 2 ? 1 | 2 | 4 | 8 | (2 << 4) : 0;
+      u32[i * 8 + 2] = 0;
+      u32[i * 8 + 3] = 1;
+      u32[i * 8 + 4] = 0;
+      u32[i * 8 + 5] = 0;
+      u32[i * 8 + 6] = 0;
+      f64[i * 3] = fill.unitPrice;
+      f64[i * 3 + 1] = fill.units;
+      f64[i * 3 + 2] = "reservedUnits" in fill ? fill.reservedUnits! : NaN;
+    }
+    registerRustBinaryFills(fills, {
+      count: fills.length,
+      fillsU32: u32,
+      fillsF64: f64,
+      orderIds: ["order:0", "order:1", "order:2"],
+      countries: ["US", "CA"],
+      states: ["OH"],
+      books: ["state:OH"],
+      supSetTable: [suppliers],
+    });
+    const source = { result: { tradeReceipt: { fills } } };
+    const rust = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const js = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    sameContent(rust, js);
   });
 
   it("keeps binary fill field order and falls back for grid data", async () => {

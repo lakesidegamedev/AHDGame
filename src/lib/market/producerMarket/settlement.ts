@@ -63,6 +63,7 @@ interface FrozenProducerTurn {
   targets: readonly ProducerSectorTarget[];
   capacities: Array<{ producerId: string; closing: ReturnType<typeof advanceProducerCapacity> }>;
   result: SettledEconomyResult;
+  sectorTailFields?: Record<string, Record<string, unknown>>;
 }
 
 interface ProducerTurnRecord {
@@ -374,6 +375,7 @@ interface PhysicalVerification {
   storedOpeningInventory: Map<string, unknown>;
   openingInventories: ReturnType<typeof inventoryImages>;
   closingInventories: ReturnType<typeof inventoryImages>;
+  openingSectors: Map<string, CorporateSector>;
 }
 
 async function verifyPhysicalTargets(
@@ -399,6 +401,10 @@ async function verifyPhysicalTargets(
             producerCapacity: 1,
             sectorType: 1,
             producerInventory: 1,
+            producerZeroSalesTurns: 1,
+            fundedLowSaleTurns: 1,
+            mothballed: 1,
+            strategyId: 1,
           },
           batchSize: 10000,
         }
@@ -507,6 +513,7 @@ async function verifyPhysicalTargets(
     storedOpeningInventory,
     openingInventories,
     closingInventories,
+    openingSectors: byId,
   };
 }
 
@@ -636,12 +643,26 @@ export interface SettlementClose {
 
 export type SettledEconomyResult = EconomyResult & {
   close?: SettlementClose;
+  sectorTailCoalesced?: boolean;
+  publishedSectors?: CorporateSector[];
   /**
    * Frozen planning-limit and ownership warnings,
    * for the corporation host to forward to the turn warning channel.
    */
   turnWarnings?: string[];
 };
+
+function withPublicationMetadata(
+  result: SettledEconomyResult,
+  coalesced: boolean,
+  sectors?: CorporateSector[]
+): SettledEconomyResult {
+  Object.defineProperties(result, {
+    sectorTailCoalesced: { value: coalesced },
+    ...(sectors ? { publishedSectors: { value: sectors } } : {}),
+  });
+  return result;
+}
 
 /**
  * Apply closing transfers to the settled account balances before the receipt
@@ -723,6 +744,11 @@ export async function settleProducerTurn(
     targets: readonly ProducerSectorTarget[];
     /** Closing transfers computed from the settled market, frozen with it. */
     close?: (result: EconomyResult) => SettlementClose;
+    sectorTailFields?: (
+      result: SettledEconomyResult,
+      openingSectors: ReadonlyMap<string, CorporateSector>,
+      targets: readonly ProducerSectorTarget[]
+    ) => Record<string, Record<string, unknown>>;
     /** Timing-only sink the caller may read afterwards; never part of the receipt or digest. */
     stageTimingsMs?: StageTimings;
   }
@@ -857,6 +883,13 @@ export async function settleProducerTurn(
       // ceiling. The phase timeout still bounds this tail and keeps late completion.
       const verificationPromise = verifyPhysicalTargets(db, payload);
       void verificationPromise.catch(() => {});
+      const verification = await verificationPromise;
+      if (input.sectorTailFields)
+        payload.sectorTailFields = input.sectorTailFields(
+          payload.result,
+          verification.openingSectors,
+          payload.targets
+        );
       let stageMs = 0;
       const encoded = await encodeReceiptAsync(payload, undefined, {
         trustedPlain: true,
@@ -881,7 +914,6 @@ export async function settleProducerTurn(
         payload: encoded.payload,
       };
       // Validate native balances and restricted cash targets before claiming any receipt.
-      const verification = await verificationPromise;
       return { payload, candidate, verification, stageMs };
     };
     let frozenRun = await freeze();
@@ -943,7 +975,10 @@ export async function settleProducerTurn(
   )
     throw new Error("Invalid frozen producer turn");
   if (record.status === "settled")
-    return { ...frozen.result, turnWarnings: record.settlementWarnings ?? [] };
+    return withPublicationMetadata(
+      { ...frozen.result, turnWarnings: record.settlementWarnings ?? [] },
+      frozen.sectorTailFields !== undefined
+    );
   if (!claimedPayload) validateTargets(frozen);
   clock.lap("validateTargetsMs");
   const verification = claimedVerification ?? (await verifyPhysicalTargets(db, frozen));
@@ -1022,7 +1057,17 @@ export async function settleProducerTurn(
                     ...results.get(target.producerId)!,
                     worldEpoch: frozen.worldEpoch,
                     turn,
+                    ...(frozen.sectorTailFields?.[target.sectorId]?.[
+                      "producerSettlement.zeroSalesCounted"
+                    ] === true
+                      ? { zeroSalesCounted: true }
+                      : {}),
                   },
+                  ...Object.fromEntries(
+                    Object.entries(frozen.sectorTailFields?.[target.sectorId] ?? {}).filter(
+                      ([field]) => field !== "producerSettlement.zeroSalesCounted"
+                    )
+                  ),
                 },
               },
             },
@@ -1055,13 +1100,43 @@ export async function settleProducerTurn(
     }
   );
   phaseSteps.mark("producerMarket.publish");
-  return {
+  const publishedByProducer = claimedPayload
+    ? new Map(frozen.result.producers.map((producer) => [producer.id, producer]))
+    : undefined;
+  const result: SettledEconomyResult = {
     ...frozen.result,
     turnWarnings: [
       ...verification.turnWarnings,
       ...producerPlanningWarnings(frozen.result.planning),
     ],
   };
+  const publishedSectors = claimedPayload
+    ? frozen.targets.map((target) => {
+        const opening = verification.openingSectors.get(target.sectorId)!;
+        const closing = capacities.get(target.producerId)!;
+        const tail = frozen.sectorTailFields?.[target.sectorId] ?? {};
+        return {
+          ...opening,
+          ...physicalWrite(target, closing),
+          producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
+          producerInventory: closingInventories.get(target.producerId),
+          producerSettlement: {
+            ...publishedByProducer!.get(target.producerId)!,
+            worldEpoch: frozen.worldEpoch,
+            turn,
+            ...(tail["producerSettlement.zeroSalesCounted"] === true
+              ? { zeroSalesCounted: true }
+              : {}),
+          },
+          ...Object.fromEntries(
+            Object.entries(tail).filter(
+              ([field]) => field !== "producerSettlement.zeroSalesCounted"
+            )
+          ),
+        } as CorporateSector;
+      })
+    : undefined;
+  return withPublicationMetadata(result, frozen.sectorTailFields !== undefined, publishedSectors);
 }
 
 /** Recover before preparing a new turn from sectors that may already have advanced. */

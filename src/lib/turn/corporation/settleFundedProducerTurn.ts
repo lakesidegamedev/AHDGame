@@ -284,6 +284,61 @@ export async function settleFundedProducerTurn(
         : {}),
     },
     close: context.closeAtSettlement,
+    sectorTailFields: (result, openingSectors, targets) => {
+      const byProducer = new Map(result.producers.map((producer) => [producer.id, producer]));
+      const retired =
+        (result.close?.meta?.retiredBookBySector as Record<string, number> | undefined) ?? {};
+      const grants =
+        (result.close?.meta?.grantBySector as Record<string, number> | undefined) ?? {};
+      const captive = (context.input.env.captiveDeliveryStage ?? 0) >= 1;
+      return Object.fromEntries(
+        targets.map((target) => {
+          const id = target.sectorId;
+          const producer = byProducer.get(target.producerId)!;
+          const opening = openingSectors.get(id)!;
+          const receipt = (0, context.fundedReceiptOf)(producer, 0);
+          const sold = captive
+            ? offtakeUnits(receipt as { soldUnits?: number; products?: CaptiveProduct[] })
+            : receipt.soldUnits;
+          const taken = fundedTakenShare(
+            {
+              producerSettlement: {
+                ...producer,
+                worldEpoch: context.worldEpoch,
+                turn: context.turn,
+              },
+            },
+            context.worldEpoch
+          );
+          const zeroStep = sold > 0 ? "reset" : receipt.producedUnits > 0 ? "increment" : "hold";
+          const lowStep = fundedLowSaleStreakStep(taken);
+          const absolute = (value: number | undefined, step: "reset" | "increment" | "hold") => {
+            const openingValue = value ?? 0;
+            if (!Number.isSafeInteger(openingValue)) throw new Error("Invalid sector sale streak");
+            return step === "reset" ? 0 : step === "increment" ? openingValue + 1 : openingValue;
+          };
+          return [
+            id,
+            {
+              "producerSettlement.zeroSalesCounted": true,
+              demandThrottleFactor: fundedDemandThrottle(producer.soldUnits, producer.offeredUnits),
+              ...fundedInputThroughput(producer),
+              producerZeroSalesTurns: absolute(opening.producerZeroSalesTurns, zeroStep),
+              fundedLowSaleTurns: absolute(opening.fundedLowSaleTurns, lowStep),
+              ...(retired[id] !== undefined
+                ? {
+                    lastDecommission: {
+                      turn: context.turn,
+                      retiredBookAnchor: retired[id],
+                      grantAnchor: grants[id] ?? 0,
+                    },
+                  }
+                : {}),
+            },
+          ];
+        })
+      );
+    },
   });
 
   const publishedAt = performance.now();
@@ -386,22 +441,22 @@ export async function publishFundedProducerTurn(
     (settled.result.close?.meta?.retiredBookBySector as Record<string, number> | undefined) ?? {};
   const grantBySector =
     (settled.result.close?.meta?.grantBySector as Record<string, number> | undefined) ?? {};
-  const sectorUpdates: AnyBulkWriteOperation<CorporateSector>[] = Object.entries(
-    retiredBookBySector
-  ).map(([id, retiredBookAnchor]) => ({
-    updateOne: {
-      filter: { _id: new ObjectId(id) },
-      update: {
-        $set: {
-          lastDecommission: {
-            turn: context.turn,
-            retiredBookAnchor,
-            grantAnchor: grantBySector[id] ?? 0,
+  const sectorUpdates: AnyBulkWriteOperation<CorporateSector>[] = settled.result.sectorTailCoalesced
+    ? []
+    : Object.entries(retiredBookBySector).map(([id, retiredBookAnchor]) => ({
+        updateOne: {
+          filter: { _id: new ObjectId(id) },
+          update: {
+            $set: {
+              lastDecommission: {
+                turn: context.turn,
+                retiredBookAnchor,
+                grantAnchor: grantBySector[id] ?? 0,
+              },
+            },
           },
         },
-      },
-    },
-  }));
+      }));
   const receiptsBySectorId = new Map<string, FundedReceipt>();
   const advertisingProducts = new Map<
     string,
@@ -454,7 +509,7 @@ export async function publishFundedProducerTurn(
   // would otherwise leave it stale), in one write per sector rather than a
   // second round trip.
   const sectorDocs = corporateSectorsCollection(context.db);
-  for (const [id, receipt] of receiptsBySectorId) {
+  for (const [id, receipt] of settled.result.sectorTailCoalesced ? [] : receiptsBySectorId) {
     const soldUnits = captiveOn
       ? (offtakeBySectorId.get(id) ?? receipt.soldUnits)
       : receipt.soldUnits;

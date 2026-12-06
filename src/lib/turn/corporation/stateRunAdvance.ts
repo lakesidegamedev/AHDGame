@@ -20,6 +20,7 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import type { BankingTransition, TransitionLeg } from "@/lib/banking/rules/boundary";
 import { writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import {
   resolveTreasuryCashOptions,
   witnessTreasuryCash,
@@ -69,6 +70,8 @@ export const stateAdvanceReturnKey = (worldEpoch: string, turn: number, corpId: 
   `producer-state-advance-return:${worldEpoch}:${turn}:${corpId}`;
 const stateAdvanceReturnBatchKey = (worldEpoch: string, turn: number, countryId: string) =>
   `producer-state-advance-return-batch:${worldEpoch}:${turn}:${countryId}`;
+const stateAdvanceReturnWorldKey = (worldEpoch: string, turn: number) =>
+  `producer-state-advance-return-world:${worldEpoch}:${turn}`;
 
 const ownerOf = (corp: CorpCash) => String(corp.countryOwnerId ?? corp.countryId ?? "");
 
@@ -156,7 +159,7 @@ function advanceTransition(input: {
         collection: "federalBudget",
         filter: toCorp
           ? { countryId: input.countryId, treasuryCashLocal: { $gte: treasuryLocal } }
-          : { countryId: input.countryId },
+          : { _id: getNationalBudgetId(input.countryId as CountryId) },
         path: "treasuryCashLocal",
         note: toCorp ? "advance from spendable Treasury cash" : "advance returned to Treasury cash",
       }
@@ -180,7 +183,9 @@ function advanceTransition(input: {
       projections: [
         {
           collection: "federalBudget",
-          filter: { countryId: input.countryId },
+          filter: toCorp
+            ? { countryId: input.countryId }
+            : { _id: getNationalBudgetId(input.countryId as CountryId) },
           update: {
             $inc: { treasuryBalance: toCorp ? -treasuryLocal : treasuryLocal },
             $set: { updatedAt: input.now },
@@ -387,17 +392,44 @@ export async function returnStateRunAdvances(
   const returnedLocal = new Map<string, number>();
   const ids = [...advances.keys()].sort();
   if (ids.length === 0) return returnedLocal;
-  const [corps, frozen, ledger] = await Promise.all([
+  const prefix = `producer-state-advance-return-batch:${ctx.worldEpoch}:${ctx.turn}:`;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const worldKey = stateAdvanceReturnWorldKey(ctx.worldEpoch, ctx.turn);
+  const [corps, frozen, ledger, priorBatches] = await Promise.all([
     loadStateCorps(db, ids),
     frozenAnchors(
       db,
       ids.map((id) => stateAdvanceReturnKey(ctx.worldEpoch, ctx.turn, id))
     ),
     resolveTreasuryCashOptions(db, ctx.ledger),
+    bankMoneyMovesCollection<{
+      _id: string;
+      legs?: { collection?: string; amount: number; filter?: { _id?: ObjectId } }[];
+    }>(db)
+      .find(
+        { $or: [{ _id: worldKey }, { _id: { $regex: `^${escapedPrefix}` } }] },
+        { projection: { legs: 1 } }
+      )
+      .toArray(),
   ]);
+  corps.sort((a, b) => a._id.toHexString().localeCompare(b._id.toHexString()));
   const fundedTreasury = ledger.context?.treasuryCashLedgerEnabled === true;
+  const priorByKey = new Map(priorBatches.map((row) => [row._id, row]));
+  const worldPrior = priorByKey.get(worldKey);
+  const worldPriorLocal = new Map(
+    worldPrior?.legs
+      ?.filter((leg) => leg.collection === "corporations" && leg.filter?._id)
+      .map((leg) => [String(leg.filter!._id), leg.amount]) ?? []
+  );
+  const hasNewCorp =
+    worldPrior !== undefined && corps.some((corp) => !worldPriorLocal.has(corp._id.toHexString()));
   const returnByCountry = new Map<string, typeof corps>();
   for (const corp of corps) {
+    const priorAmount = worldPriorLocal.get(corp._id.toHexString());
+    if (hasNewCorp && priorAmount !== undefined) {
+      returnedLocal.set(corp._id.toHexString(), priorAmount);
+      continue;
+    }
     const countryId = ownerOf(corp);
     let lane = returnByCountry.get(countryId);
     if (!lane) {
@@ -407,41 +439,229 @@ export async function returnStateRunAdvances(
     lane.push(corp);
   }
   const returnLanes = [...returnByCountry.values()];
-  const batchKeys = returnLanes.map((lane) =>
-    stateAdvanceReturnBatchKey(ctx.worldEpoch, ctx.turn, ownerOf(lane[0]))
-  );
-  const priorBatches = await bankMoneyMovesCollection<{
-    _id: string;
-    legs?: { collection?: string; amount: number; filter?: { _id?: ObjectId } }[];
-  }>(db)
-    .find({ _id: { $in: batchKeys } }, { projection: { legs: 1 } })
-    .toArray();
-  const priorByKey = new Map(priorBatches.map((row) => [row._id, row]));
   const batchedWitnesses: { key: string; index: number; entry: LedgerEntryInput }[] = [];
-  const returnConcurrency = Math.min(8, Math.max(1, returnLanes.length));
-  let returnCursor = 0;
-  await Promise.all(
-    Array.from({ length: returnConcurrency }, async () => {
-      while (returnCursor < returnLanes.length) {
-        const lane = returnLanes[returnCursor++];
-        const country = ownerOf(lane[0]);
-        const batchKey = stateAdvanceReturnBatchKey(ctx.worldEpoch, ctx.turn, country);
-        if (
-          (lane.length > 1 || priorByKey.has(batchKey)) &&
-          !lane.some((corp) =>
-            frozen.has(stateAdvanceReturnKey(ctx.worldEpoch, ctx.turn, corp._id.toHexString()))
-          )
-        ) {
-          const prior = priorByKey.get(batchKey);
-          const priorLocal = new Map(
-            prior?.legs
-              ?.filter((leg) => leg.collection === "corporations" && leg.filter?._id)
-              .map((leg) => [String(leg.filter!._id), leg.amount]) ?? []
+  const useWorldBatch =
+    !hasNewCorp && priorByKey.size === (worldPrior ? 1 : 0) && frozen.size === 0;
+  if (useWorldBatch) {
+    const parts = corps.flatMap((corp) => {
+      const id = corp._id.toHexString();
+      const countryId = ownerOf(corp);
+      const corpRate = ctx.rates.get((corp.liquidCurrencyCode ?? "USD") as CurrencyCode);
+      const treasuryCurrency = ctx.treasuryCurrency(countryId);
+      const treasuryRate = treasuryCurrency ? ctx.rates.get(treasuryCurrency) : undefined;
+      if (!corpRate || !(corpRate > 0) || !treasuryCurrency || !treasuryRate || !(treasuryRate > 0))
+        return [];
+      const heldAnchor = Math.max(0, Math.floor(corp.liquidCapital ?? 0)) / corpRate;
+      const amountAnchor = worldPrior
+        ? (worldPriorLocal.get(id) ?? 0) / corpRate
+        : stateRunAdvanceReturn(advances.get(id) ?? 0, heldAnchor);
+      if (!(amountAnchor > 0)) return [];
+      const built = advanceTransition({
+        key: worldKey,
+        kind: "producer_state_advance_return",
+        turn: ctx.turn,
+        now: ctx.now,
+        corp,
+        countryId,
+        amountAnchor,
+        corpRate,
+        treasuryCurrency,
+        treasuryRate,
+        fundedTreasury,
+      });
+      return built.treasuryLocal > 0 ? [{ corp, id, countryId, amountAnchor, built }] : [];
+    });
+    if (parts.length > 0) {
+      const first = parts[0].built.transition;
+      const byCountry = new Map<string, typeof parts>();
+      for (const part of parts) {
+        const group = byCountry.get(part.countryId) ?? [];
+        group.push(part);
+        byCountry.set(part.countryId, group);
+      }
+      const treasuryLocal = parts.reduce((sum, part) => sum + part.built.treasuryLocal, 0);
+      const transition: BankingTransition = {
+        ...first,
+        key: worldKey,
+        legs: [
+          ...parts.map((part) => part.built.transition.legs[0]),
+          ...(fundedTreasury
+            ? [...byCountry].map(([countryId, group]) => {
+                const amount = group.reduce((sum, part) => sum + part.built.treasuryLocal, 0);
+                const anchor = group.reduce((sum, part) => sum + part.amountAnchor, 0);
+                return {
+                  ...group[0].built.transition.legs[1],
+                  amount,
+                  valuation: {
+                    currencyCode: ctx.treasuryCurrency(countryId)!,
+                    localPerAnchor: amount / anchor,
+                  },
+                };
+              })
+            : parts.map((part) => part.built.transition.legs[1])),
+        ],
+        projections: [...byCountry].map(([, group]) => ({
+          ...group[0].built.transition.projections[0],
+          update: {
+            $inc: {
+              treasuryBalance: group.reduce((sum, part) => sum + part.built.treasuryLocal, 0),
+            },
+            $set: { updatedAt: ctx.now },
+          },
+        })),
+        batchIndependentDebits: true,
+        event: { ...first.event, subjectId: "world", amount: treasuryLocal },
+      };
+      const result = await settleTransition(db, transition);
+      if (result.status === "rejected" || result.status === "partial") {
+        Sentry.captureMessage("State operating advance return did not settle", {
+          level: "warning",
+          extra: { key: worldKey, status: result.status, error: result.error },
+        });
+      } else {
+        const pending: LedgerEntryInput[] = [];
+        const witnessOptions: TreasuryCashOptions = {
+          context: ledger.context ? { ...ledger.context, pending } : null,
+        };
+        for (const part of parts) {
+          await witness(
+            db,
+            witnessOptions,
+            part.corp,
+            part.countryId,
+            -part.built.corpLocal,
+            part.built.treasuryLocal,
+            ctx.now
           );
-          const parts = lane.flatMap((corp) => {
+          returnedLocal.set(part.id, part.built.corpLocal);
+        }
+        pending.forEach((entry, index) => batchedWitnesses.push({ key: worldKey, index, entry }));
+      }
+    }
+  } else {
+    const returnConcurrency = Math.min(8, Math.max(1, returnLanes.length));
+    let returnCursor = 0;
+    await Promise.all(
+      Array.from({ length: returnConcurrency }, async () => {
+        while (returnCursor < returnLanes.length) {
+          const lane = returnLanes[returnCursor++];
+          const country = ownerOf(lane[0]);
+          const batchKey = stateAdvanceReturnBatchKey(ctx.worldEpoch, ctx.turn, country);
+          if (
+            (lane.length > 1 || priorByKey.has(batchKey)) &&
+            !lane.some((corp) =>
+              frozen.has(stateAdvanceReturnKey(ctx.worldEpoch, ctx.turn, corp._id.toHexString()))
+            )
+          ) {
+            const prior = priorByKey.get(batchKey);
+            const priorLocal = new Map(
+              prior?.legs
+                ?.filter((leg) => leg.collection === "corporations" && leg.filter?._id)
+                .map((leg) => [String(leg.filter!._id), leg.amount]) ?? []
+            );
+            const parts = lane.flatMap((corp) => {
+              const id = corp._id.toHexString();
+              const corpRate = ctx.rates.get((corp.liquidCurrencyCode ?? "USD") as CurrencyCode);
+              const treasuryCurrency = ctx.treasuryCurrency(country);
+              const treasuryRate = treasuryCurrency ? ctx.rates.get(treasuryCurrency) : undefined;
+              if (
+                !corpRate ||
+                !(corpRate > 0) ||
+                !treasuryCurrency ||
+                !treasuryRate ||
+                !(treasuryRate > 0)
+              )
+                return [];
+              const heldAnchor = Math.max(0, Math.floor(corp.liquidCapital ?? 0)) / corpRate;
+              const amountAnchor = prior
+                ? (priorLocal.get(id) ?? 0) / corpRate
+                : stateRunAdvanceReturn(advances.get(id) ?? 0, heldAnchor);
+              if (!(amountAnchor > 0)) return [];
+              const built = advanceTransition({
+                key: batchKey,
+                kind: "producer_state_advance_return",
+                turn: ctx.turn,
+                now: ctx.now,
+                corp,
+                countryId: country,
+                amountAnchor,
+                corpRate,
+                treasuryCurrency,
+                treasuryRate,
+                fundedTreasury,
+              });
+              return built.treasuryLocal > 0 ? [{ corp, id, amountAnchor, built }] : [];
+            });
+            if (parts.length > 0) {
+              const treasuryLocal = parts.reduce((sum, part) => sum + part.built.treasuryLocal, 0);
+              const anchor = parts.reduce((sum, part) => sum + part.amountAnchor, 0);
+              const first = parts[0].built.transition;
+              const transition: BankingTransition = {
+                ...first,
+                key: batchKey,
+                legs: [
+                  ...parts.map((part) => part.built.transition.legs[0]),
+                  ...(fundedTreasury
+                    ? [
+                        {
+                          ...first.legs[1],
+                          amount: treasuryLocal,
+                          valuation: {
+                            currencyCode: ctx.treasuryCurrency(country)!,
+                            localPerAnchor: treasuryLocal / anchor,
+                          },
+                        },
+                      ]
+                    : parts.map((part) => part.built.transition.legs[1])),
+                ],
+                projections: [
+                  {
+                    ...first.projections[0],
+                    update: {
+                      $inc: { treasuryBalance: treasuryLocal },
+                      $set: { updatedAt: ctx.now },
+                    },
+                  },
+                ],
+                batchIndependentDebits: true,
+                event: { ...first.event, amount: treasuryLocal },
+              };
+              const result = await settleTransition(db, transition);
+              if (result.status === "rejected" || result.status === "partial") {
+                Sentry.captureMessage("State operating advance return did not settle", {
+                  level: "warning",
+                  extra: { key: batchKey, status: result.status, error: result.error },
+                });
+                continue;
+              }
+              const pending: LedgerEntryInput[] = [];
+              const witnessOptions: TreasuryCashOptions = {
+                context: ledger.context ? { ...ledger.context, pending } : null,
+              };
+              for (const part of parts) {
+                await witness(
+                  db,
+                  witnessOptions,
+                  part.corp,
+                  country,
+                  -part.built.corpLocal,
+                  part.built.treasuryLocal,
+                  ctx.now
+                );
+                returnedLocal.set(part.id, part.built.corpLocal);
+              }
+              pending.forEach((entry, index) =>
+                batchedWitnesses.push({ key: batchKey, index, entry })
+              );
+            }
+            continue;
+          }
+          for (const corp of lane) {
             const id = corp._id.toHexString();
+            const key = stateAdvanceReturnKey(ctx.worldEpoch, ctx.turn, id);
             const corpRate = ctx.rates.get((corp.liquidCurrencyCode ?? "USD") as CurrencyCode);
-            const treasuryCurrency = ctx.treasuryCurrency(country);
+            const countryId = ownerOf(corp);
+            const treasuryCurrency = ctx.treasuryCurrency(countryId);
             const treasuryRate = treasuryCurrency ? ctx.rates.get(treasuryCurrency) : undefined;
             if (
               !corpRate ||
@@ -450,151 +670,53 @@ export async function returnStateRunAdvances(
               !treasuryRate ||
               !(treasuryRate > 0)
             )
-              return [];
+              continue;
+            // Floor the held cash a hair so float error cannot ask the guarded debit
+            // for more than the company holds.
             const heldAnchor = Math.max(0, Math.floor(corp.liquidCapital ?? 0)) / corpRate;
-            const amountAnchor = prior
-              ? (priorLocal.get(id) ?? 0) / corpRate
+            const amountAnchor = frozen.has(key)
+              ? frozen.get(key)!
               : stateRunAdvanceReturn(advances.get(id) ?? 0, heldAnchor);
-            if (!(amountAnchor > 0)) return [];
+            if (!(amountAnchor > 0)) continue;
             const built = advanceTransition({
-              key: batchKey,
+              key,
               kind: "producer_state_advance_return",
               turn: ctx.turn,
               now: ctx.now,
               corp,
-              countryId: country,
+              countryId,
               amountAnchor,
               corpRate,
               treasuryCurrency,
               treasuryRate,
               fundedTreasury,
             });
-            return built.treasuryLocal > 0 ? [{ corp, id, amountAnchor, built }] : [];
-          });
-          if (parts.length > 0) {
-            const treasuryLocal = parts.reduce((sum, part) => sum + part.built.treasuryLocal, 0);
-            const anchor = parts.reduce((sum, part) => sum + part.amountAnchor, 0);
-            const first = parts[0].built.transition;
-            const transition: BankingTransition = {
-              ...first,
-              key: batchKey,
-              legs: [
-                ...parts.map((part) => part.built.transition.legs[0]),
-                ...(fundedTreasury
-                  ? [
-                      {
-                        ...first.legs[1],
-                        amount: treasuryLocal,
-                        valuation: {
-                          currencyCode: ctx.treasuryCurrency(country)!,
-                          localPerAnchor: treasuryLocal / anchor,
-                        },
-                      },
-                    ]
-                  : parts.map((part) => part.built.transition.legs[1])),
-              ],
-              projections: [
-                {
-                  ...first.projections[0],
-                  update: {
-                    $inc: { treasuryBalance: treasuryLocal },
-                    $set: { updatedAt: ctx.now },
-                  },
-                },
-              ],
-              batchIndependentDebits: true,
-              event: { ...first.event, amount: treasuryLocal },
-            };
-            const result = await settleTransition(db, transition);
+            if (!(built.treasuryLocal > 0)) continue;
+            const result = await settleTransition(db, built.transition);
             if (result.status === "rejected" || result.status === "partial") {
               Sentry.captureMessage("State operating advance return did not settle", {
                 level: "warning",
-                extra: { key: batchKey, status: result.status, error: result.error },
+                extra: { key, status: result.status, error: result.error },
               });
               continue;
             }
-            const pending: LedgerEntryInput[] = [];
-            const witnessOptions: TreasuryCashOptions = {
-              context: ledger.context ? { ...ledger.context, pending } : null,
-            };
-            for (const part of parts) {
+            if (result.status === "applied") {
               await witness(
                 db,
-                witnessOptions,
-                part.corp,
-                country,
-                -part.built.corpLocal,
-                part.built.treasuryLocal,
+                ledger,
+                corp,
+                countryId,
+                -built.corpLocal,
+                built.treasuryLocal,
                 ctx.now
               );
-              returnedLocal.set(part.id, part.built.corpLocal);
+              returnedLocal.set(id, built.corpLocal);
             }
-            pending.forEach((entry, index) =>
-              batchedWitnesses.push({ key: batchKey, index, entry })
-            );
-          }
-          continue;
-        }
-        for (const corp of lane) {
-          const id = corp._id.toHexString();
-          const key = stateAdvanceReturnKey(ctx.worldEpoch, ctx.turn, id);
-          const corpRate = ctx.rates.get((corp.liquidCurrencyCode ?? "USD") as CurrencyCode);
-          const countryId = ownerOf(corp);
-          const treasuryCurrency = ctx.treasuryCurrency(countryId);
-          const treasuryRate = treasuryCurrency ? ctx.rates.get(treasuryCurrency) : undefined;
-          if (
-            !corpRate ||
-            !(corpRate > 0) ||
-            !treasuryCurrency ||
-            !treasuryRate ||
-            !(treasuryRate > 0)
-          )
-            continue;
-          // Floor the held cash a hair so float error cannot ask the guarded debit
-          // for more than the company holds.
-          const heldAnchor = Math.max(0, Math.floor(corp.liquidCapital ?? 0)) / corpRate;
-          const amountAnchor = frozen.has(key)
-            ? frozen.get(key)!
-            : stateRunAdvanceReturn(advances.get(id) ?? 0, heldAnchor);
-          if (!(amountAnchor > 0)) continue;
-          const built = advanceTransition({
-            key,
-            kind: "producer_state_advance_return",
-            turn: ctx.turn,
-            now: ctx.now,
-            corp,
-            countryId,
-            amountAnchor,
-            corpRate,
-            treasuryCurrency,
-            treasuryRate,
-            fundedTreasury,
-          });
-          if (!(built.treasuryLocal > 0)) continue;
-          const result = await settleTransition(db, built.transition);
-          if (result.status === "rejected" || result.status === "partial") {
-            Sentry.captureMessage("State operating advance return did not settle", {
-              level: "warning",
-              extra: { key, status: result.status, error: result.error },
-            });
-            continue;
-          }
-          if (result.status === "applied") {
-            await witness(
-              db,
-              ledger,
-              corp,
-              countryId,
-              -built.corpLocal,
-              built.treasuryLocal,
-              ctx.now
-            );
-            returnedLocal.set(id, built.corpLocal);
           }
         }
-      }
-    })
-  );
+      })
+    );
+  }
   if (batchedWitnesses.length > 0) {
     const docs = batchedWitnesses.map(({ key, index, entry }) => ({
       ...finalizeLedgerEntry(entry),

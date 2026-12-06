@@ -11,6 +11,42 @@ import {
 } from "./plan";
 
 describe("collectSeedIndexPlan (#2699)", () => {
+  it("includes the turn hot path indexes for new and existing worlds", async () => {
+    const plan = await collectSeedIndexPlan();
+    const expected = [
+      ["sourcingNetworkLoad", { turn: -1 }],
+      ["bills", { status: 1, "provisions.type": 1, enactedAt: 1, updatedAt: 1, _id: 1 }],
+      ["bankLoans", { borrowerType: 1, status: 1 }],
+      ["extractionContracts", { status: 1, revokedTurn: 1 }],
+      ["resetMetricSnapshots", { worldId: 1, countryId: 1 }],
+      ["manufacturingProductProjectsV2", { activeCorporationId: 1 }],
+      ["mediaProductProjectsV1", { stage: 1 }],
+      ["productAdvertisingPayables", { family: 1, _id: 1 }],
+      ["financialTxLog", { subjectType: 1, subjectId: 1, turn: -1 }],
+    ] as const;
+    for (const [collection, key] of expected) {
+      const entry = plan.find(
+        (candidate) =>
+          candidate.collection === collection &&
+          JSON.stringify(candidate.key) === JSON.stringify(key)
+      );
+      expect(entry, collection).toBeDefined();
+      expect(isAutoReconciledSeedIndex(entry!)).toBe(true);
+    }
+    expect(
+      plan.find(
+        (entry) =>
+          entry.collection === "bills" && entry.options.name === "bills_signed_provision_enactment"
+      )?.options.partialFilterExpression
+    ).toEqual({ status: "signed" });
+    expect(
+      plan.find(
+        (entry) =>
+          entry.collection === "manufacturingProductProjectsV2" &&
+          entry.options.name === "manufacturingProductProjectsV2_activeCorporationId"
+      )?.options.partialFilterExpression
+    ).toEqual({ activeCorporationId: { $exists: true } });
+  });
   it("captures the seed indexes without a database", async () => {
     const plan = await collectSeedIndexPlan();
     expect(plan.length).toBeGreaterThan(300);
