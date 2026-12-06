@@ -12,6 +12,7 @@ import {
 } from "@/lib/military/procurementBoard/rules";
 import { componentsForStrategy, gradeCeilingFor } from "@/lib/military/arsenalComponents";
 import { rawLotsFromSector } from "@/lib/military/arsenal";
+import { lotProductionCost } from "@/lib/military/defenceLotEconomics";
 import {
   contractLotsThisTurn,
   defaultFactoryAllocation,
@@ -217,6 +218,16 @@ export async function loadCorporationDefenceContracts(
     }))
     .filter((plant) => plant.components.length > 0);
   const supplyable = new Set(boardPlants.flatMap((plant) => plant.components));
+  // Map each component to a strategyId so we can estimate production cost at current input prices.
+  const strategyForComponent = new Map<string, string>();
+  for (const sector of defenceSectors) {
+    for (const comp of componentsForStrategy(sector.strategyId)) {
+      if (sector.strategyId && !strategyForComponent.has(comp))
+        strategyForComponent.set(comp, sector.strategyId);
+    }
+  }
+  // Load price ratios early so the board can show estimated production cost and margin.
+  const priceRatios = await loadDefencePriceRatios(db);
 
   // Reuses the contract list already read above rather than querying it a second time.
   const standing = corp ? standingFromContracts(contracts, corp.countryId) : 100;
@@ -258,6 +269,13 @@ export async function loadCorporationDefenceContracts(
       basis: offer.basis,
       basisText: BOARD_BASIS_TEXT[offer.basis],
       urgency: offer.urgency ?? "standard",
+      // Estimated production cost per lot at current input prices, so the CEO can see the
+      // expected margin before signing. Null when the price book cannot price the component.
+      estimatedCostPerLot: lotProductionCost(
+        strategyForComponent.get(offer.component) ?? null,
+        offer.pricePerLot,
+        priceRatios
+      ),
       note: offer.note,
       postedTurn: offer.postedTurn,
       expiresTurn: offer.expiresTurn,
@@ -273,9 +291,6 @@ export async function loadCorporationDefenceContracts(
     .find({ _id: { $in: sectorIds.map((id) => new ObjectId(id)) } })
     .toArray();
   const sectorById = new Map(sectors.map((s) => [s._id.toString(), s]));
-  // One read of the price book, so every row on the order book quotes its break-even against
-  // the same market. A CEO comparing two contracts is comparing prices, not read timings.
-  const priceRatios = await loadDefencePriceRatios(db);
 
   const rows: CorporationContractView[] = contracts.map((c) => {
     const sector = sectorById.get(c.sectorId.toString());
@@ -316,7 +331,7 @@ export async function loadCorporationDefenceContracts(
       // A pending offer builds nothing yet; the projection is what it WOULD deliver, which
       // is exactly what a CEO needs to judge it by before answering.
       projectedLotsPerTurn: c.status === "active" || c.status === "pending" ? projected : 0,
-      earned: c.amountPaid ?? c.lotsDelivered * c.pricePerLot,
+      earned: c.amountPaid ?? 0,
       // Built-but-unshipped is the number that used to be invisible. Output banked against a
       // short appropriation looked identical to a plant producing nothing, which is how a
       // destroyed lot went unnoticed for a whole ticket cycle.

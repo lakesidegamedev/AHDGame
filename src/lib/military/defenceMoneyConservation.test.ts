@@ -418,17 +418,16 @@ describe("a contract the commodity market has overtaken", () => {
     expect(l.corpCash).toBe(r.paid - r.productionCost);
   });
 
-  it("refuses to deliver when the supplier cannot fund the loss", async () => {
+  it("takes the loss as debt when the supplier cannot fund it, still delivering", async () => {
     const l = underwater();
     l.corpCapital = 0;
     const openingBalance = l.balance;
     const r = await applyDefenceDeliveries(stubDb(l), "US", 1953, 3, 5);
 
-    expect(r.lots).toBe(0);
-    expect(r.stalled).toBe(1);
-    expect(l.balance).toBe(openingBalance);
-    expect(l.corpCash).toBe(0);
-    expect(l.contracts[0].lotsDelivered).toBe(0);
-    expect(l.contracts[0].carryReason).toBe("supplier_cannot_fund_loss");
+    expect(r.lots).toBe(10);
+    expect(r.stalled).toBe(0);
+    expect(l.balance).toBe(openingBalance - r.paid);
+    expect(l.corpCash).toBeLessThan(0);
+    expect(l.contracts[0].lotsDelivered).toBe(10);
   });
 });
