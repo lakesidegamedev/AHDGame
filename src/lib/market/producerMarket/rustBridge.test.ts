@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { types } from "node:util";
 import { feasibleProduction } from "./productionFeasibilityRules";
 import { settleProducerMarket } from "./rules";
+import { forEachProducerTradeFlowIndexed } from "./producerQuotes";
 import {
   diffProducerMarketResults,
   runRustFeasibleProduction,
@@ -10,6 +12,73 @@ import {
 } from "./rustBridge";
 
 describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
+  it("materializes large binary fill arrays only when indexed", () => {
+    const make = (count: number) =>
+      runRustSettleProducerMarket({
+        turn: 1,
+        accounts: [
+          { id: "seller", cash: 0 },
+          { id: "buyer", cash: count },
+        ],
+        offers: [
+          {
+            id: "offer",
+            accountId: "seller",
+            commodity: "food",
+            book: "world",
+            units: count,
+            unitPrice: 1,
+          },
+        ],
+        orders: Array.from({ length: count }, (_, index) => ({
+          id: `order:${index}`,
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 1,
+          maximumUnitPrice: 1,
+        })),
+      })!.tradeReceipt.fills;
+    const small = make(128);
+    const large = make(129);
+    expect(types.isProxy(small)).toBe(false);
+    expect(types.isProxy(large)).toBe(true);
+    expect(Object.keys(large)).toEqual([]);
+    let trades = 0;
+    forEachProducerTradeFlowIndexed(
+      {
+        turn: 1,
+        offers: [
+          {
+            id: "offer",
+            accountId: "seller",
+            commodity: "food",
+            book: "world",
+            units: 129,
+            unitPrice: 1,
+          },
+        ],
+        orders: Array.from({ length: 129 }, (_, index) => ({
+          id: `order:${index}`,
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 1,
+          maximumUnitPrice: 1,
+        })),
+        fills: large,
+      },
+      () => {
+        trades++;
+      }
+    );
+    expect(trades).toBe(129);
+    expect(Object.keys(large)).toEqual([]);
+    expect(large[0]).toEqual(small[0]);
+    expect(Object.keys(large)).toEqual(["0"]);
+    expect(large.map((fill) => fill.orderId)).toHaveLength(129);
+    expect([...large]).toHaveLength(129);
+  });
   it("defaults to on and parses off/shadow/on", () => {
     const prev = process.env.AHD_RUST_PRODUCER_MARKET;
     try {

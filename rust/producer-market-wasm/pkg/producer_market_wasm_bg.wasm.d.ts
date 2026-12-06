@@ -14,12 +14,13 @@ export const preparedbinmarket_patch_qty_groups: (a: number, b: number, c: numbe
 export const preparedbinmarket_patch_spend_groups: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const preparedbinmarket_patch_spillover: (a: number, b: number, c: number) => [number, number];
 export const preparedbinmarket_set_flags: (a: number, b: number, c: number) => void;
+export const preparedbinmarket_set_trade_flow_kinds: (a: number, b: number, c: number, d: number) => [number, number];
 export const preparedbinmarket_settle_credit: (a: number) => [number, number, number, number];
 export const preparedbinmarket_settle_full: (a: number, b: number) => [number, number, number, number];
 export const preparedbinmarket_settle_planning: (a: number) => [number, number, number, number];
 export const preparedbinmarket_settle_store: (a: number) => [number, number, number, number];
 export const preparedbinmarket_trade_flow_summary: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-export const preparedbinmarket_wide_seeded_fills: (a: number) => [number, number];
+export const preparedbinmarket_wide_seeded_fills: (a: number, b: number, c: number) => [number, number];
 export const settle_producer_market_bin: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const settle_producer_market_json: (a: number, b: number) => [number, number, number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
