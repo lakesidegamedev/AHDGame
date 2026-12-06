@@ -519,3 +519,121 @@ describe("DefenceContractsTab — requirements board", () => {
     expect(screen.getByText(/No contracts on the books yet/)).toBeTruthy();
   });
 });
+
+describe("DefenceContractsTab — arm tabs and statistics", () => {
+  const boardOffer = (
+    over: Partial<CorporationBoardOfferView> = {}
+  ): CorporationBoardOfferView => ({
+    _id: "o1",
+    name: "Rifle lots",
+    component: "ground",
+    grade: 1,
+    lots: 4,
+    pricePerLot: 10_000,
+    value: 40_000,
+    windowTurns: 12,
+    minStanding: 0,
+    standing: 100,
+    basis: "deficit",
+    basisText: "Deficit buy",
+    note: "rifles",
+    postedTurn: 10,
+    expiresTurn: 22,
+    turnsLeft: 8,
+    eligible: true,
+    ...over,
+  });
+
+  it("filters the requirements board by arm", () => {
+    setup({
+      defence: defence({
+        board: [
+          boardOffer({ _id: "g", name: "Rifle lots", component: "ground" }),
+          boardOffer({ _id: "n", name: "Patrol boats", component: "naval" }),
+        ],
+        boardPlants: [{ _id: "plant1", label: "SEE", components: ["ground"] }],
+      }),
+    });
+
+    const group = screen.getByRole("group", { name: "Filter requirements by arm" });
+    fireEvent.click(within(group).getByRole("button", { name: "Naval" }));
+
+    expect(screen.queryByText("Rifle lots")).toBeNull();
+    expect(screen.getByText("Patrol boats")).toBeTruthy();
+  });
+
+  it("filters the order book by arm without touching the ledger", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({ _id: "g", plantLabel: "GROUNDLINE" }),
+          contract({ _id: "n", component: "naval", plantLabel: "NAVYLINE" }),
+        ],
+      }),
+    });
+
+    const group = screen.getByRole("group", { name: "Filter orders by arm" });
+    fireEvent.click(within(group).getByRole("button", { name: "Naval" }));
+
+    const book = screen.getByText("Order book").closest("section")!;
+    expect(within(book).queryByText(/GROUNDLINE/)).toBeNull();
+    expect(within(book).getAllByText(/NAVYLINE/).length).toBeGreaterThan(0);
+
+    const ledger = screen.getByText("Earnings ledger").closest("section")!;
+    expect(within(ledger).getByText(/GROUNDLINE/)).toBeTruthy();
+  });
+
+  it("breaks the book down by arm and totals every arm", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({ component: "ground" }),
+          contract({
+            _id: "n2",
+            component: "naval",
+            lotsOrdered: 50,
+            lotsDelivered: 10,
+            pricePerLot: 2_000,
+            earned: 20_000,
+            amountPaid: 20_000,
+            productionCostPaid: 5_000,
+          }),
+        ],
+      }),
+    });
+
+    const table = within(screen.getByRole("table", { name: "Contracts by arm" }));
+    const groundRow = table.getByText("Ground").closest("tr") as HTMLElement;
+    expect(within(groundRow).getByText("$40,000")).toBeTruthy();
+
+    const navalRow = table.getByText("Naval").closest("tr") as HTMLElement;
+    expect(within(navalRow).getByText("40")).toBeTruthy();
+    expect(within(navalRow).getByText("$80,000")).toBeTruthy();
+
+    expect(table.getByText("All arms")).toBeTruthy();
+  });
+
+  it("adds open value, margin share, completions and lateness to the summary", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            status: "complete",
+            lotsDelivered: 100,
+            dueTurn: 8,
+            completedTurn: 10,
+            lateFee: 120,
+          }),
+        ],
+      }),
+    });
+
+    const summary = within(screen.getByLabelText("Procurement summary"));
+    expect(summary.getByText("Open order value")).toBeTruthy();
+    expect(summary.getByText("Margin share")).toBeTruthy();
+    expect(summary.getByText("Completed orders")).toBeTruthy();
+    expect(summary.getByText("Orders late")).toBeTruthy();
+    // 24,000 net on 40,000 earned.
+    expect(summary.getByText("60%")).toBeTruthy();
+  });
+});

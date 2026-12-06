@@ -8,12 +8,28 @@ import type { CorporationBoardOfferView, CorporationDefenceView } from "./Corpor
 import { DenseSection, InlineStatus, SmallButton, TableScroll, Td, Th } from "./dense/DenseKit";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { BOARD_OFFER_LIFETIME_TURNS } from "@/lib/military/procurementBoard/rules";
+import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 import { OrderBookCard } from "./OrderBookCard";
 
 const GRADE_LABEL = ["None", "Legacy", "Modernised", "Cutting-edge"];
 
 /** The two ways a CEO reads the board: everything posted, or only what they can sign. */
 const BOARD_FILTERS = [false, true] as const;
+
+/** The six arms the arsenal, the board and the order book all use. */
+const ARM_TABS: Array<{ id: "" | UnitDomain; label: string }> = [
+  { id: "", label: "All" },
+  { id: "ground", label: "Ground" },
+  { id: "naval", label: "Naval" },
+  { id: "air", label: "Air" },
+  { id: "rocket", label: "Rocket" },
+  { id: "marine", label: "Marine" },
+  { id: "space", label: "Space" },
+];
+
+const ARM_LABEL = new Map<string, string>(
+  ARM_TABS.filter((tab) => tab.id !== "").map((tab) => [tab.id, tab.label])
+);
 
 /**
  * A delivery rate can be well under one lot per turn for a small plant; it still delivers, just
@@ -57,25 +73,42 @@ export default function DefenceContractsTab({
 
   const [onlySignable, setOnlySignable] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
-  const board = defence?.board ?? [];
+  const [boardArm, setBoardArm] = useState<UnitDomain | "">("");
+  const [bookArm, setBookArm] = useState<UnitDomain | "">("");
+  const allBoard = defence?.board ?? [];
+  const board = boardArm ? allBoard.filter((o) => o.component === boardArm) : allBoard;
   const boardPlants = defence?.boardPlants ?? [];
   // Default to the first certified plant so a CEO can sign without picking one twice.
   const chosenPlant = sectorId || boardPlants[0]?._id || "";
-  const contracts = defence?.contracts ?? [];
-  const pending = contracts.filter((c) => c.status === "pending");
+  const allContracts = defence?.contracts ?? [];
+  const pending = allContracts.filter((c) => c.status === "pending");
+  // The arm tabs above the book filter the book only. The summary and the ledger describe
+  // the whole corporation, so they do not shrink when one arm is selected.
+  const bookSource = bookArm ? allContracts.filter((c) => c.component === bookArm) : allContracts;
   // The CEO acts on outstanding offers in their own section; the book below is the ledger of
   // everything already agreed. Other viewers see pending orders in place, since it is the
   // only place they are shown.
-  const bookOrders = isCeo ? contracts.filter((c) => c.status !== "pending") : contracts;
+  const bookOrders = isCeo ? bookSource.filter((c) => c.status !== "pending") : bookSource;
   // Finished orders are history: keep them out of the working list until asked for, so the
   // book does not grow into an endless scroll.
   const liveOrders = bookOrders.filter((c) => c.status === "active" || c.status === "pending");
   const closedOrders = bookOrders.filter((c) => c.status !== "active" && c.status !== "pending");
-  const active = contracts.filter((c) => c.status === "active");
+  const active = allContracts.filter((c) => c.status === "active");
   // Throughput is the number a CEO can act on: it is what re-tooling or expanding a plant
   // changes, and it counts only lines already committed, not offers still unanswered.
   const perTurn = active.reduce((s, c) => s + c.projectedLotsPerTurn, 0);
   const outstanding = active.reduce((s, c) => s + Math.max(0, c.lotsOrdered - c.lotsDelivered), 0);
+  const openOrderValue = active.reduce(
+    (s, c) => s + Math.max(0, c.lotsOrdered - c.lotsDelivered) * c.pricePerLot,
+    0
+  );
+  const completedOrders = allContracts.filter((c) => c.status === "complete").length;
+  const lateOrders = allContracts.filter(
+    (c) => (c.lateFee ?? 0) > 0 || (c.deadlineForecast?.lateTurns ?? 0) > 0
+  ).length;
+  const totalEarned = defence?.totalEarned ?? 0;
+  const totalNetMargin = defence?.totalNetMargin ?? 0;
+  const marginShare = totalEarned > 0 ? Math.round((totalNetMargin / totalEarned) * 100) : null;
   const grade = Math.max(0, Math.min(3, Math.round(defence?.gradeCeiling ?? 0)));
   // What the ministry is asking for right now, and how much of it this corporation could
   // actually sign. The board is long, so the totals above it are what make it legible.
@@ -91,6 +124,46 @@ export default function DefenceContractsTab({
     { label: "Can sign now", rows: available },
     { label: "Out of reach for now", rows: outOfReach },
   ].filter((group) => group.rows.length > 0);
+  // One row per arm, built from the same contracts and postings the tables show, so the
+  // statistics and the tabs cannot disagree.
+  const armRows = ARM_TABS.filter(
+    (tab): tab is { id: UnitDomain; label: string } => tab.id !== ""
+  ).map((tab) => {
+    const orders = allContracts.filter((c) => c.component === tab.id);
+    const live = orders.filter((c) => c.status === "active");
+    const lotsOutstanding = live.reduce(
+      (sum, c) => sum + Math.max(0, c.lotsOrdered - c.lotsDelivered),
+      0
+    );
+    const postings = allBoard.filter((o) => o.component === tab.id);
+    return {
+      arm: tab.id,
+      label: tab.label,
+      postings: postings.length,
+      postedValue: postings.reduce((sum, o) => sum + o.value, 0),
+      orders: orders.length,
+      lotsOutstanding,
+      openValue: live.reduce(
+        (sum, c) => sum + Math.max(0, c.lotsOrdered - c.lotsDelivered) * c.pricePerLot,
+        0
+      ),
+      earned: orders.reduce((sum, c) => sum + c.earned, 0),
+      net: orders.reduce((sum, c) => sum + c.amountPaid - c.productionCostPaid, 0),
+    };
+  });
+  const armRowsShown = armRows.filter((row) => row.orders > 0 || row.postings > 0);
+  const armTotals = armRows.reduce(
+    (totals, row) => ({
+      postings: totals.postings + row.postings,
+      postedValue: totals.postedValue + row.postedValue,
+      orders: totals.orders + row.orders,
+      lotsOutstanding: totals.lotsOutstanding + row.lotsOutstanding,
+      openValue: totals.openValue + row.openValue,
+      earned: totals.earned + row.earned,
+      net: totals.net + row.net,
+    }),
+    { postings: 0, postedValue: 0, orders: 0, lotsOutstanding: 0, openValue: 0, earned: 0, net: 0 }
+  );
   async function setFactories(contractId: string, assignedFactories: number) {
     setBusyId(contractId);
     setError(null);
@@ -267,6 +340,26 @@ export default function DefenceContractsTab({
     </div>
   );
 
+  const armFilter = (
+    value: UnitDomain | "",
+    onChange: (next: UnitDomain | "") => void,
+    label: string
+  ) => (
+    <div className={PILL_TRACK} role="group" aria-label={label}>
+      {ARM_TABS.map((tab) => (
+        <button
+          key={tab.id || "all"}
+          type="button"
+          aria-pressed={value === tab.id}
+          onClick={() => onChange(tab.id)}
+          className={`px-2 py-0.5 text-body-sm ${pillClass(value === tab.id)}`}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <ContractBoardLink countryId={countryId} type="defence" />
@@ -278,9 +371,25 @@ export default function DefenceContractsTab({
           {isCeo && figure("Offers awaiting you", pending.length.toLocaleString("en-US"))}
           {figure("Lots outstanding", outstanding.toLocaleString("en-US"))}
           {figure("Lots per turn", formatRate(perTurn))}
-          {figure("Earned to date", formatAmount(defence?.totalEarned ?? 0))}
-          {figure("Margin after build cost", formatAmount(defence?.totalNetMargin ?? 0))}
+          {figure(
+            "Open order value",
+            formatAmount(openOrderValue),
+            "Remaining lots on live orders at their struck price"
+          )}
+          {figure("Earned to date", formatAmount(totalEarned))}
+          {figure("Margin after build cost", formatAmount(totalNetMargin))}
+          {figure(
+            "Margin share",
+            marginShare == null ? "n/a" : `${marginShare}%`,
+            "Net margin as a share of cash earned"
+          )}
           {figure("Committed by buyers", formatAmount(defence?.totalEncumbered ?? 0))}
+          {figure("Completed orders", completedOrders.toLocaleString("en-US"))}
+          {figure(
+            "Orders late",
+            lateOrders.toLocaleString("en-US"),
+            "Live orders forecast past their deadline, plus completed orders that paid a late fee"
+          )}
         </dl>
         <p className="border-t border-card-border/60 py-1.5 text-body-sm text-muted">
           <span className="font-medium text-foreground">Delivery grade </span>
@@ -292,25 +401,81 @@ export default function DefenceContractsTab({
         </p>
       </DenseSection>
 
+      {armRowsShown.length > 0 && (
+        <DenseSection title="Contracts by arm" meta={`${armRowsShown.length} arms`}>
+          <p className="py-1 text-body-sm text-muted">
+            Everything on the books, arm by arm: what the ministry is posting, what is still
+            outstanding, and what it has paid.
+          </p>
+          <TableScroll>
+            <table className="w-full border-collapse" aria-label="Contracts by arm">
+              <thead>
+                <tr>
+                  <Th>Arm</Th>
+                  <Th align="right">Postings</Th>
+                  <Th align="right">Posted value</Th>
+                  <Th align="right">Orders</Th>
+                  <Th align="right">Lots outstanding</Th>
+                  <Th align="right">Open value</Th>
+                  <Th align="right">Earned</Th>
+                  <Th align="right">Net</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {armRowsShown.map((row) => (
+                  <tr key={row.arm}>
+                    <Td className="text-foreground">{row.label}</Td>
+                    <Td align="right">{row.postings.toLocaleString("en-US")}</Td>
+                    <Td align="right">{formatAmount(row.postedValue)}</Td>
+                    <Td align="right">{row.orders.toLocaleString("en-US")}</Td>
+                    <Td align="right">{row.lotsOutstanding.toLocaleString("en-US")}</Td>
+                    <Td align="right">{formatAmount(row.openValue)}</Td>
+                    <Td align="right">{formatAmount(row.earned)}</Td>
+                    <Td align="right" className={row.net >= 0 ? "text-success" : "text-error"}>
+                      {formatAmount(row.net)}
+                    </Td>
+                  </tr>
+                ))}
+                <tr>
+                  <Td className="text-foreground">All arms</Td>
+                  <Td align="right">{armTotals.postings.toLocaleString("en-US")}</Td>
+                  <Td align="right">{formatAmount(armTotals.postedValue)}</Td>
+                  <Td align="right">{armTotals.orders.toLocaleString("en-US")}</Td>
+                  <Td align="right">{armTotals.lotsOutstanding.toLocaleString("en-US")}</Td>
+                  <Td align="right">{formatAmount(armTotals.openValue)}</Td>
+                  <Td align="right">{formatAmount(armTotals.earned)}</Td>
+                  <Td align="right" className={armTotals.net >= 0 ? "text-success" : "text-error"}>
+                    {formatAmount(armTotals.net)}
+                  </Td>
+                </tr>
+              </tbody>
+            </table>
+          </TableScroll>
+        </DenseSection>
+      )}
+
       <InlineStatus message={error} tone="error" />
 
       <DenseSection
         title="DOD requirements board"
         meta={board.length > 0 ? `${board.length} posted` : undefined}
         actions={
-          board.length > 0 ? (
-            <div className={PILL_TRACK} role="group" aria-label="Filter requirements">
-              {BOARD_FILTERS.map((signableOnly) => (
-                <button
-                  key={String(signableOnly)}
-                  type="button"
-                  aria-pressed={onlySignable === signableOnly}
-                  onClick={() => setOnlySignable(signableOnly)}
-                  className={`px-2 py-0.5 text-body-sm ${pillClass(onlySignable === signableOnly)}`}
-                >
-                  {signableOnly ? `Can sign ${signable}` : `All ${board.length}`}
-                </button>
-              ))}
+          allBoard.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {armFilter(boardArm, setBoardArm, "Filter requirements by arm")}
+              <div className={PILL_TRACK} role="group" aria-label="Filter requirements">
+                {BOARD_FILTERS.map((signableOnly) => (
+                  <button
+                    key={String(signableOnly)}
+                    type="button"
+                    aria-pressed={onlySignable === signableOnly}
+                    onClick={() => setOnlySignable(signableOnly)}
+                    className={`px-2 py-0.5 text-body-sm ${pillClass(onlySignable === signableOnly)}`}
+                  >
+                    {signableOnly ? `Can sign ${signable}` : `All ${board.length}`}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : undefined
         }
@@ -322,8 +487,9 @@ export default function DefenceContractsTab({
         </p>
         {board.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">
-            Nothing posted right now. The ministry checks the arsenal every turn and posts only
-            where it is short, so a country at target stays empty until something is spent.
+            {boardArm
+              ? `Nothing posted for the ${ARM_LABEL.get(boardArm)?.toLowerCase()} arm right now. Switch to All to see the rest of the board.`
+              : "Nothing posted right now. The ministry checks the arsenal every turn and posts only where it is short, so a country at target stays empty until something is spent."}
           </p>
         ) : (
           <>
@@ -444,15 +610,15 @@ export default function DefenceContractsTab({
           <h2 id="earnings-ledger" className="text-body font-semibold text-foreground">
             Earnings ledger
           </h2>
-          {contracts.length > 0 && (
-            <span className="text-body-sm text-muted">{contracts.length}</span>
+          {allContracts.length > 0 && (
+            <span className="text-body-sm text-muted">{allContracts.length}</span>
           )}
         </div>
         <p className="py-1 text-body-sm text-muted">
           What each contract has earned against what it cost to build. Earned is cash received times
           the struck price; paid is the cash actually received; net is paid less build cost.
         </p>
-        {contracts.length === 0 ? (
+        {allContracts.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">
             No contracts on the books yet, so there is nothing to earn against.
           </p>
@@ -472,7 +638,7 @@ export default function DefenceContractsTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {contracts.map((c) => {
+                  {allContracts.map((c) => {
                     const net = c.amountPaid - c.productionCostPaid;
                     return (
                       <tr key={c._id}>
@@ -507,6 +673,7 @@ export default function DefenceContractsTab({
             Order book
           </h2>
           <div className="flex flex-wrap items-center gap-2">
+            {armFilter(bookArm, setBookArm, "Filter orders by arm")}
             {liveOrders.length > 0 && (
               <span className="text-body-sm text-muted">{liveOrders.length} open</span>
             )}
@@ -524,11 +691,16 @@ export default function DefenceContractsTab({
           Every order this corporation has been offered. Each pays per lot on delivery. Nothing is
           paid up front, and a plant re-tooled off its contracted component stops earning.
         </p>
-        {contracts.length === 0 ? (
+        {allContracts.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">
             {isCeo
               ? "No government has offered this corporation a contract. Defence ministers award them from their own cabinet office; a plant running a line that builds materiel is what makes you eligible."
               : "This corporation holds no government procurement contracts."}
+          </p>
+        ) : bookSource.length === 0 ? (
+          <p className="py-2 text-body-sm text-muted">
+            No {ARM_LABEL.get(bookArm)?.toLowerCase()} orders on the books. Switch to All to see the
+            rest of the order book.
           </p>
         ) : bookOrders.length === 0 ? (
           <p className="py-2 text-body-sm text-muted">
