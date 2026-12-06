@@ -176,6 +176,8 @@ describe("corporation producer market phase", () => {
 
   it("funds purchases with paid wages and refreshes actual native cash without creating buyer money", async () => {
     const { memory, corp, input, db } = fixture();
+    memory.collection("corporateSectors").docs[0].mothballed = true;
+    memory.collection("corporateSectors").docs[0].strategyId = "sample";
     const settled = await runCorporationProducerMarket(db, input);
     expect(settled.result.planning).toMatchObject({
       maximumPasses: 64,
@@ -195,6 +197,11 @@ describe("corporation producer market phase", () => {
       1000
     );
     expect(settled.closingSectors[0].producerCapacity?.turn).toBe(1);
+    expect(settled.closingSectors[0]).toMatchObject({
+      sectorType: "financial",
+      mothballed: true,
+      strategyId: "sample",
+    });
     expect(memory.collection("ledgerEntries").docs).toHaveLength(1);
   });
 

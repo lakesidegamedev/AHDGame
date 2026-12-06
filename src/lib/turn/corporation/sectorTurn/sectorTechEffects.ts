@@ -2,10 +2,18 @@ import type { AggregatedTechEffects } from "@/lib/constants/techTree";
 import {
   getSectorTechEffects,
   getSectorTechEffectsForYear,
-  withSunsetPenalty,
   NEUTRAL_TECH_EFFECTS,
 } from "@/lib/constants/techTree";
-import { withEnergyTransition } from "@/lib/energyTransition/policies";
+import { sectorVintageYear } from "@/lib/energyTransition/policies";
+import {
+  NO_TRANSITION_POLICY,
+  applyTransitionAdjustment,
+  sectorTransitionAdjustment,
+  type SectorTransitionAdjustment,
+} from "@/lib/energyTransition/rules";
+import { COMMODITY_TYPES } from "@/lib/constants/commodities";
+import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
+import { applySunsetPenalty, sunsetOperatingPenalty } from "@/lib/constants/techTree/sunset";
 import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { SectorTurnEnv } from "../sectorTurnTypes";
 import { legacyTechContextFromLookups } from "./legacyTechContext";
@@ -31,11 +39,10 @@ export function createSectorTechEffectsResolver(
 ) {
   const { lookups, techTreesEnabled, currentYear } = env;
   const legacy = legacyTechContextFromLookups(lookups ?? {});
-  const byCorp = new WeakMap<
-    Corporation,
-    Map<CorporateSector["sectorType"], AggregatedTechEffects>
-  >();
+  const byCorp = new WeakMap<Corporation, Map<boolean, AggregatedTechEffects>>();
   const adjustedByBase = new WeakMap<AggregatedTechEffects, Map<string, AggregatedTechEffects>>();
+  const sunsetByStrategy = new Map<string, number>();
+  const transitionBySector = new Map<string, SectorTransitionAdjustment>();
   return (corp: Corporation, sector: CorporateSector): AggregatedTechEffects => {
     let effects = NEUTRAL_TECH_EFFECTS;
     if (techTreesEnabled) {
@@ -44,13 +51,14 @@ export function createSectorTechEffectsResolver(
         byType = new Map();
         byCorp.set(corp, byType);
       }
-      let base = byType.get(sector.sectorType);
+      const primary = sector.sectorType === corp.type;
+      let base = byType.get(primary);
       if (!base) {
         base =
           currentYear != null
             ? getSectorTechEffectsForYear(corp, sector.sectorType, currentYear, legacy)
             : getSectorTechEffects(corp, sector.sectorType, legacy);
-        byType.set(sector.sectorType, base);
+        byType.set(primary, base);
       }
       effects = base;
     }
@@ -59,24 +67,45 @@ export function createSectorTechEffectsResolver(
       adjusted = new Map();
       adjustedByBase.set(effects, adjusted);
     }
-    const key = JSON.stringify([
-      sector.sectorType,
-      sector.strategyId,
-      sector.countryId,
-      sector.capacityVintageYear,
-    ]);
+    const strategyKey = `${sector.sectorType}|${sector.strategyId ?? ""}`;
+    const key = `${strategyKey}|${sector.countryId ?? ""}|${sector.capacityVintageYear ?? ""}`;
     const cached = adjusted.get(key);
     if (cached) return cached;
-    const sunset = techTreesEnabled
-      ? withSunsetPenalty(effects, sector.sectorType, sector.strategyId, currentYear)
-      : effects;
-    const result = withEnergyTransition(
-      sunset,
-      lookups?.energyTransition,
-      sector,
-      sector.sectorType,
-      currentYear
-    );
+    let sunsetPenalty = sunsetByStrategy.get(strategyKey);
+    if (sunsetPenalty === undefined) {
+      const strategy = SECTOR_STRATEGIES[sector.sectorType]?.find(
+        (candidate) => candidate.id === (sector.strategyId ?? "standard")
+      );
+      sunsetPenalty =
+        techTreesEnabled && currentYear != null && strategy
+          ? sunsetOperatingPenalty(strategy, currentYear)
+          : 0;
+      sunsetByStrategy.set(strategyKey, sunsetPenalty);
+    }
+    const context = lookups?.energyTransition;
+    let transition = transitionBySector.get(key);
+    if (!transition) {
+      transition =
+        context && currentYear != null
+          ? sectorTransitionAdjustment({
+              operatingType: sector.sectorType,
+              strategyId: sector.strategyId,
+              currentYear,
+              policy: context.policyByCountry.get(sector.countryId ?? "") ?? NO_TRANSITION_POLICY,
+              cleanShare: context.cleanShareByCountry.get(sector.countryId ?? "") ?? 1,
+              vintageYear: sectorVintageYear(sector, sector.sectorType, context.startingYear),
+            })
+          : { inputPenalty: 0, rareEarthMult: 1 };
+      transitionBySector.set(key, transition);
+    }
+    const result =
+      sunsetPenalty === 0 && !(transition.inputPenalty > 0) && transition.rareEarthMult === 1
+        ? effects
+        : applyTransitionAdjustment(
+            applySunsetPenalty(effects, sunsetPenalty, COMMODITY_TYPES),
+            transition,
+            COMMODITY_TYPES
+          );
     adjusted.set(key, result);
     return result;
   };

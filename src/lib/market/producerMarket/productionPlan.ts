@@ -150,9 +150,8 @@ export function producerRunBudget(
     const idle = idleUpkeep(p);
     let spend = p.labourCost + (p.otherOperatingCost - idle);
     for (const recipe of p.inputs) {
-      const stock = p.inputStock
-        .filter((s) => s.commodity === recipe.commodity)
-        .reduce((n, s) => n + s.units, 0);
+      let stock = 0;
+      for (const row of p.inputStock) if (row.commodity === recipe.commodity) stock += row.units;
       spend +=
         Math.max(0, full * recipe.unitsPerOutput - stock) *
         (inputUnitPrice ? inputUnitPrice(recipe) : recipe.maximumUnitPrice);

@@ -203,6 +203,47 @@ function corporationById(memory: ReturnType<typeof createInMemoryDb>, id: string
 }
 
 describe("frozen producer turn settlement", () => {
+  it("replays absolute coalesced sector streaks after a partial publication", async () => {
+    const { memory, input, db } = fixture();
+    const sector = memory.collection("corporateSectors").docs[0];
+    sector.producerZeroSalesTurns = 3;
+    sector.fundedLowSaleTurns = 4;
+    sector.mothballed = true;
+    sector.strategyId = "sample";
+    input.sectorTailFields = (_result, opening) => {
+      const current = opening.get(sectorId)!;
+      expect(current.producerZeroSalesTurns).toBe(3);
+      expect(current.fundedLowSaleTurns).toBe(4);
+      return {
+        [sectorId]: {
+          "producerSettlement.zeroSalesCounted": true,
+          demandThrottleFactor: 0.5,
+          throughputFactor: 0.75,
+          throughputBindingInput: "energy",
+          producerZeroSalesTurns: current.producerZeroSalesTurns! + 1,
+          fundedLowSaleTurns: current.fundedLowSaleTurns! + 1,
+          lastDecommission: { turn: 1, retiredBookAnchor: 2, grantAnchor: 0 },
+        },
+      };
+    };
+    const faulty = withInjectedCrash(memory, {
+      collection: "corporateSectors",
+      op: "bulkWrite",
+      onCall: 1,
+      afterWrite: true,
+    });
+    await expect(settleProducerTurn(faulty.db, input)).rejects.toThrow("crash");
+    expect(sector.producerZeroSalesTurns).toBe(4);
+    input.sectorTailFields = () => {
+      throw new Error("Frozen streaks must be reused");
+    };
+    const result = await settleProducerTurn(db, input);
+    expect(result.sectorTailCoalesced).toBe(true);
+    expect(sector.producerZeroSalesTurns).toBe(4);
+    expect(sector.fundedLowSaleTurns).toBe(5);
+    expect(sector).toMatchObject({ producerSettlement: { zeroSalesCounted: true } });
+    expect(sector.lastDecommission).toEqual({ turn: 1, retiredBookAnchor: 2, grantAnchor: 0 });
+  });
   it("accepts equivalent legacy inventory books while rejecting changed stock", () => {
     const countryInventory = {
       outputStock: [{ commodity: "construction_services", book: "country:US", units: 4 }],
