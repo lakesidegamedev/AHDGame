@@ -149,7 +149,8 @@ describe("fundGeneration", () => {
               update: { $inc: { funds: 1000 } },
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -300,7 +301,8 @@ describe("fundGeneration", () => {
               }),
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 
@@ -386,7 +388,8 @@ describe("fundGeneration", () => {
               }),
             }),
           }),
-        ])
+        ]),
+        { ordered: false }
       );
     });
 

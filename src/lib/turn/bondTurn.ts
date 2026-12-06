@@ -30,6 +30,7 @@ import { roundedAggregateCredit } from "@/lib/bonds/rules/roundedAggregateCredit
 import {
   loadSovereignMaturityWave,
   planSovereignMaturityWave,
+  prepareSovereignPublicFloatNovationWave,
 } from "@/lib/bonds/sovereignMaturityWave";
 import { loadSovereignMaturityLiveTargets } from "@/lib/bonds/sovereignMaturityPayoutTargets";
 import { getDb } from "@/lib/mongodb";
@@ -327,7 +328,7 @@ async function processBondTurnInScope(
   invalidateSovereignPricingSnapshot();
   steps.mark("sovereignLegislative");
 
-  const [activeBonds, centralBanks, funds] = await waitForBondWork([
+  const [activeBonds, centralBanks, funds, pricing] = await waitForBondWork([
     frozenBondTurnInput(
       db,
       "bonds",
@@ -374,8 +375,9 @@ async function processBondTurnInScope(
       })
       .toArray(),
     indexFundsCollection<Document>(db)
-      .find({}, { projection: { anchorCurrencyCode: 1 } })
+      .find({}, { projection: { anchorCurrencyCode: 1, name: 1 } })
       .toArray(),
+    loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
   ]);
   steps.mark("load.frozenActiveBonds");
 
@@ -439,7 +441,7 @@ async function processBondTurnInScope(
       if (h.corporationId) holderCorpIds.add(h.corporationId.toString());
   }
   const allCorpIds = new Set([...corpIds, ...holderCorpIds]);
-  const [corporations, { quoteContext, fxByCurrency, spreadStrengths }] = await waitForBondWork([
+  const [corporations, placement] = await waitForBondWork([
     frozenBondTurnInput<Corporation>(
       db,
       "corporations",
@@ -470,8 +472,9 @@ async function processBondTurnInScope(
               .toArray(),
       worldId
     ),
-    loadFrozenBondQuotes(db, turn, worldId, forexEnabled, gameState?.euroMonetaryUnion),
+    placeUnsoldBondUnits(db, turn, now),
   ]);
+  const { quoteContext, fxByCurrency, spreadStrengths } = pricing;
   steps.mark("load.corporationsAndPricing");
   const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
   const natcorpIds = new Set(
@@ -486,7 +489,6 @@ async function processBondTurnInScope(
   );
 
   // Newly placed units start earning after the servicing snapshot.
-  const placement = await placeUnsoldBondUnits(db, turn, now);
   steps.mark("load.placeUnsold");
   if (placement.unitsPlaced > 0) {
     await settlePlacementProceeds(db, placement, fxByCurrency, now);
@@ -1005,6 +1007,7 @@ async function processBondTurnInScope(
     dueSovereignBonds,
     buildSovereignMaturityPlan
   );
+  let preFrozenNovationQuotes = new Map<string, NonNullable<Bond["sovereignMaturityClaim"]>>();
   // One read per holder kind for the whole wave, not one per bond.
   const liveTargets =
     waveLegs.length === 0 ? undefined : await loadSovereignMaturityLiveTargets(db, waveLegs);
@@ -1041,6 +1044,8 @@ async function processBondTurnInScope(
         bondCcy,
         budgetsWithBankClaims,
         liveTargets,
+        maturityWave,
+        frozenQuote: preFrozenNovationQuotes.get(bond._id.toHexString()),
         consolidateRollover: config?.sovereignRolloverConsolidationEnabled !== false,
       })
     );
@@ -1059,6 +1064,15 @@ async function processBondTurnInScope(
     lanes: SOVEREIGN_MATURITY_LANES,
   });
   const settledSovereign = waveSettlement.settled;
+  if (config?.sovereignRolloverConsolidationEnabled !== false)
+    preFrozenNovationQuotes = await prepareSovereignPublicFloatNovationWave(
+      db,
+      waveSettlement.perBond,
+      maturityPlans,
+      maturityWave,
+      turn,
+      now
+    );
   await runInLanes(
     interleaveByKey(waveSettlement.perBond, (bond) => bond.countryId ?? ""),
     SOVEREIGN_MATURITY_LANES,
@@ -1195,17 +1209,32 @@ async function processBondTurnInScope(
       .get(credit.characterId.toHexString())
       ?.set(credit.currency, credit.net);
   const charNameById = new Map<string, string>();
+  const regularLedgerCharIds = txBondEntries.flatMap((entry) =>
+    entry.subjectType === "character" && !entry.isImperial && entry.charId ? [entry.charId] : []
+  );
+  const couponCharIds = [...new Set([...charPayments.keys(), ...regularLedgerCharIds])].map(
+    (id) => new ObjectId(id)
+  );
+  const couponChars =
+    couponCharIds.length === 0
+      ? []
+      : await (
+          await getCharactersCollection(db)
+        )
+          .find(
+            { _id: { $in: couponCharIds } },
+            {
+              projection: forexEnabled
+                ? { _id: 1, name: 1, countryId: 1, homeCurrency: 1 }
+                : { _id: 1, name: 1 },
+            }
+          )
+          .toArray();
+  const charById = new Map(couponChars.map((char) => [char._id.toString(), char]));
+  for (const [id, char] of charById) charNameById.set(id, char.name);
   if (charPayments.size > 0) {
     // Aggregate each holder's foreign bond income into one conversion per currency.
     if (forexEnabled) {
-      const couponCharIds = [...charPayments.keys()].map((id) => new ObjectId(id));
-      const couponChars = await (
-        await getCharactersCollection(db)
-      )
-        .find({ _id: { $in: couponCharIds } })
-        .toArray();
-      const charById = new Map(couponChars.map((c) => [c._id.toString(), c]));
-      for (const [id, char] of charById) charNameById.set(id, char.name);
       type CouponFxTask = {
         char: (typeof couponChars)[number];
         charIdStr: string;
@@ -1277,40 +1306,6 @@ async function processBondTurnInScope(
       async () => {
         const cadence = Math.max(1, Number(runtimeConfig.bondHistoryEveryTurns()) || 4);
         if (turn % cadence !== 0) return;
-        const settledCouponClaims = await withTurnValueSettlement(
-          db,
-          "bond-paid-coupons",
-          turn,
-          async (tx) => {
-            const paid = new Map(couponClaimsByBond);
-            if (config?.treasuryCashLedgerEnabled === true) {
-              const rows = await sovereignCouponClaimsCollection<SovereignCouponClaimRecord>(tx)
-                .find(
-                  { settledTurn: turn },
-                  {
-                    projection: {
-                      "claim.bondId": 1,
-                      "claim.amountLocal": 1,
-                      "claim.anchorRate": 1,
-                      bondAmountsAnchor: 1,
-                    },
-                  }
-                )
-                .toArray();
-              for (const row of rows) {
-                const { claim } = row;
-                if (!Number.isFinite(claim.anchorRate) || claim.anchorRate <= 0)
-                  throw new Error("Paid sovereign coupon valuation is invalid");
-                for (const part of row.bondAmountsAnchor ?? [
-                  { bondId: claim.bondId, amountAnchor: claim.amountLocal / claim.anchorRate },
-                ])
-                  paid.set(part.bondId, (paid.get(part.bondId) ?? 0) + part.amountAnchor);
-              }
-            }
-            return [...paid];
-          }
-        );
-
         const priceByBondId = new Map(
           activeBonds.map((bond) => [bond._id.toString(), bond.marketPrice])
         );
@@ -1324,15 +1319,53 @@ async function processBondTurnInScope(
           if (set.matured === true) maturedIds.add(id.toString());
         }
         for (const [bondId, entries] of settledSovereign) if (entries) maturedIds.add(bondId);
-        bondHistorySnapshots = await snapshotBondHistory({
-          db,
-          activeBonds: activeBonds.filter((bond) => !maturedIds.has(bond._id.toString())),
-          priceByBondId,
-          fxByCurrency,
-          paidInterestAnchorByBond: new Map(settledCouponClaims),
-          turn,
-          now,
-          cadence,
+        const snapshotBonds = activeBonds.filter((bond) => !maturedIds.has(bond._id.toString()));
+        bondHistorySnapshots = snapshotBonds.length;
+        deferAfterTurn("bondTurn.bondHistory", async () => {
+          const settledCouponClaims = await withTurnValueSettlement(
+            db,
+            "bond-paid-coupons",
+            turn,
+            async (tx) => {
+              const paid = new Map(couponClaimsByBond);
+              if (config?.treasuryCashLedgerEnabled === true) {
+                const rows = await sovereignCouponClaimsCollection<SovereignCouponClaimRecord>(tx)
+                  .find(
+                    { settledTurn: turn },
+                    {
+                      projection: {
+                        "claim.bondId": 1,
+                        "claim.amountLocal": 1,
+                        "claim.anchorRate": 1,
+                        bondAmountsAnchor: 1,
+                      },
+                    }
+                  )
+                  .toArray();
+                for (const row of rows) {
+                  const { claim } = row;
+                  if (!Number.isFinite(claim.anchorRate) || claim.anchorRate <= 0)
+                    throw new Error("Paid sovereign coupon valuation is invalid");
+                  for (const part of row.bondAmountsAnchor ?? [
+                    { bondId: claim.bondId, amountAnchor: claim.amountLocal / claim.anchorRate },
+                  ])
+                    paid.set(part.bondId, (paid.get(part.bondId) ?? 0) + part.amountAnchor);
+                }
+              }
+              return [...paid];
+            }
+          );
+
+          await snapshotBondHistory({
+            db,
+            activeBonds: snapshotBonds,
+            priceByBondId,
+            fxByCurrency,
+            paidInterestAnchorByBond: new Map(settledCouponClaims),
+            turn,
+            now,
+            cadence,
+          });
         });
       },
     ],
@@ -1347,6 +1380,9 @@ async function processBondTurnInScope(
           now,
           corpNameById: new Map([...corpMap].map(([id, corp]) => [id, corp.name])),
           charNameById,
+          fundNameById: new Map(
+            funds.map((fund) => [fund._id.toString(), String(fund.name ?? "")])
+          ),
         }),
     ],
     [

@@ -283,3 +283,30 @@ it("does not compare converted currency observations with an incompatible index 
   expect(result!.nationalModifiers.find((m) => m.id === "national_performance")).toBeUndefined();
   expect([...result!.basesByRegion.values()]).toEqual(states.map(() => 50));
 });
+
+it("returns the same regional modifiers without discarded approval outputs", async () => {
+  const ids = states.map((state) => state._id);
+  const full = await loadResetApprovalModifiers(
+    db as unknown as Db,
+    "UK",
+    ids,
+    game,
+    1,
+    boards,
+    []
+  );
+  const only = await loadResetApprovalModifiers(
+    db as unknown as Db,
+    "UK",
+    ids,
+    game,
+    1,
+    boards,
+    [],
+    { modifiersOnly: true }
+  );
+  expect(only?.modifiersByRegion).toEqual(full?.modifiersByRegion);
+  expect(only?.metrics).toEqual([]);
+  expect(only?.basesByRegion.size).toBe(0);
+  expect(only?.nationalModifiers).toEqual([]);
+});

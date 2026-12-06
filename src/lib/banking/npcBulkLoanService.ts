@@ -12,7 +12,7 @@ import { npcBulkCashUnit, npcBulkPrincipalAndCash, truncateNpcBulkCash } from ".
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { oid, type TransitionLeg, type TransitionProjection } from "@/lib/banking/rules/boundary";
 
-import { emitTx } from "@/lib/financialTxLog/emit";
+import { emitTx, type TxInput } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 
 import { getCashReserves } from "@/lib/banking/bankCash";
@@ -156,7 +156,8 @@ async function serviceNpcBulkBook(
   lendingRatePercent: number,
   state: NpcBulkState,
   preloaded?: NpcBulkInput,
-  txThresholds?: TxThresholds
+  txThresholds?: TxThresholds,
+  interestEntries?: TxInput[]
 ): Promise<NpcBulkResult> {
   const bankIdHex = bankCorporationId.toString();
   const settlementKey = npcBulkReceiptKey(bankCorporationId, charteredTurn, turn);
@@ -472,7 +473,8 @@ async function serviceNpcBulkBook(
         lendingRatePercent,
         state,
         undefined,
-        txThresholds
+        txThresholds,
+        interestEntries
       );
     }
     cashReserves = state.cashReserves - netToPool;
@@ -481,28 +483,26 @@ async function serviceNpcBulkBook(
 
   // The book's interest belongs to ring-fenced reserves, not parent-company cash.
   if (interestCollected > 0) {
-    await emitTx(
-      db,
-      {
-        type: "bank_npc_loan_interest",
-        turn,
-        createdAt: now,
-        subjectType: "corporation",
-        subjectId: bankCorporationId,
-        subjectName: state.bankName,
-        amount: interestCollected,
-        currencyCode: currency,
-        counterpartyType: "system",
-        counterpartyName: "NPC households",
-        meta: {
-          borrowerType: "npcBulk",
-          bankVaultMovement: true,
-          tranches: work.length,
-          lendingProfile: state.lendingProfile ?? DEFAULT_LENDING_PROFILE,
-        },
+    const entry: TxInput = {
+      type: "bank_npc_loan_interest",
+      turn,
+      createdAt: now,
+      subjectType: "corporation",
+      subjectId: bankCorporationId,
+      subjectName: state.bankName,
+      amount: interestCollected,
+      currencyCode: currency,
+      counterpartyType: "system",
+      counterpartyName: "NPC households",
+      meta: {
+        borrowerType: "npcBulk",
+        bankVaultMovement: true,
+        tranches: work.length,
+        lendingProfile: state.lendingProfile ?? DEFAULT_LENDING_PROFILE,
       },
-      txThresholds
-    );
+    };
+    if (interestEntries) interestEntries.push(entry);
+    else await emitTx(db, entry, txThresholds);
   }
 
   return { cashReserves, totalLoans, interestCollected, feesCollected, writtenOff, shortfall };

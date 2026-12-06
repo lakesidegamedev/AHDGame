@@ -47,6 +47,9 @@ export interface ManufacturingDevelopmentCashSettlementArgs {
   operations: AnyBulkWriteOperation<Corporation>[];
   turn: number;
   corporations: readonly Corporation[];
+  corpById?: ReadonlyMap<string, Corporation>;
+  mediaAdvertisingPushedBuyerIds?: readonly string[];
+  manufacturingAdvertisingPushedBuyerIds?: readonly string[];
   snapshots: CorpSnapshot[];
   exchangeRatesByCurrency: Map<CurrencyCode, number>;
   bondsByCorpId: Map<string, Bond[]>;
@@ -122,40 +125,64 @@ export async function applyOperatingCashThenDevelopmentCash(
       : [];
   const fallbackById = new Map(fallbackRows.map((row) => [row._id.toString(), row]));
   const mediaCorporationIds = args.mediaProductSlatesEnabled
-    ? args.corporations
-        .filter((corp) => {
-          const row = fallbackById.get(corp._id.toString()) ?? corp;
-          return (
-            (row.mediaProductAdvertisingObligationsV1?.length ?? 0) > 0 ||
-            row.mediaProductAdvertisingReceiptV1?.turn === args.turn
-          );
-        })
-        .map((corp) => corp._id)
+    ? [
+        ...new Map(
+          [
+            ...args.corporations
+              .filter((corp) => {
+                const row = fallbackById.get(corp._id.toString()) ?? corp;
+                return (
+                  (row.mediaProductAdvertisingObligationsV1?.length ?? 0) > 0 ||
+                  row.mediaProductAdvertisingReceiptV1?.turn === args.turn
+                );
+              })
+              .map((corp) => corp._id),
+            ...(args.mediaAdvertisingPushedBuyerIds ?? []).map((id) => new ObjectId(id)),
+          ].map((id) => [id.toString(), id])
+        ).values(),
+      ]
     : [];
   const manufacturingCorporationIds = args.productLinesV2Enabled
-    ? args.corporations
-        .filter((corp) => {
-          const row = fallbackById.get(corp._id.toString()) ?? corp;
-          return (
-            (row.manufacturingProductAdvertisingObligationsV2?.length ?? 0) > 0 ||
-            row.manufacturingProductAdvertisingReceiptV2?.turn === args.turn
-          );
-        })
-        .map((corp) => corp._id)
+    ? [
+        ...new Map(
+          [
+            ...args.corporations
+              .filter((corp) => {
+                const row = fallbackById.get(corp._id.toString()) ?? corp;
+                return (
+                  (row.manufacturingProductAdvertisingObligationsV2?.length ?? 0) > 0 ||
+                  row.manufacturingProductAdvertisingReceiptV2?.turn === args.turn
+                );
+              })
+              .map((corp) => corp._id),
+            ...(args.manufacturingAdvertisingPushedBuyerIds ?? []).map((id) => new ObjectId(id)),
+          ].map((id) => [id.toString(), id])
+        ).values(),
+      ]
     : [];
-  const [mediaAdvertisingIds, manufacturingAdvertisingIds] = await Promise.all([
+  const settleMedia = () =>
     mediaCorporationIds.length
-      ? settleMediaProductAdvertisingObligations(args.db, mediaCorporationIds, args.turn)
-      : Promise.resolve([]),
+      ? settleMediaProductAdvertisingObligations(args.db, mediaCorporationIds, args.turn, {
+          exchangeRatesByCurrency: args.exchangeRatesByCurrency,
+        })
+      : Promise.resolve([]);
+  const settleManufacturing = () =>
     manufacturingCorporationIds.length
       ? settleProductAdvertisingObligations(
           args.db,
           manufacturingCorporationIds,
           args.turn,
-          "manufacturing"
+          "manufacturing",
+          { exchangeRatesByCurrency: args.exchangeRatesByCurrency }
         )
-      : Promise.resolve([]),
-  ]);
+      : Promise.resolve([]);
+  const mediaBuyers = new Set(mediaCorporationIds.map((id) => id.toHexString()));
+  const overlappingBuyers = manufacturingCorporationIds.some((id) =>
+    mediaBuyers.has(id.toHexString())
+  );
+  const [mediaAdvertisingIds, manufacturingAdvertisingIds] = overlappingBuyers
+    ? [await settleMedia(), await settleManufacturing()]
+    : await Promise.all([settleMedia(), settleManufacturing()]);
   return settleManufacturingDevelopmentCash(args, [
     ...mediaAdvertisingIds,
     ...manufacturingAdvertisingIds,
@@ -210,7 +237,8 @@ export async function settleManufacturingDevelopmentCash(
     )
     .toArray()) as DevelopmentCashRow[];
 
-  const corporationById = new Map(args.corporations.map((corp) => [corp._id.toString(), corp]));
+  const corporationById =
+    args.corpById ?? new Map(args.corporations.map((corp) => [corp._id.toString(), corp]));
   const snapshotById = new Map(
     args.snapshots.map((snapshot) => [snapshot.corpId.toString(), snapshot])
   );
@@ -317,7 +345,8 @@ export async function settleManufacturingDevelopmentCash(
               update: { $setOnInsert: entry },
               upsert: true,
             },
-          }))
+          })),
+          { ordered: false }
         )
       : undefined,
     creditOps.length > 0

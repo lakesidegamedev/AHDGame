@@ -22,6 +22,19 @@ const owners: SupplyOwner[] = [
   },
 ];
 const policies = resolveSupplyPolicies(owners);
+it("keeps nested recorded roots separate and excludes ownership cycles", () => {
+  const rows: SupplyOwner[] = [
+    { id: "root", totalShares: 1, holders: [{ shares: 1 }] },
+    { id: "middle", totalShares: 1, holders: [{ corporationId: "root", shares: 1 }] },
+    { id: "leaf", totalShares: 1, holders: [{ corporationId: "middle", shares: 1 }] },
+    { id: "cycleA", totalShares: 1, holders: [{ corporationId: "cycleB", shares: 1 }] },
+    { id: "cycleB", totalShares: 1, holders: [{ corporationId: "cycleA", shares: 1 }] },
+  ];
+  const members = recordedGroupRouteMembers(rows, ["group:root", "group:middle", "group:cycleA"]);
+  expect([...members.get("root")!]).toEqual(["root", "middle", "leaf"]);
+  expect([...members.get("middle")!]).toEqual(["middle", "leaf"]);
+  expect([...members.get("cycleA")!]).toEqual([]);
+});
 function allocate(overrides: Partial<Parameters<typeof allocateInternalSupply>[0]> = {}) {
   return allocateInternalSupply({
     sellers: [{ sectorId: "mine", corporationId: "parent", units: 60 }],

@@ -265,10 +265,16 @@ describe("processMinisterialOrders political-metric contribution snapshot", () =
     const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
     await processMinisterialOrders(100);
 
-    const call = db.collectionMocks.politicalCabinetContribution!.updateOne.mock.calls[0];
-    expect(call![0]).toEqual({ _id: "US" });
-    const contribution = (call![1] as { $set: { contribution: Record<string, number> } }).$set
-      .contribution;
+    const calls = db.collectionMocks.politicalCabinetContribution!.bulkWrite.mock
+      .calls[0][0] as Array<{
+      updateOne: {
+        filter: { _id: string };
+        update: { $set: { contribution: Record<string, number> } };
+      };
+    }>;
+    const call = calls.find((op) => op.updateOne.filter._id === "US");
+    expect(call).toBeDefined();
+    const contribution = call!.updateOne.update.$set.contribution;
     expect(contribution["order.safety"]).toBeGreaterThan(0);
   });
 
@@ -308,18 +314,21 @@ describe("processMinisterialOrders political-metric contribution snapshot", () =
     const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
     await processMinisterialOrders(100);
 
-    const usCall = db.collectionMocks.politicalCabinetContribution!.updateOne.mock.calls.find(
-      (c) => (c[0] as { _id: string })._id === "US"
-    );
-    expect(usCall).toBeDefined();
-    const set = (
-      usCall![1] as {
-        $set: {
-          contribution: Record<string, number>;
-          regional: Record<string, Record<string, number>>;
+    const calls = db.collectionMocks.politicalCabinetContribution!.bulkWrite.mock
+      .calls[0][0] as Array<{
+      updateOne: {
+        filter: { _id: string };
+        update: {
+          $set: {
+            contribution: Record<string, number>;
+            regional: Record<string, Record<string, number>>;
+          };
         };
-      }
-    ).$set;
+      };
+    }>;
+    const usCall = calls.find((op) => op.updateOne.filter._id === "US");
+    expect(usCall).toBeDefined();
+    const set = usCall!.updateOne.update.$set;
     expect(set.regional.CA?.["order.safety"]).toBeGreaterThan(0);
     expect(set.regional.TX).toBeUndefined();
     // National standing effects (military, tier) may also touch order.safety;
@@ -356,7 +365,10 @@ describe("processMinisterialOrders political-metric contribution snapshot", () =
     // Board countries are always in effectsByCountry via the military/estate/
     // energy/infra loops, so they may persist an empty snapshot — but a country
     // the gate excludes must never be written at all.
-    const calls = db.collectionMocks.politicalCabinetContribution!.updateOne.mock.calls;
-    expect(calls.some((c) => (c[0] as { _id: string })._id === nonPipeline)).toBe(false);
+    const calls = db.collectionMocks.politicalCabinetContribution!.bulkWrite.mock
+      .calls[0][0] as Array<{
+      updateOne: { filter: { _id: string } };
+    }>;
+    expect(calls.some((op) => op.updateOne.filter._id === nonPipeline)).toBe(false);
   });
 });

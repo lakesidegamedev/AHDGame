@@ -38,7 +38,11 @@ import { computeSharePrices, type SharePriceInput } from "@/lib/turn/corporation
 
 import { normalizedEarningsFromHistory } from "@/lib/turn/corporation/earningsRollingAverage";
 import { applyEquityMethodEarnings } from "@/lib/turn/corporation/equityMethodEarnings";
-import { fundedSectorOpsAll } from "@/lib/market/producerMarket/fundedSectorRules";
+import {
+  fundedSectorOpsAll,
+  SETTLEMENT_OWNED_SECTOR_FIELDS,
+} from "@/lib/market/producerMarket/fundedSectorRules";
+import { isStampedFundedUpdate } from "./settleSectorAccounts";
 
 import type { SettleCorpInfo } from "@/lib/turn/corporation/settleSupplyAgreements";
 
@@ -179,39 +183,45 @@ export function settleCorporationAccounts(
       const rate = fxRateForCorpFromMap(corp, context.lookups.exchangeRatesByCurrency);
       snapshot.liquidCapital += delta;
       snapshot.liquidCapitalAnchorAfterIncome += corpCapitalToAnchor(delta, code, rate);
-
-      const creditPack = computeCorporateCreditAtTurn({
-        liquidCapitalAnchor: snapshot.liquidCapitalAnchorAfterIncome,
-        incomePerTurn: snapshot.income,
-        sectorNpv: snapshot.sectorNPV,
-        bonds: context.lookups.bondsByCorpId.get(corp._id.toString()) ?? [],
-        corporationId: corp._id,
-        currentTurn: context.currentTurn,
-        bondDefaultCreditPenaltyUntilTurn: corp.bondDefaultCreditPenaltyUntilTurn,
-        previousCompositeScore: corp.creditCompositeSnapshot ?? undefined,
-        fxByCurrency: context.lookups.exchangeRatesByCurrency,
-        ceoOwnershipFraction: ceoOwnershipFraction(corp),
-        indexFundOwnershipFraction: indexFundOwnershipFraction(corp),
-        isPrivate: corp.isPrivate ?? false,
-        constructionInProgressAnchor: sumCorporateSectorConstructionInProgress(
-          context.lookups.sectorsByCorp.get(corp._id.toString()) ?? [],
-          corp._id,
-          context.currentTurn
-        ),
-        otherLiabilitiesAnchor:
-          corporateCashArrearsAnchor({
-            producerPayables: corp.producerPayables?.claims,
-            operatingByCurrency: corp.operatingCashArrearsByCurrency,
-            federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
-            fxByCurrency: context.lookups.exchangeRatesByCurrency,
-          }) + (context.lookups.corporateLoanDebtByCorpId?.get(corp._id.toString()) ?? 0),
-      });
-      snapshot.creditComposite = creditPack.creditRating.compositeScore;
-      snapshot.creditRating = creditPack.creditRating.rating;
-      update.$set.creditRatingSnapshot = creditPack.creditRating.rating;
-      update.$set.creditCompositeSnapshot = creditPack.creditRating.compositeScore;
-      update.$set.creditRatingComponents = creditPack.creditRating.components;
     }
+  }
+
+  for (let i = 0; i < context.lookups.corporations.length; i++) {
+    const corp = context.lookups.corporations[i];
+    const corpId = corp._id.toString();
+    const snapshot = context.corpSnapshots[i];
+    const creditPack = computeCorporateCreditAtTurn({
+      liquidCapitalAnchor: snapshot.liquidCapitalAnchorAfterIncome,
+      incomePerTurn: snapshot.income,
+      sectorNpv: snapshot.sectorNPV,
+      bonds: context.lookups.bondsByCorpId.get(corpId) ?? [],
+      corporationId: corp._id,
+      currentTurn: context.currentTurn,
+      bondDefaultCreditPenaltyUntilTurn: corp.bondDefaultCreditPenaltyUntilTurn,
+      previousCompositeScore: corp.creditCompositeSnapshot ?? undefined,
+      fxByCurrency: context.lookups.exchangeRatesByCurrency,
+      ceoOwnershipFraction: ceoOwnershipFraction(corp),
+      indexFundOwnershipFraction: indexFundOwnershipFraction(corp),
+      isPrivate: corp.isPrivate ?? false,
+      constructionInProgressAnchor: sumCorporateSectorConstructionInProgress(
+        context.lookups.sectorsByCorp.get(corpId) ?? [],
+        corp._id,
+        context.currentTurn
+      ),
+      otherLiabilitiesAnchor:
+        corporateCashArrearsAnchor({
+          producerPayables: corp.producerPayables?.claims,
+          operatingByCurrency: corp.operatingCashArrearsByCurrency,
+          federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
+          fxByCurrency: context.lookups.exchangeRatesByCurrency,
+        }) + (context.lookups.corporateLoanDebtByCorpId?.get(corpId) ?? 0),
+    });
+    snapshot.creditComposite = creditPack.creditRating.compositeScore;
+    snapshot.creditRating = creditPack.creditRating.rating;
+    const update = context.corpOps[i].updateOne.update;
+    update.$set.creditRatingSnapshot = creditPack.creditRating.rating;
+    update.$set.creditCompositeSnapshot = creditPack.creditRating.compositeScore;
+    update.$set.creditRatingComponents = creditPack.creditRating.components;
   }
 
   const lenderReceiptsAnchorByCorpId = new Map<string, number>();
@@ -254,7 +264,7 @@ export function settleCorporationAccounts(
   );
 
   // Build per-corp inputs for the three-component fundamental formula.
-  // Currency note: the formula operates ENTIRELY in ₳ — previousSharePrice is
+  // Currency note: the formula operates ENTIRELY in ₳ - previousSharePrice is
   // normalized to ₳ on the way in, and finalPrices comes back in ₳;
   // re-denominate to home currency only at the persistence boundary below.
   const subsidiaryCountByParentId = formalizedSubsidiaryCountByParentId(
@@ -344,22 +354,52 @@ export function settleCorporationAccounts(
   }
 
   if (funded && context.fundedDaily.size > 0) {
-    const kept = fundedSectorOpsAll(
-      context.sectorOps as Parameters<typeof fundedSectorOpsAll>[0],
-      new Map(
-        [...context.fundedDaily].map(([sectorId, daily]) => [
-          sectorId,
-          {
-            receipt: funded.receiptsBySectorId.get(sectorId)!,
-            result: context.fundedResults.get(sectorId)!,
-            daily,
-            valuationProfitHistory: context.fundedProfitHistory.get(sectorId),
-          },
-        ])
-      ),
-      TURNS_PER_DAY
-    );
-    context.sectorOps.splice(0, context.sectorOps.length, ...(kept as typeof context.sectorOps));
+    const stampedIds = new Set<string>();
+    const owned = new Set(SETTLEMENT_OWNED_SECTOR_FIELDS);
+    let needsFiltering = false;
+    for (const op of context.sectorOps) {
+      const id = op.updateOne.filter._id.toHexString();
+      if (!context.fundedDaily.has(id)) continue;
+      const update = op.updateOne.update;
+      if (isStampedFundedUpdate(update)) {
+        stampedIds.add(id);
+        continue;
+      }
+      let hasFields = false;
+      for (const fields of Object.values(update)) {
+        if (!fields) continue;
+        for (const field of Object.keys(fields)) {
+          hasFields = true;
+          const dot = field.indexOf(".");
+          if (!owned.has(dot < 0 ? field : field.slice(0, dot))) continue;
+          needsFiltering = true;
+          break;
+        }
+        if (needsFiltering) break;
+      }
+      if (needsFiltering || !hasFields) {
+        needsFiltering = true;
+        break;
+      }
+    }
+    if (needsFiltering || stampedIds.size !== context.fundedDaily.size) {
+      const kept = fundedSectorOpsAll(
+        context.sectorOps as Parameters<typeof fundedSectorOpsAll>[0],
+        new Map(
+          [...context.fundedDaily].map(([sectorId, daily]) => [
+            sectorId,
+            {
+              receipt: funded.receiptsBySectorId.get(sectorId)!,
+              result: context.fundedResults.get(sectorId)!,
+              daily,
+              valuationProfitHistory: context.fundedProfitHistory.get(sectorId),
+            },
+          ])
+        ),
+        TURNS_PER_DAY
+      );
+      context.sectorOps.splice(0, context.sectorOps.length, ...(kept as typeof context.sectorOps));
+    }
   }
 
   return {

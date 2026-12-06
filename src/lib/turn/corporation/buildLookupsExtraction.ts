@@ -683,7 +683,8 @@ export async function buildExtractionAndPortfolioLookups({
               gameState,
               undefined,
               resetBoards,
-              cabinetEffects
+              cabinetEffects,
+              { modifiersOnly: true }
             ),
           ] as const
       )

@@ -55,7 +55,12 @@ import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
 import { readPoolForPrimary } from "@/lib/bonds/primaryMarket";
-import { loadPrimaryAccounting, primarySettlementExists } from "./sovereignPrimarySettlement";
+import {
+  existingPrimarySettlementKeys,
+  loadPrimaryAccounting,
+  poolCashPerFace,
+  primarySettlementExists,
+} from "./sovereignPrimarySettlement";
 import {
   sumOutstandingSovereignPrincipal,
   sovereignDebtTerms,
@@ -80,6 +85,7 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { bondMarketPoolsCollection } from "@/lib/db/repositories/bondMarketPools";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { runInLanes } from "@/lib/turn/settlementLanes";
@@ -605,9 +611,12 @@ export async function issueScheduledSovereignBondSeries(
   // doc, and the scheduler would otherwise keep rolling over its debt.
   const configuredCountries: CountryId[] = await getRegisteredCountryIds(db);
   const budgets = await federalBudgetCollection(db)
-    .find({
-      _id: { $in: configuredCountries.map((countryId) => getNationalBudgetId(countryId)) },
-    })
+    .find(
+      {
+        _id: { $in: configuredCountries.map((countryId) => getNationalBudgetId(countryId)) },
+      },
+      { projection: { settledKeys: 0 } }
+    )
     .toArray();
 
   const budgetByCountry = new Map<CountryId, FederalBudget>();
@@ -624,30 +633,118 @@ export async function issueScheduledSovereignBondSeries(
   const sovereignCountries = configuredCountries.filter((countryId) =>
     budgetByCountry.has(countryId)
   );
-  // Long-tenor worlds: every country's recent policy-rate history in one read,
-  // for the debt manager's maturity mix.
-  const rateHistoryByCountry = new Map<CountryId, number[]>();
-  if (longTenors && sovereignCountries.length > 0) {
-    const banks = await centralBanksCollection(db)
+  const issuanceKeys = sovereignCountries.map(
+    (countryId) => `sovereign-primary:scheduled:${countryId}:${turn}`
+  );
+  const [recordedKeys, projectedBonds, pools] = await Promise.all([
+    existingPrimarySettlementKeys(db, issuanceKeys),
+    bondsCollection(db)
+      .find(
+        {
+          issuerType: "sovereign",
+          countryId: { $in: sovereignCountries },
+          $or: [
+            { matured: false, defaulted: false },
+            { issuedAtTurn: turn, reconcile: { $ne: true } },
+          ],
+        },
+        {
+          projection: {
+            countryId: 1,
+            maturityTurn: 1,
+            totalIssued: 1,
+            publicFloat: 1,
+            issuedAtTurn: 1,
+            reconcile: 1,
+            matured: 1,
+            defaulted: 1,
+          },
+        }
+      )
+      .toArray(),
+    bondMarketPoolsCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            cashLocal: 1,
+            targetCashLocal: 1,
+            m2Local: 1,
+            appetiteByCountry: 1,
+            liquidityTargetLocal: 1,
+          },
+        }
+      )
+      .toArray(),
+  ]);
+  const bondsByCountry = new Map<CountryId, Bond[]>();
+  for (const bond of projectedBonds) {
+    if (!bond.countryId) continue;
+    const list = bondsByCountry.get(bond.countryId) ?? [];
+    list.push(bond);
+    bondsByCountry.set(bond.countryId, list);
+  }
+  const poolByCurrency = new Map(pools.map((pool) => [pool._id, { ...pool }]));
+  const [banks, nationalCorporations, spreadEntries] = await Promise.all([
+    centralBanksCollection(db)
       .find(
         { _id: { $in: [...new Set(sovereignCountries.map((countryId) => getBankId(countryId)))] } },
-        { projection: { interestRateHistory: { $slice: -DEBT_MANAGER_RATE_HISTORY_TURNS } } }
+        {
+          projection: {
+            primeRate: 1,
+            chairInfamy: 1,
+            chairMode: 1,
+            chairControlsLocked: 1,
+            chairCharacterId: 1,
+            ...(longTenors
+              ? { interestRateHistory: { $slice: -DEBT_MANAGER_RATE_HISTORY_TURNS } }
+              : {}),
+          },
+        }
       )
-      .toArray();
-    const historyByBank = new Map(
-      banks.map((bank) => [bank._id, (bank.interestRateHistory ?? []).map((point) => point.rate)])
-    );
-    // A shared bank (a currency union) gives each member the same history.
-    for (const countryId of sovereignCountries) {
-      const history = historyByBank.get(getBankId(countryId));
-      if (history) rateHistoryByCountry.set(countryId, history);
-    }
+      .toArray(),
+    corporationsCollection(db)
+      .find(
+        { countryOwnerId: { $in: sovereignCountries } },
+        { projection: { countryOwnerId: 1, isPrimaryNationalCorporation: 1, name: 1 } }
+      )
+      .toArray(),
+    Promise.all(
+      sovereignCountries.map(
+        async (countryId) =>
+          [countryId, await loadDemocraticSovereignSpread(db, countryId)] as const
+      )
+    ),
+  ]);
+  const bankById = new Map(banks.map((bank) => [bank._id, bank]));
+  const corporationByCountry = new Map<
+    CountryId,
+    Pick<Corporation, "_id" | "name" | "isPrimaryNationalCorporation">
+  >();
+  nationalCorporations.sort((a, b) => String(a._id).localeCompare(String(b._id)));
+  for (const corp of nationalCorporations) {
+    if (!corp.countryOwnerId) continue;
+    const current = corporationByCountry.get(corp.countryOwnerId);
+    if (
+      !current ||
+      (corp.isPrimaryNationalCorporation === true && current.isPrimaryNationalCorporation !== true)
+    )
+      corporationByCountry.set(corp.countryOwnerId, corp);
+  }
+  const spreadByCountry = new Map(spreadEntries);
+  const rateHistoryByCountry = new Map<CountryId, number[]>();
+  if (longTenors) {
+    for (const countryId of sovereignCountries)
+      rateHistoryByCountry.set(
+        countryId,
+        (bankById.get(getBankId(countryId))?.interestRateHistory ?? []).map((point) => point.rate)
+      );
   }
   const issueCountry = async (countryId: CountryId): Promise<number> => {
     const budget = budgetByCountry.get(countryId);
     if (!budget) return 0;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
-    if (await primarySettlementExists(db, key)) return 0;
+    if (recordedKeys.has(key) && (await primarySettlementExists(db, key))) return 0;
 
     // Derived, not read: `surplus` is a cache of `revenue.total - spending.total`
     // that drifts intra-turn through every writer's read-modify-write (same
@@ -660,7 +757,15 @@ export async function issueScheduledSovereignBondSeries(
     // is refinanced by new issuance, so bond market supply stays stable even
     // when the budget is in surplus. Without rollover, surplus countries would
     // see their bond float drain to zero as existing issues mature.
-    const rolloverAmount = await calculateSovereignRolloverAmount(db, countryId, turn);
+    const currency = resolveCountryCurrencyCode(budget) ?? COUNTRY_CURRENCY_MAP[countryId] ?? "USD";
+    const pool = poolByCurrency.get(currency);
+    const countryBonds = bondsByCountry.get(countryId) ?? [];
+    const rolloverAmount = sovereignRolloverFromBonds(
+      countryBonds.filter((bond) => bond.matured === false && bond.defaulted === false),
+      budget.debt?.principal,
+      turn,
+      publicFloatNovationShare(pool?.appetiteByCountry?.[countryId])
+    );
     const issueAmount = deficitAmount + rolloverAmount;
     if (issueAmount < BOND_UNIT_FACE_VALUE) return 0;
 
@@ -670,33 +775,15 @@ export async function issueScheduledSovereignBondSeries(
     // deficit/rollover issuance for that quarter.
     // Also guard against ANY non-reconcile sovereign bond issued this turn,
     // since staggered issuance may issue multiple maturities in one turn.
-    const existingSeries = await bondsCollection(db).findOne({
-      issuerType: "sovereign",
-      countryId,
-      issuedAtTurn: turn,
-      reconcile: { $ne: true },
-    });
+    const existingSeries = countryBonds.some(
+      (bond) => bond.issuedAtTurn === turn && bond.reconcile !== true
+    );
     if (existingSeries) return 0;
 
-    const budgetId = getNationalBudgetId(countryId);
-    const [budgetDoc, centralBank, countryCorporation, democraticSpreadPp] = await Promise.all([
-      federalBudgetCollection(db).findOne({ _id: budgetId }),
-      centralBanksCollection(db).findOne(
-        { _id: getBankId(countryId) },
-        {
-          projection: {
-            primeRate: 1,
-            chairInfamy: 1,
-            chairMode: 1,
-            chairControlsLocked: 1,
-            chairCharacterId: 1,
-          },
-        }
-      ),
-      findPrimaryNationalCorporation(db, countryId),
-      loadDemocraticSovereignSpread(db, countryId),
-    ]);
-    if (!budgetDoc) return 0;
+    const centralBank = bankById.get(getBankId(countryId)) ?? null;
+    const countryCorporation = corporationByCountry.get(countryId) ?? null;
+    const democraticSpreadPp = spreadByCountry.get(countryId) ?? 0;
+    const budgetDoc = budget;
 
     const primeRate =
       centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
@@ -755,7 +842,15 @@ export async function issueScheduledSovereignBondSeries(
         centralBank,
         bondDocs,
         accounting,
+        scheduledPool: pool ?? null,
+        settlementKnownAbsent: true,
       });
+      if (pool) {
+        pool.cashLocal -=
+          funded.reduce((sum, bond) => sum + bond.publicFloat, 0) *
+          BOND_UNIT_FACE_VALUE *
+          poolCashPerFace(accounting, countryId);
+      }
       return funded.length;
     }
     return 0;

@@ -66,6 +66,7 @@ export type DepositTaker = {
 export type BankPassCaches = {
   referenceContext?: IncomePayoutReferenceContext;
   depositInterestEntries?: TxInput[];
+  npcLoanInterestEntries?: TxInput[];
   namedLoansByBank?: ReadonlyMap<string, readonly BankLoan[]>;
   eraUnitScale?: number;
   npcShareByBankId: Map<string, number>;
@@ -142,10 +143,13 @@ export async function processOneBank(
   };
 
   // Re-check idempotency against live doc (concurrent / retry safety).
-  const live = await corporationsCollection(db).findOne(
-    { _id: corp._id },
-    { projection: { liquidCapital: 1, bankCharter: 1, countryId: 1 } }
-  );
+  const live =
+    caches.namedLoansByBank && !caches.namedLoansByBank.has(bankIdHex)
+      ? corp
+      : await corporationsCollection(db).findOne(
+          { _id: corp._id },
+          { projection: { liquidCapital: 1, bankCharter: 1, countryId: 1 } }
+        );
   if (!live?.bankCharter || live.bankCharter.lastBankingTurn === turn) {
     return result;
   }
@@ -590,7 +594,8 @@ export async function processOneBank(
         lendingProfile: charter.lendingProfile,
       },
       caches.npcBulkInputsByBank?.get(bankIdHex),
-      caches.txThresholds
+      caches.txThresholds,
+      caches.npcLoanInterestEntries
     )
   );
   cashReserves = bulkResult.cashReserves;

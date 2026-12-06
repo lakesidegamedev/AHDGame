@@ -250,6 +250,10 @@ export async function creditIncomeAfterTax(
         characters: [] as AnyBulkWriteOperation<IncomeWallet>[],
         imperialCharacters: [] as AnyBulkWriteOperation<IncomeWallet>[],
       };
+      const lastWalletIncrementByActor = new Map<
+        string,
+        { increments: Record<string, number>; tier: "low" | "middle" | "high" | undefined }
+      >();
       const savingsOps: AnyBulkWriteOperation<Document>[] = [];
       const bankOps: AnyBulkWriteOperation<Document>[] = [];
       const centralBankOps: AnyBulkWriteOperation<Document>[] = [];
@@ -403,33 +407,48 @@ export async function creditIncomeAfterTax(
         const path =
           credit.destination ??
           (state?.forexEnabled ? "currencyBalances.personal." + credit.currency : "cashOnHand");
-        walletOps[credit.ownerCollection].push({
-          updateOne: {
-            filter: { _id: credit.characterId },
-            update: {
-              ...(context ? { $set: { incomeTier: context.tier } } : {}),
-              ...(credit.settledReceipt
-                ? {
-                    $push: {
-                      settledKeys: {
-                        $each: [credit.settledReceipt.key],
-                        $slice: -credit.settledReceipt.cap,
+        const increments = {
+          [path]: plan.net,
+          ...(credit.interest
+            ? { ["currencyBalances.interestEarned." + credit.currency]: credit.gross }
+            : {}),
+          ...(credit.interest?.pendingPath ? { [credit.interest.pendingPath]: -credit.gross } : {}),
+        };
+        const lastWalletIncrement = lastWalletIncrementByActor.get(actorKey);
+        if (
+          !credit.settledReceipt &&
+          lastWalletIncrement !== undefined &&
+          lastWalletIncrement.tier === context?.tier &&
+          Object.keys(increments).every((key) => !(key in lastWalletIncrement.increments))
+        ) {
+          Object.assign(lastWalletIncrement.increments, increments);
+        } else {
+          walletOps[credit.ownerCollection].push({
+            updateOne: {
+              filter: { _id: credit.characterId },
+              update: {
+                ...(context ? { $set: { incomeTier: context.tier } } : {}),
+                ...(credit.settledReceipt
+                  ? {
+                      $push: {
+                        settledKeys: {
+                          $each: [credit.settledReceipt.key],
+                          $slice: -credit.settledReceipt.cap,
+                        },
                       },
-                    },
-                  }
-                : {}),
-              $inc: {
-                [path]: plan.net,
-                ...(credit.interest
-                  ? { ["currencyBalances.interestEarned." + credit.currency]: credit.gross }
+                    }
                   : {}),
-                ...(credit.interest?.pendingPath
-                  ? { [credit.interest.pendingPath]: -credit.gross }
-                  : {}),
+                $inc: increments,
               },
             },
-          },
-        });
+          });
+          if (credit.settledReceipt) lastWalletIncrementByActor.delete(actorKey);
+          else
+            lastWalletIncrementByActor.set(actorKey, {
+              increments,
+              tier: context?.tier,
+            });
+        }
         if (credit.interest?.authoritative) {
           savingsOps.push({
             updateOne: {
@@ -576,6 +595,16 @@ export async function creditIncomeAfterTax(
       if (assessments.length)
         await playerIncomeTaxAssessmentsCollection<Assessment>(db).bulkWrite(assessments, {
           session,
+          ordered:
+            new Set(
+              assessments.map((operation) =>
+                "insertOne" in operation
+                  ? operation.insertOne.document._id
+                  : "updateOne" in operation
+                    ? operation.updateOne.filter._id
+                    : undefined
+              )
+            ).size !== assessments.length,
         });
       const nationalOps = [...national]
         .filter(([, row]) => row.amount > 0)
@@ -591,7 +620,10 @@ export async function creditIncomeAfterTax(
           },
         }));
       if (nationalOps.length) {
-        const saved = await federalBudgetCollection(db).bulkWrite(nationalOps, { session });
+        const saved = await federalBudgetCollection(db).bulkWrite(nationalOps, {
+          session,
+          ordered: false,
+        });
         if (saved.matchedCount !== nationalOps.length)
           throw new Error("Income tax national treasury unavailable");
       }
@@ -603,12 +635,12 @@ export async function creditIncomeAfterTax(
       if (logs.length)
         await financialTxLogCollection<Document>(db).bulkWrite(
           logs.map((document) => ({ insertOne: { document } })),
-          { session }
+          { session, ordered: false }
         );
       if (ledger.length)
         await ledgerEntriesCollection<Document>(db).bulkWrite(
           ledger.map((document) => ({ insertOne: { document } })),
-          { session }
+          { session, ordered: false }
         );
       const receipt: PayoutReceipt = {
         _id: receiptId,

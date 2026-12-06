@@ -56,7 +56,10 @@ import { ceoOwnershipFraction } from "@/lib/corporations/ceoOwnership";
 import { bankEquity } from "@/lib/banking/balanceSheet";
 import { bankNpvFromPerTurnIncome } from "@/lib/banking/valuation";
 import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/sovereignClaims";
-import { applyPriceMultipliers } from "@/lib/corporations/applyPriceMultipliers";
+import {
+  applyPriceMultipliers,
+  loadPriceMultiplierContext,
+} from "@/lib/corporations/applyPriceMultipliers";
 import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
 import {
   buildBondAndImfPortfolioAnchorByCorpId,
@@ -135,8 +138,10 @@ async function loadSharePriceRecomputeLookups(
             projection: {
               countryId: 1,
               countryOwnerId: 1,
+              headquartersState: 1,
               federationPendingHeadquartersId: 1,
               type: 1,
+              secondaryType: 1,
               liquidCurrencyCode: 1,
               liquidCapital: 1,
               sharePrice: 1,
@@ -150,6 +155,10 @@ async function loadSharePriceRecomputeLookups(
               subsidiaryFormalizedAtTurn: 1,
               superShareMultiplier: 1,
               publicFloat: 1,
+              priceMultiplierRevision: 1,
+              orderFlowMultiplier: 1,
+              orderFlowWindowBuyValue: 1,
+              orderFlowWindowSellValue: 1,
               pendingShareIssuance: 1,
               pendingIpoShares: 1,
               earningsHistory: 1,
@@ -303,6 +312,7 @@ async function loadSharePriceRecomputeLookups(
       : new Map<string, number>();
 
   return {
+    rawCorporations,
     corporations,
     sectors,
     sectorsByCorp,
@@ -330,6 +340,9 @@ export async function recomputeSharePricesAfterBondTurn(
   const gameStateRead = getGameStateCore(database);
   const lookupsRead = loadSharePriceRecomputeLookups(database, gameStateRead);
   const marketModeRead = getMarketSystemModeForDb(database);
+  const multiplierContextRead = options?.applyMultipliers
+    ? loadPriceMultiplierContext(database)
+    : Promise.resolve(undefined);
 
   const historiesRead = corporationHistoryCollection(database)
     .find({ turn: { $gte: turn - TRAILING_GROWTH_WINDOW_TURNS, $lte: turn } })
@@ -358,11 +371,12 @@ export async function recomputeSharePricesAfterBondTurn(
       cashSnapshotAt: 1,
     })
     .toArray();
-  const [gameState, marketMode, lookups, historyRows] = await Promise.all([
+  const [gameState, marketMode, lookups, historyRows, multiplierContext] = await Promise.all([
     gameStateRead,
     marketModeRead,
     lookupsRead,
     historiesRead,
+    multiplierContextRead,
   ]);
   options?.onLoadedSectors?.(lookups.sectors);
   if (lookups.corporations.length === 0) return { corpsRepriced: 0, corpsSkipped: 0 };
@@ -636,21 +650,29 @@ export async function recomputeSharePricesAfterBondTurn(
   }
 
   if (corpOps.length > 0) {
+    const multiplierOps: AnyBulkWriteOperation<Corporation>[] = [];
     if (options?.applyMultipliers) {
       await applyPriceMultipliers(database, {
+        preloadedCorps: lookups.rawCorporations.filter(
+          (corp) => corp.fundamentalSharePrice !== undefined
+        ),
+        preloadedContext: multiplierContext,
         preloadedSectors: lookups.sectors,
-        operations: corpOps,
+        operations: multiplierOps,
         fundamentalPrices,
       });
     }
     const [corpResult] = await Promise.all([
       corporationsCollection(database).bulkWrite(corpOps, {
-        ordered: options?.applyMultipliers === true,
+        ordered: false,
       }),
       histOps.length > 0
         ? corporationHistoryCollection(database).bulkWrite(histOps, { ordered: false })
         : null,
     ]);
+    if (multiplierOps.length > 0) {
+      await corporationsCollection(database).bulkWrite(multiplierOps, { ordered: false });
+    }
     return {
       corpsRepriced: Math.min(corpResult.matchedCount, fundamentalPrices.size),
       corpsSkipped:

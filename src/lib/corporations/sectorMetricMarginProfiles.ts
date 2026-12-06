@@ -72,7 +72,38 @@ interface ResolvedMetricSignal {
   rawValue: number;
   baseModifier: number;
   channelWeights: Array<[SectorMetricMarginChannel, number]>;
+  channelIndices: Uint8Array;
+  channelWeightValues: Float64Array;
   rationale: string;
+}
+
+const CHANNEL_INDEX = new Map(
+  SECTOR_METRIC_MARGIN_CHANNELS.map((channel, index) => [channel, index])
+);
+const packProfile = (profile: ChannelWeights) => {
+  const weights = new Float64Array(SECTOR_METRIC_MARGIN_CHANNELS.length);
+  weights.fill(Number.NaN);
+  for (const [channel, weight] of Object.entries(profile))
+    weights[CHANNEL_INDEX.get(channel as SectorMetricMarginChannel)!] = weight;
+  return weights;
+};
+let marginValues = new Float64Array(256);
+let marginChannels = new Uint8Array(256);
+let marginMetrics = new Uint16Array(256);
+const channelTotalsScratch = new Float64Array(SECTOR_METRIC_MARGIN_CHANNELS.length);
+let metricTotalsScratch = new Float64Array(256);
+
+function ensureMarginCapacity(length: number): void {
+  if (length <= marginValues.length) return;
+  const capacity = Math.max(length, marginValues.length * 2);
+  marginValues = new Float64Array(capacity);
+  marginChannels = new Uint8Array(capacity);
+  marginMetrics = new Uint16Array(capacity);
+}
+
+function ensureMetricCapacity(length: number): void {
+  if (length > metricTotalsScratch.length)
+    metricTotalsScratch = new Float64Array(Math.max(length, metricTotalsScratch.length * 2));
 }
 
 const ZERO_PROFILE: Record<SectorMetricMarginChannel, number> =
@@ -806,6 +837,12 @@ const STRATEGY_IDS_BY_SECTOR = new Map(
     new Set(strategies.map((strategy) => strategy.id)),
   ])
 );
+const PACKED_SECTOR_PROFILES = new Map(
+  Object.entries(SECTOR_CHANNEL_PROFILES).map(([key, profile]) => [key, packProfile(profile)])
+);
+const PACKED_STRATEGY_OVERRIDES = new Map(
+  Object.entries(STRATEGY_CHANNEL_OVERRIDES).map(([key, profile]) => [key, packProfile(profile)])
+);
 
 // The metric value and its normalized base modifier are identical for every
 // sector in a state during one turn. Cache that state-only work separately from
@@ -873,6 +910,9 @@ function resolveStateMetricSignals(input: StateMetricMarginInput): ResolvedMetri
           : overlay!.modifier;
       if (baseModifier === 0) continue;
 
+      const channelWeights = Object.entries(signal.channels) as Array<
+        [SectorMetricMarginChannel, number]
+      >;
       signals.push({
         metricKey: key,
         category: category.id,
@@ -880,9 +920,9 @@ function resolveStateMetricSignals(input: StateMetricMarginInput): ResolvedMetri
         label: definition.shortName ?? definition.name,
         rawValue: storedValue ?? overlay!.rawValue,
         baseModifier,
-        channelWeights: Object.entries(signal.channels) as Array<
-          [SectorMetricMarginChannel, number]
-        >,
+        channelWeights,
+        channelIndices: Uint8Array.from(channelWeights, ([channel]) => CHANNEL_INDEX.get(channel)!),
+        channelWeightValues: Float64Array.from(channelWeights, ([, weight]) => weight),
         rationale: signal.rationale,
       });
     }
@@ -909,64 +949,83 @@ export function computeStateMetricMarginTotals(
   const cached = metrics ? TOTALS_MEMO.get(metrics)?.get(overlay)?.get(key) : undefined;
   if (cached) return cached;
 
-  const baseProfile = SECTOR_CHANNEL_PROFILES[input.sectorType];
+  const baseProfile = PACKED_SECTOR_PROFILES.get(input.sectorType);
   const targetStrategy = input.strategyId ?? "standard";
   const targetExists = STRATEGY_IDS_BY_SECTOR.get(input.sectorType)?.has(targetStrategy);
-  const targetOverride =
-    STRATEGY_CHANNEL_OVERRIDES[`${input.sectorType}.${targetExists ? targetStrategy : "standard"}`];
+  const targetOverride = PACKED_STRATEGY_OVERRIDES.get(
+    `${input.sectorType}.${targetExists ? targetStrategy : "standard"}`
+  );
   const transition = !!input.transitionFromStrategyId && input.transitionProgress != null;
   const sourceStrategy = input.transitionFromStrategyId ?? "standard";
   const sourceExists =
     transition && STRATEGY_IDS_BY_SECTOR.get(input.sectorType)?.has(sourceStrategy);
   const sourceOverride = transition
-    ? STRATEGY_CHANNEL_OVERRIDES[
+    ? PACKED_STRATEGY_OVERRIDES.get(
         `${input.sectorType}.${sourceExists ? sourceStrategy : "standard"}`
-      ]
+      )
     : undefined;
   const progress = clamp(input.transitionProgress ?? 0, 0, 1);
-  const values: number[] = [];
-  const metricKeys: string[] = [];
-  const channels: SectorMetricMarginChannel[] = [];
-  const metricTotals = new Map<string, number>();
-  for (const signal of resolveStateMetricSignals(input)) {
-    for (const [channel, channelWeight] of signal.channelWeights) {
-      const targetWeight = targetOverride?.[channel] ?? baseProfile?.[channel] ?? 0;
-      const sourceWeight = sourceOverride?.[channel] ?? baseProfile?.[channel] ?? 0;
+  const signals = resolveStateMetricSignals(input);
+  ensureMetricCapacity(signals.length);
+  metricTotalsScratch.fill(0, 0, signals.length);
+  let count = 0;
+  for (let metricIndex = 0; metricIndex < signals.length; metricIndex++) {
+    const signal = signals[metricIndex];
+    for (let row = 0; row < signal.channelIndices.length; row++) {
+      const channel = signal.channelIndices[row];
+      const channelWeight = signal.channelWeightValues[row];
+      const target = targetOverride?.[channel];
+      const source = sourceOverride?.[channel];
+      const base = baseProfile?.[channel];
+      const targetWeight =
+        target !== undefined && !Number.isNaN(target)
+          ? target
+          : base !== undefined && !Number.isNaN(base)
+            ? base
+            : 0;
+      const sourceWeight =
+        source !== undefined && !Number.isNaN(source)
+          ? source
+          : base !== undefined && !Number.isNaN(base)
+            ? base
+            : 0;
       const strategyWeight = transition
         ? sourceWeight * (1 - progress) + targetWeight * progress
         : targetWeight;
       if (strategyWeight === 0 || channelWeight === 0) continue;
       const value = signal.baseModifier * channelWeight * strategyWeight;
-      values.push(value);
-      metricKeys.push(signal.metricKey);
-      channels.push(channel);
-      metricTotals.set(signal.metricKey, (metricTotals.get(signal.metricKey) ?? 0) + value);
+      ensureMarginCapacity(count + 1);
+      marginValues[count] = value;
+      marginChannels[count] = channel;
+      marginMetrics[count] = metricIndex;
+      count++;
+      metricTotalsScratch[metricIndex] += value;
     }
   }
-  const channelTotals = new Map<SectorMetricMarginChannel, number>();
-  for (let i = 0; i < values.length; i++) {
-    const total = metricTotals.get(metricKeys[i]) ?? 0;
+  channelTotalsScratch.fill(0);
+  for (let i = 0; i < count; i++) {
+    const total = metricTotalsScratch[marginMetrics[i]];
     const scaled =
-      values[i] *
+      marginValues[i] *
       (Math.abs(total) > STATE_METRIC_PER_METRIC_CAP
         ? STATE_METRIC_PER_METRIC_CAP / Math.abs(total)
         : 1);
-    values[i] = scaled;
-    channelTotals.set(channels[i], (channelTotals.get(channels[i]) ?? 0) + scaled);
+    marginValues[i] = scaled;
+    channelTotalsScratch[marginChannels[i]] += scaled;
   }
   let total = 0;
-  for (let i = 0; i < values.length; i++) {
-    const channelTotal = channelTotals.get(channels[i]) ?? 0;
-    values[i] *=
+  for (let i = 0; i < count; i++) {
+    const channelTotal = channelTotalsScratch[marginChannels[i]];
+    marginValues[i] *=
       Math.abs(channelTotal) > STATE_METRIC_PER_CHANNEL_CAP
         ? STATE_METRIC_PER_CHANNEL_CAP / Math.abs(channelTotal)
         : 1;
-    total += values[i];
+    total += marginValues[i];
   }
   const scale =
     Math.abs(total) > STATE_METRIC_TOTAL_CAP ? STATE_METRIC_TOTAL_CAP / Math.abs(total) : 1;
   let capped = 0;
-  for (const value of values) capped += value * scale;
+  for (let i = 0; i < count; i++) capped += marginValues[i] * scale;
   const result = {
     cappedTotal: round(clamp(capped, -STATE_METRIC_TOTAL_CAP, STATE_METRIC_TOTAL_CAP)),
     legacyTotal: skipLegacyTotal ? 0 : round(legacyStateMetricTotal(input.sectorType, metrics)),

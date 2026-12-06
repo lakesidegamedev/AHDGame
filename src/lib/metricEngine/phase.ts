@@ -822,11 +822,11 @@ export async function runMetricEngine(
   ...args: Parameters<typeof prepareRunMetricEngine>
 ): Promise<number> {
   const [db, turn] = args;
-  return withTurnValueSettlement(db, "macro-metric-engine", turn, async (db) => {
-    const prepared = await prepareRunMetricEngine(db, turn);
-    if (prepared.kind === "early") return prepared.value;
-    return settleMetricStates(prepared.context);
-  });
+  const prepared = await prepareRunMetricEngine(db, turn);
+  if (prepared.kind === "early") return prepared.value;
+  return withTurnValueSettlement(db, "macro-metric-engine", turn, async (txDb) =>
+    settleMetricStates({ ...prepared.context, db: txDb })
+  );
 }
 
 /**
