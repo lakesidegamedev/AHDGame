@@ -237,7 +237,10 @@ impl BinPool {
 struct PoolLevel {
     price: f64,
     pool: BinPool,
+    summary_order: Vec<u32>,
     accrued_sold: Vec<f64>,
+    country_shares: Option<Vec<(u32, f64)>>,
+    has_internal_price: bool,
     single_seller_country: u32, // NONE if mixed or missing
     single_seller_country_computed: bool,
 }
@@ -650,6 +653,7 @@ struct FairScratch {
     active_members: Vec<usize>,
     live_cohort_members: Vec<Vec<usize>>,
     pools: Vec<BinPool>,
+    internal_maps: Vec<FxHashMap<u32, Vec<(u32, f64)>>>,
     country_map: IndexMap<u32, f64>,
     country_rows: Vec<Vec<(u32, f64)>>,
 }
@@ -850,8 +854,7 @@ impl BinMarket {
                     .iter()
                     .find(|level| level.price == fill.unit_price)
                 {
-                    candidates.extend_from_slice(&level.pool.offer_idxs);
-                    candidates.sort_by_key(|&fi| self.offer_id_rank[fi as usize]);
+                    candidates.extend_from_slice(&level.summary_order);
                 }
             } else {
                 candidates.extend_from_slice(&self.lane_offers_sorted[lane]);
@@ -1041,6 +1044,7 @@ impl BinMarket {
             for level in levels {
                 level.pool.reset(&self.offer_avail_open);
                 level.accrued_sold.clear();
+                level.country_shares = None;
             }
         }
         self.offer_sold.fill(0.0);
@@ -1585,6 +1589,7 @@ impl BinMarket {
         let lvl = &mut self.lane_levels[lane as usize][li as usize];
         lvl.pool
             .set_remaining_pos(pos as usize, units, &mut lvl.accrued_sold);
+        lvl.country_shares = None;
     }
 
     #[inline]
@@ -2365,6 +2370,7 @@ impl BinMarket {
                 }
             }
             self.lane_levels[lane][level_idx].pool.take(take);
+            self.lane_levels[lane][level_idx].country_shares = None;
         }
         let buyer_acct = self.order_acct[oi];
         self.budgets[buyer_acct as usize] = (self.budgets[buyer_acct as usize] - amount).max(0.0);
@@ -2671,6 +2677,9 @@ impl BinMarket {
                     &topology.cohorts_by_level[li]
                 };
                 for (cohort_pos, (cid, sups)) in suppliers.iter().enumerate() {
+                    if scratch.live_cohort_members[*cid].is_empty() {
+                        continue;
+                    }
                     let supplier_kind = if let Some(epoch) = curve_epoch {
                         let mut supplier_rows = scratch.supplier_rows.pop().unwrap_or_default();
                         supplier_rows.clear();
@@ -2697,7 +2706,7 @@ impl BinMarket {
                         stock: None,
                         stock_total_open: 0.0,
                         countries: scratch.country_rows.pop().unwrap_or_default(),
-                        internal: FxHashMap::default(),
+                        internal: scratch.internal_maps.pop().unwrap_or_default(),
                         seller_country: NONE,
                         sup_set_idx: NONE,
                     });
@@ -2714,7 +2723,7 @@ impl BinMarket {
                     stock: None,
                     stock_total_open: 0.0,
                     countries: scratch.country_rows.pop().unwrap_or_default(),
-                    internal: FxHashMap::default(),
+                    internal: scratch.internal_maps.pop().unwrap_or_default(),
                     seller_country: NONE,
                     sup_set_idx: NONE,
                 });
@@ -2728,6 +2737,17 @@ impl BinMarket {
                 let is_sup = lv.suppliers.as_slice(topology).is_some();
                 if is_sup {
                     has_routed_suppliers = true;
+                }
+                if !is_sup && self.tracked {
+                    let level = &self.lane_levels[lane][li];
+                    if !level.has_internal_price {
+                        if let Some(shares) = &level.country_shares {
+                            lv.countries.clear();
+                            lv.countries.extend_from_slice(shares);
+                            lv.stock_total_open = level.pool.total;
+                            continue;
+                        }
+                    }
                 }
                 let sellers_slice = lv
                     .suppliers
@@ -2779,6 +2799,9 @@ impl BinMarket {
                     lv.countries.clear();
                     lv.countries
                         .extend(c_map.iter().map(|(&country, &units)| (country, units)));
+                    if !is_sup && !self.lane_levels[lane][li].has_internal_price {
+                        self.lane_levels[lane][li].country_shares = Some(lv.countries.clone());
+                    }
                 }
             }
 
@@ -3125,6 +3148,7 @@ impl BinMarket {
                             }
                         }
                         self.lane_levels[lane][li].pool.take(take);
+                        self.lane_levels[lane][li].country_shares = None;
                     }
 
                     self.budgets[acct as usize] = (self.budgets[acct as usize] - amount).max(0.0);
@@ -3185,6 +3209,8 @@ impl BinMarket {
                 if let Some(stock) = lv.stock.take() {
                     scratch.pools.push(stock);
                 }
+                lv.internal.clear();
+                scratch.internal_maps.push(std::mem::take(&mut lv.internal));
                 scratch.country_rows.push(std::mem::take(&mut lv.countries));
                 if let Some(suppliers) = lv.suppliers.take_dynamic() {
                     scratch.supplier_rows.push(suppliers);
@@ -3953,7 +3979,32 @@ impl BinMarket {
         let freight_by_state = &topology.freight_by_state;
         let home_by_country = &topology.home_by_country;
 
-        let sorted_orders = &topology.sorted_orders;
+        let mut active_orders = Vec::new();
+        let mut active_freight = Vec::new();
+        let mut active_home = Vec::new();
+        let mut active_spill = Vec::new();
+        let mut active_fb = Vec::new();
+        for &order_idx in &topology.sorted_orders {
+            let oi = order_idx as usize;
+            if self.order_units[oi] == 0.0 {
+                continue;
+            }
+            active_orders.push(order_idx);
+            if self.order_comm[oi] == self.freight_comm && self.order_state[oi] != NONE {
+                active_freight.push(order_idx);
+            }
+            if (self.order_flags[oi] & OF_HOME_COUNTRY_FIRST) != 0 && self.order_country[oi] != NONE
+            {
+                active_home.push(order_idx);
+            }
+            if self.order_spill_len[oi] != 0 {
+                active_spill.push(order_idx);
+            }
+            if self.order_fb_len[oi] != 0 {
+                active_fb.push(order_idx);
+            }
+        }
+        let sorted_orders = &active_orders;
 
         // Phase 0: ownSitesFirst
         if self.own_sites_first {
@@ -4070,7 +4121,7 @@ impl BinMarket {
         }
 
         // Phase 1: state-first freight
-        for &order_idx in sorted_orders {
+        for &order_idx in &active_freight {
             let oi = order_idx as usize;
             if self.order_comm[oi] != self.freight_comm || self.order_state[oi] == NONE {
                 continue;
@@ -4124,7 +4175,7 @@ impl BinMarket {
 
         // Phase 1b: homeCountryFirst
         if !home_by_country.is_empty() {
-            for &order_idx in sorted_orders {
+            for &order_idx in &active_home {
                 let oi = order_idx as usize;
                 let of = self.order_flags[oi];
                 if (of & OF_HOME_COUNTRY_FIRST) == 0 || self.order_country[oi] == NONE {
@@ -4262,7 +4313,12 @@ impl BinMarket {
             }};
         }
 
-        for &order_idx in sorted_orders {
+        let market_orders = if deferred_freight_by_prio.is_empty() {
+            sorted_orders
+        } else {
+            &topology.sorted_orders
+        };
+        for &order_idx in market_orders {
             let oi = order_idx as usize;
             if (self.order_flags[oi] & OF_AFTER_MARKET) != 0 {
                 after_market.push(order_idx);
@@ -4337,7 +4393,7 @@ impl BinMarket {
         }
 
         // Phase 3: Spill pass
-        for &order_idx in sorted_orders {
+        for &order_idx in &active_spill {
             let oi = order_idx as usize;
             let of = self.order_flags[oi];
             if (of & OF_AFTER_MARKET) != 0 || self.order_spill_len[oi] == 0 {
@@ -4392,7 +4448,7 @@ impl BinMarket {
         // Phase 4: Fallback pass (home first, then exports)
         if !self.fb_offers.is_empty() {
             for home in [true, false] {
-                for &order_idx in sorted_orders {
+                for &order_idx in &active_fb {
                     let oi = order_idx as usize;
                     let of = self.order_flags[oi];
                     if (of & OF_AFTER_MARKET) != 0 || self.order_fb_len[oi] == 0 {
@@ -4966,10 +5022,19 @@ fn parse_market(u32s: &[u32], f64s: &[f64]) -> Result<BinMarket, String> {
                 pool.add(fi, offer_avail_open[fi as usize]);
                 offer_loc[fi as usize] = (l as u32, li as u32, pos as u32);
             }
+            let mut summary_order = pool.offer_idxs.clone();
+            summary_order.sort_by_key(|&fi| offer_id_rank[fi as usize]);
+            let has_internal_price = pool.offer_idxs.iter().any(|&fi| {
+                (offer_flags[fi as usize] & FF_HAS_INTERNAL_PRICE) != 0
+                    && offer_internal_price[fi as usize] > 0.0
+            });
             built.push(PoolLevel {
                 price,
                 pool,
+                summary_order,
                 accrued_sold: Vec::new(),
+                country_shares: None,
+                has_internal_price,
                 single_seller_country: NONE,
                 single_seller_country_computed: false,
             });
