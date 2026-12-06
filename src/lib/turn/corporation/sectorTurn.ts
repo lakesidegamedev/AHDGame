@@ -35,7 +35,7 @@ import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { sociMultiplier } from "@/lib/nationalization/concentration";
 import { nationalizationProductivityFactor } from "@/lib/nationalization/transitionShock";
 
-import { lawAdjustedLabourFactor, lawWageCostMultiplier } from "@/lib/automationPolicy/policies";
+import { retainedLabourFactor } from "@/lib/automationPolicy/rules";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 
 import { allInputsAvailable, computeMarketTiers } from "./sectorTurn/marketTiers";
@@ -167,6 +167,7 @@ function prepareProcessSector(
 
   // Recalculate daily growth cost; legacy sectors fall back to the HQ country.
   const sectorCountryId = sector.countryId ?? corp.countryId;
+  const automation = turnCache.automationFor(sectorCountryId);
   // Partition worlds: the WIDE balance leg this sector reads (margin
   // modifiers, throughput coupling) is its country's REACHABLE book - the
   // same book clearing fills it from - so a sector behind an embargo wall is
@@ -599,6 +600,11 @@ function prepareProcessSector(
           priorStreak: sector.lossRunStreak,
         })
       : { share: sector.lossRunShare ?? 1, streak: sector.lossRunStreak ?? 0 };
+  const skipLegacyRevenue =
+    fundedReceiptPath &&
+    explicitPlantCostsEnabled &&
+    (lookups.fundedValuationStage ?? 0) >= 1 &&
+    !forceLegacyFundedRevenue;
   const {
     plantsExtractionHardMin,
     producedUnits,
@@ -610,17 +616,16 @@ function prepareProcessSector(
     hourlyRevenue: realizedHourlyRevenue,
     capacityBindingEvent,
   } = resolvePlantsRevenue({
-    skipLegacyRevenue:
-      fundedReceiptPath &&
-      explicitPlantCostsEnabled &&
-      (lookups.fundedValuationStage ?? 0) >= 1 &&
-      !forceLegacyFundedRevenue,
+    skipLegacyRevenue,
     restartRunShare,
     lossRunShare: lossRun.share,
     sector,
     corp,
     strategySupply: strategyRates.supply,
     techEffects,
+    plantsTechOutputMultiplier: skipLegacyRevenue
+      ? turnCache.plantOutputMultiplierFor(sector, strategy, techEffects)
+      : undefined,
     plantsEnabled,
     costPlusPricingEnabled:
       market.clearingEnabled &&
@@ -810,10 +815,9 @@ function prepareProcessSector(
     labourDemandByState,
     labourDemandWageIndexByState: env.labourDemandWageIndexByState,
     wageLevel: labour.wagesEnabled ? sector.wageLevel : 1,
-    labourPerUnitFactor: lawAdjustedLabourFactor(
+    labourPerUnitFactor: retainedLabourFactor(
       operatingCrewFactor(sector, currentTurn, env.automationDisplacedByState !== undefined),
-      lookups.automationPolicyByCountry,
-      sector.countryId ?? corp.countryId
+      automation.crewRetention
     ),
     automationDisplacedByState: env.automationDisplacedByState,
     econWorkerScale: lookups.econWorkerScaleByCountry?.get(sector.countryId ?? corp.countryId),
@@ -879,10 +883,7 @@ function prepareProcessSector(
     grossMaintenance: explicitPlantCostsEnabled ? explicitPayrollBasis : payrollBasis,
     computedWorkers,
     techLaborCostMultiplier: techEffects.laborCostMultiplier,
-    employerWageCostMultiplier: lawWageCostMultiplier(
-      lookups.automationPolicyByCountry,
-      sector.countryId ?? corp.countryId
-    ),
+    employerWageCostMultiplier: automation.wageCost,
     costOfLivingIndex: sectorMetrics?.economic?.costOfLiving?.value,
     unemploymentRate: sectorMetrics?.economic?.unemploymentRate?.value,
     wageIndexByState,

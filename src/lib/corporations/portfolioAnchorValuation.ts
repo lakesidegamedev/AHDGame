@@ -88,7 +88,7 @@ export function buildCrossCorpStockHoldingsByHolderCorpId(
  */
 export function crossCorpStockAnchorFromQuotes(
   holderCorpId: string,
-  holdingsByHolder: Map<string, CrossCorpStockHolding[]>,
+  holdingsByHolder: ReadonlyMap<string, readonly CrossCorpStockHolding[]>,
   sharePriceAnchorByCorpId: Map<string, number>
 ): number {
   const holdings = holdingsByHolder.get(holderCorpId);
@@ -108,23 +108,28 @@ export function crossCorpStockAnchorFromQuotes(
  * facility principal receivable. Used by turn share-price so listed equity
  * cannot diverge from reported book solely because the firm is a holding company.
  *
- * Cross-corp positions use each issuer's stored `sharePrice` anchor-normalized
- * via the issuer's `liquidCurrencyCode` + FX — pre-A22 this fed LOCAL quotes
- * directly into the cross-corp sum, producing wildly wrong values for corps
- * that held shares of JPY / GBP corps.
+ * Cross-corp positions use each issuer's stored quote converted to anchor units.
  */
 export function buildPortfolioAnchorValueByCorpId(
   corporations: Corporation[],
   bondsHeldByCorpId: Map<string, { bond: Bond; units: number }[]>,
   imfPrincipalAnchorByLenderCorpId: Map<string, number>,
-  fxByCurrency: Map<CurrencyCode, number>
+  fxByCurrency: Map<CurrencyCode, number>,
+  precomputed?: {
+    bondAndImfPortfolioAnchorByCorpId?: ReadonlyMap<string, number>;
+    crossCorpStockHoldingsByHolderCorpId?: ReadonlyMap<string, readonly CrossCorpStockHolding[]>;
+  }
 ): Map<string, number> {
-  const bondImf = buildBondAndImfPortfolioAnchorByCorpId(
-    bondsHeldByCorpId,
-    imfPrincipalAnchorByLenderCorpId,
-    fxByCurrency
-  );
-  const holdings = buildCrossCorpStockHoldingsByHolderCorpId(corporations);
+  const bondImf =
+    precomputed?.bondAndImfPortfolioAnchorByCorpId ??
+    buildBondAndImfPortfolioAnchorByCorpId(
+      bondsHeldByCorpId,
+      imfPrincipalAnchorByLenderCorpId,
+      fxByCurrency
+    );
+  const holdings =
+    precomputed?.crossCorpStockHoldingsByHolderCorpId ??
+    buildCrossCorpStockHoldingsByHolderCorpId(corporations);
   const quotesAnchor = new Map<string, number>();
   for (const c of corporations) {
     const localQuote = getPublicShareQuote(c);

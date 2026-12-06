@@ -186,34 +186,36 @@ export function prepareProducerSector(input: {
       };
     }
   );
-  const currentOutputs = new Set(outputs.map((output) => output.commodity));
-  const retained = new Map<string, typeof inventory.outputStock>();
-  for (const stock of inventory.outputStock) {
-    if (isStore || stock.units === 0 || currentOutputs.has(stock.commodity)) continue;
-    const rows = retained.get(stock.commodity) ?? [];
-    rows.push(stock);
-    retained.set(stock.commodity, rows);
-  }
-  for (const [name, rows] of [...retained].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    if (!COMMODITY_SET.has(name) || !isStorable(name as CommodityType))
-      throw new Error("Unrecognized retained producer goods");
-    const commodity = name as CommodityType;
-    const market = marketFor(commodity);
-    if (rows.some((stock) => stock.book !== market.book))
-      throw new Error("Retained stock requires market-scope reconciliation");
-    const units = rows.reduce((sum, stock) => sum + stock.units, 0);
-    const retainedUnitCost = rows.every((stock) => stock.quoteUnitCost != null)
-      ? rows.reduce((sum, stock) => sum + stock.units * stock.quoteUnitCost!, 0) / units
-      : undefined;
-    outputs.push({
-      commodity,
-      unitsPerOutput: 0,
-      book: market.book,
-      policy: sector.producerQuotes?.[commodity] ?? defaultQuotePolicy(sector, false),
-      referenceUnitPrice: market.referenceUnitPrice,
-      storable: true,
-      ...(retainedUnitCost != null ? { retainedUnitCost } : {}),
-    });
+  if (!isStore && inventory.outputStock.length > 0) {
+    const currentOutputs = new Set(outputs.map((output) => output.commodity));
+    const retained = new Map<string, typeof inventory.outputStock>();
+    for (const stock of inventory.outputStock) {
+      if (stock.units === 0 || currentOutputs.has(stock.commodity)) continue;
+      const rows = retained.get(stock.commodity) ?? [];
+      rows.push(stock);
+      retained.set(stock.commodity, rows);
+    }
+    for (const [name, rows] of [...retained].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      if (!COMMODITY_SET.has(name) || !isStorable(name as CommodityType))
+        throw new Error("Unrecognized retained producer goods");
+      const commodity = name as CommodityType;
+      const market = marketFor(commodity);
+      if (rows.some((stock) => stock.book !== market.book))
+        throw new Error("Retained stock requires market-scope reconciliation");
+      const units = rows.reduce((sum, stock) => sum + stock.units, 0);
+      const retainedUnitCost = rows.every((stock) => stock.quoteUnitCost != null)
+        ? rows.reduce((sum, stock) => sum + stock.units * stock.quoteUnitCost!, 0) / units
+        : undefined;
+      outputs.push({
+        commodity,
+        unitsPerOutput: 0,
+        book: market.book,
+        policy: sector.producerQuotes?.[commodity] ?? defaultQuotePolicy(sector, false),
+        referenceUnitPrice: market.referenceUnitPrice,
+        storable: true,
+        ...(retainedUnitCost != null ? { retainedUnitCost } : {}),
+      });
+    }
   }
   return {
     target,
@@ -224,12 +226,15 @@ export function prepareProducerSector(input: {
       capacityUnits: capacity.capacityUnits,
       activeFraction,
       outputMultiplier: input.outputMultiplier,
-      inputs: recipe.inputs.map(({ commodity, unitsPerOutput }) => ({
-        commodity,
-        unitsPerOutput,
-        book: marketFor(commodity).book,
-        maximumUnitPrice: marketFor(commodity).maximumInputUnitPrice,
-      })),
+      inputs: recipe.inputs.map(({ commodity, unitsPerOutput }) => {
+        const market = marketFor(commodity);
+        return {
+          commodity,
+          unitsPerOutput,
+          book: market.book,
+          maximumUnitPrice: market.maximumInputUnitPrice,
+        };
+      }),
       outputs,
       ...(isStore
         ? {
