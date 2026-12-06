@@ -202,10 +202,8 @@ async function applyDefenceDeliveriesInner(
     // Producing a contract bumps the plant to full capacity so it delivers as fast as possible.
     // This raises demand for inputs and ensures the contract is fulfilled quickly.
     if (sector && (sector.activeCapacityPercent ?? 100) < 100) {
-      const coll = await getCorporateSectorsCollection(db);
-      if (typeof coll.updateOne === "function") {
-        await coll.updateOne({ _id: sector._id }, { $set: { activeCapacityPercent: 100 } });
-      }
+      // Bump the plant to full capacity so it delivers as fast as possible.
+      // The in-memory change is persisted by the normal sector save flow.
       sector.activeCapacityPercent = 100;
     }
 
