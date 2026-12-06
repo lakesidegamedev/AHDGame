@@ -213,7 +213,7 @@ describe("rush orders", () => {
     expect(rush / standard).toBeGreaterThan(BOARD_URGENT_PRICE_MULTIPLIER - 0.1);
     expect(rush / standard).toBeLessThan(BOARD_URGENT_PRICE_MULTIPLIER + 0.1);
     expect(offerWindowTurns(4, "urgent")).toBeLessThan(offerWindowTurns(4));
-    expect(offerWindowTurns(4, "urgent")).toBeGreaterThanOrEqual(4);
+    expect(offerWindowTurns(4, "urgent")).toBeGreaterThanOrEqual(10);
   });
 
   // The premium has to mean something: only an arm badly under its reserve is worth rushing.
@@ -284,7 +284,7 @@ describe("generateBoardOffers", () => {
       expect(offer.lots).toBeGreaterThan(0);
       expect(offer.lots).toBeLessThanOrEqual(BOARD_MAX_LOTS_PER_OFFER);
       expect(offer.pricePerLot).toBeGreaterThan(0);
-      expect(offer.windowTurns).toBeGreaterThanOrEqual(4);
+      expect(offer.windowTurns).toBeGreaterThanOrEqual(10);
     }
   });
 
@@ -345,8 +345,8 @@ describe("generateBoardOffers", () => {
 });
 
 describe("deadlines", () => {
-  it("allows more time for a larger order, never less than four turns", () => {
-    expect(offerWindowTurns(1)).toBeGreaterThanOrEqual(4);
+  it("allows more time for a larger order, never less than ten turns", () => {
+    expect(offerWindowTurns(1)).toBeGreaterThanOrEqual(10);
     expect(offerWindowTurns(500)).toBeGreaterThan(offerWindowTurns(1));
     expect(offerDueTurn(20, 9)).toBe(29);
   });

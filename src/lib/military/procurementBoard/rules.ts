@@ -316,7 +316,7 @@ export function boardRequirements(input: {
 export function offerWindowTurns(lots: number, urgency: BoardUrgency = "standard"): number {
   const build = Math.ceil(Math.max(1, lots) / BOARD_PLANNED_LOTS_PER_TURN);
   const slack = urgency === "urgent" ? BOARD_URGENT_SLACK_TURNS : BOARD_DEADLINE_SLACK_TURNS;
-  return Math.max(4, build + slack);
+  return Math.max(10, build + slack);
 }
 
 /** Turn a contract falls due. */

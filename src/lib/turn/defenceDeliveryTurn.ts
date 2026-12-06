@@ -10,6 +10,7 @@ import {
   deliveredGrade,
 } from "@/lib/military/defenceFillEligibility";
 import {
+  boardOrderLotsPerTurnCap,
   contractLotsThisTurn,
   defaultFactoryAllocation,
   contractLotProductionCost,
@@ -265,7 +266,12 @@ async function applyDefenceDeliveriesInner(
       supplierPaidThisTurn: supplierPaidThisTurn.get(supplierKey) ?? 0,
     });
 
-    const deliverable = Math.min(produced, remaining, affordable, withinTurnCap);
+    // A board order is spread over at least ten turns, so the largest plant cannot close a
+    // posting before a smaller supplier has a chance at the next one.
+    const termCap =
+      contract.boardOfferId != null ? boardOrderLotsPerTurnCap(contract.lotsOrdered) : Infinity;
+
+    const deliverable = Math.min(produced, remaining, affordable, withinTurnCap, termCap);
     // The carry banks everything the plant built and did NOT ship, whole lots included, capped
     // at what the order still needs. Banking only the sub-lot remainder destroyed finished lots:
     // a plant under one lot per turn spent ~10 turns accruing a lot, the appropriation could not
@@ -284,6 +290,7 @@ async function applyDefenceDeliveriesInner(
       if (remaining - shipped <= 0) return undefined;
       if (available - shipped >= 1 && affordable <= shipped) return "appropriation_short" as const;
       if (available - shipped >= 1 && withinTurnCap <= shipped) return "turn_spend_cap" as const;
+      if (available - shipped >= 1 && termCap <= shipped) return "minimum_term" as const;
       if (available - shipped > 0 && available - shipped < 1) {
         return rawShare > 0 ? ("sub_lot_output" as const) : ("no_output" as const);
       }

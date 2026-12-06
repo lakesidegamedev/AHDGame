@@ -357,6 +357,14 @@ export function awardFactoryAllocation(input: {
  * two contracts at once - a plant could previously be double-booked and paid twice for
  * materiel it only built once, on top of whatever the market was still told it supplied.
  */
+/** Turns a board order must take from signing, however fast the plant. */
+export const MIN_BOARD_ORDER_TURNS = 10;
+
+/** Most lots a board order may take in one turn, so it cannot close before the minimum. */
+export function boardOrderLotsPerTurnCap(lotsOrdered: number): number {
+  return Math.max(1, Math.ceil(Math.max(1, lotsOrdered) / MIN_BOARD_ORDER_TURNS));
+}
+
 export function contractLotsThisTurn(rawLots: number, assignedFactories: number): number {
   if (!(rawLots > 0)) return 0;
   const assigned = Math.max(

@@ -216,6 +216,7 @@ export type DefenceCarryReason =
   | "no_output"
   | "supplier_cannot_fund_loss"
   | "turn_spend_cap"
+  | "minimum_term"
   | "already_settled_this_turn";
 
 /** One line of plain text per reason, shared by the ministerial and corporate order books. */
@@ -239,5 +240,8 @@ export const DEFENCE_CARRY_REASON_TEXT: Record<DefenceCarryReason, string> = {
   turn_spend_cap:
     "Lots are built and waiting. The appropriation is limited in how much it can pay out in a " +
     "single turn, so they ship over the next few turns rather than all at once.",
+  minimum_term:
+    "This board order is spread over at least ten turns. Lots built beyond this turn's share " +
+    "are banked and ship over the following turns.",
   already_settled_this_turn: "This contract has already been settled for this turn.",
 };

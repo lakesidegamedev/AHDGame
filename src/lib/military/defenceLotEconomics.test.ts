@@ -14,6 +14,8 @@ import {
   contractLotProductionCost,
   legacyLotProductionCost,
   DEFENCE_FACTORY_SLOTS_PER_PLANT,
+  boardOrderLotsPerTurnCap,
+  MIN_BOARD_ORDER_TURNS,
 } from "./defenceLotEconomics";
 import { rawLotsFromSector } from "./arsenal";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
@@ -246,6 +248,15 @@ describe("lotPriceBand", () => {
     expect(normalizeGrade(9)).toBe(3);
     expect(normalizeGrade(-4)).toBe(0);
     expect(normalizeGrade(undefined)).toBe(3);
+  });
+});
+
+describe("board order minimum term", () => {
+  it("caps one turn at a tenth of the order, so it spans at least ten turns", () => {
+    expect(MIN_BOARD_ORDER_TURNS).toBe(10);
+    expect(boardOrderLotsPerTurnCap(500)).toBe(50);
+    expect(boardOrderLotsPerTurnCap(501)).toBe(51);
+    expect(boardOrderLotsPerTurnCap(1)).toBe(1);
   });
 });
 
