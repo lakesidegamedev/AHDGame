@@ -24,6 +24,7 @@ import type { CountryLedger, GlobalLedger, StateLedger } from "./ledgerTypes";
 import { commoditySourcingFlowsCollection } from "@/lib/db/repositories/commoditySourcingFlows";
 import type { Document } from "mongodb";
 import { sourcingNetworkLoadCollection } from "@/lib/db/repositories/sourcingNetworkLoad";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
 export interface FreightSettlementInputs {
   worldEpoch?: string;
@@ -224,17 +225,19 @@ export async function runFreightSettlementPhase(
           )
         );
       }
-      if (turn % 24 === 0 && sourcingPruneCutoff > 0) {
-        sourcingWrites.push(
-          commoditySourcingFlowsCollection<Document>(db).deleteMany({
-            turn: { $lt: sourcingPruneCutoff },
-          }),
-          sourcingNetworkLoadCollection<Document>(db).deleteMany({
-            turn: { $lt: sourcingPruneCutoff },
-          })
-        );
-      }
       await Promise.all(sourcingWrites);
+      if (turn % 24 === 0 && sourcingPruneCutoff > 0) {
+        deferAfterTurn("commodityPrices.sourcingRetention", async () => {
+          await Promise.all([
+            commoditySourcingFlowsCollection<Document>(db).deleteMany({
+              turn: { $lt: sourcingPruneCutoff },
+            }),
+            sourcingNetworkLoadCollection<Document>(db).deleteMany({
+              turn: { $lt: sourcingPruneCutoff },
+            }),
+          ]);
+        });
+      }
     };
 
     // Freight demand wiring (ticket #1039): price-tolerant haul TEU, including

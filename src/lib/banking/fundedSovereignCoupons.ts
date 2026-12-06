@@ -560,6 +560,8 @@ export async function settleFundedSovereignCoupons(
     forexEnabled: boolean;
     corporateQuotes: ReadonlyMap<string, SovereignCouponCorporationQuote>;
     cashWitness?: CouponCashWitnessContext;
+    /** Opening cash when the caller made no intervening Treasury cash moves. */
+    knownTreasuryCashLocal?: number;
     /**
      * Per-turn cache of every per-claim payout the journal still knows about
      * (`loadSovereignCouponPriorPayouts`). When supplied, the claim load is
@@ -794,9 +796,11 @@ export async function settleFundedSovereignCoupons(
   );
   const landed: CouponBatchRecord[] = [];
   const batched = new Set<string>();
+  let resumedAnyBatch = false;
   for (const batch of batches) {
     if (batch.status === "rejected") continue;
     if (!batchSettled(batch)) {
+      resumedAnyBatch = true;
       const resumed = await resumeSettlement(db, batch._id);
       if (resumed.status === "partial") return { completed: false };
       if (!settlementLanded(resumed)) continue;
@@ -824,11 +828,15 @@ export async function settleFundedSovereignCoupons(
   // resumed batches, so their landed debits are not offered again.
   let fundableCash = 0;
   if (claims.length && !skipSettlementWork) {
-    const cash = await federalBudgetCollection(db).findOne(
-      { _id: budget._id },
-      { projection: { treasuryCashLocal: 1 } }
-    );
-    const value = (cash as { treasuryCashLocal?: unknown } | null)?.treasuryCashLocal;
+    const value =
+      input.knownTreasuryCashLocal !== undefined && !resumedAnyBatch && priorMoves.length === 0
+        ? input.knownTreasuryCashLocal
+        : (
+            await federalBudgetCollection(db).findOne(
+              { _id: budget._id },
+              { projection: { treasuryCashLocal: 1 } }
+            )
+          )?.treasuryCashLocal;
     fundableCash = typeof value === "number" && Number.isFinite(value) ? value : 0;
   }
 
@@ -915,11 +923,14 @@ export async function settleFundedSovereignCoupons(
       return prepared ? { completed: false, batchClose } : { completed: false };
     if (settlementLanded(result)) {
       // A replay keeps the membership the receipt was first written with.
-      const saved = await bankMoneyMovesCollection<CouponBatchRecord>(db).findOne(
-        { _id: transition.key },
-        { projection: BATCH_PROJECTION }
-      );
-      if (saved && batchSettled(saved)) {
+      const saved =
+        result.status === "applied"
+          ? { _id: transition.key, event: { meta: { claimIds: transition.event.meta?.claimIds } } }
+          : await bankMoneyMovesCollection<CouponBatchRecord>(db).findOne(
+              { _id: transition.key },
+              { projection: BATCH_PROJECTION }
+            );
+      if (saved && (result.status === "applied" || batchSettled(saved))) {
         if (prepared) batchClose.push(...couponBatchCloseOps(budgetId, [saved], grouped));
         else await markBatchMembersSettled(db, budgetId, [saved], grouped);
       }
