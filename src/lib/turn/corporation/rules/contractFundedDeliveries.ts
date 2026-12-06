@@ -107,6 +107,14 @@ const settlementSummaryCache = new WeakMap<
     }
   >
 >();
+const seededPairFlows = new WeakMap<ProducerTradeReceipt, Map<string, number>>();
+
+export function seedFundedSupplySettlementSummary(
+  receipt: ProducerTradeReceipt,
+  pairFlows: Map<string, number>
+): void {
+  seededPairFlows.set(receipt, pairFlows);
+}
 
 /** The (supplier, buyer, commodity) keys a set of agreements needs from the flows. */
 export function fundedPairKeysOf(agreements: readonly FundedDeliveryAgreement[]): Set<string> {
@@ -237,6 +245,22 @@ export function fundedSupplySettlementSummary(
     rows.set(agreements, result);
     return result;
   };
+  const seeded = seededPairFlows.get(receipt);
+  if (seeded) {
+    for (const a of agreements) {
+      const total = fundedPairFlowKey(a.supplierCorpId, a.buyerCorpId, a.commodity);
+      if (seeded.has(total)) pairFlows.set(total, seeded.get(total)!);
+      if (a.stateId) {
+        const local = fundedPairFlowKey(
+          a.supplierCorpId,
+          a.buyerCorpId,
+          `${a.commodity}@${a.stateId}`
+        );
+        if (seeded.has(local)) pairFlows.set(local, seeded.get(local)!);
+      }
+    }
+    return remember();
+  }
   // Pre-index agreement pairs as supplier -> buyer -> commodity -> canonical key
   // so non-contract trades skip string allocation completely.
   const pairIndex = new Map<

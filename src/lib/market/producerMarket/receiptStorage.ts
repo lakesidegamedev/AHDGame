@@ -282,9 +282,15 @@ function decodeTableChunk(value: unknown): unknown[] | null {
 function prepareReceipt(
   value: unknown,
   checkBudget?: () => void,
-  options?: { trustedPlain?: boolean; onChunk?: (id: string, bytes: Buffer) => void }
-): { json: string; chunks: RawChunk[] } {
-  const chunkIds = new Set<string>();
+  options?: {
+    trustedPlain?: boolean;
+    onChunk?: (id: string, bytes: Buffer) => void;
+    preencodedBinary?: { $producerReceiptArray: string[]; count: number } | null;
+    initialChunkIds?: readonly string[];
+    preencodedTables?: WeakMap<unknown[], { $producerReceiptArray: string[]; count: number }>;
+  }
+): { json: string; chunks: RawChunk[]; ids: string[] } {
+  const chunkIds = new Set<string>(options?.initialChunkIds);
   const chunks: RawChunk[] = [];
   const stringListChunks = new Map<string, { $producerReceiptArray: string[]; count: number }>();
   function saveChunk(json: string, encoded?: Buffer): string {
@@ -316,7 +322,7 @@ function prepareReceipt(
       if (!item || typeof item !== "object")
         return typeof item !== "bigint" && typeof item !== "function" && typeof item !== "symbol";
       if (valid.has(item)) return true;
-      if (types.isProxy(item) || visiting.has(item)) return false;
+      if ((!options?.trustedPlain && types.isProxy(item)) || visiting.has(item)) return false;
       visiting.add(item);
       let accepted: boolean;
       if (Array.isArray(item)) {
@@ -346,13 +352,17 @@ function prepareReceipt(
         accepted = Object.getPrototypeOf(item) === Object.prototype && !("toJSON" in item);
         if (accepted)
           for (const key of Object.keys(item)) {
-            const descriptor = Object.getOwnPropertyDescriptor(item, key);
+            const descriptor = options?.trustedPlain
+              ? undefined
+              : Object.getOwnPropertyDescriptor(item, key);
             if (
               key === "__proto__" ||
               key.startsWith("$producerReceipt") ||
-              !descriptor ||
-              !Object.hasOwn(descriptor, "value") ||
-              !check(descriptor.value, true)
+              (!options?.trustedPlain && (!descriptor || !Object.hasOwn(descriptor, "value"))) ||
+              !check(
+                options?.trustedPlain ? (item as Record<string, unknown>)[key] : descriptor?.value,
+                true
+              )
             ) {
               accepted = false;
               break;
@@ -379,13 +389,20 @@ function prepareReceipt(
     Array.isArray(value.result.tradeReceipt.fills)
       ? value.result.tradeReceipt.fills
       : undefined;
-  const binary = binaryFills ? encodeBinaryFills(binaryFills) : null;
-  const binaryMarker = binary
-    ? {
-        $producerReceiptArray: binary.map((bytes) => saveChunk("", bytes)),
-        count: binaryFills!.length,
-      }
-    : undefined;
+  let binaryMarker =
+    options && "preencodedBinary" in options ? options.preencodedBinary : undefined;
+  if (binaryMarker === undefined && binaryFills) {
+    const ids: string[] = [];
+    const binary = encodeBinaryFills(
+      binaryFills,
+      options?.onChunk ? (bytes) => ids.push(saveChunk("", bytes)) : undefined
+    );
+    if (binary)
+      binaryMarker = {
+        $producerReceiptArray: options?.onChunk ? ids : binary.map((bytes) => saveChunk("", bytes)),
+        count: binaryFills.length,
+      };
+  }
   function saveStringList(json: string, count: number): unknown {
     const cached = stringListChunks.get(json);
     if (cached) return cached;
@@ -454,16 +471,13 @@ function prepareReceipt(
       if (cached !== undefined) return cached;
       const len = item.length;
       if (len > 128) {
+        const preencoded = options?.preencodedTables?.get(item);
+        if (preencoded) {
+          for (const id of preencoded.$producerReceiptArray) chunkIds.add(id);
+          arrays.set(item, preencoded);
+          return preencoded;
+        }
         if (options?.trustedPlain && item !== binaryFills) {
-          const table = encodeBinaryTable(item, checkBudget);
-          if (table) {
-            const marker = {
-              $producerReceiptArray: table.map((bytes) => saveChunk("", bytes)),
-              count: len,
-            };
-            arrays.set(item, marker);
-            return marker;
-          }
           if (directArrays.has(item) && canSerializeDirectly(item)) {
             const ids: string[] = [];
             let parts: string[] = [];
@@ -498,6 +512,24 @@ function prepareReceipt(
             const marker = { $producerReceiptArray: ids, count: len };
             arrays.set(item, marker);
             return marker;
+          }
+          if (!directArrays.has(item)) {
+            const ids: string[] = [];
+            const table = encodeBinaryTable(
+              item,
+              checkBudget,
+              options.onChunk ? (bytes) => ids.push(saveChunk("", bytes)) : undefined
+            );
+            if (table) {
+              const marker = {
+                $producerReceiptArray: options.onChunk
+                  ? ids
+                  : table.map((bytes) => saveChunk("", bytes)),
+                count: len,
+              };
+              arrays.set(item, marker);
+              return marker;
+            }
           }
         }
         // Supplier/route lists are plain ids and normally fit one chunk. Native
@@ -725,14 +757,15 @@ function prepareReceipt(
   const root = value !== null && typeof value === "object" ? visit(value) : value;
   // One complete dependency manifest keeps decoding a single batched read,
   // even when a chunk contains references to another chunk.
+  const ids = [...chunkIds];
   const json = JSON.stringify({
     $producerReceiptVersion: 2,
-    chunks: [...chunkIds],
+    chunks: ids,
     value: root,
   });
   if (Buffer.byteLength(json) > ROOT_DECODE_LIMIT)
     throw new Error("Producer receipt manifest exceeds limit");
-  return { json, chunks };
+  return { json, chunks, ids };
 }
 
 function finishReceipt(json: string, payload: string, chunks: ReceiptChunk[]): EncodedReceipt {
@@ -773,31 +806,123 @@ export async function encodeReceiptAsync(
   const lanes: Promise<void>[] = Array.from({ length: COMPRESSION_LANES }, () => Promise.resolve());
   let failure: { index: number; error: unknown } | undefined;
   let json: string;
+  let manifestIds: string[] = [];
+  const preencodedIds = new Set<string>();
+  const scheduleChunk = (id: string, bytes: Buffer) => {
+    const slot = pending.length;
+    const lane = slot % COMPRESSION_LANES;
+    const compression =
+      slot < COMPRESSION_LANES
+        ? compressAsync(bytes, ZSTD_OPTIONS)
+        : lanes[lane]!.then(() => compressAsync(bytes, ZSTD_OPTIONS));
+    const job = compression
+      .then((compressed) => {
+        checkBudget?.();
+        chunks[slot] = newChunk(id, new Binary(compressed));
+        if (options?.onCompressedBatch) {
+          completed.push(chunks[slot]);
+          if (completed.length >= 64) flush();
+        }
+      })
+      .catch((error: unknown) => {
+        if (!failure || slot < failure.index) failure = { index: slot, error };
+      });
+    lanes[lane] = job;
+    pending.push(job);
+  };
   try {
-    ({ json } = prepareReceipt(value, checkBudget, {
-      trustedPlain: options?.trustedPlain,
-      onChunk: (id, bytes) => {
-        const slot = pending.length;
-        const lane = slot % COMPRESSION_LANES;
-        const compression =
-          slot < COMPRESSION_LANES
-            ? compressAsync(bytes, ZSTD_OPTIONS)
-            : lanes[lane]!.then(() => compressAsync(bytes, ZSTD_OPTIONS));
-        const job = compression
-          .then((compressed) => {
-            checkBudget?.();
-            chunks[slot] = newChunk(id, new Binary(compressed));
-            if (options?.onCompressedBatch) {
-              completed.push(chunks[slot]);
-              if (completed.length >= 64) flush();
+    let preencodedBinary: { $producerReceiptArray: string[]; count: number } | null | undefined;
+    const root = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+    const result = root?.result;
+    const tradeReceipt =
+      result && typeof result === "object"
+        ? (result as Record<string, unknown>).tradeReceipt
+        : null;
+    const fills =
+      tradeReceipt && typeof tradeReceipt === "object"
+        ? (tradeReceipt as Record<string, unknown>).fills
+        : null;
+    if (options?.trustedPlain && Array.isArray(fills)) {
+      const ids: string[] = [];
+      const binary = encodeBinaryFills(fills, (bytes) => {
+        const id = hash(bytes);
+        ids.push(id);
+        if (!preencodedIds.has(id)) {
+          preencodedIds.add(id);
+          scheduleChunk(id, bytes);
+        }
+      });
+      preencodedBinary = binary ? { $producerReceiptArray: ids, count: fills.length } : null;
+      if (pending.length) {
+        await Promise.all(pending);
+        flush();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    }
+    const preencodedTables = new WeakMap<
+      unknown[],
+      {
+        $producerReceiptArray: string[];
+        count: number;
+      }
+    >();
+    if (options?.trustedPlain && root) {
+      const request =
+        root.request && typeof root.request === "object"
+          ? (root.request as Record<string, unknown>)
+          : null;
+      const resultRecord =
+        result && typeof result === "object" ? (result as Record<string, unknown>) : null;
+      const containers = [
+        root,
+        request,
+        resultRecord,
+        tradeReceipt && typeof tradeReceipt === "object"
+          ? (tradeReceipt as Record<string, unknown>)
+          : null,
+      ];
+      const direct = new Set([
+        root.targets,
+        root.capacities,
+        request?.producers,
+        resultRecord?.producers,
+        fills,
+      ]);
+      for (const container of containers) {
+        if (!container) continue;
+        for (const candidate of Object.values(container)) {
+          if (
+            !Array.isArray(candidate) ||
+            candidate.length <= 128 ||
+            direct.has(candidate) ||
+            preencodedTables.has(candidate)
+          )
+            continue;
+          const ids: string[] = [];
+          const table = encodeBinaryTable(candidate, checkBudget, (bytes) => {
+            const id = hash(bytes);
+            ids.push(id);
+            if (!preencodedIds.has(id)) {
+              preencodedIds.add(id);
+              scheduleChunk(id, bytes);
             }
-          })
-          .catch((error: unknown) => {
-            if (!failure || slot < failure.index) failure = { index: slot, error };
           });
-        lanes[lane] = job;
-        pending.push(job);
-      },
+          if (table)
+            preencodedTables.set(candidate, {
+              $producerReceiptArray: ids,
+              count: candidate.length,
+            });
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          flush();
+        }
+      }
+    }
+    ({ json, ids: manifestIds } = prepareReceipt(value, checkBudget, {
+      trustedPlain: options?.trustedPlain,
+      ...(preencodedBinary !== undefined ? { preencodedBinary } : {}),
+      initialChunkIds: preencodedBinary?.$producerReceiptArray,
+      preencodedTables,
+      onChunk: scheduleChunk,
     }));
   } finally {
     await Promise.all(pending);
@@ -805,10 +930,12 @@ export async function encodeReceiptAsync(
   flush();
   await Promise.all(flushes);
   if (failure) throw failure.error;
+  const byId = new Map(chunks.map((chunk) => [chunk._id, chunk]));
+  const orderedChunks = manifestIds.map((id) => byId.get(id)!);
   checkBudget?.();
   const payload = (await compressAsync(json, ZSTD_OPTIONS)).toString("base64");
   checkBudget?.();
-  return finishReceipt(json, payload, chunks);
+  return finishReceipt(json, payload, orderedChunks);
 }
 
 function isDuplicateChunkError(error: unknown): boolean {

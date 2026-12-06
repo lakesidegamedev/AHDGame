@@ -2,6 +2,7 @@ import { logger } from "@/lib/observability/logger";
 import { configureGroupSupply } from "./groupSupplyTurn";
 import { claimProducerPath, loadProducerPath } from "@/lib/market/producerMarket/liveMode";
 import { producerStageEnv, runFundedProducerTurn } from "./fundedProducerTurn";
+import { registerFundedContractPairs } from "./settleFundedProducerTurn";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
 import { makeLabourDemandByState } from "@/lib/labour/labourMarket";
@@ -729,6 +730,7 @@ export async function processCorporationTurn(
     });
   let funded: Awaited<ReturnType<typeof runFundedProducerTurn>> | undefined;
   if (producerPath === "funded") {
+    if (settleableAgreements?.length) registerFundedContractPairs(lookups, settleableAgreements);
     if (market.marketRecoveryStage)
       throw new Error("marketRecoveryStage must be 0 on a funded producer turn");
     const worldEpoch = gameState!.worldEpochId!;

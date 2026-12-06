@@ -4,6 +4,7 @@ export const memory: WebAssembly.Memory;
 export const __wbg_preparedbinmarket_free: (a: number, b: number) => void;
 export const feasible_production_json: (a: number, b: number) => [number, number, number, number];
 export const feasible_production_sparse_bin: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number, number];
+export const preparedbinmarket_contract_pair_flows: (a: number) => [number, number];
 export const preparedbinmarket_encode_last_output: (a: number) => [number, number, number, number];
 export const preparedbinmarket_new: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const preparedbinmarket_patch_cash: (a: number, b: number, c: number) => [number, number];
@@ -13,6 +14,8 @@ export const preparedbinmarket_patch_orders: (a: number, b: number, c: number, d
 export const preparedbinmarket_patch_qty_groups: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const preparedbinmarket_patch_spend_groups: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const preparedbinmarket_patch_spillover: (a: number, b: number, c: number) => [number, number];
+export const preparedbinmarket_read_planning_outputs: (a: number) => [number, number, number, number];
+export const preparedbinmarket_set_contract_pairs: (a: number, b: number, c: number) => [number, number];
 export const preparedbinmarket_set_flags: (a: number, b: number, c: number) => void;
 export const preparedbinmarket_set_trade_flow_kinds: (a: number, b: number, c: number, d: number) => [number, number];
 export const preparedbinmarket_settle_credit: (a: number) => [number, number, number, number];
