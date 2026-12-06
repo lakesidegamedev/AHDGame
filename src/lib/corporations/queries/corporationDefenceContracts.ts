@@ -271,8 +271,8 @@ export async function loadCorporationDefenceContracts(
       // Estimated production cost per lot at current input prices, so the CEO can see the
       // expected margin before signing. Null when the price book cannot price the component.
       estimatedCostPerLot: lotProductionCost(
-        { costBasis: "margin", pricePerLot: offer.pricePerLot },
         strategyForComponent.get(offer.component) ?? null,
+        offer.pricePerLot,
         priceRatios
       ),
       note: offer.note,
