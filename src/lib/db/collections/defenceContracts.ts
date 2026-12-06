@@ -396,6 +396,10 @@ export async function cancelContract(
   // the window quota release below fails. The reverse order would leave the country unable to
   // re-spend budget on an order that no longer exists.
   await releaseContractEncumbrance(db, contractId);
+  // The bond (deposit) posted at signing is NOT refunded on cancellation or termination.
+  // Any unrefunded portion is forfeited, so the deposit is actually at risk. The bond was
+  // already deducted from the corporation's liquidCapital at signing and only the delivered
+  // portion was refunded during delivery; the remainder stays with the ministry.
   if (options?.releaseQuota !== false && contract.allocationWindowId && contract.allocatedLots) {
     const undelivered = Math.max(0, contract.allocatedLots - contract.lotsDelivered);
     await releaseDefenceContractLots(
