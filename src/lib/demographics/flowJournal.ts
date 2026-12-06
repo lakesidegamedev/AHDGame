@@ -386,6 +386,29 @@ async function materializeReceipt(
         update: { $set: { population: c.population, [STAMP_FIELD]: stamp } },
       },
     }));
+  const countyResult = countyOps.length
+    ? await countiesCollection(db).bulkWrite(countyOps, { ordered: false })
+    : null;
+  if (countyResult && countyResult.matchedCount !== countyOps.length) {
+    const confirmed = await countiesCollection(db)
+      .find(
+        { _id: { $in: countyPlans.map((c) => c.id) } },
+        { projection: { _id: 1, countryId: 1, stateId: 1, population: 1, populationFlowStamp: 1 } }
+      )
+      .toArray();
+    const expected = new Map(countyPlans.map((c) => [c.id, c.population]));
+    if (
+      confirmed.length !== countyPlans.length ||
+      confirmed.some(
+        (c) =>
+          c.countryId !== countyPopulationIdentity(c.stateId, c._id).countryId ||
+          c.stateId !== countyById.get(c._id)?.stateId ||
+          c.population !== expected.get(c._id) ||
+          !alreadyApplied(c.populationFlowStamp, receipt)
+      )
+    )
+      throw new Error("County population write not confirmed");
+  }
   const demographicOps = projections
     .filter(
       (projection) =>
@@ -445,10 +468,7 @@ async function materializeReceipt(
       },
     }));
 
-  const [countyResult, demographicResult, stateResult, metricResult] = await Promise.all([
-    countyOps.length
-      ? countiesCollection(db).bulkWrite(countyOps, { ordered: false })
-      : Promise.resolve(null),
+  const [demographicResult, stateResult, metricResult] = await Promise.all([
     demographicOps.length
       ? regionDemographicsCollection<StampedTarget>(db).bulkWrite(demographicOps, {
           ordered: false,
@@ -461,27 +481,6 @@ async function materializeReceipt(
       ? macroMetricsCollection<StampedTarget>(db).bulkWrite(metricOps, { ordered: false })
       : Promise.resolve({ matchedCount: 0 }),
   ]);
-
-  if (countyResult && countyResult.matchedCount !== countyOps.length) {
-    const confirmed = await countiesCollection(db)
-      .find(
-        { _id: { $in: countyPlans.map((c) => c.id) } },
-        { projection: { _id: 1, countryId: 1, stateId: 1, population: 1, populationFlowStamp: 1 } }
-      )
-      .toArray();
-    const expected = new Map(countyPlans.map((c) => [c.id, c.population]));
-    if (
-      confirmed.length !== countyPlans.length ||
-      confirmed.some(
-        (c) =>
-          c.countryId !== countyPopulationIdentity(c.stateId, c._id).countryId ||
-          c.stateId !== countyById.get(c._id)?.stateId ||
-          c.population !== expected.get(c._id) ||
-          !alreadyApplied(c.populationFlowStamp, receipt)
-      )
-    )
-      throw new Error("County population write not confirmed");
-  }
 
   if (
     (demographicResult?.matchedCount ?? 0) !== demographicOps.length ||
