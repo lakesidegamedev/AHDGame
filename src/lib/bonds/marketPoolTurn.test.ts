@@ -138,18 +138,18 @@ describe("processBondMarketPoolTurn", () => {
     expect(result.poolsProcessed).toBe(2);
     // Both pools' inputs come from one batched read per collection.
     expect(db.collectionMocks.moneySupplySnapshots.aggregate).toHaveBeenCalledTimes(1);
-    expect(db.collectionMocks.bonds.aggregate).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.bonds.aggregate).not.toHaveBeenCalled();
   });
 
-  it("holds a quarter of maturing sovereign face as a working balance when that exceeds the M2 share", async () => {
+  it("holds maturing sovereign face as a working balance when that exceeds the M2 share", async () => {
     db.collectionMocks.bondMarketPools.find.mockReturnValue({
       toArray: async () => [{ _id: "GBP", cashLocal: 100, targetCashLocal: 5 }],
     });
     db.collectionMocks.moneySupplySnapshots.aggregate.mockReturnValue({
       toArray: async () => [{ _id: "GBP", m2: 10_000, turn: 583 }],
     });
-    db.collectionMocks.bonds.aggregate.mockReturnValue({
-      toArray: async () => [{ _id: "GBP", face: 6_000 }],
+    db.collectionMocks.bonds.find.mockReturnValue({
+      toArray: async () => [{ currencyCode: "GBP", maturityTurn: 584, totalIssued: 6_000 }],
     });
     vi.mocked(loadCountrySovereignSnapshots).mockResolvedValue(new Map());
 

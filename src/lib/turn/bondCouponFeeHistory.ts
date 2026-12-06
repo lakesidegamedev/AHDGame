@@ -24,6 +24,7 @@ export async function recordBondCouponFees(
       .find(
         {
           turn,
+          status: { $in: ["applied", "partial"] },
           kind: { $in: ["sovereign_coupon_funded_payout", "sovereign_coupon_funded_batch_payout"] },
         },
         { projection: { legs: 1 } }
