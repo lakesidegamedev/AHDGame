@@ -58,6 +58,11 @@ const productAllocationsByProject = new WeakMap<
   ManufacturingProductProject,
   Map<string, ManufacturingProductProject["allocations"][number]>
 >();
+const stampedFundedUpdates = new WeakSet<object>();
+
+export function isStampedFundedUpdate(update: object): boolean {
+  return stampedFundedUpdates.has(update);
+}
 
 function productAllocationFor(project: ManufacturingProductProject, sectorId: string) {
   let bySector = productAllocationsByProject.get(project);
@@ -78,54 +83,57 @@ export function settleSectorAccounts(
 ): SectorTurnResult {
   // ─── P3.5: physical cost decomposition (plants only) ──────────────────────
   // Pure computation in `sectorTurn/sectorCosts.ts`; names are unchanged.
-  const physicalCostInput = {
-    groupAllocations: context.market.groupSupplyInputsBySector?.get(context.sectorId),
-    plantsEnabled: context.plantsEnabled,
-    internalSupplyDiscountCost: context.market.internalSupplyDiscountCostBySectorId?.get(
-      context.sectorId
-    ),
-    explicitPlantCostsEnabled: context.explicitPlantCostsEnabled,
-    embargoLegacyMothball: context.embargoLegacyMothball,
-    profitMargin: context.sector.profitMargin,
-    totalMarginMod: context.totalMarginMod,
-    commodityMod: isFunded ? 0 : context.commodityMod,
-    surplusMod: isFunded ? 0 : context.surplusMod,
-    disasterMarginMod: context.disasterMarginMod,
-    nationalizedMarginPenalty: context.nationalizedMarginPenalty,
-    hourlyRevenue: context.hourlyRevenue,
-    maintenance: context.maintenance,
-    sectorLaborCost: context.sectorLaborCost,
-    plantsUpkeepCost: context.plantsUpkeepCost,
-    regulatoryBurden: context.regulatoryBurden,
-    hourlyGrowthCost: context.hourlyGrowthCost,
-    plantsNameplateRevenue: context.plantsNameplateRevenue,
-    effectiveDemand: context.effectiveDemand,
-    sectorCountryId: context.sectorCountryId,
-    priceRatioByCommodity: context.lookups.priceRatioByCommodity,
-    reachableInputPriceRatiosByCountry: context.lookups.reachableInputPriceRatiosByCountry,
-    plantsCapacity: context.plantsCapacity,
-    activeFraction: context.activeFraction,
-    producedUnits: context.producedUnits,
-    retoolCapacityRatio: context.retoolCapacityRatio,
-    newPolicyLevel: context.newPolicyLevel,
-    policyHeadroomFactor: context.policyHeadroomFactor,
-    mothballed: context.mothballed,
-    stateId: context.sector.stateId,
-    inputProductivityMultiplier: plantThroughputMultiplier(
-      context.sector,
-      context.currentTurn,
-      context.lookups.preset
-    ),
-    landedPremiumByState: context.lookups.landedPremiumByState,
-    shippingCostMultiplier: context.shippingCostMultiplier,
-    storedOtherOpexAnchor: context.storedOtherOpexAnchor,
-    healedOtherOpexPerUnitAnchor: context.healedOpex?.otherOpexPerUnitAnchor,
-    otherOpexAnchorMarginBasis: context.sector.otherOpexAnchorMarginBasis,
-    capitalEnabled: context.market.capitalEnabled,
-    prevCapitalBookAnchor: context.sector.capitalBookAnchor,
-    freightNetHourly: context.freightBilling.credit - context.freightBilling.charge,
-  };
   const fundedValuationOwnsNpv = isFunded && (context.lookups.fundedValuationStage ?? 0) >= 1;
+  const inlineFunded = fundedValuationOwnsNpv && !!fundedReceipt && context.plantsEnabled;
+  const physicalCostInput = fundedValuationOwnsNpv
+    ? null
+    : {
+        groupAllocations: context.market.groupSupplyInputsBySector?.get(context.sectorId),
+        plantsEnabled: context.plantsEnabled,
+        internalSupplyDiscountCost: context.market.internalSupplyDiscountCostBySectorId?.get(
+          context.sectorId
+        ),
+        explicitPlantCostsEnabled: context.explicitPlantCostsEnabled,
+        embargoLegacyMothball: context.embargoLegacyMothball,
+        profitMargin: context.sector.profitMargin,
+        totalMarginMod: context.totalMarginMod,
+        commodityMod: isFunded ? 0 : context.commodityMod,
+        surplusMod: isFunded ? 0 : context.surplusMod,
+        disasterMarginMod: context.disasterMarginMod,
+        nationalizedMarginPenalty: context.nationalizedMarginPenalty,
+        hourlyRevenue: context.hourlyRevenue,
+        maintenance: context.maintenance,
+        sectorLaborCost: context.sectorLaborCost,
+        plantsUpkeepCost: context.plantsUpkeepCost,
+        regulatoryBurden: context.regulatoryBurden,
+        hourlyGrowthCost: context.hourlyGrowthCost,
+        plantsNameplateRevenue: context.plantsNameplateRevenue,
+        effectiveDemand: context.effectiveDemand,
+        sectorCountryId: context.sectorCountryId,
+        priceRatioByCommodity: context.lookups.priceRatioByCommodity,
+        reachableInputPriceRatiosByCountry: context.lookups.reachableInputPriceRatiosByCountry,
+        plantsCapacity: context.plantsCapacity,
+        activeFraction: context.activeFraction,
+        producedUnits: context.producedUnits,
+        retoolCapacityRatio: context.retoolCapacityRatio,
+        newPolicyLevel: context.newPolicyLevel,
+        policyHeadroomFactor: context.policyHeadroomFactor,
+        mothballed: context.mothballed,
+        stateId: context.sector.stateId,
+        inputProductivityMultiplier: plantThroughputMultiplier(
+          context.sector,
+          context.currentTurn,
+          context.lookups.preset
+        ),
+        landedPremiumByState: context.lookups.landedPremiumByState,
+        shippingCostMultiplier: context.shippingCostMultiplier,
+        storedOtherOpexAnchor: context.storedOtherOpexAnchor,
+        healedOtherOpexPerUnitAnchor: context.healedOpex?.otherOpexPerUnitAnchor,
+        otherOpexAnchorMarginBasis: context.sector.otherOpexAnchorMarginBasis,
+        capitalEnabled: context.market.capitalEnabled,
+        prevCapitalBookAnchor: context.sector.capitalBookAnchor,
+        freightNetHourly: context.freightBilling.credit - context.freightBilling.charge,
+      };
   const {
     plantsPhysicalEnabled,
     plantsPolicyPp,
@@ -146,7 +154,7 @@ export function settleSectorAccounts(
         capitalBookAnchor: context.sector.capitalBookAnchor ?? 0,
         inputUnitsByCommodity: new Map<CommodityType, number>(),
       }
-    : decomposePhysicalCosts(physicalCostInput);
+    : decomposePhysicalCosts(physicalCostInput!);
 
   const productProject = context.lookups.productLinesV2Enabled
     ? context.lookups.manufacturingProductByCorpId?.get(context.corpId)
@@ -201,7 +209,7 @@ export function settleSectorAccounts(
   // (moved to decomposePhysicalCosts: calibration solve + residual)
   // (moved to decomposePhysicalCosts: P&L assembly, profit, NPV, book anchor)
 
-  // Build sector update — include transition advancement if applicable.
+  // Build sector update - include transition advancement if applicable.
   // ── Inventory of unsold storable output (design-realization-legs §6 v1) ────
   // Plants + clearing only: soldFraction is the accrual signal and mixPrice the
   // valuation basis, neither exists below those tiers. The drained revenue and
@@ -251,27 +259,6 @@ export function settleSectorAccounts(
       context.sectorCurrencyCode,
       context.sectorFxRate
     ),
-    // Realized (post-realization-leg) revenue on the same DAILY basis + home
-    // currency as `revenue` (#3001/#3002). `hourlyRevenue` is nameplate × every
-    // realization leg (production policy, capacity haircut, clearing/soldFraction,
-    // throughput, capital, strike, total-embargo); scale it back to daily to
-    // match `revenue`. Persisting it exactly, per-sector, every turn lets the
-    // corp Financials query drop the blended-ratio approximation that smeared one
-    // corp-wide ratio across heterogeneous sectors (a $0 embargoed sector now
-    // reads $0, not corp-average). Never read back into the economy.
-    realizedRevenue: writeCorpEconomicLocal(
-      (context.hourlyRevenue + hourlyInventoryRevenue) * TURNS_PER_DAY,
-      context.sectorCurrencyCode,
-      context.sectorFxRate
-    ),
-    // P1 units telemetry (buildable sectors): the units-denominated twin of
-    // `realizedRevenue`, on the same DAILY basis but currency-free. Produced =
-    // nameplate output units × the production-side legs; sold = produced ×
-    // soldFraction when the clearing pre-pass ran. See computeSectorOutputUnits
-    // for the exact identity. Display/analytics only — never read back into the
-    // economy.
-    producedUnits: Math.round(context.producedUnits * 100) / 100,
-    soldUnits: Math.round(context.soldUnits * 100) / 100,
     ...(productOutput
       ? {
           outputUnitsByCommodity: productOutput.outputUnitsByCommodity,
@@ -295,12 +282,6 @@ export function settleSectorAccounts(
     // so a supplier is never billed for output it could not physically have
     // made. See the derivation beside `contractAchievableUnits` above.
     contractAchievableUnits: Math.round(context.contractAchievableUnits * 100) / 100,
-    // Demand-aware production telemetry. This is display-only: it records the
-    // deliberate run-rate cap so the sector page can distinguish market demand
-    // from physical input shortages and the residual "other" bucket.
-    demandThrottleFactor: context.plantsEnabled
-      ? Math.round(context.demandThrottleFactor * 1000) / 1000
-      : null,
     currentGrowthRate: context.newCurrentGrowthRate,
     // Persisted so the brake is durable: without this the next turn's trend
     // simply pulls the rate straight back toward the old, unaffordable target.
@@ -317,18 +298,30 @@ export function settleSectorAccounts(
     negativeProductionSustainedTurns: context.newNegativeProductionTurns,
     // Sprawl margin (pp) the turn applied, for the sector page (SOEs pay on the state's holdings).
     sprawlMarginPp: Math.round(context.sprawlMod * 100) / 100,
-    // Dominance margin penalty (pp) the turn actually applied, for the sector page.
-    dominanceMarginPenaltyPp: Math.round(context.dominanceMarginPenalty * 100) / 100,
     countryId: context.sectorCountryId,
     // Surfaced to the corporation UI/API so a $0 sector reads as "suspended
     // by embargo" rather than looking like a bug.
     embargoSuspended: context.embargoSuppressed,
     // Under the trade-exposure model, the export-exposed revenue share the
     // embargo stripped this turn (0 under legacy mothball / when unembargoed).
-    // Lets the UI show "trade-restricted — N% of output was exported".
+    // Lets the UI show "trade-restricted - N% of output was exported".
     embargoExportExposure: context.embargoTradeExposureActive ? context.embargoExportExposure : 0,
     updatedAt: context.now,
   };
+  if (!inlineFunded) {
+    // These display readings are replaced by the funded receipt when it owns the sector.
+    sectorUpdate.realizedRevenue = writeCorpEconomicLocal(
+      (context.hourlyRevenue + hourlyInventoryRevenue) * TURNS_PER_DAY,
+      context.sectorCurrencyCode,
+      context.sectorFxRate
+    );
+    sectorUpdate.producedUnits = Math.round(context.producedUnits * 100) / 100;
+    sectorUpdate.soldUnits = Math.round(context.soldUnits * 100) / 100;
+    sectorUpdate.demandThrottleFactor = context.plantsEnabled
+      ? Math.round(context.demandThrottleFactor * 1000) / 1000
+      : null;
+    sectorUpdate.dominanceMarginPenaltyPp = Math.round(context.dominanceMarginPenalty * 100) / 100;
+  }
   // Persist extraction capacity utilization + binding resource for display and
   // for next turn's ramp anchor / notification edge detection. Only written for
   // extraction sectors.
@@ -340,7 +333,7 @@ export function settleSectorAccounts(
   // Price-realization telemetry: persisted for sector-detail display only,
   // never read back into the economy. Only written when the mode is on.
   if (context.market.realizationEnabled && !context.market.clearingEnabled) {
-    // Under clearing the realization term lives inside clearingFactor —
+    // Under clearing the realization term lives inside clearingFactor -
     // writing both would double-report the price leg.
     sectorUpdate.priceRealization = Math.round(context.priceRealization * 1000) / 1000;
   }
@@ -350,12 +343,13 @@ export function settleSectorAccounts(
     // Under plants, `capitalStock` holds the authoritative plant capacity and
     // `capitalUtilization` reports how hard those plants ran (produced ÷
     // capacity, i.e. the production legs) rather than a capacity haircut.
-    // Plants capacity is persisted RAW — it is authoritative state, and rounding
+    // Plants capacity is persisted RAW - it is authoritative state, and rounding
     // it breaks the invertibility of the retool unit conversion. Capital mode's
     // derived stock keeps its 2dp rounding exactly as before.
-    sectorUpdate.capitalStock = context.plantsEnabled
-      ? context.persistedOwnedCapacity
-      : Math.round(context.newCapitalStock * 100) / 100;
+    if (!inlineFunded)
+      sectorUpdate.capitalStock = context.plantsEnabled
+        ? context.persistedOwnedCapacity
+        : Math.round(context.newCapitalStock * 100) / 100;
     sectorUpdate.capitalUtilization =
       Math.round(
         (context.plantsEnabled
@@ -368,16 +362,18 @@ export function settleSectorAccounts(
     // P5 paid basis. Plants only: below plants there is no build path, so there
     // is no discount wedge between what capacity costs and what it books at,
     // and stamping the field would only give the exit paths a number to drift
-    // from. Written RAW for the same reason `capitalStock` is — the two are a
+    // from. Written RAW for the same reason `capitalStock` is - the two are a
     // ratio (per-unit basis) that has to survive round-tripping.
     if (context.plantsEnabled) {
       sectorUpdate.operatingCapacityUnits = context.plantsCapacity;
       sectorUpdate.operatingCapacityTurn = context.currentTurn;
-      sectorUpdate.capacityBookAnchor = context.persistedCapacityBookAnchor;
-      sectorUpdate.plantCount = context.persistedPlantLedger?.plantCount ?? 0;
-      sectorUpdate.plantUnitRemainder = context.persistedPlantLedger?.plantUnitRemainder ?? 0;
-      if (context.idleWholePlants)
-        sectorUpdate.plantWearUnits = context.idleWholePlants.plantWearUnits;
+      if (!inlineFunded) {
+        sectorUpdate.capacityBookAnchor = context.persistedCapacityBookAnchor;
+        sectorUpdate.plantCount = context.persistedPlantLedger?.plantCount ?? 0;
+        sectorUpdate.plantUnitRemainder = context.persistedPlantLedger?.plantUnitRemainder ?? 0;
+        if (context.idleWholePlants)
+          sectorUpdate.plantWearUnits = context.idleWholePlants.plantWearUnits;
+      }
     }
   }
   // Plants ramp anchor (stamped once, on the flip turn).
@@ -389,7 +385,7 @@ export function settleSectorAccounts(
     sectorUpdate.plantCrewShare = context.plantCrew;
     sectorUpdate.idleCapacityRetiredUnits = context.idleCapacityRetiredUnits;
     // Stamp the idle-upkeep margin basis ONCE, from the live margin, and then
-    // hold it — the anti-spiral half of the upkeep fix above. Written on the
+    // hold it - the anti-spiral half of the upkeep fix above. Written on the
     // first plants turn the sector runs, so the value stamped IS the value the
     // old `(1 − margin_now)` expression would have used that turn: the stamping
     // turn is unchanged, and only later turns stop tracking a falling margin.
@@ -417,7 +413,7 @@ export function settleSectorAccounts(
     // Legacy growth fields are vestigial under plants: capacity is the only
     // thing that moves output, and the flip credit above compensates any
     // in-flight paid ramp. Zeroing the target lets `currentGrowthRate` trend to
-    // 0 over the following turns (no cliff — this turn's growth cost is still
+    // 0 over the following turns (no cliff - this turn's growth cost is still
     // charged in full, so the flip turn itself is unchanged).
     // The policy computation above is NOT dead, only its revenue leg: the
     // trended rate still bills the decaying `hourlyGrowthCost` through the
@@ -427,7 +423,7 @@ export function settleSectorAccounts(
     sectorUpdate.targetGrowthRate = 0;
     sectorUpdate.currentGrowthCost = 0;
     // NOT written back: `mothballed` is derived here purely from the stored
-    // field, so echoing it is a no-op that can only do harm — the turn
+    // field, so echoing it is a no-op that can only do harm - the turn
     // processor's snapshot is taken at turn start, so a player who mothballs
     // while the turn is running would have the toggle silently reverted. The
     // flag is owned by the build command alone.
@@ -448,8 +444,10 @@ export function settleSectorAccounts(
     );
   // Throughput telemetry + ramp anchor (display + next turn's fade-in).
   if (context.market.throughputEnabled) {
-    sectorUpdate.throughputFactor = Math.round(context.throughputFactor * 1000) / 1000;
-    sectorUpdate.throughputBindingInput = context.throughputRaw.bindingInput ?? null;
+    if (!inlineFunded) {
+      sectorUpdate.throughputFactor = Math.round(context.throughputFactor * 1000) / 1000;
+      sectorUpdate.throughputBindingInput = context.throughputRaw.bindingInput ?? null;
+    }
     sectorUpdate.throughputStartTurn = context.throughputStartTurn ?? null;
   }
   // Freight seam telemetry (t225): the share of output that was wanted and
@@ -476,7 +474,7 @@ export function settleSectorAccounts(
   // `revenue`), in the sector's host-state currency. Display/analytics only;
   // never read back into the economy. Only written when the labour system is on.
   if (context.labour.wagesEnabled || context.explicitPlantCostsEnabled) {
-    // Per-turn labor cost (daily basis, host currency) — display/analytics
+    // Per-turn labor cost (daily basis, host currency) - display/analytics
     // only, never read back into the economy.
     sectorUpdate.laborCost = writeCorpEconomicLocal(
       context.sectorLaborCost * TURNS_PER_DAY,
@@ -536,7 +534,7 @@ export function settleSectorAccounts(
   // Below plants it is the modifier stack; under plants it is derived from the
   // physical P&L. Public-enterprise remittance recomputes its own value.
   // A sector with NO revenue this turn (mothballed, fully embargoed) has no
-  // ratio to derive from — profit ÷ 0 is not "0% margin", it is undefined. Such
+  // ratio to derive from - profit ÷ 0 is not "0% margin", it is undefined. Such
   // a sector keeps reporting the modifier stack, which is what its margin WOULD
   // be if it ran, and is what the P3a mothball-upkeep pricing already reads.
   const marginIsRealized = Boolean(physicalPnl) && context.hourlyRevenue > 0;
@@ -555,10 +553,11 @@ export function settleSectorAccounts(
         (context.market.internalSupplyDiscountCostBySectorId?.get(context.sectorId) ?? 0) *
         TURNS_PER_DAY,
     };
-  sectorUpdate.effectiveProfitMargin = Math.round(reportedEffectiveMargin * 100) / 100;
+  if (!inlineFunded)
+    sectorUpdate.effectiveProfitMargin = Math.round(reportedEffectiveMargin * 100) / 100;
   // P3.5: stamp the solved calibration residual and the margin basis it was
   // solved at. Written once, on the sector's first producing physical-P&L turn,
-  // and never rewritten — the anchor is the thing that is HELD while the
+  // and never rewritten - the anchor is the thing that is HELD while the
   // physical lines move. (Era-indexing it is a later wave; the field is the
   // hook.)
   if (solvedOtherOpexPerUnit != null) {
@@ -632,7 +631,7 @@ export function settleSectorAccounts(
   // wagesEnabled and unionsEnabled - see the labour output factor near
   // hourlyRevenue for why unionsEnabled alone does not imply that).
   // Explicit `null` clears strikeStartedAtTurn/strikeCooldownUntilTurn on
-  // resolution — matches the transitionFromStrategyId = null precedent
+  // resolution - matches the transitionFromStrategyId = null precedent
   // below (Mongo $set with a literal null sets BSON null, not unset).
   if (context.newWorkerExpectationIndex !== undefined) {
     sectorUpdate.workerExpectationIndex = context.newWorkerExpectationIndex;
@@ -761,14 +760,14 @@ export function settleSectorAccounts(
     hourlyRevenue: context.hourlyRevenue + hourlyInventoryRevenue + context.freightBilling.credit,
     newCurrentGrowthRate: context.newCurrentGrowthRate,
     // P3.5: under plants this is the DERIVED margin (profit ÷ revenue), not the
-    // modifier stack — see `reportedEffectiveMargin`.
+    // modifier stack - see `reportedEffectiveMargin`.
     effectiveMargin: reportedEffectiveMargin,
     // Include regulatoryBurden so it flows to corpLevelCosts (apportioned by
     // revenue share for tax) AND to incomePreDividends → earningsHistory →
     // the share-price formula's earningsPower component. Without this, the
     // burden would only hit sectorNPV and would be silently absorbed by
     // corp-level income.
-    // Legacy-mothballed (embargoed foreign) sectors carry no operating cost —
+    // Legacy-mothballed (embargoed foreign) sectors carry no operating cost -
     // the corp neither earns nor bleeds while dormant. Under the trade-exposure
     // model the sector still operates, so maintenance (which already scaled down
     // with the reduced hourlyRevenue) and growth/regulatory costs still apply.
@@ -805,7 +804,7 @@ export function settleSectorAccounts(
     // P3.5: under plants these two modifiers no longer drive cost (input costs
     // are billed physically, surplus is priced on the revenue side). Reporting
     // them as 0 keeps the corp margin diagnostic honest about what actually
-    // moved the sector — a non-zero readout for a dead channel is worse than
+    // moved the sector - a non-zero readout for a dead channel is worse than
     // no readout.
     commodityMod: isFunded || plantsPhysicalEnabled ? 0 : context.commodityMod,
     surplusMod: isFunded || plantsPhysicalEnabled ? 0 : context.surplusMod,
@@ -846,7 +845,7 @@ export function settleSectorAccounts(
       ? 0
       : context.nameplateHourlyGrowthCost,
     nameplateHourlyRevenue: context.nominalHourlyRevenue,
-    // O1c: paid growth cost this turn (0 only under legacy mothball — froze, paid
+    // O1c: paid growth cost this turn (0 only under legacy mothball - froze, paid
     // nothing; the trade-exposure model keeps investing on the domestic remainder).
     growthInvestmentAnchor: context.embargoLegacyMothball ? 0 : context.hourlyGrowthCost,
     stateId: context.sector.stateId,
@@ -877,7 +876,7 @@ export function settleSectorAccounts(
     result.internalSupplyInputUnits = internalInputUnits;
     result.applyInternalSupplyDiscount = (cost) => {
       const recalculated = decomposePhysicalCosts({
-        ...physicalCostInput,
+        ...physicalCostInput!,
         internalSupplyDiscountCost: cost,
       });
       const pnl = recalculated.physicalPnl!;
@@ -925,6 +924,7 @@ export function settleSectorAccounts(
       TURNS_PER_DAY,
       fundedValue.profitHistory
     );
+    stampedFundedUpdates.add(sectorUpdateDoc);
     return fundedResult;
   }
   return result;
