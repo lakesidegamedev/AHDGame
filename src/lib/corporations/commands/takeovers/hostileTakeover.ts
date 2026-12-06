@@ -94,6 +94,7 @@ import {
   settleConstructionBorrowerTransfers,
 } from "@/lib/banking/constructionBorrowerTransfer";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { settleDivestitureIfSatisfied } from "@/lib/corporations/mergerReview/divestiture";
 import {
   acquisitionsBarredByDivestiture,
   assertMergerClearance,
@@ -257,7 +258,9 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
       if (transferRestriction) return errorResponse(403, transferRestriction);
 
       const barred = acquisitionsBarredByDivestiture(parent, reviewTurn);
-      if (barred) return errorResponse(403, barred);
+      if (barred && !(await settleDivestitureIfSatisfied(db, parent))) {
+        return errorResponse(403, barred);
+      }
       const clearance = await assertMergerClearance(
         db,
         parent,

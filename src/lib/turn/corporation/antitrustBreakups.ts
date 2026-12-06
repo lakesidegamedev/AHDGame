@@ -20,6 +20,7 @@ import {
   BREAKUP_CASE_TURNS,
   findDominantGroups,
   type ControlRow,
+  type DominantGroup,
   type IndustryRow,
 } from "@/lib/mechanicalLaws/enforcementRules";
 import type { MechanicalLawLevel } from "@/lib/mechanicalLaws/rules";
@@ -28,10 +29,42 @@ import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authorit
 import type { NotificationInput } from "@/lib/notifications";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
+/**
+ * Minimum percentage-point increase above a dismissed case's recorded share
+ * required to reopen a breakup case in the same country and industry (unless
+ * the country's statutory breakup threshold itself was tightened).
+ */
+export const DISMISSAL_REOPEN_SHARE_DELTA = 5;
+
 export interface BreakupResult {
   opened: number;
   ordered: number;
   dismissed: number;
+}
+
+function compareDominantCandidates(a: DominantGroup, b: DominantGroup): number {
+  const excessDiff = b.sharePercent - b.thresholdPercent - (a.sharePercent - a.thresholdPercent);
+  if (excessDiff !== 0) return excessDiff;
+  const shareDiff = b.sharePercent - a.sharePercent;
+  if (shareDiff !== 0) return shareDiff;
+  const countryDiff = a.countryId.localeCompare(b.countryId);
+  if (countryDiff !== 0) return countryDiff;
+  return a.sectorType.localeCompare(b.sectorType);
+}
+
+function blockedByRecentDismissal(root: Corporation, candidate: DominantGroup): boolean {
+  const dismissal = root.antitrustCaseDismissal;
+  if (!dismissal) return false;
+  if (
+    dismissal.countryId !== candidate.countryId ||
+    dismissal.sectorType !== candidate.sectorType
+  ) {
+    return false;
+  }
+  const thresholdTightened = candidate.thresholdPercent < dismissal.thresholdPercent;
+  const shareIncreased =
+    candidate.sharePercent >= dismissal.sharePercent + DISMISSAL_REOPEN_SHARE_DELTA;
+  return !thresholdTightened && !shareIncreased;
 }
 
 export async function processBreakupCases(
@@ -54,7 +87,9 @@ export async function processBreakupCases(
     competitionLevelByCountry: args.competitionLevelByCountry,
     thresholdForCompetitionLevel: (level) => thresholdForLevel(level),
   });
-  const dominantKey = new Set(dominant.map((d) => `${d.rootId}|${d.countryId}|${d.sectorType}`));
+  const dominantByKey = new Map(
+    dominant.map((d) => [`${d.rootId}|${d.countryId}|${d.sectorType}`, d])
+  );
   const corpById = new Map(corporations.map((c) => [c._id.toString(), c]));
   const ops: AnyBulkWriteOperation<Corporation>[] = [];
   const notifyOwner = (corp: Corporation, title: string, message: string) => {
@@ -74,13 +109,35 @@ export async function processBreakupCases(
     const open = corp.antitrustCase;
     if (!open) continue;
     if (!open.decision && turn < open.decideByTurn) continue;
-    const stillDominant = dominantKey.has(
+    const currentDominant = dominantByKey.get(
       `${corp._id.toString()}|${open.countryId}|${open.sectorType}`
     );
+    const stillDominant = currentDominant != null;
     if (!stillDominant || open.decision === "dismiss") {
-      ops.push({
-        updateOne: { filter: { _id: corp._id }, update: { $unset: { antitrustCase: "" } } },
-      });
+      if (stillDominant && open.decision === "dismiss") {
+        const dismissal = {
+          countryId: open.countryId,
+          sectorType: open.sectorType,
+          sharePercent:
+            Math.round(Math.max(open.sharePercent, currentDominant.sharePercent) * 10) / 10,
+          thresholdPercent: open.thresholdPercent,
+          dismissedTurn: turn,
+        };
+        ops.push({
+          updateOne: {
+            filter: { _id: corp._id },
+            update: {
+              $unset: { antitrustCase: "" },
+              $set: { antitrustCaseDismissal: dismissal },
+            },
+          },
+        });
+        corp.antitrustCaseDismissal = dismissal;
+      } else {
+        ops.push({
+          updateOne: { filter: { _id: corp._id }, update: { $unset: { antitrustCase: "" } } },
+        });
+      }
       delete corp.antitrustCase;
       result.dismissed++;
       notifyOwner(
@@ -113,11 +170,23 @@ export async function processBreakupCases(
     );
   }
 
-  // Open new cases for dominant groups with no case or order already running.
-  const newCases = dominant.filter((d) => {
+  // Open at most one new case per dominant group with no case or order already
+  // running. When a group qualifies in multiple countries/industries in the
+  // same turn, pick one case deterministically before resolving authorities,
+  // writing, or notifying.
+  const bestByRoot = new Map<string, DominantGroup>();
+  for (const d of dominant) {
     const root = corpById.get(d.rootId);
-    return root && !root.antitrustCase && !root.pendingDivestiture && root.countryOwnerId == null;
-  });
+    if (!root || root.antitrustCase || root.pendingDivestiture || root.countryOwnerId != null) {
+      continue;
+    }
+    if (blockedByRecentDismissal(root, d)) continue;
+    const prev = bestByRoot.get(d.rootId);
+    if (!prev || compareDominantCandidates(d, prev) < 0) {
+      bestByRoot.set(d.rootId, d);
+    }
+  }
+  const newCases = [...bestByRoot.values()];
   const authorityByCountry = new Map<string, Awaited<ReturnType<typeof resolveMergerAuthority>>>();
   for (const countryId of new Set(newCases.map((d) => d.countryId))) {
     authorityByCountry.set(
@@ -135,8 +204,17 @@ export async function processBreakupCases(
       openedTurn: turn,
       decideByTurn: turn + BREAKUP_CASE_TURNS,
     };
-    ops.push({ updateOne: { filter: { _id: root._id }, update: { $set: { antitrustCase } } } });
+    ops.push({
+      updateOne: {
+        filter: { _id: root._id },
+        update: {
+          $set: { antitrustCase },
+          $unset: { antitrustCaseDismissal: "" },
+        },
+      },
+    });
     root.antitrustCase = antitrustCase;
+    delete root.antitrustCaseDismissal;
     result.opened++;
     notifyOwner(
       root,

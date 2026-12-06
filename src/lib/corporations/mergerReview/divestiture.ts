@@ -110,5 +110,8 @@ export async function settleDivestitureIfSatisfied(
     { _id: corporation._id },
     { $unset: { pendingDivestiture: "" }, $set: { updatedAt: new Date() } }
   );
+  console.log(
+    `[mergerReview] cleared satisfied divestiture order for corp ${corporation._id.toString()} (${obligation.countryId} ${obligation.sectorType}: ${share}% < ${obligation.thresholdPercent}%)`
+  );
   return true;
 }

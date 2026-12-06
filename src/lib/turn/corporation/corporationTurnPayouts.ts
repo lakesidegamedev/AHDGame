@@ -920,7 +920,7 @@ async function settleCorporationTurnPayoutsWork(
       const { resolveDueMergerReviews, fineOverdueDivestitures } =
         await import("@/lib/corporations/mergerReview/lifecycle");
       const { processAntitrustCompliance } = await import("./antitrustCompliance");
-      const { resolved, fined, totalAnchor, antitrust } = await runJournaledStepWithOutput(
+      const { resolved, fined, cleared, totalAnchor, antitrust } = await runJournaledStepWithOutput(
         journal,
         "mergerReview",
         "refuse",
@@ -931,14 +931,15 @@ async function settleCorporationTurnPayoutsWork(
           return {
             resolved: due.resolved,
             fined: fines.fined,
+            cleared: fines.cleared,
             totalAnchor: fines.totalAnchor,
             antitrust: compliance,
           };
         }
       );
-      if (resolved > 0 || fined > 0) {
+      if (resolved > 0 || fined > 0 || cleared > 0) {
         console.log(
-          `[corporationTurn] merger review: ${resolved} referral(s) resolved on deadline, ${fined} overdue divestiture(s) fined`
+          `[corporationTurn] merger review: ${resolved} referral(s) resolved on deadline, ${cleared} satisfied divestiture(s) cleared, ${fined} overdue divestiture(s) fined`
         );
         corpAuditEntries.push({
           source: "turn",
