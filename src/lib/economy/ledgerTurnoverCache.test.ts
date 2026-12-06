@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import {
@@ -30,6 +30,25 @@ function seed(turns: number[]): InMemoryDb {
     "ledgerEntries",
     turns.flatMap((turn) => Array.from({ length: 5 }, (_, i) => entry(turn, i)))
   );
+  const ledger = memory.collection("ledgerEntries");
+  const aggregate = ledger.aggregate.bind(ledger);
+  vi.spyOn(ledger, "aggregate").mockImplementation((pipeline = []) => {
+    const unwind = pipeline[1]?.$unwind;
+    if (typeof unwind !== "object" || unwind === null) return aggregate(pipeline);
+    // The test database only implements the string form of $unwind.
+    const expanded = createInMemoryDb();
+    const rows = ledger.runPipeline(pipeline.slice(0, 1));
+    expanded.seed(
+      "ledgerEntries",
+      rows.flatMap((row) => {
+        const legs = row.legs as unknown[] | undefined;
+        return legs?.length
+          ? legs.map((leg, legIndex) => ({ ...row, legs: leg, legIndex }))
+          : [{ ...row, legs: null, legIndex: null }];
+      })
+    );
+    return expanded.collection("ledgerEntries").aggregate(pipeline.slice(2));
+  });
   return memory;
 }
 
@@ -82,7 +101,7 @@ describe("loadLedgerTurnover", () => {
     const empty = memory
       .collection(LEDGER_TURNOVER_BY_TURN_COLLECTION)
       .docs.find((d) => d._id === 4);
-    expect(empty?.accounts).toEqual([]);
+    expect(empty).toMatchObject({ accounts: [], entryCount: 0 });
   });
 
   it("keeps the window entry count exact across cache fills and late live writes", async () => {
@@ -99,5 +118,34 @@ describe("loadLedgerTurnover", () => {
 
     const next = await loadLedgerTurnoverAndCount(db, 7, 12);
     expect(next.ledgerEntryCount).toBe(26);
+  });
+  it("counts entries without primary legs and backfills legacy cached counts in one write", async () => {
+    const memory = seed([5, 6, 7, 8]);
+    const db = memory as unknown as Db;
+    memory
+      .collection("ledgerEntries")
+      .docs.push(
+        { ...entry(5, 99), legs: [] },
+        { ...entry(6, 99), legs: [{ role: "counter", account: "system", anchorAmount: 25 }] }
+      );
+    const legacy = {
+      _id: 5,
+      accounts: [{ account: "cached", turnover: 20 }],
+      computedAt: new Date(),
+    };
+    memory.seed(LEDGER_TURNOVER_BY_TURN_COLLECTION, [legacy]);
+    const cache = memory.collection(LEDGER_TURNOVER_BY_TURN_COLLECTION);
+    const writes = vi.spyOn(cache, "bulkWrite");
+    const result = await loadLedgerTurnoverAndCount(db, 5, 8);
+
+    expect(result.ledgerEntryCount).toBe(22);
+    expect(asMap(result.ledgerTurnover)).toEqual(direct(memory, 6, 8).set("cached", 20));
+    expect(writes).toHaveBeenCalledOnce();
+    expect(cache.docs).toEqual([
+      { ...legacy, entryCount: 6 },
+      expect.objectContaining({ _id: 6, entryCount: 6 }),
+    ]);
+    const reads = vi.mocked(memory.collection("ledgerEntries").aggregate);
+    expect(reads).toHaveBeenCalledTimes(2);
   });
 });

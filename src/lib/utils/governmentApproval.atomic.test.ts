@@ -28,6 +28,7 @@ vi.mock("@/lib/db/sessionDb", () => {
       return next;
     },
     afterCommit: vi.fn(),
+    boundSession: () => undefined,
     unboundDb: (db: unknown) => db,
   };
 });
@@ -88,7 +89,8 @@ vi.mock("@/lib/api/headOfGovernmentReference", () => ({
   getHeadOfGovernmentReference: async () => null,
 }));
 
-import { snapshotApprovalHistory } from "./governmentApproval";
+import { snapshotApprovalHistory, type ApprovalSnapshotWorldReads } from "./governmentApproval";
+import type { GovernmentApproval, StateApprovalHistory, StateMetrics } from "@/lib/db/types";
 import { approvalDeltaUpdate } from "@/lib/approval/rules/adjustment";
 
 function fixture() {
@@ -166,6 +168,51 @@ describe("atomic approval snapshots", () => {
     expect(db.collection("governmentApprovals").docs[0].history).toHaveLength(1);
     for (const row of db.collection("stateApprovalHistory").docs)
       expect(row.history).toHaveLength(1);
+  });
+  it("retries stale regional inputs and keeps competing preloaded snapshots idempotent", async () => {
+    const db = fixture();
+    const national = db.collection("governmentApprovals");
+    const regions = db.collection("stateApprovalHistory");
+    for (const row of regions.docs) row._id = `US:${row.stateId}`;
+    const world: ApprovalSnapshotWorldReads = {
+      gameStateDoc: null,
+      statesByCountry: new Map([
+        [
+          "US",
+          [
+            { _id: "TX", population: 100 },
+            { _id: "CT", population: 100 },
+          ],
+        ],
+      ]),
+      metricsByCountry: new Map([
+        ["US", ["TX", "CT"].map((_id) => ({ _id, countryId: "US", economic: {} }) as StateMetrics)],
+      ]),
+      groupsByState: new Map(),
+      addressesByCountry: new Map(),
+      formationsByCountry: new Map(),
+      approvalsByCountry: new Map([
+        ["US", { ...national.docs[0] } as unknown as GovernmentApproval],
+      ]),
+      regionalHistoryByCountry: new Map([
+        ["US", regions.docs.map((row) => ({ ...row }) as unknown as StateApprovalHistory)],
+      ]),
+      cabinetsByCountry: new Map(),
+      unionBudgetsByCountry: new Map(),
+      orgStatementModifiersByCountry: new Map(),
+    };
+    await regions.updateOne({ _id: "US:TX" }, approvalDeltaUpdate(-7));
+    const run = () =>
+      snapshotApprovalHistory(db as unknown as Db, "US", 11, undefined, [], [], world);
+    await Promise.all([run(), run()]);
+
+    expect(national.docs[0]).toMatchObject({ lastSnapshotTurn: 11, warExhaustion: -1.1 });
+    expect(national.docs[0].history).toHaveLength(1);
+    expect(regions.docs.find((doc) => doc.stateId === "TX")).toMatchObject({
+      lastSnapshotTurn: 11,
+      approvalAdjustment: -7,
+      history: [expect.objectContaining({ turn: 11 })],
+    });
   });
   it("does not let TX debt alter CT or national performance", async () => {
     const db = fixture();
