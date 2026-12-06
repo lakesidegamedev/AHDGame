@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { processCommodityPriceTurn, realizedOutputFraction } from "./commodityPriceTurn";
+import { drainDeferredTurnWork } from "./deferredTurnWork";
 import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 import {
@@ -33,12 +34,14 @@ describe("commodityPriceTurn", () => {
   let mockCollection: ReturnType<typeof vi.fn>;
   let mockBulkWrite: ReturnType<typeof vi.fn>;
   let mockInsertMany: ReturnType<typeof vi.fn>;
+  let mockDeleteMany: ReturnType<typeof vi.fn>;
   let mockTradeUpdateOne: ReturnType<typeof vi.fn>;
   let mockFind: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     mockBulkWrite = vi.fn().mockResolvedValue({});
     mockInsertMany = vi.fn().mockResolvedValue({ insertedIds: [] });
+    mockDeleteMany = vi.fn().mockResolvedValue({});
     mockTradeUpdateOne = vi.fn().mockResolvedValue({});
     mockFind = vi.fn();
     mockCollection = vi.fn();
@@ -50,6 +53,8 @@ describe("commodityPriceTurn", () => {
     vi.mocked(getDb).mockResolvedValue(mockDb);
     vi.clearAllMocks();
   });
+
+  afterEach(drainDeferredTurnWork);
 
   function createChainableCursor(data: any[]) {
     return {
@@ -109,7 +114,7 @@ describe("commodityPriceTurn", () => {
       bulkWrite: mockBulkWrite,
       insertMany: mockInsertMany,
       updateOne: mockTradeUpdateOne,
-      deleteMany: vi.fn().mockResolvedValue({}),
+      deleteMany: mockDeleteMany,
       // Lazy index creation is fire-and-forget on the real driver. The ledger
       // ones sit behind marketSystemMode >= "ledger" (mocked "off" here), but
       // the tradeFlowSnapshots {turn:-1} index for the reachable-book read runs
@@ -130,6 +135,57 @@ describe("commodityPriceTurn", () => {
   }
 
   describe("processCommodityPriceTurn", () => {
+    it("writes the market snapshot before deferring corporation output and retention", async () => {
+      const turn = 264;
+      const pruneFilter = { turn: { $lt: 24 } };
+      const corpId = new ObjectId();
+      setupMocks({
+        sectors: [
+          {
+            _id: new ObjectId(),
+            sectorType: "agriculture",
+            revenue: 24_000,
+            stateId: "US-TX",
+            countryId: "US",
+            corporationId: corpId,
+          },
+        ],
+        corporations: [{ _id: corpId, countryId: "US" }],
+        states: [{ _id: "US-TX", countryId: "US", gdp: 1000 }],
+      });
+
+      await processCommodityPriceTurn(turn);
+
+      expect(mockTradeUpdateOne).toHaveBeenCalledWith(
+        { turn },
+        expect.objectContaining({ $set: expect.any(Object) }),
+        { upsert: true }
+      );
+      expect(mockBulkWrite).toHaveBeenCalledTimes(2);
+      expect(mockDeleteMany).not.toHaveBeenCalledWith(pruneFilter);
+
+      await drainDeferredTurnWork();
+
+      expect(mockBulkWrite).toHaveBeenNthCalledWith(
+        3,
+        [
+          {
+            updateOne: {
+              filter: { corporationId: corpId, turn },
+              update: {
+                $set: {
+                  commodityOutput: expect.objectContaining({ food: expect.any(Number) }),
+                  commodityOutputBasis: "plants-ledger-v1",
+                },
+              },
+            },
+          },
+        ],
+        { ordered: false }
+      );
+      expect(mockDeleteMany).toHaveBeenCalledWith(pruneFilter);
+    });
+
     it("returns zero result when no sectors exist", async () => {
       setupMocks();
 
@@ -269,7 +325,7 @@ describe("commodityPriceTurn", () => {
 
       // Base stabilizer 50,000 + (6,000 revenue * 0.65 supply rate / 60 base price) * 1.15 policy,
       // plus/minus the bounded unowned-commodity drift term (±UNOWNED_DRIFT_AMPLITUDE of the
-      // 50,000 stabilizer, i.e. ±3,000 — see applyUnownedCommodityDrift in commodities.ts). The
+      // 50,000 stabilizer, i.e. ±3,000: see applyUnownedCommodityDrift in commodities.ts). The
       // drift is deterministic per (commodity, turn) but not worth re-deriving here, so assert a
       // bounded range instead of an exact figure.
       expect(energyOp.updateOne.update.$set.globalSupply).toBeGreaterThanOrEqual(50074.75 - 3000);
@@ -380,7 +436,7 @@ describe("commodityPriceTurn", () => {
       const ops = mockBulkWrite.mock.calls[0][0];
       const advertisingOp = ops.find((op: any) => op.updateOne.filter.commodity === "advertising");
       // $10k funded against a $10k economy-wide total: far below the 2e8
-      // reference, so the sublinear pivot cushions demand — 60 linear units
+      // reference, so the sublinear pivot cushions demand: 60 linear units
       // × (1e4/2e8)^-0.15 (demand audit step 7).
       expect(advertisingOp.updateOne.update.$set.stateDemand["US-CA"]).toBeCloseTo(
         60 * Math.pow(10_000 / 2e8, -0.15),
@@ -828,7 +884,7 @@ describe("commodityPriceTurn", () => {
       // 48,000,000 zł ÷ 24 = ₳2,000,000/yr → ÷48 turns ÷ (4,500 / 69.77 era
       // unit basis) × 0.005 ≈ 3.23 units: the ledger converts on the 1953
       // base-price table (eraScaledBasePrices), so unit counts carry the era
-      // scale. The property under test is unchanged — at the old 1.0 FX
+      // scale. The property under test is unchanged: at the old 1.0 FX
       // fallback the same budget yielded 24x more (≈77.6).
       const eraScale = 27_000_000_000_000 / 387_000_000_000;
       expect(added).toBeCloseTo(0.0463 * eraScale, 1);
@@ -936,7 +992,7 @@ describe("realizedOutputFraction", () => {
     expect(realizedOutputFraction(0, 100)).toBe(0);
   });
 
-  it("clamps ABOVE 1 — a stale-low revenue must not over-book depletion", () => {
+  it("clamps ABOVE 1: a stale-low revenue must not over-book depletion", () => {
     // A NatCorp sector minted by `nationalizeSectorWide` carries a 15%-haircut
     // revenue alongside full capacity, so before its first `sectorTurn` restates
     // `revenue` the raw ratio is ~1/0.85 ≈ 1.176. Unclamped, that books ~18%
