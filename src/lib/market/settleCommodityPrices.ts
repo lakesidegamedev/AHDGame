@@ -122,6 +122,16 @@ export function loadFundedCommodityOutcomes(db: Db, worldEpoch: string | undefin
 export async function settleCommodityPrices(
   context: ProcessCommodityPriceTurnStageContext
 ): Promise<CommodityPriceTurnResult> {
+  const financialDemandRead = context.householdConsumptionEnabled
+    ? Promise.allSettled([
+        loadFinancialCrisisDemand(
+          context.db,
+          context.turn,
+          context.allCorporations,
+          context.federalBudgets
+        ),
+      ]).then(([result]) => result)
+    : null;
   context = {
     ...context,
     existingPrices: context.existingPrices.flatMap((price) => {
@@ -175,7 +185,7 @@ export async function settleCommodityPrices(
     ])
   );
   let householdFinalDemandByState = new Map<string, Map<CommodityType, number>>();
-  if (context.householdConsumptionEnabled) {
+  if (financialDemandRead) {
     const perCapita = context.ledgerConfig?.householdConsumptionPerCapita;
     const perCapitaOverride =
       typeof perCapita === "number" && perCapita > 0 ? perCapita : undefined;
@@ -183,6 +193,8 @@ export async function settleCommodityPrices(
       allStateMetrics: context.allStateMetrics,
       existingPrices: context.existingPrices,
     });
+    const financialDemand = await financialDemandRead;
+    if (financialDemand.status === "rejected") throw financialDemand.reason;
     householdFinalDemandByState = applyHouseholdDemand(
       {
         eraUnitScale: context.ledgerEraUnitScale,
@@ -205,12 +217,7 @@ export async function settleCommodityPrices(
         metricsByState,
         priorGlobalPrice,
         perCapita: perCapitaOverride,
-        financialDemandByCountry: await loadFinancialCrisisDemand(
-          context.db,
-          context.turn,
-          context.allCorporations,
-          context.federalBudgets
-        ),
+        financialDemandByCountry: financialDemand.value,
         demandCalibration: context.demandCalibration,
       },
       context.global,
@@ -495,7 +502,7 @@ export async function settleCommodityPrices(
   const marketFlagsConfig = context.ledgerConfig;
   const scarcityDriftEnabled = marketFlagsConfig?.commodityScarcityDriftEnabled === true;
   // Administered pricing for planned economies (P2). Country-scoped to the
-  // NATIONAL leg only — never the shared global leg.
+  // The shared global leg already includes this demand.
   const commandEconomyEnabled = marketFlagsConfig?.commandEconomyEnabled === true;
   const priceCurrentYear = commandEconomyEnabled ? context.ledgerCurrentYear : null;
   // Legacy-stockpile cover cap: accelerated spoilage on shadow stock above
@@ -626,8 +633,6 @@ export async function settleCommodityPrices(
     );
   }
 
-  // Commodity prices, nominal index, and turn outputs write to disjoint collections
-  // (commodityPrices vs gameState vs history/flows/tradeSnapshot/corporationHistory).
   const [, , { tradeClearedVolume }] = await Promise.all([
     ops.length > 0
       ? commodityPricesCollection<Document>(context.db).bulkWrite(ops, { ordered: false })
