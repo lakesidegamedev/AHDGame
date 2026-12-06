@@ -341,14 +341,14 @@ describe("raiseOpenDefenceTenderToLiveFloor", () => {
       "JP",
       militaryPriceAnchor(budget.gdp, budget.militaryPriceBaselineGdp)
     )!;
-    expect(anchor).toBe(159_148_349_783);
+    expect(anchor).toBe(921_168_743);
     const liveFloor = lotPriceBand({
       anchorPrice: anchor,
       productionCost: lotProductionCost("naval_systems", anchor, await loadDefencePriceRatios(db))!,
       grade: 0,
     })!.floor;
     expect(liveFloor).toBeGreaterThan(1);
-    const staleMax = liveFloor - 2_943_645_216;
+    const staleMax = Math.max(1, Math.floor(liveFloor * 0.97));
     expect(staleMax).toBeGreaterThan(0);
     const id = await publishTender(
       db,

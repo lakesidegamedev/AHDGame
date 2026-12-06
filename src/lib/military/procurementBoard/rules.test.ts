@@ -347,7 +347,7 @@ describe("generateBoardOffers", () => {
 describe("deadlines", () => {
   it("allows more time for a larger order, never less than four turns", () => {
     expect(offerWindowTurns(1)).toBeGreaterThanOrEqual(4);
-    expect(offerWindowTurns(10)).toBeGreaterThan(offerWindowTurns(1));
+    expect(offerWindowTurns(500)).toBeGreaterThan(offerWindowTurns(1));
     expect(offerDueTurn(20, 9)).toBe(29);
   });
 
@@ -477,10 +477,12 @@ describe("manual postings", () => {
   // A larger order than the board would write itself is still capped small, so one
   // minister cannot eat the list.
   it("clamps an oversized order to the per-offer ceiling", () => {
-    const res = manual({ lots: 99 });
+    const res = manual({ lots: BOARD_MAX_LOTS_PER_OFFER + 1 });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.draft.lots).toBe(BOARD_MAX_LOTS_PER_OFFER);
+    const pool = programmesFor(1965, "ground", 3);
+    const best = [...pool].sort((a, b) => b.grade - a.grade || b.lots - a.lots)[0];
+    expect(res.draft.lots).toBe(Math.min(BOARD_MAX_LOTS_PER_OFFER, best.lots));
   });
 
   it("refuses a full board before it prices anything", () => {

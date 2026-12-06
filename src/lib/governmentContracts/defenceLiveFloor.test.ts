@@ -11,7 +11,7 @@ const JP_LOT_PRICE = Math.max(1, Math.round(JP_GDP * LOT_COST_SHARE * JP_MILITAR
 
 describe("defenceLiveLotFloor", () => {
   it("matches the live JP lot price at yen GDP scale under nominal ratios", () => {
-    expect(JP_LOT_PRICE).toBe(159_148_349_783);
+    expect(JP_LOT_PRICE).toBe(921_168_743);
     const floor = defenceLiveLotFloor({
       component: "naval",
       grade: 2,

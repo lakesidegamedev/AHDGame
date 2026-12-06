@@ -8,7 +8,6 @@ import {
   defaultFactoryAllocation,
   awardFactoryAllocation,
   normalizeGrade,
-  GRADE_PRICE_SCALE,
   MIN_CONTRACT_MARGIN,
   TARGET_SUPPLIER_MARGIN,
   lotCostIndex,
@@ -36,8 +35,8 @@ describe("revenueBasisPerLot", () => {
 
 describe("lotProductionCost", () => {
   // The live US figure, from prod: anchoredGdp x LOT_COST_SHARE x scale at the reworked
-  // MATERIEL_SHARE_OF_UNIT_COST of 0.20.
-  const PRICE = 219_285_034;
+  // MATERIEL_SHARE_OF_UNIT_COST of 0.14 and 500 lots to a division.
+  const PRICE = 1_269_247;
 
   it("is a margin-derived share of what the lot sells for", () => {
     for (const id of ["standard", "heavy_armor", "munitions", "aerospace"]) {
@@ -212,14 +211,14 @@ describe("lotPriceBand", () => {
   // Under the reworked model the price stays the designed figure and the COST rises to meet
   // it, so the appropriation converts into materiel rather than into a cash balance.
   it("leaves the supplier a normal industrial return on the live US lot", () => {
-    const anchorPrice = 219_285_034; // the live US lot at MATERIEL_SHARE_OF_UNIT_COST 0.20
+    const anchorPrice = 1_269_247; // the live US lot at 500 lots to a division
     const cost = lotProductionCost("aerospace", anchorPrice)!;
     const band = lotPriceBand({ anchorPrice, productionCost: cost, grade: 2 })!;
 
-    expect(Math.round(cost)).toBe(186_392_279);
-    expect(band.floor).toBe(208_759_353);
-    expect(band.suggested).toBe(219_285_034);
-    expect(band.ceiling).toBe(219_285_034);
+    expect(Math.round(cost)).toBe(1_078_860);
+    expect(band.floor).toBe(1_208_324);
+    expect(band.suggested).toBe(1_269_247);
+    expect(band.ceiling).toBe(1_269_247);
 
     // The supplier's take across the whole negotiable band is a real but ordinary return,
     // nothing like the 99.9997% the live world paid.

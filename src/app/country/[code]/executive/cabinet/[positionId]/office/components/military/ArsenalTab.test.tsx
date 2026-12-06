@@ -228,9 +228,10 @@ describe("ArsenalTab requirements board", () => {
     const onPostRequirement = vi.fn(async () => true);
     setup({ onPostRequirement });
     fireEvent.click(screen.getByRole("button", { name: "Post a requirement" }));
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "3" } });
     fireEvent.click(screen.getByLabelText(/Rush/));
     fireEvent.click(screen.getByRole("button", { name: "Post requirement" }));
-    await waitFor(() => expect(onPostRequirement).toHaveBeenCalledWith("ground", 2, true));
+    await waitFor(() => expect(onPostRequirement).toHaveBeenCalledWith("ground", 3, true));
   });
 
   it("offers no manual posting to a viewer who cannot act", () => {
