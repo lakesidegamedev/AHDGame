@@ -111,6 +111,7 @@ describe("living-conflict turn integration", () => {
     const { db, stores } = fakeDb();
     const first = await processLivingConflictsTurn(db, 97, 1955);
     expect(first.eventsOpened).toBe(1);
+    expect(first.vietnam).toMatchObject({ hasOpened: true, level: 1, warTurns: 0 });
 
     const crisis = stores.get("crises")?.[0] as unknown as Crisis;
     expect(crisis.livingConflictEventId).toBe("vietnam:advisors:97:advisors_entry");
