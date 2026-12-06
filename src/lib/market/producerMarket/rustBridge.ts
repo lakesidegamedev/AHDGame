@@ -862,7 +862,7 @@ export function unpackRustMarket(
   }
 
   const ordersOut: ProducerMarketResult["orders"] = [];
-  const receiptOrders: ProducerTradeReceipt["orders"] = [];
+  const receiptOrders: RustMarketInput["orders"][number][] = [];
   const orderIds = new Array<string>(outNumOrders);
   for (let i = 0; i < outNumOrders; i++) {
     const deliveredUnits = outF64[rf++];
@@ -880,7 +880,7 @@ export function unpackRustMarket(
     if (!Number.isNaN(internalCost)) row.internalCost = internalCost;
     if (!Number.isNaN(internalDeliveredUnits)) row.internalDeliveredUnits = internalDeliveredUnits;
     ordersOut.push(row);
-    receiptOrders.push(input.orders[i]);
+    if (activeOrderMask) receiptOrders.push(input.orders[i]);
   }
 
   let ru = 0;
