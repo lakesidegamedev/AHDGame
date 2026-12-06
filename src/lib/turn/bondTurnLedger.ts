@@ -1,5 +1,6 @@
 import { ObjectId, type Db, type Document } from "mongodb";
 import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import type { Bond, Character } from "@/lib/db/types";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
@@ -187,6 +188,7 @@ export async function emitBondTurnLedger(args: {
   db: Db;
   txBondEntries: PartialTxEntry[];
   govCouponByCountry: Map<string, { total: number; currency: CurrencyCode }>;
+  fxByCurrency: ReadonlyMap<CurrencyCode, number>;
   turn: number;
   now: Date;
   corpNameById?: ReadonlyMap<string, string>;
@@ -195,7 +197,6 @@ export async function emitBondTurnLedger(args: {
 }): Promise<void> {
   const { db, txBondEntries, govCouponByCountry, turn, now } = args;
   if (txBondEntries.length > 0 || govCouponByCountry.size > 0) {
-    const thresholdsPromise = loadTxThresholds(db);
     // Resolve names. Imperial holders live in imperialCharacters, regulars in
     // characters; pre-fix the resolver only queried `characters`, so imperial
     // bond_coupon/bond_maturity rows shipped with subjectName="" and rendered
@@ -230,7 +231,16 @@ export async function emitBondTurnLedger(args: {
           .map((e) => e.subjectId!.toString())
       ),
     ].filter((id) => !args.fundNameById?.has(id));
-    const [regularNameDocs, imperialNameDocs, corpNameDocs, fundNameDocs] = await Promise.all([
+    const [
+      thresholds,
+      turnLengthMinutes,
+      regularNameDocs,
+      imperialNameDocs,
+      corpNameDocs,
+      fundNameDocs,
+    ] = await Promise.all([
+      loadTxThresholds(db),
+      loadTurnLengthMinutes(db),
       regularCharIds.length > 0
         ? charactersCollection(db)
             .find({ _id: { $in: regularCharIds.map((id) => new ObjectId(id!)) } })
@@ -256,7 +266,6 @@ export async function emitBondTurnLedger(args: {
             .toArray()
         : [],
     ]);
-    const thresholds = await thresholdsPromise;
     const regularNameById = new Map(
       regularNameDocs.map((c) => [c._id.toString(), c.name as string])
     );
@@ -307,7 +316,10 @@ export async function emitBondTurnLedger(args: {
     // bondTurn; fire-and-forget emission can be dropped when the cron/request
     // lifecycle closes, leaving holders paid but the audit trail empty.
     await withTurnValueSettlement(db, "bond-financial-log", turn, async (txDb) => {
-      await emitTxBulk(txDb, [...resolvedCharEntries, ...govEntries], thresholds);
+      await emitTxBulk(txDb, [...resolvedCharEntries, ...govEntries], thresholds, {
+        ratesByCurrency: args.fxByCurrency,
+        turnLengthMinutes,
+      });
       return true;
     });
   } else {

@@ -1376,6 +1376,7 @@ async function processBondTurnInScope(
           db,
           txBondEntries,
           govCouponByCountry,
+          fxByCurrency,
           turn,
           now,
           corpNameById: new Map([...corpMap].map(([id, corp]) => [id, corp.name])),
@@ -1391,8 +1392,9 @@ async function processBondTurnInScope(
     ],
     [
       "tail.fxFees",
-      () =>
-        withTurnValueSettlement(db, "bond-fx-fees", turn, async (tx) => {
+      async () => {
+        if (corpCouponSpreadFees.length === 0) return;
+        await withTurnValueSettlement(db, "bond-fx-fees", turn, async (tx) => {
           await distributeConversionSpreadsBatch(
             tx,
             corpCouponSpreadFees.map(({ fromCurrency, toCurrency, fee }) => ({
@@ -1402,25 +1404,23 @@ async function processBondTurnInScope(
             }))
           );
           return true;
-        }),
+        });
+      },
     ],
   ] as const;
-  await runInLanes(reportSteps, reportSteps.length, async ([name, report]) => {
+  const reporting = runInLanes(reportSteps, reportSteps.length, async ([name, report]) => {
     const started = performance.now();
     await report();
     recordPhaseSubstep(name, performance.now() - started);
+  }).then(() => {
+    steps.mark("tail.reporting");
+    if (notifications.length)
+      deferAfterTurn("bondTurn.notifications", () => createNotifications(notifications));
+    steps.mark("tail.notify");
   });
-  steps.mark("tail.reporting");
-  await createNotifications(notifications);
-  steps.mark("tail.notify");
 
-  // Phase 7: auto-resolve lingering corporate defaults. This phase can
-  // SELL a corporation's sectors, justified by the CEO having had at least one
-  // turn to act. While corporation actions are paused they have had no such turn
-  // (all four cure routes are gated), so skip this phase entirely rather than
-  // force-selling assets for a missed deadline the CEO was locked out of.
-  // See autoResolveLingeringDefaults for resolution order and CEO notifications.
-  const [autoResolved, sovereignFlows, bankCash] = await Promise.all([
+  // Paused corporation actions suspend the CEO deadline for curing defaults.
+  const [autoResolved, sovereignFlows, bankCash] = await waitForBondWork([
     corporationActionsPaused
       ? { bondsAutoRestructured: 0, bondsAutoRefinanced: 0 }
       : autoResolveLingeringDefaults({ db, turn, now }),
@@ -1437,6 +1437,7 @@ async function processBondTurnInScope(
     captureSovereignCashProceeds && config?.treasuryCashLedgerEnabled === true
       ? readFundedBankMaturityCash(db, turn)
       : null,
+    reporting,
   ]);
   const { bondsAutoRestructured, bondsAutoRefinanced } = autoResolved;
   steps.mark("tail.autoResolveDefaults");
