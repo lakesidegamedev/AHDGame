@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { firstDaysComplete, isInFirstDays, loadFirstDays } from "./firstDays";
 
 const NOW = new Date("2026-10-14T12:00:00Z");
+vi.mock("@/lib/time/gameTime", () => ({
+  getGameTime: async () => ({ currentTurn: 40, effectiveNow: NOW }),
+}));
 const H = 3_600_000;
 
 function character(over: Record<string, unknown> = {}) {
@@ -44,21 +47,19 @@ describe("loadFirstDays", () => {
       async (filter: Record<string, unknown>) => ("characterId" in filter ? 0 : 4)
     );
     db.collection("elections").find.mockReturnValue({
-      limit: () => ({
-        toArray: async () => [
-          {
-            _id: raceLater,
-            electionType: "governor",
-            primaryEndTime: new Date(NOW.getTime() + 50 * H),
-          },
-          { _id: raceClosed, electionType: "senate", primaryEndTime: new Date(NOW.getTime() - H) },
-          {
-            _id: raceSoon,
-            electionType: "stateSenate",
-            primaryEndTime: new Date(NOW.getTime() + 5 * H),
-          },
-        ],
-      }),
+      toArray: async () => [
+        {
+          _id: raceLater,
+          electionType: "governor",
+          primaryEndTime: new Date(NOW.getTime() + 50 * H),
+        },
+        { _id: raceClosed, electionType: "senate", primaryEndTime: new Date(NOW.getTime() - H) },
+        {
+          _id: raceSoon,
+          electionType: "stateSenate",
+          primaryEndTime: new Date(NOW.getTime() + 5 * H),
+        },
+      ],
     });
   });
 
@@ -79,6 +80,35 @@ describe("loadFirstDays", () => {
       state: "CA",
       status: { $in: ["upcoming", "active"] },
     });
+  });
+
+  it("uses the filing turn even when the displayed dates disagree", async () => {
+    db.collection("elections").find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: raceClosed,
+          electionType: "stateSenate",
+          primaryEndTurn: 40,
+          primaryEndTime: new Date(NOW.getTime() + H),
+        },
+        {
+          _id: raceSoon,
+          electionType: "senate",
+          senateClass: 3,
+          primaryEndTurn: 41,
+          primaryEndTime: new Date(NOW.getTime() - H),
+        },
+      ],
+    });
+    const data = await loadFirstDays(db as unknown as Db, character(), NOW);
+    expect(data?.races).toEqual([
+      expect.objectContaining({
+        id: raceSoon.toString(),
+        closesOnTurn: 41,
+        closesInHours: null,
+        senateClass: 3,
+      }),
+    ]);
   });
 
   it("is hidden after the first days", async () => {

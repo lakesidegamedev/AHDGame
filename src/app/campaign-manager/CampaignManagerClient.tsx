@@ -293,6 +293,23 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
     selected && selected.stage !== "final" && detail.full?.id === selected.electionId
       ? detail.full
       : null;
+  const filingLinkFocused = useRef(false);
+  useEffect(() => {
+    if (
+      filingLinkFocused.current ||
+      !entryElection ||
+      entryElection.id !== props.initialRaceKey ||
+      window.location.hash !== "#race-entry"
+    )
+      return;
+    const target = document.getElementById("race-entry");
+    if (target) {
+      target.focus();
+      target.scrollIntoView({ block: "center" });
+      filingLinkFocused.current = true;
+    }
+  }, [entryElection, props.initialRaceKey, loading, mobileTab, isDesktop]);
+
   // Endorsing works in a live general, for a player with a character.
   const endorse =
     selected?.stage === "general" && detail.full?.id === selected.electionId && detail.full.myCharId
@@ -554,27 +571,31 @@ export default function CampaignManagerClient(props: CampaignManagerClientProps)
                 nav={<SeatNav prev={cycleNav.prev} next={cycleNav.next} onOpen={openCycle} />}
                 entry={
                   <>
-                    <RaceEntryButtons
-                      canEnter={entry.canEnter}
-                      canWithdraw={entry.canWithdraw}
-                      busy={entry.busy}
-                      entryMessage={
-                        entry.entryBlock
-                          ? entry.entryBlock === "nominationsUnavailable" &&
-                            selected?.stage !== "upcoming" &&
-                            entryElection?.primaryEndTurn != null
-                            ? t("race.nominationsClosedAt", { turn: entryElection.primaryEndTurn })
-                            : t(
-                                entry.entryBlock === "nominationsUnavailable" &&
-                                  selected?.stage === "upcoming"
-                                  ? "race.nominationsUpcoming"
-                                  : `race.${entry.entryBlock}`
-                              )
-                          : undefined
-                      }
-                      onEnter={() => void entry.enter()}
-                      onWithdraw={() => void entry.withdraw()}
-                    />
+                    <div id="race-entry" tabIndex={-1}>
+                      <RaceEntryButtons
+                        canEnter={entry.canEnter}
+                        canWithdraw={entry.canWithdraw}
+                        busy={entry.busy}
+                        entryMessage={
+                          entry.entryBlock
+                            ? entry.entryBlock === "nominationsUnavailable" &&
+                              selected?.stage !== "upcoming" &&
+                              entryElection?.primaryEndTurn != null
+                              ? t("race.nominationsClosedAt", {
+                                  turn: entryElection.primaryEndTurn,
+                                })
+                              : t(
+                                  entry.entryBlock === "nominationsUnavailable" &&
+                                    selected?.stage === "upcoming"
+                                    ? "race.nominationsUpcoming"
+                                    : `race.${entry.entryBlock}`
+                                )
+                            : undefined
+                        }
+                        onEnter={() => void entry.enter()}
+                        onWithdraw={() => void entry.withdraw()}
+                      />
+                    </div>
                     {entry.canEnter && entryElection && needsConstituencyPicker(entryElection) ? (
                       entryElection.hungarianAssemblyRound?.round === 1 ? (
                         <Hu1991ConstituencyPicker
