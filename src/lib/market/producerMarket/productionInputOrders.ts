@@ -17,6 +17,7 @@ import {
   finite,
   type ProductionPlan,
   type CostPlusAskBasis,
+  type QuoteVolumes,
   indexQuoteVolumes,
   recentSoldOf,
   quoteVolumesExcept,
@@ -347,28 +348,43 @@ export function buildProducerInputOrders({
     );
   // Aggregate identical limits once. Retaining one demand object per buyer
   // per seller makes an otherwise modest world use quadratic memory.
-  const demandBooks = indexQuoteVolumes(
-    orders
-      .filter((order) => !order.supplierOfferId)
-      .map((order) => ({
-        commodity: order.commodity,
-        book: order.book,
-        ownerId: order.accountId,
-        unitPrice: order.maximumUnitPrice,
-        units:
-          Math.min(
-            order.units,
-            order.maximumUnitPrice > 0
-              ? (order.maximumSpend ?? Number.MAX_VALUE) / order.maximumUnitPrice
-              : order.units
-          ) *
-          Math.min(
-            1,
-            ((cash.get(order.accountId) ?? 0) + (inputCredit[order.accountId] ?? 0)) /
-              Math.max(Number.MIN_VALUE, requestedSpend.get(order.accountId) ?? 0)
-          ),
-      }))
-  );
+  const sellingAccounts = new Map<string, Set<string>>();
+  for (const plan of plans)
+    for (const output of plan.outputs) {
+      const lane = laneKeyOf(output.commodity, output.book);
+      const accounts = sellingAccounts.get(lane) ?? new Set<string>();
+      accounts.add(plan.accountId);
+      sellingAccounts.set(lane, accounts);
+    }
+  const demandBooks: QuoteVolumes = new Map();
+  for (const order of orders) {
+    if (order.supplierOfferId) continue;
+    const lane = laneKeyOf(order.commodity, order.book);
+    let book = demandBooks.get(lane);
+    if (!book) {
+      book = { levels: new Map(), owners: new Map(), sortedPrices: [] };
+      demandBooks.set(lane, book);
+    }
+    const price = order.maximumUnitPrice;
+    const units =
+      Math.min(
+        order.units,
+        price > 0 ? (order.maximumSpend ?? Number.MAX_VALUE) / price : order.units
+      ) *
+      Math.min(
+        1,
+        ((cash.get(order.accountId) ?? 0) + (inputCredit[order.accountId] ?? 0)) /
+          Math.max(Number.MIN_VALUE, requestedSpend.get(order.accountId) ?? 0)
+      );
+    book.levels.set(price, (book.levels.get(price) ?? 0) + units);
+    if (sellingAccounts.get(lane)?.has(order.accountId)) {
+      const owned = book.owners.get(order.accountId) ?? new Map<number, number>();
+      owned.set(price, (owned.get(price) ?? 0) + units);
+      book.owners.set(order.accountId, owned);
+    }
+  }
+  for (const book of demandBooks.values())
+    book.sortedPrices = [...book.levels.keys()].sort((a, b) => a - b);
   for (const p of plans) {
     const fixed = p.labourCost + p.otherOperatingCost;
     const variablePerOutput = p.inputs.reduce(
