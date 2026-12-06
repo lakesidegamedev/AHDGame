@@ -465,7 +465,7 @@ async function batchProductAdvertisingOrders(
   orders: BatchOrder[]
 ): Promise<Map<string, Awaited<ReturnType<typeof resumeSettlement>>>> {
   const outcomes = new Map<string, Awaited<ReturnType<typeof resumeSettlement>>>();
-  if (!orders.length) return outcomes;
+  if (orders.length < 2) return outcomes;
   const pools = await productAdvertisingClearingCollection<Document & { _id: string }>(db)
     .find(
       {
@@ -500,7 +500,7 @@ async function batchProductAdvertisingOrders(
     plannedBalances.set(poolId, balance + amount);
     return true;
   });
-  if (!orders.length) return outcomes;
+  if (orders.length < 2) return outcomes;
   const journal = bankMoneyMovesCollection<Document & { _id: string }>(db);
   const corporations = corporationsCollection(db);
   const now = new Date();
