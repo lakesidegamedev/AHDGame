@@ -160,12 +160,13 @@ export async function applyOperatingCashThenDevelopmentCash(
         ).values(),
       ]
     : [];
-  const [mediaAdvertisingIds, manufacturingAdvertisingIds] = await Promise.all([
+  const settleMedia = () =>
     mediaCorporationIds.length
       ? settleMediaProductAdvertisingObligations(args.db, mediaCorporationIds, args.turn, {
           exchangeRatesByCurrency: args.exchangeRatesByCurrency,
         })
-      : Promise.resolve([]),
+      : Promise.resolve([]);
+  const settleManufacturing = () =>
     manufacturingCorporationIds.length
       ? settleProductAdvertisingObligations(
           args.db,
@@ -174,8 +175,14 @@ export async function applyOperatingCashThenDevelopmentCash(
           "manufacturing",
           { exchangeRatesByCurrency: args.exchangeRatesByCurrency }
         )
-      : Promise.resolve([]),
-  ]);
+      : Promise.resolve([]);
+  const mediaBuyers = new Set(mediaCorporationIds.map((id) => id.toHexString()));
+  const overlappingBuyers = manufacturingCorporationIds.some((id) =>
+    mediaBuyers.has(id.toHexString())
+  );
+  const [mediaAdvertisingIds, manufacturingAdvertisingIds] = overlappingBuyers
+    ? [await settleMedia(), await settleManufacturing()]
+    : await Promise.all([settleMedia(), settleManufacturing()]);
   return settleManufacturingDevelopmentCash(args, [
     ...mediaAdvertisingIds,
     ...manufacturingAdvertisingIds,

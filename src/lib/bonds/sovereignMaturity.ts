@@ -48,6 +48,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { treasuryPaymentWitness } from "@/lib/budget/treasuryPaymentWitness";
 import { sovereignPoolMaturityWitness } from "./sovereignPoolMaturityLedger";
+import type { SovereignMaturityWave } from "./sovereignMaturityWave";
 
 export async function settleSovereignBondMaturity(
   db: Db,
@@ -60,7 +61,10 @@ export async function settleSovereignBondMaturity(
 ): Promise<{ amountLocal: number; currencyCode: CurrencyCode } | null> {
   if (!bond.countryId) return null;
   const budgetId = getNationalBudgetId(bond.countryId);
-  const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
+  const budget = await federalBudgetCollection(db).findOne(
+    { _id: budgetId },
+    { projection: { settledKeys: 0 } }
+  );
   if (!budget) return null;
   const currencyCode = resolveCountryCurrencyCode(budget) ?? COUNTRY_CURRENCY_MAP[bond.countryId];
   if (bond.currencyCode && bond.currencyCode !== currencyCode) {
@@ -295,6 +299,7 @@ export async function settleFundedSovereignBondMaturity(
     nonBankRepaymentLocal: number;
     holderLegs: readonly SovereignMaturityCashLeg[];
     frozenQuote?: NonNullable<Bond["sovereignMaturityClaim"]>;
+    maturityWave?: SovereignMaturityWave;
     now: Date;
     /** Payee existence for the whole maturity wave, so this bond need not read it. */
     liveTargets?: SovereignMaturityLiveTargets;
@@ -341,25 +346,26 @@ export async function settleFundedSovereignBondMaturity(
   // its stable claim quote allows a new turn-keyed attempt without changing
   // payees, amounts, or FX. An unfinished funding attempt and an unfinished
   // payout receipt are answered by one read, not one lookup each.
-  const priorReceipts = await bankMoneyMovesCollection<{ _id: string; status?: string }>(db)
-    .find(
-      // Use separate anchored branches so each receipt lookup can use the _id index.
-      {
-        $and: [
+  const priorReceipts = input.maturityWave
+    ? (input.maturityWave.unfinishedReceiptsByClaim.get(claimId) ?? [])
+    : await bankMoneyMovesCollection<{ _id: string; status?: string }>(db)
+        .find(
           {
-            $or: [
-              { _id: { $regex: `^${claimId}:fund:` } },
-              { _id: `${claimId}:payout` },
-              { _id: { $regex: `^sovereign-refunding:${claimId}:holders:` } },
+            $and: [
+              {
+                $or: [
+                  { _id: { $regex: `^${claimId}:fund:` } },
+                  { _id: `${claimId}:payout` },
+                  { _id: { $regex: `^sovereign-refunding:${claimId}:holders:` } },
+                ],
+              },
+              unfinishedSettlementFilter(),
             ],
           },
-          unfinishedSettlementFilter(),
-        ],
-      },
-      { projection: { _id: 1, status: 1 } }
-    )
-    .sort({ createdAt: 1 })
-    .toArray();
+          { projection: { _id: 1, status: 1 } }
+        )
+        .sort({ createdAt: 1 })
+        .toArray();
   const refundingPrefix = `sovereign-refunding:${claimId}:holders:`;
   for (const receipt of priorReceipts) {
     if (!receipt._id.startsWith(refundingPrefix)) continue;
@@ -408,10 +414,12 @@ export async function settleFundedSovereignBondMaturity(
     quote.publicFloatDisposition?.mode === "novation"
       ? quote.publicFloatDisposition.budgetId
       : getNationalBudgetId(sourceCountryId);
-  const budget = await federalBudgetCollection(db).findOne(
-    { _id: budgetId },
-    { projection: { countryId: 1, currencyCode: 1 } }
-  );
+  const budget = input.maturityWave
+    ? input.maturityWave.budgetById.get(budgetId)
+    : await federalBudgetCollection(db).findOne(
+        { _id: budgetId },
+        { projection: { countryId: 1, currencyCode: 1 } }
+      );
   if (!budget) return null;
   const budgetCurrency =
     resolveCountryCurrencyCode(budget) ?? COUNTRY_CURRENCY_MAP[sourceCountryId];
@@ -444,7 +452,8 @@ export async function settleFundedSovereignBondMaturity(
     now,
     allowNovation,
     transactionClient,
-    input.consolidateRollover === true
+    input.consolidateRollover === true,
+    input.maturityWave
   );
   if (
     quote.publicFloatDisposition?.mode === "novation" &&
@@ -507,7 +516,11 @@ export async function settleFundedSovereignBondMaturity(
         if (rolled) {
           const rebased = await bondsCollection(db).findOne({ _id: bond._id });
           if (!rebased?.sovereignMaturityClaim?.forcedRollover) return null;
-          return settleFundedSovereignBondMaturity(db, { ...input, bond: rebased });
+          return settleFundedSovereignBondMaturity(db, {
+            ...input,
+            bond: rebased,
+            maturityWave: undefined,
+          });
         }
       }
       // Every other holder is paid in cash. The Treasury refinances what it
@@ -784,7 +797,7 @@ export async function resyncSovereignPrincipalFromBonds(
 ): Promise<SovereignPrincipalResync | null> {
   const budgetId = getNationalBudgetId(countryId);
   const [budget, bonds] = await Promise.all([
-    federalBudgetCollection(db).findOne({ _id: budgetId }),
+    federalBudgetCollection(db).findOne({ _id: budgetId }, { projection: { settledKeys: 0 } }),
     bondsCollection(db)
       .find(
         { issuerType: "sovereign", countryId, matured: false, defaulted: false },

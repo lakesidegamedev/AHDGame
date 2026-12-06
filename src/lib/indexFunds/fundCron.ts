@@ -51,6 +51,7 @@ import {
   listServiceableFunds,
   updateFundNav,
   updateFundNavsBulk,
+  updateFundHoldings,
   type FundNavUpdate,
   setFundStatus,
   insertFundTransactionsBulk,
@@ -126,6 +127,7 @@ import {
 import { applyFundMarkToMarket, indexFundQuotesByCorpId } from "./fundCronMarkToMarket";
 import { equityPoolCurrency, loadEquityPoolsByCurrency } from "@/lib/equities/marketPool";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import type { CorpQuoteRow } from "./fundRedemptionLiquidity";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { isStaggeredTurn } from "@/lib/turn/staggerPhase";
@@ -157,6 +159,7 @@ type NavPreparation =
       queuedUnits: number;
       warning?: string;
       navUpdate: FundNavUpdate;
+      markedHoldings?: IndexFund["holdings"];
       statusChange?: { status: IndexFund["status"]; reason?: IndexFund["pauseReason"] };
     }
   | { kind: "collapsed"; error: string }
@@ -174,14 +177,37 @@ async function publishReadyFundNavs(db: Db, prepared: NavPreparation[]): Promise
   if (ready.length === 0) return prepared;
   const failed = new Map<string, string>();
   try {
-    await updateFundNavsBulk(
-      db,
-      ready.map((p) => ({ fundId: p.fund._id, update: p.navUpdate }))
-    );
+    if (ready.some((p) => p.markedHoldings)) {
+      const now = new Date();
+      await indexFundsCollection<IndexFund>(db).bulkWrite(
+        ready.map((p) => ({
+          updateOne: {
+            filter: { _id: p.fund._id },
+            update: {
+              $set: {
+                quotedNav: p.navUpdate.quotedNav,
+                backingRatio: p.navUpdate.backingRatio,
+                updatedAt: now,
+                ...(p.markedHoldings ? { holdings: p.markedHoldings } : {}),
+              },
+            },
+          },
+        })),
+        { ordered: false }
+      );
+    } else {
+      await updateFundNavsBulk(
+        db,
+        ready.map((p) => ({ fundId: p.fund._id, update: p.navUpdate }))
+      );
+    }
   } catch {
     await Promise.all(
       ready.map(async (p) => {
         try {
+          if (p.markedHoldings) {
+            await updateFundHoldings(db, p.fund._id, p.markedHoldings);
+          }
           await updateFundNav(db, p.fund._id, p.navUpdate);
         } catch (err) {
           failed.set(p.fund._id.toString(), err instanceof Error ? err.message : String(err));
@@ -564,6 +590,9 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
           );
           const quotedLiability =
             workingFund.quotedNav * (workingFund.unitSupply + queuedRedemptionUnits);
+          if (workingFund.holdings !== fund.holdings) {
+            await updateFundHoldings(db, workingFund._id, workingFund.holdings);
+          }
           await updateFundNav(db, workingFund._id, {
             quotedNav: workingFund.quotedNav,
             backingRatio: quotedLiability > 0 ? actualBacking / quotedLiability : 0,
@@ -600,6 +629,9 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
           bondPrincipalAnchor,
           queuedUnits: queuedRedemptionUnits,
           navUpdate: { quotedNav: newNav, backingRatio: backing.backingRatio },
+          ...(workingFund.holdings !== fund.holdings
+            ? { markedHoldings: workingFund.holdings }
+            : {}),
           ...(backing.shouldAutoPause
             ? { statusChange: { status: "paused" as const, reason: backing.pauseReason } }
             : workingFund.status === "paused" && workingFund.pauseReason === "backing_ratio"
@@ -1298,31 +1330,34 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   }
   mark("step6-nppInvesting");
 
-  // Step 7 (A5): sponsored funds. Fees are charged AFTER NAV has been remarked
-  // this pass, so AUM is the current value rather than last turn's. Wind-downs
-  // run last because completing one deletes the fund from every earlier pass's
-  // working set.
-  try {
-    const { chargeSponsorExpenseFees } = await import("@/lib/indexFunds/sponsorship/expenseFees");
-    const activeFunds = nppMayMutate
-      ? await listActiveFunds(db)
-      : [...settledFunds.values()].filter((fund) => fund.status === "active");
-    const fees = await chargeSponsorExpenseFees(db, activeFunds, currentTurn);
-    result.expenseFeesCharged = fees.fundsCharged;
-    result.expenseFeeAnchor = fees.totalFeeAnchor;
-  } catch (err) {
-    result.errors.push(`Expense fees: ${err instanceof Error ? err.message : String(err)}`);
-  }
-
-  try {
-    const { advanceWindDowns } = await import("@/lib/indexFunds/sponsorship/windUp");
-    const windDown = await advanceWindDowns(db, currentTurn, { forexEnabled });
-    result.windDownsAdvanced = windDown.fundsProcessed;
-    result.windDownsCompleted = windDown.fundsCompleted;
-    if (windDown.errors.length > 0) result.errors.push(...windDown.errors);
-  } catch (err) {
-    result.errors.push(`Wind-up: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  // Fees touch active funds and wind-downs touch winding-down funds.
+  await Promise.all([
+    (async () => {
+      try {
+        const { chargeSponsorExpenseFees } =
+          await import("@/lib/indexFunds/sponsorship/expenseFees");
+        const activeFunds = nppMayMutate
+          ? await listActiveFunds(db)
+          : [...settledFunds.values()].filter((fund) => fund.status === "active");
+        const fees = await chargeSponsorExpenseFees(db, activeFunds, currentTurn);
+        result.expenseFeesCharged = fees.fundsCharged;
+        result.expenseFeeAnchor = fees.totalFeeAnchor;
+      } catch (err) {
+        result.errors.push(`Expense fees: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    })(),
+    (async () => {
+      try {
+        const { advanceWindDowns } = await import("@/lib/indexFunds/sponsorship/windUp");
+        const windDown = await advanceWindDowns(db, currentTurn, { forexEnabled });
+        result.windDownsAdvanced = windDown.fundsProcessed;
+        result.windDownsCompleted = windDown.fundsCompleted;
+        if (windDown.errors.length > 0) result.errors.push(...windDown.errors);
+      } catch (err) {
+        result.errors.push(`Wind-up: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    })(),
+  ]);
   mark("step7-sponsorship");
 
   // Step 8: refresh bounded executable equity quotes after every other fund

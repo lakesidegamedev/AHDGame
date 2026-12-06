@@ -1,6 +1,5 @@
 import type { Db } from "mongodb";
 import type { IndexFund } from "@/lib/db/types";
-import { updateFundHoldings } from "@/lib/indexFunds/fundQueries";
 import {
   holdingsNeedMarkToMarketRefresh,
   refreshFundHoldingsMarkToMarket,
@@ -14,13 +13,12 @@ export function indexFundQuotesByCorpId(corps: Candidate[]): Map<string, Candida
 }
 
 export async function applyFundMarkToMarket(
-  db: Db,
+  _db: Db,
   fund: IndexFund,
   corpById: Map<string, Candidate>,
   exchangeRates: Partial<Record<string, number>>
 ): Promise<IndexFund> {
   if (!holdingsNeedMarkToMarketRefresh(fund, corpById, exchangeRates)) return fund;
   const holdings = refreshFundHoldingsMarkToMarket(fund, corpById, exchangeRates);
-  await updateFundHoldings(db, fund._id, holdings);
   return { ...fund, holdings };
 }

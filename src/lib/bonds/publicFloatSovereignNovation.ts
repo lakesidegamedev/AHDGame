@@ -2,8 +2,8 @@
  * Reserves and atomically exchanges eligible public-float debt at par before
  * the funded maturity path pays only the frozen residual cash claim.
  */
-import { type Db } from "mongodb";
-import type { Bond } from "@/lib/db/types";
+import { type AnyBulkWriteOperation, type Db } from "mongodb";
+import type { Bond, FederalBudget } from "@/lib/db/types";
 import { BOND_UNIT_FACE_VALUE, type BondMaturityTurns } from "@/lib/db/types/bond";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
@@ -21,6 +21,7 @@ import { sovereignRolloverBondId, sovereignRolloverBondUpsert } from "./sovereig
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import type { SovereignMaturityWave } from "./sovereignMaturityWave";
 
 type MaturityClaim = NonNullable<Bond["sovereignMaturityClaim"]>;
 type Disposition = NonNullable<MaturityClaim["publicFloatDisposition"]>;
@@ -62,24 +63,31 @@ async function freezeDisposition(
   turn: number,
   allowNovation: boolean,
   now: Date,
-  consolidateReplacement: boolean
+  consolidateReplacement: boolean,
+  maturityWave?: SovereignMaturityWave
 ): Promise<MaturityClaim> {
   if (claim.publicFloatDisposition) return claim;
   const countryId = bond.countryId;
   const [pool, centralBank, budget] = await Promise.all([
-    readPoolForPrimary(db, claim.currencyCode),
-    countryId
-      ? centralBanksCollection(db).findOne(
-          { _id: getBankId(countryId) },
-          { projection: { primeRate: 1 } }
-        )
-      : Promise.resolve(null),
-    countryId
-      ? federalBudgetCollection(db).findOne(
-          { _id: nationalBudgetId(countryId) },
-          { projection: { countryId: 1, currencyCode: 1 } }
-        )
-      : Promise.resolve(null),
+    maturityWave
+      ? (maturityWave.poolByCurrency.get(claim.currencyCode) ?? null)
+      : readPoolForPrimary(db, claim.currencyCode),
+    countryId && maturityWave
+      ? (maturityWave.centralBankById.get(getBankId(countryId)) ?? null)
+      : countryId
+        ? centralBanksCollection(db).findOne(
+            { _id: getBankId(countryId) },
+            { projection: { primeRate: 1 } }
+          )
+        : Promise.resolve(null),
+    countryId && maturityWave
+      ? (maturityWave.budgetById.get(nationalBudgetId(countryId)) ?? null)
+      : countryId
+        ? federalBudgetCollection(db).findOne(
+            { _id: nationalBudgetId(countryId) },
+            { projection: { countryId: 1, currencyCode: 1 } }
+          )
+        : Promise.resolve(null),
   ]);
   const budgetCurrencyCode = countryId
     ? ((budget ? resolveCountryCurrencyCode(budget) : null) ??
@@ -127,7 +135,7 @@ async function freezeDisposition(
         sourceCouponRate: bond.couponRate,
         sourceRestructureHaircutPercent: bond.restructureHaircutPercent ?? null,
         budgetId: nationalBudgetId(countryId!),
-        budgetCountryId: budget!.countryId,
+        budgetCountryId: countryId!,
         budgetCurrencyCode: (budget?.currencyCode as CurrencyCode | undefined) ?? null,
         novationTurn: turn,
         reservedAt: now,
@@ -392,6 +400,185 @@ async function applyDisposition(
   return applied;
 }
 
+export async function reserveSovereignPublicFloatDisposition(
+  db: Db,
+  bond: Bond,
+  claim: MaturityClaim,
+  turn: number,
+  now: Date,
+  maturityWave: SovereignMaturityWave
+): Promise<MaturityClaim> {
+  return freezeDisposition(db, bond, claim, turn, true, now, true, maturityWave);
+}
+
+/** Commit source rebases and their shared replacement issues in one transaction per Treasury currency. */
+export async function batchSovereignPublicFloatNovations(
+  db: Db,
+  prepared: ReadonlyArray<{ bond: Bond; claim: MaturityClaim }>,
+  turn: number
+): Promise<void> {
+  const groups = new Map<
+    string,
+    Array<{
+      bond: Bond;
+      claim: MaturityClaim;
+      disposition: Extract<Disposition, { mode: "novation" }>;
+    }>
+  >();
+  for (const { bond, claim } of prepared) {
+    const disposition = claim.publicFloatDisposition;
+    if (
+      disposition?.mode !== "novation" ||
+      disposition.status !== "reserved" ||
+      disposition.replacementConsolidated !== true ||
+      disposition.novationTurn !== turn ||
+      !disposition.replacementBondId ||
+      !Number.isFinite(disposition.replacementCouponRate) ||
+      !Number.isFinite(disposition.sourceCouponRate) ||
+      !Number.isSafeInteger(disposition.sourceTotalIssued) ||
+      !Number.isSafeInteger(disposition.acceptedUnits) ||
+      disposition.acceptedUnits <= 0 ||
+      !disposition.sourceIssuerName ||
+      !disposition.sourceCorporationId ||
+      !disposition.sourceCountryId ||
+      !disposition.budgetId ||
+      !disposition.budgetCountryId ||
+      !(disposition.reservedAt instanceof Date)
+    )
+      continue;
+    const key = `${disposition.sourceCountryId}:${claim.currencyCode}`;
+    const group = groups.get(key);
+    const row = { bond, claim, disposition };
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  for (const rows of groups.values()) {
+    if (rows.length < 2) continue;
+    const first = rows[0]!.disposition;
+    if (
+      rows.some(
+        ({ disposition }) =>
+          disposition.budgetId !== first.budgetId ||
+          disposition.budgetCountryId !== first.budgetCountryId ||
+          disposition.budgetCurrencyCode !== first.budgetCurrencyCode
+      )
+    )
+      continue;
+    const sourceOps: AnyBulkWriteOperation<Bond>[] = [];
+    const replacements = new Map<
+      string,
+      { disposition: typeof first; units: number; currencyCode: CurrencyCode }
+    >();
+    const budgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];
+    let valid = true;
+    for (const { bond, claim, disposition } of rows) {
+      const units = disposition.acceptedUnits;
+      const face = units * BOND_UNIT_FACE_VALUE;
+      const remainingIssued = disposition.sourceTotalIssued - face;
+      const remainingFloat = claim.sourcePublicFloat - units;
+      if (
+        remainingIssued < 0 ||
+        remainingFloat < 0 ||
+        remainingIssued % BOND_UNIT_FACE_VALUE !== 0 ||
+        !Number.isSafeInteger(remainingIssued)
+      ) {
+        valid = false;
+        break;
+      }
+      sourceOps.push({
+        updateOne: {
+          filter: {
+            _id: bond._id,
+            issuerType: "sovereign",
+            maturityTurn: claim.dueTurn,
+            countryId: disposition.sourceCountryId,
+            issuerName: disposition.sourceIssuerName,
+            corporationId: disposition.sourceCorporationId,
+            totalIssued: disposition.sourceTotalIssued,
+            publicFloat: claim.sourcePublicFloat,
+            couponRate: disposition.sourceCouponRate,
+            ...(disposition.sourceCurrencyCode === null
+              ? { currencyCode: { $exists: false } }
+              : { currencyCode: disposition.sourceCurrencyCode }),
+            ...(disposition.sourceRestructureHaircutPercent === null
+              ? { restructureHaircutPercent: null }
+              : { restructureHaircutPercent: disposition.sourceRestructureHaircutPercent }),
+            "sovereignMaturityClaim.id": claim.id,
+            "sovereignMaturityClaim.publicFloatDisposition.status": "reserved",
+          },
+          update: {
+            $inc: { totalIssued: -face, publicFloat: -units },
+            $set: {
+              "sovereignMaturityClaim.publicFloatDisposition.status": "applied",
+              updatedAt: disposition.reservedAt,
+            },
+          },
+        },
+      });
+      const replacementId = disposition.replacementBondId.toHexString();
+      const replacement = replacements.get(replacementId);
+      if (replacement) replacement.units += units;
+      else
+        replacements.set(replacementId, { disposition, units, currencyCode: claim.currencyCode });
+      const couponDelta =
+        ((disposition.replacementCouponRate - disposition.sourceCouponRate) / 100) * face;
+      budgetOps.push({
+        updateOne: {
+          filter: {
+            _id: disposition.budgetId,
+            countryId: disposition.budgetCountryId,
+            ...(disposition.budgetCurrencyCode === null
+              ? { currencyCode: { $exists: false } }
+              : { currencyCode: disposition.budgetCurrencyCode }),
+          },
+          update: {
+            $inc: {
+              "spending.debtInterest": couponDelta,
+              "spending.total": couponDelta,
+              surplus: -couponDelta,
+            },
+            $set: { updatedAt: disposition.reservedAt },
+          },
+        },
+      });
+    }
+    if (!valid) continue;
+    const replacementOps: AnyBulkWriteOperation<Bond>[] = [...replacements.values()].map(
+      ({ disposition, units, currencyCode }) => {
+        const shared = sovereignRolloverBondUpsert(
+          {
+            countryId: disposition.replacementCountryId,
+            currencyCode,
+            issuerName: disposition.replacementIssuerName,
+            corporationId: disposition.replacementCorporationId,
+            couponRate: disposition.replacementCouponRate,
+            maturityTurns: disposition.replacementMaturityTurns,
+            issuedAtTurn: disposition.novationTurn,
+          },
+          units,
+          disposition.reservedAt
+        );
+        if (!shared.filter._id.equals(disposition.replacementBondId))
+          throw new Error("Consolidated novation replacement identity changed after reservation");
+        return { updateOne: { filter: shared.filter, update: shared.update, upsert: true } };
+      }
+    );
+    try {
+      await runRequiredTransaction(async (session) => {
+        const sourceResult = await bondsCollection(db).bulkWrite(sourceOps, { session });
+        if (sourceResult.matchedCount !== sourceOps.length)
+          throw new Error("Sovereign public-float source changed before novation commit");
+        await bondsCollection(db).bulkWrite(replacementOps, { session });
+        const budgetResult = await federalBudgetCollection(db).bulkWrite(budgetOps, { session });
+        if (budgetResult.matchedCount !== budgetOps.length)
+          throw new Error("Sovereign budget disappeared before public-float novation commit");
+      });
+    } catch {
+      // Each frozen disposition remains resumable by the guarded per-bond path.
+    }
+  }
+}
+
 /** Reserve and complete the pool-owned stock exchange before ordinary maturity can pay. */
 export async function settleSovereignPublicFloatDisposition(
   db: Db,
@@ -401,7 +588,8 @@ export async function settleSovereignPublicFloatDisposition(
   now: Date,
   allowNovation = true,
   client?: import("mongodb").MongoClient,
-  consolidateReplacement = false
+  consolidateReplacement = false,
+  maturityWave?: SovereignMaturityWave
 ): Promise<MaturityClaim> {
   const frozen = await freezeDisposition(
     db,
@@ -410,7 +598,8 @@ export async function settleSovereignPublicFloatDisposition(
     turn,
     allowNovation,
     now,
-    consolidateReplacement
+    consolidateReplacement,
+    maturityWave
   );
   return applyDisposition(db, bond, frozen, client);
 }
