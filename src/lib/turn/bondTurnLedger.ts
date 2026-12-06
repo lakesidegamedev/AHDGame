@@ -128,11 +128,12 @@ export async function snapshotBondHistory(args: {
   const { db, turn, now } = args;
   const updatedBonds = args.activeBonds;
 
-  // Bonds issued on this turn have guaranteed 0 prior settled interest; skip
-  // querying bondHistory for them so newly-issued bonds do not trigger fallback
-  // aggregate scans.
+  // A bond issued after the previous cadence turn has no prior snapshot.
+  // Avoid the fallback scan for those bonds when snapshots are sparse.
+  const cadence = args.cadence ?? 1;
   const bondsWithPriorTurns = updatedBonds.filter(
-    (b) => (b as { issuedAtTurn?: number }).issuedAtTurn !== turn
+    (bond) =>
+      bond.issuedAtTurn !== turn && !(cadence > 1 && turn > 2 && bond.issuedAtTurn > turn - cadence)
   );
   // Calculate cumulative interest paid per bond from existing history
   const existingHistory = await loadPriorBondInterest(
@@ -140,7 +141,7 @@ export async function snapshotBondHistory(args: {
     bondsWithPriorTurns.map((b) => b._id as ObjectId),
     turn,
     true,
-    args.cadence ?? 1
+    cadence
   );
   const prevInterestMap = new Map(existingHistory.map((h) => [h._id.toString(), h.maxInterest]));
 
@@ -158,21 +159,22 @@ export async function snapshotBondHistory(args: {
         createdAt: now,
       };
     });
-    // Filter by deterministic primary key `_id` instead of `{ bondId, turn }`,
-    // which has no compound index and would scan every historical turn per bond.
-    const ops = historyDocs.map((doc) => {
-      const id = `bond-history:${doc.bondId}:${doc.turn}`;
-      return {
-        updateOne: {
-          filter: { _id: id },
-          update: { $setOnInsert: { _id: id, ...doc } },
-          upsert: true,
-        },
-      };
-    });
-    await bondHistoryCollection<Document & { _id: string }>(db).bulkWrite(ops, {
-      ordered: false,
-    });
+    const docs = historyDocs.map((doc) => ({
+      _id: `bond-history:${doc.bondId}:${doc.turn}`,
+      ...doc,
+    }));
+    try {
+      await bondHistoryCollection<Document & { _id: string }>(db).insertMany(docs, {
+        ordered: false,
+      });
+    } catch (error) {
+      const writeErrors = (error as { writeErrors?: Array<{ code?: number }> }).writeErrors;
+      if (writeErrors?.length) {
+        if (writeErrors.some((writeError) => writeError.code !== 11000)) throw error;
+      } else if ((error as { code?: number }).code !== 11000) {
+        throw error;
+      }
+    }
   }
 
   return updatedBonds.length;
@@ -189,6 +191,7 @@ export async function emitBondTurnLedger(args: {
   now: Date;
   corpNameById?: ReadonlyMap<string, string>;
   charNameById?: ReadonlyMap<string, string>;
+  fundNameById?: ReadonlyMap<string, string>;
 }): Promise<void> {
   const { db, txBondEntries, govCouponByCountry, turn, now } = args;
   if (txBondEntries.length > 0 || govCouponByCountry.size > 0) {
@@ -226,7 +229,7 @@ export async function emitBondTurnLedger(args: {
           .filter((e) => e.subjectType === "fund" && e.subjectId)
           .map((e) => e.subjectId!.toString())
       ),
-    ];
+    ].filter((id) => !args.fundNameById?.has(id));
     const [regularNameDocs, imperialNameDocs, corpNameDocs, fundNameDocs] = await Promise.all([
       regularCharIds.length > 0
         ? charactersCollection(db)
@@ -268,6 +271,7 @@ export async function emitBondTurnLedger(args: {
     const fundNameById = new Map(
       fundNameDocs.map((f) => [f._id.toString(), (f.name ?? "") as string])
     );
+    for (const [id, name] of args.fundNameById ?? []) fundNameById.set(id, name);
 
     const resolvedCharEntries = txBondEntries.map(({ charId, isImperial, ...rest }) => ({
       ...rest,
@@ -277,7 +281,7 @@ export async function emitBondTurnLedger(args: {
           : rest.subjectType === "corporation"
             ? (corpNameById.get(rest.subjectId?.toString() ?? "") ?? "")
             : rest.subjectType === "government"
-              ? // Government rows derive their name from countryId — same shape as
+              ? // Government rows derive their name from countryId: same shape as
                 // the gov_coupon_payment rows built below.
                 `${rest.countryId ?? ""} Government`
               : isImperial

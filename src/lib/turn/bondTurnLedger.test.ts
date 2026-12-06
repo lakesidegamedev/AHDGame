@@ -133,7 +133,7 @@ describe("loadPriorBondInterest", () => {
 });
 
 describe("snapshotBondHistory", () => {
-  it("writes every live bond snapshot with a stable upsert", async () => {
+  it("writes every live bond snapshot with a stable id", async () => {
     const memory = createInMemoryDb();
     const bond = {
       _id: new ObjectId(),
@@ -145,7 +145,7 @@ describe("snapshotBondHistory", () => {
       marketPrice: 98.5,
     } as unknown as Bond;
     memory.seed("bonds", [{ _id: bond._id, matured: false, marketPrice: bond.marketPrice }]);
-    const bulkWrite = vi.spyOn(memory.collection("bondHistory"), "bulkWrite");
+    const insertMany = vi.spyOn(memory.collection("bondHistory"), "insertMany");
     const bondRead = vi.spyOn(memory.collection("bonds"), "find");
 
     const written = await snapshotBondHistory({
@@ -159,17 +159,29 @@ describe("snapshotBondHistory", () => {
 
     expect(written).toBe(1);
     expect(bondRead).not.toHaveBeenCalled();
-    expect(bulkWrite).toHaveBeenCalledTimes(1);
+    expect(insertMany).toHaveBeenCalledTimes(1);
     expect(memory.collection("bondHistory").docs[0].marketPrice).toBe(1.03);
-    expect(bulkWrite.mock.calls[0]?.[0]).toEqual([
-      expect.objectContaining({
-        updateOne: expect.objectContaining({
-          filter: { _id: `bond-history:${bond._id}:7` },
-          upsert: true,
-        }),
-      }),
+    expect(insertMany.mock.calls[0]?.[0]).toEqual([
+      expect.objectContaining({ _id: `bond-history:${bond._id}:7` }),
     ]);
   });
+});
+
+it("skips history scans for bonds issued after the prior cadence snapshot", async () => {
+  const memory = createInMemoryDb();
+  const id = new ObjectId();
+  const aggregate = vi.spyOn(memory.collection("bondHistory"), "aggregate");
+  await snapshotBondHistory({
+    db: memory as unknown as Db,
+    activeBonds: [{ _id: id, marketPrice: 1, issuedAtTurn: 6 } as Bond],
+    fxByCurrency: new Map(),
+    turn: 8,
+    cadence: 4,
+    now: new Date(),
+    paidInterestAnchorByBond: new Map([[String(id), 25]]),
+  });
+  expect(aggregate).not.toHaveBeenCalled();
+  expect(memory.collection("bondHistory").docs[0].totalInterestPaid).toBe(25);
 });
 
 it("does not compound the same turn or manufacture interest without a paid claim", async () => {
