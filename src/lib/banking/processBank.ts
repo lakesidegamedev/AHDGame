@@ -68,6 +68,7 @@ export type BankPassCaches = {
   depositInterestEntries?: TxInput[];
   npcLoanInterestEntries?: TxInput[];
   namedLoansByBank?: ReadonlyMap<string, readonly BankLoan[]>;
+  loanBorrowers?: import("@/lib/turn/bankingPassLocks").PreloadedLoanBorrowers;
   eraUnitScale?: number;
   npcShareByBankId: Map<string, number>;
   premiumReceiptByKey: Map<string, FrozenInsurancePremiumReceipt>;
@@ -144,7 +145,7 @@ export async function processOneBank(
 
   // Re-check idempotency against live doc (concurrent / retry safety).
   const live =
-    caches.namedLoansByBank && !caches.namedLoansByBank.has(bankIdHex)
+    caches.namedLoansByBank !== undefined
       ? corp
       : await corporationsCollection(db).findOne(
           { _id: corp._id },
@@ -557,7 +558,8 @@ export async function processOneBank(
     currency,
     charter.charteredTurn,
     caches.txThresholds,
-    caches.namedLoansByBank?.get(bankIdHex)
+    caches.namedLoansByBank?.get(bankIdHex) ?? (caches.namedLoansByBank ? [] : undefined),
+    caches.loanBorrowers
   );
   result.loanInterestCollected += namedBook.interestCollected;
   result.loanPrincipalRepaid += namedBook.principalRepaid;

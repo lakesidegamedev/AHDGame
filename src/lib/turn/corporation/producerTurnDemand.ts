@@ -83,11 +83,7 @@ import {
 } from "./producerPhysicalPreparation";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import type { CorporationLookups } from "./types";
-import {
-  createRouteEligibility,
-  type RouteOffer,
-  type RouteOrder,
-} from "@/lib/market/producerMarket/routeRules";
+import { createRouteEligibility, type RouteOrder } from "@/lib/market/producerMarket/routeRules";
 import { importTariffTable, type ImportTariffTable } from "@/lib/market/producerMarket/tariffRules";
 import {
   backgroundOrderEligibility,
@@ -103,6 +99,7 @@ import { clampWageLevel } from "@/lib/labour/laborCost";
 import { producerWalletId } from "./producerWallets";
 import { createSectorTechEffectsResolver } from "./sectorTurn/sectorTechEffects";
 import { isolatedShadowEnv } from "./producerShadowEnv";
+import { buildWorldRouteOffers } from "./producerWorldRouting";
 export { isolatedShadowEnv } from "./producerShadowEnv";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
@@ -361,6 +358,7 @@ export async function buildProducerTurnDemand(
   const oversupplyPlans: ProductionPlan[] = [];
   const skippedSectors: { sectorId: string; reason: string }[] = [];
   for (const corp of lookups.corporations) {
+    const hostRateByCountry = new Map<string, number | undefined>();
     for (const sector of lookups.sectorsByCorp.get(corp._id.toString()) ?? []) {
       try {
         const sectorId = sector._id.toString();
@@ -458,9 +456,14 @@ export async function buildProducerTurnDemand(
         // Legacy plantsPnl is daily and in the sector host's currency; the
         // shadow is per turn in anchor units, so convert before comparing.
         const legacyLocal = legacyBySectorId.get(sectorId) ?? null;
-        const hostRate = lookups.exchangeRatesByCurrency.get(
-          (resolveSectorHostCurrencyCode(sector, corp) ?? "USD") as never
-        );
+        const hostCountry = sector.countryId ?? corp.countryId ?? "";
+        let hostRate = hostRateByCountry.get(hostCountry);
+        if (!hostRateByCountry.has(hostCountry)) {
+          hostRate = lookups.exchangeRatesByCurrency.get(
+            (resolveSectorHostCurrencyCode(sector, corp) ?? "USD") as never
+          );
+          hostRateByCountry.set(hostCountry, hostRate);
+        }
         const legacy =
           legacyLocal && hostRate && hostRate > 0
             ? {
@@ -1161,28 +1164,13 @@ export async function buildProducerTurnDemand(
   // the country code decided who got any (publicFairShareRules).
   if (publicFairShareOn(env.publicFairShareStage)) markPublicFairShare(backgroundOrders);
   const routes = lookups.tradeRoutes;
-  const worldRouteOffers = (): RouteOffer[] => [
-    ...producers.flatMap((p) =>
-      p.plan.outputs
-        .filter((o) => o.book === "world")
-        .map((o) => ({
-          id: JSON.stringify([p.plan.id, "output", o.commodity]),
-          commodity: o.commodity,
-          sellerCountry: planCountry.get(p.plan.id) ?? "",
-        }))
-    ),
-    ...backgroundOffers.map((o) => ({
-      id: o.id,
-      commodity: o.commodity,
-      sellerCountry: o.countryId ?? "",
-    })),
-  ];
+  const worldRouteOffers = buildWorldRouteOffers(producers, backgroundOffers, planCountry);
   // A background order never buys its own country's offer, so it always names
   // its sellers: every other country's world offer on an open route.
   if (backgroundOrders.length > 0) {
     const eligible = backgroundOrderEligibility(
       backgroundOrders,
-      worldRouteOffers(),
+      worldRouteOffers,
       routes
         ? (c, from, to) => routes.affinityFor(c as CommodityType, from as never, to as never) > 0
         : null
@@ -1193,7 +1181,7 @@ export async function buildProducerTurnDemand(
   if (routes) {
     const open = (c: string, from: string, to: string) =>
       routes.affinityFor(c as CommodityType, from as never, to as never) > 0;
-    const offers: RouteOffer[] = worldRouteOffers();
+    const offers = worldRouteOffers;
     const orders: RouteOrder[] = [
       ...producers.flatMap((p) =>
         p.plan.inputs
@@ -1259,7 +1247,7 @@ export async function buildProducerTurnDemand(
   let importTariffs: ImportTariffTable | undefined;
   if (routes && (env.tariffStage ?? 0) >= 1 && (env.fundedBookStage ?? 0) >= 1) {
     const sellerCountriesByCommodity = new Map<string, Set<string>>();
-    for (const o of worldRouteOffers()) {
+    for (const o of worldRouteOffers) {
       const set = sellerCountriesByCommodity.get(o.commodity) ?? new Set<string>();
       set.add(o.sellerCountry);
       sellerCountriesByCommodity.set(o.commodity, set);

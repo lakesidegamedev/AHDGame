@@ -120,8 +120,10 @@ import {
   loadExchangeRates,
   shouldRebalanceIndexFundConstituents,
   shouldRunCrossFundRebalancing,
-  rebalanceFundToTarget,
+  executeFundTargetFloatTrades,
+  finalizeFundTargetQuotes,
   rebalanceConstituents,
+  type FundRebalanceReads,
   type FundCronResult,
 } from "./fundCronRebalance";
 import { applyFundMarkToMarket, indexFundQuotesByCorpId } from "./fundCronMarkToMarket";
@@ -912,40 +914,49 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
 
   // One bulk insert for every fund's rebalance record instead of one per fund.
   const rebalanceRecords: Omit<IndexFundTransaction, "_id">[] = [];
-  for (const fund of funds) {
-    // Bond funds hold no equities, so they are never due.
-    if (!rebalanceDue(fund)) continue;
-
-    try {
-      const outcome = await rebalanceConstituents(
-        db,
-        fund,
-        candidateCorps,
-        exchangeRates,
-        currentTurn,
-        waivedIds,
-        rebalanceRecords
-      );
-      if (outcome.rebalanced) {
-        result.rebalances++;
-        rebalancedFundIds.add(fund._id.toString());
-      }
-      result.deadHoldingsWrittenOff += outcome.writtenOffCount;
-      result.deadHoldingsWrittenOffAnchor += outcome.writtenOffValueAnchor;
-      result.unsellableHoldings += outcome.unsellableCount;
-      if (outcome.writtenOffCount > 0) {
-        // Loud on purpose. A write-off is backing leaving the fund, and holders
-        // see it as a NAV drop with no sale behind it.
-        result.errors.push(
-          `Fund ${fund.slug}: wrote off ${outcome.writtenOffCount} holding(s) in ` +
-            `dissolved corporations, ${Math.round(outcome.writtenOffValueAnchor)} anchor removed`
+  const constituentLocks = new KeyedQueue();
+  await runInLanes(funds.filter(rebalanceDue), 8, (fund) => {
+    const lockKeys = fund.holdings.flatMap((holding) => {
+      if (holding.shares <= 0) return [];
+      const corp = candidateCorpById.get(String(holding.corporationId));
+      return [
+        `corporations:${holding.corporationId}`,
+        ...(corp ? [`equityPools:${equityPoolCurrency(corp)}`] : []),
+      ];
+    });
+    return constituentLocks.run(lockKeys, async () => {
+      // Bond funds hold no equities, so they are never due.
+      try {
+        const outcome = await rebalanceConstituents(
+          db,
+          fund,
+          candidateCorps,
+          exchangeRates,
+          currentTurn,
+          waivedIds,
+          rebalanceRecords
         );
+        if (outcome.rebalanced) {
+          result.rebalances++;
+          rebalancedFundIds.add(fund._id.toString());
+        }
+        result.deadHoldingsWrittenOff += outcome.writtenOffCount;
+        result.deadHoldingsWrittenOffAnchor += outcome.writtenOffValueAnchor;
+        result.unsellableHoldings += outcome.unsellableCount;
+        if (outcome.writtenOffCount > 0) {
+          // Loud on purpose. A write-off is backing leaving the fund, and holders
+          // see it as a NAV drop with no sale behind it.
+          result.errors.push(
+            `Fund ${fund.slug}: wrote off ${outcome.writtenOffCount} holding(s) in ` +
+              `dissolved corporations, ${Math.round(outcome.writtenOffValueAnchor)} anchor removed`
+          );
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        result.errors.push(`Fund ${fund.slug} rebalance: ${message}`);
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      result.errors.push(`Fund ${fund.slug} rebalance: ${message}`);
-    }
-  }
+    });
+  });
 
   try {
     await insertFundTransactionsBulk(db, rebalanceRecords);
@@ -998,49 +1009,75 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
       );
     }
     const rebalanceLocks = new KeyedQueue();
+    const quoteStages: Array<{
+      fund: IndexFund;
+      float: NonNullable<Awaited<ReturnType<typeof executeFundTargetFloatTrades>>>;
+      shared: FundRebalanceReads;
+    }> = [];
     await runInLanes(rebalancing, 4, (fund) => {
       const corpIds = [
         ...fund.holdings.map((holding) => String(holding.corporationId)),
         ...fund.targetConstituents.map((target) => String(target.corporationId)),
       ];
       const lockKeys = corpIds.map((id) => `corporations:${id}`);
-      for (const holding of fund.holdings) {
-        const corp = candidateCorpById.get(String(holding.corporationId));
-        if (corp && holding.shares > 0) lockKeys.push(`equityPools:${equityPoolCurrency(corp)}`);
+      for (const id of corpIds) {
+        const corp = candidateCorpById.get(id);
+        if (corp) lockKeys.push(`equityPools:${equityPoolCurrency(corp)}`);
       }
       return rebalanceLocks.run(lockKeys, async () => {
         try {
-          const r = await rebalanceFundToTarget(
+          const shared: FundRebalanceReads = {
+            audit: sharedAudit,
+            bondPrincipalAnchor: bondPrincipalByFundId.get(fund._id.toString()),
+            ...(equityPools ? { equityPools } : {}),
+            resolveSellTurn,
+            ...(openBidsByFundId
+              ? { openBids: openBidsByFundId.get(fund._id.toString()) ?? [] }
+              : {}),
+            resolveSellRates,
+            ...(options?.reuseRebalanceReads !== false
+              ? { txThresholds: bondDeployThresholds, turnLengthMinutes }
+              : {}),
+          };
+          const float = await executeFundTargetFloatTrades(
             db,
             fund,
             candidateCorps,
             exchangeRates,
             capRemainingByCorpId,
             currentTurn,
-            {
-              audit: sharedAudit,
-              bondPrincipalAnchor: bondPrincipalByFundId.get(fund._id.toString()),
-              ...(equityPools ? { equityPools } : {}),
-              resolveSellTurn,
-              ...(openBidsByFundId
-                ? { openBids: openBidsByFundId.get(fund._id.toString()) ?? [] }
-                : {}),
-              resolveSellRates,
-              ...(options?.reuseRebalanceReads !== false
-                ? {
-                    txThresholds: bondDeployThresholds,
-                    turnLengthMinutes,
-                  }
-                : {}),
-            }
+            shared
           );
-          result.floatPurchases += r.buys;
+          if (float) {
+            result.floatPurchases += float.buys;
+            quoteStages.push({ fund, float, shared });
+          }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           result.errors.push(`Fund ${fund.slug} rebalance: ${message}`);
         }
       });
     });
+    const quoteLocks = new KeyedQueue();
+    await runInLanes(quoteStages, 12, ({ fund, float, shared }) =>
+      quoteLocks.run([`indexFunds:${fund._id}`], async () => {
+        try {
+          await finalizeFundTargetQuotes(
+            db,
+            fund,
+            candidateCorps,
+            exchangeRates,
+            float.plan,
+            currentTurn,
+            shared
+          );
+        } catch (err) {
+          result.errors.push(
+            `Fund ${fund.slug} rebalance: ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
+      })
+    );
   }
 
   mark("pass3-rebalance");
@@ -1176,54 +1213,55 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     queuedFundsLeft--;
   }
   const activeRedemptions = new Set<Promise<void>>();
-  const settlementByHolder = new Map<string, Promise<void>>();
-  const redemptionOutcomes: Array<Promise<{ paid: number } | { error: string; fundId: string }>> =
-    [];
-  for (const fundId of claimOrder) {
-    const fund = fundsById.get(fundId)!;
-    const holders = new Set(
-      redemptionPassContext?.pendingByFundId.get(fundId)?.map(queuedRedemptionHolderKey)
-    );
-    const predecessors = new Set(
-      [...holders].flatMap((key) => {
-        const settlement = settlementByHolder.get(key);
-        return settlement ? [settlement] : [];
-      })
-    );
-    if (predecessors.size > 0) await Promise.all(predecessors);
-    if (activeRedemptions.size >= REDEMPTION_FINALIZATION_LANES)
-      await Promise.race(activeRedemptions);
-
-    const share = { claimsLeft: claimAllotments.get(fundId) ?? 0 };
-    const outcome = processQueuedRedemptions(
-      db,
-      fund,
-      forexEnabled,
-      currentTurn,
-      true,
-      share,
-      redemptionPassContext
-    )
-      .then((paid) => ({ paid }))
-      .catch((err) => ({
-        fundId,
-        error: `Fund ${fund.slug}: ${err instanceof Error ? err.message : String(err)}`,
-      }));
-    redemptionOutcomes.push(outcome);
-    const settlement = outcome.then(() => {
-      activeRedemptions.delete(settlement);
-      for (const key of holders) {
-        if (settlementByHolder.get(key) === settlement) settlementByHolder.delete(key);
-      }
-    });
-    activeRedemptions.add(settlement);
-    for (const key of holders) settlementByHolder.set(key, settlement);
-  }
-  for (const outcome of await Promise.all(redemptionOutcomes)) {
-    if ("paid" in outcome) result.redemptionsPaid += outcome.paid;
-    else {
-      result.errors.push(outcome.error);
-      redemptionFailedFundIds.add(outcome.fundId);
+  const holderLocks = new KeyedQueue();
+  const redemptionOutcomes = await Promise.allSettled(
+    claimOrder.map((fundId) => {
+      const fund = fundsById.get(fundId)!;
+      const holders = new Set(
+        redemptionPassContext?.pendingByFundId.get(fundId)?.map(queuedRedemptionHolderKey)
+      );
+      return holderLocks.run([...holders], async () => {
+        while (activeRedemptions.size >= REDEMPTION_FINALIZATION_LANES)
+          await Promise.race(activeRedemptions);
+        const share = { claimsLeft: claimAllotments.get(fundId) ?? 0 };
+        const work = processQueuedRedemptions(
+          db,
+          fund,
+          forexEnabled,
+          currentTurn,
+          true,
+          share,
+          redemptionPassContext
+        );
+        const settled = work.then(
+          () => undefined,
+          () => undefined
+        );
+        activeRedemptions.add(settled);
+        try {
+          return { fundId, paid: await work };
+        } finally {
+          activeRedemptions.delete(settled);
+        }
+      });
+    })
+  );
+  const changedRedemptionFundIds = new Set<string>();
+  for (const [index, outcome] of redemptionOutcomes.entries()) {
+    const fundId = claimOrder[index];
+    if (outcome.status === "fulfilled") {
+      result.redemptionsPaid += outcome.value.paid;
+      const fund = fundsById.get(fundId)!;
+      const mayHaveLiquidated =
+        (claimAllotments.get(fundId) ?? 0) > 0 &&
+        (queuedUnitsByFundId.get(fundId) ?? 0) * fund.quotedNav > fund.cashAnchor &&
+        (fund.holdings.length > 0 || fund.kind === "bond");
+      if (outcome.value.paid > 0 || mayHaveLiquidated) changedRedemptionFundIds.add(fundId);
+    } else {
+      result.errors.push(
+        `Fund ${fundsById.get(fundId)!.slug}: ${outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason)}`
+      );
+      redemptionFailedFundIds.add(fundId);
     }
   }
   const snapshotsStartedAt = performance.now();
@@ -1238,7 +1276,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
             await listFundsByIds(
               db,
               funds
-                .filter((fund) => queuedUnitsByFundId.has(fund._id.toString()))
+                .filter((fund) => changedRedemptionFundIds.has(String(fund._id)))
                 .map((fund) => fund._id)
             )
           ).map((fund) => [fund._id.toString(), fund])
@@ -1252,9 +1290,9 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
       // with no queued units snapshots that document. A fund the redemption
       // processor could have mutated is read once for the whole batch, above,
       // instead of one round trip inside this loop per fund.
-      const hasQueuedRedemptions = queuedUnitsByFundId.has(fund._id.toString());
+      const changedByRedemption = changedRedemptionFundIds.has(fund._id.toString());
       if (currentTurn > 0) {
-        const finalFund = hasQueuedRedemptions
+        const finalFund = changedByRedemption
           ? (settledRedemptionFunds.get(fund._id.toString()) ?? null)
           : fund;
         if (finalFund) {

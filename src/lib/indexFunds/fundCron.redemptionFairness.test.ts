@@ -187,6 +187,56 @@ describe("index fund cron queued-redemption fairness", () => {
     }
   });
 
+  it("does not hold a disjoint payout behind funds sharing a holder", async () => {
+    const w = world();
+    const turn = 26;
+    const [first, second, third] = orderQueuedRedemptionFunds(
+      w.funds.map((fund) => String(fund._id)),
+      3,
+      turn
+    );
+    const indexOf = (id: string) => w.funds.findIndex((fund) => String(fund._id) === id);
+    w.npps[indexOf(second)]._id = w.npps[indexOf(first)]._id;
+    await queueOnePerFund(w, turn);
+    const queue = w.memory.collection("indexFundRedemptionQueue");
+    const entryIdByFund = new Map(
+      queue.docs.map((entry) => [String(entry.fundId), String(entry._id)])
+    );
+    let releaseFirst!: () => void;
+    const waitForRelease = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const started = new Set<string>();
+    const write = queue.bulkWrite.bind(queue);
+    vi.spyOn(queue, "bulkWrite").mockImplementation(async (ops) => {
+      for (const op of ops) {
+        const updateOne = op.updateOne as UpdateOneModel<Document> | undefined;
+        if (!updateOne || Array.isArray(updateOne.update) || !updateOne.update.$set?.payoutBatch)
+          continue;
+        for (const [fundId, entryId] of entryIdByFund)
+          if (String(updateOne.filter._id) === entryId) started.add(fundId);
+        if (String(updateOne.filter._id) === entryIdByFund.get(first)) await waitForRelease;
+      }
+      return write(ops);
+    });
+    const run = runIndexFundCron(w.db, { currentTurn: turn, queuedRedemptionClaimsPerPass: 3 });
+    try {
+      await vi.waitFor(
+        () => {
+          expect(started.has(first)).toBe(true);
+          expect(started.has(third)).toBe(true);
+          expect(started.has(second)).toBe(false);
+        },
+        { timeout: 5000 }
+      );
+    } finally {
+      releaseFirst();
+      const result = await run;
+      expect(result.errors).toEqual([]);
+      expect(result.redemptionsPaid).toBe(3);
+    }
+  });
+
   it("snapshots the funds a redemption pass touched from one batched read", async () => {
     const w = world();
     await queueOnePerFund(w, 21);

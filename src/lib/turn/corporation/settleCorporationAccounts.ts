@@ -77,9 +77,13 @@ export function settleCorporationAccounts(
     processCorporationAccount(context, corp);
   }
 
+  const legacySectorOps: typeof context.sectorOps = [];
+  const fundedSectorOps: typeof context.sectorOps = [];
   for (const op of context.sectorOps) {
-    const assessment = context.sectorTaxAssessmentsById.get(op.updateOne.filter._id.toHexString());
+    const sectorId = op.updateOne.filter._id.toHexString();
+    const assessment = context.sectorTaxAssessmentsById.get(sectorId);
     if (assessment) op.updateOne.update.$set.corporateTaxAssessment = assessment;
+    (context.fundedDaily.has(sectorId) ? fundedSectorOps : legacySectorOps).push(op);
   }
 
   // Route only funded advertising. Buyer shares are already capped above, so
@@ -357,9 +361,8 @@ export function settleCorporationAccounts(
     const stampedIds = new Set<string>();
     const owned = new Set(SETTLEMENT_OWNED_SECTOR_FIELDS);
     let needsFiltering = false;
-    for (const op of context.sectorOps) {
+    for (const op of fundedSectorOps) {
       const id = op.updateOne.filter._id.toHexString();
-      if (!context.fundedDaily.has(id)) continue;
       const update = op.updateOne.update;
       if (isStampedFundedUpdate(update)) {
         stampedIds.add(id);
@@ -384,7 +387,7 @@ export function settleCorporationAccounts(
     }
     if (needsFiltering || stampedIds.size !== context.fundedDaily.size) {
       const kept = fundedSectorOpsAll(
-        context.sectorOps as Parameters<typeof fundedSectorOpsAll>[0],
+        fundedSectorOps as Parameters<typeof fundedSectorOpsAll>[0],
         new Map(
           [...context.fundedDaily].map(([sectorId, daily]) => [
             sectorId,
@@ -398,7 +401,12 @@ export function settleCorporationAccounts(
         ),
         TURNS_PER_DAY
       );
-      context.sectorOps.splice(0, context.sectorOps.length, ...(kept as typeof context.sectorOps));
+      context.sectorOps.splice(
+        0,
+        context.sectorOps.length,
+        ...legacySectorOps,
+        ...(kept as typeof context.sectorOps)
+      );
     }
   }
 

@@ -42,7 +42,7 @@ import { loadFxRatesByCurrency, fxRateForCorpFromMap } from "@/lib/currency/corp
 import { TURNS_PER_DAY, MS_PER_TURN } from "@/lib/constants/turnTime";
 import {
   placeFundShareBuyOrder,
-  cancelFundShareOrder,
+  cancelFundShareOrdersBatch,
   placeFundQuotesBatch,
   type PlaceFundShareBuyOrderInput,
 } from "@/lib/indexFunds/fundShareOrders";
@@ -268,7 +268,18 @@ export function shouldRunCrossFundRebalancing(currentTurn: number): boolean {
 /** Shared pool and audit inputs for a pass that executes many buys. */
 // ── Pass 3: Two-sided drift rebalance ─────────────────────────────────────────
 
-export async function rebalanceFundToTarget(
+export type FundRebalanceReads = {
+  bondPrincipalAnchor?: number;
+  audit?: FloatAuditContext;
+  txThresholds?: TxThresholds;
+  turnLengthMinutes?: number;
+  equityPools?: Map<CurrencyCode, EquityMarketPool>;
+  resolveSellTurn?: () => Promise<number>;
+  resolveSellRates?: () => Promise<Map<CurrencyCode, number>>;
+  openBids?: ShareOrder[];
+};
+
+export async function executeFundTargetFloatTrades(
   db: Db,
   fund: IndexFund,
   corps: EligibleCorpRow[],
@@ -276,27 +287,14 @@ export async function rebalanceFundToTarget(
   capRemainingByCorpId: Map<string, number>,
   currentTurn: number,
   /** Pass-level reads shared by every fund, loaded once instead of once per fund. */
-  shared?: {
-    bondPrincipalAnchor?: number;
-    audit?: FloatAuditContext;
-    /** Transaction thresholds loaded by the cron. */
-    txThresholds?: TxThresholds;
-    turnLengthMinutes?: number;
-    /**
-     * Pass-level equity pool snapshot. Every settled buy and sale advances it,
-     * so later funds quote against the cash earlier trades left, exactly as a
-     * per-fund read would have seen.
-     */
-    equityPools?: Map<CurrencyCode, EquityMarketPool>;
-    /** Sale-history turn, resolved once for the pass instead of per fund. */
-    resolveSellTurn?: () => Promise<number>;
-    resolveSellRates?: () => Promise<Map<CurrencyCode, number>>;
-    /** This fund's open buy bids, loaded for every rebalancing fund in one read. */
-    openBids?: ShareOrder[];
-  }
-): Promise<{ buys: number; sells: number; bidsPlaced: number; bidsCancelled: number }> {
+  shared?: FundRebalanceReads
+): Promise<{
+  buys: number;
+  sells: number;
+  plan: ReturnType<typeof planFundTargetRebalance>;
+} | null> {
   if (fund.mandate?.mode === "picked_stocks" && !(await bankFundAcceptsSubscriptions(db, fund)))
-    return { buys: 0, sells: 0, bidsPlaced: 0, bidsCancelled: 0 };
+    return null;
   const bondPrincipalAnchor =
     shared?.bondPrincipalAnchor ?? (await sumFundBondHoldingsValueAnchor(db, fund, exchangeRates));
   const plan = planFundTargetRebalance({
@@ -348,6 +346,19 @@ export async function rebalanceFundToTarget(
     return corp ? [{ corp, shares: leg.shares, referencePriceAnchor: leg.sharePriceAnchor }] : [];
   });
   const { buys } = await executeFundShareBuys(db, buyFund, buyLegs, currentTurn, buyBatch);
+  return { buys, sells, plan };
+}
+
+export async function finalizeFundTargetQuotes(
+  db: Db,
+  fund: IndexFund,
+  corps: EligibleCorpRow[],
+  exchangeRates: Partial<Record<string, number>>,
+  plan: ReturnType<typeof planFundTargetRebalance>,
+  currentTurn: number,
+  shared?: FundRebalanceReads
+): Promise<{ bidsPlaced: number; bidsCancelled: number }> {
+  const corpMap = new Map(corps.map((c) => [c._id.toString(), c]));
   // Place/refresh standing premium bids for residual deficit not satisfiable from float.
   let bidsPlaced = 0;
   let bidsCancelled = 0;
@@ -366,6 +377,7 @@ export async function rebalanceFundToTarget(
 
   const now = Date.now();
   const cancelledBidIds = new Set<string>();
+  const cancelIds: ObjectId[] = [];
   for (const order of allOpenFundBids) {
     const ageInTurns = Math.floor((now - order.createdAt.getTime()) / MS_PER_TURN);
     const corpIdStr = order.corporationId.toString();
@@ -373,20 +385,23 @@ export async function rebalanceFundToTarget(
     const isStale = ageInTurns >= INDEX_FUND_BID_MAX_OPEN_TURNS;
 
     if (isOffBasket || isStale) {
-      try {
-        await cancelFundShareOrder(db, order._id, currentTurn, {
-          fund,
-          thresholds: shared?.txThresholds,
-          turnLengthMinutes: shared?.turnLengthMinutes,
-        });
-        cancelledBidIds.add(order._id.toString());
-        bidsCancelled++;
-      } catch (err) {
-        console.error(
-          `[IndexFund] Failed to cancel stale/off-basket bid ${order._id.toString()}:`,
-          err instanceof Error ? err.message : err
-        );
-      }
+      cancelIds.push(order._id);
+    }
+  }
+  if (cancelIds.length) {
+    try {
+      await cancelFundShareOrdersBatch(db, fund, cancelIds, currentTurn, {
+        ledgerSink: [],
+        thresholds: shared?.txThresholds,
+        turnLengthMinutes: shared?.turnLengthMinutes,
+      });
+      for (const id of cancelIds) cancelledBidIds.add(String(id));
+      bidsCancelled = cancelIds.length;
+    } catch (err) {
+      console.error(
+        `[IndexFund] Failed to cancel stale/off-basket bids for ${fund._id}:`,
+        err instanceof Error ? err.message : err
+      );
     }
   }
 
@@ -441,7 +456,7 @@ export async function rebalanceFundToTarget(
     );
     if (batch) {
       bidsPlaced = batch.results.filter(({ bid }) => bid.ok).length;
-      return { buys, sells, bidsPlaced, bidsCancelled };
+      return { bidsPlaced, bidsCancelled };
     }
   }
 
@@ -459,7 +474,38 @@ export async function rebalanceFundToTarget(
     }
   }
 
-  return { buys, sells, bidsPlaced, bidsCancelled };
+  return { bidsPlaced, bidsCancelled };
+}
+
+export async function rebalanceFundToTarget(
+  db: Db,
+  fund: IndexFund,
+  corps: EligibleCorpRow[],
+  exchangeRates: Partial<Record<string, number>>,
+  capRemainingByCorpId: Map<string, number>,
+  currentTurn: number,
+  shared?: FundRebalanceReads
+): Promise<{ buys: number; sells: number; bidsPlaced: number; bidsCancelled: number }> {
+  const float = await executeFundTargetFloatTrades(
+    db,
+    fund,
+    corps,
+    exchangeRates,
+    capRemainingByCorpId,
+    currentTurn,
+    shared
+  );
+  if (!float) return { buys: 0, sells: 0, bidsPlaced: 0, bidsCancelled: 0 };
+  const quotes = await finalizeFundTargetQuotes(
+    db,
+    fund,
+    corps,
+    exchangeRates,
+    float.plan,
+    currentTurn,
+    shared
+  );
+  return { buys: float.buys, sells: float.sells, ...quotes };
 }
 
 // ── Pass 2: Rebalance constituents (financial-day boundaries) ──────────

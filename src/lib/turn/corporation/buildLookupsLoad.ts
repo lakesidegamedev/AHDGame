@@ -1,13 +1,12 @@
 /** The batched reads behind the corporation turn lookups. */
 import type { Db } from "mongodb";
 import type { CommodityPrice, CentralBank, ExchangeRate } from "@/lib/db/types";
-import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import { getActiveSubsidies } from "@/lib/subsidies/subsidyEffects";
 import { loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
-import type { GameState } from "@/lib/db/types";
+import type { Corporation, GameState } from "@/lib/db/types";
 import { type ManufacturingProductProject } from "@/lib/products/manufacturingProject";
 import { activeManufacturingProductProjectProjection } from "@/lib/products/manufacturingProjectPersistence";
 import { type MediaProductProject } from "@/lib/products/mediaProduct";
@@ -27,6 +26,207 @@ import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSna
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { mediaProductProjectsV1Collection } from "@/lib/db/repositories/mediaProductProjectsV1";
 import { manufacturingProductProjectsV2Collection } from "@/lib/db/repositories/manufacturingProductProjectsV2";
+
+type CorporationTurnOmittedField =
+  | "groupSupplyBasis"
+  | "description"
+  | "bankUnderwritingReceipts"
+  | "editorialStance"
+  | "bankTreasuryEscrows"
+  | "bankSovereignEscrows"
+  | "bankPropForexVolume"
+  | "logoUrl"
+  | "headerImageUrl"
+  | "ceoHistory"
+  | "manufacturingProductDevelopmentReceiptV2"
+  | "manufacturingProductAdvertisingObligationsV2"
+  | "manufacturingProductAdvertisingReceiptV2"
+  | "manufacturingProductDevelopmentPaidTurnV2"
+  | "mediaProductDevelopmentReceiptV1"
+  | "mediaProductAdvertisingReceiptV1"
+  | "mediaProductAdvertisingObligationsV1";
+
+const CORPORATION_TURN_BASE_PROJECTION = {
+  _id: 1,
+  acquisitionSettlementId: 1,
+  advertisingMarketSettledTurnV1: 1,
+  antitrustCase: 1,
+  antitrustDivestiture: 1,
+  assignedSectorTypes: 1,
+  autopilot: 1,
+  autopilotAssistant: 1,
+  averageQuality: 1,
+  bankCharter: 1,
+  bankCharterTransfer: 1,
+  bankConstructionFunding: 1,
+  bankLoanInterestCurrencyByTurn: 1,
+  bankLoanInterestPaidByTurn: 1,
+  bankPrimaryFunding: 1,
+  bankPropBookRevision: 1,
+  bankPropForexFee: 1,
+  bankUnderwritingFunding: 1,
+  bankUnderwritingIncomeByCurrency: 1,
+  blockedTradeCorporationIds: 1,
+  bondDefaultCreditPenaltyUntilTurn: 1,
+  bondDefaultRefinanceCount: 1,
+  bondSettlementInProgressAt: 1,
+  booksExposedUntilTurn: 1,
+  brandColor: 1,
+  brandLoyalty: 1,
+  brandPostureNorm: 1,
+  budgetRevenueKey: 1,
+  budgetRevenueMultiplier: 1,
+  capitalInjectionIntent: 1,
+  caretakerCeo: 1,
+  caretakerCooldownUntilTurn: 1,
+  ceoId: 1,
+  ceoPay: 1,
+  ceoSalary: 1,
+  ceoType: 1,
+  ceoVacant: 1,
+  ceoVacantSinceTurn: 1,
+  countryId: 1,
+  countryOwnerId: 1,
+  createdAt: 1,
+  creditCompositeSnapshot: 1,
+  creditRatingComponents: 1,
+  creditRatingSnapshot: 1,
+  creditSnapshotTurn: 1,
+  dissolutionInProgressAt: 1,
+  dividendRate: 1,
+  earningsHistory: 1,
+  escrowFundingPerTurn: 1,
+  federalTaxArrearsAnchorByCountry: 1,
+  federalTaxArrearsLastTurnByCountry: 1,
+  federationPendingHeadquartersId: 1,
+  financialDistressSinceTurn: 1,
+  foundedAtTurn: 1,
+  foundingIpoUnderwritingPending: 1,
+  frontierMethods: 1,
+  frontierProgrammes: 1,
+  frontierResearchSpent: 1,
+  fundamentalSharePrice: 1,
+  goldenSharePercent: 1,
+  groupDirection: 1,
+  groupManagement: 1,
+  groupReceiving: 1,
+  headquartersRelocationBondFunding: 1,
+  headquartersState: 1,
+  hiddenFromExchange: 1,
+  imfBailoutActive: 1,
+  imfBailoutImfCorporationId: 1,
+  imfBailoutStartedAt: 1,
+  imfBailoutTargetOwnershipPercent: 1,
+  imfFacilityAmortizationTurnsRemaining: 1,
+  imfFacilityAnnualRate: 1,
+  imfFacilityIncomeCaptureFraction: 1,
+  imfFacilityPrincipalOutstanding: 1,
+  imfInstitution: 1,
+  inFlightTradePolicy: 1,
+  internalSupplyPolicy: 1,
+  isNationalized: 1,
+  isPrimaryNationalCorporation: 1,
+  isPrivate: 1,
+  isSpinOff: 1,
+  lastAutoAttackTurn: 1,
+  lastAutoAttackedTurn: 1,
+  lastCapitalInjectionTurn: 1,
+  lastDividendChange: 1,
+  lastEscrowWithdrawalTurn: 1,
+  lastIpoTurn: 1,
+  lastPrivatizationTurn: 1,
+  lastRenameTurn: 1,
+  lastShareIssuance: 1,
+  lastShareStructureTurn: 1,
+  lastShareholderAddressAt: 1,
+  lastSpinOffTurn: 1,
+  lastSubsidiarySectorTransferId: 1,
+  legalStructure: 1,
+  legalStructureChangeCooldownUntilTurn: 1,
+  liquidCapital: 1,
+  liquidCurrencyCode: 1,
+  logisticsBudget: 1,
+  logisticsStrength: 1,
+  logoSetByParent: 1,
+  managementOverheadPp: 1,
+  marketingBudget: 1,
+  marketingStrength: 1,
+  mediaProductDevelopmentPaidTurnV1: 1,
+  name: 1,
+  nationalizedAtTurn: 1,
+  nppFoundingCashWitnessKey: 1,
+  nppInsolventSinceTurn: 1,
+  nppReinvestmentCashWitnessKey: 1,
+  nppStrategy: 1,
+  operatingCashArrearsByCurrency: 1,
+  operatingCashArrearsLastTurnByCurrency: 1,
+  operatorPolicy: 1,
+  orderFlowMultiplier: 1,
+  orderFlowWindowBuyValue: 1,
+  orderFlowWindowSellValue: 1,
+  ownershipState: 1,
+  parentDividendFloorPct: 1,
+  parentDividendFloorSetByCorpId: 1,
+  pendingCeoCharacterId: 1,
+  pendingCompensationRecoveries: 1,
+  pendingDivestiture: 1,
+  pendingFundedNationalization: 1,
+  pendingOperatingCash: 1,
+  pendingShareIssuance: 1,
+  poolSellAbsorbedLocal: 1,
+  poolSellAbsorbedTurn: 1,
+  priceMultiplierRevision: 1,
+  primaryPoolPlacements: 1,
+  primaryUnderwritingIncomingFunding: 1,
+  primaryUnderwritingMandate: 1,
+  primaryUnderwritingMandateRevision: 1,
+  privatizationCooldownUntilTurn: 1,
+  privatizedAtTurn: 1,
+  producerPayables: 1,
+  productVentureDebitsV1: 1,
+  profitRetentionPercent: 1,
+  publicFloat: 1,
+  qualityPillars: 1,
+  rdBudget: 1,
+  rdBudgetPerTurn: 1,
+  rdScore: 1,
+  secondaryType: 1,
+  sequentialId: 1,
+  shareBuybackMode: 1,
+  shareEscrowBalance: 1,
+  shareIssuanceProceeds: 1,
+  shareMarketRevision: 1,
+  sharePrice: 1,
+  shareholders: 1,
+  soe: 1,
+  soeMandate: 1,
+  splitEscalation: 1,
+  spunOffAtTurn: 1,
+  spunOffFromCorpId: 1,
+  stockHoldingRolloutAnchorPrice: 1,
+  stockHoldingRolloutTurn: 1,
+  subsidiaryFormalizedAtTurn: 1,
+  subsidiarySectorTransfer: 1,
+  superShareMultiplier: 1,
+  superSharesAdoptedAtTurn: 1,
+  suspended: 1,
+  suspendedUntilTurn: 1,
+  taxLossCarryforward: 1,
+  techDecadeChosenTurn: 1,
+  techDecadeLane: 1,
+  tickerSymbol: 1,
+  totalShares: 1,
+  tradePolicyRevision: 1,
+  treasuryDrawCap: 1,
+  treasuryDrawTurn: 1,
+  treasuryDrawnThisTurn: 1,
+  type: 1,
+  typeSwitchCooldownUntilTurn: 1,
+  typeSwitchTurn: 1,
+  unlockedTechNodeIds: 1,
+  updatedAt: 1,
+  userId: 1,
+} as const satisfies Record<Exclude<keyof Corporation, CorporationTurnOmittedField>, 1>;
 
 const SECTOR_TURN_BASE_PROJECTION = {
   _id: 1,
@@ -287,46 +487,23 @@ export async function loadCorporationLookupInputs({
         {},
         {
           projection: {
-            // Money-move settlement history: most of each document's bytes,
-            // read only by the settlement protocol under its own projection.
-            ...SETTLEMENT_HISTORY_EXCLUDED,
-            // Per-order political advertising receipts: written by the money
-            // move that pays the seller, then never read back (the guard is
-            // the move key). Two kilobytes of pure write-only history on every
-            // corporation, decoded by every turn read.
-            politicalMediaReceipts: 0,
-            groupSupplyBasis: 0,
-            priceHistory: 0,
-            revenueHistory: 0,
-            dividendHistory: 0,
-            auditLog: 0,
-            lastTurnBreakdown: 0,
-            bankUnderwritingReceipts: 0,
-            bankTreasuryEscrows: 0,
-            bankSovereignEscrows: 0,
-            bankPropForexVolume: 0,
-            ceoHistory: 0,
-            autopilotProposals: 0,
-            autopilotAdvisories: 0,
-            description: 0,
-            logoUrl: 0,
-            headerImageUrl: 0,
-            ...(options?.mediaEditorialEnabled === true ? {} : { editorialStance: 0 }),
-            ...(options?.productLinesV2Enabled === true
-              ? {}
-              : {
-                  manufacturingProductAdvertisingObligationsV2: 0,
-                  manufacturingProductAdvertisingReceiptV2: 0,
-                  manufacturingProductDevelopmentReceiptV2: 0,
-                  manufacturingProductDevelopmentPaidTurnV2: 0,
-                }),
-            ...(options?.mediaProductSlatesEnabled === true
-              ? {}
-              : {
-                  mediaProductDevelopmentReceiptV1: 0,
-                  mediaProductAdvertisingReceiptV1: 0,
-                  mediaProductAdvertisingObligationsV1: 0,
-                }),
+            ...CORPORATION_TURN_BASE_PROJECTION,
+            ...(options?.mediaEditorialEnabled ? { editorialStance: 1 } : {}),
+            ...(options?.productLinesV2Enabled
+              ? {
+                  manufacturingProductAdvertisingObligationsV2: 1,
+                  manufacturingProductAdvertisingReceiptV2: 1,
+                  manufacturingProductDevelopmentReceiptV2: 1,
+                  manufacturingProductDevelopmentPaidTurnV2: 1,
+                }
+              : {}),
+            ...(options?.mediaProductSlatesEnabled
+              ? {
+                  mediaProductDevelopmentReceiptV1: 1,
+                  mediaProductAdvertisingReceiptV1: 1,
+                  mediaProductAdvertisingObligationsV1: 1,
+                }
+              : {}),
           },
         }
       ),
