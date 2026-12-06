@@ -166,7 +166,7 @@ export function CorporateBankLoansPanel({
     <DenseSection
       title="Bank loans"
       meta={metaParts.length > 0 ? metaParts.join(" · ") : "none outstanding"}
-      action={
+      actions={
         canManage ? (
           <Link href="/banking" className="text-body-sm font-medium text-accent hover:underline">
             Borrow from a bank →
@@ -223,10 +223,10 @@ export function CorporateBankLoansPanel({
                           )}
                         </div>
                       </Td>
-                      <Td align="right" mono>
+                      <Td align="right" numeric>
                         {formatBankMoney(loan.principal, ccy)}
                       </Td>
-                      <Td align="right" mono>
+                      <Td align="right" numeric>
                         <div>{formatBankMoney(loan.outstanding, ccy)}</div>
                         {loan.unpaidInterest > 0 && (
                           <div className="text-[11px] text-warning">
@@ -234,10 +234,10 @@ export function CorporateBankLoansPanel({
                           </div>
                         )}
                       </Td>
-                      <Td align="right" mono>
+                      <Td align="right" numeric>
                         {formatRatePercent(loan.ratePercent)}
                       </Td>
-                      <Td align="right" mono>
+                      <Td align="right" numeric>
                         {isActive ? (
                           <div>
                             <div>{formatBankMoney(loan.perTurnPayment, ccy)}</div>
@@ -250,7 +250,7 @@ export function CorporateBankLoansPanel({
                           <span className="text-muted">—</span>
                         )}
                       </Td>
-                      <Td align="right" mono>
+                      <Td align="right" numeric>
                         {isPending ? (
                           <span className="text-muted">
                             {loan.termTurns}t · req. T{loan.requestedTurn ?? loan.originatedTurn}

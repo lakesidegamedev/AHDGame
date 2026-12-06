@@ -271,6 +271,7 @@ export async function cancelPendingLoan(
       db,
       loan.bankCorporationId,
       loanId,
+      true,
       "Cancelled by borrower"
     );
     if (!res.ok) return { ok: false, error: res.error };

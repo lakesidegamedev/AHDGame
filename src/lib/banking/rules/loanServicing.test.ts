@@ -72,7 +72,7 @@ describe("decideLoanService", () => {
       turn: 102,
     });
     expect(caughtUp.outcome).toBe("paid");
-    expect(caughtUp.interestPaid).toBeCloseTo(turnInterest + missed.nextUnpaidInterest, 9);
+    expect(caughtUp.interestPaid).toBeCloseTo(turnInterest + (missed.nextUnpaidInterest ?? 0), 9);
     expect(caughtUp.nextUnpaidInterest).toBe(0);
     expect(caughtUp.status).toBe("current");
   });

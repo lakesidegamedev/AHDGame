@@ -26,7 +26,7 @@ export interface LoanServiceDecision {
   /** Outstanding after the payment (before any write-off). */
   nextOutstanding: number;
   /** Unpaid interest carried into the next turn (0 on full payment or default). */
-  nextUnpaidInterest: number;
+  nextUnpaidInterest?: number;
   /** Principal written off on default. */
   writtenOff: number;
   status: BankLoan["status"];
@@ -211,8 +211,8 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
           status: decision.status,
           arrearsTurns: decision.arrearsTurns,
           lastProcessedTurn: turn,
-          ...(decision.nextUnpaidInterest > 0 || (loan.unpaidInterest ?? 0) > 0
-            ? { unpaidInterest: decision.nextUnpaidInterest }
+          ...((decision.nextUnpaidInterest ?? 0) > 0 || (loan.unpaidInterest ?? 0) > 0
+            ? { unpaidInterest: decision.nextUnpaidInterest ?? 0 }
             : {}),
         },
       },

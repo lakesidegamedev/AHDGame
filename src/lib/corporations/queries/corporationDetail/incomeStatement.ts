@@ -102,6 +102,7 @@ export interface IncomeStatementResult {
   bankingIncomeTurn: number | undefined;
   dailyInterestLocal: number;
   dailyBankLoanInterestLocal: number;
+  dailyBankLoanPrincipalLocal?: number;
   dailyCouponIncomeLocal: number;
   totalDebtLocal: number;
   totalCostsLocal: number;
@@ -159,7 +160,10 @@ export interface IncomeStatementResult {
       totalDebt: number;
       debtBreakdown?: Record<string, number>;
       dailyInterestCost: number;
+      dailyBankLoanInterestCost?: number;
+      dailyBankLoanPrincipalCost?: number;
       bondCount: number;
+      bankLoanCount?: number;
     };
     equity: {
       totalEquity: number;

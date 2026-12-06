@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { formatBankMoney } from "@/components/banking/formatBankMoney";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -55,7 +55,8 @@ export function RecapitalizePanel({
     propBookMarkValue,
   });
   const shortfall = capitalShortfall(position);
-  const [amount, setAmount] = useState(shortfall > 0 ? String(shortfall) : "");
+  const [amountInput, setAmountInput] = useState<string | null>(null);
+  const amount = amountInput ?? (shortfall > 0 ? String(shortfall) : "");
   const [busy, setBusy] = useState(false);
   const [pendingSweepPct, setPendingSweepPct] = useState<number | null>(null);
   const [savingSweep, setSavingSweep] = useState(false);
@@ -84,10 +85,6 @@ export function RecapitalizePanel({
     }
   };
 
-  useEffect(() => {
-    if (shortfall > 0) setAmount(String(shortfall));
-  }, [shortfall]);
-
   const minPercent = (MIN_CAPITAL_RATIO * 100).toFixed(0);
 
   const move = async (direction: "in" | "out") => {
@@ -115,7 +112,7 @@ export function RecapitalizePanel({
           : `Withdrew ${formatBankMoney(a, currency)} to the treasury: only cash above the reserve requirement can leave, and only while capital clears the ${minPercent}% minimum.`,
         "success"
       );
-      setAmount("");
+      setAmountInput("");
       await onChanged();
     } finally {
       setBusy(false);
@@ -205,7 +202,7 @@ export function RecapitalizePanel({
                 Amount
                 <input
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => setAmountInput(e.target.value)}
                   inputMode="decimal"
                   aria-label="Capital transfer amount"
                   className="h-8 w-40 rounded-md border border-card-border bg-background px-2 font-mono text-body-sm text-foreground focus:border-foreground focus:outline-none"

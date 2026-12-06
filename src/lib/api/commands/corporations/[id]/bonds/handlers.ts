@@ -713,15 +713,10 @@ export async function POST(request: Request, { params }: RouteParams) {
       federalTaxByCountryAnchor: corporation.federalTaxArrearsAnchorByCountry,
       fxByCurrency,
     });
-    const postImfDebtAnchor =
-      corporation.imfBailoutActive === true
-        ? Math.max(0, corporation.imfFacilityPrincipalOutstanding ?? 0)
-        : 0;
     const existingDebt =
       sumNonMaturedBondPrincipal(existingBonds, fxByCurrency) +
       postBankLoanDebtAnchor +
-      postCashArrearsAnchor +
-      postImfDebtAnchor;
+      postCashArrearsAnchor;
     // Mirrors `computeCorporateCreditAtTurn`'s equity identity (liquid + NPV +
     // CIP) that the GET preview reports. Pre-fix this line dropped the CIP leg,
     // so a mid-build corp was quoted a debt ceiling it could not actually use.

@@ -1,7 +1,7 @@
 "use client";
 
 import { apiErrorText } from "@/lib/errors/catalog";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Input, useDialogA11y } from "@/components/ui";
 import { WarningBandBadge } from "@/components/banking/WarningBandBadge";
@@ -114,23 +114,17 @@ export function PrivateLoanModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const selectedBank = banks.find((bank) => bank.corporationId === bankId);
+  const selectedBank = banks.find((bank) => bank.corporationId === bankId) ?? banks[0];
+  const effectiveBankId = selectedBank?.corporationId ?? "";
   const investmentBankOnly = selectedBank?.charterType === "investment";
   const borrowerType: BorrowerType = investmentBankOnly ? "corporation" : borrowerTypeRaw;
   const eligibleCorporations = ceoCorporations.filter(
     (corporation) => corporation.currency === selectedBank?.currency
   );
-  const selectedCorporation = eligibleCorporations.find((corporation) => corporation.id === corpId);
-
-  useEffect(() => {
-    if (!selectedBank && banks[0]) setBankId(banks[0].corporationId);
-  }, [banks, selectedBank]);
-
-  useEffect(() => {
-    if (borrowerType === "corporation" && !selectedCorporation) {
-      setCorpId(eligibleCorporations[0]?.id ?? "");
-    }
-  }, [borrowerType, eligibleCorporations, selectedCorporation]);
+  const selectedCorporation =
+    eligibleCorporations.find((corporation) => corporation.id === corpId) ??
+    eligibleCorporations[0];
+  const effectiveCorpId = selectedCorporation?.id ?? "";
 
   const term = parseInt(termTurns, 10);
   const validTerm = Number.isInteger(term) && term >= 4 && term <= 120;
@@ -363,7 +357,7 @@ export function PrivateLoanModal({
             Lending bank
             <select
               className="h-10 w-full rounded-lg border border-card-border bg-background px-3 text-body font-normal normal-case tracking-normal text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
-              value={bankId}
+              value={effectiveBankId}
               onChange={(event) => {
                 setBankId(event.target.value);
                 setError("");
@@ -434,7 +428,7 @@ export function PrivateLoanModal({
               {eligibleCorporations.length > 0 ? (
                 <select
                   className="h-10 w-full rounded-lg border border-card-border bg-background px-3 text-body font-normal normal-case tracking-normal text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  value={corpId}
+                  value={effectiveCorpId}
                   onChange={(event) => {
                     setCorpId(event.target.value);
                     setError("");

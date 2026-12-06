@@ -457,7 +457,7 @@ async function handleGET() {
       };
       const rawOwned = await corporationsCollection(db)
         .find({ userId: character.userId })
-        .project(corpProjection)
+        .project<Corporation>(corpProjection)
         .toArray();
       const directCeoCorps = rawOwned.filter((c) => isCeoActor(c, auth.user));
       const directCeoIds = directCeoCorps.map((c) => c._id);
@@ -466,11 +466,11 @@ async function handleGET() {
           ? await corporationsCollection(db)
               .find({
                 _id: { $nin: directCeoIds },
-                subsidiaryFormalizedAtTurn: { $ne: null },
+                subsidiaryFormalizedAtTurn: { $exists: true },
                 $or: [{ ceoVacant: true }, { ceoType: "npp" }],
                 "shareholders.corporationId": { $in: directCeoIds },
               })
-              .project(corpProjection)
+              .project<Corporation>(corpProjection)
               .toArray()
           : [];
       const directedFlags = await Promise.all(

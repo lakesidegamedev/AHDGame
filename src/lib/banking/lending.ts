@@ -7,7 +7,6 @@ import { ObjectId, type Db } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
 import type { Character, Corporation } from "@/lib/db/types";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
-import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isBlockedBorrower, type ResolveFundConstituents } from "@/lib/banking/blacklist";
 import {
