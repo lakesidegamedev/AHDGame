@@ -179,39 +179,44 @@ export function settleCorporationAccounts(
       const rate = fxRateForCorpFromMap(corp, context.lookups.exchangeRatesByCurrency);
       snapshot.liquidCapital += delta;
       snapshot.liquidCapitalAnchorAfterIncome += corpCapitalToAnchor(delta, code, rate);
-
-      const creditPack = computeCorporateCreditAtTurn({
-        liquidCapitalAnchor: snapshot.liquidCapitalAnchorAfterIncome,
-        incomePerTurn: snapshot.income,
-        sectorNpv: snapshot.sectorNPV,
-        bonds: context.lookups.bondsByCorpId.get(corp._id.toString()) ?? [],
-        corporationId: corp._id,
-        currentTurn: context.currentTurn,
-        bondDefaultCreditPenaltyUntilTurn: corp.bondDefaultCreditPenaltyUntilTurn,
-        previousCompositeScore: corp.creditCompositeSnapshot ?? undefined,
-        fxByCurrency: context.lookups.exchangeRatesByCurrency,
-        ceoOwnershipFraction: ceoOwnershipFraction(corp),
-        indexFundOwnershipFraction: indexFundOwnershipFraction(corp),
-        isPrivate: corp.isPrivate ?? false,
-        constructionInProgressAnchor: sumCorporateSectorConstructionInProgress(
-          context.lookups.sectorsByCorp.get(corp._id.toString()) ?? [],
-          corp._id,
-          context.currentTurn
-        ),
-        otherLiabilitiesAnchor:
-          corporateCashArrearsAnchor({
-            producerPayables: corp.producerPayables?.claims,
-            operatingByCurrency: corp.operatingCashArrearsByCurrency,
-            federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
-            fxByCurrency: context.lookups.exchangeRatesByCurrency,
-          }) + (context.lookups.corporateLoanDebtByCorpId?.get(corp._id.toString()) ?? 0),
-      });
-      snapshot.creditComposite = creditPack.creditRating.compositeScore;
-      snapshot.creditRating = creditPack.creditRating.rating;
-      update.$set.creditRatingSnapshot = creditPack.creditRating.rating;
-      update.$set.creditCompositeSnapshot = creditPack.creditRating.compositeScore;
-      update.$set.creditRatingComponents = creditPack.creditRating.components;
     }
+  }
+
+  for (let i = 0; i < context.lookups.corporations.length; i++) {
+    const corp = context.lookups.corporations[i];
+    const snapshot = context.corpSnapshots[i];
+    const creditPack = computeCorporateCreditAtTurn({
+      liquidCapitalAnchor: snapshot.liquidCapitalAnchorAfterIncome,
+      incomePerTurn: snapshot.income,
+      sectorNpv: snapshot.sectorNPV,
+      bonds: context.lookups.bondsByCorpId.get(corp._id.toString()) ?? [],
+      corporationId: corp._id,
+      currentTurn: context.currentTurn,
+      bondDefaultCreditPenaltyUntilTurn: corp.bondDefaultCreditPenaltyUntilTurn,
+      previousCompositeScore: corp.creditCompositeSnapshot ?? undefined,
+      fxByCurrency: context.lookups.exchangeRatesByCurrency,
+      ceoOwnershipFraction: ceoOwnershipFraction(corp),
+      indexFundOwnershipFraction: indexFundOwnershipFraction(corp),
+      isPrivate: corp.isPrivate ?? false,
+      constructionInProgressAnchor: sumCorporateSectorConstructionInProgress(
+        context.lookups.sectorsByCorp.get(corp._id.toString()) ?? [],
+        corp._id,
+        context.currentTurn
+      ),
+      otherLiabilitiesAnchor:
+        corporateCashArrearsAnchor({
+          producerPayables: corp.producerPayables?.claims,
+          operatingByCurrency: corp.operatingCashArrearsByCurrency,
+          federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
+          fxByCurrency: context.lookups.exchangeRatesByCurrency,
+        }) + (context.lookups.corporateLoanDebtByCorpId?.get(corp._id.toString()) ?? 0),
+    });
+    snapshot.creditComposite = creditPack.creditRating.compositeScore;
+    snapshot.creditRating = creditPack.creditRating.rating;
+    const update = context.corpOps[i].updateOne.update;
+    update.$set.creditRatingSnapshot = creditPack.creditRating.rating;
+    update.$set.creditCompositeSnapshot = creditPack.creditRating.compositeScore;
+    update.$set.creditRatingComponents = creditPack.creditRating.components;
   }
 
   const lenderReceiptsAnchorByCorpId = new Map<string, number>();

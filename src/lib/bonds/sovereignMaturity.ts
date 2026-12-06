@@ -294,6 +294,7 @@ export async function settleFundedSovereignBondMaturity(
     treasuryLocalPerAnchor: number;
     nonBankRepaymentLocal: number;
     holderLegs: readonly SovereignMaturityCashLeg[];
+    frozenQuote?: NonNullable<Bond["sovereignMaturityClaim"]>;
     now: Date;
     /** Payee existence for the whole maturity wave, so this bond need not read it. */
     liveTargets?: SovereignMaturityLiveTargets;
@@ -330,7 +331,8 @@ export async function settleFundedSovereignBondMaturity(
   if (!bond.countryId && !bond.sovereignMaturityClaim) return null;
 
   const claimId = `sovereign-maturity:${bond._id.toHexString()}:${dueTurn}`;
-  const frozenQuote = await freezeFundedSovereignBondMaturityQuote(db, input);
+  const frozenQuote =
+    input.frozenQuote ?? (await freezeFundedSovereignBondMaturityQuote(db, input));
   if (!frozenQuote) return null;
   let quote = frozenQuote;
 
@@ -406,7 +408,10 @@ export async function settleFundedSovereignBondMaturity(
     quote.publicFloatDisposition?.mode === "novation"
       ? quote.publicFloatDisposition.budgetId
       : getNationalBudgetId(sourceCountryId);
-  const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
+  const budget = await federalBudgetCollection(db).findOne(
+    { _id: budgetId },
+    { projection: { countryId: 1, currencyCode: 1 } }
+  );
   if (!budget) return null;
   const budgetCurrency =
     resolveCountryCurrencyCode(budget) ?? COUNTRY_CURRENCY_MAP[sourceCountryId];
