@@ -593,8 +593,7 @@ async function applyLeg(
   key: string,
   i: number,
   leg: MoneyMoveRecordLeg,
-  readSnapshot?: { record: MoneyMoveRecord; epoch: number },
-  preflightRows?: CashPreflightRows
+  readSnapshot?: { record: MoneyMoveRecord; epoch: number }
 ): Promise<string | null> {
   const records = bankMoneyMovesCollection<MoneyMoveRecord>(db);
   const path = `legs.${i}`;
@@ -618,28 +617,24 @@ async function applyLeg(
   const stamp = legStamp(key, i);
   // bounded-cas-retry(maxAttempts=5): Retry competing account generations.
   for (let attempt = 0; attempt < 5; attempt++) {
-    const preflight =
-      attempt === 0
-        ? preflightRows?.get(leg.collection)?.get(cashTargetKey(leg.filter._id))
-        : undefined;
     const cached =
-      attempt === 0 && readSnapshot
+      attempt === 0
         ? settlementTargetSnapshot<LegTarget>(db, "cash", leg.collection, leg.filter._id)
         : undefined;
-    const current =
-      (preflight ?? cached?.value)
-        ? ((preflight ?? cached?.value) as LegTarget)
-        : await target.findOne(id, {
-            projection: { [PENDING_LEG]: 1, [LEG_REVISION]: 1, settledKeys: 1 },
-          });
+    const current = cached
+      ? cached.value
+      : await target.findOne(id, {
+          projection: { [PENDING_LEG]: 1, [LEG_REVISION]: 1, settledKeys: 1 },
+        });
     // Only this leg is read back. A maturity payout carries one leg per
     // holder (120-170 on the live world), so projecting the whole array makes
     // every leg acknowledgement decode the entire receipt again.
     // The journal must follow the cached target observation. A competing delivery
     // defeats the generation guard and retries with fresh target and journal reads.
     const useRecord =
+      cached &&
       readSnapshot &&
-      (preflight || (cached && cached.epoch <= readSnapshot.epoch)) &&
+      cached.epoch <= readSnapshot.epoch &&
       readSnapshot.record.genericMoneyMoveVersion === 2;
     const record = useRecord
       ? readSnapshot.record
@@ -1152,12 +1147,10 @@ async function executeMoneyMove(
         byCollection.set(next.collection, group);
       }
       const overlap =
-        cashKind === "credit" ||
-        (independentDebits &&
-          [...byCollection.keys()].every(
-            (collection) =>
-              collection === "corporations" || collection === "producerEconomyAccounts"
-          ));
+        independentDebits &&
+        [...byCollection.keys()].every(
+          (collection) => collection === "corporations" || collection === "producerEconomyAccounts"
+        );
       if (overlap) {
         const batches = await Promise.all(
           [...byCollection.values()].map((indices) =>
@@ -1168,7 +1161,7 @@ async function executeMoneyMove(
               record.legs,
               cashKind,
               resuming ? undefined : claimed,
-              resuming ? undefined : preflightRows
+              preflightRows
             )
           )
         );
@@ -1192,7 +1185,7 @@ async function executeMoneyMove(
           record.legs,
           leg.kind,
           resuming ? undefined : claimed,
-          resuming ? undefined : preflightRows
+          preflightRows
         );
         const acknowledged = await acknowledgeBatchedDeliveries(
           db,
@@ -1232,8 +1225,7 @@ async function executeMoneyMove(
       key,
       i,
       leg,
-      !resuming && claimed ? { record, epoch: readEpoch ?? -1 } : undefined,
-      !resuming && claimed ? preflightRows : undefined
+      readEpoch === undefined ? undefined : { record, epoch: readEpoch }
     );
     batchJournalRecord = undefined;
     if (failed) {
