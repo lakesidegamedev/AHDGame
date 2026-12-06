@@ -4,11 +4,9 @@ import { LEGACY_LOT_SCALE } from "@/lib/military/arsenal";
 /**
  * One platform programme the defence ministry can order against.
  *
- * `lots` is the NOMINAL size of a full buy, authored when a unit of equipment needed about
- * four lots. `programmesFor` converts it to the arsenal's current lot, so redefining the lot
- * unit does not silently change what a programme buys. The board posts SHORTER orders than
- * that, sized from the arsenal's actual shortfall, so a programme is a durable identity
- * across many contracts rather than one enormous obligation.
+ * `lots` is the NOMINAL size of a full buy, in the lot unit `programmesFor` returns. The board
+ * posts SHORTER orders than that, sized from the actual shortfall, so a programme is a
+ * durable identity across many contracts rather than one enormous obligation.
  *
  * `fromYear` gates a programme behind the world clock, so a 1953 world is offered Sabres
  * and Pattons and a 2027 world is offered its own generation. Grade is the quality of
