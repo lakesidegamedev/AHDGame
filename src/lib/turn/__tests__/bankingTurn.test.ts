@@ -424,8 +424,10 @@ function bankingScenarios(batchPerBankReads: boolean | undefined) {
       });
       const moneyMoves = persisted.collection("bankMoneyMoves");
       const originalFind = moneyMoves.find.bind(moneyMoves);
-      db.collectionMocks.bankMoneyMoves!.find.mockImplementation((filter, options) => {
-        const cursor = originalFind(filter, options);
+      db.collectionMocks.bankMoneyMoves!.find.mockImplementation(((
+        filter: Record<string, unknown>
+      ) => {
+        const cursor = originalFind(filter);
         const keys = (filter as { _id?: { $in?: string[] } })._id?.$in;
         if (!keys?.some((key) => key.startsWith("insurance-premium:"))) return cursor;
         return {
@@ -434,7 +436,7 @@ function bankingScenarios(batchPerBankReads: boolean | undefined) {
             return cursor.toArray();
           },
         };
-      });
+      }) as never);
 
       const turn = processBankingTurn(db as unknown as Db, TURN, { batchPerBankReads });
       try {
