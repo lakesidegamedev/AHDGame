@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { networkUpkeep } from "@/lib/intelligence/cost";
 import { processIntelligenceTurn } from "./intelligenceTurn";
 vi.mock("@/lib/coldwar/tension", () => ({ getColdWarTension: async () => ({ value: 40 }) }));
@@ -72,9 +73,10 @@ describe("intelligence funding and network delivery", () => {
   );
   it("seeds and accrues in one budget write and preserves the existing receipt key", async () => {
     const { db, memory } = fixture();
-    await db
-      .collection("gameState")
-      .updateOne({ _id: "current" }, { $set: { resetWorldId: "reset-id" } });
+    await gameStateCollection(db).updateOne(
+      { _id: "current" },
+      { $set: { resetWorldId: "reset-id" } }
+    );
     await db
       .collection("federalBudget")
       .updateOne({}, { $unset: { intelligenceAppropriation: "" } });

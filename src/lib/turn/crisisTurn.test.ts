@@ -170,7 +170,10 @@ describe("processCrisisTurn", () => {
     const fixtures = [createInMemoryDb(), createInMemoryDb()];
     const id = new ObjectId();
     for (const fixture of fixtures) {
-      fixture.seed("crises", crises);
+      fixture.seed(
+        "crises",
+        crises.map((c) => Object.fromEntries(Object.entries(c)))
+      );
       fixture.seed("politicalMetrics", [{ _id: "CA", values: { "infrastructure.condition": 98 } }]);
       fixture.seed("macroMetrics", [{ _id: "CA", economic: { unemploymentRate: { value: 98 } } }]);
       fixture.seed("corporateSectors", [{ _id: id, stateId: "CA", profitMargin: 95 }]);

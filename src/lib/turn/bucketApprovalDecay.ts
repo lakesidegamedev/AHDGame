@@ -1,4 +1,4 @@
-import type { AnyBulkWriteOperation, Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -68,7 +68,7 @@ function loadBucketApprovals(db: Db) {
   ]);
 }
 
-function decayOperations<T extends { _id: unknown; bucketApprovals?: Record<string, number> }>(
+function decayOperations<T extends { _id: ObjectId; bucketApprovals?: Record<string, number> }>(
   rows: readonly T[],
   elapsedTurns: number
 ) {
