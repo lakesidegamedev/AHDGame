@@ -148,16 +148,14 @@ async function runBankingTurn(
 ): Promise<BankingTurnSummary> {
   // Persisted per-stage timings and round trips for this phase (#2689).
   const steps = substepMarker();
-  await Promise.all([
+  const [policy] = await Promise.all([
+    loadBankingPolicy(db),
     resumeReservePoolTransfers(db),
     resumeMonetaryOperations(db, MONETARY_OPERATION_COOLDOWN_TURNS),
     resumeLiquidityAdvances(db, MONETARY_OPERATION_COOLDOWN_TURNS),
     resumeTreasuryReserveTransfers(db),
   ]);
   steps.mark("resume");
-  // One config read per turn. Every stage below decides from this snapshot,
-  // so a flag flipped mid-turn cannot split the pass between two policies.
-  const policy = await loadBankingPolicy(db);
   if (!policy.privateBanking) {
     const recovered = await recoverBankingSettlements(db, turn, policy);
     return {
@@ -249,7 +247,7 @@ async function runBankingTurn(
     return savingsApyPercent(prime, inflation, centralBankPricing.depositBonusPercentPoints);
   };
 
-  const premiumReceiptByKey = await loadInsurancePremiumReceiptsForTurn(
+  const premiumReceiptPromise = loadInsurancePremiumReceiptsForTurn(
     db,
     depositTakers.map((row) => ({
       bankId: row.corp._id,
@@ -266,6 +264,16 @@ async function runBankingTurn(
     list.push(row);
     byCurrency.set(c, list);
   }
+  const insuredCapPromise = Promise.all(
+    [...byCurrency.keys()].map(
+      async (currency) => [currency, await getInsuredCap(db, currency)] as const
+    )
+  );
+  const insuranceFundPromise = Promise.all(
+    [...byCurrency.keys()].map(
+      async (currency) => [currency, await ensureFund(db, currency)] as const
+    )
+  );
   const npcShareByBankId = new Map<string, number>();
   for (const [currency, peers] of byCurrency) {
     const shares = computeNpcDepositShare(
@@ -298,7 +306,12 @@ async function runBankingTurn(
   // A depositor saving in two currencies at two banks orders those banks.
   // The per-bank reads that do not depend on the bank's pass. All are
   // turn-level snapshots, so hoisting them cannot reorder a money movement.
-  const passCaches: BankPassCaches = { npcShareByBankId, cbById, premiumReceiptByKey };
+  const passCaches: BankPassCaches = {
+    npcShareByBankId,
+    cbById,
+    premiumReceiptByKey: await premiumReceiptPromise,
+    npcLoanInterestEntries: [],
+  };
   let lockKeysByBank: Map<string, string[]>;
   if (options.batchPerBankReads !== false && depositTakers.length > 0) {
     const [
@@ -395,20 +408,12 @@ async function runBankingTurn(
       );
     passCaches.depositInterestEntries = [];
   }
-  passCaches.insuredCapByCurrency = new Map(
-    await Promise.all(
-      [...byCurrency.keys()].map(
-        async (currency) => [currency, await getInsuredCap(db, currency)] as const
-      )
-    )
-  );
-  passCaches.insuranceFundByCurrency = new Map(
-    await Promise.all(
-      [...byCurrency.keys()].map(
-        async (currency) => [currency, await ensureFund(db, currency)] as const
-      )
-    )
-  );
+  const [insuredCaps, insuranceFunds] = await Promise.all([
+    insuredCapPromise,
+    insuranceFundPromise,
+  ]);
+  passCaches.insuredCapByCurrency = new Map(insuredCaps);
+  passCaches.insuranceFundByCurrency = new Map(insuranceFunds);
   const stageLocks = new KeyedQueue();
   const runBank = async (row: DepositTaker) => {
     const bankResult = await processOneBank(db, turn, row, passCaches, policy, stageLocks);
@@ -445,15 +450,14 @@ async function runBankingTurn(
       })
     )
   );
-  if (passCaches.depositInterestEntries?.length)
-    await emitTxBulk(
-      db,
-      passCaches.depositInterestEntries,
-      passCaches.txThresholds ?? (await loadTxThresholds(db)),
-      {
-        turnLengthMinutes: passCaches.turnLengthMinutes,
-      }
-    );
+  const interestEntries = [
+    ...(passCaches.depositInterestEntries ?? []),
+    ...(passCaches.npcLoanInterestEntries ?? []),
+  ];
+  if (interestEntries.length > 0)
+    await emitTxBulk(db, interestEntries, passCaches.txThresholds ?? (await loadTxThresholds(db)), {
+      turnLengthMinutes: passCaches.turnLengthMinutes,
+    });
   for (const outcome of outcomes) if (outcome.status === "rejected") throw outcome.reason;
 
   steps.mark("depositTakers");
@@ -585,7 +589,7 @@ async function runBankingTurn(
 }
 
 /** Concurrent bank passes; a shared document still orders them. */
-const BANKING_LANES = 8;
+const BANKING_LANES = 12;
 
 type LoanBookOnlyBank = { corp: Corporation; charter: BankCharter };
 

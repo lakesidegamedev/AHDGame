@@ -17,16 +17,21 @@ export async function settleFundDividendAccruals(
     exchangeRatesByCurrency: ReadonlyMap<CurrencyCode, number>;
     corpById: ReadonlyMap<string, Corporation>;
     thresholds: TxThresholds;
+    onNonCharacterTxTask?: (task: Promise<void>) => void;
   }
 ): Promise<void> {
   if (fundDividendAccruals.length === 0) return;
   const settledTurn = turn ?? (await getCurrentTurn(db));
   const batchEnabled = workerConfig.batchFundDividends() !== "off";
-  const referenceContext = batchEnabled
-    ? await import("@/lib/indexFunds/dividendPassThrough").then((module) =>
-        module.loadFundDividendIncomeContext(db, fundDividendAccruals, settledTurn)
-      )
-    : undefined;
+  const { referenceContext, nppById } = batchEnabled
+    ? await import("@/lib/indexFunds/dividendPassThrough").then(async (module) => {
+        const [referenceContext, nppById] = await Promise.all([
+          module.loadFundDividendIncomeContext(db, fundDividendAccruals, settledTurn),
+          module.loadFundDividendNppCountries(db, fundDividendAccruals),
+        ]);
+        return { referenceContext, nppById };
+      })
+    : { referenceContext: undefined, nppById: undefined };
   return withTurnValueSettlement(db, "fund-dividends", settledTurn, async (db) => {
     if (fundDividendAccruals.length > 0) {
       if (batchEnabled) {
@@ -36,6 +41,7 @@ export async function settleFundDividendAccruals(
           turn: settledTurn,
           ...preloaded,
           referenceContext,
+          nppById,
         });
       } else {
         const { processIndexFundDividend } = await import("@/lib/indexFunds/dividendPassThrough");

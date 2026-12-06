@@ -204,6 +204,21 @@ export async function listGovernmentTenders(
       .limit(CONTRACTS_PAGE_SIZE)
       .toArray(),
   ]);
+  const awardedCorpIds = [
+    ...new Set(
+      rows
+        .filter((r) => r.status === "awarded" && r.winningCorporationId)
+        .map((r) => r.winningCorporationId as string)
+    ),
+  ];
+  const corpNameById = new Map<string, string>();
+  if (awardedCorpIds.length > 0) {
+    const corps = await corporationsCollection(db)
+      .find({ _id: { $in: awardedCorpIds.map((id) => new ObjectId(id)) } })
+      .project({ _id: 1, name: 1 })
+      .toArray();
+    for (const c of corps) corpNameById.set(c._id.toString(), c.name ?? "Unknown");
+  }
   const capacity = await contractCapacityQuotes(db, countryId, rows);
   const currencyQuote = rows.some((r) => r.terms.type === "extraction")
     ? (
@@ -221,6 +236,9 @@ export async function listGovernmentTenders(
     totalPages: Math.max(1, Math.ceil(total / CONTRACTS_PAGE_SIZE)),
     tenders: rows.map(({ publishedBy: _publisher, updatedAt: _updated, ...t }) => ({
       ...t,
+      ...(t.status === "awarded" && t.winningCorporationId
+        ? { winningCorporationName: corpNameById.get(t.winningCorporationId) ?? "Unknown" }
+        : {}),
       ...(t.terms.type === "extraction"
         ? { currencyQuote, capacityQuote: capacity.get(t._id) ?? null }
         : {}),

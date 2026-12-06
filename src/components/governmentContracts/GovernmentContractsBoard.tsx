@@ -171,6 +171,114 @@ export function GovernmentContractsBoard({
       {listing?.requirements !== undefined && (
         <RequirementsBoardPanel countryName={countryName} postings={listing.requirements} />
       )}
+      {tab === "awarded" &&
+        listing &&
+        listing.tenders.length > 0 &&
+        (() => {
+          // Self-dealing awards: contracts the minister personally made to their own company.
+          const selfDealing = listing.tenders.filter((t) => t.selfDealing);
+          // Largest contractors: group awarded tenders by winning corporation, sum value, top 10.
+          const byCorp = new Map<string, { name: string; value: number; orders: number }>();
+          for (const t of listing.tenders) {
+            if (!t.winningCorporationId) continue;
+            const name = t.winningCorporationName ?? t.winningCorporationId;
+            const value = t.reservedAmount ?? 0;
+            const row = byCorp.get(t.winningCorporationId) ?? { name, value: 0, orders: 0 };
+            row.value += value;
+            row.orders += 1;
+            byCorp.set(t.winningCorporationId, row);
+          }
+          const contractors = [...byCorp.entries()]
+            .map(([id, row]) => ({ id, ...row }))
+            .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name))
+            .slice(0, 10);
+          return (
+            <div className="space-y-4">
+              {selfDealing.length > 0 && (
+                <div className="rounded-xl border border-card-border bg-card">
+                  <div className="border-b border-card-border px-4 py-2.5">
+                    <h3 className="text-body-lg font-semibold text-foreground">
+                      Contracts made by the minister
+                    </h3>
+                    <p className="mt-0.5 text-body-sm text-muted">
+                      Tenders the defence minister awarded to a corporation they own or hold a stake
+                      in. Each carries a public disclosure and a favorability cost.
+                    </p>
+                  </div>
+                  <div className="divide-y divide-card-border">
+                    {selfDealing.map((t) => (
+                      <div
+                        key={t._id}
+                        className="flex items-center justify-between gap-3 px-4 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-body-sm font-medium text-foreground">
+                            {t.title}
+                          </div>
+                          <div className="text-body-sm text-muted">
+                            {t.winningCorporationName ?? t.winningCorporationId} ·{" "}
+                            {t.terms.type === "defence"
+                              ? `${t.terms.lots} lots, grade ${t.terms.grade}`
+                              : `${(t.terms.share * 100).toFixed(1)}% share`}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="text-body-sm text-muted">
+                            {t.selfDealing?.ministerName ?? "the minister"}
+                          </div>
+                          <div className="text-body-sm text-muted">
+                            {t.selfDealing?.favorabilityPenalty != null
+                              ? `${t.selfDealing.favorabilityPenalty.toFixed(1)} favorability`
+                              : ""}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {contractors.length > 0 && (
+                <div className="rounded-xl border border-card-border bg-card">
+                  <div className="border-b border-card-border px-4 py-2.5">
+                    <h3 className="text-body-lg font-semibold text-foreground">
+                      Largest contractors
+                    </h3>
+                    <p className="mt-0.5 text-body-sm text-muted">
+                      Awarded contracts grouped by corporation, by reserved value. Top 10 shown.
+                    </p>
+                  </div>
+                  <div className="divide-y divide-card-border">
+                    {contractors.map((c, i) => (
+                      <div
+                        key={c.id}
+                        className="flex items-center justify-between gap-3 px-4 py-2.5"
+                      >
+                        <div className="flex min-w-0 items-baseline gap-3">
+                          <span className="tabular w-4 shrink-0 text-body-sm text-muted">
+                            {i + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-body-sm font-medium text-foreground">
+                              {c.name}
+                            </div>
+                            <div className="text-body-sm text-muted">
+                              {c.orders} {c.orders === 1 ? "order" : "orders"}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="tabular text-body-sm text-foreground">
+                            {c.value.toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       <nav
         aria-label={t("tabsLabel")}
         className="grid grid-cols-2 gap-1 rounded-xl border border-card-border bg-card p-1 sm:flex sm:overflow-x-auto"

@@ -43,6 +43,20 @@ describe("approval decay turn persistence", () => {
       }
     }
   });
+  it("applies four compounded turns on the scheduled pass", async () => {
+    const row = { _id: new ObjectId(), bucketApprovals: { small: 0.18 } };
+    db.collection("characters").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([row]),
+    });
+    db.collection("characters").bulkWrite.mockResolvedValue({ modifiedCount: 1 });
+    await processBucketApprovalDecay(3, 4);
+    const operations = db.collectionMocks.characters!.bulkWrite.mock.calls[0]![0];
+    expect(operations[0].updateOne.update.$set.bucketApprovals.small).toBeCloseTo(
+      0.18 * 0.995 ** 4,
+      12
+    );
+  });
+
   it("preserves a concurrent credit instead of overwriting it with a stale decay snapshot", async () => {
     const id = new ObjectId(),
       snapshot = { small: 0.18 };

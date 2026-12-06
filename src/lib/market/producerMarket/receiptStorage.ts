@@ -18,6 +18,13 @@ import {
   encodeBinaryFills,
   isBinaryFillChunk,
 } from "./receiptBinaryFills";
+import {
+  binaryTableDictionaryId,
+  decodeBinaryTable,
+  decodeBinaryTableDictionary,
+  encodeBinaryTable,
+  isBinaryTableChunk,
+} from "./receiptBinaryTables";
 
 interface ReceiptChunk {
   _id: string;
@@ -36,8 +43,8 @@ const newChunk = (id: string, payload: Binary | string): ReceiptChunk => {
   encodedChunks.set(chunk, { id, payload: chunk.payload });
   return chunk;
 };
-const ARRAY_CHUNK_BYTES = 1024 * 1024;
-const TABLE_CHUNK_BYTES = 4 * ARRAY_CHUNK_BYTES;
+const ARRAY_CHUNK_BYTES = 4 * 1024 * 1024;
+const TABLE_CHUNK_BYTES = ARRAY_CHUNK_BYTES;
 const TABLE_ROWS_PER_CHUNK = 8192;
 const DOCUMENT_LIMIT = 12 * 1024 * 1024;
 const ROOT_DECODE_LIMIT = 16 * 1024 * 1024;
@@ -291,6 +298,73 @@ function prepareReceipt(
     return id;
   }
   const arrays = new WeakMap<unknown[], unknown>();
+  const directArrays = new WeakSet<unknown[]>();
+  if (options?.trustedPlain && value && typeof value === "object") {
+    const root = value as Record<string, unknown>;
+    const request = root.request as Record<string, unknown> | undefined;
+    const result = root.result as Record<string, unknown> | undefined;
+    for (const candidate of [root.targets, root.capacities, request?.producers, result?.producers])
+      if (Array.isArray(candidate)) directArrays.add(candidate);
+  }
+  function canSerializeDirectly(rows: unknown[]): boolean {
+    for (let index = 0; index < rows.length; index++) if (!Object.hasOwn(rows, index)) return false;
+    const visiting = new WeakSet<object>();
+    const valid = new WeakSet<object>();
+    let inspected = 0;
+    const check = (item: unknown, nested: boolean): boolean => {
+      if ((inspected++ & 1023) === 0) checkBudget?.();
+      if (!item || typeof item !== "object")
+        return typeof item !== "bigint" && typeof item !== "function" && typeof item !== "symbol";
+      if (valid.has(item)) return true;
+      if (types.isProxy(item) || visiting.has(item)) return false;
+      visiting.add(item);
+      let accepted: boolean;
+      if (Array.isArray(item)) {
+        let stringCharacters = 2;
+        let allStrings = item.length > 8;
+        if (allStrings)
+          for (const value of item) {
+            if (typeof value !== "string") {
+              allStrings = false;
+              break;
+            }
+            stringCharacters += value.length + 3;
+          }
+        accepted =
+          Object.getPrototypeOf(item) === Array.prototype &&
+          !("toJSON" in item) &&
+          !arrays.has(item) &&
+          (!nested || item.length <= 128) &&
+          !(
+            nested &&
+            allStrings &&
+            stringCharacters > 256 &&
+            stringCharacters <= ARRAY_CHUNK_BYTES
+          ) &&
+          item.every((value) => check(value, true));
+      } else {
+        accepted = Object.getPrototypeOf(item) === Object.prototype && !("toJSON" in item);
+        if (accepted)
+          for (const key of Object.keys(item)) {
+            const descriptor = Object.getOwnPropertyDescriptor(item, key);
+            if (
+              key === "__proto__" ||
+              key.startsWith("$producerReceipt") ||
+              !descriptor ||
+              !Object.hasOwn(descriptor, "value") ||
+              !check(descriptor.value, true)
+            ) {
+              accepted = false;
+              break;
+            }
+          }
+      }
+      visiting.delete(item);
+      if (accepted) valid.add(item);
+      return accepted;
+    };
+    return rows.every((row) => check(row, true));
+  }
   const binaryFills =
     options?.trustedPlain &&
     value &&
@@ -380,6 +454,52 @@ function prepareReceipt(
       if (cached !== undefined) return cached;
       const len = item.length;
       if (len > 128) {
+        if (options?.trustedPlain && item !== binaryFills) {
+          const table = encodeBinaryTable(item, checkBudget);
+          if (table) {
+            const marker = {
+              $producerReceiptArray: table.map((bytes) => saveChunk("", bytes)),
+              count: len,
+            };
+            arrays.set(item, marker);
+            return marker;
+          }
+          if (directArrays.has(item) && canSerializeDirectly(item)) {
+            const ids: string[] = [];
+            let parts: string[] = [];
+            let size = 2;
+            const flushDirect = () => {
+              if (!parts.length) return;
+              checkBudget?.();
+              ids.push(saveChunk(`[${parts.join(",")}]`));
+              parts = [];
+              size = 2;
+            };
+            for (let start = 0; start < len;) {
+              checkBudget?.();
+              let end = Math.min(start + 128, len);
+              let body: string;
+              let bytes: number;
+              do {
+                const json = JSON.stringify(item.slice(start, end));
+                body = json.slice(1, -1);
+                bytes = Buffer.byteLength(body) + 1;
+                if (bytes + 2 <= ARRAY_CHUNK_BYTES) break;
+                end = start + Math.ceil((end - start) / 2);
+              } while (end > start + 1);
+              if (bytes + 2 > ARRAY_CHUNK_BYTES)
+                throw new Error("Producer receipt row exceeds chunk limit");
+              if (size + bytes > ARRAY_CHUNK_BYTES) flushDirect();
+              parts.push(body);
+              size += bytes;
+              start = end;
+            }
+            flushDirect();
+            const marker = { $producerReceiptArray: ids, count: len };
+            arrays.set(item, marker);
+            return marker;
+          }
+        }
         // Supplier/route lists are plain ids and normally fit one chunk. Native
         // array serialization avoids stringify + allocation for every individual id.
         // Keep the original row accounting (including its trailing comma allowance)
@@ -669,7 +789,7 @@ export async function encodeReceiptAsync(
             chunks[slot] = newChunk(id, new Binary(compressed));
             if (options?.onCompressedBatch) {
               completed.push(chunks[slot]);
-              if (completed.length >= 8) flush();
+              if (completed.length >= 64) flush();
             }
           })
           .catch((error: unknown) => {
@@ -849,6 +969,14 @@ export async function decodeReceipt(
   // content hash once, in bounded cursor batches, including nested references.
   const chunks = new Map<string, unknown[]>();
   const dictionaries = new Map<string, ReturnType<typeof decodeBinaryDictionary>>();
+  const tableDictionaries = new Map<string, ReturnType<typeof decodeBinaryTableDictionary>>();
+  const canonicalLists = new Map<string, string[]>();
+  const registerLists = (lists: string[][]) => {
+    for (const list of lists) {
+      const key = JSON.stringify(list);
+      if (!canonicalLists.has(key)) canonicalLists.set(key, list);
+    }
+  };
   const loadChunks = async (depth: number): Promise<void> => {
     const pending = [...required].filter((id) => !chunks.has(id));
     if (!pending.length) return;
@@ -857,13 +985,25 @@ export async function decodeReceipt(
       .find({ _id: { $in: pending } })
       .batchSize(64);
     const binaryChunks: { id: string; bytes: Buffer }[] = [];
+    const tableChunks: { id: string; bytes: Buffer }[] = [];
     for await (const chunk of stored) {
       const decoded = decode(chunk.payload, CHUNK_DECODE_LIMIT);
       if (hash(decoded) !== chunk._id) throw new Error("Producer receipt chunk checksum mismatch");
+      if (isBinaryTableChunk(decoded)) {
+        if (decoded.length < 6) throw new Error("Invalid binary table chunk");
+        if (decoded[5] === 0) {
+          const dictionary = decodeBinaryTableDictionary(decoded);
+          tableDictionaries.set(chunk._id, dictionary);
+          registerLists(dictionary.lists);
+          chunks.set(chunk._id, []);
+        } else tableChunks.push({ id: chunk._id, bytes: decoded });
+        continue;
+      }
       if (isBinaryFillChunk(decoded)) {
         if (decoded.length < 6) throw new Error("Invalid binary fill chunk");
         if (decoded[5] === 0) {
-          dictionaries.set(chunk._id, decodeBinaryDictionary(decoded));
+          const dictionary = decodeBinaryDictionary(decoded);
+          dictionaries.set(chunk._id, dictionary);
           chunks.set(chunk._id, []);
         } else binaryChunks.push({ id: chunk._id, bytes: decoded });
         continue;
@@ -879,10 +1019,17 @@ export async function decodeReceipt(
       if (!dictionary) throw new Error("Missing binary fill dictionary");
       chunks.set(id, decodeBinaryFills(bytes, dictionary));
     }
+    for (const { id, bytes } of tableChunks) {
+      const dictionary = tableDictionaries.get(binaryTableDictionaryId(bytes));
+      if (!dictionary) throw new Error("Missing binary table dictionary");
+      chunks.set(id, decodeBinaryTable(bytes, dictionary));
+    }
     if (pending.some((id) => !chunks.has(id))) throw new Error("Missing producer receipt chunk");
     await loadChunks(depth + 1);
   };
   await loadChunks(0);
+  if (tableDictionaries.size)
+    for (const dictionary of dictionaries.values()) registerLists(dictionary.supSetTable);
   const restored = new Map<string, unknown[]>();
   const arraysByMarker = new Map<string, unknown[]>();
   const plainArrays = new WeakMap<object, unknown[]>();
@@ -891,6 +1038,13 @@ export async function decodeReceipt(
     if (Array.isArray(value)) {
       const cached = plainArrays.get(value);
       if (cached) return cached;
+      if (canonicalLists.size && value.every((cell) => typeof cell === "string")) {
+        const canonical = canonicalLists.get(JSON.stringify(value));
+        if (canonical) {
+          plainArrays.set(value, canonical);
+          return canonical;
+        }
+      }
       const rows: unknown[] = [];
       plainArrays.set(value, rows);
       for (const cell of value) rows.push(restore(cell));
@@ -920,8 +1074,12 @@ export async function decodeReceipt(
         for (const row of rows) result.push(row);
       }
       if (result.length !== marker.count) throw new Error("Producer receipt row count mismatch");
-      arraysByMarker.set(key, result);
-      return result;
+      const canonical =
+        canonicalLists.size && result.every((cell) => typeof cell === "string")
+          ? canonicalLists.get(JSON.stringify(result))
+          : undefined;
+      arraysByMarker.set(key, canonical ?? result);
+      return canonical ?? result;
     }
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, restore(entry)]));
   };

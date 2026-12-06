@@ -75,7 +75,10 @@ async function freezeDisposition(
         )
       : Promise.resolve(null),
     countryId
-      ? federalBudgetCollection(db).findOne({ _id: nationalBudgetId(countryId) })
+      ? federalBudgetCollection(db).findOne(
+          { _id: nationalBudgetId(countryId) },
+          { projection: { countryId: 1, currencyCode: 1 } }
+        )
       : Promise.resolve(null),
   ]);
   const budgetCurrencyCode = countryId

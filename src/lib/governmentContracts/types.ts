@@ -54,6 +54,7 @@ export interface GovernmentTender {
   reservedAmount: number;
   reservationReleased?: boolean;
   winningCorporationId?: string;
+  winningCorporationName?: string;
   awardReason?: string;
   awardedBy?: string;
   awardedTurn?: number;

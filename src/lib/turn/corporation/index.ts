@@ -238,27 +238,46 @@ export async function processCorporationTurn(
   Object.assign(lookups, phaseLookups);
   // Where an unstamped sector's build deliveries catch up from (#5169).
   lookups.worldBuildsSettledTurn = gameState?.buildDeliverySettledTurn;
+  const [startedNppProjects, ventureBoosts] = await Promise.all([
+    mediaProductSlatesEnabled &&
+    lookups.mediaProductProjectsByCorpId &&
+    typeof gameState?.currentYear === "number"
+      ? runJournaledStepWithOutput(journal, "nppMediaProducts", "refuse", () =>
+          startNppMediaProductsV1({
+            db,
+            corporations: lookups.corporations,
+            sectorsByCorp: lookups.sectorsByCorp,
+            projectsByCorporationId: lookups.mediaProductProjectsByCorpId!,
+            currentYear: gameState.currentYear!,
+            currentTurn: turn ?? 1,
+          })
+        )
+      : Promise.resolve([]),
+    productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing
+      ? loadVentureBoostBySectorId(db, {
+          turn: turn ?? 1,
+          sectorsByCorp: lookups.sectorsByCorp,
+          enabled: productVentureDomainsEnabled,
+          released: releasedVentureRows,
+        })
+      : Promise.resolve(undefined),
+    lookups.productLinesV2Enabled && lookups.manufacturingProductByCorpId
+      ? runJournaledStep(journal, "manufacturingReceipts", "refuse", () =>
+          consumeManufacturingDevelopmentReceiptsV2({
+            db,
+            corporations: lookups.corporations,
+            projectsByCorporationId: lookups.manufacturingProductByCorpId!,
+            completedTurn: (turn ?? gameState?.currentTurn ?? 0) - 1,
+            advertisingEfficacyByCorporationId: advertisingEfficacyByCorpId,
+          })
+        )
+      : Promise.resolve(),
+  ]);
   if (
     mediaProductSlatesEnabled &&
     lookups.mediaProductProjectsByCorpId &&
     typeof gameState?.currentYear === "number"
   ) {
-    const mediaProjectsByCorporationId = lookups.mediaProductProjectsByCorpId;
-    const mediaCurrentYear = gameState.currentYear;
-    const startedNppProjects = await runJournaledStepWithOutput(
-      journal,
-      "nppMediaProducts",
-      "refuse",
-      () =>
-        startNppMediaProductsV1({
-          db,
-          corporations: lookups.corporations,
-          sectorsByCorp: lookups.sectorsByCorp,
-          projectsByCorporationId: mediaProjectsByCorporationId,
-          currentYear: mediaCurrentYear,
-          currentTurn: turn ?? 1,
-        })
-    );
     for (const project of startedNppProjects) {
       const development = lookups.mediaProductDevelopmentByCorpId ?? new Map();
       development.set(project.corporationId, project);
@@ -270,26 +289,7 @@ export async function processCorporationTurn(
       lookups.mediaProductProjectsBySectorId = bySector;
     }
   }
-  if (productVentureDomainsEnabled.media || productVentureDomainsEnabled.manufacturing) {
-    lookups.productVentureBoostBySectorId = await loadVentureBoostBySectorId(db, {
-      turn: turn ?? 1,
-      sectorsByCorp: lookups.sectorsByCorp,
-      enabled: productVentureDomainsEnabled,
-      released: releasedVentureRows,
-    });
-  }
-  if (lookups.productLinesV2Enabled && lookups.manufacturingProductByCorpId) {
-    const manufacturingProjects = lookups.manufacturingProductByCorpId;
-    await runJournaledStep(journal, "manufacturingReceipts", "refuse", () =>
-      consumeManufacturingDevelopmentReceiptsV2({
-        db,
-        corporations: lookups.corporations,
-        projectsByCorporationId: manufacturingProjects,
-        completedTurn: (turn ?? gameState?.currentTurn ?? 0) - 1,
-        advertisingEfficacyByCorporationId: advertisingEfficacyByCorpId,
-      })
-    );
-  }
+  if (ventureBoosts) lookups.productVentureBoostBySectorId = ventureBoosts;
   const currentYear = gameState?.currentYear;
   // Soft-budget gate for the turn path (see sectorTurn's affordability brake and
   // nppInsolvencyDissolution, which already exempts planned economies). Read off

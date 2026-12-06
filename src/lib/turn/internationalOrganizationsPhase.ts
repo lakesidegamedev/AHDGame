@@ -85,6 +85,7 @@ import {
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 import { withSettlementReadSnapshot } from "@/lib/banking/settlementReadSnapshot";
+import { KeyedQueue, runInLanes } from "./settlementLanes";
 import type { Document } from "mongodb";
 
 /*
@@ -359,37 +360,39 @@ async function chargeAllOrganizationContributions(
     return orgTributeRateAnnual(orgId, await presetPromise) > 0;
   };
 
-  let duesCharged = 0;
-  let tributeCharged = 0;
-  for (const orgId of orgIds) {
-    // ─── Every member contributes exactly once ─────────────────────────────
-    //
-    // `orgMembership` partitions the roll into voters (dues) and everyone else
-    // (tribute). Tribute only exists for the two armed blocs, so in every other
-    // organisation non-voting members were assessed nothing and sat on the roll
-    // free. Where the organisation levies tribute the partition stands; where
-    // it does not, non-voting members are assessed ordinary dues like anyone
-    // else (they are still members with an economy, and no other instrument
-    // catches them).
-    const duesPayers = (await leviesTributeFor(orgId))
-      ? (votersByOrg.get(orgId) ?? [])
-      : [...(votersByOrg.get(orgId) ?? []), ...(nonVotersByOrg.get(orgId) ?? [])];
-    // gdpByCountry is USD *millions*; treasuries/fund hold absolute USD, so scale up.
-    // A member absent from the map has no economic data, which is not a GDP of
-    // zero — `memberDueUsd` skips it rather than billing nothing silently.
-    const memberGdpUsd = duesPayers.map((c) => ({
-      countryId: c,
-      gdpUsd: (gdpByCountry.get(c) ?? 0) * GDP_MILLIONS_TO_USD,
-    }));
-    const dues =
-      memberGdpUsd.length > 0
-        ? await chargeOrganizationDues(db, orgId, memberGdpUsd, { context: cashContext })
-        : 0;
-    if (dues > 0) duesCharged++;
-    const tribute = await chargeOrganizationTribute(db, orgId, access, { context: cashContext });
-    if (tribute.collectedLocal > 0) tributeCharged++;
-  }
-  return { duesCharged, tributeCharged };
+  const budgetQueue = new KeyedQueue();
+  const results: Array<{ duesCharged: number; tributeCharged: number }> = [];
+  await runInLanes([...orgIds], 4, async (orgId) => {
+    const memberKeys = memberships
+      .filter((member) => member.organizationId === orgId)
+      .map((member) => `federalBudget:${member.countryId}`);
+    results.push(
+      await budgetQueue.run([`organizationFund:${orgId}`, ...memberKeys], async () => {
+        const duesPayers = (await leviesTributeFor(orgId))
+          ? (votersByOrg.get(orgId) ?? [])
+          : [...(votersByOrg.get(orgId) ?? []), ...(nonVotersByOrg.get(orgId) ?? [])];
+        const memberGdpUsd = duesPayers.map((countryId) => ({
+          countryId,
+          gdpUsd: (gdpByCountry.get(countryId) ?? 0) * GDP_MILLIONS_TO_USD,
+        }));
+        const dues =
+          memberGdpUsd.length > 0
+            ? await chargeOrganizationDues(db, orgId, memberGdpUsd, { context: cashContext })
+            : 0;
+        const tribute = await chargeOrganizationTribute(db, orgId, access, {
+          context: cashContext,
+        });
+        return {
+          duesCharged: dues > 0 ? 1 : 0,
+          tributeCharged: tribute.collectedLocal > 0 ? 1 : 0,
+        };
+      })
+    );
+  });
+  return {
+    duesCharged: results.reduce((sum, result) => sum + result.duesCharged, 0),
+    tributeCharged: results.reduce((sum, result) => sum + result.tributeCharged, 0),
+  };
 }
 
 /**
