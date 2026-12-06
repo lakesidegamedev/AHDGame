@@ -53,9 +53,19 @@ export function lotsRequired(archetype: { cost: number }): number {
  * The share of a unit's purchase price that its full load of materiel costs.
  *
  * This is the dial for arsenal pacing: a unit's materiel bill is this share of its price,
- * the procurement budget per turn is fixed, so time-to-equip is proportional to it.
+ * the procurement budget per turn is fixed, so time-to-equip is proportional to it. Contract
+ * prices add `LOT_PRICE_UPLIFT`, so the paid bill is this share times the uplift.
  */
 export const MATERIEL_SHARE_OF_UNIT_COST = 0.14;
+
+/**
+ * Contract prices carry the supplier's working capital on top of the materiel calibration.
+ *
+ * A supplier buys the inputs and posts a bond before the first delivery, so a lot has to pay
+ * for the money it ties up. The uplift splits five points to build cost and ten points to
+ * gross margin: build cost rises about 5%, and the target margin moves from 15% to 25%.
+ */
+export const LOT_PRICE_UPLIFT = 1.2;
 
 /**
  * Price of one lot as a fraction of the country's anchored GDP, before its cost scale.
@@ -65,9 +75,9 @@ export const MATERIEL_SHARE_OF_UNIT_COST = 0.14;
  * varies (see `lotsRequired`).
  *
  * Derived from `LOT_COST_UNITS` as well as the share, so the two cannot drift: a lot is
- * priced so that `cost / LOT_COST_UNITS` lots cost exactly `MATERIEL_SHARE_OF_UNIT_COST` of
- * the platform they equip. Redefining the lot unit without moving this price would silently
- * multiply a unit's materiel bill by the same factor.
+ * calibrated so that `cost / LOT_COST_UNITS` lots carry `MATERIEL_SHARE_OF_UNIT_COST` of the
+ * platform they equip. Contracts price through `lotPrice`, which adds `LOT_PRICE_UPLIFT` on
+ * top, so the state's paid bill is that share times the uplift.
  */
 export const LOT_COST_SHARE =
   (MATERIEL_SHARE_OF_UNIT_COST * LOT_COST_UNITS) / ARCHETYPE_COST_GDP_DIVISOR;
@@ -83,7 +93,7 @@ export const LOT_COST_SHARE =
 export function lotPrice(countryId: string, anchoredGdp: number | null): number | null {
   if (anchoredGdp == null || !(anchoredGdp > 0)) return null;
   const scale = MILITARY_COUNTRY_SCALE[countryId as CountryId] ?? 1;
-  return Math.max(1, Math.round(anchoredGdp * LOT_COST_SHARE * scale));
+  return Math.max(1, Math.round(anchoredGdp * LOT_COST_SHARE * scale * LOT_PRICE_UPLIFT));
 }
 
 /**

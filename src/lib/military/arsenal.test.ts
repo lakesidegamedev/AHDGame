@@ -30,7 +30,7 @@ describe("arsenal pacing", () => {
   const US_ANCHORED_GDP = 383_748_809 / (0.35 / 1_000) / MILITARY_COUNTRY_SCALE.US;
 
   it("prices the live US lot at the granularity the arsenal uses", () => {
-    expect(lotPrice("US", US_ANCHORED_GDP)).toBe(1_269_247);
+    expect(lotPrice("US", US_ANCHORED_GDP)).toBe(1_523_096);
   });
 
   // The lot got about 121x smaller and a unit needs 125x more of them, so what has to stay
@@ -39,9 +39,9 @@ describe("arsenal pacing", () => {
     const price = lotPrice("US", US_ANCHORED_GDP)!;
     const lotsPerTurn = US_PROCUREMENT_PER_TURN / price;
     const turnsPerDivision = lotsRequired({ cost: 1_600 }) / lotsPerTurn;
-    expect(turnsPerDivision).toBeGreaterThan(1.4);
-    expect(turnsPerDivision).toBeLessThan(1.9);
-    expect(turnsPerDivision).toBeCloseTo(1.65, 1);
+    expect(turnsPerDivision).toBeGreaterThan(1.8);
+    expect(turnsPerDivision).toBeLessThan(2.2);
+    expect(turnsPerDivision).toBeCloseTo(1.98, 1);
   });
 
   // Production is now intentionally harder: ~500 lots per unit of equipment.

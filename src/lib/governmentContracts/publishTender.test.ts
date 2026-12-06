@@ -341,7 +341,7 @@ describe("raiseOpenDefenceTenderToLiveFloor", () => {
       "JP",
       militaryPriceAnchor(budget.gdp, budget.militaryPriceBaselineGdp)
     )!;
-    expect(anchor).toBe(921_168_743);
+    expect(anchor).toBe(1_105_402_492);
     const liveFloor = lotPriceBand({
       anchorPrice: anchor,
       productionCost: lotProductionCost("naval_systems", anchor, await loadDefencePriceRatios(db))!,

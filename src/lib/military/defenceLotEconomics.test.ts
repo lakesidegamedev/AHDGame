@@ -34,9 +34,9 @@ describe("revenueBasisPerLot", () => {
 });
 
 describe("lotProductionCost", () => {
-  // The live US figure, from prod: anchoredGdp x LOT_COST_SHARE x scale at the reworked
-  // MATERIEL_SHARE_OF_UNIT_COST of 0.14 and 500 lots to a division.
-  const PRICE = 1_269_247;
+  // The live US figure, from prod: anchoredGdp x LOT_COST_SHARE x scale x LOT_PRICE_UPLIFT
+  // at the reworked MATERIEL_SHARE_OF_UNIT_COST of 0.14 and 500 lots to a division.
+  const PRICE = 1_523_096;
 
   it("is a margin-derived share of what the lot sells for", () => {
     for (const id of ["standard", "heavy_armor", "munitions", "aerospace"]) {
@@ -53,9 +53,9 @@ describe("lotProductionCost", () => {
   it("cannot leave a nine-figure lot costing four figures to build", () => {
     const cost = lotProductionCost("aerospace", 383_748_809)!;
     expect(cost).toBeGreaterThan(1_091 * 100_000);
-    expect(cost / 383_748_809).toBeCloseTo(0.85, 6);
+    expect(cost / 383_748_809).toBeCloseTo(0.75, 6);
     // The supplier's take is a normal industrial return, not the whole appropriation.
-    expect((383_748_809 - cost) / 383_748_809).toBeCloseTo(0.15, 6);
+    expect((383_748_809 - cost) / 383_748_809).toBeCloseTo(0.25, 6);
   });
 
   // Strategy no longer sets the LEVEL of cost, only how hard the market squeezes it. Before
@@ -148,7 +148,7 @@ describe("contractLotProductionCost", () => {
       "heavy_armor"
     )!;
     expect(cost).toBeCloseTo(UK_PRICE * (1 - TARGET_SUPPLIER_MARGIN), 6);
-    expect((UK_PRICE - cost) / UK_PRICE).toBeCloseTo(0.15, 6);
+    expect((UK_PRICE - cost) / UK_PRICE).toBeCloseTo(0.25, 6);
   });
 
   // Absence of the stamp is the marker, which is what makes a backfill unnecessary: every
@@ -211,20 +211,20 @@ describe("lotPriceBand", () => {
   // Under the reworked model the price stays the designed figure and the COST rises to meet
   // it, so the appropriation converts into materiel rather than into a cash balance.
   it("leaves the supplier a normal industrial return on the live US lot", () => {
-    const anchorPrice = 1_269_247; // the live US lot at 500 lots to a division
+    const anchorPrice = 1_523_096; // the live US lot at 500 lots to a division
     const cost = lotProductionCost("aerospace", anchorPrice)!;
     const band = lotPriceBand({ anchorPrice, productionCost: cost, grade: 2 })!;
 
-    expect(Math.round(cost)).toBe(1_078_860);
-    expect(band.floor).toBe(1_208_324);
-    expect(band.suggested).toBe(1_269_247);
-    expect(band.ceiling).toBe(1_269_247);
+    expect(Math.round(cost)).toBe(1_142_322);
+    expect(band.floor).toBe(1_279_401);
+    expect(band.suggested).toBe(1_523_096);
+    expect(band.ceiling).toBe(1_523_096);
 
     // The supplier's take across the whole negotiable band is a real but ordinary return,
     // nothing like the 99.9997% the live world paid.
-    expect((band.ceiling - cost) / band.ceiling).toBeCloseTo(0.15, 3);
+    expect((band.ceiling - cost) / band.ceiling).toBeCloseTo(0.25, 3);
     expect((band.floor - cost) / band.floor).toBeGreaterThan(0.1);
-    expect((band.ceiling - cost) / band.ceiling).toBeLessThan(0.2);
+    expect((band.ceiling - cost) / band.ceiling).toBeLessThan(0.3);
   });
 
   // Grade is one dial with two ends: cheap mass costs less to build AND
