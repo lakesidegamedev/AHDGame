@@ -404,6 +404,8 @@ export interface BankLoan {
   constructionDecision?: "approve" | "reject";
   /** One stable cash receipt owns debt quoting until its projections finish. */
   constructionSettlementOwner?: string;
+  /** Timestamp when an in-flight voluntary early repayment acquired the loan lock. */
+  repaymentLockAt?: Date;
   /** Sector pledge attached to a paid build, with principal capped by new construction cost. */
   constructionCollateral?: {
     claimId: string;

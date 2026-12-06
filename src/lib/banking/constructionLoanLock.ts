@@ -1,7 +1,6 @@
 /** Coordinate construction servicing, cancellation and sales before quoting debt. */
 import type { Db } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
-import type { CorporateSector } from "@/lib/db/types/corporation";
 import { releaseCompletedConstructionFunding } from "./constructionFundingLease";
 import { resumeSettlement } from "./settlementJournal";
 import { releaseConstructionServiceLease } from "./constructionServiceLease";
@@ -54,7 +53,7 @@ export async function releaseConstructionLoanLock(
   if (!loan.constructionCollateral) return;
   await bankLoansCollection(db).updateOne(
     { _id: loan._id, constructionSettlementOwner: key },
-    { $unset: { constructionSettlementOwner: "" } }
+    { $unset: { constructionSettlementOwner: "", repaymentLockAt: "" } }
   );
 }
 
@@ -75,7 +74,12 @@ export async function acquireConstructionLoanLock(
           { constructionSettlementOwner: key },
         ],
       },
-      { $set: { constructionSettlementOwner: key } },
+      {
+        $set: {
+          constructionSettlementOwner: key,
+          ...(key.startsWith("loan-early-repay:") ? { repaymentLockAt: new Date() } : {}),
+        },
+      },
       { returnDocument: "after" }
     );
   const owned = await acquire();
@@ -118,6 +122,40 @@ export async function acquireConstructionLoanLock(
     await loans.updateOne(
       { _id: loan._id, constructionSettlementOwner: previous },
       { $unset: { constructionSettlementOwner: "" } }
+    );
+    return acquire();
+  }
+  if (previous.startsWith(`loan-early-repay:${loan._id}:`)) {
+    const record = await bankMoneyMovesCollection<{ _id: string }>(db).findOne(
+      { _id: previous },
+      { projection: { _id: 1 } }
+    );
+    const lockExpired =
+      current.repaymentLockAt instanceof Date &&
+      Date.now() - current.repaymentLockAt.getTime() >= 60_000;
+    if (!record) {
+      if (!lockExpired) return null;
+      await loans.updateOne(
+        {
+          _id: loan._id,
+          constructionSettlementOwner: previous,
+          repaymentLockAt: current.repaymentLockAt,
+        },
+        { $unset: { constructionSettlementOwner: "", repaymentLockAt: "" } }
+      );
+      return acquire();
+    }
+    if (!lockExpired) return null;
+    const recovered = await resumeSettlement(db, previous);
+    const complete = !recovered.error && ["applied", "replayed"].includes(recovered.status);
+    const unfunded =
+      recovered.status === "rejected" &&
+      recovered.appliedLegs.length === 0 &&
+      recovered.appliedProjections.length === 0;
+    if (!complete && !unfunded) return null;
+    await loans.updateOne(
+      { _id: loan._id, constructionSettlementOwner: previous },
+      { $unset: { constructionSettlementOwner: "", repaymentLockAt: "" } }
     );
     return acquire();
   }

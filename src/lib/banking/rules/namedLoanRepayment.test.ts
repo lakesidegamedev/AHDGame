@@ -132,6 +132,46 @@ describe("decideNamedLoanRepayment", () => {
     });
     expect(res.allowed).toBe(false);
   });
+
+  it("guards bankLoans projection on observed status, outstanding, unpaidInterest, and lockOwner", () => {
+    const withoutUnpaidField = decideNamedLoanRepayment({
+      loan: makeLoan({ unpaidInterest: undefined }),
+      amount: 10_000,
+      borrowerAvailable: 50_000,
+      turn: 105,
+      creditTarget: vault,
+      commandId: "cmd-5",
+      lockOwner: "loan-early-repay:test:105:cmd-5",
+    });
+    expect(withoutUnpaidField.allowed).toBe(true);
+    if (!withoutUnpaidField.allowed) return;
+    expect(withoutUnpaidField.transition.projections[0].filter).toEqual({
+      _id: { $oid: LOAN_ID.toHexString() },
+      status: "current",
+      outstanding: 100_000,
+      unpaidInterest: { $exists: false },
+      constructionSettlementOwner: "loan-early-repay:test:105:cmd-5",
+    });
+
+    const withUnpaidField = decideNamedLoanRepayment({
+      loan: makeLoan({ status: "arrears", outstanding: 80_000, unpaidInterest: 450 }),
+      amount: 10_000,
+      borrowerAvailable: 50_000,
+      turn: 105,
+      creditTarget: vault,
+      commandId: "cmd-6",
+      lockOwner: "loan-early-repay:test:105:cmd-6",
+    });
+    expect(withUnpaidField.allowed).toBe(true);
+    if (!withUnpaidField.allowed) return;
+    expect(withUnpaidField.transition.projections[0].filter).toEqual({
+      _id: { $oid: LOAN_ID.toHexString() },
+      status: "arrears",
+      outstanding: 80_000,
+      unpaidInterest: 450,
+      constructionSettlementOwner: "loan-early-repay:test:105:cmd-6",
+    });
+  });
 });
 
 describe("named origination fee booking & auto-upstream math", () => {

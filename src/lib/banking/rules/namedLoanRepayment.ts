@@ -47,6 +47,8 @@ export interface NamedLoanRepaymentInput {
   creditTarget: LoanServiceTarget;
   trackInsuranceRecovery?: boolean;
   commandId: string;
+  /** Atomic per-loan lock owner held by the caller while settling this repayment. */
+  lockOwner?: string;
 }
 
 export type NamedLoanRepaymentResult =
@@ -142,7 +144,11 @@ export function decideNamedLoanRepayment(input: NamedLoanRepaymentInput): NamedL
       collection: "bankLoans",
       filter: {
         _id: oid(loanId),
-        status: { $in: ["current", "arrears"] },
+        status: loan.status,
+        outstanding: loan.outstanding,
+        unpaidInterest:
+          loan.unpaidInterest === undefined ? { $exists: false } : loan.unpaidInterest,
+        ...(input.lockOwner ? { constructionSettlementOwner: input.lockOwner } : {}),
       },
       update: {
         $set: {

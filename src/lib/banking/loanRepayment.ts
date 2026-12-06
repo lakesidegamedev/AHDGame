@@ -10,7 +10,7 @@ import { getCurrentTurn } from "@/lib/currentTurn";
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import { oid } from "@/lib/banking/rules/boundary";
 import { decideNamedLoanRepayment } from "@/lib/banking/rules/namedLoanRepayment";
-import { settleTransition } from "@/lib/banking/settlementJournal";
+import { resumeSettlement, settleTransition } from "@/lib/banking/settlementJournal";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { findDeadBanksWithLoans, recoveryTargetFor } from "@/lib/banking/deadBankLoans";
@@ -20,9 +20,12 @@ import {
 } from "@/lib/banking/constructionLoanLock";
 import { rejectConstructionFinance } from "@/lib/banking/constructionFinance";
 import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import type { LoanServiceTarget } from "@/lib/banking/rules/loanServicing";
+
+const REPAYMENT_LOCK_TTL_MS = 60_000;
 
 export type RepayLoanResult =
   | {
@@ -33,7 +36,7 @@ export type RepayLoanResult =
       principalPaid: number;
       remainingOutstanding: number;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; conflict?: boolean };
 
 export type CancelPendingLoanResult = { ok: true; loan: BankLoan } | { ok: false; error: string };
 
@@ -103,6 +106,120 @@ async function resolveCreditTarget(
   };
 }
 
+async function acquireLoanRepaymentLock(
+  db: Db,
+  initialLoan: BankLoan,
+  lockKey: string
+): Promise<{ ok: true; loan: BankLoan } | { ok: false; error: string; conflict?: boolean }> {
+  if (initialLoan.constructionCollateral) {
+    const owned = await acquireConstructionLoanLock(db, initialLoan, lockKey);
+    if (!owned) {
+      return {
+        ok: false,
+        conflict: true,
+        error: "This loan has a settlement in flight. Try again shortly.",
+      };
+    }
+    if (owned.status !== "current" && owned.status !== "arrears") {
+      await releaseConstructionLoanLock(db, owned, lockKey);
+      return { ok: false, error: "Only active loans can be repaid." };
+    }
+    return { ok: true, loan: owned };
+  }
+
+  const loans = bankLoansCollection(db);
+  const acquire = () =>
+    loans.findOneAndUpdate(
+      {
+        _id: initialLoan._id,
+        status: { $in: ["current", "arrears"] },
+        $or: [
+          { constructionSettlementOwner: { $exists: false } },
+          { constructionSettlementOwner: lockKey },
+        ],
+      },
+      {
+        $set: {
+          constructionSettlementOwner: lockKey,
+          repaymentLockAt: new Date(),
+        },
+      },
+      { returnDocument: "after" }
+    );
+
+  const owned = await acquire();
+  if (owned) return { ok: true, loan: owned };
+
+  const current = await loans.findOne({ _id: initialLoan._id });
+  if (!current) return { ok: false, error: "Loan not found" };
+  if (current.status !== "current" && current.status !== "arrears") {
+    return { ok: false, error: "Only active loans can be repaid." };
+  }
+
+  const previous = current.constructionSettlementOwner;
+  const expired =
+    current.repaymentLockAt instanceof Date &&
+    Date.now() - current.repaymentLockAt.getTime() >= REPAYMENT_LOCK_TTL_MS;
+  if (
+    previous &&
+    previous.startsWith(`loan-early-repay:${initialLoan._id.toHexString()}:`) &&
+    expired
+  ) {
+    const record = await bankMoneyMovesCollection<{ _id: string }>(db).findOne(
+      { _id: previous },
+      { projection: { _id: 1 } }
+    );
+    if (!record) {
+      await loans.updateOne(
+        {
+          _id: initialLoan._id,
+          constructionSettlementOwner: previous,
+          repaymentLockAt: current.repaymentLockAt,
+        },
+        { $unset: { constructionSettlementOwner: "", repaymentLockAt: "" } }
+      );
+      const retried = await acquire();
+      if (retried) return { ok: true, loan: retried };
+    } else {
+      const recovered = await resumeSettlement(db, previous);
+      const complete = !recovered.error && ["applied", "replayed"].includes(recovered.status);
+      const unfunded =
+        recovered.status === "rejected" &&
+        recovered.appliedLegs.length === 0 &&
+        recovered.appliedProjections.length === 0;
+      if (complete || unfunded) {
+        await loans.updateOne(
+          { _id: initialLoan._id, constructionSettlementOwner: previous },
+          { $unset: { constructionSettlementOwner: "", repaymentLockAt: "" } }
+        );
+        const retried = await acquire();
+        if (retried) return { ok: true, loan: retried };
+        const refreshed = await loans.findOne({ _id: initialLoan._id });
+        if (refreshed && refreshed.status !== "current" && refreshed.status !== "arrears") {
+          return { ok: false, error: "Only active loans can be repaid." };
+        }
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    conflict: true,
+    error: "A repayment is already in progress on this loan. Try again shortly.",
+  };
+}
+
+async function releaseLoanRepaymentLock(db: Db, loan: BankLoan, lockKey: string): Promise<void> {
+  if (loan.constructionCollateral) {
+    await releaseConstructionLoanLock(db, loan, lockKey);
+    return;
+  }
+  await bankLoansCollection(db).updateOne(
+    { _id: loan._id, constructionSettlementOwner: lockKey },
+    { $unset: { constructionSettlementOwner: "", repaymentLockAt: "" } }
+  );
+}
+
 /**
  * Voluntarily pay down or pay off an active named loan (`current` or `arrears`).
  * Authorization must be verified by the calling route before invoking this shell.
@@ -110,7 +227,7 @@ async function resolveCreditTarget(
 export async function repayNamedLoan(
   db: Db,
   loanId: ObjectId,
-  amount: number,
+  amount: number | "payOff",
   commandId: string = new ObjectId().toHexString()
 ): Promise<RepayLoanResult> {
   const initialLoan = await bankLoansCollection(db).findOne({ _id: loanId });
@@ -124,23 +241,15 @@ export async function repayNamedLoan(
 
   const turn = await getCurrentTurn(db);
   const lockKey = `loan-early-repay:${loanId.toHexString()}:${turn}:${commandId}`;
-  let loan = initialLoan;
-  if (loan.constructionCollateral) {
-    const owned = await acquireConstructionLoanLock(db, loan, lockKey);
-    if (!owned) {
-      return {
-        ok: false,
-        error: "This construction loan has a settlement in flight. Try again shortly.",
-      };
-    }
-    loan = owned;
+  const locked = await acquireLoanRepaymentLock(db, initialLoan, lockKey);
+  if (!locked.ok) return locked;
+  const loan = locked.loan;
+  if (!loan.borrowerId) {
+    await releaseLoanRepaymentLock(db, loan, lockKey);
+    return { ok: false, error: "Loan has no named borrower." };
   }
 
-  const releaseLock = async () => {
-    if (loan.constructionCollateral) {
-      await releaseConstructionLoanLock(db, loan, lockKey);
-    }
-  };
+  let keepLockForRecovery = false;
 
   try {
     let borrowerAvailable = 0;
@@ -172,15 +281,21 @@ export async function repayNamedLoan(
       return { ok: false, error: "Only named personal or corporate loans can be repaid early." };
     }
 
+    const effectiveAmount =
+      amount === "payOff"
+        ? Math.max(0, loan.outstanding) + Math.max(0, loan.unpaidInterest ?? 0)
+        : amount;
+
     const { target, bankName, trackInsuranceRecovery } = await resolveCreditTarget(db, loan);
     const evaluated = decideNamedLoanRepayment({
       loan,
-      amount,
+      amount: effectiveAmount,
       borrowerAvailable,
       turn,
       creditTarget: target,
       trackInsuranceRecovery,
       commandId,
+      lockOwner: lockKey,
     });
     if (!evaluated.allowed) {
       return { ok: false, error: evaluated.message };
@@ -188,9 +303,17 @@ export async function repayNamedLoan(
 
     const { decision, transition } = evaluated;
     const settled = await settleTransition(db, transition);
+    if (
+      settled.status === "partial" ||
+      (settled.status === "rejected" &&
+        (settled.appliedLegs.length > 0 || settled.appliedProjections.length > 0))
+    ) {
+      keepLockForRecovery = true;
+    }
     if (settled.status === "rejected" || settled.status === "partial" || settled.error) {
       return {
         ok: false,
+        conflict: settled.status === "partial",
         error: settled.error ?? "Balance moved while repayment was in flight. Please retry.",
       };
     }
@@ -229,8 +352,9 @@ export async function repayNamedLoan(
       );
     }
 
+    const { constructionSettlementOwner: _owner, repaymentLockAt: _lockAt, ...cleanLoan } = loan;
     const updatedLoan: BankLoan = {
-      ...loan,
+      ...cleanLoan,
       outstanding: decision.nextOutstanding,
       status: decision.status,
       arrearsTurns: decision.arrearsTurns,
@@ -248,7 +372,9 @@ export async function repayNamedLoan(
       remainingOutstanding: decision.nextOutstanding,
     };
   } finally {
-    await releaseLock();
+    if (!keepLockForRecovery) {
+      await releaseLoanRepaymentLock(db, loan, lockKey);
+    }
   }
 }
 

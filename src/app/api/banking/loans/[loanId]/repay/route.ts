@@ -1,6 +1,6 @@
 // POST /api/banking/loans/[loanId]/repay — voluntarily pay down or pay off a named loan.
 // Auth: requireAuthWithCharacter (character borrower, or corp CEO / directing parent)
-// Errors: 400, 401, 403, 404, 429
+// Errors: 400, 401, 403, 404, 409, 429
 
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
@@ -65,14 +65,18 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(400, "Only named loans can be repaid early");
     }
 
-    const fullPayoff = Math.max(0, loan.outstanding) + Math.max(0, loan.unpaidInterest ?? 0);
-    const requestedAmount = parsed.data.payOff ? fullPayoff : parsed.data.amount;
-    if (!(typeof requestedAmount === "number" && requestedAmount > 0)) {
+    const requestedAmount: number | "payOff" | undefined = parsed.data.payOff
+      ? "payOff"
+      : parsed.data.amount;
+    if (
+      requestedAmount !== "payOff" &&
+      !(typeof requestedAmount === "number" && requestedAmount > 0)
+    ) {
       return errorResponse(400, "Provide a positive amount or set payOff: true");
     }
 
     const result = await repayNamedLoan(db, loan._id, requestedAmount);
-    if (!result.ok) return errorResponse(400, result.error);
+    if (!result.ok) return errorResponse(result.conflict ? 409 : 400, result.error);
 
     return NextResponse.json({
       success: true,
