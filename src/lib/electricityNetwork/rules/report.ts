@@ -1,6 +1,9 @@
 /** Human-readable electricity comparisons use the same frozen market inputs and common-value money. */
 import type { ProducerEconomyResult } from "@/lib/market/producerMarket/productionTypes";
-import { producerTradeFlows } from "@/lib/market/producerMarket/producerQuotes";
+import {
+  producerTradeFlows,
+  rustBinaryFillViews,
+} from "@/lib/market/producerMarket/producerQuotes";
 import { createGridLedger } from "./paths";
 import type { ElectricityNetwork, ElectricityNetworkMode } from "./types";
 export interface GridFigures {
@@ -151,16 +154,34 @@ export function unavailableElectricityReport(
   }
   const figures = emptyFigures();
   let sold = 0;
-  for (let i = 0; i < receipt.fills.length; i++) {
-    const f = receipt.fills[i];
-    if (!energyOrderIds.has(f.orderId)) continue;
-    const units = f.units;
-    const dispatched = f.grid?.dispatchedUnits ?? units;
-    figures.delivered += units;
-    figures.dispatched += dispatched;
-    if (f.kind === "sale") {
-      figures.tradeValue += units * f.unitPrice;
-      sold += units;
+  const view = rustBinaryFillViews.get(receipt.fills);
+  if (view) {
+    const energyOrderMask = new Uint8Array(receipt.orders.length);
+    for (let i = 0; i < receipt.orders.length; i++)
+      if (energyOrderIds.has(receipt.orders[i].id)) energyOrderMask[i] = 1;
+    for (let i = 0; i < receipt.fills.length; i++) {
+      const u = i * 8;
+      if (!energyOrderMask[view.fillsU32[u]]) continue;
+      const units = view.fillsF64[i * 3 + 1];
+      figures.delivered += units;
+      figures.dispatched += units;
+      if ((view.fillsU32[u + 1] & 1) === 0) {
+        figures.tradeValue += units * view.fillsF64[i * 3];
+        sold += units;
+      }
+    }
+  } else {
+    for (let i = 0; i < receipt.fills.length; i++) {
+      const f = receipt.fills[i];
+      if (!energyOrderIds.has(f.orderId)) continue;
+      const units = f.units;
+      const dispatched = f.grid?.dispatchedUnits ?? units;
+      figures.delivered += units;
+      figures.dispatched += dispatched;
+      if (f.kind === "sale") {
+        figures.tradeValue += units * f.unitPrice;
+        sold += units;
+      }
     }
   }
   figures.losses = Math.max(0, figures.dispatched - figures.delivered);
