@@ -317,6 +317,47 @@ describe("country government contracts board", () => {
     expect(await screen.findByText("No tenders have been awarded")).toBeTruthy();
     expect(screen.getByText("This page has no results. Return to an earlier page.")).toBeTruthy();
   });
+  it("shows the minister's declared interest and the largest contractors on awarded results", async () => {
+    const awarded = {
+      ...row,
+      _id: "b".repeat(24),
+      tab: "awarded",
+      status: "awarded",
+      contractId: "c".repeat(24),
+      reservedAmount: 2_400,
+      winningCorporationId: "e".repeat(24),
+      winningCorporationName: "Acme Arms",
+      selfDealing: { ministerName: "Public minister", favorabilityPenalty: 2 },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (url: string) =>
+          new Response(
+            JSON.stringify(
+              url.endsWith("/access")
+                ? {}
+                : {
+                    total: 1,
+                    page: 1,
+                    pageSize: 10,
+                    totalPages: 1,
+                    currentTurn: 5,
+                    tenders: [awarded],
+                  }
+            ),
+            { status: 200 }
+          )
+      )
+    );
+    show("awarded", "all", 1);
+    expect(await screen.findByText("Contracts made by the minister")).toBeTruthy();
+    expect(screen.getAllByText("Public minister").length).toBeGreaterThan(0);
+    expect(screen.getByText("Largest contractors")).toBeTruthy();
+    expect(screen.getAllByText("Acme Arms").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Show charts" }));
+    expect(screen.getByText("Contractor share (pie)")).toBeTruthy();
+  });
 });
 
 it("explains extraction as a total-capacity concession with daily units and local fee estimates", async () => {

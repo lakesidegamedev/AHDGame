@@ -1,6 +1,6 @@
 /**
  * State Ownership Concentration Index (SOCI). A
- * per-country 0–100 measure = state-owned corporate revenue ÷ total national
+ * per-country 0-100 measure = state-owned corporate revenue ÷ total national
  * corporate revenue. Stored on the FederalBudget doc, recomputed each turn. The
  * shared `sociMultiplier` turns it into the escalation factor every
  * nationalization cost channel multiplies by. (Named `soci*` to avoid collision
@@ -67,7 +67,7 @@ export async function writeStateOwnershipConcentration(
  * Live SOCI for a country: sums every `corporateSectors.revenue` whose sector
  * operates in the country, normalized to ₳ via the owning corp's FX rate. The
  * numerator is the subset owned by THIS country's state (`countryOwnerId ===
- * countryId`) — a foreign state's NatCorp operating here counts as ordinary
+ * countryId`) - a foreign state's NatCorp operating here counts as ordinary
  * corporate revenue in the denominator, not toward this country's concentration.
  * `fxByCurrency` may be supplied by a batch caller (the turn phase) to avoid
  * re-loading FX per country.
@@ -128,14 +128,47 @@ export async function computeStateOwnershipConcentrations(
   countryIds: readonly CountryId[],
   fxByCurrency: ReadonlyMap<CurrencyCode, number>
 ): Promise<Map<CountryId, number>> {
-  const sectors = await corporateSectorsCollection(db)
-    .find({ countryId: { $in: [...countryIds] } })
-    .project<{ countryId: CountryId; corporationId: ObjectId; revenue: number }>({
-      countryId: 1,
-      corporationId: 1,
-      revenue: 1,
-    })
-    .toArray();
+  type RevenueRow = { countryId: CountryId; corporationId: ObjectId; revenue: number };
+  const sectorsCollection = corporateSectorsCollection(db);
+  const filter = { countryId: { $in: [...countryIds] } };
+  const sectors =
+    typeof sectorsCollection.aggregate === "function"
+      ? await sectorsCollection
+          .aggregate<RevenueRow>([
+            {
+              $match: {
+                ...filter,
+                $expr: {
+                  $and: [
+                    { $in: [{ $type: "$revenue" }, ["double", "int", "long"]] },
+                    { $gt: ["$revenue", 0] },
+                    { $lt: ["$revenue", Infinity] },
+                  ],
+                },
+              },
+            },
+            {
+              $group: {
+                _id: { countryId: "$countryId", corporationId: "$corporationId" },
+                revenue: { $sum: "$revenue" },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                countryId: "$_id.countryId",
+                corporationId: "$_id.corporationId",
+                revenue: 1,
+              },
+            },
+          ])
+          .toArray()
+      : (
+          await sectorsCollection
+            .find(filter)
+            .project<RevenueRow>({ countryId: 1, corporationId: 1, revenue: 1 })
+            .toArray()
+        ).filter((row) => Number.isFinite(row.revenue) && row.revenue > 0);
   const ids = [
     ...new Map(
       sectors.map((sector) => [String(sector.corporationId), sector.corporationId])

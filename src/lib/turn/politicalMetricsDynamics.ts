@@ -1,4 +1,5 @@
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
+import { withSessionDb } from "@/lib/db/sessionDb";
 import { appendTurnHistory } from "./rules/turnHistory";
 import { loadPandemicSignal } from "@/lib/livingConflict/pandemicSignal";
 import { pandemicPoliticalEffects } from "@/lib/livingConflict/rules/pandemic";
@@ -57,7 +58,6 @@ import { resolveGameYear } from "@/lib/era/era";
 import { spendingProvider } from "@/lib/metricEngine/spendingProvider";
 import { governmentApprovalProvider, sectorRevenueTaxProvider } from "@/lib/metricEngine/providers";
 import type { SectorRevenueTaxPayload } from "@/lib/metricEngine/registry/economic";
-import { getNeutralFederalSalesTaxRate, getNeutralStateSalesTaxRate } from "@/lib/turn/gdpGrowth";
 import { legacyPoliticalHalfFromBoard } from "@/lib/politicalLegislation/legacyProjection";
 import { politicalNodeTargets } from "@/lib/politicalMetrics/engineNodes";
 import { engineTermFor } from "@/lib/politicalMetrics/engineTerm";
@@ -67,6 +67,8 @@ import {
   loadRegionalDeliveryMultipliersByRegion,
 } from "@/lib/governmentFinance/deliveryMultipliers";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
@@ -84,7 +86,7 @@ export {
   REGION_HISTORY_MAX_ENTRIES,
 } from "@/lib/politicalMetrics/historyCadence";
 
-/** Shallow numeric-map equality — whether a cabinetResiduals fold produced a change. */
+/** Shallow numeric-map equality - whether a cabinetResiduals fold produced a change. */
 function sameNums(a: Record<string, number>, b: Record<string, number>): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const k of keys) if ((a[k] ?? 0) !== (b[k] ?? 0)) return false;
@@ -125,34 +127,52 @@ function flattenLegacy(nested: Record<string, unknown> | null): Record<string, n
 export async function processPoliticalMetricsDynamics(
   db: Db,
   turnNumber: number,
-  cadence = 1
+  cadence = 1,
+  {
+    expectedWorldId,
+    deferHistory,
+  }: {
+    expectedWorldId?: string;
+    deferHistory?: (label: string, work: () => Promise<void>) => void;
+  } = {}
 ): Promise<{ countriesProcessed: number; regionsDrifted: number }> {
   cadence = Math.max(1, Math.floor(cadence));
   const inputs = await loadPoliticalMetricsInputs(db, turnNumber, cadence);
   if (!inputs) return { countriesProcessed: 0, regionsDrifted: 0 };
-  const result = await withTurnValueSettlement(
-    db,
-    "political-metric-dynamics",
-    turnNumber,
-    (txDb) => processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs, cadence)
-  );
-  await Promise.all([
-    result.allHistoryOps.length
-      ? politicalMetricsHistoryCollection(db).bulkWrite(result.allHistoryOps, { ordered: false })
-      : Promise.resolve(),
-    result.allRegionHistoryOps.length
-      ? politicalMetricsRegionHistoryCollection(db).bulkWrite(result.allRegionHistoryOps, {
-          ordered: false,
-        })
-      : Promise.resolve(),
-  ]);
+  const settle = (settlementDb: Db) =>
+    withTurnValueSettlement(settlementDb, "political-metric-dynamics", turnNumber, (txDb) =>
+      processPoliticalMetricsDynamicsWork(txDb, turnNumber, inputs, cadence)
+    );
+  const result =
+    expectedWorldId === undefined
+      ? await settle(db)
+      : await withSessionDb(db, async (txDb) => {
+          const world = await gameStateCollection(txDb).findOne(
+            { _id: "current", worldEpochId: expectedWorldId },
+            { projection: { _id: 1 } }
+          );
+          if (!world) throw new Error("World changed before political metrics dynamics");
+          return settle(txDb);
+        });
+  if (result.allHistoryOps.length || result.allRegionHistoryOps.length) {
+    const publish = async () => {
+      await Promise.all([
+        result.allHistoryOps.length &&
+          politicalMetricsHistoryCollection(db).bulkWrite(result.allHistoryOps, { ordered: false }),
+        result.allRegionHistoryOps.length &&
+          politicalMetricsRegionHistoryCollection(db).bulkWrite(result.allRegionHistoryOps, {
+            ordered: false,
+          }),
+      ]);
+    };
+    if (deferHistory) deferHistory("politicalMetricsDynamics.history", publish);
+    else await publish();
+  }
   return { countriesProcessed: result.countriesProcessed, regionsDrifted: result.regionsDrifted };
 }
 
 async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 1) {
-  // The regional boards define the country roster.
-  const docsByCountry = new Map<PoliticalMetricsDoc["countryId"], PoliticalMetricsDoc[]>();
-  const allDocs = await politicalMetricsCollection(db)
+  const docsPromise = politicalMetricsCollection(db)
     .find(
       {},
       {
@@ -168,6 +188,74 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
       }
     )
     .toArray();
+  const states = statesCollection(db)
+    .find({}, { projection: { _id: 1, countryId: 1, population: 1, gdp: 1 } })
+    .toArray();
+  const federalBudgets = federalBudgetCollection(db)
+    .find(
+      {},
+      { projection: { countryId: 1, gdp: 1, "spending.byCategory": 1, departmentAccounts: 1 } }
+    )
+    .toArray();
+  const stateBudgets = stateBudgetsCollection(db)
+    .find({}, { projection: { "spending.byCategory": 1, regionalProgramSettlements: 1 } })
+    .toArray();
+  const gameState = gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { currentYear: 1, currentTurn: 1, startingYear: 1, preset: 1 } }
+  );
+  const [
+    countryInputs,
+    spendingRollup,
+    approvalByCountry,
+    sectorTax,
+    eraGameState,
+    labourRelationsNudgesByCountry,
+    northernIrelandSignal,
+    terrorismSignal,
+    pandemicSignal,
+    deliveryByRegion,
+    allStates,
+  ] = await Promise.all([
+    docsPromise.then((allDocs) =>
+      loadPoliticalMetricsCountryInputs(db, turnNumber, allDocs, federalBudgets)
+    ),
+    spendingProvider(db, { states, federalBudgets, stateBudgets }),
+    governmentApprovalProvider(db),
+    sectorRevenueTaxProvider(db, 0, { states, gameState, skipSalesTax: true }),
+    gameState,
+    loadLabourRelationsPoliticalNudgesByCountry(db, turnNumber),
+    loadNorthernIrelandSignal(db),
+    loadTerrorismSignal(db),
+    loadPandemicSignal(db),
+    loadRegionalDeliveryMultipliersByRegion(db, turnNumber, true, undefined, stateBudgets),
+    states,
+  ]);
+  if (!countryInputs) return null;
+  const publishHistory = (turnNumber - (cadence > 1 ? 3 : 0)) % HISTORY_CADENCE_TURNS === 0;
+  return {
+    ...countryInputs,
+    publishHistory,
+    spendingRollup,
+    approvalByCountry,
+    sectorTax,
+    eraGameState,
+    labourRelationsNudgesByCountry,
+    northernIrelandSignal,
+    terrorismSignal,
+    pandemicSignal,
+    deliveryByRegion,
+    allStates: publishHistory ? allStates : [],
+  };
+}
+
+async function loadPoliticalMetricsCountryInputs(
+  db: Db,
+  turnNumber: number,
+  allDocs: readonly PoliticalMetricsDoc[],
+  federalBudgets: Parameters<typeof loadDepartmentDeliveryMultipliersByCountry>[4]
+) {
+  const docsByCountry = new Map<PoliticalMetricsDoc["countryId"], PoliticalMetricsDoc[]>();
   for (const doc of allDocs) {
     if (!doc.countryId) continue;
     const docs = docsByCountry.get(doc.countryId) ?? [];
@@ -176,88 +264,44 @@ async function loadPoliticalMetricsInputs(db: Db, turnNumber: number, cadence = 
   }
   const countryIds = [...docsByCountry.keys()];
   if (!countryIds.length) return null;
-  const publishHistory = (turnNumber - (cadence > 1 ? 3 : 0)) % HISTORY_CADENCE_TURNS === 0;
   const catalogByCountry = new Map(countryIds.map((id) => [id, getCatalog(id)]));
   const allProgramLawIds = new Set<string>();
   for (const catalog of catalogByCountry.values())
     for (const law of catalog) if (law.kind !== "tax") allProgramLawIds.add(law.id);
 
-  const [
-    spendingRollup,
-    approvalByCountry,
-    sectorTax,
-    eraGameState,
-    labourRelationsNudgesByCountry,
-    northernIrelandSignal,
-    terrorismSignal,
-    pandemicSignal,
-    deliveryByCountry,
-    deliveryByRegion,
-    allMacroDocs,
-    allRegionalRecords,
-    allStates,
-    levelsByCountry,
-    cabinetByCountry,
-  ] = await Promise.all([
-    spendingProvider(db),
-    governmentApprovalProvider(db),
-    sectorRevenueTaxProvider(db),
-    gameStateCollection(db).findOne(
-      { _id: "current" },
-      {
-        projection: {
-          currentYear: 1,
-          currentTurn: 1,
-          startingYear: 1,
-        },
-      }
-    ),
-    loadLabourRelationsPoliticalNudgesByCountry(db, turnNumber),
-    loadNorthernIrelandSignal(db),
-    loadTerrorismSignal(db),
-    loadPandemicSignal(db),
-    loadDepartmentDeliveryMultipliersByCountry(db, turnNumber, true, countryIds),
-    loadRegionalDeliveryMultipliersByRegion(db, turnNumber, true),
-    macroMetricsCollection<MacroMetricsDoc>(db)
-      .find(
-        { countryId: { $in: countryIds } },
-        { projection: { countryId: 1, economic: 1, population: 1 } }
-      )
-      .toArray(),
-    allProgramLawIds.size
-      ? statePoliciesCollection(db)
-          .find(
-            { scope: "state", legislationTypeId: { $in: [...allProgramLawIds] } },
-            { projection: { countryId: 1, stateId: 1, legislationTypeId: 1, policyOptionIndex: 1 } }
-          )
-          .toArray()
-      : [],
-    publishHistory
-      ? statesCollection(db)
-          .find({ countryId: { $in: countryIds } }, { projection: { countryId: 1, population: 1 } })
-          .toArray()
-      : [],
-    getEnactedLevelsByCountry(db, countryIds),
-    loadPoliticalCabinetContributions(db, countryIds),
-  ]);
+  const [deliveryByCountry, allMacroDocs, allRegionalRecords, levelsByCountry, cabinetByCountry] =
+    await Promise.all([
+      loadDepartmentDeliveryMultipliersByCountry(db, turnNumber, true, countryIds, federalBudgets),
+      macroMetricsCollection<MacroMetricsDoc>(db)
+        .find(
+          { countryId: { $in: countryIds } },
+          { projection: { countryId: 1, economic: 1, population: 1 } }
+        )
+        .toArray(),
+      allProgramLawIds.size
+        ? statePoliciesCollection(db)
+            .find(
+              { scope: "state", legislationTypeId: { $in: [...allProgramLawIds] } },
+              {
+                projection: {
+                  countryId: 1,
+                  stateId: 1,
+                  legislationTypeId: 1,
+                  policyOptionIndex: 1,
+                },
+              }
+            )
+            .toArray()
+        : [],
+      getEnactedLevelsByCountry(db, countryIds),
+      loadPoliticalCabinetContributions(db, countryIds),
+    ]);
   return {
     docsByCountry,
-    countryIds,
-    publishHistory,
     catalogByCountry,
-    spendingRollup,
-    approvalByCountry,
-    sectorTax,
-    eraGameState,
-    labourRelationsNudgesByCountry,
-    northernIrelandSignal,
-    terrorismSignal,
-    pandemicSignal,
     deliveryByCountry,
-    deliveryByRegion,
     allMacroDocs,
     allRegionalRecords,
-    allStates,
     levelsByCountry,
     cabinetByCountry,
   };
@@ -458,14 +502,7 @@ async function processPoliticalMetricsDynamicsWork(
           sectorRevenueTax: {
             owned: sectorTax.ownedByState.get(String(doc._id)) ?? [],
             background: sectorTax.backgroundByState.get(String(doc._id)) ?? [],
-            federalSalesTax:
-              sectorTax.federalSalesTaxByCountry.get(countryId) ??
-              getNeutralFederalSalesTaxRate(countryId),
-            stateSalesTax:
-              sectorTax.stateSalesTaxByState.get(String(doc._id)) ??
-              getNeutralStateSalesTaxRate(countryId),
-            countryId,
-          } satisfies Partial<SectorRevenueTaxPayload> as SectorRevenueTaxPayload,
+          } satisfies Pick<SectorRevenueTaxPayload, "owned" | "background">,
           // National approval applied to every region, matching the engine.
           governmentApproval: approvalByCountry.get(countryId) ?? 45,
         },

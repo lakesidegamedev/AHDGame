@@ -362,7 +362,7 @@ describe("a contract the commodity market has overtaken", () => {
     // Struck well BELOW what a lot now costs to build.
     //
     // Necessarily a PRE-#1134 contract. Under the margin basis build cost is
-    // `price x min(0.85 x index, MAX_COST_SHARE_OF_PRICE)` and that share is capped below 1,
+    // `price x min(0.75 x index, MAX_COST_SHARE_OF_PRICE)` and that share is capped below 1,
     // so a shortage squeezes the supplier's margin toward the floor but can never take it
     // negative. Going underwater is now only reachable on the grandfathered cost model, where
     // cost was computed with no reference to the price at all - which is exactly the case the

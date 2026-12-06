@@ -213,7 +213,7 @@ describe("rush orders", () => {
     expect(rush / standard).toBeGreaterThan(BOARD_URGENT_PRICE_MULTIPLIER - 0.1);
     expect(rush / standard).toBeLessThan(BOARD_URGENT_PRICE_MULTIPLIER + 0.1);
     expect(offerWindowTurns(4, "urgent")).toBeLessThan(offerWindowTurns(4));
-    expect(offerWindowTurns(4, "urgent")).toBeGreaterThanOrEqual(4);
+    expect(offerWindowTurns(4, "urgent")).toBeGreaterThanOrEqual(10);
   });
 
   // The premium has to mean something: only an arm badly under its reserve is worth rushing.
@@ -284,7 +284,7 @@ describe("generateBoardOffers", () => {
       expect(offer.lots).toBeGreaterThan(0);
       expect(offer.lots).toBeLessThanOrEqual(BOARD_MAX_LOTS_PER_OFFER);
       expect(offer.pricePerLot).toBeGreaterThan(0);
-      expect(offer.windowTurns).toBeGreaterThanOrEqual(4);
+      expect(offer.windowTurns).toBeGreaterThanOrEqual(10);
     }
   });
 
@@ -345,9 +345,9 @@ describe("generateBoardOffers", () => {
 });
 
 describe("deadlines", () => {
-  it("allows more time for a larger order, never less than four turns", () => {
-    expect(offerWindowTurns(1)).toBeGreaterThanOrEqual(4);
-    expect(offerWindowTurns(10)).toBeGreaterThan(offerWindowTurns(1));
+  it("allows more time for a larger order, never less than ten turns", () => {
+    expect(offerWindowTurns(1)).toBeGreaterThanOrEqual(10);
+    expect(offerWindowTurns(500)).toBeGreaterThan(offerWindowTurns(1));
     expect(offerDueTurn(20, 9)).toBe(29);
   });
 
@@ -477,10 +477,12 @@ describe("manual postings", () => {
   // A larger order than the board would write itself is still capped small, so one
   // minister cannot eat the list.
   it("clamps an oversized order to the per-offer ceiling", () => {
-    const res = manual({ lots: 99 });
+    const res = manual({ lots: BOARD_MAX_LOTS_PER_OFFER + 1 });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.draft.lots).toBe(BOARD_MAX_LOTS_PER_OFFER);
+    const pool = programmesFor(1965, "ground", 3);
+    const best = [...pool].sort((a, b) => b.grade - a.grade || b.lots - a.lots)[0];
+    expect(res.draft.lots).toBe(Math.min(BOARD_MAX_LOTS_PER_OFFER, best.lots));
   });
 
   it("refuses a full board before it prices anything", () => {

@@ -1,6 +1,7 @@
 import type { UnitDomain } from "@/lib/db/types/militaryUnit";
 import { EMPTY_ARSENAL_STOCK } from "@/lib/db/types/nationalArsenal";
 import { GRADE_PRICE_SCALE, normalizeGrade } from "@/lib/military/defenceLotEconomics";
+import { LEGACY_LOT_SCALE } from "@/lib/military/arsenal";
 import { programmesFor, type BoardProgramme } from "./programmes";
 
 /**
@@ -37,8 +38,13 @@ export const BOARD_OFFER_LIFETIME_TURNS = 12;
  * demand more than the country can actually buy.
  */
 export const BOARD_RESERVE_SHARE_OF_DEFENCE_LINE = 0.1;
-/** Lots a single posted order may ask for. Small orders keep the list long and shared. */
-export const BOARD_MAX_LOTS_PER_OFFER = 6;
+/**
+ * Lots a single posted order may ask for. Bounded orders keep the list long and shared.
+ *
+ * Authored as 6 when a unit needed about 4 lots. Scaled with the lot unit so an order still
+ * buys the same amount of plant work now that a unit needs about 500 lots.
+ */
+export const BOARD_MAX_LOTS_PER_OFFER = Math.round(6 * LEGACY_LOT_SCALE);
 
 /**
  * Board orders one corporation may hold at once.
@@ -72,8 +78,13 @@ export const BOARD_URGENT_SHORTFALL_SHARE = 0.5;
  * deadline a plant can plan a run around, and it made late fees fire on good suppliers.
  */
 export const BOARD_DEADLINE_SLACK_TURNS = 24;
-/** Lots per turn the ministry plans a supplier's line at when it sets a deadline. */
-export const BOARD_PLANNED_LOTS_PER_TURN = 2;
+/**
+ * Lots per turn the ministry plans a supplier's line at when it sets a deadline.
+ *
+ * Authored as 2 at the old lot size; scaled so a deadline still allows the same number of
+ * turns to build an order, rather than turning every order late overnight.
+ */
+export const BOARD_PLANNED_LOTS_PER_TURN = Math.round(2 * LEGACY_LOT_SCALE);
 /** Late delivery costs this share of the order's value for each turn past the deadline. */
 export const BOARD_LATE_FEE_PER_TURN = 0.02;
 /** A late fee can never exceed this share of the order's value. */
@@ -104,8 +115,11 @@ export const BOARD_MARKET_CAP_WEIGHT = 0.25;
  * A cheap lot buys many lots, and the board posts a bounded number a turn. Without this
  * the target could demand more work than the list can ever hold, leaving the army short
  * forever through arithmetic rather than neglect.
+ *
+ * Authored as 120 at the old lot size, which was a money ceiling; scaling it with the lot
+ * unit keeps that money ceiling rather than silently capping the reserve below one unit.
  */
-export const BOARD_MAX_TARGET_LOTS = 120;
+export const BOARD_MAX_TARGET_LOTS = Math.round(120 * LEGACY_LOT_SCALE);
 
 /**
  * Share of the anchored TENDER price a posted requirement pays.
@@ -302,7 +316,7 @@ export function boardRequirements(input: {
 export function offerWindowTurns(lots: number, urgency: BoardUrgency = "standard"): number {
   const build = Math.ceil(Math.max(1, lots) / BOARD_PLANNED_LOTS_PER_TURN);
   const slack = urgency === "urgent" ? BOARD_URGENT_SLACK_TURNS : BOARD_DEADLINE_SLACK_TURNS;
-  return Math.max(4, build + slack);
+  return Math.max(10, build + slack);
 }
 
 /** Turn a contract falls due. */

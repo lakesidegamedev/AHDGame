@@ -3,12 +3,6 @@ import { runtimeConfig } from "@/lib/config/runtime";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import { processRegionalDebt } from "@/lib/budget/regionalDebtTurn";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-/**
- * The `stateEffectsAndNationalAggregation` turn-phase adapter, moved verbatim
- * out of turnPhaseRegistry.ts (pure code motion). getTurnPhaseRegistry splices
- * it back into the registry array at the exact same position, so phase
- * registration ORDER - which is behavior - is unchanged.
- */
 import { shouldPauseFoundingCrisisOpenings } from "@/lib/crises/rules/foundingCrisisPause";
 import type { CountryId } from "@/lib/constants/countries";
 import { loadCountryTiers } from "@/lib/country/countryTier";
@@ -118,37 +112,34 @@ export async function executeStateEffectsAndNationalAggregation(
       .toArray();
     return legislationTypesPromise;
   };
-  // Crisis and military increments may run together. Policy effects read and
-  // replace those metric values, so wait for both chains before applying them.
   const pauseCrisisOpenings = shouldPauseFoundingCrisisOpenings(gameState.preIteration, newTurn);
-  const serializedStateMetricsPrerequisites = (async () => {
-    // Pass the authoritative turn-context year: gameState.currentYear is only
-    // stamped at turn end, so reading it here would gate year-boundary openings
-    // one turn late.
-    const crisisResult = await runtime.runPhase("crisisTurn", async () => {
+  const expectedWorldId = gameState?.worldEpochId;
+  const serializedStateMetricsPrerequisites = (() => {
+    const crisisTurnDone = runtime.runPhase("crisisTurn", async () => {
       const processed = await processCrisisTurn(db, newTurn, currentYear, {
         pauseOpenings: pauseCrisisOpenings,
+        deferSideEffect: deferAfterTurn,
       });
       deferAfterTurn("crisisTurn.inboxAlerts", async () => {
         await notifyCrisisChanges(db, newTurn);
       });
       return processed;
     });
-    // Same stateMetrics writers as crisisTurn, so it stays inside this chain.
-    const crisisV2Result = await runtime.runPhase("crisisV2Turn", () =>
-      processCrisisV2Turn(db, newTurn, { pauseOpenings: pauseCrisisOpenings })
+    const crisisV2Done = crisisTurnDone.then(() =>
+      runtime.runPhase("crisisV2Turn", () =>
+        processCrisisV2Turn(db, newTurn, { pauseOpenings: pauseCrisisOpenings })
+      )
     );
-    return { crisisResult, crisisV2Result };
+    const navairDone = crisisV2Done.then(() =>
+      runtime.runPhase("navairOperations", () => processNavairTurn(db, newTurn))
+    );
+    const ministerialOrdersDone = navairDone.then(() =>
+      runtime.runPhase("ministerialOrders", () => processMinisterialOrders(newTurn, gameNow))
+    );
+    return { crisisTurnDone, crisisV2Done, navairDone, ministerialOrdersDone };
   })();
-  const militaryPrerequisites = (async () => {
-    const navairResult = await runtime.runPhase("navairOperations", () =>
-      processNavairTurn(db, newTurn)
-    );
-    const ministerialOrdersResult = await runtime.runPhase("ministerialOrders", () =>
-      processMinisterialOrders(newTurn, gameNow)
-    );
-    return { navairResult, ministerialOrdersResult };
-  })();
+  const { crisisTurnDone, crisisV2Done, navairDone, ministerialOrdersDone } =
+    serializedStateMetricsPrerequisites;
   // Regional budgets use staggered turns (see regionalBudgetCadence.ts). A phase
   // that is not due is marked skipped so turn logs and turndiag still list it.
   const regionalBudgetCadence = resolveRegionalBudgetCadence();
@@ -188,7 +179,6 @@ export async function executeStateEffectsAndNationalAggregation(
       : runRegionalBudgetPhase(name, fn);
   const [
     { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult },
-    ,
     ,
     demoEffectResult,
     bucketDecayResult,
@@ -236,33 +226,55 @@ export async function executeStateEffectsAndNationalAggregation(
         typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined
       )
     );
+    const budgetPrerequisites = Promise.all([
+      ministerialOrdersDone,
+      ukRegionalBudgetPromise,
+      jpRegionalBudgetPromise,
+    ]);
     const policyEffectsPromise = (async () => {
-      const prerequisites = [serializedStateMetricsPrerequisites, militaryPrerequisites] as const;
-      let crisisResults: Awaited<typeof serializedStateMetricsPrerequisites>;
-      let militaryResults: Awaited<typeof militaryPrerequisites>;
-      try {
-        [crisisResults, militaryResults] = await Promise.all(prerequisites);
-      } catch (error) {
-        await Promise.allSettled(prerequisites);
-        throw error;
-      }
-      // Policy effects consume regional delivery multipliers. On a settlement
-      // turn, wait for both migrated regional processors so their new validity
-      // windows are visible instead of treating the prior settlement as stale.
-      await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
+      const [[crisisResult, crisisV2Result, navairResult], [ministerialOrdersResult]] =
+        await Promise.all([
+          Promise.all([crisisTurnDone, crisisV2Done, navairDone]),
+          budgetPrerequisites,
+        ]);
       const policyResult = await runtime.runPhase("policyEffects", () =>
         getLegislationTypes().then((legislationTypes) =>
           processStatePolicyEffects(db, legislationTypes, newTurn)
         )
       );
-      return { ...crisisResults, ...militaryResults, policyResult };
+      return { crisisResult, crisisV2Result, navairResult, ministerialOrdersResult, policyResult };
     })();
+    // These phases share federal budget documents.
+    const intelligenceDone = budgetPrerequisites.then(() =>
+      runtime.runPhase("intelligenceTurn", () =>
+        processIntelligenceTurn(db, newTurn, expectedWorldId)
+      )
+    );
+    const confidenceDone = intelligenceDone.then(() =>
+      runtime.runPhase("investorConfidenceDecay", () => processInvestorConfidenceDecay(newTurn))
+    );
+    const ownershipDone = confidenceDone.then(async () => {
+      const cadence = Math.max(1, Number(runtimeConfig.sociEveryTurns()) || 4);
+      if (newTurn % cadence !== 3 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
+        await runtime.markPhaseSkipped(
+          "stateOwnershipConcentration",
+          "conditional",
+          `Skipped until the next ${cadence}-turn state ownership refresh.`
+        );
+        return null;
+      }
+      return runtime.runPhase("stateOwnershipConcentration", () =>
+        processStateOwnershipConcentration(newTurn)
+      );
+    });
+    const subsidyBudgetDone = ownershipDone.then(() =>
+      runtime.runPhase("subsidyBudget", () => processSubsidyBudget(db))
+    );
     const cadence = (configured: string | undefined) =>
       resolveDriftCadence(configured, context.config?.simSandbox === true);
     return Promise.all([
       policyEffectsPromise,
       runtime.runPhase("frontierRaces", () => processFrontierRaces(db, newTurn)),
-      runtime.runPhase("intelligenceTurn", () => processIntelligenceTurn(db, newTurn)),
       (async () => {
         const effectsCadence = cadence(
           runtimeConfig.demographicEffectsEveryTurns() ?? runtimeConfig.demographicEveryTurns()
@@ -284,14 +296,15 @@ export async function executeStateEffectsAndNationalAggregation(
           return result;
         });
       })(),
-      // bucketApprovalDecay (snapshot tx on npps) and nppStanceDrift (bulkWrite
-      // on npps) are chained to prevent WiredTiger WriteConflict aborts.
+      // Decay shares characters with the crisis phase and NPPs with stance drift.
       (async () => {
         const approvalCadence = context.config?.simSandbox || gameState.fastMode ? 1 : 4;
         const decay =
           newTurn % approvalCadence === 3 % approvalCadence
-            ? await runtime.runPhase("bucketApprovalDecay", () =>
-                processBucketApprovalDecay(newTurn, approvalCadence)
+            ? await crisisTurnDone.then(() =>
+                runtime.runPhase("bucketApprovalDecay", () =>
+                  processBucketApprovalDecay(newTurn, approvalCadence, expectedWorldId)
+                )
               )
             : await runtime
                 .markPhaseSkipped("bucketApprovalDecay", "conditional", "cadence")
@@ -300,7 +313,7 @@ export async function executeStateEffectsAndNationalAggregation(
         return decay;
       })(),
       runtime.runPhase("metricDecay", () => processMetricDecay()),
-      runtime.runPhase("subsidyBudget", () => processSubsidyBudget(db)),
+      subsidyBudgetDone,
       ukRegionalBudgetPromise,
       jpRegionalBudgetPromise,
       // Covers every country on the Laender revenue-sharing model, not just DE.
@@ -331,14 +344,23 @@ export async function executeStateEffectsAndNationalAggregation(
       (async () => {
         // Regional delivery factors are outcomes inputs. Wait outside runPhase
         // so politicalMetricsDynamics timing reflects its own work.
-        await Promise.all([ukRegionalBudgetPromise, jpRegionalBudgetPromise]);
+        await Promise.all([
+          ukRegionalBudgetPromise,
+          jpRegionalBudgetPromise,
+          crisisV2Done,
+          ministerialOrdersDone,
+          subsidyBudgetDone,
+        ]);
         const politicalCadence = cadence(runtimeConfig.politicalMetricsEveryTurns());
         if (newTurn % politicalCadence !== 3 % politicalCadence) {
           await runtime.markPhaseSkipped("politicalMetricsDynamics", "conditional", "cadence");
           return null;
         }
         return runtime.runPhase("politicalMetricsDynamics", () =>
-          processPoliticalMetricsDynamics(db, newTurn, politicalCadence)
+          processPoliticalMetricsDynamics(db, newTurn, politicalCadence, {
+            expectedWorldId,
+            deferHistory: deferAfterTurn,
+          })
         );
       })(),
       // Phase key deliberately keeps its original CN-only name even though the step
@@ -348,25 +370,6 @@ export async function executeStateEffectsAndNationalAggregation(
       runtime.runPhase("cnPresidentSync", () =>
         syncAllPartyChairHeadsOfState(db, gameNow, gameState.preset)
       ),
-      // Appended last so the positional destructuring above is unaffected;
-      // its result (countriesHealed) is intentionally not destructured.
-      runtime.runPhase("investorConfidenceDecay", () => processInvestorConfidenceDecay(newTurn)),
-      // Appended after confidence decay; result (countriesUpdated) intentionally
-      // not destructured. Recomputes SOCI from live corp revenue each turn.
-      (async () => {
-        const cadence = Math.max(1, Number(runtimeConfig.sociEveryTurns()) || 4);
-        if (newTurn % cadence !== 3 % cadence && context.calendarTurn % TURNS_PER_YEAR !== 1) {
-          await runtime.markPhaseSkipped(
-            "stateOwnershipConcentration",
-            "conditional",
-            `Skipped until the next ${cadence}-turn state ownership refresh.`
-          );
-          return null;
-        }
-        return runtime.runPhase("stateOwnershipConcentration", () =>
-          processStateOwnershipConcentration(newTurn)
-        );
-      })(),
       // Appended (result intentionally not destructured): accrue the seated
       // vice-president's self-serve action pool, +1 every VP_ACTION_ACCRUAL_TURNS (#67).
       runtime.runPhase("vicePresidentActionReset", () => resetVicePresidentActions(db, newTurn)),

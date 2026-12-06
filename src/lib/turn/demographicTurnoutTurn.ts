@@ -1,5 +1,10 @@
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import {
+  assertPartyGotvWorld,
+  preloadPartyGotv,
+  type PartyGotvOptions,
+  type PartyGotvPreload,
+} from "./partyGotvPreload";
 import { getCampaignCurrency } from "@/lib/campaigns/rules/currency";
 export { applyDecayToAllStates, processPlayerCanvassing } from "@/lib/parties/playerTurnout";
 import type { RevenueContext } from "@/lib/parties/revenueFromDemographics";
@@ -12,7 +17,6 @@ import { calculatePartyRevenueFromContext } from "@/lib/parties/revenueFromDemog
 
 import { resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
 import { campaignGdpPerCapitaIndex } from "@/lib/campaigns/rules/gdpBaseline";
-import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import {
   getStateDemographicTurnoutCollection,
   getPartyBudgetCollection,
@@ -50,10 +54,9 @@ import {
   calculateRegistrationDriveBoost,
   planRegistrationDriveSourcing,
 } from "@/lib/parties/registrationDrive";
-import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { DEFAULT_LEGACY_COUNTRY_ID, type CountryId } from "@/lib/constants/countries";
 import { REG_LAG_BELOW_ORG_PCT_BY_COUNTRY } from "./partyOrg/pacingConstants";
-import { loadTxThresholds, emitTxBulk } from "@/lib/financialTxLog/emit";
+import { emitTxBulk } from "@/lib/financialTxLog/emit";
 import {
   emitTreasuryTransactionsBulk,
   type BulkTreasuryTransactionArgs,
@@ -72,7 +75,6 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { partyBudgetCollection } from "@/lib/db/repositories/partyBudget";
 import { stateRegistrationPoolCollection } from "@/lib/db/repositories/stateRegistrationPool";
 import { orgRegLedgerCollection } from "@/lib/db/repositories/orgRegLedger";
@@ -114,7 +116,8 @@ export async function processPartyGOTV(
   statePartyOrgOverrides?: StatePartyOrg[],
   politicalPartyOverrides?: PoliticalParty[],
   turn?: number,
-  providedDb?: Db
+  providedDb?: Db,
+  options?: PartyGotvOptions
 ): Promise<ProcessGOTVResult> {
   if (budgets)
     return settlePartyGOTV(
@@ -128,24 +131,26 @@ export async function processPartyGOTV(
       turn
     );
   const db = providedDb ?? (await getDb());
-  const processingTurn =
-    turn ??
-    (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }))
-      ?.currentTurn;
-  if (processingTurn === undefined)
-    throw new Error("Party turnout spending requires a processing turn");
-  return withTurnValueSettlement(db, "party-turnout-spending", processingTurn, (db) =>
-    settlePartyGOTV(
-      undefined,
-      turnoutData,
-      partyPosition,
-      revenueOverride,
-      preloadedStateMap,
-      statePartyOrgOverrides,
-      politicalPartyOverrides,
-      processingTurn,
-      db
-    )
+  const preloaded = await preloadPartyGotv(db, turn, options);
+  return withTurnValueSettlement(
+    db,
+    "party-turnout-spending",
+    preloaded.processingTurn,
+    async (db) => {
+      await assertPartyGotvWorld(db, preloaded.expectedWorldId);
+      return settlePartyGOTV(
+        undefined,
+        turnoutData,
+        partyPosition,
+        revenueOverride,
+        preloadedStateMap,
+        statePartyOrgOverrides,
+        politicalPartyOverrides,
+        preloaded.processingTurn,
+        db,
+        preloaded
+      );
+    }
   );
 }
 
@@ -158,7 +163,8 @@ async function settlePartyGOTV(
   statePartyOrgOverrides?: StatePartyOrg[],
   politicalPartyOverrides?: PoliticalParty[],
   turn?: number,
-  providedDb?: Db
+  providedDb?: Db,
+  preloaded?: PartyGotvPreload
 ): Promise<ProcessGOTVResult> {
   let budgetCollection;
   let turnoutCollection;
@@ -195,12 +201,11 @@ async function settlePartyGOTV(
     }
   }
 
+  if (partyBudgets.length === 0) return { turnout: stateTurnout, budgets: partyBudgets };
+
   // Load treasury sources: statePartyOrg for state budgets, politicalParty for national.
   const db = budgets ? null : (providedDb ?? (await getDb()));
   const now = new Date();
-  const thresholdsRead = db
-    ? Promise.allSettled([loadTxThresholds(db)]).then(([result]) => result)
-    : Promise.resolve(null);
   const txGotvEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
   const statePartyOrgMap = new Map<string, StatePartyOrg>();
   const nationalPartyMap = new Map<string, PoliticalParty>();
@@ -238,50 +243,7 @@ async function settlePartyGOTV(
   const uniqueCountryByPartyId = new Map<string, CountryId | null>();
 
   if (db) {
-    // Use pre-loaded states if available, otherwise fetch from DB
-    const statesPromise = preloadedStateMap
-      ? Promise.resolve<
-          Array<{
-            _id: string;
-            countryId?: string;
-            population: number;
-            gdp?: number;
-            votingEligiblePopulation?: number;
-          }>
-        >(
-          [...preloadedStateMap.values()].map((s) => ({
-            _id: s._id,
-            countryId: s.countryId,
-            population: s.population,
-            gdp: s.gdp,
-            votingEligiblePopulation: s.votingEligiblePopulation,
-          }))
-        )
-      : statesCollection(db)
-          .find(
-            {},
-            {
-              projection: {
-                _id: 1,
-                countryId: 1,
-                population: 1,
-                gdp: 1,
-                votingEligiblePopulation: 1,
-              },
-            }
-          )
-          .toArray();
-
-    const [
-      statePartyOrgs,
-      parties,
-      allCharacters,
-      allNPPs,
-      allStates,
-      gameConfig,
-      preset,
-      campaignRates,
-    ] = await Promise.all([
+    const [statePartyOrgs, parties] = await Promise.all([
       statePartyOrgCollection(db)
         .find(
           {},
@@ -316,6 +278,77 @@ async function settlePartyGOTV(
           }
         )
         .toArray(),
+    ]);
+    for (const spo of statePartyOrgs) {
+      statePartyOrgMap.set(spo._id, spo);
+    }
+    // Use composite keys to avoid cross-country sequential ID collisions
+    for (const p of parties) {
+      nationalPartyMap.set(`${p.countryId ?? "US"}:${p.sequentialId}`, p);
+      const partyId = String(p.sequentialId);
+      const existingCountry = uniqueCountryByPartyId.get(partyId);
+      if (existingCountry === undefined) {
+        uniqueCountryByPartyId.set(partyId, p.countryId ?? DEFAULT_LEGACY_COUNTRY_ID);
+      } else if (existingCountry !== (p.countryId ?? DEFAULT_LEGACY_COUNTRY_ID)) {
+        uniqueCountryByPartyId.set(partyId, null);
+      }
+    }
+
+    const dedupedBudgets = new Map<string, StoredPartyBudget>();
+    for (const budget of partyBudgets) {
+      const budgetCountry = resolveBudgetCountry(budget, statePartyOrgMap, uniqueCountryByPartyId);
+      const key =
+        budget.scope === "state"
+          ? `${budgetCountry.countryId}:${budget.partyId}:${budget.scope}:${budget.stateId}`
+          : `${budgetCountry.countryId}:${budget.partyId}:${budget.scope}`;
+      const existingBudget = dedupedBudgets.get(key);
+      if (!existingBudget || (!existingBudget.countryId && !!budget.countryId)) {
+        dedupedBudgets.set(key, budget);
+      }
+    }
+    partyBudgets = [...dedupedBudgets.values()];
+
+    if (!partyBudgets.some(hasPartySpending))
+      return { turnout: stateTurnout, budgets: partyBudgets };
+    if (!preloaded) throw new Error("Party turnout spending requires campaign configuration");
+    const { gameConfig, preset, countryCampaignRates: campaignRates } = preloaded;
+    const nppEconomyEnabled = gameConfig?.nppEconomyEnabled !== false;
+
+    // Use pre-loaded states if available, otherwise fetch from DB
+    const statesPromise = preloadedStateMap
+      ? Promise.resolve<
+          Array<{
+            _id: string;
+            countryId?: string;
+            population: number;
+            gdp?: number;
+            votingEligiblePopulation?: number;
+          }>
+        >(
+          [...preloadedStateMap.values()].map((s) => ({
+            _id: s._id,
+            countryId: s.countryId,
+            population: s.population,
+            gdp: s.gdp,
+            votingEligiblePopulation: s.votingEligiblePopulation,
+          }))
+        )
+      : statesCollection(db)
+          .find(
+            {},
+            {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                population: 1,
+                gdp: 1,
+                votingEligiblePopulation: 1,
+              },
+            }
+          )
+          .toArray();
+
+    const [allCharacters, allNPPs, allStates] = await Promise.all([
       charactersCollection(db)
         .find(
           {},
@@ -347,25 +380,7 @@ async function settlePartyGOTV(
         )
         .toArray(),
       statesPromise,
-      gameConfigCollection(db).findOne({ _id: "default" }),
-      getGameStatePresetOrDefault(db),
-      loadCampaignCurrencyRates(db),
     ]);
-    const nppEconomyEnabled = gameConfig?.nppEconomyEnabled !== false;
-    for (const spo of statePartyOrgs) {
-      statePartyOrgMap.set(spo._id, spo);
-    }
-    // Use composite keys to avoid cross-country sequential ID collisions
-    for (const p of parties) {
-      nationalPartyMap.set(`${p.countryId ?? "US"}:${p.sequentialId}`, p);
-      const partyId = String(p.sequentialId);
-      const existingCountry = uniqueCountryByPartyId.get(partyId);
-      if (existingCountry === undefined) {
-        uniqueCountryByPartyId.set(partyId, p.countryId ?? DEFAULT_LEGACY_COUNTRY_ID);
-      } else if (existingCountry !== (p.countryId ?? DEFAULT_LEGACY_COUNTRY_ID)) {
-        uniqueCountryByPartyId.set(partyId, null);
-      }
-    }
 
     // Build grouped lookups for revenue calculation
     const charactersByParty = new Map<string, Character[]>();
@@ -413,20 +428,6 @@ async function settlePartyGOTV(
       nppsByParty,
       nppsByPartyState,
     };
-
-    const dedupedBudgets = new Map<string, StoredPartyBudget>();
-    for (const budget of partyBudgets) {
-      const budgetCountry = resolveBudgetCountry(budget, statePartyOrgMap, uniqueCountryByPartyId);
-      const key =
-        budget.scope === "state"
-          ? `${budgetCountry.countryId}:${budget.partyId}:${budget.scope}:${budget.stateId}`
-          : `${budgetCountry.countryId}:${budget.partyId}:${budget.scope}`;
-      const existingBudget = dedupedBudgets.get(key);
-      if (!existingBudget || (!existingBudget.countryId && !!budget.countryId)) {
-        dedupedBudgets.set(key, budget);
-      }
-    }
-    partyBudgets = [...dedupedBudgets.values()];
 
     // Registration-drive (suggestion #81): only pay for the extra pool read +
     // party→states index when at least one budget actually funds a drive. The
@@ -476,14 +477,7 @@ async function settlePartyGOTV(
   for (const budget of partyBudgets) {
     const budgetCountry = resolveBudgetCountry(budget, statePartyOrgMap, uniqueCountryByPartyId);
     const budgetCountryId = budgetCountry.countryId;
-    if (
-      (budget.gotvBudgetPercent ?? 0) <= 0 &&
-      (budget.gotvBudgetPerTurn ?? 0) <= 0 &&
-      (budget.suppressionBudgetPercent ?? 0) <= 0 &&
-      (budget.registrationBudgetPercent ?? 0) <= 0
-    ) {
-      continue;
-    }
+    if (!hasPartySpending(budget)) continue;
 
     const revenue =
       revenueOverride ??
@@ -511,7 +505,7 @@ async function settlePartyGOTV(
     }
 
     // Source of truth: statePartyOrg.treasury (state) or politicalParty.treasury (national).
-    // National deductions must be keyed by `${countryId}:${partyId}` — bare partyId
+    // National deductions must be keyed by `${countryId}:${partyId}` - bare partyId
     // collides across countries (e.g. US DEM seqId=1 and UK LAB seqId=1).
     let availableTreasury = 0;
     let treasuryKey = "";
@@ -767,7 +761,7 @@ async function settlePartyGOTV(
             // Org here is one phase stale: `partyOrgTurn` applies org decay
             // between this phase and `regDriftDecay`. That decay only lowers
             // Org, which lowers each donor's target and therefore RAISES its
-            // true surplus — so the staleness can only make this under-draw,
+            // true surplus - so the staleness can only make this under-draw,
             // never push a donor below its target.
             const stateViews = (
               statePartyRowsByCountryState.get(`${spo.countryId}:${spo.stateId}`) ?? [spo]
@@ -875,7 +869,7 @@ async function settlePartyGOTV(
       }
     }
 
-    // ── Organization Building — REMOVED ─────────────────────────────────
+    // ── Organization Building - REMOVED ─────────────────────────────────
     // The legacy passive treasury-driven Org Building stream was retired
     // when the PS-driven `/build-org` route shipped. State chairs now
     // grow Org by spending Political Strength, not by setting a budget %.
@@ -966,7 +960,7 @@ async function settlePartyGOTV(
     }
   }
   if (db && nationalPartyTreasuryDeductions.size > 0) {
-    // Keys are `${countryId}:${sequentialId}` — split to address the right party.
+    // Keys are `${countryId}:${sequentialId}` - split to address the right party.
     const ops = [...nationalPartyTreasuryDeductions.entries()].map(([key, amount]) => {
       const [countryId, seqStr] = key.split(":");
       return {
@@ -1104,10 +1098,8 @@ async function settlePartyGOTV(
     ]);
   }
 
-  const thresholdsResult = await thresholdsRead;
-  if (thresholdsResult?.status === "rejected") throw thresholdsResult.reason;
-  if (db && thresholdsResult?.status === "fulfilled" && txGotvEntries.length > 0) {
-    await emitTxBulk(db, txGotvEntries, thresholdsResult.value);
+  if (db && preloaded && txGotvEntries.length > 0) {
+    await emitTxBulk(db, txGotvEntries, preloaded.txThresholds);
   }
 
   // Pool draws and audit rows complete the registration transfer.
@@ -1142,7 +1134,7 @@ async function settlePartyGOTV(
     );
   }
 
-  // (Legacy passive Org Building application block removed — Org growth
+  // (Legacy passive Org Building application block removed - Org growth
   // is now driven by the PS-spend `/build-org` route, applied per-click
   // at request time. Decay when not investing remains in `partyOrgTurn`.)
 
@@ -1182,6 +1174,15 @@ async function settlePartyGOTV(
   await Promise.all(tailWrites);
 
   return { turnout: stateTurnout, budgets: partyBudgets as PartyBudget[] };
+}
+
+function hasPartySpending(budget: PartyBudget): boolean {
+  return (
+    (budget.gotvBudgetPercent ?? 0) > 0 ||
+    (budget.gotvBudgetPerTurn ?? 0) > 0 ||
+    (budget.suppressionBudgetPercent ?? 0) > 0 ||
+    (budget.registrationBudgetPercent ?? 0) > 0
+  );
 }
 
 function resolveBudgetCountry(

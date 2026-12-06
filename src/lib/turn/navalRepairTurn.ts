@@ -15,26 +15,10 @@ export interface NavalRepairResult {
 }
 
 /**
- * Per-turn: buy back hull and airframe condition with materiel from the national arsenal.
- *
- * The paid tier of repair. Free repair (naval and air pass) is capped by basing: a home
- * port fully restores, an allied port most of the way, holding station well short of full.
- *
- * Not gated on basing, and once started it has no ceiling: a forward hull bought out of
- * the hole is carried to full without going home. That is the point of the tier.
- *
- * Entry threshold: nothing ABOVE the station ceiling is touched, because a lot buys one
- * point up there versus a hundred at the bottom, and without it this sweep would drain
- * the store on scratches and starve `applyDefenceRefit`, which runs right after. A
- * formation exactly ON the ceiling IS eligible, since free repair parks forward hulls
- * there. Consequence: a formation between the ceiling and full that is not resting
- * somewhere better stays there; it fights fine and a home port fixes it for free.
- *
- * Runs BEFORE `applyDefenceRefit` deliberately: a wreck restored to service is worth
- * more per lot than topping up racks, which `computeEffectivePower` caps at a few
- * percent. When the store is short, lots go where they buy the most fighting strength.
- *
- * Naval and air only; no other domain carries `integrity`.
+ * Repair naval and air formations that have reached or fallen below the
+ * free repair ceiling. Spend stock on the worst damage first because it
+ * restores the most fighting strength per lot. Allocate repairs before refits
+ * so equipment top-ups cannot exhaust the stock needed to restore service.
  */
 async function applyNavalRepairInTransaction(
   db: Db,
@@ -52,7 +36,7 @@ async function applyNavalRepairInTransaction(
   if (units.length === 0) return { unitsRepaired: 0, lotsUsed: 0 };
 
   const arsenal = await getNationalArsenal(db, countryId);
-  // Nothing in either store anywhere — skip before touching a single unit.
+  // Nothing in either store anywhere - skip before touching a single unit.
   if (!(arsenal.stock.naval > 0 || arsenal.stock.air > 0)) {
     return { unitsRepaired: 0, lotsUsed: 0 };
   }
@@ -136,14 +120,16 @@ export async function applyNavalRepair(
   db: Db,
   countryId: string,
   _knownUnits?: MilitaryUnit[],
-  turn?: number
+  turn?: number,
+  preloaded?: { hasEligibleWork: boolean; expectedWorldId?: string }
 ): Promise<NavalRepairResult> {
+  if (preloaded?.hasEligibleWork === false) return { unitsRepaired: 0, lotsUsed: 0 };
   const settledTurn = turn ?? (await getCurrentTurn(db));
   return withTurnValueSettlement(
     db,
     "naval-repair",
     settledTurn,
     (db) => applyNavalRepairInTransaction(db, countryId),
-    { sourceKey: `${countryId}:${settledTurn}` }
+    { sourceKey: `${countryId}:${settledTurn}`, expectedWorldId: preloaded?.expectedWorldId }
   );
 }

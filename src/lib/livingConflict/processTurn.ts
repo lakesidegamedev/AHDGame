@@ -39,6 +39,9 @@ import { crisesCollection } from "@/lib/db/repositories/crises";
 import { referendumsCollection } from "@/lib/db/repositories/referendums";
 import { coldWarTensionCollection } from "@/lib/db/repositories/coldWarTension";
 import { livingConflictsCollection } from "@/lib/db/repositories/livingConflicts";
+import type { VietnamEscalationState } from "@/lib/crises/vietnamEscalation";
+
+export type DeferConflictSideEffect = (label: string, work: () => Promise<void>) => void;
 
 function roleMapForEvent(
   def: ReturnType<typeof allLivingConflictDefs>[number],
@@ -105,7 +108,8 @@ export async function materializeLivingConflictEvent(
   participants: ConflictParticipants,
   driven: DrivenEvent,
   currentTurn: number,
-  conflictState?: LivingConflictState
+  conflictState?: LivingConflictState,
+  deferSideEffect?: DeferConflictSideEffect
 ): Promise<{ opened: boolean; blockedByActiveWindow: boolean }> {
   const existing = await crisesCollection(db).findOne(
     { livingConflictEventId: driven.fired.id },
@@ -135,7 +139,9 @@ export async function materializeLivingConflictEvent(
 
   const { response, negotiation } = driven.fired.event;
   if (!response && !negotiation) {
-    await logWireEvent("crisis_start", driven.fired.event.headline);
+    const announce = () => logWireEvent("crisis_start", driven.fired.event.headline);
+    if (deferSideEffect) deferSideEffect("livingConflict.wire", announce);
+    else await announce();
     return { opened: true, blockedByActiveWindow: false };
   }
   const roleByCountry = response ? roleMapForEvent(def, participants, driven) : {};
@@ -186,13 +192,15 @@ export async function materializeLivingConflictEvent(
 export interface LivingConflictTurnResult {
   conflictsProcessed: number;
   eventsOpened: number;
+  vietnam: VietnamEscalationState;
 }
 
 /** Advance and materialize every 1.3 living conflict for one turn. */
 export async function processLivingConflictsTurn(
   db: Db,
   currentTurn: number,
-  currentYear: number | null | undefined
+  currentYear: number | null | undefined,
+  deferSideEffect?: DeferConflictSideEffect
 ): Promise<LivingConflictTurnResult> {
   await migrateLegacyVietnamState(db);
   const defs = allLivingConflictDefs().filter((def) => def.autoOpen !== false);
@@ -230,6 +238,7 @@ export async function processLivingConflictsTurn(
       ? { ...state, campaign: normalizeCampaignState(state.campaign) }
       : emptyConflictState(key);
   };
+  let vietnam = preloadedState("vietnam");
   const regionCountryIds = new Set(
     countryRows.map((row) => row.countryId).filter((id): id is string => Boolean(id))
   );
@@ -366,7 +375,8 @@ export async function processLivingConflictsTurn(
         participants,
         event,
         currentTurn,
-        result.state
+        result.state,
+        deferSideEffect
       );
       if (materialized.opened) eventsOpened++;
       if (materialized.blockedByActiveWindow && event.fired.event.trigger?.onPhaseEnter) {
@@ -383,9 +393,23 @@ export async function processLivingConflictsTurn(
       priorState.lastProcessedTurn !== currentTurn
     ) {
       dirtyStates.set(def.key, result.state);
+      if (def.key === "vietnam") vietnam = result.state;
     }
   }
   await flushDirtyStates();
   await syncCampaignCrises(db, currentTurn, campaigns);
-  return { conflictsProcessed, eventsOpened };
+  return {
+    conflictsProcessed,
+    eventsOpened,
+    vietnam: {
+      hasOpened: vietnam.hasOpened,
+      level: vietnam.phaseLevel,
+      westSupport: vietnam.pressure.a ?? 0,
+      eastSupport: vietnam.pressure.b ?? 0,
+      warTurns: vietnam.phaseLevel >= 4 ? vietnam.totalTurns : 0,
+      westSpend: 0,
+      eastSpend: 0,
+      updatedAt: vietnam.updatedAt,
+    },
+  };
 }
