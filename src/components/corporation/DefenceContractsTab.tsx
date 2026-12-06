@@ -555,9 +555,7 @@ export default function DefenceContractsTab({
                 ))}
                 {showClosed && closedOrders.length > 0 && (
                   <>
-                    <h3 className="pt-2 text-body-sm font-semibold text-foreground">
-                      Completed and failed
-                    </h3>
+                    <h3 className="pt-2 font-semibold text-foreground">Completed and failed</h3>
                     {closedOrders.map((c) => (
                       <OrderBookCard
                         key={c._id}
