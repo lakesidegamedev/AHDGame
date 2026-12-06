@@ -5,6 +5,7 @@ import {
   type RustProducerMarketMode,
 } from "@/lib/config/rustProducerMarket";
 import { bookKey } from "./bookKey";
+import { registerRustBinaryFills } from "./receiptBinaryFills";
 import { sortFundedCountryBookRows, type FundedCountryBookRow } from "./fundedBookRules";
 import { compareId, nonNegative, type ProducerTradeReceipt } from "./producerQuotes";
 import type { ProducerMarketResult, SettleProducerMarketStageContext } from "./rules";
@@ -898,6 +899,8 @@ export function unpackRustMarket(
   }
   ru += outTotalSupElems;
 
+  const fillsF64 = outF64.subarray(rf, rf + outNumFills * 3);
+  const fillsU32 = outU32.subarray(fillsU32Base, fillsU32Base + outNumFills * 8);
   const fills: ProducerTradeReceipt["fills"] = new Array(outNumFills);
   for (let i = 0; i < outNumFills; i++) {
     const unitPrice = outF64[rf++];
@@ -930,6 +933,16 @@ export function unpackRustMarket(
     if (supSetIdx !== NONE) fill.supplierOfferIds = supSetTable[supSetIdx];
     fills[i] = fill;
   }
+  registerRustBinaryFills(fills, {
+    count: outNumFills,
+    fillsU32,
+    fillsF64,
+    orderIds,
+    countries: countryList,
+    states: stateList,
+    books: bookList,
+    supSetTable,
+  });
 
   let internalDeliveries: ProducerMarketResult["internalDeliveries"];
   if (input.trackInternalDeliveries) {

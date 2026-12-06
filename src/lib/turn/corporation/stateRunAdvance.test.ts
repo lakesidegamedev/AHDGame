@@ -77,7 +77,7 @@ function world(treasuryCashLocal?: number) {
   ]);
   memory.seed("federalBudget", [
     {
-      _id: new ObjectId(),
+      _id: "federal",
       countryId: "US",
       currencyCode: "USD",
       treasuryBalance: 0,
@@ -304,7 +304,7 @@ describe("state operating advance on a funded turn", () => {
     expect(corp.liquidCapital).toBeCloseTo(4);
   });
 
-  it("returns independent state company cash in one country batch and replays it once", async () => {
+  it("returns independent state company cash in one world batch and replays it once", async () => {
     const w = world(0);
     if (!w.ctx.ledger.context) throw new Error("Treasury context missing");
     w.ctx.ledger.context.ledgerShadowEnabled = true;
@@ -337,12 +337,53 @@ describe("state operating advance on a funded turn", () => {
     expect(
       w.memory
         .collection("bankMoneyMoves")
-        .docs.filter((row) => String(row._id).startsWith("producer-state-advance-return-batch:"))
+        .docs.filter((row) => String(row._id).startsWith("producer-state-advance-return-world:"))
     ).toHaveLength(1);
     await returnStateRunAdvances(w.db, w.ctx, advances);
     expect(w.budget().treasuryCashLocal).toBe(40);
     expect(w.budget().treasuryBalance).toBe(40);
     expect(w.memory.collection("ledgerEntries").docs).toHaveLength(2);
+  });
+
+  it("returns companies in different countries through one world transition", async () => {
+    const w = world(0);
+    const first = w.memory
+      .collection("corporations")
+      .docs.find((corp) => String(corp._id) === w.state._id.toHexString())!;
+    first.liquidCapital = 20;
+    const other = makeCorporation({
+      liquidCapital: 20,
+      liquidCurrencyCode: "USD",
+      countryId: "CA",
+      countryOwnerId: "CA",
+      isPrimaryNationalCorporation: true,
+    } as never);
+    w.memory.collection("corporations").docs.push(other as never);
+    w.memory.collection("federalBudget").docs.push({
+      _id: "CA",
+      countryId: "CA",
+      currencyCode: "USD",
+      treasuryBalance: 0,
+      treasuryCashLocal: 0,
+    } as never);
+    const advances = new Map([
+      [w.state._id.toHexString(), 10],
+      [other._id.toHexString(), 10],
+    ]);
+    expect(await returnStateRunAdvances(w.db, w.ctx, advances)).toEqual(
+      new Map([
+        [w.state._id.toHexString(), 20],
+        [other._id.toHexString(), 20],
+      ])
+    );
+    expect(w.memory.collection("federalBudget").docs.map((row) => row.treasuryCashLocal)).toEqual([
+      20, 20,
+    ]);
+    expect(
+      w.memory
+        .collection("bankMoneyMoves")
+        .docs.filter((row) => String(row._id).startsWith("producer-state-advance-return-world:"))
+    ).toHaveLength(1);
   });
 
   it("keeps per-company return keys when a country has an earlier return", async () => {
