@@ -558,7 +558,7 @@ export default function BondsTab({
                         </KVList>
 
                         <div className="rounded-lg border border-card-border/80 bg-muted-bg/25 p-3 space-y-2">
-                          <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                          <p className="text-body-sm font-medium uppercase tracking-wider text-muted">
                             Borrowing capacity breakdown
                           </p>
                           <KVList>

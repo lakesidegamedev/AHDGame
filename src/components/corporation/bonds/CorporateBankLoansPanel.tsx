@@ -18,27 +18,27 @@ interface CorporateBankLoansPanelProps {
 function LoanStatusBadge({ loan }: { loan: CorporateBankLoan }) {
   if (loan.status === "pending") {
     return (
-      <span className="inline-flex items-center rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent">
+      <span className="inline-flex items-center rounded bg-accent/15 px-1.5 py-0.5 text-body-sm font-medium text-accent">
         Pending approval
       </span>
     );
   }
   if (loan.status === "arrears") {
     return (
-      <span className="inline-flex items-center rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning">
+      <span className="inline-flex items-center rounded bg-warning/15 px-1.5 py-0.5 text-body-sm font-medium text-warning">
         Arrears ({loan.arrearsTurns}/8)
       </span>
     );
   }
   if (loan.status === "defaulted") {
     return (
-      <span className="inline-flex items-center rounded bg-error/15 px-1.5 py-0.5 text-[11px] font-medium text-error">
+      <span className="inline-flex items-center rounded bg-error/15 px-1.5 py-0.5 text-body-sm font-medium text-error">
         Defaulted
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded bg-success/15 px-1.5 py-0.5 text-[11px] font-medium text-success">
+    <span className="inline-flex items-center rounded bg-success/15 px-1.5 py-0.5 text-body-sm font-medium text-success">
       Current
     </span>
   );
@@ -217,7 +217,7 @@ export function CorporateBankLoansPanel({
                             {loan.bankName}
                           </Link>
                           {loan.isConstruction && (
-                            <span className="rounded bg-muted-bg px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                            <span className="rounded bg-muted-bg px-1.5 py-0.5 text-body-sm font-medium text-muted">
                               Construction
                             </span>
                           )}
@@ -229,7 +229,7 @@ export function CorporateBankLoansPanel({
                       <Td align="right" numeric>
                         <div>{formatBankMoney(loan.outstanding, ccy)}</div>
                         {loan.unpaidInterest > 0 && (
-                          <div className="text-[11px] text-warning">
+                          <div className="text-body-sm text-warning">
                             +{formatBankMoney(loan.unpaidInterest, ccy)} unpaid int.
                           </div>
                         )}
@@ -241,7 +241,7 @@ export function CorporateBankLoansPanel({
                         {isActive ? (
                           <div>
                             <div>{formatBankMoney(loan.perTurnPayment, ccy)}</div>
-                            <div className="text-[11px] text-muted">
+                            <div className="text-body-sm text-muted">
                               {formatBankMoney(loan.perTurnPrincipal, ccy)} P +{" "}
                               {formatBankMoney(loan.perTurnInterest, ccy)} I
                             </div>
@@ -258,7 +258,7 @@ export function CorporateBankLoansPanel({
                         ) : (
                           <div>
                             <div>{loan.turnsRemaining}t left</div>
-                            <div className="text-[11px] text-muted">
+                            <div className="text-body-sm text-muted">
                               Matures T{loan.maturityTurn}
                             </div>
                           </div>
