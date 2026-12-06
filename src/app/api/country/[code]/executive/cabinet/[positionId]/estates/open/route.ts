@@ -17,12 +17,8 @@ import { getGameState } from "@/lib/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
-import {
-  MINISTERIAL_ACTION_RESET_HINT,
-  refundMinisterialAction,
-  resolveMinisterialRemaining,
-  spendMinisterialAction,
-} from "@/lib/cabinet/ministerialActionPool";
+import { MINISTERIAL_ACTION_RESET_HINT } from "@/lib/cabinet/ministerialActionPool";
+import { officeActionPool } from "@/lib/resetCabinet/actionPool";
 import { getCabinetEstatesCollection } from "@/lib/db/collections/cabinetEstates";
 import {
   resolveEstatePortfolio,
@@ -113,7 +109,9 @@ export async function POST(request: Request, { params }: RouteParams) {
 
         // Backfill legacy members missing the action fields (mirrors the order route).
         // Shared UK pool: both offices of a dual holder spend one balance (issue #2049).
-        const actions = await resolveMinisterialRemaining(db, countryId, member!);
+        const gameState = await getGameState(db);
+        const pool = officeActionPool(db, gameState, countryId, member!);
+        const actions = await pool.remaining();
         if (actions < 1) {
           return errorResponse(
             400,
@@ -136,10 +134,9 @@ export async function POST(request: Request, { params }: RouteParams) {
           }
         }
 
-        const gameState = await getGameState(db);
         const currentTurn = gameState?.currentTurn ?? 1;
 
-        const spend = await spendMinisterialAction(db, countryId, member!);
+        const spend = await pool.spend();
         if (!spend.ok) {
           return errorResponse(
             409,
@@ -166,7 +163,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             createdTurn: currentTurn,
           });
         } catch (error) {
-          await refundMinisterialAction(db, countryId, member!, spend.spentDay);
+          await pool.refund();
           throw error;
         }
 
