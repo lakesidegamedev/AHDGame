@@ -9,7 +9,10 @@ import {
   type FundedContractTrade,
 } from "./contractFundedDeliveries";
 import type { ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
-import { forEachProducerTradeFlowIndexed } from "@/lib/market/producerMarket/producerQuotes";
+import {
+  forEachProducerTradeFlowIndexed,
+  rustBinaryFillViews,
+} from "@/lib/market/producerMarket/producerQuotes";
 import { summarizeProducerTradeFlows } from "@/lib/market/producerMarket/tradeFlowSummary";
 
 it("keeps contract buyer flows and prices after skipping unrelated pooled buyers", () => {
@@ -240,6 +243,147 @@ describe("fundedContractTradesOf", () => {
 });
 
 describe("fundedSupplySettlementSummary", () => {
+  it("matches full binary replay when other books have fills", () => {
+    const fills = [
+      { orderId: "regional", kind: "sale", unitPrice: 5, units: 3, reservedUnits: 3 },
+      {
+        orderId: "regionalNamed",
+        kind: "sale",
+        unitPrice: 5,
+        units: 2,
+        reservedUnits: 2,
+        supplierOfferIds: ["s"],
+      },
+      { orderId: "contract", kind: "sale", unitPrice: 5, units: 4 },
+    ] as ProducerTradeReceipt["fills"];
+    const receipt = {
+      turn: 9,
+      offers: [
+        { id: "s", accountId: "S", commodity: "steel", book: "global", units: 10, unitPrice: 5 },
+        {
+          id: "u",
+          accountId: "U",
+          commodity: "steel",
+          book: "regional",
+          units: 10,
+          unitPrice: 5,
+        },
+      ],
+      orders: [
+        {
+          id: "regional",
+          accountId: "X",
+          commodity: "steel",
+          book: "regional",
+          units: 3,
+          maximumUnitPrice: 5,
+        },
+        {
+          id: "regionalNamed",
+          accountId: "X",
+          commodity: "steel",
+          book: "regional",
+          units: 2,
+          maximumUnitPrice: 5,
+        },
+        {
+          id: "contract",
+          accountId: "B",
+          commodity: "steel",
+          book: "global",
+          units: 4,
+          maximumUnitPrice: 5,
+        },
+      ],
+      fills,
+      tradeCount: 3,
+    } as ProducerTradeReceipt;
+    rustBinaryFillViews.set(fills, {
+      fillsU32: Uint32Array.from([
+        0, 0, 0, 0, 0xffffffff, 0xffffffff, 0xffffffff, 0, 1, 0, 0, 0, 0xffffffff, 0xffffffff, 0, 0,
+        2, 0, 0, 0, 0xffffffff, 0xffffffff, 0xffffffff, 0,
+      ]),
+      fillsF64: Float64Array.from([5, 3, 3, 5, 2, 2, 5, 4, NaN]),
+      supSetTable: [["s"]],
+      books: [],
+      states: [],
+    });
+    const collect = (selectContracts: boolean) => {
+      const flows: number[] = [];
+      forEachProducerTradeFlowIndexed(
+        receipt,
+        (_isSale, _offerIdx, orderIdx, units) => {
+          if (receipt.orders[orderIdx]!.accountId === "B") flows.push(units);
+        },
+        undefined,
+        selectContracts ? new Set(["B"]) : undefined,
+        selectContracts ? new Map([["B", new Map([["steel", new Set(["S"])]])]]) : undefined
+      );
+      return flows;
+    };
+    expect(collect(true)).toEqual(collect(false));
+  });
+
+  it("matches full replay across irrelevant books and spills into a contract book", async () => {
+    const { fundedSupplySettlementSummary } = await import("./contractFundedDeliveries");
+    const receipt = {
+      turn: 9,
+      offers: [
+        { id: "s", accountId: "S", commodity: "steel", book: "global", units: 10, unitPrice: 5 },
+        { id: "t", accountId: "T", commodity: "steel", book: "global", units: 10, unitPrice: 5 },
+        { id: "u", accountId: "U", commodity: "steel", book: "regional", units: 10, unitPrice: 5 },
+      ],
+      orders: [
+        {
+          id: "regional",
+          accountId: "X",
+          commodity: "steel",
+          book: "regional",
+          units: 3,
+          maximumUnitPrice: 5,
+        },
+        {
+          id: "spill",
+          accountId: "X",
+          commodity: "steel",
+          book: "regional",
+          units: 4,
+          maximumUnitPrice: 5,
+          eligibleOfferIds: ["s"],
+        },
+        {
+          id: "contract",
+          accountId: "B",
+          commodity: "steel",
+          book: "global",
+          units: 6,
+          maximumUnitPrice: 5,
+        },
+      ],
+      fills: [
+        { orderId: "regional", kind: "sale", unitPrice: 5, units: 3 },
+        { orderId: "spill", kind: "sale", unitPrice: 5, units: 4, spillBook: "global" },
+        { orderId: "contract", kind: "sale", unitPrice: 5, units: 6 },
+      ],
+      tradeCount: 4,
+    } as ProducerTradeReceipt;
+    const agreements = [
+      { supplierCorpId: "S", buyerCorpId: "B", commodity: "steel", volumeCap: 10 },
+    ];
+    let expected = 0;
+    forEachProducerTradeFlowIndexed(receipt, (isSale, offerIdx, orderIdx, units) => {
+      if (
+        isSale &&
+        receipt.offers[offerIdx]!.accountId === "S" &&
+        receipt.orders[orderIdx]!.accountId === "B"
+      )
+        expected += units;
+    });
+    expect(fundedSupplySettlementSummary(receipt, agreements).pairFlows).toEqual(
+      new Map([[fundedPairFlowKey("S", "B", "steel"), expected]])
+    );
+  });
+
   it("keeps contract pair units while pooling other commodities for the same buyer", async () => {
     const { fundedSupplySettlementSummary } = await import("./contractFundedDeliveries");
     const receipt = {

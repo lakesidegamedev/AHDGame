@@ -6,8 +6,8 @@ const MAX_HEADER_BYTES = 3_500_000;
 const MAX_ROW_BYTES = 4 * 1024 * 1024;
 const MAX_ROWS = 60_000;
 const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
-type Kind = "string" | "number" | "boolean" | "list" | "group";
-type Column = { name: string; kind: Kind };
+type Kind = "string" | "number" | "boolean" | "list" | "group" | "null";
+type Column = { name: string; kind: Kind; nullable?: true };
 type Header = {
   columns: Column[];
   shapes: number[][];
@@ -32,8 +32,7 @@ export function isBinaryTableChunk(bytes: Buffer): boolean {
 function encodeBinaryTableSegment(
   rows: readonly unknown[],
   checkBudget?: () => void
-): Buffer[] | null {
-  if (rows.length < 129) return null;
+): Buffer[] | "oversize" | null {
   const columns: Column[] = [];
   const columnIds = new Map<string, number>();
   const shapes: number[][] = [];
@@ -45,7 +44,7 @@ function encodeBinaryTableSegment(
   const listReferences = new WeakMap<object, number>();
   const groups: Header["groups"] = [];
   const groupIds = new Map<string, number>();
-  const encodedRows: { shape: number; cells: Map<number, number> }[] = [];
+  const encodedRows: { shape: number; cells: Map<number, number | null> }[] = [];
   const intern = (value: string, values: string[], ids: Map<string, number>) => {
     let id = ids.get(value);
     if (id === undefined) {
@@ -62,14 +61,17 @@ function encodeBinaryTableSegment(
     if (Object.getPrototypeOf(raw) !== Object.prototype) return null;
     const row = raw as Record<string, unknown>;
     const shape: number[] = [];
-    const cells = new Map<number, number>();
+    const cells = new Map<number, number | null>();
     for (const name of Object.keys(row)) {
       if (name === "__proto__" || name.startsWith("$producerReceipt")) return null;
       const value = row[name];
       if (value === undefined) continue;
       let kind: Kind;
-      let encoded: number;
-      if (typeof value === "string") {
+      let encoded: number | null;
+      if (value === null) {
+        kind = "null";
+        encoded = null;
+      } else if (typeof value === "string") {
         kind = "string";
         encoded = intern(value, strings, stringIds);
       } else if (typeof value === "number") {
@@ -125,7 +127,11 @@ function encodeBinaryTableSegment(
       if (column === undefined) {
         column = columns.length;
         columnIds.set(name, column);
-        columns.push({ name, kind });
+        columns.push({ name, kind, ...(kind === "null" ? { nullable: true } : {}) });
+      } else if (kind === "null") {
+        columns[column].nullable = true;
+      } else if (columns[column].kind === "null") {
+        columns[column].kind = kind;
       } else if (columns[column].kind !== kind) return null;
       shape.push(column);
       cells.set(column, encoded);
@@ -141,7 +147,7 @@ function encodeBinaryTableSegment(
   }
   const header: Header = { columns, shapes, strings, lists, groups };
   const headerBytes = Buffer.from(JSON.stringify(header));
-  if (headerBytes.length + 6 > MAX_HEADER_BYTES) return null;
+  if (headerBytes.length + 6 > MAX_HEADER_BYTES) return "oversize";
   const first = Buffer.concat([MAGIC, Buffer.from([0]), headerBytes]);
   const headerId = createHash("sha256").update(first).digest();
   const uintColumns = columns.flatMap((column, index) => (column.kind === "number" ? [] : [index]));
@@ -168,8 +174,10 @@ function encodeBinaryTableSegment(
       uints[index] = row.shape;
       for (let col = 0; col < uintColumns.length; col++)
         uints[count * (col + 1) + index] = row.cells.get(uintColumns[col]) ?? OMITTED;
-      for (let col = 0; col < floatColumns.length; col++)
-        floats[count * col + index] = row.cells.get(floatColumns[col]) ?? 0;
+      for (let col = 0; col < floatColumns.length; col++) {
+        const cell = row.cells.get(floatColumns[col]);
+        floats[count * col + index] = cell === null ? NaN : (cell ?? 0);
+      }
     }
     if (LITTLE_ENDIAN) {
       Buffer.from(uints.buffer).copy(chunk, 48);
@@ -193,11 +201,18 @@ export function encodeBinaryTable(
   const segmentCount = Math.ceil(rows.length / 20_000);
   const segmentSize = Math.ceil(rows.length / segmentCount);
   const chunks: Buffer[] = [];
-  for (let start = 0; start < rows.length; start += segmentSize) {
-    const encoded = encodeBinaryTableSegment(rows.slice(start, start + segmentSize), checkBudget);
-    if (!encoded) return null;
+  const appendRange = (start: number, end: number): boolean => {
+    const encoded = encodeBinaryTableSegment(rows.slice(start, end), checkBudget);
+    if (encoded === "oversize" && end - start > 256) {
+      const mid = start + Math.floor((end - start) / 2);
+      return appendRange(start, mid) && appendRange(mid, end);
+    }
+    if (!encoded || encoded === "oversize") return false;
     chunks.push(...encoded);
-  }
+    return true;
+  };
+  for (let start = 0; start < rows.length; start += segmentSize)
+    if (!appendRange(start, Math.min(start + segmentSize, rows.length))) return null;
   return chunks;
 }
 
@@ -225,7 +240,8 @@ export function decodeBinaryTableDictionary(bytes: Buffer): Header {
         typeof column.name !== "string" ||
         column.name === "__proto__" ||
         column.name.startsWith("$producerReceipt") ||
-        !["string", "number", "boolean", "list", "group"].includes(column.kind)
+        !["string", "number", "boolean", "list", "group", "null"].includes(column.kind) ||
+        (column.nullable !== undefined && column.nullable !== true)
     ) ||
     new Set(header.columns.map((column) => column.name)).size !== header.columns.length ||
     header.shapes.some(
@@ -290,13 +306,16 @@ export function decodeBinaryTable(bytes: Buffer, header: Header): Record<string,
       if (column.kind === "number") {
         const offset = floatColumns.indexOf(columnId);
         value = bytes.readDoubleLE(floatStart + count * offset * 8 + index * 8);
-        if (!Number.isFinite(value) || Object.is(value, -0))
+        if (Number.isNaN(value) && column.nullable) value = null;
+        else if (!Number.isFinite(value) || Object.is(value, -0))
           throw new Error("Invalid binary table number");
       } else {
         const offset = uintColumns.indexOf(columnId);
         const id = bytes.readUInt32LE(48 + count * (offset + 1) * 4 + index * 4);
-        if (id === OMITTED) throw new Error("Invalid binary table omitted cell");
-        if (column.kind === "string") value = header.strings[id];
+        if (id === OMITTED && column.nullable) value = null;
+        else if (id === OMITTED || column.kind === "null")
+          throw new Error("Invalid binary table omitted cell");
+        else if (column.kind === "string") value = header.strings[id];
         else if (column.kind === "list") value = header.lists[id];
         else if (column.kind === "group") value = header.groupValues?.[id];
         else value = id === 0 ? false : id === 1 ? true : undefined;

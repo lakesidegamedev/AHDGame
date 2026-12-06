@@ -93,8 +93,6 @@ pub fn feasible_production_sparse(
         return Ok(result);
     }
     let g = members.len();
-    let width = g + m;
-    let mut tableau = vec![0.0; m * width];
     let mut row_scale = vec![1e-12_f64; m];
     let mut sparse_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); m];
     for j in 0..n {
@@ -104,37 +102,143 @@ pub fn feasible_production_sparse(
             }
         }
     }
+    let mut row_groups: Vec<Vec<(usize, f64)>> = vec![Vec::new(); m];
+    let mut group_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); g];
     for (gi, cols) in members.iter().enumerate() {
         let j = cols[0];
         let count = cols.len() as f64;
         group_values[gi] *= count;
+        let mut entries = Vec::with_capacity(col_ptr[j + 1] as usize - col_ptr[j] as usize);
         for k in col_ptr[j] as usize..col_ptr[j + 1] as usize {
             let i = row_idx[k] as usize;
             let coefficient = vals[k] * count;
-            tableau[i * width + gi] += coefficient;
             row_scale[i] = row_scale[i].max(coefficient.abs());
+            entries.push((i, coefficient));
+        }
+        entries.sort_by_key(|&(i, _)| i);
+        for (i, coefficient) in entries {
+            if let Some((last_i, last_coefficient)) = group_rows[gi].last_mut() {
+                if *last_i == i {
+                    *last_coefficient += coefficient;
+                    continue;
+                }
+            }
+            group_rows[gi].push((i, coefficient));
+        }
+        group_rows[gi].retain(|&(_, coefficient)| coefficient != 0.0);
+        for &(i, coefficient) in &group_rows[gi] {
+            row_groups[i].push((gi, coefficient));
         }
     }
-    let mut rhs = vec![0.0; m];
+    let mut active_rows = vec![false; m];
     for i in 0..m {
-        for gi in 0..g {
-            tableau[i * width + gi] /= row_scale[i];
+        let mut row_pos_sum = 0.0;
+        let mut row_has_neg = false;
+        for &(_, coefficient) in &row_groups[i] {
+            row_has_neg |= coefficient < 0.0;
+            if coefficient > 0.0 {
+                row_pos_sum += coefficient;
+            }
         }
-        tableau[i * width + g + i] = 1.0;
-        rhs[i] = available[i] / row_scale[i];
+        active_rows[i] = row_has_neg
+            || !row_pos_sum.is_finite()
+            || row_pos_sum > available[i] - 1e-9 * available[i].max(1.0);
     }
-    let (fractions, non_converged) = solve_tableau(
-        g,
-        m,
-        tableau,
-        rhs,
-        &group_values,
-        if max_pivots == 0 {
+    let mut fractions = vec![0.0; g];
+    let mut visited_groups = vec![false; g];
+    let mut visited_rows = vec![false; m];
+    let mut non_converged = false;
+    for start in 0..g {
+        if visited_groups[start] {
+            continue;
+        }
+        let mut comp_groups = vec![start];
+        let mut comp_rows = Vec::new();
+        visited_groups[start] = true;
+        let mut next_group = 0;
+        while next_group < comp_groups.len() {
+            let gi = comp_groups[next_group];
+            next_group += 1;
+            for &(i, _) in &group_rows[gi] {
+                if !active_rows[i] || visited_rows[i] {
+                    continue;
+                }
+                visited_rows[i] = true;
+                comp_rows.push(i);
+                for &(neighbor, _) in &row_groups[i] {
+                    if !visited_groups[neighbor] {
+                        visited_groups[neighbor] = true;
+                        comp_groups.push(neighbor);
+                    }
+                }
+            }
+        }
+        if comp_rows.is_empty() {
+            fractions[start] = if group_values[start] > 0.0 { 1.0 } else { 0.0 };
+            continue;
+        }
+        comp_groups.sort_unstable();
+        comp_rows.sort_unstable();
+        if comp_rows.len() == 1 {
+            let i = comp_rows[0];
+            if row_groups[i]
+                .iter()
+                .all(|&(_, coefficient)| coefficient > 0.0)
+            {
+                let mut ordered: Vec<(usize, f64)> = row_groups[i]
+                    .iter()
+                    .map(|&(gi, coefficient)| (gi, coefficient))
+                    .collect();
+                ordered.sort_by(|&(a, a_coefficient), &(b, b_coefficient)| {
+                    (group_values[b] / b_coefficient)
+                        .total_cmp(&(group_values[a] / a_coefficient))
+                        .then_with(|| a.cmp(&b))
+                });
+                let mut remaining = available[i];
+                for (gi, coefficient) in ordered {
+                    if group_values[gi] > 0.0 {
+                        fractions[gi] = (remaining / coefficient).clamp(0.0, 1.0);
+                        remaining -= coefficient * fractions[gi];
+                    }
+                }
+                continue;
+            }
+        }
+        let gc = comp_groups.len();
+        let mc = comp_rows.len();
+        let width = gc + mc;
+        let mut tableau = vec![0.0; mc * width];
+        let mut rhs = vec![0.0; mc];
+        for (local_i, &i) in comp_rows.iter().enumerate() {
+            rhs[local_i] = available[i] / row_scale[i];
+            tableau[local_i * width + gc + local_i] = 1.0;
+        }
+        for (local_gi, &gi) in comp_groups.iter().enumerate() {
+            for &(i, coefficient) in &group_rows[gi] {
+                if let Ok(local_i) = comp_rows.binary_search(&i) {
+                    tableau[local_i * width + local_gi] = coefficient / row_scale[i];
+                }
+            }
+        }
+        let comp_values: Vec<f64> = comp_groups.iter().map(|&gi| group_values[gi]).collect();
+        let comp_max_pivots = if max_pivots == 0 {
             None
         } else {
-            Some(max_pivots as usize)
-        },
-    )?;
+            Some(
+                ((max_pivots as usize)
+                    .saturating_mul(gc + mc)
+                    .saturating_add(g + m - 1)
+                    / (g + m))
+                    .max(1),
+            )
+        };
+        let (comp_fractions, comp_non_converged) =
+            solve_tableau(gc, mc, tableau, rhs, &comp_values, comp_max_pivots)?;
+        non_converged |= comp_non_converged;
+        for (local_gi, &gi) in comp_groups.iter().enumerate() {
+            fractions[gi] = comp_fractions[local_gi];
+        }
+    }
     let mut result = vec![0.0; n];
     for (gi, cols) in members.iter().enumerate() {
         for &j in cols {
@@ -479,4 +583,132 @@ fn solve_tableau(
         }
     }
     Ok((result, true))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn compare_solvers(values: &[f64], rows: &[(f64, Vec<f64>)], compare_values: bool) {
+        let n = values.len();
+        let mut col_ptr = vec![0];
+        let mut row_idx = Vec::new();
+        let mut coefficients = Vec::new();
+        for j in 0..n {
+            for (i, (_, row)) in rows.iter().enumerate() {
+                if row[j] != 0.0 {
+                    row_idx.push(i as u32);
+                    coefficients.push(row[j]);
+                }
+            }
+            col_ptr.push(row_idx.len() as u32);
+        }
+        let available: Vec<f64> = rows.iter().map(|(amount, _)| *amount).collect();
+        let sparse =
+            feasible_production_sparse(&col_ptr, &row_idx, &coefficients, &available, values, 0)
+                .unwrap();
+        let dense = feasible_production(&FeasibilityInput {
+            activities: values
+                .iter()
+                .enumerate()
+                .map(|(j, &value)| Activity {
+                    id: j.to_string(),
+                    value,
+                })
+                .collect(),
+            constraints: rows
+                .iter()
+                .map(|(amount, row)| Constraint {
+                    available: *amount,
+                    coefficients: row.clone(),
+                })
+                .collect(),
+            maximum_pivots: None,
+        })
+        .unwrap();
+        assert_eq!(sparse[n], if dense.non_converged { 1.0 } else { 0.0 });
+        let sparse_objective: f64 = sparse[..n]
+            .iter()
+            .zip(values)
+            .map(|(fraction, value)| fraction * value)
+            .sum();
+        let dense_objective: f64 = dense
+            .values
+            .iter()
+            .zip(values)
+            .map(|(fraction, value)| fraction * value)
+            .sum();
+        assert!((sparse_objective - dense_objective).abs() < 1e-8);
+        for (i, (amount, row)) in rows.iter().enumerate() {
+            let used: f64 = row
+                .iter()
+                .zip(&sparse)
+                .map(|(coefficient, fraction)| coefficient * fraction)
+                .sum();
+            assert!(used <= amount + 1e-8, "row {i}: {used} > {amount}");
+        }
+        if compare_values {
+            for j in 0..n {
+                assert!(
+                    (sparse[j] - dense.values[j]).abs() < 1e-8,
+                    "activity {j}: {} != {}",
+                    sparse[j],
+                    dense.values[j]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn disconnected_multi_row_components_match_dense() {
+        compare_solvers(
+            &[10.0, 15.0, 8.0, 7.0, 9.0, 6.0],
+            &[
+                (12.0, vec![6.0, 8.0, 4.0, 0.0, 0.0, 0.0]),
+                (10.0, vec![3.0, 6.0, 5.0, 0.0, 0.0, 0.0]),
+                (9.0, vec![0.0, 0.0, 0.0, 5.0, 4.0, 3.0]),
+                (8.0, vec![0.0, 0.0, 0.0, 2.0, 5.0, 6.0]),
+            ],
+            true,
+        );
+    }
+
+    #[test]
+    fn single_row_greedy_components_match_dense() {
+        compare_solvers(
+            &[12.0, 9.0, 6.0, 20.0, 8.0],
+            &[
+                (7.0, vec![4.0, 4.0, 4.0, 0.0, 0.0]),
+                (5.0, vec![0.0, 0.0, 0.0, 4.0, 4.0]),
+            ],
+            true,
+        );
+        compare_solvers(&[4.0, 6.0, 8.0], &[(5.0, vec![2.0, 3.0, 4.0])], false);
+    }
+
+    #[test]
+    fn negative_coefficients_use_simplex() {
+        compare_solvers(&[6.0, 5.0, 4.0], &[(2.0, vec![4.0, -3.0, 2.0])], true);
+    }
+
+    #[test]
+    fn non_binding_positive_rows_and_isolated_groups_match_dense() {
+        compare_solvers(
+            &[8.0, 5.0, 4.0],
+            &[(5.0, vec![4.0, 3.0, 0.0]), (100.0, vec![4.0, 3.0, 2.0])],
+            true,
+        );
+    }
+
+    #[test]
+    fn degenerate_tight_rows_and_identical_columns_match_dense() {
+        compare_solvers(
+            &[5.0, 5.0, 3.0, 2.0],
+            &[
+                (4.0, vec![2.0, 2.0, 2.0, 0.0]),
+                (4.0, vec![2.0, 2.0, 0.0, 2.0]),
+            ],
+            false,
+        );
+    }
 }

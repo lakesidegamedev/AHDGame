@@ -340,6 +340,21 @@ describe("demographicTurnoutTurn", () => {
         100
       );
 
+      expect(db.collectionMocks["statePartyOrg"]!.find.mock.calls[0][1].projection).toMatchObject({
+        treasury: 1,
+        stateTaxRate: 1,
+        organization: 1,
+        registration: 1,
+      });
+      expect(
+        db.collectionMocks["politicalParties"]!.find.mock.calls[0][1].projection
+      ).toMatchObject({
+        treasury: 1,
+        nationalTaxRate: 1,
+        economicPosition: 1,
+        socialPosition: 1,
+      });
+
       const bulkCalls = db.collectionMocks["politicalParties"]!.bulkWrite.mock.calls;
       expect(bulkCalls.length).toBeGreaterThan(0);
       const ops = bulkCalls[0][0] as Array<{
