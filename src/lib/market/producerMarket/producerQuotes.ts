@@ -272,7 +272,8 @@ export function forEachProducerTradeFlowIndexed(
   receipt: ProducerTradeReceipt,
   visitor: ProducerTradeFlowIndexedVisitor,
   accountId?: string,
-  buyerAccountIds?: ReadonlySet<string>
+  buyerAccountIds?: ReadonlySet<string>,
+  contractSuppliersByBuyerCommodity?: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
 ): void {
   const ordersArr = receipt.orders;
   const orderCount = ordersArr.length;
@@ -365,6 +366,21 @@ export function forEachProducerTradeFlowIndexed(
     }
     offerBookId[i] = bId;
     bookOfferIdxs[bId]!.push(i);
+  }
+  const contractSupplierIndices = new Map<string, Map<string, Set<number>>>();
+  if (contractSuppliersByBuyerCommodity) {
+    for (const [buyer, byCommodity] of contractSuppliersByBuyerCommodity) {
+      const indexed = new Map<string, Set<number>>();
+      for (const [commodity, suppliers] of byCommodity) {
+        const ids = new Set<number>();
+        for (const supplier of suppliers) {
+          const index = accountIdxById.get(supplier);
+          if (index !== undefined) ids.add(index);
+        }
+        indexed.set(commodity, ids);
+      }
+      contractSupplierIndices.set(buyer, indexed);
+    }
   }
 
   const poolCount = poolWeightArr.length;
@@ -591,14 +607,30 @@ export function forEachProducerTradeFlowIndexed(
 
     if (
       buyerAccountIds &&
-      !buyerAccountIds.has(order.accountId) &&
       canPool &&
       atPostedPrice &&
       fill.ownTier == null &&
       !fill.skipOutsideFirst
     ) {
       const poolId = poolIdByKey.get(`${order.commodity}\0${order.book}\0${fill.unitPrice}`);
-      if (poolId !== undefined && !poolAccounts.get(poolId)!.has(orderAccountIdx[ordIdx]!)) {
+      const accounts = poolId === undefined ? undefined : poolAccounts.get(poolId);
+      let contractSupplierInPool = false;
+      if (accounts && contractSuppliersByBuyerCommodity && buyerAccountIds.has(order.accountId)) {
+        for (const supplier of contractSupplierIndices.get(order.accountId)?.get(order.commodity) ??
+          []) {
+          if (accounts.has(supplier)) {
+            contractSupplierInPool = true;
+            break;
+          }
+        }
+      }
+      if (
+        poolId !== undefined &&
+        accounts &&
+        !accounts.has(orderAccountIdx[ordIdx]!) &&
+        (!buyerAccountIds.has(order.accountId) ||
+          (contractSuppliersByBuyerCommodity !== undefined && !contractSupplierInPool))
+      ) {
         const total = Math.max(0, poolWeight[poolId]! + poolCorr[poolId]!) * poolFactor[poolId]!;
         if (total > 0) poolTake(poolId, Math.min(reserved, total));
         continue;

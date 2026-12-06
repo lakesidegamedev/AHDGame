@@ -3,7 +3,12 @@ import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
 import type { GameState } from "@/lib/db/types";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { type SettleableSupplyAgreement, settleSupplyAgreements } from "./settleSupplyAgreements";
+import {
+  type SettleableSupplyAgreement,
+  type SettledPremium,
+  settleSupplyAgreements,
+} from "./settleSupplyAgreements";
+import { loadSupplyPlanParts, type SupplyCashPlanManifest } from "./supplyAgreementPlan";
 import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import { fundedSupplySettlementSummary } from "./rules/contractFundedDeliveries";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
@@ -66,6 +71,7 @@ import {
 } from "./resume/journal";
 import { resilienceStageOf } from "./resume/rules";
 import { runInLanes } from "@/lib/turn/settlementLanes";
+import { substepMarker } from "@/lib/observability/phaseSubsteps";
 
 // Optional sim-run salt, same convention as nppActionProcessing.ts's RNG.
 export const CORP_TURN_RNG_SALT = workerConfig.simRngSalt() ? `:${workerConfig.simRngSalt()}` : "";
@@ -84,90 +90,104 @@ export async function insertNppNewSectors(
 }
 
 /** Sends capacity notices, writes audits, pays dividends and settles payouts; returns per-character currency income. */
-export async function settleCorporationTurnPayouts({
-  capacityBindingEvents,
-  lookups,
-  turn,
-  nppNewSectors,
-  db,
-  profitMarginByCorpId,
-  mark,
-  now,
-  gameState,
-  currentYear,
-  corpSnapshots,
-  corpAuditEntries,
-  market,
-  fundDividendAccruals,
-  corpDividendPaymentsAnchorByCorpId,
-  corpDividendPaymentsAnchorByCorpCurrency,
-  corpDividendTaxedAtSourceAnchorByCorpId,
-  thresholds,
-  supplyAgreementsEnabled,
-  supplyProjectionsResumed,
-  settleableAgreements,
-  contractSettlementByCorp,
-  buyerDemandByCorpCommodity,
-  producedByCorpCommodity,
-  achievableByCorpCommodity,
-  fundedTradeReceipt,
-  domesticIncomeByCountry,
-  foreignIncomeByCountry,
-  domesticIncomeByOperatingState,
-  foreignIncomeByOperatingState,
-  growthInvestmentByOperatingState,
-  ceoSalaryPayments,
-  dividendPayments,
-  capitalDividendPayments,
-  passThroughTaxedDividendPayments,
-  forexEnabled,
-  resilienceStage,
-}: {
-  capacityBindingEvents: {
-    sectorId: string;
-    corporationId: string;
-    stateId: string;
-    bindingResource: ExtractableResource;
-    utilization: number;
-  }[];
-  lookups: CorporationLookups;
-  turn: number | undefined;
-  nppNewSectors: (Omit<CorporateSector, "_id"> & { _id: ObjectId })[];
-  db: Db;
-  profitMarginByCorpId: Map<string, number>;
-  mark: (label: string) => void;
-  now: Date;
-  gameState: GameState | null;
-  currentYear: number | undefined;
-  corpSnapshots: CorpSnapshot[];
-  corpAuditEntries: ActionAuditInput[];
-  market: MarketContext;
-  fundDividendAccruals: FundDividendAccrual[];
-  corpDividendPaymentsAnchorByCorpId: Map<string, number>;
-  corpDividendPaymentsAnchorByCorpCurrency: Map<string, Map<CurrencyCode, number>>;
-  corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
-  thresholds: TxThresholds;
-  supplyAgreementsEnabled: boolean;
-  supplyProjectionsResumed?: boolean;
-  settleableAgreements: SettleableSupplyAgreement[] | undefined;
-  contractSettlementByCorp: Map<string, Map<string, number>>;
-  buyerDemandByCorpCommodity: Map<string, Map<string, number>> | undefined;
-  producedByCorpCommodity: Map<string, Map<string, number>>;
-  achievableByCorpCommodity: Map<string, Map<string, number | null>>;
-  /** This turn's settled funded trades; present only on a funded producer turn. */
-  fundedTradeReceipt?: ProducerTradeReceipt;
-  domesticIncomeByCountry: Map<string, number>;
-  foreignIncomeByCountry: Map<string, number>;
-  domesticIncomeByOperatingState: Map<string, number>;
-  foreignIncomeByOperatingState: Map<string, number>;
-  growthInvestmentByOperatingState: Map<string, number>;
-  ceoSalaryPayments: Map<string, Map<CurrencyCode, number>>;
-  dividendPayments: Map<string, Map<CurrencyCode, number>>;
-  capitalDividendPayments: Map<string, Map<CurrencyCode, number>>;
-  passThroughTaxedDividendPayments: Map<string, Map<CurrencyCode, number>>;
-  forexEnabled: boolean;
-  resilienceStage?: number;
-}) {
+export async function settleCorporationTurnPayouts(
+  args: Parameters<typeof settleCorporationTurnPayoutsWork>[0]
+) {
+  const nonCharacterDividendTxTasks: Promise<void>[] = [];
+  try {
+    return await settleCorporationTurnPayoutsWork(args, nonCharacterDividendTxTasks);
+  } finally {
+    await Promise.all(nonCharacterDividendTxTasks);
+  }
+}
+
+async function settleCorporationTurnPayoutsWork(
+  {
+    capacityBindingEvents,
+    lookups,
+    turn,
+    nppNewSectors,
+    db,
+    profitMarginByCorpId,
+    mark,
+    now,
+    gameState,
+    currentYear,
+    corpSnapshots,
+    corpAuditEntries,
+    market,
+    fundDividendAccruals,
+    corpDividendPaymentsAnchorByCorpId,
+    corpDividendPaymentsAnchorByCorpCurrency,
+    corpDividendTaxedAtSourceAnchorByCorpId,
+    thresholds,
+    supplyAgreementsEnabled,
+    supplyProjectionsResumed,
+    settleableAgreements,
+    contractSettlementByCorp,
+    buyerDemandByCorpCommodity,
+    producedByCorpCommodity,
+    achievableByCorpCommodity,
+    fundedTradeReceipt,
+    domesticIncomeByCountry,
+    foreignIncomeByCountry,
+    domesticIncomeByOperatingState,
+    foreignIncomeByOperatingState,
+    growthInvestmentByOperatingState,
+    ceoSalaryPayments,
+    dividendPayments,
+    capitalDividendPayments,
+    passThroughTaxedDividendPayments,
+    forexEnabled,
+    resilienceStage,
+  }: {
+    capacityBindingEvents: {
+      sectorId: string;
+      corporationId: string;
+      stateId: string;
+      bindingResource: ExtractableResource;
+      utilization: number;
+    }[];
+    lookups: CorporationLookups;
+    turn: number | undefined;
+    nppNewSectors: (Omit<CorporateSector, "_id"> & { _id: ObjectId })[];
+    db: Db;
+    profitMarginByCorpId: Map<string, number>;
+    mark: (label: string) => void;
+    now: Date;
+    gameState: GameState | null;
+    currentYear: number | undefined;
+    corpSnapshots: CorpSnapshot[];
+    corpAuditEntries: ActionAuditInput[];
+    market: MarketContext;
+    fundDividendAccruals: FundDividendAccrual[];
+    corpDividendPaymentsAnchorByCorpId: Map<string, number>;
+    corpDividendPaymentsAnchorByCorpCurrency: Map<string, Map<CurrencyCode, number>>;
+    corpDividendTaxedAtSourceAnchorByCorpId: Map<string, number>;
+    thresholds: TxThresholds;
+    supplyAgreementsEnabled: boolean;
+    supplyProjectionsResumed?: boolean;
+    settleableAgreements: SettleableSupplyAgreement[] | undefined;
+    contractSettlementByCorp: Map<string, Map<string, number>>;
+    buyerDemandByCorpCommodity: Map<string, Map<string, number>> | undefined;
+    producedByCorpCommodity: Map<string, Map<string, number>>;
+    achievableByCorpCommodity: Map<string, Map<string, number | null>>;
+    /** This turn's settled funded trades; present only on a funded producer turn. */
+    fundedTradeReceipt?: ProducerTradeReceipt;
+    domesticIncomeByCountry: Map<string, number>;
+    foreignIncomeByCountry: Map<string, number>;
+    domesticIncomeByOperatingState: Map<string, number>;
+    foreignIncomeByOperatingState: Map<string, number>;
+    growthInvestmentByOperatingState: Map<string, number>;
+    ceoSalaryPayments: Map<string, Map<CurrencyCode, number>>;
+    dividendPayments: Map<string, Map<CurrencyCode, number>>;
+    capitalDividendPayments: Map<string, Map<CurrencyCode, number>>;
+    passThroughTaxedDividendPayments: Map<string, Map<CurrencyCode, number>>;
+    forexEnabled: boolean;
+    resilienceStage?: number;
+  },
+  nonCharacterDividendTxTasks: Promise<void>[]
+) {
   const journal: JournalContext = {
     db,
     stage: resilienceStageOf({ turnResilienceStage: resilienceStage }),
@@ -321,6 +341,8 @@ export async function settleCorporationTurnPayouts({
       exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
       corpById: lookups.corpById,
       thresholds,
+      onNonCharacterTxTask:
+        journal.stage < 2 ? (task) => nonCharacterDividendTxTasks.push(task) : undefined,
     })
   );
   mark("fundDividends");
@@ -344,6 +366,7 @@ export async function settleCorporationTurnPayouts({
     );
 
   mark("corpDividends");
+  const supplyStep = substepMarker();
   // Phase 3c2: settle bilateral supply-agreement price premiums (contract-for-
   // difference) after operating income is on liquidCapital. Conserves cash: the
   // supplier is credited and the buyer debited the same ₳ premium delta.
@@ -351,7 +374,12 @@ export async function settleCorporationTurnPayouts({
     try {
       const legacyStep =
         journal.stage >= 2 && (await readJournal(journal))?.phases?.supplyAgreementSettlement;
-      const { settledCount, settledPremiums } = await runJournaledStepWithOutput(
+      let freshSettledPremiums: SettledPremium[] | undefined;
+      const supplyOutput: {
+        settledCount: number;
+        settledPremiums?: SettledPremium[];
+        manifest?: SupplyCashPlanManifest;
+      } = await runJournaledStepWithOutput(
         journal,
         legacyStep ? "supplyAgreementSettlement" : "supplyAgreementSettlementV2",
         legacyStep ? "refuse" : "rerun",
@@ -359,6 +387,7 @@ export async function settleCorporationTurnPayouts({
           const fundedSupplySummary = fundedTradeReceipt
             ? fundedSupplySettlementSummary(fundedTradeReceipt, settleableAgreements)
             : undefined;
+          supplyStep.mark("supply.fundedSummary");
           const settled = await settleSupplyAgreements({
             db,
             lookups,
@@ -378,9 +407,23 @@ export async function settleCorporationTurnPayouts({
             pendingProjectionsResumed: supplyProjectionsResumed,
             defer: deferAfterTurn,
           });
-          return { settledCount: settled.settledCount, settledPremiums: settled.settledPremiums };
+          supplyStep.mark("supply.settlement");
+          freshSettledPremiums = settled.settledPremiums;
+          return { settledCount: settled.settledCount, manifest: settled.manifest };
         }
       );
+      supplyStep.mark("supply.journalOutput");
+      if (!freshSettledPremiums && !supplyOutput.settledPremiums && !supplyOutput.manifest)
+        throw new Error("Supply settlement journal output is incomplete");
+      const settledCount = supplyOutput.settledCount;
+      const settledPremiums =
+        freshSettledPremiums ??
+        supplyOutput.settledPremiums ??
+        (supplyOutput.manifest
+          ? (await loadSupplyPlanParts(db, supplyOutput.manifest)).flatMap(
+              (part) => part.settledPremiums
+            )
+          : []);
       if (settledCount > 0) {
         console.log(`[corporationTurn] settled ${settledCount} supply-agreement premium(s)`);
       }
@@ -422,6 +465,7 @@ export async function settleCorporationTurnPayouts({
                 ratesByCurrency: lookups.exchangeRatesByCurrency,
               }
             );
+            supplyStep.mark("supply.transferPricingAudit");
             if (tp.auditsAssessed > 0) {
               logger.info(
                 "corporationTurn",

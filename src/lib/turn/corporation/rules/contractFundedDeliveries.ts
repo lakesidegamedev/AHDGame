@@ -12,6 +12,7 @@
 
 import { producerTradeFlows, type ProducerTradeReceipt } from "@/lib/market/producerMarket/rules";
 import { forEachProducerTradeFlowIndexed } from "@/lib/market/producerMarket/producerQuotes";
+import { summarizeProducerTradeFlows } from "@/lib/market/producerMarket/tradeFlowSummary";
 
 /** One settled supplier-level trade, as replayed from the funded receipt. */
 export interface FundedContractTrade {
@@ -217,9 +218,7 @@ export function realisedSupplierPrices(
   return out;
 }
 
-/**
- * Computes active agreement flows and supplier prices in one receipt replay.
- */
+/** Computes active agreement flows and reuses the receipt's supplier prices. */
 export function fundedSupplySettlementSummary(
   receipt: ProducerTradeReceipt,
   agreements: readonly FundedDeliveryAgreement[]
@@ -229,7 +228,7 @@ export function fundedSupplySettlementSummary(
 } {
   const cached = settlementSummaryCache.get(receipt)?.get(agreements);
   if (cached) return cached;
-  const realisedPrices = new Map<string, Map<string, number>>();
+  const realisedPrices = summarizeProducerTradeFlows(receipt).realisedSupplierPrices;
   const pairFlows = new Map<string, number>();
   const remember = () => {
     const result = { pairFlows, realisedPrices };
@@ -244,7 +243,14 @@ export function fundedSupplySettlementSummary(
     string,
     Map<string, Map<string, { total: string; local: Map<string, string> }>>
   >();
+  const suppliersByBuyerCommodity = new Map<string, Map<string, Set<string>>>();
   for (const a of agreements) {
+    let byCommodityForBuyer = suppliersByBuyerCommodity.get(a.buyerCorpId);
+    if (!byCommodityForBuyer)
+      suppliersByBuyerCommodity.set(a.buyerCorpId, (byCommodityForBuyer = new Map()));
+    let suppliers = byCommodityForBuyer.get(a.commodity);
+    if (!suppliers) byCommodityForBuyer.set(a.commodity, (suppliers = new Set()));
+    suppliers.add(a.supplierCorpId);
     let byBuyer = pairIndex.get(a.supplierCorpId);
     if (!byBuyer) pairIndex.set(a.supplierCorpId, (byBuyer = new Map()));
     let byCommodity = byBuyer.get(a.buyerCorpId);
@@ -264,19 +270,13 @@ export function fundedSupplySettlementSummary(
       );
   }
 
-  const offerSaleUnits = new Float64Array(receipt.offers.length);
-  const offerSaleAmount = new Float64Array(receipt.offers.length);
   forEachProducerTradeFlowIndexed(
     receipt,
-    (isSale, offerIdx, orderIdx, units, _unitPrice, amount) => {
+    (isSale, offerIdx, orderIdx, units) => {
       const offer = receipt.offers[offerIdx]!;
       const order = receipt.orders[orderIdx]!;
       if (!isSale || offer.accountId === order.accountId) return;
       if (!(Number.isFinite(units) && units > 0)) return;
-      if (Number.isFinite(amount) && amount > 0) {
-        offerSaleUnits[offerIdx] = offerSaleUnits[offerIdx]! + units;
-        offerSaleAmount[offerIdx] = offerSaleAmount[offerIdx]! + amount;
-      }
       const keys = pairIndex.get(offer.accountId)?.get(order.accountId)?.get(order.commodity);
       if (!keys) return;
       pairFlows.set(keys.total, (pairFlows.get(keys.total) ?? 0) + units);
@@ -284,32 +284,10 @@ export function fundedSupplySettlementSummary(
       if (localKey) {
         pairFlows.set(localKey, (pairFlows.get(localKey) ?? 0) + units);
       }
-    }
+    },
+    undefined,
+    new Set(agreements.map((a) => a.buyerCorpId)),
+    suppliersByBuyerCommodity
   );
-
-  const priceSums = new Map<string, Map<string, { units: number; amount: number }>>();
-  const addPrice = (supplier: string, scope: string, units: number, amount: number) => {
-    let byScope = priceSums.get(supplier);
-    if (!byScope) priceSums.set(supplier, (byScope = new Map()));
-    let row = byScope.get(scope);
-    if (!row) byScope.set(scope, (row = { units: 0, amount: 0 }));
-    row.units += units;
-    row.amount += amount;
-  };
-  for (let i = 0; i < receipt.offers.length; i++) {
-    const units = offerSaleUnits[i]!;
-    const amount = offerSaleAmount[i]!;
-    if (!(units > 0 && amount > 0)) continue;
-    const offer = receipt.offers[i]!;
-    addPrice(offer.accountId, offer.commodity, units, amount);
-    if (offer.stateId)
-      addPrice(offer.accountId, `${offer.commodity}@${offer.stateId}`, units, amount);
-  }
-  for (const [supplier, byScope] of priceSums) {
-    const prices = new Map<string, number>();
-    for (const [scope, row] of byScope) prices.set(scope, row.amount / row.units);
-    realisedPrices.set(supplier, prices);
-  }
-
   return remember();
 }
