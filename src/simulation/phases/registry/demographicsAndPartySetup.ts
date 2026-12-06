@@ -50,7 +50,12 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
             undefined,
             undefined,
             newTurn,
-            db
+            db,
+            {
+              expectedWorldId: context.gameState?.worldEpochId,
+              resetWorldId: context.gameState?.resetWorldId,
+              preset: context.gameState?.preset,
+            }
           )
         );
         await runtime.runPhase("partyOrgTurn", () => processPartyOrgTurn(newTurn, realNow));

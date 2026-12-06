@@ -19,22 +19,9 @@ export interface RefitResult {
 }
 
 /**
- * Per-turn: bring under-equipped units up to standard from the national arsenal.
- *
- * This is what makes a unit raised against an empty store start at lower
- * quality and build up over time. Combat reads `equipment` via
- * `computeEffectivePower` (`1 + eqAvg × 0.03`), which otherwise only moves at
- * seed and recruit.
- *
- * Refits nearest-to-complete first: with scarce stock, this yields some
- * combat-worthy formations rather than raising every unit a little and leaving
- * none effective (same reasoning as `reinforceUnit`).
- *
- * Runs for EVERY country with units, defence seat or not, following
- * `applyReinforcement`: exempting one army would be a standing asymmetry.
- *
- * Deliberately does NOT raise `techTier`: topping up a legacy formation's racks
- * does not modernise it. Tier upgrades remain the paid route.
+ * Issue available materiel to under-equipped units after paid repair.
+ * Fit the nearest-to-complete formations first so scarce stock restores
+ * combat capability. Equipment refit leaves each formation's tech tier intact.
  */
 async function applyDefenceRefitInTransaction(db: Db, countryId: string): Promise<RefitResult> {
   const unitsCol = getMilitaryUnitsCollection(db);
@@ -49,7 +36,7 @@ async function applyDefenceRefitInTransaction(db: Db, countryId: string): Promis
   if (units.length === 0) return { unitsRefitted: 0, lotsUsed: 0 };
 
   const arsenal = await getNationalArsenal(db, countryId);
-  // Nothing in store anywhere — skip before touching a single unit.
+  // Nothing in store anywhere - skip before touching a single unit.
   if (!Object.values(arsenal.stock).some((v) => v > 0)) {
     return { unitsRefitted: 0, lotsUsed: 0 };
   }
@@ -123,14 +110,16 @@ export async function applyDefenceRefit(
   db: Db,
   countryId: string,
   _knownUnits?: MilitaryUnit[],
-  turn?: number
+  turn?: number,
+  preloaded?: { hasEligibleWork: boolean; expectedWorldId?: string }
 ): Promise<RefitResult> {
+  if (preloaded?.hasEligibleWork === false) return { unitsRefitted: 0, lotsUsed: 0 };
   const settledTurn = turn ?? (await getCurrentTurn(db));
   return withTurnValueSettlement(
     db,
     "defence-refit",
     settledTurn,
     (db) => applyDefenceRefitInTransaction(db, countryId),
-    { sourceKey: `${countryId}:${settledTurn}` }
+    { sourceKey: `${countryId}:${settledTurn}`, expectedWorldId: preloaded?.expectedWorldId }
   );
 }

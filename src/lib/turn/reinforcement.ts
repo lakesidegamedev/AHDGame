@@ -4,7 +4,18 @@ import type { ClientSession, Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
 import { getNationalManpower, setNationalManpower } from "@/lib/db/collections/nationalManpower";
-import { reinforceUnit, manpowerCeiling } from "@/lib/military/manpower";
+import {
+  manpowerCeiling,
+  reinforceUnit,
+  RESERVE_LAW_BY_COUNTRY,
+  resolveConscriptionStance,
+  stanceForReserveLevel,
+  type ConscriptionStance,
+} from "@/lib/military/manpower";
+import type { NationalManpower } from "@/lib/db/types/nationalManpower";
+import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import { getLaw } from "@/lib/politicalLegislation/catalog";
+import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { resolveConscriptionStanceFor } from "@/lib/military/conscriptionLaw";
 import { ATTRITION } from "@/lib/military/config";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
@@ -16,7 +27,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
  * Per-turn replacement flow: regenerate the nation's manpower pool from its population
  * and conscription stance, then top up under-strength units and decrement the pool.
  *
- * Runs for EVERY country, including those with no defense seat — simulated nations must
+ * Runs for EVERY country, including those with no defense seat - simulated nations must
  * sustain their forces too. That is why this is not folded into applyMilitaryForceEffects,
  * whose first act is to return early when there is no defense position.
  */
@@ -24,8 +35,10 @@ export async function applyReinforcement(
   db: Db,
   countryId: string,
   _knownUnits?: MilitaryUnit[],
-  currentTurn?: number
+  currentTurn?: number,
+  preloaded?: { population: number; hasEligibleWork: boolean; expectedWorldId?: string }
 ): Promise<{ regenerated: number; reinforced: number; drawn: number }> {
+  if (preloaded?.hasEligibleWork === false) return { regenerated: 0, reinforced: 0, drawn: 0 };
   const turn =
     currentTurn ??
     (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }))
@@ -35,28 +48,30 @@ export async function applyReinforcement(
     db,
     "military-reinforcement",
     turn,
-    (db) => reinforceInTransaction(db, countryId),
-    { sourceKey: `${countryId}:${turn}` }
+    (db) => reinforceInTransaction(db, countryId, preloaded?.population),
+    { sourceKey: `${countryId}:${turn}`, expectedWorldId: preloaded?.expectedWorldId }
   );
 }
 
 async function reinforceInTransaction(
   db: Db,
-  countryId: string
+  countryId: string,
+  knownPopulation?: number
 ): Promise<{ regenerated: number; reinforced: number; drawn: number }> {
   const stance = await resolveConscriptionStanceFor(db, countryId);
 
-  // The roster and pool share one snapshot, so delivery cannot overwrite newer losses.
-  const states = await statesCollection<{ population?: number }>(db)
-    .find({ countryId: countryId as CountryId }, { projection: { population: 1 } })
-    .toArray();
-  const population = states.reduce((a, s) => a + (s.population ?? 0), 0);
-  const cap = manpowerCeiling(population, stance.poolMult);
-  const regen = Math.floor(population * ATTRITION.manpowerRegenFraction * stance.poolMult);
+  const population =
+    knownPopulation ??
+    (
+      await statesCollection<{ population?: number }>(db)
+        .find({ countryId: countryId as CountryId }, { projection: { population: 1 } })
+        .toArray()
+    ).reduce((a, s) => a + (s.population ?? 0), 0);
 
+  // The roster and pool share one snapshot so replacements account for recent losses.
   const apply = async (session?: ClientSession) => {
     const { pool, mode } = await getNationalManpower(db, countryId, session);
-    let available = Math.min(cap, pool + regen);
+    let available = availableManpower(population, stance, pool);
     const regenerated = Math.max(0, available - pool);
 
     if (mode === "off") {
@@ -97,4 +112,68 @@ async function reinforceInTransaction(
     return { regenerated, reinforced: ops.length, drawn };
   };
   return apply(boundSession(db));
+}
+
+function availableManpower(population: number, stance: ConscriptionStance, pool: number): number {
+  const cap = manpowerCeiling(population, stance.poolMult);
+  const regen = Math.floor(population * ATTRITION.manpowerRegenFraction * stance.poolMult);
+  return Math.min(cap, pool + regen);
+}
+
+export async function loadReinforcementStances(
+  db: Db,
+  countries: readonly string[]
+): Promise<Map<string, ConscriptionStance>> {
+  const lawIds = Object.values(RESERVE_LAW_BY_COUNTRY);
+  const [policies, carriedLaws] = await Promise.all([
+    statePoliciesCollection(db)
+      .find(
+        { scope: "national", legislationTypeId: { $in: lawIds } },
+        { projection: { legislationTypeId: 1, policyOptionIndex: 1 } }
+      )
+      .toArray(),
+    legislationTypesCollection<{ _id: string; countryScope?: string }>(db)
+      .find({ _id: { $in: lawIds } }, { projection: { _id: 1, countryScope: 1 } })
+      .toArray(),
+  ]);
+  const recorded = new Map<string, number>();
+  for (const policy of policies) {
+    if (!recorded.has(policy.legislationTypeId)) {
+      recorded.set(policy.legislationTypeId, policy.policyOptionIndex);
+    }
+  }
+  const carriedByScope = new Map<string, string>();
+  for (const law of carriedLaws) {
+    if (law.countryScope && !carriedByScope.has(law.countryScope)) {
+      carriedByScope.set(law.countryScope, law._id);
+    }
+  }
+  return new Map(
+    countries.map((countryId) => {
+      const lawId =
+        RESERVE_LAW_BY_COUNTRY[countryId] ?? carriedByScope.get(countryId.toLowerCase());
+      if (!lawId) return [countryId, resolveConscriptionStance(countryId)];
+      const law = getLaw(lawId);
+      const level = recorded.get(lawId);
+      const baseline =
+        law && law.kind !== "tax" && law.allowedScope !== "regional" ? (law.baselineLevel ?? 0) : 0;
+      return [countryId, stanceForReserveLevel(typeof level === "number" ? level : baseline)];
+    })
+  );
+}
+
+export function hasReinforcementWork(
+  population: number,
+  stance: ConscriptionStance,
+  manpower: Pick<NationalManpower, "pool" | "mode"> | undefined,
+  units: Pick<MilitaryUnit, "domain" | "type" | "personnel" | "vet" | "xp">[]
+): boolean {
+  const { pool, mode } = manpower ?? { pool: 0, mode: "trained" };
+  const available = availableManpower(population, stance, pool);
+  if (mode === "off") return available > pool;
+  const effectiveMode = mode === "conscript" && !stance.conscriptAllowed ? "trained" : mode;
+  return (
+    available !== pool ||
+    units.some((unit) => reinforceUnit(unit, effectiveMode, available).drawn > 0)
+  );
 }

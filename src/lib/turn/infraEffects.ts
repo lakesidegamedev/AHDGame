@@ -44,9 +44,11 @@ export async function applyInfraEffects(
   countryId: string,
   positionId: string,
   bucket: { national: Record<string, number>; regional: Record<string, Record<string, number>> },
-  currentTurn: number
+  currentTurn: number,
+  preloaded?: { hasActiveProjects: boolean; expectedWorldId?: string }
 ): Promise<void> {
   if (!resolveInfraPosition(countryId, positionId)) return;
+  if (preloaded?.hasActiveProjects === false) return;
   const settled = await withTurnValueSettlement(
     db,
     "infrastructure-effects",
@@ -59,7 +61,10 @@ export async function applyInfraEffects(
       await calculateInfraEffects(db, countryId, positionId, output, currentTurn);
       return output;
     },
-    { sourceKey: `${countryId}:${positionId}:${currentTurn}` }
+    {
+      sourceKey: `${countryId}:${positionId}:${currentTurn}`,
+      expectedWorldId: preloaded?.expectedWorldId,
+    }
   );
   for (const [key, value] of Object.entries(settled.national))
     bucket.national[key] = (bucket.national[key] ?? 0) + value;
@@ -97,7 +102,7 @@ async function calculateInfraEffects(
     }
   }
 
-  // 2. National budget tilt — committed spend (millions) vs envelope (absolute → millions).
+  // 2. National budget tilt - committed spend (millions) vs envelope (absolute → millions).
   const agg = aggregateInfra(projects);
   const envelopeM = (await resolveInfraEnvelope(db, countryId)) / INFRA_UPKEEP_UNIT;
   if (envelopeM > 0) {

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Db } from "mongodb";
+import { ObjectId, type Db, type AnyBulkWriteOperation } from "mongodb";
+import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
+import { resolveSeedRosterUpkeep } from "@/lib/military/seedRosterUpkeepPin";
 import { applyDefenseAppropriation } from "./defenseAppropriationTurn";
 import { emitTx } from "@/lib/financialTxLog/emit";
 
@@ -99,6 +101,40 @@ describe("applyDefenseAppropriation", () => {
     });
   });
 
+  it("settles the preloaded budget and stages the same readiness operations as standalone", async () => {
+    const capture: Capture = { updates: [], unitOps: [] };
+    const settings = { tierSetting: "elevated" };
+    const budget = budgetWith({ ...pot(0, 9), treasuryBalance: 30 });
+    const unit = { ...UNIT, _id: new ObjectId(), readiness: 35 };
+    const standalone = stubDb({ units: [{ ...unit }], budget, setting: settings, capture });
+    const preset = "1953-default";
+    const expected = await applyDefenseAppropriation(standalone, "US", 10, preset);
+
+    const batchedCapture: Capture = { updates: [], unitOps: [] };
+    const batched = stubDb({ units: [], budget: null, capture: batchedCapture });
+    const readinessOps: AnyBulkWriteOperation<MilitaryUnit>[] = [];
+    const result = await applyDefenseAppropriation(
+      batched,
+      "US",
+      10,
+      preset,
+      [unit as MilitaryUnit],
+      0,
+      {
+        settings,
+        budget: budget as NonNullable<Parameters<typeof applyDefenseAppropriation>[6]>["budget"],
+        seedRosterUpkeep: await resolveSeedRosterUpkeep(standalone, preset, "US"),
+        readinessOps,
+      }
+    );
+
+    expect(result).toEqual(expected);
+    expect(batchedCapture.updates).toEqual(capture.updates);
+    expect(batchedCapture.unitOps).toEqual([]);
+    expect(readinessOps).toEqual(capture.unitOps);
+    expect(unit.readiness).toBeGreaterThan(35);
+  });
+
   // A retried turn must not credit the accrual twice.
   it("does not accrue twice for the same turn", async () => {
     const capture: Capture = { updates: [], unitOps: [] };
@@ -122,7 +158,7 @@ describe("applyDefenseAppropriation", () => {
     expect(await applyDefenseAppropriation(db, "US", 10, "1953-default")).toBeNull();
   });
 
-  // No line means no appropriation to charge against — never a guessed charge.
+  // No line means no appropriation to charge against - never a guessed charge.
   it("charges nothing when the country has no usable defence line", async () => {
     const capture: Capture = { updates: [], unitOps: [] };
     const db = stubDb({
@@ -182,7 +218,7 @@ describe("applyDefenseAppropriation", () => {
     const capture: Capture = { updates: [], unitOps: [] };
     const db = stubDb({ units: [UNIT], budget: budgetWith(pot(0, 0)), capture });
     await applyDefenseAppropriation(db, "US", 10, "1953-default");
-    // The accrual is money processTreasuryTurn already deducted — charging it again here
+    // The accrual is money processTreasuryTurn already deducted - charging it again here
     // would double-charge the whole defence line every turn.
     expect(treasurySpends).toHaveLength(0);
   });
@@ -204,7 +240,7 @@ describe("applyDefenseAppropriation", () => {
   });
 });
 
-describe("applyDefenseAppropriation — settlement is race-safe", () => {
+describe("applyDefenseAppropriation - settlement is race-safe", () => {
   // An absolute `$set` of the balance would revert any debit a player's recruit landed
   // between this step's read and its write, minting the unit for free.
   it("applies the turn's net change as an $inc, never the closing balance", async () => {
@@ -224,7 +260,7 @@ describe("applyDefenseAppropriation — settlement is race-safe", () => {
   });
 });
 
-describe("applyDefenseAppropriation — readiness drift", () => {
+describe("applyDefenseAppropriation - readiness drift", () => {
   // Arrears begins only once the overdraft is exhausted: upkeep must exceed one accrual
   // plus one year's floor, i.e. the live roster must run ~89x the seeded one. A merely large
   // force draws the overdraft and reports zero arrears.
@@ -238,7 +274,7 @@ describe("applyDefenseAppropriation — readiness drift", () => {
     }));
 
   // The regression this suite exists for: drift used to live in `applyMilitaryForceEffects`,
-  // which returns early with no defence seat — so FR/IT/ES/SE/TR/BR/GR/FI booked arrears that
+  // which returns early with no defence seat - so FR/IT/ES/SE/TR/BR/GR/FI booked arrears that
   // nothing ever collected on and held full readiness on an unfunded army forever.
   it("suppresses readiness for a SEATLESS country in arrears", async () => {
     const capture: Capture = { updates: [], unitOps: [] };

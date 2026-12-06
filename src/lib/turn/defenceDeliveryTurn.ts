@@ -68,45 +68,38 @@ export { canSupply };
 export interface DeliveryResult {
   lots: number;
   paid: number;
-  /** Contracts that could not deliver â€” retooled plant, foreign supplier, currency mismatch. */
+  /** Contracts that could not deliver - retooled plant, foreign supplier, currency mismatch. */
   stalled: number;
   /** Production cost the suppliers bore on what they delivered. */
   productionCost: number;
 }
 
 /**
- * Per-turn: every active contract delivers what its plant produced into the
- * arsenal, paid for out of the defence appropriation.
+ * Deliver active contracts against the buyer's appropriation, capped by plant
+ * output, remaining lots, available funds and this turn's spending limit.
+ * The delivery and payment commit together, with the turn receipt guarding
+ * against replay.
  *
- * Four caps, in order: plant production; the remaining order; what the
- * appropriation covers (procurement has no overdraft); and what it may pay
- * this turn (no floodgate either). Cap 3 stalls rather than borrowing, since
- * the overdraft exists for upkeep, never new purchases.
- *
- * Recording must precede payment: `applyMoneyMove` claims its key, guards the
- * debit in the write, and reports a refused move having touched nothing, so
- * only the lot record needs unwinding via `reverseContractDelivery`.
- *
- * @param currentYear the world's game YEAR, which gates the tech decades a
- *   corporation may count toward its grade ceiling.
- * @param maxGrade era ceiling on delivered grade, mirroring `MAX_TECH_TIER_BY_ERA`.
+ * @param currentYear Game year used to cap the supplier's technology grade.
+ * @param maxGrade Worldwide ceiling on delivered grade.
  */
 export async function applyDefenceDeliveries(
   db: Db,
   countryId: string,
   currentYear: number,
   maxGrade = 3,
-  currentTurn = 0
+  currentTurn = 0,
+  preloaded?: { hasActiveContracts: boolean; expectedWorldId?: string }
 ): Promise<DeliveryResult> {
-  const contracts = await listActiveContracts(db, countryId);
-  if (contracts.length === 0) return { lots: 0, paid: 0, stalled: 0, productionCost: 0 };
+  if (!(preloaded?.hasActiveContracts ?? (await listActiveContracts(db, countryId)).length > 0))
+    return { lots: 0, paid: 0, stalled: 0, productionCost: 0 };
 
   return withTurnValueSettlement(
     db,
     "defence-deliveries",
     currentTurn,
     (db) => applyDefenceDeliveriesInner(db, countryId, currentYear, maxGrade, currentTurn),
-    { sourceKey: `${countryId}:${currentTurn}` }
+    { sourceKey: `${countryId}:${currentTurn}`, expectedWorldId: preloaded?.expectedWorldId }
   );
 }
 
@@ -549,7 +542,7 @@ async function applyDefenceDeliveriesInner(
   // Stamp what left the market. Output shipped to an arsenal must not also be sold to the
   // world, so this share is deducted from both the plant's revenue and its supply
   // contribution next turn. The turn stamp is what makes it expire on its own when a
-  // contract completes or is cancelled â€” no sweep has to go and clear it.
+  // contract completes or is cancelled - no sweep has to go and clear it.
   if (divertedBySector.size > 0) {
     await (
       await getCorporateSectorsCollection(db)
