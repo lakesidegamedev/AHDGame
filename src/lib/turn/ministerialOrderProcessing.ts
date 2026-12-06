@@ -13,7 +13,7 @@ import {
   type CabinetSourceId,
 } from "@/lib/politicalMetrics/cabinetResidual";
 import {
-  COLLECTION as POLITICAL_CABINET_CONTRIBUTION_COLLECTION,
+  getPoliticalCabinetContributionCollection,
   type CabinetSourceContribution,
   type PoliticalCabinetContributionDoc,
 } from "@/lib/db/collections/politicalCabinetContribution";
@@ -809,9 +809,9 @@ export async function processMinisterialOrders(
   const [actionsRegenerated] = await Promise.all([
     resetMinisterialPools(db, now),
     politicalContributionOps.length > 0
-      ? db
-          .collection<PoliticalCabinetContributionDoc>(POLITICAL_CABINET_CONTRIBUTION_COLLECTION)
-          .bulkWrite(politicalContributionOps, { ordered: false })
+      ? getPoliticalCabinetContributionCollection(db).bulkWrite(politicalContributionOps, {
+          ordered: false,
+        })
       : Promise.resolve(),
     macroMetricsBulkOps.length > 0
       ? macroMetricsCollection(db).bulkWrite(macroMetricsBulkOps, { ordered: false })
