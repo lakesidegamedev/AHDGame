@@ -18,6 +18,20 @@ interface PhaseReceipt<T> {
   projections: [];
   createdAt: Date;
 }
+
+async function loadSettlementWorldId(db: Db): Promise<string> {
+  const state = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { resetWorldId: 1, worldEpochId: 1 } }
+  );
+  return String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
+}
+
+function assertTurnValueSettlementIdentity(phase: string, turn: number): void {
+  if (!/^[a-z][a-z0-9-]*$/.test(phase) || !Number.isSafeInteger(turn) || turn < 0)
+    throw new Error("Invalid turn value settlement identity");
+}
+
 /** Commit a bounded phase's money, projections and completion proof together. */
 export async function withTurnValueSettlement<T>(
   db: Db,
@@ -26,15 +40,8 @@ export async function withTurnValueSettlement<T>(
   work: (db: Db) => Promise<T>,
   identity?: { sourceKey: string; expectedWorldId?: string }
 ): Promise<T> {
-  if (!/^[a-z][a-z0-9-]*$/.test(phase) || !Number.isSafeInteger(turn) || turn < 0)
-    throw new Error("Invalid turn value settlement identity");
-  const state = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { resetWorldId: 1, worldEpochId: 1 } }
-  );
-  const worldId = String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
-  if (identity?.expectedWorldId !== undefined && identity.expectedWorldId !== worldId)
-    throw new Error("World changed before frozen value settlement");
+  assertTurnValueSettlementIdentity(phase, turn);
+  const worldId = identity?.expectedWorldId ?? (await loadSettlementWorldId(db));
   if (identity && (!identity.sourceKey || identity.sourceKey.length > 500))
     throw new Error("Invalid source settlement identity");
   const key = identity
@@ -48,11 +55,7 @@ export async function withTurnValueSettlement<T>(
     receipt.status === "applied";
   try {
     return await withSessionDb(db, async (db) => {
-      const current = await gameStateCollection(db).findOne(
-        { _id: "current" },
-        { projection: { resetWorldId: 1, worldEpochId: 1 } }
-      );
-      if (String(current?.resetWorldId ?? current?.worldEpochId ?? "legacy") !== worldId)
+      if ((await loadSettlementWorldId(db)) !== worldId)
         throw new Error("World changed before turn value settlement");
       const receipts = bankMoneyMovesCollection<PhaseReceipt<T>>(db),
         previous = await receipts.findOne({ _id: key });
@@ -90,13 +93,11 @@ export async function withTurnValueSettlement<T>(
 export async function readTurnValueSettlement<T>(
   db: Db,
   phase: string,
-  turn: number
+  turn: number,
+  expectedWorldId?: string
 ): Promise<{ worldId: string; result?: T; applied: boolean }> {
-  const state = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { resetWorldId: 1, worldEpochId: 1 } }
-  );
-  const worldId = String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
+  assertTurnValueSettlementIdentity(phase, turn);
+  const worldId = expectedWorldId ?? (await loadSettlementWorldId(db));
   const receipt = await bankMoneyMovesCollection<PhaseReceipt<T>>(db).findOne({
     _id: `source-value:${worldId}:${phase}:${turn}`,
   });
@@ -106,8 +107,11 @@ export async function readTurnValueSettlement<T>(
     receipt.phase !== phase ||
     receipt.worldId !== worldId ||
     receipt.turn !== turn ||
+    receipt.sourceKey !== String(turn) ||
     receipt.status !== "applied"
   )
     throw new Error("Turn completion proof requires reconciliation");
+  if (expectedWorldId !== undefined && (await loadSettlementWorldId(db)) !== worldId)
+    throw new Error("World changed before frozen value settlement");
   return { worldId, applied: true, result: receipt.result };
 }
