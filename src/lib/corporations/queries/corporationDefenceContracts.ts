@@ -222,7 +222,7 @@ export async function loadCorporationDefenceContracts(
   const strategyForComponent = new Map<string, string>();
   for (const sector of defenceSectors) {
     for (const comp of componentsForStrategy(sector.strategyId)) {
-      if (!strategyForComponent.has(comp)) strategyForComponent.set(comp, sector.strategyId);
+      if (sector.strategyId && !strategyForComponent.has(comp)) strategyForComponent.set(comp, sector.strategyId);
     }
   }
   // Load price ratios early so the board can show estimated production cost and margin.
