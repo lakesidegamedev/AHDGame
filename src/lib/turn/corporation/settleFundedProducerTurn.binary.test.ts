@@ -7,11 +7,32 @@ import { backgroundSpendForReceipt } from "./settleFundedProducerTurn";
 
 describe("background receipt spending", () => {
   it("matches lazy fill accounting with the binary strides and order indexes", () => {
-    const orders = [
-      { id: "a", accountId: "background-a" },
-      { id: "private", accountId: "private" },
-      { id: "b", accountId: "background-b" },
-    ] as ProducerTradeReceipt["orders"];
+    const orders: ProducerTradeReceipt["orders"] = [
+      {
+        id: "a",
+        accountId: "background-a",
+        commodity: "coal",
+        book: "world",
+        units: 10,
+        maximumUnitPrice: 10,
+      },
+      {
+        id: "private",
+        accountId: "private",
+        commodity: "coal",
+        book: "world",
+        units: 10,
+        maximumUnitPrice: 10,
+      },
+      {
+        id: "b",
+        accountId: "background-b",
+        commodity: "coal",
+        book: "world",
+        units: 10,
+        maximumUnitPrice: 10,
+      },
+    ];
     const fallbackFills = [
       { orderId: "a", kind: "sale", units: 2, unitPrice: 3 },
       { orderId: "private", kind: "sale", units: 10, unitPrice: 5 },
