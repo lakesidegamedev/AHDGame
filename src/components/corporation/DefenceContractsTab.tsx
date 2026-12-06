@@ -178,8 +178,21 @@ export default function DefenceContractsTab({
         </Td>
         <Td align="right">{o.lots.toLocaleString("en-US")}</Td>
         <Td align="right">{formatAmount(o.pricePerLot)}</Td>
-        <Td align="right" className={o.eligible ? "font-medium text-foreground" : "text-muted"}>
+        <Td
+          align="right"
+          className={o.eligible ? "font-medium text-foreground" : "text-muted"}
+          title={
+            o.estimatedCostPerLot != null
+              ? `Estimated build cost: ${formatAmount(o.estimatedCostPerLot * o.lots)} (${formatAmount(o.estimatedCostPerLot)}/lot). Expected margin: ${formatAmount(o.value - o.estimatedCostPerLot * o.lots)} (${Math.round(((o.value - o.estimatedCostPerLot * o.lots) / o.value) * 100)}%).`
+              : undefined
+          }
+        >
           {formatAmount(o.value)}
+          {o.estimatedCostPerLot != null && (
+            <span className="block text-body-sm text-muted">
+              est. margin {formatAmount(o.value - o.estimatedCostPerLot * o.lots)}
+            </span>
+          )}
         </Td>
         <Td align="right" className="text-muted">
           {o.windowTurns} turns

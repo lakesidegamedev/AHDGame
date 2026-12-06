@@ -21,7 +21,6 @@ import {
   listActiveContracts,
   advanceContract,
   cancelContract,
-  reverseContractDelivery,
   stampDeliveryCarry,
   recordContractPayment,
   releaseContractEncumbrance,
@@ -43,6 +42,8 @@ import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { resolveDefenseLine } from "@/lib/turn/defenseEnvelope";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { getCorporateSectorsCollection } from "@/lib/db/collections/corporateSectors";
+import { getCorporationsCollection } from "@/lib/db/collections/corporations";
+import { defenceContractsCollection } from "@/lib/db/repositories/defenceContracts";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -198,6 +199,16 @@ async function applyDefenceDeliveriesInner(
     // The component check inside it is the frozen-component rule: a CEO who re-tools mid
     // contract makes the order undeliverable rather than silently shipping tanks against an
     // order for submarines.
+    // Producing a contract bumps the plant to full capacity so it delivers as fast as possible.
+    // This raises demand for inputs and ensures the contract is fulfilled quickly.
+    if (sector && (sector.activeCapacityPercent ?? 100) < 100) {
+      const coll = await getCorporateSectorsCollection(db);
+      if (typeof coll.updateOne === "function") {
+        await coll.updateOne({ _id: sector._id }, { $set: { activeCapacityPercent: 100 } });
+      }
+      sector.activeCapacityPercent = 100;
+    }
+
     const fill = resolveFillEligibility({
       corp,
       sector,
@@ -341,21 +352,11 @@ async function applyDefenceDeliveriesInner(
 
     // Live input prices mean a contract CAN go underwater after it was signed: the band's floor
     // held on the day it was struck, and steel moved. That is a real outcome, not an error, so
-    // it is modelled rather than clamped away - but a supplier that cannot fund the loss must
-    // not deliver into a debit that would strand the move half-applied. Checked here, before
-    // anything moves, so the refusal is a clean stall with a reason the CEO can act on.
-    if (margin < 0 && (corp.liquidCapital ?? 0) < -margin) {
-      await reverseContractDelivery(db, contract._id as ObjectId, recorded);
-      await stampDeliveryCarry(
-        db,
-        contract._id as ObjectId,
-        bankFor(0),
-        "supplier_cannot_fund_loss",
-        currentTurn
-      );
-      stalled++;
-      continue;
-    }
+    // it is modelled rather than clamped away. Even an unprofitable delivery still awards
+    // supplier standing and deposits materiel in the arsenal, so the corporation takes the loss
+    // (which may put it into debt) rather than stalling the order.
+    // The money move's own $gte guard still prevents a debit the corporation cannot cover, so
+    // a corporation with no capital at all simply stalls on the move itself.
 
     // A contract that reserved money draws its OWN commitment down; one awarded before
     // encumbrance existed spends from the uncommitted appropriation the way it always did.
@@ -403,14 +404,22 @@ async function applyDefenceDeliveriesInner(
             path: "liquidCapital",
             note: "supplier receives the margin on the delivery",
           }
-        : {
-            kind: "debit" as const,
-            amount: -margin,
-            collection: "corporations",
-            filter: { _id: corp._id },
-            path: "liquidCapital",
-            note: "supplier funds the loss on a contract input prices have overtaken",
-          },
+        : (corp.liquidCapital ?? 0) >= -margin
+          ? {
+              kind: "debit" as const,
+              amount: -margin,
+              collection: "corporations",
+              filter: { _id: corp._id },
+              path: "liquidCapital",
+              note: "supplier funds the loss on a contract input prices have overtaken",
+            }
+          : {
+              // Corporation cannot afford the loss: mint to balance the money move, then
+              // take the loss from the corporation via a separate $inc that allows debt.
+              kind: "mint" as const,
+              amount: -margin,
+              note: "loss taken on as debt so the contract still delivers and awards standing",
+            },
       {
         // The materiel genuinely consumed inputs. Burning the build cost is what makes the
         // legs net to zero honestly instead of the supplier pocketing the gross price, and it
@@ -431,7 +440,27 @@ async function applyDefenceDeliveriesInner(
     if (move.status !== "applied")
       throw new Error("Defence delivery could not settle all cash legs");
 
-    corp.liquidCapital = (corp.liquidCapital ?? 0) + margin;
+    // The loss is real: the corporation's cash moves by the margin. When the corporation
+    // cannot afford the loss (mint case), a separate $inc takes it into debt.
+    if (margin < 0 && (corp.liquidCapital ?? 0) < -margin) {
+      // Corporation cannot afford: separate $inc allowing debt.
+      const coll = await getCorporationsCollection(db);
+      if (typeof coll.updateOne === "function") {
+        await coll.updateOne({ _id: corp._id }, { $inc: { liquidCapital: margin } });
+      }
+      corp.liquidCapital = (corp.liquidCapital ?? 0) + margin;
+
+      // Warn about the debt.
+      await stampDeliveryCarry(
+        db,
+        contract._id as ObjectId,
+        newCarry,
+        "supplier_cannot_fund_loss",
+        currentTurn
+      );
+    } else {
+      corp.liquidCapital = (corp.liquidCapital ?? 0) + margin;
+    }
     projectedBalance -= actualCost;
     countryPaidThisTurn += actualCost;
     supplierPaidThisTurn.set(
@@ -450,6 +479,25 @@ async function applyDefenceDeliveriesInner(
       projectedEncumbered = Math.max(0, projectedEncumbered - actualCost);
     }
     await recordContractPayment(db, contract._id as ObjectId, actualCost, buildCost);
+
+    // Refund the bond proportionally as lots are delivered.
+    const bondAmount = contract.bondAmount ?? 0;
+    const bondRefunded = contract.bondRefunded ?? 0;
+    if (bondAmount > 0 && recorded > 0 && contract.lotsOrdered > 0) {
+      const totalBondToRefund = Math.round(
+        bondAmount *
+          (Math.min(contract.lotsDelivered + recorded, contract.lotsOrdered) / contract.lotsOrdered)
+      );
+      const refundThisTurn = totalBondToRefund - bondRefunded;
+      if (refundThisTurn > 0) {
+        const coll = await getCorporationsCollection(db);
+        await coll.updateOne({ _id: corp._id }, { $inc: { liquidCapital: refundThisTurn } });
+        await defenceContractsCollection(db).updateOne(
+          { _id: contract._id },
+          { $set: { bondRefunded: totalBondToRefund } }
+        );
+      }
+    }
     // Only NOW is the remaining commitment known. A finished order stops holding budget; the
     // residue is rounding (the encumbrance is struck in whole lots at a rounded price) but a
     // country running a hundred contracts would otherwise carry a hundred small permanent

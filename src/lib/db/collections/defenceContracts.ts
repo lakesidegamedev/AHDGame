@@ -77,6 +77,8 @@ export async function awardContract(
     gradeCeiling?: number;
     /** Production lines the order starts with; the contractor may change it afterwards. */
     assignedFactories?: number;
+    /** Bond (deposit) posted at signing, refunded proportionally as lots are delivered. */
+    bondAmount?: number;
     /** Board posting this order came from, and its delivery deadline. */
     boardOfferId?: string;
     programmeName?: string;
@@ -106,6 +108,7 @@ export async function awardContract(
     productionCostPaid: 0,
     ...(input.gradeCeiling != null ? { gradeCeiling: input.gradeCeiling } : {}),
     ...(input.assignedFactories != null ? { assignedFactories: input.assignedFactories } : {}),
+    ...(input.bondAmount != null ? { bondAmount: input.bondAmount, bondRefunded: 0 } : {}),
     ...(input.boardOfferId ? { boardOfferId: input.boardOfferId } : {}),
     ...(input.programmeName ? { programmeName: input.programmeName } : {}),
     ...(input.deliveryWindowTurns != null
