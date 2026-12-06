@@ -32,15 +32,23 @@ export function namedLoanPaymentDue(
   return interestDue + principal / remaining;
 }
 
+/**
+ * Instalments remaining on a named loan at `currentTurn`.
+ *
+ * A loan originated at turn T with term N makes its N instalments on turns
+ * T+1 .. T+N inclusive: on turn T (quote before first servicing) all N turns
+ * remain; on turn T+1 all N turns remain; on turn T+N exactly 1 turn remains.
+ */
 export function remainingLoanTurns(
   originatedTurn: number,
   termTurns: number,
   currentTurn: number
 ): number {
   const originated = Number.isFinite(originatedTurn) ? originatedTurn : currentTurn;
-  const term = Number.isFinite(termTurns) ? termTurns : 1;
+  const term = Math.max(1, Number.isFinite(termTurns) ? termTurns : 1);
   const now = Number.isFinite(currentTurn) ? currentTurn : originated;
-  return Math.max(1, originated + term - now);
+  if (now <= originated) return term;
+  return Math.max(1, originated + term - now + 1);
 }
 
 /**

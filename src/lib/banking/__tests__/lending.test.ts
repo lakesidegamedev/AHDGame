@@ -312,8 +312,9 @@ describe("banking lending", () => {
       });
     });
 
-    it("rejects principal over the bank's cash reserves, not the holding company's treasury", async () => {
-      const { memory, bank } = world({ cashReserves: 100_000, npcDeposits: 5_000_000 });
+    it("rejects principal over the bank's free cash reserves above required reserves, not the holding company's treasury", async () => {
+      // Required reserves = 5M * 0.1 = 500k; 600k cash leaves 100k free to lend.
+      const { memory, bank } = world({ cashReserves: 600_000, npcDeposits: 5_000_000 });
       const result = await originate(
         memory,
         bank,
@@ -610,7 +611,7 @@ describe("banking lending", () => {
       });
 
       const query = db.collectionMocks.bankLoans!.find.mock.calls[0][0];
-      expect(query.status).toEqual({ $in: ["current", "arrears", "defaulted"] });
+      expect(query.status).toEqual({ $in: ["pending", "current", "arrears", "defaulted"] });
 
       expect(rows).toHaveLength(2);
       expect(rows[0]).toMatchObject({

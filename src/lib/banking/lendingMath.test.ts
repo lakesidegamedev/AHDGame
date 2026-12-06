@@ -23,9 +23,11 @@ describe("namedLoanPaymentDue", () => {
 });
 
 describe("remainingLoanTurns", () => {
-  it("counts originatedTurn + termTurns - currentTurn, floored at 1", () => {
+  it("counts all termTurns on origination and first servicing turn, reaching 1 on originatedTurn + termTurns", () => {
     expect(remainingLoanTurns(100, 12, 100)).toBe(12);
-    expect(remainingLoanTurns(100, 12, 111)).toBe(1);
+    expect(remainingLoanTurns(100, 12, 101)).toBe(12);
+    expect(remainingLoanTurns(100, 12, 111)).toBe(2);
+    expect(remainingLoanTurns(100, 12, 112)).toBe(1);
     expect(remainingLoanTurns(100, 12, 200)).toBe(1);
   });
 });

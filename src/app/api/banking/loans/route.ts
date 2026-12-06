@@ -5,7 +5,10 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { handleRouteError, notFound, badRequest, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
 import { originateLoan } from "@/lib/banking/lending";
@@ -61,8 +64,8 @@ export async function POST(request: Request) {
       }
       const resolved = await resolveCorporation(db, borrowerCorporationId);
       if (!resolved.ok) return resolved.response;
-      const ceoCheck = requireCeo(resolved.corporation, auth.user);
-      if (ceoCheck) return ceoCheck;
+      const ceoAuth = await requireCeoOrDirectingParent(db, resolved.corporation, auth.user);
+      if (!ceoAuth.ok) return ceoAuth.response;
       borrowerId = resolved.corporation._id;
     }
 

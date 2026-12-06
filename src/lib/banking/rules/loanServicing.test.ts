@@ -49,10 +49,51 @@ describe("decideLoanService", () => {
     const d = decideLoanService({
       loan: loan({ outstanding: 100, originatedTurn: 100, termTurns: 48 }),
       borrowerAvailable: 1_000_000,
-      turn: 147,
+      turn: 148,
     });
     expect(d.status).toBe("repaid");
     expect(d.nextOutstanding).toBe(0);
+  });
+
+  it("carries unpaid interest forward during arrears and collects it before principal on recovery", () => {
+    const missed = decideLoanService({ loan: loan(), borrowerAvailable: 2, turn: 101 });
+    const turnInterest = (4_800 * 0.048) / TURNS_PER_YEAR;
+    expect(missed.outcome).toBe("delinquent");
+    expect(missed.interestPaid).toBe(2);
+    expect(missed.nextUnpaidInterest).toBeCloseTo(turnInterest - 2, 9);
+
+    const caughtUp = decideLoanService({
+      loan: loan({
+        status: "arrears",
+        arrearsTurns: 1,
+        unpaidInterest: missed.nextUnpaidInterest,
+      }),
+      borrowerAvailable: 1_000_000,
+      turn: 102,
+    });
+    expect(caughtUp.outcome).toBe("paid");
+    expect(caughtUp.interestPaid).toBeCloseTo(turnInterest + missed.nextUnpaidInterest, 9);
+    expect(caughtUp.nextUnpaidInterest).toBe(0);
+    expect(caughtUp.status).toBe("current");
+  });
+
+  it("smooths the maturity principal cliff while a delinquent loan is inside the arrears grace window", () => {
+    const d = decideLoanService({
+      loan: loan({
+        outstanding: 1_000,
+        ratePercent: 0,
+        originatedTurn: 100,
+        termTurns: 10,
+        status: "arrears",
+        arrearsTurns: 3,
+      }),
+      borrowerAvailable: 1_000_000,
+      turn: 112,
+    });
+    // 8 - 3 = 5 grace turns remaining -> $200 instead of $1,000 balloon cliff.
+    expect(d.principalPaid).toBeCloseTo(200, 9);
+    expect(d.nextOutstanding).toBeCloseTo(800, 9);
+    expect(d.outcome).toBe("paid");
   });
 
   it("pays interest first on a shortfall and counts an arrears turn", () => {
@@ -180,7 +221,7 @@ describe("construction security servicing", () => {
     const paid = loanServiceTransition({
       loan: loan({ outstanding: 100, constructionCollateral: collateral }),
       borrowerAvailable: 1000,
-      turn: 147,
+      turn: 148,
       creditTarget: vault,
       bankId: BANK,
     });

@@ -88,8 +88,11 @@ export type BorrowerFacingLoan = {
   principal: number;
   originationFee?: number;
   outstanding: number;
+  unpaidInterest?: number;
+  arrearsTurns?: number;
   ratePercent: number;
   originatedTurn: number;
+  requestedTurn?: number;
   termTurns: number;
   status: BankLoan["status"];
 };
@@ -168,28 +171,43 @@ async function committedNamedLoanPaymentPerTurn(
   db: Db,
   borrower: LoanBorrower,
   currentTurn: number,
-  currency: CurrencyCode
+  currency: CurrencyCode,
+  excludeLoanId?: ObjectId
 ): Promise<number> {
+  const filter: Record<string, unknown> = {
+    borrowerType: borrower.type,
+    borrowerId: borrower.id,
+    status: { $in: ["pending", "current", "arrears"] },
+  };
+  if (excludeLoanId) {
+    filter._id = { $ne: excludeLoanId };
+  }
   const loans = await bankLoansCollection<
-    Pick<BankLoan, "outstanding" | "ratePercent" | "originatedTurn" | "termTurns" | "currency">
+    Pick<
+      BankLoan,
+      "outstanding" | "ratePercent" | "originatedTurn" | "termTurns" | "currency" | "status"
+    >
   >(db)
-    .find({
-      borrowerType: borrower.type,
-      borrowerId: borrower.id,
-      status: { $in: ["current", "arrears"] },
+    .find(filter)
+    .project({
+      outstanding: 1,
+      ratePercent: 1,
+      originatedTurn: 1,
+      termTurns: 1,
+      currency: 1,
+      status: 1,
     })
-    .project({ outstanding: 1, ratePercent: 1, originatedTurn: 1, termTurns: 1, currency: 1 })
     .toArray();
   const rates = loans.some((loan) => loan.currency !== currency)
     ? await loadFxRatesByCurrency(db)
     : new Map<CurrencyCode, number>();
   let sum = 0;
   for (const loan of loans) {
-    const payment = namedLoanPaymentDue(
-      loan.outstanding,
-      loan.ratePercent,
-      remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn)
-    );
+    const remaining =
+      loan.status === "pending"
+        ? Math.max(1, loan.termTurns)
+        : remainingLoanTurns(loan.originatedTurn, loan.termTurns, currentTurn);
+    const payment = namedLoanPaymentDue(loan.outstanding, loan.ratePercent, remaining);
     if (
       loan.currency !== currency &&
       (!((rates.get(loan.currency) ?? 0) > 0) || !((rates.get(currency) ?? 0) > 0))
@@ -258,7 +276,8 @@ export async function loadBorrowerSnapshot(
   charter: NonNullable<Corporation["bankCharter"]>,
   currency: CurrencyCode,
   borrower: LoanBorrower,
-  currentTurn: number
+  currentTurn: number,
+  options: { excludeLoanId?: ObjectId } = {}
 ): Promise<{ snapshot: BorrowerSnapshot; name: string } | { error: string }> {
   const resolveFunds = await buildFundConstituentResolver(db, charter.blacklist?.indexFundIds);
   if (borrower.type === "character") {
@@ -274,7 +293,8 @@ export async function loadBorrowerSnapshot(
           db,
           borrower,
           currentTurn,
-          currency
+          currency,
+          options.excludeLoanId
         ),
         blocked: isBlockedBorrower(charter, { characterId: borrower.id.toString() }, resolveFunds),
         currencyMatches: true,
@@ -293,7 +313,8 @@ export async function loadBorrowerSnapshot(
         db,
         borrower,
         currentTurn,
-        currency
+        currency,
+        options.excludeLoanId
       ),
       blocked: isBlockedBorrower(charter, { corporationId: borrower.id.toString() }, resolveFunds),
       currencyMatches: resolveCorpLiquidCurrencyCode(corp) === currency,
@@ -486,7 +507,7 @@ export async function listBorrowerFacingLoans(
 
   const loans = await bankLoansCollection(db)
     .find({
-      status: { $in: ["current", "arrears", "defaulted"] },
+      status: { $in: ["pending", "current", "arrears", "defaulted"] },
       $or: borrowerClause,
     })
     .sort({ originatedTurn: -1 })
@@ -523,8 +544,11 @@ export async function listBorrowerFacingLoans(
       principal: loan.principal,
       ...(loan.originationFee === undefined ? {} : { originationFee: loan.originationFee }),
       outstanding: loan.outstanding,
+      ...(loan.unpaidInterest ? { unpaidInterest: loan.unpaidInterest } : {}),
+      ...(loan.arrearsTurns ? { arrearsTurns: loan.arrearsTurns } : {}),
       ratePercent: loan.ratePercent,
       originatedTurn: loan.originatedTurn,
+      ...(loan.requestedTurn === undefined ? {} : { requestedTurn: loan.requestedTurn }),
       termTurns: loan.termTurns,
       status: loan.status,
     };

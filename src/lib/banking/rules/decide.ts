@@ -30,7 +30,7 @@ import {
   maxPrincipalFromIncome,
   namedLoanPrincipalCap,
 } from "@/lib/banking/rules/lendingMath";
-import { namedLoanHeadroom } from "@/lib/banking/rules/loans";
+import { namedLoanAvailableCash, namedLoanHeadroom } from "@/lib/banking/rules/loans";
 import { lifecycleRefusal, type LifecycleAction } from "@/lib/banking/rules/lifecycle";
 import type { BalanceSheetOptions } from "@/lib/banking/rules/balanceSheet";
 
@@ -594,7 +594,11 @@ export function decideBankCommand(
         command.borrower.type === "character"
           ? rates.lendingRatePercent + CHARACTER_LOAN_SPREAD_PP
           : rates.lendingRatePercent;
-      const cashReserves = getCashReserves(active!);
+      const cashReserves = namedLoanAvailableCash(
+        active!,
+        snapshot.reserveRatio,
+        sheetOptions(snapshot)
+      );
       const headroom = namedLoanHeadroom(active!, snapshot.reserveRatio, sheetOptions(snapshot));
       const incomeCap = maxPrincipalFromIncome({
         incomePerTurn: command.borrower.incomePerTurn,
@@ -689,7 +693,11 @@ export function decideBankCommand(
                       $inc: {
                         "bankCharter.totalLoans": principal,
                         ...(quote.originationFee > 0
-                          ? { "bankCharter.loanOriginationFeesLifetime": quote.originationFee }
+                          ? {
+                              "bankCharter.loanOriginationFeesLifetime": quote.originationFee,
+                              "bankCharter.namedLoanOriginationFeesPaidLifetime":
+                                quote.originationFee,
+                            }
                           : {}),
                       },
                     },
@@ -749,9 +757,14 @@ export function decideBankCommand(
           "Insufficient lendable headroom to fund this loan now"
         );
       }
-      if (principal > getCashReserves(active!)) {
+      const availableCash = namedLoanAvailableCash(
+        active!,
+        snapshot.reserveRatio,
+        sheetOptions(snapshot)
+      );
+      if (principal > availableCash) {
         return refuse(
-          { code: "cap", cap: "cashReserves", max: getCashReserves(active!) },
+          { code: "cap", cap: "cashReserves", max: availableCash },
           "Insufficient cash reserves to fund this loan now"
         );
       }
@@ -822,7 +835,10 @@ export function decideBankCommand(
                 $inc: {
                   "bankCharter.totalLoans": principal,
                   ...(quote.originationFee > 0
-                    ? { "bankCharter.loanOriginationFeesLifetime": quote.originationFee }
+                    ? {
+                        "bankCharter.loanOriginationFeesLifetime": quote.originationFee,
+                        "bankCharter.namedLoanOriginationFeesPaidLifetime": quote.originationFee,
+                      }
                     : {}),
                 },
               },

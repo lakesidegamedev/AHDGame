@@ -10,6 +10,7 @@ import {
   perTurnCouponPayment,
 } from "@/lib/constants/bonds";
 import { roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
+import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
 
 export interface BankCouponPlan {
   bankId: string;
@@ -47,16 +48,23 @@ export function unbookedSovereignAssetIncome(
   };
 }
 
-/** Published bank income plus funded asset earnings awaiting the next bank stamp. */
+/** Published bank income plus funded asset/fee earnings awaiting the next bank stamp. */
 export function bankIncomeIncludingUnbookedSovereignAssets(
-  charter: Pick<BankCharter, "lastBankingIncome"> &
+  charter: Pick<
+    BankCharter,
+    | "lastBankingIncome"
+    | "namedLoanOriginationFeesPaidLifetime"
+    | "namedLoanOriginationFeesBookedLifetime"
+  > &
     Parameters<typeof unbookedSovereignAssetIncome>[0]
 ): number {
   const unbooked = unbookedSovereignAssetIncome(charter);
+  const unbookedNamedFees = unbookedNamedLoanOriginationFees(charter);
   return (
     (Number.isFinite(charter.lastBankingIncome) ? charter.lastBankingIncome! : 0) +
     unbooked.couponIncome +
-    unbooked.realizedGain
+    unbooked.realizedGain +
+    unbookedNamedFees
   );
 }
 
