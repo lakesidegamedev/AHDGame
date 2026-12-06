@@ -24,9 +24,9 @@ export type CorporateLoanServiceRow = Pick<
 >;
 
 export interface CorporateLoanServiceMaps {
-  /** Scheduled bank-loan interest due this turn, per borrowing corporation, in ₳. */
+  /** Newly accrued turn bank-loan interest due this turn, per borrowing corporation, in ₳ (excludes carried-forward arrears interest to avoid double deduction). */
   interestAnchorByCorpId: Map<string, number>;
-  /** Scheduled bank-loan total payment (interest + principal) due this turn, per corp, in ₳. */
+  /** Scheduled bank-loan total payment (current interest + carried-forward arrears interest + principal) due this turn, per corp, in ₳. */
   paymentAnchorByCorpId: Map<string, number>;
 }
 
@@ -46,7 +46,7 @@ export function corporateLoanServiceAnchorByCorpId(
     const key = loan.borrowerId.toString();
     const rate = fxByCurrency.get(loan.currency) ?? 1;
     const instalment = namedLoanInstalment(loan, turn);
-    const interestAnchor = corpCapitalToAnchor(instalment.interestDue, loan.currency, rate);
+    const interestAnchor = corpCapitalToAnchor(instalment.currentInterestDue, loan.currency, rate);
     const paymentAnchor = corpCapitalToAnchor(instalment.paymentDue, loan.currency, rate);
 
     if (interestAnchor > 0) {

@@ -101,12 +101,12 @@ export function decideNamedLoanRepayment(input: NamedLoanRepaymentInput): NamedL
   const repaid = nextOutstanding <= 1e-9 && nextUnpaidInterest <= 1e-9;
   const cleanedOutstanding = repaid ? 0 : nextOutstanding;
   const cleanedUnpaidInterest = repaid ? 0 : nextUnpaidInterest;
-  const status: BankLoan["status"] = repaid
-    ? "repaid"
-    : cleanedUnpaidInterest <= 1e-9 && loan.status === "arrears"
-      ? "current"
-      : loan.status;
-  const arrearsTurns = repaid || status === "current" ? 0 : (loan.arrearsTurns ?? 0);
+  // Partial voluntary repayments reduce unpaid interest and/or principal, but
+  // never clear arrears or reset the default clock — only full payoff closes
+  // the loan as `repaid`; otherwise scheduled turn servicing clears arrears
+  // once a full scheduled instalment is met.
+  const status: BankLoan["status"] = repaid ? "repaid" : loan.status;
+  const arrearsTurns = repaid ? 0 : (loan.arrearsTurns ?? 0);
 
   const loanId = loan._id.toString();
   const borrowerId = loan.borrowerId.toString();

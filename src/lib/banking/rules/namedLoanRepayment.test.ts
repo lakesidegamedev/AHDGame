@@ -60,7 +60,7 @@ describe("decideNamedLoanRepayment", () => {
     expect(res.transition.projections).toHaveLength(2);
   });
 
-  it("settles carried unpaid arrears interest before principal and cures arrears", () => {
+  it("settles carried unpaid arrears interest before principal without resetting the arrears clock on partial repayment", () => {
     const res = decideNamedLoanRepayment({
       loan: makeLoan({ status: "arrears", arrearsTurns: 3, unpaidInterest: 1_200 }),
       amount: 11_200,
@@ -77,11 +77,58 @@ describe("decideNamedLoanRepayment", () => {
       principalPaid: 10_000,
       nextOutstanding: 90_000,
       nextUnpaidInterest: 0,
-      status: "current",
-      arrearsTurns: 0,
+      status: "arrears",
+      arrearsTurns: 3,
       totalLoansDelta: -10_000,
     });
     expect(res.transition.legs[0].inc).toEqual({ "bankLoanInterestPaidByTurn.105": 1_200 });
+  });
+
+  it("does not allow a trivial voluntary repayment to reset arrears when unpaidInterest is already zero", () => {
+    const res = decideNamedLoanRepayment({
+      loan: makeLoan({ status: "arrears", arrearsTurns: 6, unpaidInterest: 0 }),
+      amount: 0.01,
+      borrowerAvailable: 1_000,
+      turn: 105,
+      creditTarget: vault,
+      commandId: "cmd-trivial",
+    });
+    expect(res.allowed).toBe(true);
+    if (!res.allowed) return;
+    expect(res.decision).toMatchObject({
+      payment: 0.01,
+      interestPaid: 0,
+      principalPaid: 0.01,
+      status: "arrears",
+      arrearsTurns: 6,
+    });
+  });
+
+  it("clears arrears and resets arrearsTurns when an arrears loan is paid off in full", () => {
+    const res = decideNamedLoanRepayment({
+      loan: makeLoan({
+        status: "arrears",
+        arrearsTurns: 5,
+        outstanding: 20_000,
+        unpaidInterest: 400,
+      }),
+      amount: 20_400,
+      borrowerAvailable: 50_000,
+      turn: 105,
+      creditTarget: vault,
+      commandId: "cmd-full-arrears",
+    });
+    expect(res.allowed).toBe(true);
+    if (!res.allowed) return;
+    expect(res.decision).toMatchObject({
+      payment: 20_400,
+      interestPaid: 400,
+      principalPaid: 20_000,
+      nextOutstanding: 0,
+      nextUnpaidInterest: 0,
+      status: "repaid",
+      arrearsTurns: 0,
+    });
   });
 
   it("caps payment at total payoff, marks repaid, and releases construction pledge", () => {

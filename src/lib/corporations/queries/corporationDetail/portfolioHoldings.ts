@@ -398,7 +398,7 @@ export async function loadPortfolioHoldings(
     const instalment = namedLoanInstalment(loan, currentTurn + 1);
     const loanRate = fxRateForCorpFromMap({ liquidCurrencyCode: loan.currency }, fxByCurrency);
     dailyBankLoanInterestAnchor +=
-      corpCapitalToAnchor(instalment.interestDue, loan.currency, loanRate) * TURNS_PER_DAY;
+      corpCapitalToAnchor(instalment.currentInterestDue, loan.currency, loanRate) * TURNS_PER_DAY;
     dailyBankLoanPrincipalAnchor +=
       corpCapitalToAnchor(instalment.principalDue, loan.currency, loanRate) * TURNS_PER_DAY;
   }
