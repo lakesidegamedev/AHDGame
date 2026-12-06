@@ -61,7 +61,11 @@ import {
 } from "./productionInputOrders";
 import { buildProducerOperatingResults } from "./productionResults";
 import { settleWithinProducerCredit } from "./creditClearing";
-import { closePlanningCredit } from "./planningCreditClosure";
+import {
+  closePlanningCreditAndCheckSites,
+  cutShortCreditAccounts,
+  planningCreditCutter,
+} from "./planningCreditClosure";
 import { storeRunNeedsReduction } from "./rules/storeRunAdjustment";
 import {
   bindPreparedProductionMarket,
@@ -854,7 +858,8 @@ export function advanceProducerEconomy(
           trialInput,
           trialInput.orders.filter((order) => !inputIds.has(order.id)).map((order) => order.id),
           residualTemplates.map((order) => order.id),
-          householdIds
+          householdIds,
+          input.contractPairs
         );
         if (base) {
           try {
@@ -902,20 +907,9 @@ export function advanceProducerEconomy(
       compactSeededFills = undefined;
       return settleProducerMarket(buildTrialInput(track, buyerOrders, omitReceiptFills));
     };
-    const cutCredit = (id: string, closingCash: number) => {
-      const line = inputCredit[id];
-      if (line == null || !(closingCash < -1e-9)) return false;
-      const next = Math.max(0, line + closingCash * (1 + 1e-9) - 1e-9);
-      if (next > 0) inputCredit[id] = next;
-      else delete inputCredit[id];
-      dirtyCreditIds.add(id);
-      return true;
-    };
-    const cutShortCredit = (settled: ReturnType<typeof settleProducerMarket>) => {
-      let cut = false;
-      for (const account of settled.accounts) if (cutCredit(account.id, account.cash)) cut = true;
-      return cut;
-    };
+    const cutCredit = planningCreditCutter(inputCredit, dirtyCreditIds);
+    const cutShortCredit = (settled: ReturnType<typeof settleProducerMarket>) =>
+      cutShortCreditAccounts(settled.accounts, cutCredit);
     // Cut unsupported credit until every company closes on its available cash.
     const settleWithinCredit = (
       track = false,
@@ -1061,9 +1055,15 @@ export function advanceProducerEconomy(
       }
       if (planning.siteChanges.length > 0) changed = true;
       if (changed && planning.siteChanges.length === 0 && ready && passResult)
-        closePlanningCredit(ready, inputCredit, cutCredit, () => {
-          trialRuns++;
-        });
+        changed = closePlanningCreditAndCheckSites(
+          ready,
+          inputCredit,
+          cutCredit,
+          () => trialRuns++,
+          tables,
+          planningSiteCache,
+          routedCosts
+        );
       planning.passes = pass + 1;
       recordPlanningPass(timings, planning.passes);
       clock.lap("planningOtherMs");

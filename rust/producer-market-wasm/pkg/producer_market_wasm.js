@@ -12,6 +12,15 @@ class PreparedBinMarket {
         wasm.__wbg_preparedbinmarket_free(ptr, 0);
     }
     /**
+     * @returns {Float64Array}
+     */
+    contract_pair_flows() {
+        const ret = wasm.preparedbinmarket_contract_pair_flows(this.__wbg_ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
      * @returns {Uint8Array}
      */
     encode_last_output() {
@@ -131,6 +140,29 @@ class PreparedBinMarket {
         const ptr0 = passArrayF64ToWasm0(units, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.preparedbinmarket_patch_spillover(this.__wbg_ptr, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    read_planning_outputs() {
+        const ret = wasm.preparedbinmarket_read_planning_outputs(this.__wbg_ptr);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+    /**
+     * @param {Uint32Array} pairs
+     */
+    set_contract_pairs(pairs) {
+        const ptr0 = passArray32ToWasm0(pairs, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.preparedbinmarket_set_contract_pairs(this.__wbg_ptr, ptr0, len0);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }

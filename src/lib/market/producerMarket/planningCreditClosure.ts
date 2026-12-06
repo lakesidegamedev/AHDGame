@@ -1,7 +1,60 @@
+import {
+  buildPlanningTables,
+  createPlanningSiteCache,
+  planningStoreResale,
+} from "./planningTables";
+
 interface PreparedCreditPass {
   creditAccounts: readonly { id: string; index: number }[];
-  settleCreditPass(): { accountCash(index: number): number };
+  settlePlanningCreditPass(): { accountCash(index: number): number };
   setAccountCredit(index: number, credit: number): void;
+}
+
+export function planningCreditSitesChanged(
+  tables: ReturnType<typeof buildPlanningTables>,
+  cache: ReturnType<typeof createPlanningSiteCache>,
+  output: { deliveredUnits(index: number): number; cost(index: number): number },
+  routedCosts: Float64Array
+): boolean {
+  const costOf = (_id: string, index: number) => (index < 0 ? undefined : output.cost(index));
+  const deliveredOf = (_id: string, index: number) =>
+    index < 0 ? undefined : output.deliveredUnits(index);
+  planningStoreResale(tables, costOf, routedCosts);
+  for (let pi = 0; pi < tables.planned.length; pi++) {
+    const stateIndex = tables.storeStateIndices[pi];
+    const resale =
+      stateIndex < 0
+        ? undefined
+        : (routedCosts[stateIndex] * tables.storeCapacityValue[pi]) /
+          tables.stateCapacityValue[pi] /
+          tables.resaleValuePerRunUnit[pi];
+    if (!cache.unchanged(pi, tables.planned[pi], resale, deliveredOf)) return true;
+  }
+  return false;
+}
+
+export function cutShortCreditAccounts(
+  accounts: readonly { id: string; cash: number }[],
+  cutCredit: (id: string, cash: number) => boolean
+): boolean {
+  let changed = false;
+  for (const account of accounts) if (cutCredit(account.id, account.cash)) changed = true;
+  return changed;
+}
+
+export function planningCreditCutter(
+  credit: Record<string, number>,
+  dirtyIds: Set<string>
+): (id: string, cash: number) => boolean {
+  return (id, cash) => {
+    const line = credit[id];
+    if (line == null || !(cash < -1e-9)) return false;
+    const next = Math.max(0, line + cash * (1 + 1e-9) - 1e-9);
+    if (next > 0) credit[id] = next;
+    else delete credit[id];
+    dirtyIds.add(id);
+    return true;
+  };
 }
 
 /** Close fractional credit cuts while the physical plan is unchanged. */
@@ -10,7 +63,7 @@ export function closePlanningCredit(
   credit: Record<string, number>,
   cutCredit: (id: string, cash: number) => boolean,
   onPass: () => void
-): void {
+): boolean {
   const applyCuts = (balances: { accountCash(index: number): number }) => {
     let changed = false;
     for (const { id, index } of ready.creditAccounts) {
@@ -20,12 +73,12 @@ export function closePlanningCredit(
     }
     return changed;
   };
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     onPass();
-    if (!applyCuts(ready.settleCreditPass())) return;
+    if (!applyCuts(ready.settlePlanningCreditPass())) return true;
   }
   onPass();
-  const check = ready.settleCreditPass();
+  const check = ready.settlePlanningCreditPass();
   let anyNegative = false;
   for (const { id, index } of ready.creditAccounts) {
     if (check.accountCash(index) < -1e-9 && credit[id] != null) {
@@ -34,9 +87,9 @@ export function closePlanningCredit(
       anyNegative = true;
     }
   }
-  if (!anyNegative) return;
+  if (!anyNegative) return true;
   onPass();
-  if (!applyCuts(ready.settleCreditPass())) return;
+  if (!applyCuts(ready.settlePlanningCreditPass())) return true;
   for (const { id, index } of ready.creditAccounts) {
     if (credit[id] != null) {
       delete credit[id];
@@ -44,4 +97,22 @@ export function closePlanningCredit(
     }
   }
   for (const id of Object.keys(credit)) delete credit[id];
+  return false;
+}
+
+export function closePlanningCreditAndCheckSites(
+  ready: PreparedCreditPass & {
+    readPlanningOutputs(): { deliveredUnits(index: number): number; cost(index: number): number };
+  },
+  credit: Record<string, number>,
+  cutCredit: (id: string, cash: number) => boolean,
+  onPass: () => void,
+  tables: ReturnType<typeof buildPlanningTables>,
+  cache: ReturnType<typeof createPlanningSiteCache>,
+  routedCosts: Float64Array
+): boolean {
+  return (
+    !closePlanningCredit(ready, credit, cutCredit, onPass) ||
+    planningCreditSitesChanged(tables, cache, ready.readPlanningOutputs(), routedCosts)
+  );
 }

@@ -19,6 +19,7 @@ import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
 import { wideEconomySeededFills } from "./wideEconomyRules";
 import { closePlanningCredit } from "./planningCreditClosure";
+import { fundedSupplySettlementSummary } from "@/lib/turn/corporation/rules/contractFundedDeliveries";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -36,6 +37,101 @@ const offer = (id: string, commodity: string, units: number, unitPrice: number):
 });
 
 describe("prepared WASM market", () => {
+  it("reads the last fractional credit pass without running another settlement", () => {
+    const prepared = preparedMarket.prepareRustSettleProducerMarket({
+      turn: 8,
+      accounts: [
+        { id: "supplier", cash: 0 },
+        { id: "buyer", cash: 2 },
+      ],
+      offers: [offer("food", "food", 2, 1)],
+      orders: [
+        {
+          id: "buy",
+          accountId: "buyer",
+          commodity: "food",
+          book: "world",
+          units: 1.5,
+          maximumUnitPrice: 1,
+          wholeUnits: true,
+        },
+      ],
+    })!;
+    const credit = prepared.settlePlanningCreditPass();
+    const output = prepared.readPlanningOutputs();
+    expect(output.accountCash(1)).toBe(credit.accountCash(1));
+    expect(output.deliveredUnits(0)).toBe(1.5);
+    expect(output.cost(0)).toBe(1.5);
+    prepared.dispose();
+  });
+  it("seeds contract pair totals from settled Rust flows with replay parity", () => {
+    const accounts = ["S", "T", "B", "X"].map((id) => ({ id, cash: 100 }));
+    const offers: ProducerOffer[] = [
+      { ...offer("s-us", "steel", 3, 2), accountId: "S", stateId: "US", book: "world" },
+      { ...offer("s-ca", "steel", 3, 2), accountId: "S", stateId: "CA", book: "world" },
+      { ...offer("t-us", "steel", 2, 2), accountId: "T", stateId: "US", book: "world" },
+      { ...offer("s-local", "steel", 2, 3), accountId: "S", stateId: "US", book: "local" },
+      { ...offer("s-neighbor", "steel", 2, 3), accountId: "S", stateId: "CA", book: "neighbor" },
+    ];
+    const orders: PurchaseOrder[] = [
+      {
+        id: "b-world",
+        accountId: "B",
+        commodity: "steel",
+        book: "world",
+        units: 7.5,
+        maximumUnitPrice: 3,
+        wholeUnits: true,
+      },
+      {
+        id: "b-local",
+        accountId: "B",
+        commodity: "steel",
+        book: "local",
+        units: 1,
+        maximumUnitPrice: 3,
+      },
+      {
+        id: "x-world",
+        accountId: "X",
+        commodity: "steel",
+        book: "world",
+        units: 1,
+        maximumUnitPrice: 3,
+      },
+      {
+        id: "z-spill",
+        accountId: "B",
+        commodity: "steel",
+        book: "world",
+        units: 1,
+        maximumUnitPrice: 3,
+        countryId: "US",
+        spillBooks: ["neighbor"],
+      },
+    ];
+    const agreements = [
+      { supplierCorpId: "S", buyerCorpId: "B", commodity: "steel", stateId: "US", volumeCap: 1 },
+      { supplierCorpId: "S", buyerCorpId: "B", commodity: "steel", stateId: "CA", volumeCap: 2 },
+      { supplierCorpId: "S", buyerCorpId: "B", commodity: "steel", volumeCap: 4 },
+      { supplierCorpId: "T", buyerCorpId: "B", commodity: "steel", volumeCap: 4 },
+    ];
+    const prepared = preparedMarket.prepareRustSettleProducerMarket(
+      { turn: 8, accounts, offers, orders },
+      orders.map((order) => order.id),
+      [],
+      undefined,
+      agreements
+    )!;
+    const settled = prepared.settleFullPass();
+    const receipt = settled.tradeReceipt;
+    expect(receipt.fills.some((fill) => fill.spillBook === "neighbor")).toBe(true);
+    expect(settled.orders.find((order) => order.id === "b-world")?.deliveredUnits).toBe(7);
+    expect(fundedSupplySettlementSummary(receipt, agreements)).toStrictEqual(
+      fundedSupplySettlementSummary({ ...receipt }, agreements)
+    );
+    prepared.dispose();
+  });
   it("closes a credit-only tail with fewer physical planning passes and the same settlement", () => {
     const base: RustMarketInput = {
       turn: 8,
@@ -77,7 +173,7 @@ describe("prepared WASM market", () => {
           closePlanningCredit(
             {
               creditAccounts: [{ id: "buyer", index: 1 }],
-              settleCreditPass: () => prepared.settleCreditPass(),
+              settlePlanningCreditPass: () => prepared.settlePlanningCreditPass(),
               setAccountCredit: (index, value) => prepared.setAccountCredit(index, value),
             },
             credit,
