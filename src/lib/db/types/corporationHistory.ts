@@ -216,5 +216,15 @@ export interface CorporationHistory {
     /** Number of sectors */
     sectorCount: number;
   };
+  /**
+   * Per-sector-type and state share-eligible revenue (in anchor ₳) recorded at
+   * turn close so market-share history can be reconstructed for any sectorType
+   * and scope (global, country, or state). Absent on older rows.
+   */
+  sectorRevenueByTypeState?: Array<{
+    sectorType: string;
+    stateId: string;
+    revenueAnchor: number;
+  }>;
   createdAt: Date;
 }
