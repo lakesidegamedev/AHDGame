@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { laneKeyOf } from "./laneKey";
+import type { ProducerOffer, PurchaseOrder } from "./producerQuotes";
 import {
   WIDE_ECONOMY_DEMAND_SHARE,
   WIDE_ECONOMY_MAX_SHARE,
@@ -16,8 +17,90 @@ import {
   wideEconomyWeights,
   wideEconomyOrderId,
   wideEconomyOrders,
+  withWideEconomyFallback,
   type WideEconomyBaseline,
 } from "./wideEconomyRules";
+
+describe("wider-economy fallback eligibility", () => {
+  it("matches linear filtering and shares arrays by lane, country, limit and export mode", () => {
+    const offers: ProducerOffer[] = [];
+    for (const commodity of ["steel", "food"])
+      for (const book of ["world", "state:CA"])
+        for (const countryId of ["FR", "US", "CA"])
+          for (const [i, unitPrice] of [5, 0, 5 + 4 * Number.EPSILON, 4].entries())
+            offers.push({
+              id: JSON.stringify([commodity, book, countryId, i]),
+              accountId: `wide-${countryId}`,
+              commodity,
+              book: `wide:${book}`,
+              countryId,
+              unitPrice,
+              units: 1,
+            });
+    const exportTo = new Set(["importer-a", "importer-b"]);
+    const orders: PurchaseOrder[] = [];
+    for (const commodity of ["steel", "food", "missing"])
+      for (const book of ["world", "state:CA"])
+        for (const countryId of ["US", "CA", "DE", undefined])
+          for (const maximumUnitPrice of [-0, 0, 5, 5 + 4 * Number.EPSILON, Infinity, NaN])
+            for (const accountId of ["home-a", "home-b", ...exportTo, "wide-US"])
+              orders.push({
+                id: `order-${orders.length}`,
+                accountId,
+                commodity,
+                book,
+                countryId,
+                maximumUnitPrice,
+                units: orders.length + 1,
+                eligibleOfferIds: ["prior"],
+                ...(orders.length % 17 === 0 ? { afterMarket: true } : {}),
+                ...(orders.length % 19 === 0 ? { supplierOfferId: "named" } : {}),
+                ...(orders.length % 23 === 0 ? { contractUnitPrice: 0 } : {}),
+                ...(orders.length % 29 === 0 ? { fallbackOfferIds: ["existing"] } : {}),
+              });
+
+    const actual = withWideEconomyFallback(orders, offers, laneKeyOf, exportTo);
+    const shared = new Map<string, readonly string[]>();
+    const sellers = new Set(offers.map((offer) => offer.accountId));
+    for (const [i, order] of orders.entries()) {
+      const isExport = exportTo.has(order.accountId);
+      const fallback =
+        !order.countryId ||
+        order.afterMarket ||
+        order.supplierOfferId ||
+        order.contractUnitPrice != null ||
+        sellers.has(order.accountId)
+          ? []
+          : offers
+              .filter(
+                (offer) =>
+                  offer.commodity === order.commodity &&
+                  offer.book === `wide:${order.book}` &&
+                  offer.unitPrice <= order.maximumUnitPrice &&
+                  (isExport
+                    ? order.book === "world" && offer.countryId !== order.countryId
+                    : offer.countryId === order.countryId)
+              )
+              .map((offer) => offer.id);
+      if (fallback.length === 0) {
+        expect(actual[i]).toBe(order);
+        continue;
+      }
+      expect(actual[i]).toStrictEqual({ ...order, fallbackOfferIds: fallback });
+      expect(actual[i].eligibleOfferIds).toBe(order.eligibleOfferIds);
+      const key = JSON.stringify([
+        order.commodity,
+        order.book,
+        order.countryId,
+        String(order.maximumUnitPrice),
+        isExport,
+      ]);
+      const cached = shared.get(key);
+      if (cached) expect(actual[i].fallbackOfferIds).toBe(cached);
+      else shared.set(key, actual[i].fallbackOfferIds!);
+    }
+  });
+});
 
 const states = [
   { stateId: "US_CA", countryId: "US", realGdp: 300 },

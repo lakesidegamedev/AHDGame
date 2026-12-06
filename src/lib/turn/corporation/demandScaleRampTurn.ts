@@ -621,7 +621,11 @@ export async function settleConservedSpendingPowerMoves(
     centralBankCashLocalById: Map<string, number>;
     apply: (
       moves: MoneyMove[],
-      options: { tolerateRejected: boolean; onApplied: (move: MoneyMove) => void }
+      options: {
+        tolerateRejected: boolean;
+        onApplied: (move: MoneyMove) => void;
+        conservedSpendingPowerBatchWorldEpoch?: string;
+      }
     ) => Promise<void>;
   }
 ): Promise<ConservedSpendingPowerReconciliation> {
@@ -631,13 +635,16 @@ export async function settleConservedSpendingPowerMoves(
     kind: string;
     status: MoneyMoveStatus;
     legs: (MoneyMoveLeg & { applied?: boolean })[];
+    producerBatchMoveKeys?: string[];
   }>(db)
     .find(
       { _id: { $gte: prefix, $lt: prefix + "\uFFFF" } },
-      { projection: { kind: 1, status: 1, legs: 1 } }
+      { projection: { kind: 1, status: 1, legs: 1, producerBatchMoveKeys: 1 } }
     )
     .toArray();
-  const claimedMoveKeys = new Set(journal.map((record) => record._id));
+  const claimedMoveKeys = new Set(
+    journal.flatMap((record) => record.producerBatchMoveKeys ?? [record._id])
+  );
   const debitAlreadyAppliedKeys = new Set<string>();
   for (const record of journal) {
     const debitLeg = record.legs.find(
@@ -656,46 +663,47 @@ export async function settleConservedSpendingPowerMoves(
       legs: record.legs,
     }));
   const fresh = planConservedSpendingPowerMoves({ ...input, claimedMoveKeys });
-  const moves = [...resumed, ...fresh];
 
   const appliedKeys = new Set<string>();
   const confirmedCreditAnchorByWallet = new Map<string, number>();
-  if (moves.length > 0) {
-    await input.apply(moves, {
-      tolerateRejected: true,
-      onApplied: (move) => {
-        appliedKeys.add(move.key);
-        for (const leg of move.legs) {
-          if (
-            leg.kind === "credit" &&
-            leg.collection === PRODUCER_ACCOUNTS &&
-            typeof leg.filter?._id === "string"
-          ) {
-            const rate = leg.valuation?.localPerAnchor;
-            if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
-              confirmedCreditAnchorByWallet.set(
-                leg.filter._id,
-                (confirmedCreditAnchorByWallet.get(leg.filter._id) ?? 0) + leg.amount / rate
-              );
-            }
-          }
-        }
-        if (!debitAlreadyAppliedKeys.has(move.key)) {
-          const debitLeg = move.legs.find(
-            (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
+  const onApplied = (move: MoneyMove) => {
+    appliedKeys.add(move.key);
+    for (const leg of move.legs) {
+      if (
+        leg.kind === "credit" &&
+        leg.collection === PRODUCER_ACCOUNTS &&
+        typeof leg.filter?._id === "string"
+      ) {
+        const rate = leg.valuation?.localPerAnchor;
+        if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+          confirmedCreditAnchorByWallet.set(
+            leg.filter._id,
+            (confirmedCreditAnchorByWallet.get(leg.filter._id) ?? 0) + leg.amount / rate
           );
-          if (debitLeg && debitLeg.kind === "debit" && debitLeg.filter?._id != null) {
-            const bankId = String(debitLeg.filter._id);
-            const cur = input.centralBankCashLocalById.get(bankId) ?? 0;
-            input.centralBankCashLocalById.set(bankId, Math.max(0, cur - debitLeg.amount));
-          }
         }
-      },
+      }
+    }
+    if (!debitAlreadyAppliedKeys.has(move.key)) {
+      const debitLeg = move.legs.find(
+        (leg) => leg.kind === "debit" && leg.collection === "centralBanks"
+      );
+      if (debitLeg && debitLeg.kind === "debit" && debitLeg.filter?._id != null) {
+        const bankId = String(debitLeg.filter._id);
+        const cur = input.centralBankCashLocalById.get(bankId) ?? 0;
+        input.centralBankCashLocalById.set(bankId, Math.max(0, cur - debitLeg.amount));
+      }
+    }
+  };
+  if (resumed.length) await input.apply(resumed, { tolerateRejected: true, onApplied });
+  if (fresh.length)
+    await input.apply(fresh, {
+      tolerateRejected: true,
+      onApplied,
+      conservedSpendingPowerBatchWorldEpoch: input.worldEpoch,
     });
-  }
 
   const rejectedBankIds = new Set<string>();
-  for (const move of moves) {
+  for (const move of [...resumed, ...fresh]) {
     if (appliedKeys.has(move.key)) continue;
     const debitLeg = move.legs.find(
       (leg) => leg.kind === "debit" && leg.collection === "centralBanks"

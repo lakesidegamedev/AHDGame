@@ -50,7 +50,11 @@ import {
   buildHouseholdDemandCurveInput,
   buildStandardHouseholdSpecs,
 } from "./consumerEconomyTurnHelpers";
-import { buildStatePublicBuyerOrders, loadPublicTransitOverlay } from "./publicTransitDemand";
+import {
+  buildStatePublicBuyerOrders,
+  loadPublicTransitOverlay,
+  type PublicTransitReads,
+} from "./publicTransitDemand";
 import { marketingBuyerLines } from "@/lib/market/producerMarket/marketingBuyerRules";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import {
@@ -167,6 +171,7 @@ export async function buildProducerTurnDemand(
     wideEconomyBaselineTurns?: readonly (readonly WideEconomyMarketRow[])[];
     /** Last turn's unspent public funding kept per budget line, by country (funded turn only). */
     publicCarryIn?: ReadonlyMap<string, LineCarry>;
+    publicTransitReads?: PublicTransitReads;
     /** Optional timing hook, called at the end of each numbered step. */
     stage?: (name: string) => void;
     /** gameConfig.producerHouseholdIncomeFloor: target household income per turn (anchor); 0 or absent = off. */
@@ -268,8 +273,7 @@ export async function buildProducerTurnDemand(
   const externalConsumerOn = (env.externalConsumerStage ?? 0) >= 1;
   const wholeUnitsOn = (env.wholeUnitOrdersStage ?? 0) >= 1;
   const publicTransitOn = (env.publicTransitStage ?? 0) >= 1;
-  // Country tags exist only for the funded book (see fundedBookRules); with the
-  // stage off they are omitted so a receipt is byte-identical to before.
+  // Omit tags outside the funded book to preserve receipt compatibility.
   const tagCountry = (countryId: string | undefined) =>
     (env.fundedBookStage ?? 0) >= 1 && countryId ? { countryId } : {};
   const { lookups } = input;
@@ -587,9 +591,7 @@ export async function buildProducerTurnDemand(
     householdWallets.set(accountId, { accountId, stateId: scope.stateId, countryId });
     walletScopes.push(scope);
   }
-  // 2. Households: carried savings, or a new run's opening of a few turns of
-  //    the wages they are paid (owner decision 2026-10-18). Income-derived;
-  //    no GDP or population sizing.
+  // A new run opens household wallets with a few turns of wages.
   let householdSeed = 0;
   const householdOpening = new Map<string, number>();
   for (const w of householdWallets.values()) {
@@ -718,6 +720,7 @@ export async function buildProducerTurnDemand(
         states,
         plantShareByCountry: effectivePublicPlantShareByCountry,
         basket: activeBasket,
+        prefetched: input.publicTransitReads,
       })
     : null;
   const statePublicBudgets = publicTransitOverlay?.statePublicBudgets ?? null;
@@ -735,8 +738,7 @@ export async function buildProducerTurnDemand(
     ])
   );
   const publicCarriedIn = new Map<string, number>();
-  // Release stage (issue #5454): a line draws at most part of its carry a turn.
-  // The rest is held, and kept for later turns with what this turn leaves unspent.
+  // Keep the unreleased carry alongside this turn's unspent balance.
   const publicCarryHeld = new Map<string, LineCarry>();
   const carriedFunding = funding.map((f) => {
     const carryIn = input.publicCarryIn?.get(f.countryId);
@@ -919,9 +921,7 @@ export async function buildProducerTurnDemand(
     }));
   const investmentFundingTotal = investmentFunding.reduce((s, f) => s + f.fundingLocal, 0);
 
-  // The wider economy (gameConfig.wideEconomyStage): a background buyer in each
-  // plant-country state, sized once from a market baseline and grown with real
-  // GDP. Background countries have their own lines.
+  // The wider economy grows with real GDP from a fixed market baseline.
   const backgroundCountries = new Set((input.backgroundEconomies ?? []).map((e) => e.countryId));
   const wideOn = (input.env.wideEconomyStage ?? 0) >= 1;
   const priceIndexByCountry = new Map(
@@ -985,9 +985,7 @@ export async function buildProducerTurnDemand(
         mapBook: shadowBook,
       }
     : null;
-  // Both sides trade only in the after-market pass (residualWideEconomyLines).
-  // A persistently oversupplied lane gets a bigger buyer, after the market as ever
-  // (gameConfig.wideEconomySurplusStage, absent = on).
+  // Persistent oversupply increases buying in the after-market pass.
   const wideSurplusBoost =
     (input.env.wideEconomySurplusStage ?? 1) >= 1
       ? wideEconomySurplusBoost(input.wideEconomySurplusHistory ?? [])
@@ -1150,8 +1148,7 @@ export async function buildProducerTurnDemand(
     (c) => refPrice(c as CommodityType, ""),
     buyerHeadroom
   ).map((o) => ({ ...o, id: `marketing:${o.accountId}` }));
-  // Background countries (#5702): their macro supply and demand as offers and
-  // orders on the world book, priced like every other buyer's references.
+  // Use world-book reference prices for background supply and demand.
   const background = backgroundTradeLines({
     economies: input.backgroundEconomies ?? [],
     referencePrice: (c) => refPrice(c as CommodityType, ""),
@@ -1193,8 +1190,7 @@ export async function buildProducerTurnDemand(
           }))
       ),
     ];
-    // Producers and final buyers share the same indexed offers and cached lists.
-    // Rebuilding the offer index for every final-buyer pair repeated world-wide work.
+    // Reuse the route index across producers and final buyers.
     const listFor = createRouteEligibility(offers, open);
     eligibleOffersByOrder = {};
     for (const order of orders) {
@@ -1229,17 +1225,20 @@ export async function buildProducerTurnDemand(
         restrict(o, listFor(o.commodity, investmentCountry.get(o.accountId) ?? ""));
     for (const o of marketingOrders)
       restrict(o, listFor(o.commodity, corpCountry.get(o.accountId) ?? ""));
-    // Unlike a background country, the wider economy buys its own country's
-    // output, and only plant output: never a background country's offer.
+    // Wider-economy buyers exclude background offers from their route lists.
     const backgroundOfferIds = new Set(backgroundOffers.map((o) => o.id));
-    for (const o of wideEconomyOrders)
-      if (o.book === "world") {
-        const list = listFor(o.commodity, o.countryId ?? "");
-        restrict(
-          o,
-          list?.filter((id) => !backgroundOfferIds.has(id))
-        );
+    const plantOffersByList = new WeakMap<readonly string[], readonly string[]>();
+    for (const o of wideEconomyOrders) {
+      if (o.book !== "world") continue;
+      const list = listFor(o.commodity, o.countryId ?? "");
+      if (!list) continue;
+      let plantOffers = plantOffersByList.get(list);
+      if (!plantOffers) {
+        plantOffers = list.filter((id) => !backgroundOfferIds.has(id));
+        plantOffersByList.set(list, plantOffers);
       }
+      restrict(o, plantOffers);
+    }
   }
 
   // Import tariffs (producerTariffStage): one rate per open route that can
