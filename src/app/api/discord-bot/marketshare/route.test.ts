@@ -15,6 +15,7 @@ function makeCursor<T>(rows: T[]) {
   return {
     project: vi.fn().mockReturnThis(),
     sort: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
     toArray: vi.fn().mockResolvedValue(rows),
   };
 }
@@ -312,6 +313,9 @@ describe("GET /api/discord-bot/marketshare", () => {
       ])
     );
 
+    db.collectionMocks.gameState = db.collection("gameState");
+    db.collectionMocks.gameState.findOne.mockResolvedValue({ _id: "current", currentTurn: 12 });
+
     db.collectionMocks.corporationHistory = db.collection("corporationHistory");
     db.collectionMocks.corporationHistory.find.mockReturnValue(
       makeCursor([
@@ -366,6 +370,14 @@ describe("GET /api/discord-bot/marketshare", () => {
     const request = new Request("https://example.com/api/discord-bot/marketshare?type=technology");
     const { GET } = await import("./route");
     const json = await (await GET(request)).json();
+
+    expect(db.collectionMocks.corporationHistory.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        "sectorRevenueByTypeState.sectorType": "technology",
+        turn: { $gte: 1 },
+      }),
+      expect.any(Object)
+    );
 
     expect(json.companies[0]).toMatchObject({
       corporationName: "Alpha Tech",
