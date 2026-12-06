@@ -32,6 +32,7 @@ export const SETTLEMENT_OWNED_SECTOR_FIELDS: readonly string[] = [
   "plantUnitRemainder",
   "plantWearUnits",
   "constructionInProgressAnchor",
+  "buildDeliverySettledTurn",
   "producerCapacity",
   "producerInventory",
   "producerSettlement",
