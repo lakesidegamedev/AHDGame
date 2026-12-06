@@ -6,6 +6,7 @@ import {
   householdBankDepositMoves,
   PRODUCER_ACCOUNTS,
 } from "@/lib/market/producerMarket/liveFundingRules";
+import { parseHouseholdWalletStateId } from "./producerWallets";
 
 /** Cap the planned deposit against the wallet after the actual funding has settled. */
 export async function quoteFundedHouseholdBankMoves(
@@ -87,7 +88,11 @@ export async function settleHouseholdBankMoves(
   const onApplied = (move: MoneyMove) => {
     for (const leg of move.legs.filter((row) => row.collection === PRODUCER_ACCOUNTS)) {
       const walletId = leg?.filter?._id;
-      const state = typeof walletId === "string" ? input.stateForWallet(walletId) : undefined;
+      const state =
+        typeof walletId === "string"
+          ? (input.stateForWallet(walletId) ??
+            parseHouseholdWalletStateId(walletId, input.worldEpoch))
+          : undefined;
       const rate = leg?.valuation?.localPerAnchor;
       if (!state || !leg || !rate)
         throw new Error(`Missing household deposit basis for ${move.key}`);
