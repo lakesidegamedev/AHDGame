@@ -67,7 +67,7 @@ export async function settleSovereignBondMaturityBond(
   // Lock the bond-owned due quote before creating or paying bank claims.
   // A short Treasury can leave those claims pending across turns, so the
   // holder snapshot must already be immutable during that interval.
-  await freezeFundedSovereignBondMaturityQuote(db, {
+  const frozenQuote = await freezeFundedSovereignBondMaturityQuote(db, {
     bond,
     dueTurn: bond.maturityTurn,
     currencyCode: bondCcy,
@@ -76,6 +76,7 @@ export async function settleSovereignBondMaturityBond(
     holderLegs,
     now,
   });
+  if (!frozenQuote) return null;
 
   const newClaims = await addBankMaturityClaims(db, {
     budgetId,
@@ -139,6 +140,7 @@ export async function settleSovereignBondMaturityBond(
     treasuryLocalPerAnchor: treasuryValuation.anchorRate,
     nonBankRepaymentLocal,
     holderLegs,
+    frozenQuote,
     liveTargets: input.liveTargets,
     now,
     consolidateRollover: input.consolidateRollover,
