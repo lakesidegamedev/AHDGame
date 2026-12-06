@@ -72,7 +72,12 @@ const UNIT = {
 const budgetWith = (extra: Record<string, unknown>) => ({
   countryId: "US",
   gdp: 387_000_000_000,
-  spending: { byCategory: { defense: 52_800_000_000 } },
+  spending: {
+    byCategory: { defense: 52_800_000_000 },
+    stateGrants: 0,
+    debtInterest: 0,
+    total: 52_800_000_000,
+  },
   treasuryBalance: 0,
   ...extra,
 });
@@ -123,7 +128,7 @@ describe("applyDefenseAppropriation", () => {
       0,
       {
         settings,
-        budget: budget as NonNullable<Parameters<typeof applyDefenseAppropriation>[6]>["budget"],
+        budget,
         seedRosterUpkeep: await resolveSeedRosterUpkeep(standalone, preset, "US"),
         readinessOps,
       }
