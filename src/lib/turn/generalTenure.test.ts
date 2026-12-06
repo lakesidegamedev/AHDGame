@@ -1,14 +1,15 @@
 vi.mock("./withTurnValueSettlement", () => ({
-  withTurnValueSettlement: (
-    db: unknown,
-    _phase: string,
-    _turn: number,
-    work: (db: unknown) => Promise<unknown>
-  ) => work(db),
+  withTurnValueSettlement: vi.fn(
+    (db: unknown, _phase: string, _turn: number, work: (db: unknown) => Promise<unknown>) =>
+      work(db)
+  ),
 }));
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { withTurnValueSettlement } from "./withTurnValueSettlement";
+import { getCharacterGeneralsCollection } from "@/lib/db/collections/characterGenerals";
+import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { processGeneralTenure } from "./generalTenure";
 import { TENURE_POINT_TURNS } from "@/lib/military/generals";
 
@@ -24,6 +25,7 @@ function doc(over: Record<string, unknown> = {}) {
 describe("processGeneralTenure", () => {
   let db: MockDb;
   beforeEach(() => {
+    vi.clearAllMocks();
     db = createMockDb();
     db.collection("characterGenerals");
     db.collectionMocks.characterGenerals.bulkWrite.mockResolvedValue({
@@ -32,8 +34,14 @@ describe("processGeneralTenure", () => {
     });
   });
 
-  const seed = (docs: unknown[]) =>
+  function seed(docs: ReturnType<typeof doc>[]) {
+    const memory = createInMemoryDb();
+    memory.seed("characterGenerals", docs);
+    db.collectionMocks.characterGenerals.findOne.mockImplementation((filter) =>
+      getCharacterGeneralsCollection(memory as unknown as Db).findOne(filter)
+    );
     db.collectionMocks.characterGenerals.find.mockReturnValue({ toArray: async () => docs });
+  }
 
   it("pays a commissioned general a point per year of service", async () => {
     seed([doc()]);
@@ -58,10 +66,11 @@ describe("processGeneralTenure", () => {
     const out = await processGeneralTenure(db as unknown as Db, 11);
     expect(out).toEqual({ updated: 0, pointsGranted: 0 });
     expect(db.collectionMocks.characterGenerals.bulkWrite).not.toHaveBeenCalled();
+    expect(withTurnValueSettlement).not.toHaveBeenCalled();
   });
 
   // Every profile predating tenure accrual has no marker. Starting their clock is a
-  // write but not a payout — back-paying would hand out a career's points at once.
+  // write but not a payout - back-paying would hand out a career's points at once.
   it("starts the clock for a general with no marker without paying them", async () => {
     seed([doc({ general: { level: 1, xp: 0, pts: 0 } })]);
     const out = await processGeneralTenure(db as unknown as Db, 400);

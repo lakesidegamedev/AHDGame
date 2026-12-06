@@ -1,6 +1,6 @@
 // src/lib/turn/ministerialOrderProcessing.ts
 import { getDb } from "@/lib/mongodb";
-import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { StateMetrics, CabinetSetting } from "@/lib/db/types";
 import { statMultiplier } from "@/lib/stats/statMultiplier";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
@@ -32,9 +32,13 @@ import { resolvePeaceWindows } from "./peaceWindows";
 import { emitWarWire } from "@/lib/military/emitWarWire";
 import { deferAfterTurn } from "./deferredTurnWork";
 import { processGeneralTenure } from "./generalTenure";
-import { applyReinforcement } from "./reinforcement";
+import {
+  applyReinforcement,
+  hasReinforcementWork,
+  loadReinforcementStances,
+} from "./reinforcement";
 import { applyDefenseAppropriation } from "./defenseAppropriationTurn";
-import { settleDoctrineIncome } from "@/lib/db/collections/nationalDoctrine";
+import { settleAllDoctrineIncome } from "@/lib/db/collections/nationalDoctrine";
 import { applyDefenceDeliveries } from "./defenceDeliveryTurn";
 import {
   boardReadinessFor,
@@ -44,9 +48,9 @@ import {
   settleBoardLateFees,
 } from "./defenceBoardTurn";
 import { loadBoardLiquidity } from "@/lib/military/procurementBoard/liquidity";
-import { applyDefenceRefit } from "./defenceRefitTurn";
+import { applyDefenceRefit, unitRefitLotsNeeded } from "./defenceRefitTurn";
 import { applyNavalRepair } from "./navalRepairTurn";
-import { applyStateArmsProduction } from "./stateArmsTurn";
+import { applyStateArmsProduction, planStateArmsProduction } from "./stateArmsTurn";
 import { applyNuclearProduction } from "./nuclearProductionTurn";
 import { applyCovertNuclearTurn } from "./covertNuclearTurn";
 import { COVERT_CAPABLE } from "@/lib/military/covertNuclear";
@@ -76,6 +80,16 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
+import { defenceContractsCollection } from "@/lib/db/repositories/defenceContracts";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { getNuclearProgramsCollection } from "@/lib/db/collections/nuclearPrograms";
+import { getCovertNuclearProgramsCollection } from "@/lib/db/collections/covertNuclearPrograms";
+import { getNationalManpowerCollection } from "@/lib/db/collections/nationalManpower";
+import { getEnergyPlantsCollection } from "@/lib/db/collections/energyPlants";
+import { getInfraProjectsCollection } from "@/lib/db/collections/infraProjects";
+import { pinnedUpkeep } from "@/lib/military/seedRosterUpkeepPin";
+import { seedRosterUpkeepFor } from "@/lib/military/seedRosterUpkeep";
+import { FREE_REPAIR_CEILING } from "@/lib/navair/repair";
 
 /**
  * Maximum |modifier| any single metric can receive per turn from the combined
@@ -101,12 +115,12 @@ export const CABINET_EFFECT_STRENGTH = 1.25;
  * Cabinet modifiers (orders, tier settings, regional targets, advocacy) are
  * authored in 0-100-convention points. Metrics on larger real-unit scales
  * (per-100k crimeRate, per-pupil educationSpending) would be inert under the
- * 0.05/turn cap — scale BOTH the applied modifier and the cap by the metric's
+ * 0.05/turn cap - scale BOTH the applied modifier and the cap by the metric's
  * realistic span (THRESHOLDS, the post-S1 normalization SSOT). Metrics without
- * a THRESHOLDS entry keep scale 1 — bounds spans are clamp guards, not realistic
+ * a THRESHOLDS entry keep scale 1 - bounds spans are clamp guards, not realistic
  * ranges (medianIncome's bounds span ~10M would scale a tick 100,000×; its
  * THRESHOLDS span scales it 750×). Currency-scale metrics like medianIncome
- * get a currency-ABSOLUTE tick out of this — named for the balance pass.
+ * get a currency-ABSOLUTE tick out of this - named for the balance pass.
  */
 export function modifierSpanScale(metricPath: string): number {
   const leaf = metricPath.includes(".")
@@ -153,14 +167,15 @@ export async function processMinisterialOrders(
   const ordersCol = getMinisterialOrdersCollection(db);
   const settingsCol = getCabinetSettingsCollection(db);
 
-  const defenseCountryIds = Object.keys(DEFENSE_POSITION_BY_COUNTRY);
+  const defenseCountryIds = Object.keys(DEFENSE_POSITION_BY_COUNTRY) as CountryId[];
   const estateCountryIds = Object.entries(ESTATE_PORTFOLIO_BY_COUNTRY)
     .filter(([, seats]) => Boolean(seats))
     .map(([cid]) => cid);
-  // Likewise one estates read for every seat instead of one per seat (76 seats).
-  // Each seat's estates keep the natural order the per-seat query returned, and
-  // a seat's condition-drift write touches only its own estates, so reading them
-  // all up front sees exactly what each per-seat read would have seen.
+  const energyCountryIds = Object.keys(ENERGY_POSITION_BY_COUNTRY) as CountryId[];
+  const infraCountryIds = Object.keys(INFRA_POSITION_BY_COUNTRY) as CountryId[];
+  const budgetCountryIds = [
+    ...new Set([...defenseCountryIds, ...estateCountryIds, ...energyCountryIds]),
+  ];
   const [
     allSettings,
     stateRows,
@@ -168,7 +183,9 @@ export async function processMinisterialOrders(
     defenseUnits,
     defenseBudgets,
     defenceBoardOn,
-    estateBudgets,
+    seedRosterConfig,
+    energyPlants,
+    infraProjects,
     allEstates,
     energyPoliticalInputs,
   ] = await Promise.all([
@@ -195,8 +212,8 @@ export async function processMinisterialOrders(
         advocacyActive: 1,
       })
       .toArray(),
-    statesCollection<{ _id: string; countryId: string }>(db)
-      .find({}, { projection: { _id: 1, countryId: 1 } })
+    statesCollection<{ _id: string; countryId: string; population?: number }>(db)
+      .find({}, { projection: { _id: 1, countryId: 1, population: 1 } })
       .toArray(),
     gameStateCollection(db).findOne(
       { _id: "current" },
@@ -207,14 +224,18 @@ export async function processMinisterialOrders(
           currentTurn: 1,
           startingYear: 1,
           defenceProcurementPaused: 1,
+          worldEpochId: 1,
+          resetWorldId: 1,
         },
       }
     ),
-    militaryUnitsCollection(db).find({}).toArray(),
+    militaryUnitsCollection(db)
+      .find({ countryId: { $in: defenseCountryIds } })
+      .toArray(),
     getFederalBudgetCollection(db).then((budgets) =>
       budgets
         .find(
-          { countryId: { $in: defenseCountryIds } },
+          { countryId: { $in: budgetCountryIds } },
           {
             projection: {
               countryId: 1,
@@ -222,27 +243,24 @@ export async function processMinisterialOrders(
               baselineSpendingByCategory: 1,
               gdp: 1,
               militaryPriceBaselineGdp: 1,
+              defenseAppropriation: 1,
+              treasuryBalance: 1,
             },
           }
         )
         .toArray()
     ),
     defenceBoardEnabled(db),
-    getFederalBudgetCollection(db).then((budgets) =>
-      budgets
-        .find(
-          { countryId: { $in: estateCountryIds } },
-          {
-            projection: {
-              countryId: 1,
-              spending: 1,
-              baselineSpendingByCategory: 1,
-              gdp: 1,
-            },
-          }
-        )
-        .toArray()
-    ),
+    gameConfigCollection(db).findOne({ _id: "default" }, { projection: { seedRosterUpkeep: 1 } }),
+    getEnergyPlantsCollection(db)
+      .find({ countryId: { $in: energyCountryIds } })
+      .toArray(),
+    getInfraProjectsCollection(db)
+      .find(
+        { countryId: { $in: infraCountryIds } },
+        { projection: { countryId: 1, positionId: 1 } }
+      )
+      .toArray(),
     getCabinetEstatesCollection(db)
       .find({ countryId: { $in: estateCountryIds as CountryId[] } })
       .toArray(),
@@ -334,7 +352,7 @@ export async function processMinisterialOrders(
     for (const effect of order.effects) {
       const scaledModifier = effect.modifier * orderMult;
       if (isInflationPressureKey(effect.metric)) {
-        // Inflation is a national monetary concept — route to the central bank
+        // Inflation is a national monetary concept - route to the central bank
         // regardless of the effect's declared scope (emergency effects are
         // stored as regional but inflation has no per-region meaning).
         policyInflationByCountry[order.countryId] =
@@ -353,10 +371,16 @@ export async function processMinisterialOrders(
 
   // 4. Fetch and apply cabinet settings effects (all countries)
   const stateIdsByCountry = new Map<string, string[]>();
+  const populationByCountry = new Map<string, number>();
+  const settingsById = new Map(allSettings.map((setting) => [setting._id, setting]));
   for (const state of stateRows) {
     const ids = stateIdsByCountry.get(state.countryId) ?? [];
     ids.push(state._id);
     stateIdsByCountry.set(state.countryId, ids);
+    populationByCountry.set(
+      state.countryId,
+      (populationByCountry.get(state.countryId) ?? 0) + (state.population ?? 0)
+    );
   }
   let settingsApplied = 0;
 
@@ -381,7 +405,7 @@ export async function processMinisterialOrders(
       }
     };
 
-    // Tier setting effects (national) — primary lever
+    // Tier setting effects (national) - primary lever
     if (setting.tierSetting && mechanics.tierSetting) {
       const tier = mechanics.tierSetting.options.find((o) => o.id === setting.tierSetting);
       if (tier) {
@@ -441,21 +465,22 @@ export async function processMinisterialOrders(
     }
   }
 
-  // 4a-iii. Defence appropriation — accrue each country's slice of its enacted defence
+  // 4a-iii. Defence appropriation - accrue each country's slice of its enacted defence
   // line and fund the standing force's upkeep from it, drawing the overdraft as national
   // debt when it will not stretch.
   //
   // Placed immediately BEFORE 4b, which is the one real ordering constraint: that loop
   // drifts readiness toward a baseline this step suppresses, so it must see THIS turn's
   // arrears ratio rather than last turn's. It deliberately does NOT need to follow
-  // reinforcement below — `computeEffectiveUpkeep` reads only upkeepBase/posture/techTier,
+  // reinforcement below - `computeEffectiveUpkeep` reads only upkeepBase/posture/techTier,
   // so a change in manning does not change what a force costs.
   //
   // Covers EVERY country with units, the same reach as reinforcement at 4b-iii and
   // deliberately not 4b's seat-only reach: a nation whose army is fed manpower but never
   // charged for it would be a standing asymmetry between the two sweeps.
+  const expectedWorldId = defenceGameState?.resetWorldId ?? defenceGameState?.worldEpochId;
   const appropriationPreset = defenceGameState?.preset ?? DEFAULT_SEED_PRESET;
-  const defenseUnitsByCountry = new Map<string, MilitaryUnit[]>();
+  const defenseUnitsByCountry = new Map<CountryId, MilitaryUnit[]>();
   for (const unit of defenseUnits) {
     const units = defenseUnitsByCountry.get(unit.countryId) ?? [];
     units.push(unit);
@@ -465,12 +490,24 @@ export async function processMinisterialOrders(
     defenseBudgets.map((budget) => [budget.countryId, budget])
   );
 
-  // The same arsenal read supports readiness and the requirements board.
+  const seedUpkeepByCountry = new Map(
+    [...defenseUnitsByCountry.keys()].map((countryId) => [
+      countryId,
+      pinnedUpkeep(seedRosterConfig?.seedRosterUpkeep, appropriationPreset, countryId) ??
+        seedRosterUpkeepFor(appropriationPreset, countryId),
+    ])
+  );
+  const defenseSettingsFor = (countryId: CountryId) => {
+    const positionId = DEFENSE_POSITION_BY_COUNTRY[countryId];
+    return positionId ? (settingsById.get(`${countryId}_${positionId}`) ?? null) : null;
+  };
+
+  // Read the arsenal once for readiness, the requirements board and production eligibility.
   const defenceEraMaxGrade = maxTechTierForPreset(appropriationPreset);
   // One money read for the whole sweep: both the readiness debuff and the postings price
   // lots at the same figure, and per-country reads would be an N+1 on the turn path.
   const [defenceArsenals, defenceLiquidity] = await Promise.all([
-    defenceBoardOn ? loadBoardArsenals(db, defenseCountryIds) : Promise.resolve(new Map()),
+    loadBoardArsenals(db, defenceBoardOn ? defenseCountryIds : [...defenseUnitsByCountry.keys()]),
     defenceBoardOn
       ? loadBoardLiquidity(db, { countryIds: defenseCountryIds, preset: appropriationPreset })
       : Promise.resolve(new Map()),
@@ -484,18 +521,31 @@ export async function processMinisterialOrders(
         liquidityByCountry: defenceLiquidity,
       })
     : new Map<string, { suppression: number }>();
-  await Promise.all(
-    defenseCountryIds.map((cid) =>
+  const readinessOps: AnyBulkWriteOperation<MilitaryUnit>[] = [];
+  const appropriationResults = await Promise.allSettled(
+    [...defenseUnitsByCountry].map(([cid, units]) =>
       applyDefenseAppropriation(
         db,
         cid,
         currentTurn,
         appropriationPreset,
-        defenseUnitsByCountry.get(cid) ?? [],
-        defenceBoardReadiness.get(cid)?.suppression ?? 0
+        units,
+        defenceBoardReadiness.get(cid)?.suppression ?? 0,
+        {
+          settings: defenseSettingsFor(cid),
+          budget: defenseBudgetByCountry.get(cid) ?? null,
+          seedRosterUpkeep: seedUpkeepByCountry.get(cid) ?? 0,
+          readinessOps,
+        }
       )
     )
   );
+  if (readinessOps.length > 0) {
+    await militaryUnitsCollection(db).bulkWrite(readinessOps, { ordered: false });
+  }
+  for (const result of appropriationResults) {
+    if (result.status === "rejected") throw result.reason;
+  }
   // Persist the suppression the drift above used, so every reader that projects readiness
   // outside the turn loop quotes the same target. One write for the whole sweep; the
   // conflict record is the reason this cannot be recomputed at read time.
@@ -518,36 +568,95 @@ export async function processMinisterialOrders(
     );
   }
 
-  // 4a-iv. Defence industry — active contracts deliver what their plants produced into the
+  // 4a-iv. Defence industry - active contracts deliver what their plants produced into the
   // national arsenal, paid for out of the appropriation accrued immediately above; then the
   // arsenal refits whatever is under-equipped.
   //
   // Delivery MUST follow the accrual: it spends the balance that step just credited, and
   // procurement has no overdraft, so running it first would stall every contract on turn one
-  // of a fresh world. Refit follows delivery for the same reason — materiel has to arrive
+  // of a fresh world. Refit follows delivery for the same reason - materiel has to arrive
   // before it can be issued.
   //
   // Same reach as the sweep above and as reinforcement: every country with units.
   const defenceYear = defenceGameState
     ? (resolveGameYear(defenceGameState) ?? undefined)
     : undefined;
+  const [activeContracts, nuclearPrograms, covertPrograms] = await Promise.all([
+    defenceYear == null
+      ? []
+      : defenceContractsCollection(db)
+          .find(
+            { countryId: { $in: defenseCountryIds }, status: "active" },
+            { projection: { countryId: 1 } }
+          )
+          .toArray(),
+    defenceYear == null || defenceGameState?.defenceProcurementPaused === true
+      ? []
+      : getNuclearProgramsCollection(db)
+          .find(
+            { _id: { $in: defenseCountryIds }, productionRate: { $gt: 0 } },
+            { projection: { _id: 1 } }
+          )
+          .toArray(),
+    getCovertNuclearProgramsCollection(db)
+      .find({ _id: { $in: [...COVERT_CAPABLE] } }, { projection: { _id: 1, lastProcessedTurn: 1 } })
+      .toArray(),
+  ]);
+  const contractCountries = new Set(activeContracts.map((contract) => contract.countryId));
+  const nuclearCountries = new Set(nuclearPrograms.map((program) => program._id));
+  const covertCountries = new Set(
+    covertPrograms
+      .filter((program) => (program.lastProcessedTurn ?? -1) < currentTurn)
+      .map((program) => program._id)
+  );
   await Promise.all(
-    Object.keys(DEFENSE_POSITION_BY_COUNTRY).map(async (cid) => {
-      if (defenceYear != null) {
-        await applyDefenceDeliveries(db, cid, defenceYear, defenceEraMaxGrade, currentTurn);
-      }
-      const knownUnits = defenseUnitsByCountry.get(cid) ?? [];
-      await applyStateArmsProduction(db, cid, knownUnits, currentTurn);
-      await applyNavalRepair(db, cid, knownUnits, currentTurn);
-      await applyDefenceRefit(db, cid, knownUnits, currentTurn);
-      if (defenceYear != null) {
-        await applyNuclearProduction(db, cid as CountryId, defenceYear, currentTurn, {
-          defenceProcurementPaused: defenceGameState?.defenceProcurementPaused,
+    defenseCountryIds.map(async (cid) => {
+      const delivery =
+        defenceYear != null && contractCountries.has(cid)
+          ? await applyDefenceDeliveries(db, cid, defenceYear, defenceEraMaxGrade, currentTurn, {
+              hasActiveContracts: true,
+              expectedWorldId,
+            })
+          : undefined;
+      const units = defenseUnitsByCountry.get(cid) ?? [];
+      const stock: Partial<Record<MilitaryUnit["domain"], number>> =
+        defenceArsenals.get(cid)?.stock ?? {};
+      const arms = planStateArmsProduction(cid, units, stock)
+        ? await applyStateArmsProduction(db, cid, undefined, currentTurn, {
+            hasEligibleWork: true,
+            expectedWorldId,
+          })
+        : undefined;
+      const receivedLots = (delivery?.lots ?? 0) > 0 || (arms?.lots ?? 0) > 0;
+      const repairOrRefitUnits = units.filter(
+        (unit) =>
+          (receivedLots || (stock[unit.domain] ?? 0) > 0) && unitRefitLotsNeeded(unit) !== null
+      );
+      if (
+        repairOrRefitUnits.some(
+          (unit) =>
+            (unit.domain === "naval" || unit.domain === "air") &&
+            (unit.integrity ?? 100) <= FREE_REPAIR_CEILING.station
+        )
+      ) {
+        await applyNavalRepair(db, cid, undefined, currentTurn, {
+          hasEligibleWork: true,
+          expectedWorldId,
         });
       }
-      if (COVERT_CAPABLE.includes(cid as CountryId)) {
-        await applyCovertNuclearTurn(db, cid as CountryId, currentTurn);
+      if (repairOrRefitUnits.some((unit) => (unitRefitLotsNeeded(unit) ?? 0) > 0)) {
+        await applyDefenceRefit(db, cid, undefined, currentTurn, {
+          hasEligibleWork: true,
+          expectedWorldId,
+        });
       }
+      if (defenceYear != null && nuclearCountries.has(cid)) {
+        await applyNuclearProduction(db, cid, defenceYear, currentTurn, {
+          defenceProcurementPaused: defenceGameState?.defenceProcurementPaused,
+          hasActiveProgram: true,
+        });
+      }
+      if (covertCountries.has(cid)) await applyCovertNuclearTurn(db, cid, currentTurn, true);
     })
   );
 
@@ -570,20 +679,16 @@ export async function processMinisterialOrders(
   }
 
   // Yearly doctrine-point income. Same reach as the appropriation sweep: every
-  // country in the defense map, seat or not — points sit unused until a seat
+  // country in the defense map, seat or not - points sit unused until a seat
   // exists, and a later-enabled seat must not start from a frozen 12.
   const doctrineStartYear = defenceGameState?.startingYear;
   await Promise.all([
     defenceYear != null && doctrineStartYear != null
-      ? Promise.all(
-          Object.keys(DEFENSE_POSITION_BY_COUNTRY).map((cid) =>
-            settleDoctrineIncome(db, cid, doctrineStartYear, defenceYear)
-          )
-        )
+      ? settleAllDoctrineIncome(db, defenseCountryIds, doctrineStartYear, defenceYear)
       : Promise.resolve(),
     Promise.all(
-      Object.keys(DEFENSE_POSITION_BY_COUNTRY).map((cid) => {
-        if (!DEFENSE_POSITION_BY_COUNTRY[cid as keyof typeof DEFENSE_POSITION_BY_COUNTRY]) {
+      defenseCountryIds.map((cid) => {
+        if (!DEFENSE_POSITION_BY_COUNTRY[cid]) {
           return Promise.resolve();
         }
         ensureCountry(cid);
@@ -593,16 +698,23 @@ export async function processMinisterialOrders(
           sourceBucket(cid, "military"),
           appropriationPreset,
           defenseUnitsByCountry.get(cid) ?? [],
-          defenseBudgetByCountry.get(cid) ?? null
+          defenseBudgetByCountry.get(cid) ?? null,
+          { settings: defenseSettingsFor(cid), seedRosterUpkeep: seedUpkeepByCountry.get(cid) ?? 0 }
         );
       })
     ),
   ]);
 
   const domesticEffects = (async () => {
-    // 4c. Cabinet estates: index preloaded estate budgets and seats once.
-    const estateBudgetByCountry = new Map(
-      estateBudgets.map((budget) => [budget.countryId, budget])
+    const plantsBySeat = new Map<string, typeof energyPlants>();
+    for (const plant of energyPlants) {
+      const key = `${plant.countryId}:${plant.positionId}`;
+      const plants = plantsBySeat.get(key) ?? [];
+      plants.push(plant);
+      plantsBySeat.set(key, plants);
+    }
+    const activeInfraSeats = new Set(
+      infraProjects.map((project) => `${project.countryId}:${project.positionId}`)
     );
     const estatesBySeat = new Map<string, CabinetEstate[]>();
     for (const estate of allEstates) {
@@ -617,7 +729,7 @@ export async function processMinisterialOrders(
           if (!seats) return;
           ensureCountry(cid);
           const bucket = sourceBucket(cid, "estates");
-          const budget = estateBudgetByCountry.get(cid) ?? null;
+          const budget = defenseBudgetByCountry.get(cid) ?? null;
           for (const positionId of Object.keys(seats)) {
             await applyEstateEffects(
               db,
@@ -639,7 +751,12 @@ export async function processMinisterialOrders(
             cid,
             positionId,
             sourceBucket(cid, "energy"),
-            energyPoliticalInputs
+            energyPoliticalInputs,
+            {
+              energyPlants: plantsBySeat.get(`${cid}:${positionId}`) ?? [],
+              gameState: defenceGameState,
+              budget: defenseBudgetByCountry.get(cid) ?? null,
+            }
           );
         })
       ),
@@ -652,7 +769,8 @@ export async function processMinisterialOrders(
             cid,
             positionId,
             sourceBucket(cid, "infrastructure"),
-            currentTurn
+            currentTurn,
+            { hasActiveProjects: activeInfraSeats.has(`${cid}:${positionId}`), expectedWorldId }
           );
         })
       ),
@@ -668,9 +786,9 @@ export async function processMinisterialOrders(
   // both nations' live units + reports.
   await resolveBattleDeclarations(db, currentTurn);
 
-  const generalTenureResult = Promise.allSettled([processGeneralTenure(db, currentTurn)]).then(
-    ([result]) => result
-  );
+  const generalTenureResult = Promise.allSettled([
+    processGeneralTenure(db, currentTurn, expectedWorldId),
+  ]).then(([result]) => result);
   try {
     await (async () => {
       // 4b-ii-a. Resolve proxy wars pinned at a pole for three turns. Runs AFTER battles
@@ -679,7 +797,7 @@ export async function processMinisterialOrders(
       // Must be a turn step, not a check inside `applyOccupation`: once pinned at 100
       // the front cannot move, so nothing would re-enter it and the timer would never
       // fire.
-      await resolveColdWarHolds(db, currentTurn);
+      await resolveColdWarHolds(db, currentTurn, expectedWorldId);
       // 4b-ii-a-i. Finish non-proxy wars that reached a pole before their 24-turn
       // minimum and still hold it now. This runs after battles for the same reason as
       // the proxy hold sweep: a counterattack this turn must clear the pole first.
@@ -688,7 +806,7 @@ export async function processMinisterialOrders(
       // sweep rather than lazy expiry: nothing forces a victor to open the conflict
       // document, so a window nobody answered would leave the war frozen for ever with
       // both rosters already stood down.
-      await resolvePeaceWindows(db, currentTurn);
+      await resolvePeaceWindows(db, currentTurn, expectedWorldId);
     })();
   } catch (error) {
     await generalTenureResult;
@@ -706,20 +824,16 @@ export async function processMinisterialOrders(
   // 4b-ii-b. Tenure skill points for commissioned generals. Placed AFTER battle
   // resolution so a general promoted by this turn's fighting is already at their new
   // level when tenure pays out, and the two grants never race for the same profile
-  // write. Country-agnostic — every corps accrues, whether or not it fought.
+  // write. Country-agnostic - every corps accrues, whether or not it fought.
 
   // 4b-iii. Replacement flow: regenerate each nation's manpower pool and top up
   // under-strength units. Runs AFTER battle resolution so the turn reads fight →
-  // losses → rebuild — a formation mauled above starts rebuilding here, in place,
+  // losses → rebuild - a formation mauled above starts rebuilding here, in place,
   // still under its own general. Deliberately covers EVERY country, not just those
-  // with a defense seat — simulated nations must sustain their forces too.
+  // with a defense seat - simulated nations must sustain their forces too.
   const [tenureResult] = await Promise.all([
     generalTenureResult,
-    Promise.all(
-      Object.keys(DEFENSE_POSITION_BY_COUNTRY).map((cid) =>
-        applyReinforcement(db, cid, undefined, currentTurn)
-      )
-    ),
+    reinforceCountries(db, defenseCountryIds, populationByCountry, currentTurn, expectedWorldId),
   ]);
   if (tenureResult?.status === "rejected") throw tenureResult.reason;
 
@@ -818,19 +932,22 @@ export async function processMinisterialOrders(
       : Promise.resolve(),
     (async () => {
       const allBanks = await centralBanksCollection(db)
-        .find({}, { projection: { _id: 1 } })
+        .find({}, { projection: { _id: 1, policyInflationPressure: 1 } })
         .toArray();
-      if (allBanks.length > 0) {
-        await centralBanksCollection(db).bulkWrite(
-          allBanks.map((b) => ({
-            updateOne: {
-              filter: { _id: b._id },
-              update: { $set: { policyInflationPressure: pressureByBank[b._id] ?? 0 } },
-            },
-          })),
-          { ordered: false }
-        );
-      }
+      const ops = allBanks.flatMap((bank) => {
+        const pressure = pressureByBank[bank._id] ?? 0;
+        return (bank.policyInflationPressure ?? 0) === pressure
+          ? []
+          : [
+              {
+                updateOne: {
+                  filter: { _id: bank._id },
+                  update: { $set: { policyInflationPressure: pressure } },
+                },
+              },
+            ];
+      });
+      if (ops.length > 0) await centralBanksCollection(db).bulkWrite(ops, { ordered: false });
     })(),
   ]);
 
@@ -840,4 +957,50 @@ export async function processMinisterialOrders(
     settingsApplied,
     actionsRegenerated,
   };
+}
+
+/** Check replacements against the roster left by the battle and peace sweeps. */
+async function reinforceCountries(
+  db: Db,
+  countryIds: CountryId[],
+  populationByCountry: Map<string, number>,
+  turn: number,
+  expectedWorldId?: string
+): Promise<void> {
+  const [units, pools, stances] = await Promise.all([
+    militaryUnitsCollection(db)
+      .find(
+        { countryId: { $in: countryIds } },
+        { projection: { countryId: 1, domain: 1, type: 1, personnel: 1, vet: 1, xp: 1 } }
+      )
+      .toArray(),
+    getNationalManpowerCollection(db)
+      .find({ countryId: { $in: countryIds } }, { projection: { countryId: 1, pool: 1, mode: 1 } })
+      .toArray(),
+    loadReinforcementStances(db, countryIds),
+  ]);
+  const poolByCountry = new Map(pools.map((pool) => [pool.countryId, pool]));
+  const unitsByCountry = new Map<CountryId, MilitaryUnit[]>();
+  for (const unit of units) {
+    const roster = unitsByCountry.get(unit.countryId) ?? [];
+    roster.push(unit);
+    unitsByCountry.set(unit.countryId, roster);
+  }
+  await Promise.all(
+    countryIds.map((countryId) => {
+      const population = populationByCountry.get(countryId) ?? 0;
+      const stance = stances.get(countryId);
+      if (!stance) return;
+      return applyReinforcement(db, countryId, undefined, turn, {
+        population,
+        expectedWorldId,
+        hasEligibleWork: hasReinforcementWork(
+          population,
+          stance,
+          poolByCountry.get(countryId),
+          unitsByCountry.get(countryId) ?? []
+        ),
+      });
+    })
+  );
 }
