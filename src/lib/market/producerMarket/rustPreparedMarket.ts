@@ -23,6 +23,11 @@ import {
 import { nonNegative } from "./producerQuotes";
 import { fundedBuyerKind } from "./fundedBuyerDemandRules";
 import { seedProducerTradeFlowSummary } from "./tradeFlowSummary";
+import {
+  fundedPairFlowKey,
+  seedFundedSupplySettlementSummary,
+  type FundedDeliveryAgreement,
+} from "@/lib/turn/corporation/rules/contractFundedDeliveries";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 
 type FullPassOptions = Pick<RustMarketInput, "omitReceiptFills" | "trackCountryBooks"> & {
@@ -43,7 +48,8 @@ export function prepareRustSettleProducerMarket(
   input: RustMarketInput,
   buyerOrderIds: readonly string[] = input.orders.map((order) => order.id),
   templateOrderIds: readonly string[] = [],
-  spilloverHouseholdIds?: ReadonlySet<string>
+  spilloverHouseholdIds?: ReadonlySet<string>,
+  contractPairs?: readonly FundedDeliveryAgreement[]
 ): PreparedRustMarket | null {
   if (rustProducerMarketMode() !== "on") return null;
   const Kernel = rustPreparedMarketKernel(input);
@@ -53,7 +59,8 @@ export function prepareRustSettleProducerMarket(
         packRustMarket(input, true, spilloverHouseholdIds),
         Kernel,
         buyerOrderIds,
-        templateOrderIds
+        templateOrderIds,
+        contractPairs
       )
     : null;
 }
@@ -99,7 +106,8 @@ export class PreparedRustMarket {
     private readonly packed: PackedRustMarket,
     Kernel: NonNullable<ReturnType<typeof rustPreparedMarketKernel>>,
     buyerOrderIds: readonly string[],
-    templateOrderIds: readonly string[] = []
+    templateOrderIds: readonly string[] = [],
+    private readonly contractPairs?: readonly FundedDeliveryAgreement[]
   ) {
     this.wasmMarket = new Kernel(packed.u32s, packed.f64s);
     this.spilloverUnitsByOrder = input.spilloverUnitsByOrder;
@@ -111,6 +119,33 @@ export class PreparedRustMarket {
     this.baseFlags = packed.u32s[0] & ~(HF_TRACK_COUNTRY_BOOKS | HF_OMIT_RECEIPT_FILLS);
     this.offerUnits = Float64Array.from(input.offers, (offer) => offer.units);
     this.accountIds = input.accounts.map((account) => account.id);
+    if (contractPairs?.length) {
+      const accounts = new Map(this.accountIds.map((id, index) => [id, index]));
+      const commodities = new Map(packed.commList.map((id, index) => [id, index]));
+      const states = new Map(packed.stateList.map((id, index) => [id, index]));
+      const rows: number[] = [];
+      const seen = new Set<string>();
+      for (const pair of contractPairs) {
+        const buyer = accounts.get(pair.buyerCorpId);
+        const seller = accounts.get(pair.supplierCorpId);
+        const comm = commodities.get(pair.commodity);
+        if (buyer === undefined || seller === undefined || buyer === seller || comm === undefined) {
+          continue;
+        }
+        for (const state of [NONE, ...(pair.stateId ? [states.get(pair.stateId)] : [])]) {
+          if (state === undefined) continue;
+          const key = `${buyer}:${seller}:${comm}:${state}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          rows.push(buyer, seller, comm, state);
+        }
+      }
+      (
+        this.wasmMarket as PreparedBinMarketBinding & {
+          set_contract_pairs(pairs: Uint32Array): void;
+        }
+      ).set_contract_pairs(Uint32Array.from(rows));
+    }
     const kinds = new Map<string, number>();
     this.orderKindIds = Uint32Array.from(input.orders, (order) => {
       const label = fundedBuyerKind(order.accountId) ?? "companies";
@@ -435,6 +470,24 @@ export class PreparedRustMarket {
     return { accountCash: (index: number) => values[index] };
   }
 
+  settlePlanningCreditPass() {
+    this.lastCompactOutput = false;
+    this.setWholeUnits(false);
+    const flags =
+      (this.baseFlags & ~HF_TRACK_INTERNAL_DELIV) | HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES;
+    this.flushPatches();
+    this.wasmMarket.set_flags(flags, false);
+    const values = this.wasmMarket.settle_credit();
+    return { accountCash: (index: number) => values[index] };
+  }
+
+  readPlanningOutputs() {
+    this.planningValues = (
+      this.wasmMarket as PreparedBinMarketBinding & { read_planning_outputs(): Float64Array }
+    ).read_planning_outputs();
+    return this.planning;
+  }
+
   settleStorePass() {
     this.lastCompactOutput = false;
     this.setWholeUnits(true);
@@ -503,6 +556,20 @@ export class PreparedRustMarket {
       bytes,
       this.templateIds.size ? this.activeOrderMask : undefined
     );
+    if (rawSummary && this.contractPairs?.length) {
+      const rows = (
+        this.wasmMarket as PreparedBinMarketBinding & { contract_pair_flows(): Float64Array }
+      ).contract_pair_flows();
+      const flows = new Map<string, number>();
+      for (let i = 0; i < rows.length; i += 5) {
+        const [buyer, seller, comm, state, units] = rows.slice(i, i + 5);
+        if (!(units > 0) || !Number.isFinite(units)) continue;
+        const commodity = this.packed.commList[comm];
+        const scope = state === NONE ? commodity : `${commodity}@${this.packed.stateList[state]}`;
+        flows.set(fundedPairFlowKey(this.accountIds[seller], this.accountIds[buyer], scope), units);
+      }
+      seedFundedSupplySettlementSummary(result.tradeReceipt, flows);
+    }
     if (this.templateIds.size === 0) {
       if (rawSummary)
         seedProducerTradeFlowSummary(
@@ -702,6 +769,13 @@ export function bindPreparedProductionMarket(
       for (const value of cash.values()) market.setAccountCash(index++, value);
       return market.settleCreditPass();
     },
+    settlePlanningCreditPass: () => {
+      patch();
+      let index = 0;
+      for (const value of cash.values()) market.setAccountCash(index++, value);
+      return market.settlePlanningCreditPass();
+    },
+    readPlanningOutputs: () => market.readPlanningOutputs(),
     settleStorePass: () => {
       patch();
       let index = 0;

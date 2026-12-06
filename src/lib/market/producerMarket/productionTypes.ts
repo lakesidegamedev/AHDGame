@@ -20,6 +20,7 @@ import type { ImportTariffTable } from "./tariffRules";
 import type { ProducerCashChange } from "./cashChangesRules";
 
 export type ProducerEconomyInput = {
+  contractPairs?: readonly import("@/lib/turn/corporation/rules/contractFundedDeliveries").FundedDeliveryAgreement[];
   electricityNetwork?: ElectricityNetwork;
   /** Frozen direct counterparty restrictions for this producer turn. */
   blockedAccountPairs?: readonly (readonly [string, readonly string[]])[];

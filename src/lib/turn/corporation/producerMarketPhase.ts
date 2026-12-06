@@ -108,6 +108,7 @@ export async function runCorporationProducerMarket(
     rates: ReadonlyMap<CurrencyCode, number>;
     demand?: Pick<
       TurnInput["production"],
+      | "contractPairs"
       | "electricityNetwork"
       | "households"
       | "externalOrders"

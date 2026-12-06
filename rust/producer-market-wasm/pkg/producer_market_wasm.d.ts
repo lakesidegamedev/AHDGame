@@ -4,6 +4,7 @@
 export class PreparedBinMarket {
     free(): void;
     [Symbol.dispose](): void;
+    contract_pair_flows(): Float64Array;
     encode_last_output(): Uint8Array;
     constructor(u32s: Uint32Array, f64s: Float64Array);
     patch_cash(cash: Float64Array): void;
@@ -13,6 +14,8 @@ export class PreparedBinMarket {
     patch_qty_groups(idxs: Uint32Array, max_units: Float64Array): void;
     patch_spend_groups(idxs: Uint32Array, max_spend: Float64Array): void;
     patch_spillover(units: Float64Array): void;
+    read_planning_outputs(): Float64Array;
+    set_contract_pairs(pairs: Uint32Array): void;
     set_flags(hflags: number, whole_units_enabled: boolean): void;
     set_trade_flow_kinds(order_kinds: Uint32Array, kind_count: number): void;
     settle_credit(): Float64Array;
