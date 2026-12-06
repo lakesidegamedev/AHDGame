@@ -18,7 +18,7 @@ describe("Wave 24B parity", () => {
         [2, 4, 6, 8, 10].map((price, i) => ({
           commodity: "steel",
           book: "world",
-          ownerId: `buyer-${i}`,
+          ownerId: seed % 4 === 0 && i === 2 ? "seller" : `buyer-${i}`,
           unitPrice: price + (seed % 3) * 0.25,
           units: (((seed * (i + 3)) % 13) + 1) / (seed > 80 ? 3 : 1),
         }))
@@ -44,7 +44,7 @@ describe("Wave 24B parity", () => {
           variableUnitCost: 2,
           fixedCost: 1,
           offeredUnits: ownUnits,
-          demand: quoteVolumesExcept(demand, "steel", "world", "own").map(
+          demand: quoteVolumesExcept(demand, "steel", "world", "seller").map(
             ({ unitPrice, units }) => ({ maximumUnitPrice: unitPrice, units })
           ),
           competitors: quoteVolumesExcept(supply, "steel", "world", "own"),
@@ -119,7 +119,7 @@ describe("Wave 24B parity", () => {
     }
   });
 
-  it("falls back to the exact quote when a seller also has demand", () => {
+  it("subtracts a seller's own demand without the exact quote", () => {
     const demand = indexQuoteVolumes([
       { commodity: "steel", book: "world", ownerId: "seller", unitPrice: 8, units: 2 },
       { commodity: "steel", book: "world", ownerId: "buyer", unitPrice: 7, units: 3 },
@@ -142,7 +142,25 @@ describe("Wave 24B parity", () => {
     expect(
       quoteProducerOnLaneBook({ ...exactInput(), offeredUnits: 2 }, book, "seller", 5, 2, exact)
     ).toStrictEqual(exact());
-    expect(exact).toHaveBeenCalledTimes(2);
+    expect(exact).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the lowest profitable ask when no buyer can reach the floor", () => {
+    const demand = indexQuoteVolumes([]);
+    const supply = indexQuoteVolumes([
+      { commodity: "steel", book: "world", ownerId: "own", unitPrice: 5, units: 2 },
+      { commodity: "steel", book: "world", ownerId: "other", unitPrice: 3, units: 4 },
+    ]);
+    const input = { ...exactInput(), offeredUnits: 2, buyerTieBreak: true };
+    const exact = vi.fn(() =>
+      quoteProducer({
+        ...input,
+        competitors: quoteVolumesExcept(supply, "steel", "world", "own"),
+      })
+    );
+    const book = compileLaneQuoteBooks(demand, supply).get("steel|world");
+    expect(quoteProducerOnLaneBook(input, book, "seller", 5, 2, exact)).toStrictEqual(exact());
+    expect(exact).toHaveBeenCalledTimes(1);
   });
 
   it("shares fallback input lists and reads the last compact store pass", () => {

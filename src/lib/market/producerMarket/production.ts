@@ -1037,6 +1037,13 @@ export function advanceProducerEconomy(
               tables.stateCapacityValue[pi] /
               tables.resaleValuePerRunUnit[pi];
         const target = resale == null ? madeDo : Math.min(madeDo, resale);
+        if (
+          target === previous &&
+          previousPlanningDeltas[pi] === 0 &&
+          reversalCount[pi] < 2 &&
+          (previous === 0 || previous >= tables.origPlan[pi] * 1e-9)
+        )
+          continue;
         const planned = updatePlanningPlan(
           tables,
           pi,
@@ -1181,7 +1188,7 @@ export function advanceProducerEconomy(
     const clearFinalMarket = (
       track: boolean,
       keepReceipt = true,
-      creditLikelyClean = false,
+      creditLikelyClean = true,
       reuseStorePass = false
     ) => {
       spilloverUnits = new Map();
