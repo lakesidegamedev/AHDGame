@@ -115,6 +115,9 @@ async function loadStateCorps(
           producerPayables: 1,
           countryOwnerId: 1,
           countryId: 1,
+          pendingMoneyMoveReceipt: 1,
+          moneyMoveRevision: 1,
+          settledKeys: 1,
         },
       }
     )
@@ -167,6 +170,8 @@ function advanceTransition(input: {
           ? { countryId: input.countryId, treasuryCashLocal: { $gte: treasuryLocal } }
           : { _id: getNationalBudgetId(input.countryId as CountryId) },
         path: "treasuryCashLocal",
+        inc: { treasuryBalance: toCorp ? -treasuryLocal : treasuryLocal },
+        set: { updatedAt: input.now },
         note: toCorp ? "advance from spendable Treasury cash" : "advance returned to Treasury cash",
       }
     : {
@@ -186,19 +191,21 @@ function advanceTransition(input: {
       turn: input.turn,
       currency: corpCurrency,
       legs: toCorp ? [treasuryLeg, corpLeg] : [corpLeg, treasuryLeg],
-      projections: [
-        {
-          collection: "federalBudget",
-          filter: toCorp
-            ? { countryId: input.countryId }
-            : { _id: getNationalBudgetId(input.countryId as CountryId) },
-          update: {
-            $inc: { treasuryBalance: toCorp ? -treasuryLocal : treasuryLocal },
-            $set: { updatedAt: input.now },
-          },
-          note: "Signed fiscal position moves with the state operating advance",
-        },
-      ],
+      projections: input.fundedTreasury
+        ? []
+        : [
+            {
+              collection: "federalBudget",
+              filter: toCorp
+                ? { countryId: input.countryId }
+                : { _id: getNationalBudgetId(input.countryId as CountryId) },
+              update: {
+                $inc: { treasuryBalance: toCorp ? -treasuryLocal : treasuryLocal },
+                $set: { updatedAt: input.now },
+              },
+              note: "Signed fiscal position moves with the state operating advance",
+            },
+          ],
       event: {
         kind: "monetary.executed",
         command: "producerMarket.stateRunAdvance",
@@ -400,7 +407,6 @@ export async function returnStateRunAdvances(
   const ids = [...advances.keys()].sort();
   if (ids.length === 0) return returnedLocal;
   const prefix = `producer-state-advance-return-batch:${ctx.worldEpoch}:${ctx.turn}:`;
-  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const worldKey = stateAdvanceReturnWorldKey(ctx.worldEpoch, ctx.turn);
   const [corps, frozen, ledger, priorBatches] = await Promise.all([
     loadStateCorps(db, ids, closingCash !== undefined),
@@ -414,7 +420,7 @@ export async function returnStateRunAdvances(
       legs?: { collection?: string; amount: number; filter?: { _id?: ObjectId } }[];
     }>(db)
       .find(
-        { $or: [{ _id: worldKey }, { _id: { $regex: `^${escapedPrefix}` } }] },
+        { $or: [{ _id: worldKey }, { _id: { $gte: prefix, $lt: `${prefix}\uffff` } }] },
         { projection: { legs: 1 } }
       )
       .toArray(),
@@ -513,6 +519,8 @@ export async function returnStateRunAdvances(
                 return {
                   ...group[0].built.transition.legs[1],
                   amount,
+                  inc: { treasuryBalance: amount },
+                  set: { updatedAt: ctx.now },
                   valuation: {
                     currencyCode: ctx.treasuryCurrency(countryId)!,
                     localPerAnchor: amount / anchor,
@@ -521,15 +529,17 @@ export async function returnStateRunAdvances(
               })
             : parts.map((part) => part.built.transition.legs[1])),
         ],
-        projections: [...byCountry].map(([, group]) => ({
-          ...group[0].built.transition.projections[0],
-          update: {
-            $inc: {
-              treasuryBalance: group.reduce((sum, part) => sum + part.built.treasuryLocal, 0),
-            },
-            $set: { updatedAt: ctx.now },
-          },
-        })),
+        projections: fundedTreasury
+          ? []
+          : [...byCountry].map(([, group]) => ({
+              ...group[0].built.transition.projections[0],
+              update: {
+                $inc: {
+                  treasuryBalance: group.reduce((sum, part) => sum + part.built.treasuryLocal, 0),
+                },
+                $set: { updatedAt: ctx.now },
+              },
+            })),
         batchIndependentDebits: true,
         event: { ...first.event, subjectId: "world", amount: treasuryLocal },
       };
@@ -632,6 +642,8 @@ export async function returnStateRunAdvances(
                         {
                           ...first.legs[1],
                           amount: treasuryLocal,
+                          inc: { treasuryBalance: treasuryLocal },
+                          set: { updatedAt: ctx.now },
                           valuation: {
                             currencyCode: ctx.treasuryCurrency(country)!,
                             localPerAnchor: treasuryLocal / anchor,
@@ -640,15 +652,17 @@ export async function returnStateRunAdvances(
                       ]
                     : parts.map((part) => part.built.transition.legs[1])),
                 ],
-                projections: [
-                  {
-                    ...first.projections[0],
-                    update: {
-                      $inc: { treasuryBalance: treasuryLocal },
-                      $set: { updatedAt: ctx.now },
-                    },
-                  },
-                ],
+                projections: fundedTreasury
+                  ? []
+                  : [
+                      {
+                        ...first.projections[0],
+                        update: {
+                          $inc: { treasuryBalance: treasuryLocal },
+                          $set: { updatedAt: ctx.now },
+                        },
+                      },
+                    ],
                 batchIndependentDebits: true,
                 event: { ...first.event, amount: treasuryLocal },
               };

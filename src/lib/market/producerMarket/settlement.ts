@@ -201,14 +201,6 @@ function validateTargets(payload: FrozenProducerTurn): void {
     throw new Error("Invalid frozen physical capacity targets");
 }
 
-function physicalImage(state: ProducerCapacityState) {
-  return {
-    capitalStock: state.ownedDailyUnits,
-    capacityBookAnchor: state.paidBookAnchor,
-    buildQueue: [...state.buildQueue],
-  };
-}
-
 function sameBuildQueue(
   left: unknown,
   right: readonly ProducerCapacityState["buildQueue"][number][]
@@ -243,11 +235,14 @@ function samePhysicalImage(sector: CorporateSector, state: ProducerCapacityState
 
 function physicalWrite(
   target: ProducerSectorTarget,
-  closing: ReturnType<typeof advanceProducerCapacity>
+  closing: ReturnType<typeof advanceProducerCapacity>,
+  includeBuildQueue = true
 ) {
   const whole = closing.state.wholePlants;
   return {
-    ...physicalImage(closing.state),
+    capitalStock: closing.state.ownedDailyUnits,
+    capacityBookAnchor: closing.state.paidBookAnchor,
+    ...(includeBuildQueue ? { buildQueue: [...closing.state.buildQueue] } : {}),
     ...(whole
       ? {
           plantCount: Math.round(closing.state.ownedDailyUnits / whole.plantUnits),
@@ -1002,6 +997,16 @@ export async function settleProducerTurn(
     openingPayables: prepared.request.payables ?? [],
     closingPayables: prepared.result.payables,
   }).then(() => addStageTiming(timings, "publishPayablesMs", performance.now() - publishStarted));
+  const sectorTail = new Map(
+    frozen.targets.map((target) => [
+      target.sectorId,
+      Object.fromEntries(
+        Object.entries(frozen.sectorTailFields?.[target.sectorId] ?? {}).filter(
+          ([field]) => field !== "producerSettlement.zeroSalesCounted"
+        )
+      ),
+    ])
+  );
   const sectorsPublished = (async () => {
     const results = new Map(frozen.result.producers.map((p) => [p.id, p]));
     // Only turn-owned absolute receipt fields are published here. Replaying a
@@ -1049,7 +1054,14 @@ export async function settleProducerTurn(
               },
               update: {
                 $set: {
-                  ...physicalWrite(target, closing),
+                  ...physicalWrite(
+                    target,
+                    closing,
+                    !sameBuildQueue(
+                      verification.openingSectors.get(target.sectorId)?.buildQueue,
+                      closing.state.buildQueue
+                    )
+                  ),
                   producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
                   producerInventory: closingInventories.get(target.producerId),
                   producerSettlement: {
@@ -1062,11 +1074,7 @@ export async function settleProducerTurn(
                       ? { zeroSalesCounted: true }
                       : {}),
                   },
-                  ...Object.fromEntries(
-                    Object.entries(frozen.sectorTailFields?.[target.sectorId] ?? {}).filter(
-                      ([field]) => field !== "producerSettlement.zeroSalesCounted"
-                    )
-                  ),
+                  ...sectorTail.get(target.sectorId),
                 },
               },
             },
@@ -1085,7 +1093,7 @@ export async function settleProducerTurn(
   const stageTimingsMs = claimedPayload
     ? { ...roundStageTimings(timings), settleTotalMs: Math.round(performance.now() - startedAt) }
     : undefined;
-  await turns.updateOne(
+  const turnPublished = turns.updateOne(
     { _id: key, digest: record.digest, status: "frozen" },
     {
       $set: {
@@ -1098,7 +1106,6 @@ export async function settleProducerTurn(
       },
     }
   );
-  phaseSteps.mark("producerMarket.publish");
   const publishedByProducer = claimedPayload
     ? new Map(frozen.result.producers.map((producer) => [producer.id, producer]))
     : undefined;
@@ -1127,14 +1134,12 @@ export async function settleProducerTurn(
               ? { zeroSalesCounted: true }
               : {}),
           },
-          ...Object.fromEntries(
-            Object.entries(tail).filter(
-              ([field]) => field !== "producerSettlement.zeroSalesCounted"
-            )
-          ),
+          ...sectorTail.get(target.sectorId),
         } as CorporateSector;
       })
     : undefined;
+  await turnPublished;
+  phaseSteps.mark("producerMarket.publish");
   return withPublicationMetadata(result, frozen.sectorTailFields !== undefined, publishedSectors);
 }
 

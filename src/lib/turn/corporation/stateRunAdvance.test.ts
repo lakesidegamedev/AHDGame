@@ -226,6 +226,19 @@ describe("stateRunAdvances", () => {
 });
 
 describe("state operating advance on a funded turn", () => {
+  it("bounds batch keys to the exact world and turn prefix", () => {
+    const prefix = "producer-state-advance-return-batch:world:1:";
+    const keys = [
+      `${prefix}US`,
+      `${prefix}CA`,
+      "producer-state-advance-return-batch:world:10:US",
+      "producer-state-advance-return-batch:other:1:US",
+      "producer-state-advance-return-world:world:1",
+    ];
+    for (const key of keys)
+      expect(key >= prefix && key < `${prefix}\uffff`).toBe(key.startsWith(prefix));
+  });
+
   it("a state company with no cash plans nothing without the advance, like a private one", async () => {
     const w = world();
     const settled = await w.settle();
@@ -300,6 +313,19 @@ describe("state operating advance on a funded turn", () => {
     expect(advances.get(stateId)).toBeCloseTo(4 / RATE);
     expect(w.budget().treasuryCashLocal).toBe(0);
     expect(w.budget().treasuryBalance).toBe(-4);
+    const advanceMove = w.memory
+      .collection("bankMoneyMoves")
+      .docs.find((row) => String(row._id).startsWith("producer-state-advance:"))!;
+    expect(advanceMove.projections).toEqual([]);
+    expect(advanceMove.legs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          collection: "federalBudget",
+          path: "treasuryCashLocal",
+          inc: { treasuryBalance: -4 },
+        }),
+      ])
+    );
     const corp = w.memory.collection("corporations").docs.find((c) => String(c._id) === stateId)!;
     expect(corp.liquidCapital).toBeCloseTo(4);
   });
@@ -326,7 +352,21 @@ describe("state operating advance on a funded turn", () => {
       [other._id.toHexString(), 10],
     ]);
     const closingCash = new Map<string, number>();
+    const moveFind = vi.spyOn(w.memory.collection("bankMoneyMoves"), "find");
     const returned = await returnStateRunAdvances(w.db, w.ctx, advances, closingCash);
+    const prefix = "producer-state-advance-return-batch:world:1:";
+    expect(
+      moveFind.mock.calls.some(
+        ([filter]) =>
+          JSON.stringify(filter) ===
+          JSON.stringify({
+            $or: [
+              { _id: "producer-state-advance-return-world:world:1" },
+              { _id: { $gte: prefix, $lt: `${prefix}\uffff` } },
+            ],
+          })
+      )
+    ).toBe(true);
     expect(returned).toEqual(
       new Map([
         [w.state._id.toHexString(), 20],
@@ -335,6 +375,19 @@ describe("state operating advance on a funded turn", () => {
     );
     expect(w.budget().treasuryCashLocal).toBe(40);
     expect(w.budget().treasuryBalance).toBe(40);
+    const returnMove = w.memory
+      .collection("bankMoneyMoves")
+      .docs.find((row) => String(row._id).startsWith("producer-state-advance-return-world:"))!;
+    expect(returnMove.projections).toEqual([]);
+    expect(returnMove.legs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          collection: "federalBudget",
+          path: "treasuryCashLocal",
+          inc: { treasuryBalance: 40 },
+        }),
+      ])
+    );
     expect(closingCash).toEqual(
       new Map([
         [w.state._id.toHexString(), 7],
