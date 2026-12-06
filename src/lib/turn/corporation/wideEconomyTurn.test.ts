@@ -105,7 +105,8 @@ describe("wider-economy demand", () => {
           ...currentLookups,
           tradeRoutes: {
             affinityFor: (_commodity, seller) => (seller === "CA" ? 1 : 0),
-          } as NonNullable<typeof currentLookups.tradeRoutes>,
+            importCostMultiplierFor: () => 1,
+          },
         },
         backgroundEconomies: ["CA", "JP"].map((countryId) => ({
           countryId,
