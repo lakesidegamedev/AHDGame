@@ -52,7 +52,7 @@ import {
   resolveCeoNiTier,
 } from "./actionRefreshRoles";
 import { loadPartyChairOrganizations } from "@/lib/actions/positionNiBonus/partyChair";
-import { getNppsCollection } from "@/lib/db/collections/npps";
+import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -68,6 +68,7 @@ import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtS
  * to 3 - keep this in sync if that changes.
  */
 const DEFAULT_CHAIR_ACTION_BONUS = 3;
+const ACTOR_STAT_PHASE = "actor-stat-refresh";
 
 function shallowEqual(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
@@ -113,7 +114,53 @@ export async function processActionRefresh(
   const cabinetSeatCharIds = characters
     .filter((c) => c.currentOffice && CABINET_OFFICE_TYPES.has(c.currentOffice.type))
     .map((c) => c._id);
+  // The prior turn's deferred accountability observations establish continuous party tenure.
   await drainDeferredTurnWork();
+  const gamePromise = gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { currentTurn: 1, preset: 1, resetWorldId: 1, worldEpochId: 1 } }
+  );
+  const priorSettlementPromise = gamePromise.then(async (game) => {
+    const turn = turnNumber ?? game?.currentTurn ?? 0;
+    const worldId = String(game?.resetWorldId ?? game?.worldEpochId ?? "legacy");
+    const previous = await bankMoneyMovesCollection<{
+      _id: string;
+      kind: string;
+      phase: string;
+      turn: number;
+      worldId: string;
+      status: string;
+    }>(db).findOne(
+      { _id: `turn-value:${worldId}:${ACTOR_STAT_PHASE}:${turn}` },
+      { projection: { kind: 1, phase: 1, turn: 1, worldId: 1, status: 1 } }
+    );
+    // A turn-scoped receipt covers both actor types in the combined settlement.
+    if (
+      previous &&
+      (previous.kind !== "turn-value-settlement" ||
+        previous.phase !== ACTOR_STAT_PHASE ||
+        previous.turn !== turn ||
+        previous.worldId !== worldId ||
+        previous.status !== "applied")
+    )
+      throw new Error("Turn value settlement proof requires reconciliation");
+    return { turn, worldId, applied: previous != null };
+  });
+  const nppsPromise = nppsCollection(db)
+    .find(
+      { retiredAt: null },
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          homeState: 1,
+          party: 1,
+          politicalInfluence: 1,
+          favorability: 1,
+        },
+      }
+    )
+    .toArray();
   const sharedRowsPromise: Promise<AccountabilityGovernmentRows> = Promise.all([
     electedOfficialsCollection(db)
       .find(
@@ -152,7 +199,7 @@ export async function processActionRefresh(
       .toArray(),
   ]).then(([officials, formations]) => ({ officials, formations }));
   const [
-    gameState,
+    priorSettlement,
     accountability,
     chairRows,
     justiceSeatRows,
@@ -166,10 +213,16 @@ export async function processActionRefresh(
     electedRows,
     preloadedNpps,
   ] = await Promise.all([
-    turnNumber === undefined
-      ? gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } })
-      : null,
-    sharedRowsPromise.then((rows) => observeGovernmentAccountability(db, executives, rows)),
+    priorSettlementPromise,
+    Promise.all([sharedRowsPromise, gamePromise, nppsPromise]).then(([rows, game, npps]) =>
+      observeGovernmentAccountability(db, executives, rows, {
+        game,
+        characterParty: new Map(
+          characters.map((character) => [String(character._id), character.party])
+        ),
+        nppParty: new Map(npps.map((npp) => [String(npp._id), npp.party])),
+      })
+    ),
     centralBanksCollection(db)
       .find({ chairCharacterId: { $in: characterIds } }, { projection: { chairCharacterId: 1 } })
       .toArray(),
@@ -199,23 +252,7 @@ export async function processActionRefresh(
         (official) => official.characterId && cabinetIds.has(String(official.characterId))
       ) as Array<{ characterId: ObjectId; officeType: string; countryId?: CountryId }>;
     }),
-    getNppsCollection(db).then((col) =>
-      col
-        .find(
-          { retiredAt: null },
-          {
-            projection: {
-              _id: 1,
-              countryId: 1,
-              homeState: 1,
-              party: 1,
-              politicalInfluence: 1,
-              favorability: 1,
-            },
-          }
-        )
-        .toArray()
-    ),
+    nppsPromise,
   ]);
 
   const preloadedRoles: PreloadedActionRefreshRoles = {
@@ -233,39 +270,15 @@ export async function processActionRefresh(
     electedRows,
   };
 
-  const turn = turnNumber ?? gameState?.currentTurn ?? 0;
-  await withTurnValueSettlement(db, "actor-stat-refresh", turn, async (txDb) => {
-    const fresh =
-      characters.length === 0
-        ? []
-        : await charactersCollection(txDb)
-            .find(
-              { _id: { $in: characterIds } },
-              {
-                projection: {
-                  userId: 1,
-                  countryId: 1,
-                  homeState: 1,
-                  party: 1,
-                  currentOffice: 1,
-                  stats: 1,
-                  statXp: 1,
-                  nationalInfluence: 1,
-                  politicalInfluence: 1,
-                  favorability: 1,
-                  infamy: 1,
-                  ceoNiTenure: 1,
-                  ceoNiTier: 1,
-                  roleActionBonus: 1,
-                  positionNiBonus: 1,
-                  politicalInfluenceDecayMultiplier: 1,
-                  debateDecayAnchor: 1,
-                },
-              }
-            )
-            .toArray();
-    await refreshActorStats(txDb, fresh, config, now, turn, preloadedRoles);
-    await decayNppStats(txDb, executives, accountability, preloadedNpps);
+  const { turn, applied } = priorSettlement;
+  if (applied) return;
+
+  const nppOps = buildDecayNppOps(executives, accountability, preloadedNpps);
+  await withTurnValueSettlement(db, ACTOR_STAT_PHASE, turn, async (txDb) => {
+    await refreshActorStats(txDb, characterIds, config, now, turn, preloadedRoles);
+    if (nppOps.length > 0) {
+      await nppsCollection<Document>(txDb).bulkWrite(nppOps, { ordered: false });
+    }
   });
 }
 
@@ -286,12 +299,41 @@ interface PreloadedActionRefreshRoles {
 
 async function refreshActorStats(
   db: Db,
-  characters: Character[],
+  characterIds: ObjectId[],
   config: GameConfig | null,
   now: Date,
   currentTurn: number,
   preloaded: PreloadedActionRefreshRoles
 ): Promise<void> {
+  const characters =
+    characterIds.length === 0
+      ? []
+      : await charactersCollection(db)
+          .find(
+            { _id: { $in: characterIds } },
+            {
+              projection: {
+                userId: 1,
+                countryId: 1,
+                homeState: 1,
+                party: 1,
+                currentOffice: 1,
+                stats: 1,
+                statXp: 1,
+                nationalInfluence: 1,
+                politicalInfluence: 1,
+                favorability: 1,
+                infamy: 1,
+                ceoNiTenure: 1,
+                ceoNiTier: 1,
+                roleActionBonus: 1,
+                positionNiBonus: 1,
+                politicalInfluenceDecayMultiplier: 1,
+                debateDecayAnchor: 1,
+              },
+            }
+          )
+          .toArray();
   const {
     executives,
     accountability,
@@ -602,8 +644,7 @@ async function refreshActorStats(
   });
 }
 
-async function decayNppStats(
-  db: Db,
+function buildDecayNppOps(
   executives: Map<CountryId, NationalExecutiveParty>,
   accountability: Awaited<ReturnType<typeof observeGovernmentAccountability>>,
   npps: Array<{
@@ -614,7 +655,7 @@ async function decayNppStats(
     politicalInfluence?: number;
     favorability?: number;
   }>
-): Promise<void> {
+) {
   const influenceDecayMultiplier = (countryId: string | undefined, party: string | undefined) => {
     const executive = countryId ? executives.get(countryId as CountryId) : undefined;
     return executive && party && executive.party === party
@@ -665,7 +706,5 @@ async function decayNppStats(
     });
   }
 
-  if (nppOps.length > 0) {
-    await nppsCollection<Document>(db).bulkWrite(nppOps, { ordered: false });
-  }
+  return nppOps;
 }

@@ -132,6 +132,53 @@ describe("government accountability observation", () => {
     }
   );
 
+  it("reuses actor parties and looks up only executive ids missing from the preload", async () => {
+    const mock = createMockDb();
+    const president = new ObjectId();
+    const primeMinister = new ObjectId();
+    mock.collection("electedOfficials").find.mockReturnValue({
+      toArray: async () => [
+        { countryId: "US", officeType: "president", characterId: president, party: "oldParty" },
+      ],
+    });
+    mock.collection("governmentFormations").find.mockReturnValue({
+      toArray: async () => [{ countryId: "DD", pmNppId: primeMinister }],
+    });
+    const characters = mock.collection("characters");
+    const npps = mock.collection("npps");
+    npps.find.mockReturnValue({ toArray: async () => [{ _id: primeMinister, party: "sed" }] });
+    const options = {
+      game: { currentTurn: 10, preset: "1953-default" },
+      characterParty: new Map([[String(president), "executive"]]),
+      nppParty: new Map([[String(primeMinister), "sed"]]),
+    };
+
+    const preloaded = await observeGovernmentAccountability(
+      mock as unknown as Db,
+      undefined,
+      undefined,
+      options
+    );
+    expect(characters.find).not.toHaveBeenCalled();
+    expect(npps.find).not.toHaveBeenCalled();
+    expect(preloaded.has("US:national:executive")).toBe(true);
+    expect(preloaded.has("US:national:oldParty")).toBe(false);
+    expect(preloaded.has("DD:national:sed")).toBe(true);
+
+    const partial = await observeGovernmentAccountability(
+      mock as unknown as Db,
+      undefined,
+      undefined,
+      { ...options, nppParty: new Map() }
+    );
+    expect(partial).toEqual(preloaded);
+    expect(characters.find).not.toHaveBeenCalled();
+    expect(npps.find).toHaveBeenCalledExactlyOnceWith(
+      { _id: { $in: [primeMinister] } },
+      { projection: { party: 1 } }
+    );
+  });
+
   it("charges an unaffiliated executive without blaming unrelated independents or doubling regional costs", () => {
     const drains = new Map([
       ["US:national:@npp:leader", 0.1],

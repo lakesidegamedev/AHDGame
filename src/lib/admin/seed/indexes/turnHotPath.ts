@@ -57,6 +57,11 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
     name: "bondHistory_bondId_totalInterestPaid",
   },
   { collection: "shareOrders", key: { status: 1 }, name: "shareOrders_status" },
+  {
+    collection: "shareOrders",
+    key: { status: 1, updatedAt: -1 },
+    name: "shareOrders_status_updatedAt",
+  },
   // Serves the corporation turn's live-contract load and its expiry sweep.
   {
     collection: "supplyAgreements",
