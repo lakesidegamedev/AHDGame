@@ -62,6 +62,17 @@ interface CashReceipt {
   result: SupplyCashPlanManifest;
   supplyProjectionsComplete?: boolean;
 }
+function normalizeUndefined<T>(value: T): T {
+  if (Array.isArray(value))
+    return value.map((entry) => (entry === undefined ? null : normalizeUndefined(entry))) as T;
+  if (value !== null && typeof value === "object" && value.constructor === Object)
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, entry]) => entry !== undefined)
+        .map(([key, entry]) => [key, normalizeUndefined(entry)])
+    ) as T;
+  return value;
+}
 function planPartOf(row: StoredPlanPart): SupplyPlanPart {
   if (row.compressedResult) {
     const encoded = row.compressedResult;
@@ -125,8 +136,7 @@ export async function prepareSupplyCashPlan(
           txEntries: plan.txEntries.slice(start, end),
         };
         const serialized = BSON.serialize({ result: part });
-        if (receiveFreshParts)
-          freshParts.push((BSON.deserialize(serialized) as { result: SupplyPlanPart }).result);
+        if (receiveFreshParts) freshParts.push(normalizeUndefined(part));
         const compressed = gzipSync(serialized, { level: 1 });
         if (compressed.length > CHUNK_ENCODED_BYTES)
           throw new Error("Frozen supply settlement chunk exceeds the storage limit");

@@ -123,7 +123,7 @@ export interface MarginStackInput {
   disasterPenalty?: ReturnType<typeof computeDisasterPenaltySplit>;
   turnCache?: Pick<
     ReturnType<typeof getSectorTurnCache>,
-    "stateMetricMarginFor" | "exportPremiumFor"
+    "stateMetricMarginFor" | "exportPremiumFor" | "managementOverheadFor"
   >;
 }
 
@@ -383,7 +383,9 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType);
   // Management overhead grows with total plant count (the whole control group's
   // once groupSizeCostsStage is on); SOEs are exempt like sprawl.
-  const rawManagementOverheadMod = -managementOverheadPpForCorp(corp, lookups);
+  const rawManagementOverheadMod = -(
+    input.turnCache?.managementOverheadFor(corp) ?? managementOverheadPpForCorp(corp, lookups)
+  );
   // National-level macroeconomic modifiers (inflation, debt-to-GDP, deficit)
   const inflationMod = lookups.macroInflationByCountry.get(sectorCountryId) ?? 0;
   const debtToGdpMod = lookups.macroDebtToGdpByCountry.get(sectorCountryId) ?? 0;

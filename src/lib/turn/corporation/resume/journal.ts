@@ -226,7 +226,7 @@ export async function applyJournaledOps<Op extends object>(
     payload: `[${chunk.map((x) => x.text).join(",")}]`,
   }));
   // Chunk documents first, header entry last: a header entry proves every chunk exists.
-  await journal.deleteMany({ turn: ctx.turn, step, kind: "chunk" });
+  if (existing) await journal.deleteMany({ turn: ctx.turn, step, kind: "chunk" });
   if (docs.length > 0) await journal.insertMany(docs);
   await journal.updateOne(
     { _id: key },

@@ -345,6 +345,7 @@ export async function settleProductAdvertisingObligations(
   options: {
     /** Tests stop after stage 1 to model a turn that died before clearing. */
     skipClearing?: boolean;
+    exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
   } = {}
 ): Promise<ObjectId[]> {
   const touched = new Map<string, ObjectId>();
@@ -400,7 +401,11 @@ export async function settleProductAdvertisingObligations(
   // A key this call has already handed to the journal is read live again, so a
   // repeated legacy order sees exactly what the per-order read used to see.
   const candidateKeys = parsed.flatMap((entry) => entry.keys);
-  const witnessRates = candidateKeys.length > 0 ? await loadExchangeRatesMap(db) : {};
+  const witnessRates = options.exchangeRatesByCurrency
+    ? Object.fromEntries(options.exchangeRatesByCurrency)
+    : candidateKeys.length > 0
+      ? await loadExchangeRatesMap(db)
+      : {};
   const priorKeys = new Set(
     candidateKeys.length === 0
       ? []
@@ -636,7 +641,12 @@ export async function settleProductAdvertisingObligations(
   // Stage 2 runs even when no order settled this call: payables a crash or a
   // deferred seller left owed are paid by the next clearing.
   if (!options.skipClearing) {
-    for (const sellerId of await clearProductAdvertisingPayables(db, family, currentTurn)) {
+    for (const sellerId of await clearProductAdvertisingPayables(
+      db,
+      family,
+      currentTurn,
+      options.exchangeRatesByCurrency
+    )) {
       touchCorporation(sellerId.toHexString());
     }
   }
@@ -647,7 +657,8 @@ export async function settleProductAdvertisingObligations(
 export async function settleMediaProductAdvertisingObligations(
   db: Db,
   corporationIds: readonly ObjectId[],
-  currentTurn: number
+  currentTurn: number,
+  options?: { exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number> }
 ): Promise<ObjectId[]> {
-  return settleProductAdvertisingObligations(db, corporationIds, currentTurn, "media");
+  return settleProductAdvertisingObligations(db, corporationIds, currentTurn, "media", options);
 }

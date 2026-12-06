@@ -461,6 +461,48 @@ describe("dividendPassThrough", () => {
       expect(nppRows[0].anchorAmount).toBeCloseTo(perHolderTotal, 2);
       expect(totalInc("npps")).toBeCloseTo(perHolderTotal, 2);
     });
+
+    it("publishes character rows before handing off other holder rows", async () => {
+      const nppId = new ObjectId();
+      db.collectionMocks["indexFundPositions"]!.find.mockReturnValue(
+        makeCursor([
+          { _id: new ObjectId(), fundId, holderKind: "character", characterId, units: 500 },
+          { _id: new ObjectId(), fundId, holderKind: "npp", nppId, units: 500 },
+        ])
+      );
+      db.collectionMocks["npps"]!.find.mockReturnValue(
+        makeCursor([{ _id: nppId, countryId: "US" }])
+      );
+      const { emitTxBulk } = await import("@/lib/financialTxLog/emit");
+      let characterPublished = false;
+      let releaseOther: (() => void) | undefined;
+      vi.mocked(emitTxBulk).mockImplementation(async (_db, entries) => {
+        if (entries.some((entry) => entry.subjectType === "character")) {
+          characterPublished = true;
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          releaseOther = resolve;
+        });
+      });
+      const tasks: Promise<void>[] = [];
+      await processIndexFundDividendsBatch(
+        db as unknown as Db,
+        [{ fundId, corporationId, amountAnchor: 1_000_000, shares: 500 }],
+        {
+          turn: 42,
+          thresholds: {} as import("@/lib/db/types").TxThresholds,
+          onNonCharacterTxTask: (task) => {
+            expect(characterPublished).toBe(true);
+            tasks.push(task);
+          },
+        }
+      );
+      expect(tasks).toHaveLength(1);
+      expect(releaseOther).toBeTypeOf("function");
+      releaseOther?.();
+      await Promise.all(tasks);
+    });
   });
 });
 

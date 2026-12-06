@@ -176,6 +176,36 @@ describe("source income settlement", () => {
       creditIncomeAfterTax(f.db, "coupon", 2, now, [{ ...credit, gross: 200 }])
     ).rejects.toThrow("Accepted income payout changed");
   });
+  it("coalesces independent currency credits for one character", async () => {
+    const f = fixture();
+    f.memory.seed("exchangeRates", [{ _id: "JPY", currencyCode: "JPY", rate: 150 }]);
+    const collection = f.db.collection("characters");
+    const write = vi.spyOn(collection, "bulkWrite");
+    const credits = await creditIncomeAfterTax(f.db, "multi-currency-income", 2, now, [
+      {
+        characterId: f.characterId,
+        ownerCollection: "characters",
+        currency: "USD",
+        gross: 100,
+        income: 0,
+      },
+      {
+        characterId: f.characterId,
+        ownerCollection: "characters",
+        currency: "JPY",
+        gross: 150,
+        income: 0,
+      },
+    ]);
+    expect(write.mock.calls[0]?.[0]).toHaveLength(1);
+    expect(credits.map((credit) => credit.net)).toEqual([50, 150]);
+    expect(
+      (await collection.findOne({ _id: f.characterId }))?.currencyBalances.personal
+    ).toMatchObject({
+      USD: credits[0].net,
+      JPY: credits[1].net,
+    });
+  });
   it("credits only net interest and keeps bank backing and liabilities consistent", async () => {
     const f = fixture();
     const bankId = new ObjectId();

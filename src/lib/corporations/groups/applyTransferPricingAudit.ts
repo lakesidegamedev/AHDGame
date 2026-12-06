@@ -15,6 +15,7 @@ import type { Corporation } from "@/lib/db/types";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
+import { ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import type { SettledPremium } from "@/lib/turn/corporation/settleSupplyAgreements";
 import {
   anchorToCorpLiquidCapital,
@@ -23,7 +24,9 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { atomicallyDebitCorpLiquidCapital } from "@/lib/financialTxLog/atomicCashGuard";
-import { emitTx } from "@/lib/financialTxLog/emit";
+import * as financialTxEmit from "@/lib/financialTxLog/emit";
+import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
+import { loadTreasuryCashContext } from "@/lib/nationalization/treasuryLedger";
 import {
   collectFundedCorporationPayment,
   creditTreasuryProceedsFromAnchor,
@@ -126,10 +129,7 @@ export async function applyTransferPricingAudit(
     tracked.push({ premium, shift });
   }
 
-  // Accruals are independent additive writes. Applying them one at a time made
-  // this stage one network round trip per live intra-group agreement, which can
-  // reach thousands in mature worlds. An ordered bulk preserves input order,
-  // and the projected read supplies the same post-accrual exposure used below.
+  // Distinct agreements can accrue independently before the projected due read.
 
   const accrualOps: AnyBulkWriteOperation<SupplyAgreement>[] = tracked.map(
     ({ premium, shift }) => ({
@@ -153,7 +153,7 @@ export async function applyTransferPricingAudit(
     })
   );
   if (accrualOps.length)
-    await supplyAgreementsCollection<SupplyAgreement>(db).bulkWrite(accrualOps, { ordered: true });
+    await supplyAgreementsCollection<SupplyAgreement>(db).bulkWrite(accrualOps, { ordered: false });
   const due = await supplyAgreementsCollection(db)
     .find(
       {
@@ -174,7 +174,32 @@ export async function applyTransferPricingAudit(
       }
     )
     .toArray();
+  function optionalExport<T>(getter: () => T): T | undefined {
+    try {
+      return getter();
+    } catch {
+      return undefined;
+    }
+  }
+
   const assessmentLocks = new KeyedQueue();
+  const loadTxThresholdsFn = optionalExport(() => financialTxEmit.loadTxThresholds);
+  const loadAnchorRateMapFn = optionalExport(() => financialTxEmit.loadAnchorRateMap);
+  const [treasuryContext, thresholds, turnLengthMinutes, anchorRates] = due.some(
+    (candidate) => candidate.transferPricingClaim || candidate.transferPricingPendingAssessment
+  )
+    ? await Promise.all([
+        loadTreasuryCashContext(db, currentTurn),
+        loadTxThresholdsFn ? loadTxThresholdsFn(db) : undefined,
+        loadTurnLengthMinutes(db),
+        loadAnchorRateMapFn
+          ? loadAnchorRateMapFn(
+              db,
+              ZOD_CURRENCY_ENUM.map((currencyCode) => ({ currencyCode, anchorAmount: undefined }))
+            )
+          : new Map<string, number>(),
+      ])
+    : [null, undefined, undefined, new Map<string, number>()];
   await runInLanes(due, 8, async (candidate) => {
     if (!candidate.transferPricingClaim && !candidate.transferPricingPendingAssessment) return;
     if (
@@ -253,6 +278,7 @@ export async function applyTransferPricingAudit(
                 now,
                 flow: "regulatory_fine",
                 site: "transferPricing:applyAudit",
+                ledger: { context: treasuryContext },
               });
               let collected = fundedPaid !== null && fundedPaid > 0;
               if (fundedPaid === null) {
@@ -270,24 +296,34 @@ export async function applyTransferPricingAudit(
                   );
               }
               if (!collected) return null;
-              await emitTx(tx, {
-                type: "corp_fine",
-                turn: currentTurn,
-                createdAt: now,
-                subjectType: "corporation",
-                subjectId: liable._id,
-                subjectName: liable.name,
-                amount: -localAmount,
-                currencyCode: resolveCorpLiquidCurrencyCode(liable) ?? "USD",
-                counterpartyType: "government",
-                counterpartyName: `${assessment.claimantCountryId} treasury`,
-                meta: {
-                  kind: "transfer_pricing_assessment",
-                  agreementId: agreement._id.toHexString(),
-                  shiftedBaseAnchor: assessment.shiftedBaseAnchor,
-                  assessmentAnchor: assessment.assessmentAnchor,
+              const anchorRate = anchorRates.get(currency ?? "USD");
+              await financialTxEmit.emitTx(
+                tx,
+                {
+                  type: "corp_fine",
+                  turn: currentTurn,
+                  createdAt: now,
+                  subjectType: "corporation",
+                  subjectId: liable._id,
+                  subjectName: liable.name,
+                  amount: -localAmount,
+                  anchorAmount:
+                    anchorRate && Number.isFinite(anchorRate) && anchorRate > 0
+                      ? -localAmount / anchorRate
+                      : undefined,
+                  currencyCode: resolveCorpLiquidCurrencyCode(liable) ?? "USD",
+                  counterpartyType: "government",
+                  counterpartyName: `${assessment.claimantCountryId} treasury`,
+                  meta: {
+                    kind: "transfer_pricing_assessment",
+                    agreementId: agreement._id.toHexString(),
+                    shiftedBaseAnchor: assessment.shiftedBaseAnchor,
+                    assessmentAnchor: assessment.assessmentAnchor,
+                  },
                 },
-              });
+                thresholds,
+                { turnLengthMinutes }
+              );
               await supplyAgreementsCollection(tx).updateOne(
                 { _id: agreement._id },
                 {
