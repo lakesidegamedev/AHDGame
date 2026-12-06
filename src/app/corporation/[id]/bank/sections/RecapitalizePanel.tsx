@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { formatBankMoney } from "@/components/banking/formatBankMoney";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -28,6 +28,7 @@ export function RecapitalizePanel({
   sovereignTreasuryMarkValue,
   propBookMarkValue,
   borrowings,
+  autoUpstreamPercent = 0,
   canMutate,
   onChanged,
   showToast,
@@ -41,6 +42,7 @@ export function RecapitalizePanel({
   sovereignTreasuryMarkValue: number;
   propBookMarkValue: number;
   borrowings: BankBorrowings;
+  autoUpstreamPercent?: number;
   canMutate: boolean;
   onChanged: () => Promise<void>;
   showToast: ShowToast;
@@ -53,12 +55,35 @@ export function RecapitalizePanel({
     propBookMarkValue,
   });
   const shortfall = capitalShortfall(position);
-  const [amount, setAmount] = useState(shortfall > 0 ? String(shortfall) : "");
+  const [amountInput, setAmountInput] = useState<string | null>(null);
+  const amount = amountInput ?? (shortfall > 0 ? String(shortfall) : "");
   const [busy, setBusy] = useState(false);
+  const [pendingSweepPct, setPendingSweepPct] = useState<number | null>(null);
+  const [savingSweep, setSavingSweep] = useState(false);
+  const sweepPct = pendingSweepPct ?? autoUpstreamPercent;
 
-  useEffect(() => {
-    if (shortfall > 0) setAmount(String(shortfall));
-  }, [shortfall]);
+  const saveAutoUpstream = async (pct: number) => {
+    setSavingSweep(true);
+    setPendingSweepPct(pct);
+    try {
+      const res = await fetch(`/api/corporations/${corporationId}/bank/upstream`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoUpstreamPercent: pct }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+      if (!res.ok) {
+        setPendingSweepPct(null);
+        showToast(apiErrorText(json, "Could not update auto-upstream setting"), "error");
+        return;
+      }
+      showToast(json.message ?? "Auto-upstream setting saved.", "success");
+      await onChanged();
+      setPendingSweepPct(null);
+    } finally {
+      setSavingSweep(false);
+    }
+  };
 
   const minPercent = (MIN_CAPITAL_RATIO * 100).toFixed(0);
 
@@ -87,7 +112,7 @@ export function RecapitalizePanel({
           : `Withdrew ${formatBankMoney(a, currency)} to the treasury: only cash above the reserve requirement can leave, and only while capital clears the ${minPercent}% minimum.`,
         "success"
       );
-      setAmount("");
+      setAmountInput("");
       await onChanged();
     } finally {
       setBusy(false);
@@ -177,7 +202,7 @@ export function RecapitalizePanel({
                 Amount
                 <input
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => setAmountInput(e.target.value)}
                   inputMode="decimal"
                   aria-label="Capital transfer amount"
                   className="h-8 w-40 rounded-md border border-card-border bg-background px-2 font-mono text-body-sm text-foreground focus:border-foreground focus:outline-none"
@@ -199,6 +224,33 @@ export function RecapitalizePanel({
                   Withdraw to treasury
                 </SmallButton>
               )}
+            </div>
+            <div className="mt-4 border-t border-card-border/70 pt-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-body-sm font-medium text-foreground">
+                  Automatic profit sweep (auto-upstream)
+                </span>
+                <span className="font-mono text-caption text-muted">
+                  {sweepPct > 0 ? `${sweepPct}% of positive net income` : "Off"}
+                </span>
+              </div>
+              <p className="text-caption text-muted">
+                Optionally sweep a share of each turn&apos;s net banking profit straight into the
+                holding company&apos;s treasury. Always capped at surplus cash above required
+                reserves while the bank stays adequate.
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[0, 25, 50, 75, 100].map((pct) => (
+                  <SmallButton
+                    key={pct}
+                    tone={sweepPct === pct ? "primary" : undefined}
+                    onClick={() => void saveAutoUpstream(pct)}
+                    disabled={savingSweep || sweepPct === pct}
+                  >
+                    {pct === 0 ? "Off" : `${pct}%`}
+                  </SmallButton>
+                ))}
+              </div>
             </div>
           </div>
         )}

@@ -113,6 +113,8 @@ export function bankingTurnPublicationFilter(input: {
   observedSovereignCouponBookedLifetime?: number;
   observedTreasuryGainPaidLifetime?: number;
   observedTreasuryGainBookedLifetime?: number;
+  observedNamedLoanOriginationFeesPaidLifetime?: number;
+  observedNamedLoanOriginationFeesBookedLifetime?: number;
   observedUnderwritingFeesTurn?: number;
   observedUnderwritingFees?: number;
 }): Record<string, unknown> {
@@ -155,6 +157,18 @@ export function bankingTurnPublicationFilter(input: {
       : {
           "bankCharter.treasuryRealizedGainBookedLifetime":
             input.observedTreasuryGainBookedLifetime,
+        }),
+    ...(input.observedNamedLoanOriginationFeesPaidLifetime === undefined
+      ? { "bankCharter.namedLoanOriginationFeesPaidLifetime": { $exists: false } }
+      : {
+          "bankCharter.namedLoanOriginationFeesPaidLifetime":
+            input.observedNamedLoanOriginationFeesPaidLifetime,
+        }),
+    ...(input.observedNamedLoanOriginationFeesBookedLifetime === undefined
+      ? { "bankCharter.namedLoanOriginationFeesBookedLifetime": { $exists: false } }
+      : {
+          "bankCharter.namedLoanOriginationFeesBookedLifetime":
+            input.observedNamedLoanOriginationFeesBookedLifetime,
         }),
     ...(input.observedUnderwritingFeesTurn === undefined
       ? { "bankCharter.lastBankingUnderwritingFeesTurn": { $exists: false } }

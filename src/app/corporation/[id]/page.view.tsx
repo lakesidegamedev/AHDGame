@@ -39,6 +39,7 @@ import {
 } from "@/components/corporation/CorporationTabGroups";
 
 import { AutopilotCard } from "@/components/corporation/AutopilotCard";
+import { CorporateBankLoansPanel } from "@/components/corporation/bonds/CorporateBankLoansPanel";
 import {
   corpIncomeBasis,
   scaleToPeriod,
@@ -521,7 +522,7 @@ export function renderCorporationDetailPageView(
                 return (
                   <BankConsoleTab
                     corporationId={id}
-                    isCeo={isCeo}
+                    isCeo={isCeo || !!corporation.canDirectAsParent}
                     liquidCurrencyCode={corporation.liquidCurrencyCode}
                     countryId={corporation.countryId}
                   />
@@ -728,11 +729,28 @@ export function renderCorporationDetailPageView(
                         </div>
                       ) : null;
 
+                      const bankLoansPanel = (
+                        <div id="corp-bank-loans" className="scroll-mt-24">
+                          <CorporateBankLoansPanel
+                            bondInfo={bondInfo}
+                            bondLoading={!bondInfo && !bondInfoFailed && tab === "credit"}
+                            liquidCapital={corporation.liquidCapital}
+                            liquidCurrencyCode={corporation.liquidCurrencyCode}
+                            onRefresh={() => {
+                              void fetchBondInfo({ force: true });
+                              void fetchCorporation();
+                            }}
+                          />
+                        </div>
+                      );
+
                       // The CEO is the only one who can issue bonds, so lead with the
                       // interactable issuance controls for them; everyone else sees the
-                      // credit-rating readout first.
+                      // credit-rating readout first. Bank loans sit right alongside bonds.
                       const panels = (
-                        isCeo ? [bondsPanel, creditPanel] : [creditPanel, bondsPanel]
+                        isCeo
+                          ? [bondsPanel, bankLoansPanel, creditPanel]
+                          : [creditPanel, bankLoansPanel, bondsPanel]
                       ).filter(Boolean);
 
                       return (
