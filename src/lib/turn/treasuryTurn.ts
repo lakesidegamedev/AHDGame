@@ -33,6 +33,7 @@ import { enforcementTreasuryCostPerTurn } from "@/lib/unions/enforcementCosts";
 import { settleBankSovereignClaims } from "@/lib/banking/bankSovereignClaims";
 import { bankCouponClaim, bankCouponPlanForCountry } from "@/lib/banking/rules/sovereignClaims";
 import {
+  type PreparedSovereignCouponSettlement,
   claimIdOfMove,
   loadSovereignCouponPriorPayouts,
   loadSovereignCouponSettlementPrefetch,
@@ -390,15 +391,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   const budgets = allBudgets.filter(
     (b) => liveCountries.has(String(b.countryId ?? b._id)) || owesCoupons(b)
   );
-  // Payee locks only have to cover claims this pass can move money for. The
-  // settle step bounds its claim load by `treasuryCashLocal`, read after this
-  // phase's accrual, which writes `treasuryBalance` and leaves the cash ledger
-  // alone, and after bank claims, which can only debit it. The value on the
-  // budget loaded here is therefore an upper bound on the figure it settles
-  // against, and the settle step is capped at it as well, so cash credited
-  // later in the phase cannot reach a claim whose payees are unlocked. A budget
-  // with no queued claim gets no cap; this turn's fresh claims pay current bond
-  // holders, whose keys are always held.
+  // Bound claim loads by opening cash so a later credit cannot introduce
+  // a payee outside the locked set. Accrual leaves cash alone, and bank
+  // claims can only debit it.
   const couponCashBounds = new Map<string, number>();
   if (treasuryCashLedgerEnabled) {
     for (const b of allBudgets) {
@@ -420,57 +415,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     treasuryCashLedgerEnabled && couponCashBounds.size > 0
       ? await settleableSovereignCouponHolderKeys(db, couponCashBounds, receiptClaimIds)
       : new Map<string, Set<string>>();
-  const bondHolderKeysByCountry = new Map<string, Set<string>>();
-  const budgetCurrencyByCountry = new Map(
-    allBudgets.map((budget) => [
-      String(budget.countryId ?? budget._id),
-      resolveCountryCurrencyCode(budget) ?? "USD",
-    ])
-  );
-  for (const bond of treasuryCashLedgerEnabled ? sovereignBonds : []) {
-    const country = String(bond.countryId);
-    const set = bondHolderKeysByCountry.get(country) ?? new Set<string>();
-    if (bond.publicFloat > 0) {
-      set.add(
-        `bondMarketPools:${bond.currencyCode ?? budgetCurrencyByCountry.get(country) ?? "USD"}`
-      );
-    }
-    for (const holder of bond.holders ?? []) {
-      if (holder.characterId) set.add(`characters:${holder.characterId.toHexString()}`);
-      if (holder.imperialCharacterId)
-        set.add(`imperialCharacters:${holder.imperialCharacterId.toHexString()}`);
-      if (holder.corporationId) set.add(`corporations:${holder.corporationId.toHexString()}`);
-      if (holder.fundId) set.add(`indexFunds:${holder.fundId.toHexString()}`);
-      if (holder.nppId) set.add(`npps:${holder.nppId.toHexString()}`);
-      if (holder.bankId) {
-        set.add(bankClaimKey(holder.bankId.toHexString()));
-        set.add(
-          bankInsuranceKey(bond.currencyCode ?? budgetCurrencyByCountry.get(country) ?? "USD")
-        );
-      }
-    }
-    bondHolderKeysByCountry.set(country, set);
-  }
-  const budgetLockKeys = (b: FederalBudget): string[] => {
-    const country = String(b.countryId ?? b._id);
-    const keys = [
-      `federalBudget:${String(b._id)}`,
-      ...(treasuryCashLedgerEnabled
-        ? [
-            ...(settleableClaimKeys.get(String(b._id)) ?? []),
-            ...(bondHolderKeysByCountry.get(country) ?? []),
-            ...(b.sovereignCouponClaims ?? []).flatMap(sovereignCouponHolderKeys),
-          ]
-        : []),
-    ];
-    if (treasuryCashLedgerEnabled && b.sovereignCouponClaims?.length)
-      for (const claim of b.sovereignCouponClaims)
-        keys.push(`bondMarketPools:${claim.currencyCode}`);
-    for (const claim of b.bankSovereignClaims ?? []) {
-      keys.push(bankClaimKey(claim.bankId), bankInsuranceKey(claim.currencyCode));
-    }
-    return keys;
-  };
   // One preparation for the whole cohort. The queue read, the frozen-claim
   // install and the payee readiness are keyed by budget id, so they answer for
   // every country in one pass instead of one probe per country; the lanes are
@@ -508,12 +452,71 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
             : {}),
         })
       : undefined;
+  const bankCouponPlanForBudget = (b: FederalBudget) => {
+    const country = String(b.countryId ?? b._id);
+    return bankTreasury && liveCountries.has(country) && (b.treasuryAccrual?.turn ?? -1) < _turn
+      ? bankCouponPlanForCountry(
+          bondsByCountry.get(country) ?? [],
+          country,
+          resolveCountryCurrencyCode(b) ?? "USD"
+        )
+      : [];
+  };
+  const budgetLockKeys = (
+    b: FederalBudget,
+    prepared: PreparedSovereignCouponSettlement | undefined,
+    bankCouponPlan: ReturnType<typeof bankCouponPlanForBudget>
+  ): string[] => {
+    const id = String(b._id);
+    const keys = [`federalBudget:${id}`];
+    if (prepared) {
+      if (!prepared.skipped) {
+        for (const claim of prepared.claims) keys.push(...sovereignCouponHolderKeys(claim));
+        for (const { record, saved } of prepared.fresh) {
+          if (saved?.settledTurn === undefined)
+            keys.push(...sovereignCouponHolderKeys(saved?.claim ?? record.claim));
+        }
+      }
+    } else if (treasuryCashLedgerEnabled) {
+      for (const key of settleableClaimKeys.get(id) ?? []) keys.push(key);
+      const country = String(b.countryId ?? b._id);
+      for (const bond of bondsByCountry.get(country) ?? []) {
+        if (bond.publicFloat > 0) {
+          keys.push(
+            `bondMarketPools:${bond.currencyCode ?? resolveCountryCurrencyCode(b) ?? "USD"}`
+          );
+        }
+        for (const holder of bond.holders ?? []) {
+          if (holder.characterId) keys.push(`characters:${holder.characterId.toHexString()}`);
+          if (holder.imperialCharacterId)
+            keys.push(`imperialCharacters:${holder.imperialCharacterId.toHexString()}`);
+          if (holder.corporationId) keys.push(`corporations:${holder.corporationId.toHexString()}`);
+          if (holder.fundId) keys.push(`indexFunds:${holder.fundId.toHexString()}`);
+          if (holder.nppId) keys.push(`npps:${holder.nppId.toHexString()}`);
+        }
+      }
+      for (const claim of b.sovereignCouponClaims ?? []) {
+        keys.push(`bondMarketPools:${claim.currencyCode}`, ...sovereignCouponHolderKeys(claim));
+      }
+    }
+    for (const claim of b.bankSovereignClaims ?? []) {
+      keys.push(bankClaimKey(claim.bankId), bankInsuranceKey(claim.currencyCode));
+    }
+    if (bankCouponPlan.length) {
+      keys.push(bankInsuranceKey(resolveCountryCurrencyCode(b) ?? "USD"));
+      for (const plan of bankCouponPlan) keys.push(bankClaimKey(plan.bankId));
+    }
+    return keys;
+  };
   const pruneCouponBudgets: string[] = [];
   const couponBatchClose: CouponBatchCloseOp[] = [];
   const accrualPublications: TreasuryAccrualPublication[] = [];
   const lock = new KeyedQueue();
-  const settleBudget = async (initial: FederalBudget): Promise<void> => {
-    let b = initial;
+  const settleBudget = async (
+    b: FederalBudget,
+    preparedCoupons: PreparedSovereignCouponSettlement | undefined,
+    bankCouponPlan: ReturnType<typeof bankCouponPlanForBudget>
+  ): Promise<boolean> => {
     if (!liveCountries.has(String(b.countryId ?? b._id))) {
       if (treasuryCashLedgerEnabled && owesCoupons(b)) {
         // No bonds are passed, so nothing new is frozen and the rate is unused.
@@ -529,208 +532,13 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           prefetch: couponPrefetch,
         });
       }
-      return;
+      return true;
     }
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const preparedCoupons = attempt === 0 ? couponPass?.get(String(b._id)) : undefined;
-      if (b.treasuryAccrual) {
-        accrualPublications.push({ budget: b, receipt: b.treasuryAccrual });
-        if (b.treasuryAccrual.turn >= _turn) {
-          if (b.bankSovereignClaims?.length) {
-            await settleBankSovereignClaims(db, b, _turn);
-          }
-          if (treasuryCashLedgerEnabled) {
-            const valuation = valuationFor(b);
-            if (!Number.isFinite(valuation.anchorRate) || (valuation.anchorRate ?? 0) <= 0)
-              throw new Error(
-                `Cannot fund sovereign coupon claims for ${b.countryId}: missing native FX quote`
-              );
-            const coupons = await settleFundedSovereignCoupons(db, b, {
-              turn: _turn,
-              bonds: bondsByCountry.get(String(b.countryId)) ?? [],
-              anchorRate: valuation.anchorRate!,
-              forexEnabled,
-              corporateQuotes: corporationQuotes,
-              cashWitness: couponCashWitness,
-              priorPayouts,
-              lockedCashBoundLocal: couponCashBounds.get(String(b._id)),
-              prefetch: couponPrefetch,
-              prepared: preparedCoupons,
-              fiscalScale: debtSplitScale(String(b._id)),
-              ...(debtSplitScale(String(b._id)) !== undefined
-                ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
-                : {}),
-              ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
-            });
-            if (coupons.batchClose) couponBatchClose.push(...coupons.batchClose);
-            if (preparedCoupons && coupons.completed) pruneCouponBudgets.push(String(b._id));
-          }
-          return;
-        }
-      }
-      // Invariant: every federalBudget carries a signed treasuryBalance (set at
-      // creation + backfilled). If one is still null, heal it in place to zero so
-      // the country starts accruing this turn instead of freezing, and surface
-      // the gap in logs. The heal is zero, never bond debt: cash and
-      // `debt.principal` are separate positions, and fabricating a cash hole from
-      // the bond stock would invent an obligation payment that never happened
-      // (refs #1975).
-      let current = b.treasuryBalance;
-      if (current == null) {
-        current = 0;
-        console.warn(
-          `[treasuryTurn] ${String(b._id)} had null treasuryBalance; ` +
-            `initializing to 0 (cash unknown; bond stock untouched). Seed/backfill missed this budget.`
-        );
-      }
-
-      await expireFinancialCrisisAusterity(db, b, _turn);
-      const revenue = b.revenue?.total ?? 0;
-      const spendingTotal = b.spending?.total ?? 0;
-      const debtInterest = b.spending?.debtInterest ?? 0;
-      const countryId = String(b.countryId ?? b._id);
-      // A Cabinet-v2 country settles its revenue and department authority in
-      // resetFinance. Keep this legacy shell for debt service, enforcement,
-      // bank claims, and tax phase-in only. Accruing its primary fiscal slice
-      // here as well would spend the same revenue and appropriations twice.
-      const primaryFiscalSliceOwnedByV2 =
-        resetSystemVersionsForCountry(gameStateDoc, RESET_V2_READY, countryId).cabinet === "v2";
-
-      // Live debt-service on the bond-owned stock (the per-turn cash leg of coupon
-      // service). Uses the PRE-slice stock so the rate reflects this turn's opening
-      // position. Never touches `debt.principal` itself.
-      const bondPrincipal = Math.max(0, b.debt?.principal ?? 0);
-      const terms = sovereignDebtTerms(bondPrincipal, {
-        gdp: b.gdp ?? 0,
-        gdpSmoothed: b.gdpSmoothed,
-        investorConfidence: b.investorConfidence,
-        imfBailoutActive: b.imfSovereignBailoutActive,
-        sovereignRiskAnchor: b.sovereignRiskAnchor,
-      });
-      // Outstanding bonds are serviced at their locked coupons; only stock not
-      // yet represented by bonds pays the current marginal ladder rate (#2089).
-      const debtServiceTurn =
-        bondPrincipal > 0
-          ? sovereignStockAnnualService({
-              principal: bondPrincipal,
-              book: couponBooks.get(String(b.countryId ?? b._id)),
-              marginalRate: terms.interestRate,
-              imfBailoutActive: b.imfSovereignBailoutActive,
-            }) / TURNS_PER_YEAR
-          : 0;
-
-      const enforcementCost = enforcementTreasuryCostPerTurn(
-        b.gdp ?? 0,
-        b.unionsBanned === true,
-        b.unionEnforcementPosture
-      );
-      const currencyCode = resolveCountryCurrencyCode(b) ?? "USD";
-      const valuation = valuationFor(b);
-      const bankCouponPlan = bankTreasury
-        ? bankCouponPlanForCountry(
-            bondsByCountry.get(String(b.countryId ?? b._id)) ?? [],
-            String(b.countryId ?? b._id),
-            currencyCode
-          )
-        : [];
-      const bankCouponAmount = bankCouponPlan.reduce((sum, plan) => sum + plan.amountLocal, 0);
-      const accrualInput = {
-        turn: _turn,
-        openingCash: current,
-        currencyCode,
-        ...valuation,
-        ledgerShadow,
-        annualRevenue: primaryFiscalSliceOwnedByV2 ? 0 : revenue,
-        annualPrimarySpending: primaryFiscalSliceOwnedByV2 ? 0 : spendingTotal - debtInterest,
-        debtService: debtServiceTurn,
-        enforcement: enforcementCost,
-      };
-      const accrualReceipt = treasuryAccrualWithBankCouponReserve(accrualInput, bankCouponAmount);
-      const receipt: TreasuryAccrualReceipt = {
-        ...accrualReceipt,
-        ...(treasuryCashLedgerEnabled ? { treasuryCashLedgerEnabled: true } : {}),
-        ...(bankTreasury
-          ? {
-              bankCouponPlan: bankCouponPlan.map(
-                ({ bankId, charteredTurn, amountLocal, bondIds }) => ({
-                  bankId,
-                  charteredTurn,
-                  amountLocal,
-                  bondIds,
-                })
-              ),
-            }
-          : {}),
-      };
-      const existingClaims = b.bankSovereignClaims ?? [];
-      const claimById = new Map(existingClaims.map((claim) => [claim.id, claim]));
-      for (const plan of bankCouponPlan) {
-        const claim = bankCouponClaim({
-          countryId: String(b.countryId ?? b._id),
-          currencyCode,
-          turn: _turn,
-          plan,
-          anchorRate: valuation.anchorRate ?? undefined,
-          ledgerShadow,
-          treasuryCashLedgerEnabled: receipt.treasuryCashLedgerEnabled === true,
-          ledgerCreatedAt: new Date(),
-        });
-        claimById.set(claim.id, claim);
-      }
-      const bankSovereignClaims = [...claimById.values()];
-      const next = current + receipt.cashDelta;
-
-      // Ticket #1102: walk any enacted tax-rate change one step toward its
-      // target, so a large move arrives over several turns instead of shocking
-      // the economy in one. Reached targets drop out of the map on their own.
-      const ramp = advanceTaxRatePhaseIn(
-        { ...b.taxRates },
-        b.taxRatePhaseIn as Record<string, number> | undefined
-      );
-      const rampSet: Record<string, number> = {};
-      for (const [taxType, rate] of Object.entries(ramp.rates)) {
-        rampSet[`taxRates.${taxType}`] = rate;
-      }
-      if (ramp.changed && b.taxRates)
-        rampSet["taxRates.incomeTax"] = aggregateIncomeTaxRate(
-          { ...b.taxRates, ...ramp.rates },
-          b.incomeTaxShares
-        );
-      const rampUnset: Record<string, ""> = {};
-      for (const taxType of Object.keys(b.taxRatePhaseIn ?? {})) {
-        if (!(taxType in ramp.pending)) rampUnset[`taxRatePhaseIn.${taxType}`] = "";
-      }
-
-      const applied = await claimTreasuryAccrual(
-        db,
-        {
-          _id: b._id,
-          treasuryBalance: b.treasuryBalance ?? null,
-          taxRates: b.taxRates ?? null,
-          $expr: { $eq: [{ $ifNull: ["$taxRatePhaseIn", null] }, b.taxRatePhaseIn ?? null] },
-          $or: [
-            { "treasuryAccrual.turn": { $exists: false } },
-            { "treasuryAccrual.turn": { $lt: _turn } },
-          ],
-        },
-        {
-          $set: {
-            treasuryBalance: next,
-            treasuryAccrual: receipt,
-            ...(bankSovereignClaims.length > 0 ? { bankSovereignClaims } : {}),
-            ...rampSet,
-          },
-          ...(Object.keys(rampUnset).length > 0 ? { $unset: rampUnset } : {}),
-        }
-      );
-      if (applied.matchedCount === 1) {
-        accrualPublications.push({ budget: b, receipt });
-        if (bankSovereignClaims.length > 0) {
-          await settleBankSovereignClaims(
-            db,
-            { _id: b._id, countryId: b.countryId, bankSovereignClaims },
-            _turn
-          );
+    if (b.treasuryAccrual) {
+      accrualPublications.push({ budget: b, receipt: b.treasuryAccrual });
+      if (b.treasuryAccrual.turn >= _turn) {
+        if (b.bankSovereignClaims?.length) {
+          await settleBankSovereignClaims(db, b, _turn);
         }
         if (treasuryCashLedgerEnabled) {
           const valuation = valuationFor(b);
@@ -738,42 +546,230 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
             throw new Error(
               `Cannot fund sovereign coupon claims for ${b.countryId}: missing native FX quote`
             );
-          const coupons = await settleFundedSovereignCoupons(
-            db,
-            {
-              _id: b._id,
-              countryId: b.countryId,
-              sovereignCouponClaims: b.sovereignCouponClaims,
-              sovereignCouponFrozenThrough: b.sovereignCouponFrozenThrough,
-            },
-            {
-              turn: _turn,
-              bonds: bondsByCountry.get(String(b.countryId)) ?? [],
-              anchorRate: valuation.anchorRate!,
-              forexEnabled,
-              corporateQuotes: corporationQuotes,
-              cashWitness: couponCashWitness,
-              priorPayouts,
-              lockedCashBoundLocal: couponCashBounds.get(String(b._id)),
-              prefetch: couponPrefetch,
-              prepared: preparedCoupons,
-              fiscalScale: debtSplitScale(String(b._id)),
-              ...(debtSplitScale(String(b._id)) !== undefined
-                ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
-                : {}),
-              ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
-            }
-          );
+          const coupons = await settleFundedSovereignCoupons(db, b, {
+            turn: _turn,
+            bonds: bondsByCountry.get(String(b.countryId)) ?? [],
+            anchorRate: valuation.anchorRate!,
+            forexEnabled,
+            corporateQuotes: corporationQuotes,
+            cashWitness: couponCashWitness,
+            priorPayouts,
+            lockedCashBoundLocal: couponCashBounds.get(String(b._id)),
+            prefetch: couponPrefetch,
+            prepared: preparedCoupons,
+            fiscalScale: debtSplitScale(String(b._id)),
+            ...(debtSplitScale(String(b._id)) !== undefined
+              ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
+              : {}),
+            ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
+          });
           if (coupons.batchClose) couponBatchClose.push(...coupons.batchClose);
           if (preparedCoupons && coupons.completed) pruneCouponBudgets.push(String(b._id));
         }
-        countriesProcessed += 1;
-        return;
+        return true;
       }
-      const refreshed = await federalBudgetCollection(db).findOne(
-        { _id: b._id },
-        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled) }
+    }
+    // Initialize missing fiscal accrual at zero. Bond principal is a separate position.
+    let current = b.treasuryBalance;
+    if (current == null) {
+      current = 0;
+      console.warn(
+        `[treasuryTurn] ${String(b._id)} had null treasuryBalance; ` +
+          `initializing to 0 (cash unknown; bond stock untouched). Seed/backfill missed this budget.`
       );
+    }
+
+    await expireFinancialCrisisAusterity(db, b, _turn);
+    const revenue = b.revenue?.total ?? 0;
+    const spendingTotal = b.spending?.total ?? 0;
+    const debtInterest = b.spending?.debtInterest ?? 0;
+    const countryId = String(b.countryId ?? b._id);
+    // A Cabinet-v2 country settles its revenue and department authority in
+    // resetFinance. Keep this legacy shell for debt service, enforcement,
+    // bank claims, and tax phase-in only. Accruing its primary fiscal slice
+    // here as well would spend the same revenue and appropriations twice.
+    const primaryFiscalSliceOwnedByV2 =
+      resetSystemVersionsForCountry(gameStateDoc, RESET_V2_READY, countryId).cabinet === "v2";
+
+    // Live debt-service on the bond-owned stock (the per-turn cash leg of coupon
+    // service). Uses the PRE-slice stock so the rate reflects this turn's opening
+    // position. Never touches `debt.principal` itself.
+    const bondPrincipal = Math.max(0, b.debt?.principal ?? 0);
+    const terms = sovereignDebtTerms(bondPrincipal, {
+      gdp: b.gdp ?? 0,
+      gdpSmoothed: b.gdpSmoothed,
+      investorConfidence: b.investorConfidence,
+      imfBailoutActive: b.imfSovereignBailoutActive,
+      sovereignRiskAnchor: b.sovereignRiskAnchor,
+    });
+    // Outstanding bonds pay locked coupons. Unissued stock pays the marginal ladder rate.
+    const debtServiceTurn =
+      bondPrincipal > 0
+        ? sovereignStockAnnualService({
+            principal: bondPrincipal,
+            book: couponBooks.get(String(b.countryId ?? b._id)),
+            marginalRate: terms.interestRate,
+            imfBailoutActive: b.imfSovereignBailoutActive,
+          }) / TURNS_PER_YEAR
+        : 0;
+
+    const enforcementCost = enforcementTreasuryCostPerTurn(
+      b.gdp ?? 0,
+      b.unionsBanned === true,
+      b.unionEnforcementPosture
+    );
+    const currencyCode = resolveCountryCurrencyCode(b) ?? "USD";
+    const valuation = valuationFor(b);
+    const bankCouponAmount = bankCouponPlan.reduce((sum, plan) => sum + plan.amountLocal, 0);
+    const accrualInput = {
+      turn: _turn,
+      openingCash: current,
+      currencyCode,
+      ...valuation,
+      ledgerShadow,
+      annualRevenue: primaryFiscalSliceOwnedByV2 ? 0 : revenue,
+      annualPrimarySpending: primaryFiscalSliceOwnedByV2 ? 0 : spendingTotal - debtInterest,
+      debtService: debtServiceTurn,
+      enforcement: enforcementCost,
+    };
+    const accrualReceipt = treasuryAccrualWithBankCouponReserve(accrualInput, bankCouponAmount);
+    const receipt: TreasuryAccrualReceipt = {
+      ...accrualReceipt,
+      ...(treasuryCashLedgerEnabled ? { treasuryCashLedgerEnabled: true } : {}),
+      ...(bankTreasury
+        ? {
+            bankCouponPlan: bankCouponPlan.map(
+              ({ bankId, charteredTurn, amountLocal, bondIds }) => ({
+                bankId,
+                charteredTurn,
+                amountLocal,
+                bondIds,
+              })
+            ),
+          }
+        : {}),
+    };
+    const existingClaims = b.bankSovereignClaims ?? [];
+    const claimById = new Map(existingClaims.map((claim) => [claim.id, claim]));
+    for (const plan of bankCouponPlan) {
+      const claim = bankCouponClaim({
+        countryId: String(b.countryId ?? b._id),
+        currencyCode,
+        turn: _turn,
+        plan,
+        anchorRate: valuation.anchorRate ?? undefined,
+        ledgerShadow,
+        treasuryCashLedgerEnabled: receipt.treasuryCashLedgerEnabled === true,
+        ledgerCreatedAt: new Date(),
+      });
+      claimById.set(claim.id, claim);
+    }
+    const bankSovereignClaims = [...claimById.values()];
+    const next = current + receipt.cashDelta;
+
+    // Phase enacted tax rates toward their targets over several turns.
+    const ramp = advanceTaxRatePhaseIn(
+      { ...b.taxRates },
+      b.taxRatePhaseIn as Record<string, number> | undefined
+    );
+    const rampSet: Record<string, number> = {};
+    for (const [taxType, rate] of Object.entries(ramp.rates)) {
+      rampSet[`taxRates.${taxType}`] = rate;
+    }
+    if (ramp.changed && b.taxRates)
+      rampSet["taxRates.incomeTax"] = aggregateIncomeTaxRate(
+        { ...b.taxRates, ...ramp.rates },
+        b.incomeTaxShares
+      );
+    const rampUnset: Record<string, ""> = {};
+    for (const taxType of Object.keys(b.taxRatePhaseIn ?? {})) {
+      if (!(taxType in ramp.pending)) rampUnset[`taxRatePhaseIn.${taxType}`] = "";
+    }
+
+    const applied = await claimTreasuryAccrual(
+      db,
+      {
+        _id: b._id,
+        treasuryBalance: b.treasuryBalance ?? null,
+        taxRates: b.taxRates ?? null,
+        $expr: { $eq: [{ $ifNull: ["$taxRatePhaseIn", null] }, b.taxRatePhaseIn ?? null] },
+        $or: [
+          { "treasuryAccrual.turn": { $exists: false } },
+          { "treasuryAccrual.turn": { $lt: _turn } },
+        ],
+      },
+      {
+        $set: {
+          treasuryBalance: next,
+          treasuryAccrual: receipt,
+          ...(bankSovereignClaims.length > 0 ? { bankSovereignClaims } : {}),
+          ...rampSet,
+        },
+        ...(Object.keys(rampUnset).length > 0 ? { $unset: rampUnset } : {}),
+      }
+    );
+    if (applied.matchedCount === 1) {
+      accrualPublications.push({ budget: b, receipt });
+      if (bankSovereignClaims.length > 0) {
+        await settleBankSovereignClaims(
+          db,
+          { _id: b._id, countryId: b.countryId, bankSovereignClaims },
+          _turn
+        );
+      }
+      if (treasuryCashLedgerEnabled) {
+        const valuation = valuationFor(b);
+        if (!Number.isFinite(valuation.anchorRate) || (valuation.anchorRate ?? 0) <= 0)
+          throw new Error(
+            `Cannot fund sovereign coupon claims for ${b.countryId}: missing native FX quote`
+          );
+        const coupons = await settleFundedSovereignCoupons(
+          db,
+          {
+            _id: b._id,
+            countryId: b.countryId,
+            sovereignCouponClaims: b.sovereignCouponClaims,
+            sovereignCouponFrozenThrough: b.sovereignCouponFrozenThrough,
+          },
+          {
+            turn: _turn,
+            bonds: bondsByCountry.get(String(b.countryId)) ?? [],
+            anchorRate: valuation.anchorRate!,
+            forexEnabled,
+            corporateQuotes: corporationQuotes,
+            cashWitness: couponCashWitness,
+            priorPayouts,
+            lockedCashBoundLocal: couponCashBounds.get(String(b._id)),
+            prefetch: couponPrefetch,
+            prepared: preparedCoupons,
+            knownTreasuryCashLocal:
+              bankSovereignClaims.length === 0 ? b.treasuryCashLocal : undefined,
+            fiscalScale: debtSplitScale(String(b._id)),
+            ...(debtSplitScale(String(b._id)) !== undefined
+              ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
+              : {}),
+            ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
+          }
+        );
+        if (coupons.batchClose) couponBatchClose.push(...coupons.batchClose);
+        if (preparedCoupons && coupons.completed) pruneCouponBudgets.push(String(b._id));
+      }
+      countriesProcessed += 1;
+      return true;
+    }
+    return false;
+  };
+  const settleBudgetWithRetry = async (initial: FederalBudget): Promise<void> => {
+    let b = initial;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      // A refreshed budget may need payees outside the prepared pass.
+      const prepared = attempt === 0 ? couponPass?.get(String(b._id)) : undefined;
+      const bankCouponPlan = bankCouponPlanForBudget(b);
+      const completed = await lock.run(budgetLockKeys(b, prepared, bankCouponPlan), () =>
+        settleBudget(b, prepared, bankCouponPlan)
+      );
+      if (completed) return;
+      const refreshed = await reloadTreasuryBudgetForRetry(db, b._id, treasuryCashLedgerEnabled);
       if (!refreshed) throw new Error(`Treasury budget ${b._id} disappeared during accrual`);
       b = refreshed;
       if (attempt === 3) throw new Error(`Treasury accrual ${b._id}:${_turn} could not claim cash`);
@@ -782,13 +778,21 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   await runInLanes(
     interleaveByKey(budgets, (b) => resolveCountryCurrencyCode(b) ?? "USD"),
     TREASURY_LANES,
-    (b) => lock.run(budgetLockKeys(b), () => settleBudget(b))
+    settleBudgetWithRetry
   );
-  // The per-lane writes that are independent of each other land once for the
-  // whole cohort: every accrual witness, then every pruned history.
-  await publishTreasuryAccrualReceipts(db, accrualPublications);
-  await flushSovereignCouponBatchClose(db, couponBatchClose);
-  await pruneSovereignCouponClaims(db, pruneCouponBudgets, _turn);
+  const publications = [
+    publishTreasuryAccrualReceipts(db, accrualPublications),
+    flushSovereignCouponBatchClose(db, couponBatchClose).then(() =>
+      pruneSovereignCouponClaims(db, pruneCouponBudgets, _turn)
+    ),
+  ];
+  try {
+    await Promise.all(publications);
+  } catch (error) {
+    // Keep the remaining publication in the turn if its peer fails.
+    await Promise.allSettled(publications);
+    throw error;
+  }
   steps.mark("budgets");
   return { countriesProcessed };
 }
@@ -800,4 +804,15 @@ async function claimTreasuryAccrual(
   update: UpdateFilter<FederalBudget>
 ) {
   return federalBudgetCollection(db).updateOne(filter, update);
+}
+
+async function reloadTreasuryBudgetForRetry(
+  db: Db,
+  id: FederalBudget["_id"],
+  treasuryCashLedgerEnabled: boolean
+) {
+  return federalBudgetCollection(db).findOne(
+    { _id: id },
+    { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled) }
+  );
 }
