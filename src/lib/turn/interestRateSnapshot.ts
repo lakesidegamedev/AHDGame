@@ -29,7 +29,9 @@ export async function snapshotInterestRateHistory(db: Db, turn: number): Promise
 }
 
 async function snapshotInterestRateHistoryWork(db: Db, turn: number): Promise<void> {
-  const banks = await centralBanksCollection(db).find({}).toArray();
+  const banks = await centralBanksCollection(db)
+    .find({}, { projection: { _id: 1, countryId: 1, primeRate: 1, currentSavingsPressure: 1 } })
+    .toArray();
   if (banks.length === 0) return;
 
   // World era: countries without a national metrics doc (layer-1) snapshot the
@@ -37,10 +39,6 @@ async function snapshotInterestRateHistoryWork(db: Db, turn: number): Promise<vo
   // min=max=2.5 forever for RU/FR/IT/ES/SE/TR in historical worlds). Keyed on
   // the CURRENT in-game year so the trend graduates as the world advances;
   // absent → modern fallback (fail-safe).
-  const gameState = await (
-    await getGameStateCollection(db)
-  ).findOne({ _id: "current" }, { projection: { currentYear: 1 } });
-  const currentYear = gameState?.currentYear;
 
   // Pre-collect budget IDs and national doc IDs for batching
   const budgetIdSet = new Set<string>();
@@ -57,28 +55,43 @@ async function snapshotInterestRateHistoryWork(db: Db, turn: number): Promise<vo
   }
 
   // Batch-fetch budgets and metrics
-  const budgets =
+  const bankCountryIds = banks.map((b) => b.countryId as CountryId);
+  const [gameState, budgets, nationalMetricsDocs, regionStates, regionMetrics] = await Promise.all([
+    getGameStateCollection(db).then((collection) =>
+      collection.findOne({ _id: "current" }, { projection: { currentYear: 1 } })
+    ),
     budgetIdSet.size > 0
-      ? await (
-          await getFederalBudgetCollection(db)
+      ? getFederalBudgetCollection(db).then((collection) =>
+          collection
+            .find(
+              { _id: { $in: Array.from(budgetIdSet) } },
+              { projection: { "economicFactors.inflationRate": 1 } }
+            )
+            .toArray()
         )
-          .find(
-            { _id: { $in: Array.from(budgetIdSet) } },
-            { projection: { "economicFactors.inflationRate": 1 } }
-          )
-          .toArray()
-      : [];
-  const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
-
-  const nationalMetricsDocs =
+      : Promise.resolve([]),
     nationalDocIdSet.size > 0
-      ? await macroMetricsCollection(db)
+      ? macroMetricsCollection(db)
           .find(
             { _id: { $in: Array.from(nationalDocIdSet) } },
             { projection: { "economic.gdpGrowth.value": 1 } }
           )
           .toArray()
-      : [];
+      : Promise.resolve([]),
+    getStatesCollection(db).then((collection) =>
+      collection
+        .find({ countryId: { $in: bankCountryIds } }, { projection: { countryId: 1, gdp: 1 } })
+        .toArray()
+    ),
+    macroMetricsCollection(db)
+      .find(
+        { countryId: { $in: bankCountryIds } },
+        { projection: { countryId: 1, "economic.gdpGrowth.value": 1 } }
+      )
+      .toArray(),
+  ]);
+  const currentYear = gameState?.currentYear;
+  const budgetById = new Map(budgets.map((b) => [b._id.toString(), b]));
   const metricsById = new Map(nationalMetricsDocs.map((m) => [m._id.toString(), m]));
 
   // Regional fallback for the countries with no national doc. Only ten
@@ -87,18 +100,6 @@ async function snapshotInterestRateHistoryWork(db: Db, turn: number): Promise<vo
   // legitimacy collectors read a flat +4.5 for 240 turns while their regions
   // were live and varying. GDP-weighted mean of the country's regions, the
   // same quantity the national doc caches for the ten that have it.
-  const bankCountryIds = banks.map((b) => b.countryId as CountryId);
-  const [regionStates, regionMetrics] = await Promise.all([
-    (await getStatesCollection(db))
-      .find({ countryId: { $in: bankCountryIds } }, { projection: { countryId: 1, gdp: 1 } })
-      .toArray(),
-    macroMetricsCollection(db)
-      .find(
-        { countryId: { $in: bankCountryIds } },
-        { projection: { countryId: 1, "economic.gdpGrowth.value": 1 } }
-      )
-      .toArray(),
-  ]);
   const regionGrowthById = new Map(
     regionMetrics.map((m) => [String(m._id), m.economic?.gdpGrowth?.value])
   );

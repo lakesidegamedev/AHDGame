@@ -261,6 +261,7 @@ export async function runDemographicFlows(
   // from the political board instead of falling to the neutral constants
   // (Bridge A, below). Both halves are projected identically and merged.
   const METRICS_PROJECTION = {
+    populationFlowStamp: 1,
     "population.birthRate.value": 1,
     "resetCohortReading.fertilityPolicyIndex": 1,
     "population.migrationRate.value": 1,
@@ -318,7 +319,7 @@ export async function runDemographicFlows(
       : null;
   const countryFilter = scopedCountries ? { countryId: { $in: [...scopedCountries] } } : {};
   const demosPromise = regionDemographicsCollection(db)
-    .find(countryFilter, { projection: { countryId: 1, ages: 1, "populationFlowStamp.turn": 1 } })
+    .find(countryFilter, { projection: { countryId: 1, ages: 1, populationFlowStamp: 1 } })
     .toArray();
   const macroMetricsPromise = scopedCountries
     ? demosPromise.then((rows) =>
@@ -348,7 +349,7 @@ export async function runDemographicFlows(
     demosPromise,
     statesCollection(db)
       .find<Pick<State, "_id" | "countryId" | "population">>(countryFilter, {
-        projection: { countryId: 1, population: 1 },
+        projection: { countryId: 1, population: 1, populationFlowStamp: 1 },
       })
       .toArray(),
     macroMetricsPromise,
@@ -981,6 +982,7 @@ export async function runDemographicFlows(
     stats: { regionsProcessed: real.length, circuitBreakerTrips },
     refugeeReceptions: receptions.results,
     civilianLosses: civilianLosses.results,
+    targetSnapshots: { demographics: demos, states, metrics: macroMetrics },
   });
   // 2027 world: pension and health cost pressure from this turn's national
   // age structures, read back by the federal budget.

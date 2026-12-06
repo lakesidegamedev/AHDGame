@@ -109,7 +109,7 @@ interface FlowStamp {
   batchId: string;
 }
 
-interface StampedTarget {
+export interface StampedTarget {
   _id: string;
   populationFlowStamp?: FlowStamp;
 }
@@ -295,7 +295,13 @@ async function readTargetMap(
 
 async function materializeReceipt(
   db: Db,
-  receipt: DemographicFlowReceipt
+  receipt: DemographicFlowReceipt,
+  snapshots?: {
+    demographics: readonly StampedTarget[];
+    states: readonly StampedTarget[];
+    metrics: readonly StampedTarget[];
+  },
+  frozenProjections?: DemographicFlowProjection[]
 ): Promise<DemographicFlowReceipt> {
   await assertCurrentEpoch(db, receipt.worldEpochId);
   if (receipt.status === "complete") {
@@ -304,7 +310,7 @@ async function materializeReceipt(
     await demographicFlowProjectionsCollection<Document>(db).deleteMany({ planId: receipt.planId });
     return receipt;
   }
-  const projections = await loadProjectionDocs(db, receipt);
+  const projections = frozenProjections ?? (await loadProjectionDocs(db, receipt));
   if (projections === null) {
     const latest = await demographicFlowReceiptsCollection<DemographicFlowReceipt>(db).findOne({
       _id: receipt._id,
@@ -325,9 +331,15 @@ async function materializeReceipt(
           )
           .toArray()
       : [],
-    readTargetMap(db, "regionDemographics", regionIds),
-    readTargetMap(db, "states", regionIds),
-    readTargetMap(db, "macroMetrics", regionIds),
+    snapshots
+      ? new Map(snapshots.demographics.map((row) => [row._id, row]))
+      : readTargetMap(db, "regionDemographics", regionIds),
+    snapshots
+      ? new Map(snapshots.states.map((row) => [row._id, row]))
+      : readTargetMap(db, "states", regionIds),
+    snapshots
+      ? new Map(snapshots.metrics.map((row) => [row._id, row]))
+      : readTargetMap(db, "macroMetrics", regionIds),
   ]);
   const countyById = new Map(countyTargets.map((c) => [c._id, c]));
   for (const county of countyPlans) {
@@ -606,6 +618,11 @@ export async function freezeAndApplyDemographicFlowPlan(
     stats: DemographicFlowStats;
     refugeeReceptions?: RefugeeReceptionResult[];
     civilianLosses?: ConflictCivilianLossResult[];
+    targetSnapshots?: {
+      demographics: readonly StampedTarget[];
+      states: readonly StampedTarget[];
+      metrics: readonly StampedTarget[];
+    };
   }
 ): Promise<DemographicFlowStats> {
   assertEpochId(input.worldEpochId);
@@ -709,5 +726,5 @@ export async function freezeAndApplyDemographicFlowPlan(
     }
     return (await materializeReceipt(db, winner)).stats;
   }
-  return (await materializeReceipt(db, receipt)).stats;
+  return (await materializeReceipt(db, receipt, input.targetSnapshots, projections)).stats;
 }
