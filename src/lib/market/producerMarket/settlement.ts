@@ -1009,7 +1009,7 @@ export async function settleProducerTurn(
     // concurrent bulk writes to overlap server and network time.
     {
       const targets = frozen.targets;
-      const SECTOR_WRITE_BATCH = 250;
+      const SECTOR_WRITE_BATCH = 500;
       const batches: (typeof targets)[number][][] = [];
       for (let i = 0; i < targets.length; i += SECTOR_WRITE_BATCH)
         batches.push(targets.slice(i, i + SECTOR_WRITE_BATCH));
@@ -1020,19 +1020,15 @@ export async function settleProducerTurn(
           const settled = {
             "producerSettlement.worldEpoch": frozen.worldEpoch,
             "producerSettlement.turn": turn,
-            "producerCapacity.worldEpoch": frozen.worldEpoch,
             "producerCapacity.turn": turn,
             capitalStock: closing.state.ownedDailyUnits,
             capacityBookAnchor: closing.state.paidBookAnchor,
-            "producerInventory.worldEpoch": frozen.worldEpoch,
             "producerInventory.turn": turn,
           };
           const opening = {
-            "producerCapacity.worldEpoch": frozen.worldEpoch,
             "producerCapacity.turn": target.capacity.completedTurn,
             capitalStock: target.capacity.ownedDailyUnits,
             capacityBookAnchor: target.capacity.paidBookAnchor,
-            "producerInventory.worldEpoch": frozen.worldEpoch,
             "producerInventory.turn": target.capacity.completedTurn,
             $or: [
               { producerSettlement: { $exists: false } },
@@ -1046,7 +1042,9 @@ export async function settleProducerTurn(
             updateOne: {
               filter: {
                 _id: new ObjectId(target.sectorId),
-                $or: claimedPayload ? [opening, settled] : [settled, opening],
+                "producerCapacity.worldEpoch": frozen.worldEpoch,
+                "producerInventory.worldEpoch": frozen.worldEpoch,
+                $or: [settled, opening],
               },
               update: {
                 $set: {
