@@ -3987,6 +3987,18 @@ impl BinMarket {
         for &order_idx in &topology.sorted_orders {
             let oi = order_idx as usize;
             if self.order_units[oi] == 0.0 {
+                // Keep zero-unit fair-group leaders in active_orders so clear_order_dispatch
+                // still invokes clear_fair_group when any sibling order in the group has demand.
+                let gidx = topology.order_fair_group[oi];
+                if gidx != NONE
+                    && topology.fair_groups[gidx as usize].orders[0] == order_idx
+                    && topology.fair_groups[gidx as usize]
+                        .orders
+                        .iter()
+                        .any(|&o| self.order_units[o as usize] > 0.0)
+                {
+                    active_orders.push(order_idx);
+                }
                 continue;
             }
             active_orders.push(order_idx);
@@ -4010,6 +4022,9 @@ impl BinMarket {
         if self.own_sites_first {
             for &order_idx in sorted_orders {
                 let oi = order_idx as usize;
+                if self.order_units[oi] == 0.0 {
+                    continue;
+                }
                 let of = self.order_flags[oi];
                 if (of & (OF_HAS_SUPPLIER_OFFER_ID | OF_HAS_CONTRACT_PRICE)) != 0
                     || self.order_qty_group[oi] != NONE
