@@ -1,3 +1,9 @@
+import {
+  DEFAULT_INCOME_POPULATION,
+  incomeBaseShares,
+  incomeTaxRate,
+  incomeTierForTaxKey,
+} from "@/lib/budget/rules/incomeTaxTiers";
 import type { Db } from "mongodb";
 import type { LegislationType } from "@/lib/db/types";
 import type { StateBudget } from "@/lib/db/types/budget";
@@ -38,39 +44,43 @@ export async function resolveProvisionFiscal(
     const proposedRate = prov.proposedRate;
     if (proposedRate === undefined) return {};
 
-    let currentRate: number;
-    let taxBase: number;
-    // A state-scope slider prices against the region's own budget; a
-    // national-scope slider always prices against the national one, even when
-    // the slider appears on a regional bill.
-    if (lt.taxSlider.scope === "state" && scope.scope === "region") {
-      const budget = await stateBudgetsCollection(db).findOne(
-        { _id: scope.regionId, countryId: countryId as StateBudget["countryId"] },
-        { projection: { taxRates: 1, taxBases: 1 } }
-      );
-      currentRate =
-        (budget?.taxRates as Record<string, number> | undefined)?.[lt.taxSlider.taxType] ??
-        lt.taxSlider.baselineRate;
-      const baseKey = STATE_TAX_BASE_KEY[lt.taxSlider.taxType];
-      taxBase = baseKey ? (budget?.taxBases?.[baseKey] ?? 0) : 0;
-    } else {
-      const budget = await federalBudgetCollection(db).findOne(
-        { _id: getNationalBudgetId(countryId) },
-        { projection: { taxRates: 1, taxBases: 1 } }
-      );
-      currentRate =
-        (budget?.taxRates as Record<string, number> | undefined)?.[lt.taxSlider.taxType] ??
-        lt.taxSlider.baselineRate;
-      const baseKey = TAX_BASE_KEY[lt.taxSlider.taxType];
-      taxBase = baseKey ? (budget?.taxBases?.[baseKey] ?? 0) : 0;
-    }
+    const { taxType, baselineRate } = lt.taxSlider;
+    const projection = { taxRates: 1, taxBases: 1, incomeTaxShares: 1 };
+    const useStateBudget = lt.taxSlider.scope === "state" && scope.scope === "region";
+    const stateBudget = useStateBudget
+      ? await stateBudgetsCollection(db).findOne(
+          { _id: scope.regionId, countryId: countryId as StateBudget["countryId"] },
+          { projection }
+        )
+      : null;
+    const federalBudget = useStateBudget
+      ? null
+      : await federalBudgetCollection(db).findOne(
+          { _id: getNationalBudgetId(countryId) },
+          { projection }
+        );
+    const budget = stateBudget ?? federalBudget;
+    const stateBaseKey = STATE_TAX_BASE_KEY[taxType];
+    const federalBaseKey = TAX_BASE_KEY[taxType];
+    const taxBase = useStateBudget
+      ? (stateBaseKey && stateBudget?.taxBases?.[stateBaseKey]) || 0
+      : (federalBaseKey && federalBudget?.taxBases?.[federalBaseKey]) || 0;
+    const tier = incomeTierForTaxKey(taxType);
+    const rates = budget?.taxRates;
+    const currentRate =
+      tier && rates
+        ? incomeTaxRate({ incomeTax: baselineRate, ...rates }, tier)
+        : ((rates as Record<string, number> | undefined)?.[taxType] ?? baselineRate);
+    const taxableShare = tier
+      ? (budget?.incomeTaxShares ?? incomeBaseShares(DEFAULT_INCOME_POPULATION))[tier]
+      : 1;
 
     return {
       fiscal: {
         currencyCode,
         currentRate,
         proposedRate,
-        revenueDelta: ((proposedRate - currentRate) * taxBase) / 100,
+        revenueDelta: ((proposedRate - currentRate) * taxBase * taxableShare) / 100,
       },
     };
   }
