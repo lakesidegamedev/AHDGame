@@ -76,26 +76,33 @@ const stateAdvanceReturnWorldKey = (worldEpoch: string, turn: number) =>
 
 const ownerOf = (corp: CorpCash) => String(corp.countryOwnerId ?? corp.countryId ?? "");
 
+type StateAdvanceReceipt = {
+  _id: string;
+  status?: string;
+  legs?: {
+    collection?: string;
+    amount: number;
+    valuation?: { localPerAnchor: number };
+    filter?: { _id?: ObjectId };
+  }[];
+};
+
+function frozenAnchor(receipt: StateAdvanceReceipt): number {
+  const leg = receipt.legs?.find((l) => l.collection === "corporations");
+  const rate = leg?.valuation?.localPerAnchor;
+  return receipt.status === "rejected" || !leg || !rate ? 0 : leg.amount / rate;
+}
+
 /**
  * The anchor value each existing receipt froze on its corporation leg, so a
  * retry settles what the first attempt priced, not what live cash says now.
  */
 async function frozenAnchors(db: Db, keys: readonly string[]): Promise<Map<string, number>> {
   if (keys.length === 0) return new Map();
-  const records = await bankMoneyMovesCollection<{
-    _id: string;
-    status?: string;
-    legs?: { collection?: string; amount: number; valuation?: { localPerAnchor: number } }[];
-  }>(db)
+  const records = await bankMoneyMovesCollection<StateAdvanceReceipt>(db)
     .find({ _id: { $in: [...keys] } }, { projection: { status: 1, legs: 1 } })
     .toArray();
-  const out = new Map<string, number>();
-  for (const r of records) {
-    const leg = r.legs?.find((l) => l.collection === "corporations");
-    const rate = leg?.valuation?.localPerAnchor;
-    out.set(r._id, r.status === "rejected" || !leg || !rate ? 0 : leg.amount / rate);
-  }
-  return out;
+  return new Map(records.map((receipt) => [receipt._id, frozenAnchor(receipt)]));
 }
 
 async function loadStateCorps(
@@ -408,20 +415,21 @@ export async function returnStateRunAdvances(
   if (ids.length === 0) return returnedLocal;
   const prefix = `producer-state-advance-return-batch:${ctx.worldEpoch}:${ctx.turn}:`;
   const worldKey = stateAdvanceReturnWorldKey(ctx.worldEpoch, ctx.turn);
-  const [corps, frozen, ledger, priorBatches] = await Promise.all([
+  const individualKeys = new Set(
+    ids.map((id) => stateAdvanceReturnKey(ctx.worldEpoch, ctx.turn, id))
+  );
+  const [corps, ledger, receipts] = await Promise.all([
     loadStateCorps(db, ids, closingCash !== undefined),
-    frozenAnchors(
-      db,
-      ids.map((id) => stateAdvanceReturnKey(ctx.worldEpoch, ctx.turn, id))
-    ),
     resolveTreasuryCashOptions(db, ctx.ledger),
-    bankMoneyMovesCollection<{
-      _id: string;
-      legs?: { collection?: string; amount: number; filter?: { _id?: ObjectId } }[];
-    }>(db)
+    bankMoneyMovesCollection<StateAdvanceReceipt>(db)
       .find(
-        { $or: [{ _id: worldKey }, { _id: { $gte: prefix, $lt: `${prefix}\uffff` } }] },
-        { projection: { legs: 1 } }
+        {
+          $or: [
+            { _id: { $in: [...individualKeys, worldKey] } },
+            { _id: { $gte: prefix, $lt: `${prefix}\uffff` } },
+          ],
+        },
+        { projection: { status: 1, legs: 1 } }
       )
       .toArray(),
   ]);
@@ -440,7 +448,12 @@ export async function returnStateRunAdvances(
     closingCash?.set(id, liquid + (pendingById.get(id) ?? 0));
   };
   const fundedTreasury = ledger.context?.treasuryCashLedgerEnabled === true;
-  const priorByKey = new Map(priorBatches.map((row) => [row._id, row]));
+  const frozen = new Map<string, number>();
+  const priorByKey = new Map<string, StateAdvanceReceipt>();
+  for (const receipt of receipts) {
+    if (individualKeys.has(receipt._id)) frozen.set(receipt._id, frozenAnchor(receipt));
+    else priorByKey.set(receipt._id, receipt);
+  }
   const worldPrior = priorByKey.get(worldKey);
   const worldPriorLocal = new Map(
     worldPrior?.legs
@@ -555,23 +568,31 @@ export async function returnStateRunAdvances(
         if (result.status === "applied")
           for (const part of parts) recordReturnedCash(part.id, part.built.corpLocal);
         else for (const part of parts) refreshCash.add(part.id);
-        const pending: LedgerEntryInput[] = [];
-        const witnessOptions: TreasuryCashOptions = {
-          context: ledger.context ? { ...ledger.context, pending } : null,
-        };
-        for (const part of parts) {
-          await witness(
-            db,
-            witnessOptions,
-            part.corp,
-            part.countryId,
-            -part.built.corpLocal,
-            part.built.treasuryLocal,
-            ctx.now
+        const context = ledger.context;
+        if (context && context.ledgerShadowEnabled !== false) {
+          // Receipt keys depend on witness order across retries.
+          const witnesses: LedgerEntryInput[][] = [];
+          await Promise.all(
+            parts.map((part) => {
+              const pending: LedgerEntryInput[] = [];
+              witnesses.push(pending);
+              return witness(
+                db,
+                { context: { ...context, pending } },
+                part.corp,
+                part.countryId,
+                -part.built.corpLocal,
+                part.built.treasuryLocal,
+                ctx.now
+              );
+            })
           );
-          returnedLocal.set(part.id, part.built.corpLocal);
+          let index = 0;
+          for (const pending of witnesses)
+            for (const entry of pending)
+              batchedWitnesses.push({ key: worldKey, index: index++, entry });
         }
-        pending.forEach((entry, index) => batchedWitnesses.push({ key: worldKey, index, entry }));
+        for (const part of parts) returnedLocal.set(part.id, part.built.corpLocal);
       }
     }
   } else {
