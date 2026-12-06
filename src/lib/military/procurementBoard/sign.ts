@@ -31,6 +31,8 @@ import {
 } from "@/lib/db/collections/defenceBoardOffers";
 import { isProcurementBlocked } from "@/lib/military/procurementGate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
+import { lotProductionCost } from "@/lib/military/defenceLotEconomics";
+import { loadDefencePriceRatios } from "@/lib/military/defencePriceRatios";
 import { BOARD_MAX_LIVE_ORDERS_PER_CORPORATION, boardOrderRoom, standingFrom } from "./rules";
 import { defenceProcurementAllocationsCollection } from "@/lib/db/repositories/defenceProcurementAllocations";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -145,6 +147,28 @@ export async function signBoardOffer(
   }
   const value = offer.lots * offer.pricePerLot;
   const caps = defenceContractLotCaps(defenceLine, 1).procurementNotional;
+
+  // Bond (deposit) the supplier posts at signing: 15% of the estimated build cost at current
+  // input prices. Filters out corporations that cannot afford to build the order at all.
+  // Refunded proportionally as lots are delivered; forfeited on cancellation or termination.
+  const priceRatios = await loadDefencePriceRatios(db);
+  const estimatedUnitCost = lotProductionCost(sector.strategyId, offer.pricePerLot, priceRatios);
+  const estimatedBuildCost =
+    estimatedUnitCost != null ? Math.round(estimatedUnitCost * offer.lots) : 0;
+  const bondAmount = estimatedBuildCost > 0 ? Math.round(estimatedBuildCost * 0.15) : 0;
+  if (bondAmount > 0 && (corp.liquidCapital ?? 0) < bondAmount) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        "This corporation does not have enough cash to post the bond for this order. " +
+        "Estimated build cost is " +
+        estimatedBuildCost.toLocaleString("en-US") +
+        " and the bond is " +
+        bondAmount.toLocaleString("en-US") +
+        ".",
+    };
+  }
   const stateOwned = isStateOwned(corp);
   const supplierCap = caps * defenceSupplierCapShare(stateOwned);
 
@@ -195,6 +219,14 @@ export async function signBoardOffer(
   }
 
   try {
+    // Deduct the bond from the corporation's cash at signing.
+    if (bondAmount > 0) {
+      await corporationsCollection(db).updateOne(
+        { _id: corp._id },
+        { $inc: { liquidCapital: -bondAmount } }
+      );
+    }
+
     const contract = await awardContract(db, {
       countryId: offer.countryId,
       corporationId: corp._id,
@@ -212,6 +244,7 @@ export async function signBoardOffer(
       deliveryWindowTurns: offer.windowTurns,
       dueTurn: input.turn + offer.windowTurns,
       activateImmediately: true,
+      bondAmount,
     });
     await attachBoardOfferContract(db, offer._id, contract._id);
     return { ok: true, contractId: contract._id.toHexString() };

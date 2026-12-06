@@ -2,6 +2,19 @@
 import { regionUrl } from "@/lib/urls";
 
 import { useEffect, useState } from "react";
+import {
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -65,6 +78,7 @@ export function GovernmentContractsBoard({
     [refresh, setRefresh] = useState(0),
     [publishing, setPublishing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [showCharts, setShowCharts] = useState(false);
   const base = `/country/${countryId.toLowerCase()}/government-contracts`;
   const api = `/api/country/${countryId}/government-contracts`;
   useEffect(() => {
@@ -273,6 +287,79 @@ export function GovernmentContractsBoard({
                         </div>
                       </div>
                     ))}
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  className={buttonClass}
+                  onClick={() => setShowCharts((v) => !v)}
+                >
+                  {showCharts ? "Hide charts" : "Show charts"}
+                </button>
+              </div>
+              {showCharts && contractors.length > 0 && (
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="rounded-xl border border-card-border bg-card p-4">
+                    <h4 className="mb-2 text-body font-semibold text-foreground">
+                      Contractor share (pie)
+                    </h4>
+                    <ResponsiveContainer width="100%" height={260}>
+                      <PieChart>
+                        <Pie
+                          data={contractors}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          outerRadius={90}
+                          label
+                        >
+                          {contractors.map((_, i) => (
+                            <Cell
+                              key={i}
+                              fill={
+                                [
+                                  "#3b82f6",
+                                  "#10b981",
+                                  "#f59e0b",
+                                  "#ef4444",
+                                  "#8b5cf6",
+                                  "#ec4899",
+                                  "#14b8a6",
+                                  "#f97316",
+                                  "#6366f1",
+                                  "#84cc16",
+                                ][i % 10]
+                              }
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                        <Legend />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="rounded-xl border border-card-border bg-card p-4">
+                    <h4 className="mb-2 text-body font-semibold text-foreground">
+                      Contract values over time (line)
+                    </h4>
+                    <ResponsiveContainer width="100%" height={260}>
+                      <LineChart
+                        data={listing.tenders.map((t) => ({
+                          turn: t.publishedTurn,
+                          value: t.reservedAmount ?? 0,
+                          name: t.winningCorporationName ?? t.winningCorporationId ?? "",
+                        }))}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="turn" />
+                        <YAxis />
+                        <Tooltip />
+                        <Line type="monotone" dataKey="value" stroke="#3b82f6" />
+                      </LineChart>
+                    </ResponsiveContainer>
                   </div>
                 </div>
               )}
