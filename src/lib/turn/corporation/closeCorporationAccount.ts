@@ -480,7 +480,10 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
 
   // Aggregate share-eligible revenue (in anchor ₳) by (sectorType, stateId)
   // so market-share history can be reconstructed for any sector and scope.
-  const sectorRevByKey = new Map<string, { sectorType: string; stateId: string; revenueAnchor: number }>();
+  const sectorRevByKey = new Map<
+    string,
+    { sectorType: string; stateId: string; revenueAnchor: number }
+  >();
   for (const sec of context.sectors) {
     const revAnchor = readCorpEconomicAnchor(
       shareRevenueOf(sec),
@@ -491,7 +494,12 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     const key = `${sec.sectorType}:${sec.stateId}`;
     const prev = sectorRevByKey.get(key);
     if (prev) prev.revenueAnchor += revAnchor;
-    else sectorRevByKey.set(key, { sectorType: sec.sectorType, stateId: sec.stateId, revenueAnchor: revAnchor });
+    else
+      sectorRevByKey.set(key, {
+        sectorType: sec.sectorType,
+        stateId: sec.stateId,
+        revenueAnchor: revAnchor,
+      });
   }
   const sectorRevenueByTypeState = [...sectorRevByKey.values()].map((e) => ({
     sectorType: e.sectorType,

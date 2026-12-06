@@ -28,6 +28,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 const PAGE_SIZE = 15;
 const HISTORY_TURNS = 12;
@@ -250,7 +251,17 @@ export async function GET(request: Request) {
     const pageCompanies = companies.slice(start, start + PAGE_SIZE);
 
     // Reconstruct turn-over-turn market share history for this sector & scope.
-    const historyRows = await corporationHistoryCollection<{
+    // Bound the database query by turn so we never scan the entire sector history.
+    const gameState = await gameStateCollection<{ currentTurn?: number }>(db).findOne(
+      { _id: "current" },
+      { projection: { currentTurn: 1 } }
+    );
+    const currentTurn =
+      typeof gameState?.currentTurn === "number" && Number.isFinite(gameState.currentTurn)
+        ? gameState.currentTurn
+        : null;
+
+    type HistoryRow = {
       corporationId: import("mongodb").ObjectId;
       turn: number;
       sectorRevenueByTypeState?: Array<{
@@ -258,13 +269,36 @@ export async function GET(request: Request) {
         stateId: string;
         revenueAnchor: number;
       }>;
-    }>(db)
-      .find(
-        { "sectorRevenueByTypeState.sectorType": sectorType },
-        { projection: { corporationId: 1, turn: 1, sectorRevenueByTypeState: 1 } }
-      )
-      .sort({ turn: -1 })
-      .toArray();
+    };
+
+    const historyCol = corporationHistoryCollection<HistoryRow>(db);
+    let minTurn: number | null =
+      currentTurn !== null ? Math.max(1, currentTurn - HISTORY_TURNS) : null;
+
+    if (minTurn === null) {
+      const latestRow = await historyCol
+        .find({ "sectorRevenueByTypeState.sectorType": sectorType }, { projection: { turn: 1 } })
+        .sort({ turn: -1 })
+        .limit(1)
+        .toArray();
+      if (latestRow.length > 0 && typeof latestRow[0].turn === "number") {
+        minTurn = Math.max(1, latestRow[0].turn - HISTORY_TURNS + 1);
+      }
+    }
+
+    const historyRows =
+      minTurn === null
+        ? []
+        : await historyCol
+            .find(
+              {
+                "sectorRevenueByTypeState.sectorType": sectorType,
+                turn: { $gte: minTurn },
+              },
+              { projection: { corporationId: 1, turn: 1, sectorRevenueByTypeState: 1 } }
+            )
+            .sort({ turn: -1 })
+            .toArray();
 
     // Group scoped revenue by turn -> corpId -> revenueAnchor
     const revByTurn = new Map<number, Map<string, number>>();
@@ -299,25 +333,14 @@ export async function GET(request: Request) {
       shareByTurn.set(turn, pctMap);
     }
 
-    // Determine previous turn for delta calculation:
-    // If there are >= 2 historical turns, compare live current share against the
-    // second-to-last turn if the last turn matches live, or against the last historical turn.
-    // Specifically: if history has turns, the most recent prior turn is:
-    // - sortedHistoryTurns[len - 2] if len >= 2 and all current shares match the last turn,
-    // - otherwise sortedHistoryTurns[len - 1] (the last completed turn before live changes).
+    // Determine previous turn by its recorded turn number rather than comparing share values.
     let prevTurnShares: Map<string, number> | null = null;
     if (sortedHistoryTurns.length >= 1) {
-      const lastTurnShares = shareByTurn.get(sortedHistoryTurns[sortedHistoryTurns.length - 1])!;
-      const matchesLast =
-        companies.length > 0 &&
-        companies.every((c) => Math.abs((lastTurnShares.get(c.corporationId) ?? 0) - c.marketSharePercent) < 0.005);
-      if (matchesLast) {
-        prevTurnShares =
-          sortedHistoryTurns.length >= 2
-            ? shareByTurn.get(sortedHistoryTurns[sortedHistoryTurns.length - 2])!
-            : null;
-      } else {
-        prevTurnShares = lastTurnShares;
+      const lastRecordedTurn = sortedHistoryTurns[sortedHistoryTurns.length - 1];
+      if (currentTurn !== null && lastRecordedTurn < currentTurn) {
+        prevTurnShares = shareByTurn.get(lastRecordedTurn)!;
+      } else if (sortedHistoryTurns.length >= 2) {
+        prevTurnShares = shareByTurn.get(sortedHistoryTurns[sortedHistoryTurns.length - 2])!;
       }
     }
 
