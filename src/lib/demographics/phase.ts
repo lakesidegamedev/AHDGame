@@ -91,7 +91,6 @@ import {
   type ConscriptionPolicy,
 } from "./conscription";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import type { Document } from "mongodb";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
@@ -276,6 +275,64 @@ export async function runDemographicFlows(
     "economic.labourWageIndex.value": 1,
     "economic.labourTightness.value": 1,
   } as Record<string, 1>;
+  const gameStatePromise = gameStateCollection(db).findOne<
+    {
+      votingAgeEligible?: number;
+      votingAgeEligibleByCountry?: Partial<Record<string, number>>;
+      workingAgeEligible?: number;
+      retirementAgeEligible?: number;
+      currentYear?: number;
+      currentTurn?: number;
+      startingYear?: number;
+      conscription?: Record<string, Partial<ConscriptionPolicy>>;
+      preset?: string;
+    } & ResetVersionState
+  >(
+    { _id: "current" },
+    {
+      projection: {
+        votingAgeEligible: 1,
+        votingAgeEligibleByCountry: 1,
+        workingAgeEligible: 1,
+        retirementAgeEligible: 1,
+        currentYear: 1,
+        currentTurn: 1,
+        startingYear: 1,
+        conscription: 1,
+        preset: 1,
+        resetWorldId: 1,
+        resetVersionSeeds: 1,
+        metricsSystemVersion: 1,
+      },
+    }
+  );
+  const scopedGameState = scope === "v2" ? await gameStatePromise : null;
+  const scopedCountries =
+    scope === "v2"
+      ? new Set(
+          RESET_V2_COUNTRIES.filter(
+            (countryId) =>
+              resetSystemVersionsForCountry(scopedGameState, v2Ready, countryId).metrics === "v2"
+          )
+        )
+      : null;
+  const countryFilter = scopedCountries ? { countryId: { $in: [...scopedCountries] } } : {};
+  const demosPromise = regionDemographicsCollection(db)
+    .find(countryFilter, { projection: { countryId: 1, ages: 1, "populationFlowStamp.turn": 1 } })
+    .toArray();
+  const macroMetricsPromise = scopedCountries
+    ? demosPromise.then((rows) =>
+        macroMetricsCollection<MetricsDoc>(db)
+          .find({
+            $or: [countryFilter, { _id: { $in: rows.map((row) => row._id) } }],
+          })
+          .project<MetricsDoc>(METRICS_PROJECTION)
+          .toArray()
+      )
+    : macroMetricsCollection<MetricsDoc>(db)
+        .find({})
+        .project<MetricsDoc>(METRICS_PROJECTION)
+        .toArray();
   const [
     demos,
     states,
@@ -288,51 +345,20 @@ export async function runDemographicFlows(
     conflictLosses,
     crisisOrders,
   ] = await Promise.all([
-    regionDemographicsCollection(db)
-      .find({}, { projection: { countryId: 1, ages: 1, "populationFlowStamp.turn": 1 } })
-      .toArray(),
+    demosPromise,
     statesCollection(db)
-      .find<Pick<State, "_id" | "countryId" | "population">>(
-        {},
-        { projection: { countryId: 1, population: 1 } }
-      )
+      .find<Pick<State, "_id" | "countryId" | "population">>(countryFilter, {
+        projection: { countryId: 1, population: 1 },
+      })
       .toArray(),
-    macroMetricsCollection<Document>(db).find({}).project<MetricsDoc>(METRICS_PROJECTION).toArray(),
-    gameStateCollection(db).findOne<
-      {
-        votingAgeEligible?: number;
-        votingAgeEligibleByCountry?: Partial<Record<string, number>>;
-        workingAgeEligible?: number;
-        retirementAgeEligible?: number;
-        currentYear?: number;
-        currentTurn?: number;
-        startingYear?: number;
-        conscription?: Record<string, Partial<ConscriptionPolicy>>;
-        preset?: string;
-      } & ResetVersionState
-    >(
-      { _id: "current" },
-      {
-        projection: {
-          votingAgeEligible: 1,
-          votingAgeEligibleByCountry: 1,
-          workingAgeEligible: 1,
-          retirementAgeEligible: 1,
-          currentYear: 1,
-          currentTurn: 1,
-          startingYear: 1,
-          conscription: 1,
-          preset: 1,
-          resetWorldId: 1,
-          resetVersionSeeds: 1,
-          metricsSystemVersion: 1,
-        },
-      }
-    ),
+    macroMetricsPromise,
+    gameStatePromise,
     // Bridge A supplies the healthcare.* mortality inputs. The macro read
     // above carries no political values, so without this every region would
     // share one mortality curve.
-    loadPoliticalMacroInputs(db, turn),
+    scope === "v2"
+      ? Promise.resolve({ score: () => null, legacyUnit: () => null })
+      : loadPoliticalMacroInputs(db, turn),
     organizationMembershipsCollection(db)
       .find({ organizationId: "EU" }, { projection: { countryId: 1, status: 1 } })
       .toArray(),
@@ -354,11 +380,13 @@ export async function runDemographicFlows(
   const workLo = resolveWorkingAgeEligible(gameState ?? undefined);
   const workHi = resolveRetirementAgeEligible(gameState ?? undefined);
   const stateById = new Map(states.map((s) => [s._id, s]));
-  const v2Countries = new Set(
-    RESET_V2_COUNTRIES.filter(
-      (countryId) => resetSystemVersionsForCountry(gameState, v2Ready, countryId).metrics === "v2"
-    )
-  );
+  const v2Countries =
+    scopedCountries ??
+    new Set(
+      RESET_V2_COUNTRIES.filter(
+        (countryId) => resetSystemVersionsForCountry(gameState, v2Ready, countryId).metrics === "v2"
+      )
+    );
   const metricsById = new Map<string, MetricsDoc>(macroMetrics.map((m) => [m._id, m]));
   const real = demos.filter(
     (d) =>

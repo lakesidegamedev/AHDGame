@@ -274,7 +274,7 @@ export async function processFundGeneration(
           }
 
           if (characterOps.length > 0) {
-            await (await getCharactersCollection(db)).bulkWrite(characterOps);
+            await (await getCharactersCollection(db)).bulkWrite(characterOps, { ordered: false });
           }
 
           if (nationalTreasuryUpdates.size > 0) {
@@ -284,7 +284,9 @@ export async function processFundGeneration(
                 update: { $inc: { treasury: amount }, $set: { updatedAt: now } },
               },
             }));
-            await politicalPartiesCollection<PoliticalPartyType>(db).bulkWrite(partyOps);
+            await politicalPartiesCollection<PoliticalPartyType>(db).bulkWrite(partyOps, {
+              ordered: false,
+            });
 
             // Emit per-party treasury audit rows. Fund-generation aggregates a
             // turn's worth of national-tax dues; one credit row per party.
@@ -330,7 +332,7 @@ export async function processFundGeneration(
                 },
               })
             );
-            await statePartyOrgCollection(db).bulkWrite(statePartyOps);
+            await statePartyOrgCollection(db).bulkWrite(statePartyOps, { ordered: false });
 
             for (const [statePartyKey, amount] of stateTreasuryUpdates.entries()) {
               const sp = statePartyMap.get(statePartyKey);

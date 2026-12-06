@@ -1,6 +1,6 @@
 import { loadFinancialExposure } from "./financialExposure";
 import { PANDEMIC_KEY, pandemicParticipants } from "./rules/pandemic";
-import type { Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { CrisisDecisionNode, CrisisTemplate, GlobalResponseRole } from "@/lib/db/types/crisis";
 import { createCrisisFromTemplate } from "@/lib/crises/createCrisisFromTemplate";
@@ -104,7 +104,8 @@ export async function materializeLivingConflictEvent(
   def: ReturnType<typeof allLivingConflictDefs>[number],
   participants: ConflictParticipants,
   driven: DrivenEvent,
-  currentTurn: number
+  currentTurn: number,
+  conflictState?: LivingConflictState
 ): Promise<{ opened: boolean; blockedByActiveWindow: boolean }> {
   const existing = await crisesCollection(db).findOne(
     { livingConflictEventId: driven.fired.id },
@@ -142,7 +143,9 @@ export async function materializeLivingConflictEvent(
     ? Object.keys(roleByCountry)
     : [...new Set(negotiation!.decisionTree.flatMap((node) => node.requiredCountryIds ?? []))];
   if (countryIds.length === 0) return { opened: false, blockedByActiveWindow: false };
-  const campaign = normalizeCampaignState((await loadConflictState(db, def.key)).campaign);
+  const campaign = normalizeCampaignState(
+    conflictState ? conflictState.campaign : (await loadConflictState(db, def.key)).campaign
+  );
   const template = eventTemplate(driven, countryIds);
   if (participants.representedActors?.length) {
     template.description += ` Local parties: ${participants.representedActors
@@ -246,7 +249,30 @@ export async function processLivingConflictsTurn(
   let crisisLoad: Map<string, number> | null = null;
   const waveSignalCache: WaveSignalCache = {};
   const campaigns: CampaignTurnState[] = [];
+  const dirtyStates = new Map<string, LivingConflictState>();
+  const flushDirtyStates = async () => {
+    if (dirtyStates.size === 0) return;
+    const col = livingConflictsCollection<LivingConflictState>(db);
+    if (typeof col.bulkWrite === "function") {
+      const ops: AnyBulkWriteOperation<LivingConflictState>[] = [...dirtyStates.values()].map(
+        (state) => ({
+          updateOne: {
+            filter: { defKey: state.defKey },
+            update: { $set: { ...state, updatedAt: new Date() } },
+            upsert: true,
+          },
+        })
+      );
+      await col.bulkWrite(ops, { ordered: false });
+    } else {
+      for (const state of dirtyStates.values()) {
+        await saveConflictState(db, state);
+      }
+    }
+    dirtyStates.clear();
+  };
   for (const def of defs) {
+    if (def.key === "transnational_terrorism") await flushDirtyStates();
     if (def.key === "northern_ireland") {
       if (reunified) {
         const state = preloadedState(def.key);
@@ -302,6 +328,7 @@ export async function processLivingConflictsTurn(
       externalPressure = plan.externalPressure;
       observedTrackValues = plan.observedTrackValues;
     }
+    const priorState = preloadedState(def.key);
     const result = await driveConflictTurn(
       db,
       def,
@@ -310,7 +337,9 @@ export async function processLivingConflictsTurn(
       currentYear,
       externalPressure,
       openingTrackDeltas,
-      observedTrackValues
+      observedTrackValues,
+      priorState,
+      def.key === "northern_ireland"
     );
     campaigns.push({ def, state: result.state, participants });
     if (result.state.hasOpened && result.state.status === "active") {
@@ -336,7 +365,8 @@ export async function processLivingConflictsTurn(
         def,
         participants,
         event,
-        currentTurn
+        currentTurn,
+        result.state
       );
       if (materialized.opened) eventsOpened++;
       if (materialized.blockedByActiveWindow && event.fired.event.trigger?.onPhaseEnter) {
@@ -344,9 +374,18 @@ export async function processLivingConflictsTurn(
       }
     }
     if (retryPhaseEntry) {
-      await saveConflictState(db, { ...result.state, emitPhaseEntryNextTurn: true });
+      result.state = { ...result.state, emitPhaseEntryNextTurn: true };
+      if (def.key === "northern_ireland") await saveConflictState(db, result.state);
+    }
+    if (
+      def.key !== "northern_ireland" &&
+      result.state.lastProcessedTurn === currentTurn &&
+      priorState.lastProcessedTurn !== currentTurn
+    ) {
+      dirtyStates.set(def.key, result.state);
     }
   }
+  await flushDirtyStates();
   await syncCampaignCrises(db, currentTurn, campaigns);
   return { conflictsProcessed, eventsOpened };
 }
