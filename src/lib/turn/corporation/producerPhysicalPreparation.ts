@@ -34,8 +34,8 @@ import {
 import {
   applyExtractionIntensityRebalance,
   extractionRebalanceShare,
-  extractionSectorSupplyScale,
 } from "@/lib/extraction/rules/extractionRebalance";
+import { effectiveExtractionSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
 import { RESILIENT_WAGE_SHARE_SURPLUS_CAP } from "@/lib/market/producerMarket/profitabilityRules";
 import {
   getSectorTechEffectsForYear,
@@ -184,6 +184,8 @@ export type ProducerPhysicalEnv = Pick<
   extractionRebalanceStage?: number;
   /** gameConfig.producerExtractionRebalanceStartTurn: first turn of the 24-turn extraction rebalance ramp. */
   extractionRebalanceStartTurn?: number;
+  /** True once extraction capacity has been permanently rebased onto the post-rebalance 100% basis. */
+  extractionCapacityRebased?: boolean;
   /** gameConfig.producerJointValueCostStage: >= 1 allocates multi-product plant costs by relative sales value. */
   jointValueCostStage?: number;
   /** gameConfig.producerStateBudgetsStage: >= 1 routes enacted state welfare and healthcare budgets to local consumers. */
@@ -699,7 +701,12 @@ export function prepareProducerPhysicalSector(input: {
         ? retoolOperatingCapacityRatio({ ...sector, currentTurn })
         : 1) *
       (operatingType === "extraction" && rebalanceShare > 0
-        ? extractionSectorSupplyScale(recipe.supply, rebalanceShare)
+        ? effectiveExtractionSupplyScale(
+            recipe.supply,
+            rebalanceShare,
+            env.extractionCapacityRebased === true ||
+              sector.extractionRebalanceBasisAppliedTurn != null
+          )
         : 1),
     recessionCapacityFactor:
       (lookups.recessionCapacityFactorByCountry?.get(countryId) ?? 1) *

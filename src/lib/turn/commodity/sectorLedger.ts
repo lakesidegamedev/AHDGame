@@ -37,10 +37,8 @@ import {
   type ExtractableResource,
   type GdpGrowthData,
 } from "@/lib/constants/commodities";
-import {
-  effectiveExtractionOutputScale,
-  extractionResourceSupplyScale,
-} from "@/lib/extraction/rules/extractionRebalance";
+import { effectiveExtractionOutputScale } from "@/lib/extraction/rules/extractionRebalance";
+import { effectiveExtractionResourceSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
 import { isPlannedEconomy } from "@/lib/constants/commandEconomy";
 import { plannedEconomyMediaSupplyFactor } from "@/lib/constants/sectorStrategies";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
@@ -192,6 +190,7 @@ export function buildSectorRows(inputs: SectorRowInputs): SectorLedgerRow[] {
       embargoSupplyFactor,
       // Filled in after the extraction block (plants only).
       extractionRealizedFraction: null as number | null,
+      extractionRebalanceBasisAppliedTurn: s.extractionRebalanceBasisAppliedTurn ?? null,
     };
   });
 }
@@ -259,7 +258,8 @@ export function buildExtractionRevenueInputs(
   extractionOutputScaleEnabled: boolean,
   realizedFractionBySectorId: Map<string, number>,
   plantsEnabled = false,
-  extractionRebalanceShare = 0
+  extractionRebalanceShare = 0,
+  extractionCapacityRebased = false
 ): ExtractionSectorInput[] {
   return extractionSectors.map((sector) => {
     const hasStrategy = sector.strategyId && sector.strategyId !== "standard";
@@ -319,7 +319,12 @@ export function buildExtractionRevenueInputs(
               resource,
               extractionOutputScaleEnabled,
               extractionRebalanceShare
-            ) * extractionResourceSupplyScale(resource, extractionRebalanceShare);
+            ) *
+            effectiveExtractionResourceSupplyScale(
+              resource,
+              extractionRebalanceShare,
+              extractionCapacityRebased || sector.extractionRebalanceBasisAppliedTurn != null
+            );
         revenueBasedOutput[resource] = (sector.revenue * rate * scale) / ledgerBasePrices[resource];
       }
     }
