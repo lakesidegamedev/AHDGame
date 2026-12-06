@@ -4,17 +4,17 @@ import { belowMarketAskFloor } from "./rules/belowMarketFloor";
 
 export interface CompiledQuoteBook {
   demandPrices: number[];
-  demandVolumes: number[];
-  demandAfter: number[];
+  demandVolumes: Float64Array;
+  demandAfter: Float64Array;
   maxPositiveDemandPrice: number;
   demandOwners: ReadonlyMap<string, ReadonlyMap<number, number>>;
   supplyPrices: number[];
-  supplyVolumes: number[];
+  supplyVolumes: Float64Array;
   scalarSupplyExact: boolean;
-  supplyBefore: number[];
-  supplyAfter: number[];
+  supplyBefore: Float64Array;
+  supplyAfter: Float64Array;
   laneCandidates: number[];
-  laneDemandIndices: number[];
+  laneDemandIndices: Int32Array;
   laneSupplyBefore: number[];
   laneSupplyTied: number[];
   laneSupplyAfter: number[];
@@ -28,18 +28,18 @@ export function compileLaneQuoteBooks(
   for (const [lane, supply] of supplyBooks) {
     const demand = demandBooks.get(lane);
     const demandPrices = demand?.sortedPrices ?? [];
-    const demandVolumes = demandPrices.map((price) => demand!.levels.get(price)!);
+    const demandVolumes = Float64Array.from(demandPrices, (price) => demand!.levels.get(price)!);
     const supplyPrices = supply.sortedPrices;
-    const supplyVolumes = supplyPrices.map((price) => supply.levels.get(price)!);
+    const supplyVolumes = Float64Array.from(supplyPrices, (price) => supply.levels.get(price)!);
     const scalarSupplyExact =
       supplyVolumes.every(Number.isSafeInteger) &&
       supplyVolumes.reduce((sum, units) => sum + units, 0) <= Number.MAX_SAFE_INTEGER;
-    const demandAfter = new Array<number>(demandPrices.length + 1).fill(0);
-    const supplyBefore = new Array<number>(supplyPrices.length + 1).fill(0);
-    const supplyAfter = new Array<number>(supplyPrices.length + 1).fill(0);
+    const demandAfter = new Float64Array(demandPrices.length + 1);
+    const supplyBefore = new Float64Array(supplyPrices.length + 1);
+    const supplyAfter = new Float64Array(supplyPrices.length + 1);
     let maxPositiveDemandPrice = 0;
     for (let i = demandPrices.length - 1; i >= 0; i--) {
-      const units = demand!.levels.get(demandPrices[i])!;
+      const units = demandVolumes[i];
       demandAfter[i] = demandAfter[i + 1] + units;
       if (units > 0 && demandPrices[i] > maxPositiveDemandPrice)
         maxPositiveDemandPrice = demandPrices[i];
@@ -81,13 +81,38 @@ export function compileLaneQuoteBooks(
       supplyBefore,
       supplyAfter,
       laneCandidates,
-      laneDemandIndices,
+      laneDemandIndices: Int32Array.from(laneDemandIndices),
       laneSupplyBefore,
       laneSupplyTied,
       laneSupplyAfter,
     });
   }
   return compiled;
+}
+
+type LaneDemand = Pick<CompiledQuoteBook, "demandAfter" | "maxPositiveDemandPrice">;
+
+const demandExceptByBook = new WeakMap<CompiledQuoteBook, Map<string, LaneDemand>>();
+
+export function laneDemandExcept(book: CompiledQuoteBook, sellerAccountId: string): LaneDemand {
+  const ownDemand = book.demandOwners.get(sellerAccountId);
+  if (!ownDemand?.size) return book;
+  let bySeller = demandExceptByBook.get(book);
+  if (!bySeller) demandExceptByBook.set(book, (bySeller = new Map()));
+  let result = bySeller.get(sellerAccountId);
+  if (!result) {
+    const demandAfter = new Float64Array(book.demandPrices.length + 1);
+    let maxPositiveDemandPrice = 0;
+    for (let i = book.demandPrices.length - 1; i >= 0; i--) {
+      const price = book.demandPrices[i];
+      const units = Math.max(0, book.demandVolumes[i] - (ownDemand.get(price) ?? 0));
+      demandAfter[i] = demandAfter[i + 1] + units;
+      if (units > 0 && price > maxPositiveDemandPrice) maxPositiveDemandPrice = price;
+    }
+    result = { demandAfter, maxPositiveDemandPrice };
+    bySeller.set(sellerAccountId, result);
+  }
+  return result;
 }
 
 export function quoteProducerOnLaneBook(
@@ -131,15 +156,46 @@ export function quoteProducerOnLaneBook(
   const minAskFloor = Math.max(postureFloor, costFloor);
   const ceiling = Math.max(undercut, minAskFloor);
   const candidates = book.laneCandidates;
-  const ownDemand = book.demandOwners.get(sellerAccountId);
-  let demandAfter = book.demandAfter;
-  if (ownDemand?.size) {
-    demandAfter = new Array<number>(book.demandPrices.length + 1).fill(0);
-    for (let i = book.demandPrices.length - 1; i >= 0; i--)
-      demandAfter[i] =
-        demandAfter[i + 1] +
-        Math.max(0, book.demandVolumes[i] - (ownDemand.get(book.demandPrices[i]) ?? 0));
-  }
+  const { demandAfter } = laneDemandExcept(book, sellerAccountId);
+  const lookup = (price: number) => {
+    let d = 0;
+    let end = book.demandPrices.length;
+    while (d < end) {
+      const mid = (d + end) >>> 1;
+      if (book.demandPrices[mid] < price) d = mid + 1;
+      else end = mid;
+    }
+    let s = 0;
+    end = book.supplyPrices.length;
+    while (s < end) {
+      const mid = (s + end) >>> 1;
+      if (book.supplyPrices[mid] < price) s = mid + 1;
+      else end = mid;
+    }
+    return [
+      demandAfter[d],
+      book.supplyBefore[s],
+      book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
+      book.supplyAfter[s],
+    ] as const;
+  };
+  const floorVolumes = lookup(minAskFloor);
+  const floorReach = floorVolumes[0];
+  const noSaleProfit = 0 - variable * units - fixed;
+  const canResolveZeroSales =
+    input.priceOnly === true &&
+    Number.isFinite(ceiling) &&
+    Number.isFinite(noSaleProfit) &&
+    !(minAskFloor === 0 && (Object.is(reference, -0) || Object.is(candidates[0], -0)));
+  const noSaleQuote = () => ({
+    unitPrice: minAskFloor,
+    breakEvenUnitPrice: breakEven,
+    expectedSoldUnits: 0,
+    expectedProfit: noSaleProfit,
+  });
+  // Reach cannot increase above the floor, so zero sales favor the floor on both tie-breaks.
+  if (canResolveZeroSales && (floorReach === 0 || (units === 0 && Number.isFinite(floorReach))))
+    return noSaleQuote();
   let lo = 0;
   let hi = candidates.length;
   while (lo < hi) {
@@ -196,33 +252,22 @@ export function quoteProducerOnLaneBook(
       book.laneSupplyAfter[i]
     );
   const endpoints = [reference, anchor, minAskFloor, ceiling];
-  const lookup = (price: number) => {
-    let d = 0;
-    let end = book.demandPrices.length;
-    while (d < end) {
-      const mid = (d + end) >>> 1;
-      if (book.demandPrices[mid] < price) d = mid + 1;
-      else end = mid;
-    }
-    let s = 0;
-    end = book.supplyPrices.length;
-    while (s < end) {
-      const mid = (s + end) >>> 1;
-      if (book.supplyPrices[mid] < price) s = mid + 1;
-      else end = mid;
-    }
-    return [
-      demandAfter[d],
-      book.supplyBefore[s],
-      book.supplyPrices[s] === price ? book.supplyVolumes[s] : 0,
-      book.supplyAfter[s],
-    ] as const;
-  };
   for (const price of endpoints) {
-    const [reach, cheaper, tied, atOrAbove] = lookup(price);
+    const [reach, cheaper, tied, atOrAbove] = price === minAskFloor ? floorVolumes : lookup(price);
     score(price, reach, cheaper, tied, atOrAbove);
   }
-  if (bestProfit - runnerProfit <= 1e-12 && (anySold || lookup(minAskFloor)[0] > 0)) return exact();
+  const scalarSupplyExact = book.scalarSupplyExact && Number.isSafeInteger(ownUnits);
+  if (canResolveZeroSales && !anySold && bestPrice === minAskFloor) {
+    // The prefix before our own level is unchanged by exclusion and bounds exact supply below.
+    const cheaper =
+      ownPrice >= minAskFloor
+        ? floorVolumes[1]
+        : scalarSupplyExact
+          ? floorVolumes[1] - ownUnits
+          : lookup(ownPrice)[1];
+    if (Number.isFinite(floorReach) && cheaper >= floorReach) return noSaleQuote();
+  }
+  if (bestProfit - runnerProfit <= 1e-12 && (anySold || floorReach > 0)) return exact();
   let excludedSupply: { before: number[]; after: number[] } | undefined;
   const supplyExcept = () => {
     if (excludedSupply) return excludedSupply;
@@ -269,7 +314,7 @@ export function quoteProducerOnLaneBook(
     };
   };
   if (!input.buyerTieBreak)
-    return book.scalarSupplyExact && Number.isSafeInteger(ownUnits)
+    return input.priceOnly === true || scalarSupplyExact
       ? {
           unitPrice: bestPrice,
           breakEvenUnitPrice: breakEven,
@@ -321,11 +366,12 @@ export function quoteProducerOnLaneBook(
       book.laneSupplyAfter[i]
     );
   for (const price of endpoints) {
-    const [reach, cheaper, tied, atOrAbove] = lookup(price);
+    const [reach, cheaper, tied, atOrAbove] = price === minAskFloor ? floorVolumes : lookup(price);
     tieScore(price, reach, cheaper, tied, atOrAbove);
   }
   if (nearBoundary) return exact();
-  return book.scalarSupplyExact && Number.isSafeInteger(ownUnits)
+  // The exact estimate at a selected price cannot change that price.
+  return input.priceOnly === true || scalarSupplyExact
     ? {
         unitPrice: tiePrice,
         breakEvenUnitPrice: breakEven,
