@@ -116,6 +116,45 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
     ],
     async execute(context, runtime) {
       const { db, newTurn, gameNow, phaseResults } = context;
+      const loanInterestP = publishBankLoanInterestHistory(db, newTurn).catch((error: unknown) => {
+        Sentry.captureException(error, {
+          tags: { operation: "publish-bank-loan-interest" },
+          extra: { turn: newTurn },
+        });
+      });
+      const stockExchangeP = runtime.runPhase("stockExchangeSnapshot", () =>
+        generateStockExchangeSnapshots(newTurn, db, loanInterestP)
+      );
+      const wealthListP = runtime.runPhase("wealthListSnapshot", () =>
+        generateWealthListSnapshots(newTurn, db)
+      );
+      const moneySupplyP = runtime
+        .runPhase("moneySupplySnapshot", () => snapshotMoneySupply(db, newTurn))
+        .then((currenciesProcessed) => {
+          if (currenciesProcessed !== null) {
+            phaseResults.moneySupplySnapshot = { currenciesProcessed };
+          }
+        });
+      const vitalSignsP = Promise.all([stockExchangeP, wealthListP, moneySupplyP])
+        .then(() =>
+          runtime.runPhase("economicVitalSigns", () => snapshotEconomicVitalSigns(db, newTurn))
+        )
+        .then((snapshot) => {
+          if (snapshot) {
+            phaseResults.economicVitalSigns = {
+              snapshotTurn: snapshot.turn,
+              domainsAvailable: [
+                snapshot.goods.pooledFillRate,
+                snapshot.trade.intentFulfillmentRate,
+                snapshot.production.physicalSellThrough,
+                snapshot.firms.marketCapHhi,
+                snapshot.securities.activeTradedListingShare,
+                snapshot.households.wealthGini,
+                snapshot.money.medianAnnualizedM2GrowthPct,
+              ].filter((item) => item.value !== null).length,
+            };
+          }
+        });
       await Promise.all([
         runtime.runPhase("approvalSnapshot", async () => {
           const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
@@ -129,16 +168,11 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
           phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };
         }),
         runtime.runPhase("interestRateSnapshot", () => snapshotInterestRateHistory(db, newTurn)),
-        publishBankLoanInterestHistory(db, newTurn).catch((error: unknown) => {
-          Sentry.captureException(error, {
-            tags: { operation: "publish-bank-loan-interest" },
-            extra: { turn: newTurn },
-          });
-        }),
-        runtime.runPhase("stockExchangeSnapshot", () =>
-          generateStockExchangeSnapshots(newTurn, db)
-        ),
-        runtime.runPhase("wealthListSnapshot", () => generateWealthListSnapshots(newTurn, db)),
+        loanInterestP,
+        stockExchangeP,
+        wealthListP,
+        moneySupplyP,
+        vitalSignsP,
         runtime.runPhase("metricHistory", async () => {
           const longHorizonCtx = await resolveLongHorizonContext(db, newTurn);
           const [snapshotsTaken] = await Promise.all([
@@ -158,29 +192,6 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
           return result;
         }),
       ]);
-      const currenciesProcessed = await runtime.runPhase("moneySupplySnapshot", () =>
-        snapshotMoneySupply(db, newTurn)
-      );
-      if (currenciesProcessed !== null) {
-        phaseResults.moneySupplySnapshot = { currenciesProcessed };
-      }
-      const snapshot = await runtime.runPhase("economicVitalSigns", () =>
-        snapshotEconomicVitalSigns(db, newTurn)
-      );
-      if (snapshot) {
-        phaseResults.economicVitalSigns = {
-          snapshotTurn: snapshot.turn,
-          domainsAvailable: [
-            snapshot.goods.pooledFillRate,
-            snapshot.trade.intentFulfillmentRate,
-            snapshot.production.physicalSellThrough,
-            snapshot.firms.marketCapHhi,
-            snapshot.securities.activeTradedListingShare,
-            snapshot.households.wealthGini,
-            snapshot.money.medianAnnualizedM2GrowthPct,
-          ].filter((item) => item.value !== null).length,
-        };
-      }
     },
   },
   {

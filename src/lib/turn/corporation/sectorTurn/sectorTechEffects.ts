@@ -18,17 +18,7 @@ import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { SectorTurnEnv } from "../sectorTurnTypes";
 import { legacyTechContextFromLookups } from "./legacyTechContext";
 
-/**
- * Per-sector tech effects: Corporate-lane bonuses apply to every sector at
- * reduced strength; Sector-lane bonuses apply only to the corp's primary
- * sector type, full strength. Neutral when the feature gate is off.
- * A retired (sunset) method runs on with dearer inputs, so its penalty folds
- * into the same aggregate (techTree/sunset). Energy transition worlds also
- * fold plant age, climate laws and mineral recycling into the input rates.
- * Automation levies are not folded in here: this path has no settled input
- * purchases and no treasury-paired cash move, so a levy would have no payee.
- * The funded market collects them as a closing transfer to the treasury.
- */
+/** Share tech aggregates within one turn while keeping sector adjustments distinct. */
 export function createSectorTechEffectsResolver(
   env: Pick<SectorTurnEnv, "techTreesEnabled" | "currentYear"> & {
     lookups?: Pick<
@@ -40,6 +30,7 @@ export function createSectorTechEffectsResolver(
   const { lookups, techTreesEnabled, currentYear } = env;
   const legacy = legacyTechContextFromLookups(lookups ?? {});
   const byCorp = new WeakMap<Corporation, Map<boolean, AggregatedTechEffects>>();
+  const baseBySignature = new Map<string, AggregatedTechEffects>();
   const adjustedByBase = new WeakMap<AggregatedTechEffects, Map<string, AggregatedTechEffects>>();
   const sunsetByStrategy = new Map<string, number>();
   const transitionBySector = new Map<string, SectorTransitionAdjustment>();
@@ -54,10 +45,26 @@ export function createSectorTechEffectsResolver(
       const primary = sector.sectorType === corp.type;
       let base = byType.get(primary);
       if (!base) {
-        base =
-          currentYear != null
-            ? getSectorTechEffectsForYear(corp, sector.sectorType, currentYear, legacy)
-            : getSectorTechEffects(corp, sector.sectorType, legacy);
+        // The tree is selected by corp type; year and legacy mode are fixed for this resolver.
+        const key = JSON.stringify([
+          corp.type,
+          primary,
+          [...new Set(corp.unlockedTechNodeIds)].sort(),
+          primary ? (corp.frontierProgrammes?.output ?? 0) : 0,
+          primary ? (corp.frontierProgrammes?.input ?? 0) : 0,
+          primary ? Object.values(corp.frontierMethods ?? {}) : [],
+        ]);
+        base = baseBySignature.get(key);
+        if (!base) {
+          base =
+            currentYear != null
+              ? getSectorTechEffectsForYear(corp, sector.sectorType, currentYear, legacy)
+              : getSectorTechEffects(corp, sector.sectorType, legacy);
+          Object.freeze(base.inputRateMult);
+          Object.freeze(base.outputRateMult);
+          Object.freeze(base);
+          baseBySignature.set(key, base);
+        }
         byType.set(primary, base);
       }
       effects = base;

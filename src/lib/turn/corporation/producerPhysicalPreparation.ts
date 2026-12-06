@@ -45,6 +45,8 @@ import {
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { withEnergyTransition } from "@/lib/energyTransition/policies";
 import { lawAdjustedLabourFactor, lawWageCostMultiplier } from "@/lib/automationPolicy/policies";
+import { retainedLabourFactor } from "@/lib/automationPolicy/rules";
+import { createSectorAutomationResolver } from "./sectorTurn/turnCache";
 import { activeCapacityConstraintFactor } from "@/lib/corporations/investment/rules";
 import {
   LOW_USE_COLD_UPKEEP_FRACTION,
@@ -400,7 +402,9 @@ export function producerRecipeCommodities(
   return commodities;
 }
 
-export function createProducerPhysicalScratch() {
+export function createProducerPhysicalScratch(
+  policyByCountry?: ProducerPhysicalEnv["lookups"]["automationPolicyByCountry"]
+) {
   return {
     normalizedRecipeCache: new WeakMap<object, Map<string, ReturnType<typeof producerRecipe>>>(),
     scaledRatesCache: new WeakMap<
@@ -419,6 +423,8 @@ export function createProducerPhysicalScratch() {
       >
     >(),
     commodityScratch: new Set<string>(),
+    automationFor: policyByCountry ? createSectorAutomationResolver(policyByCountry) : undefined,
+    stateMetricMargins: new Map<string, ReturnType<typeof computeStateMetricMarginTotals>>(),
   };
 }
 
@@ -451,6 +457,8 @@ export function prepareProducerPhysicalSector(input: {
   rateEntriesCache?: ReturnType<typeof createProducerPhysicalScratch>["rateEntriesCache"];
   marketsByTech?: ReturnType<typeof createProducerPhysicalScratch>["marketsByTech"];
   commodityScratch?: Set<string>;
+  automationFor?: ReturnType<typeof createSectorAutomationResolver>;
+  stateMetricMargins?: ReturnType<typeof createProducerPhysicalScratch>["stateMetricMargins"];
   marketBaseCache?: Map<string, { book: string; referenceUnitPrice: number; cleared?: number }>;
   disasterCache?: Map<string, ReturnType<typeof computeDisasterPenaltySplit>>;
   walletIds?: Map<string, string>;
@@ -1021,6 +1029,12 @@ export function prepareProducerPhysicalSector(input: {
   // employ no one (their workers count as unemployed) and idle capacity pays
   // cold upkeep only.
   const runningFraction = plan.activeFraction * runShare;
+  const automation = input.automationFor?.(countryId);
+  const crewFactor = operatingCrewFactor(
+    sector,
+    currentTurn,
+    presetUsesSocietyPressures(lookups.preset)
+  );
   const headcount = resolveSectorHeadcount({
     revenue: nominalDaily * runningFraction,
     stateId: sector.stateId,
@@ -1030,11 +1044,9 @@ export function prepareProducerPhysicalSector(input: {
     labourDemandByState: env.labourDemandByState,
     labourDemandWageIndexByState: env.labourDemandWageIndexByState,
     wageLevel: sector.wageLevel,
-    labourPerUnitFactor: lawAdjustedLabourFactor(
-      operatingCrewFactor(sector, currentTurn, presetUsesSocietyPressures(lookups.preset)),
-      lookups.automationPolicyByCountry,
-      countryId
-    ),
+    labourPerUnitFactor: automation
+      ? retainedLabourFactor(crewFactor, automation.crewRetention)
+      : lawAdjustedLabourFactor(crewFactor, lookups.automationPolicyByCountry, countryId),
     econWorkerScale: lookups.econWorkerScaleByCountry?.get(countryId),
   });
   const metrics = lookups.stateMetricsByState?.get(sector.stateId);
@@ -1052,7 +1064,8 @@ export function prepareProducerPhysicalSector(input: {
     grossMaintenance: (nominalDaily * runningFraction * staffedShare) / TURNS_PER_DAY,
     computedWorkers: headcount.workers,
     techLaborCostMultiplier: tech.laborCostMultiplier,
-    employerWageCostMultiplier: lawWageCostMultiplier(lookups.automationPolicyByCountry, countryId),
+    employerWageCostMultiplier:
+      automation?.wageCost ?? lawWageCostMultiplier(lookups.automationPolicyByCountry, countryId),
     costOfLivingIndex: metrics?.economic?.costOfLiving?.value,
     unemploymentRate: metrics?.economic?.unemploymentRate?.value,
     wageIndexByState: env.wageIndexByState,
@@ -1072,25 +1085,36 @@ export function prepareProducerPhysicalSector(input: {
   const politicalBoard = lookups.politicalBoardByState?.get(sector.stateId);
   const politicalSoe = politicalBoard ? politicalSoeInputs(politicalBoard) : null;
   const soeMandate = stateOwned ? resolveSectorMandate(corp, sector) : null;
-  const regionalMetric = computeStateMetricMarginTotals(
-    {
-      sectorType: operatingType,
-      strategyId: sector.strategyId ?? "standard",
-      transitionFromStrategyId: sector.transitionFromStrategyId,
-      transitionProgress:
-        sector.transitionFromStrategyId && sector.transitionStartTurn != null
-          ? Math.min(
-              1,
-              Math.max(0, (currentTurn - sector.transitionStartTurn) / STRATEGY_TRANSITION_TURNS)
-            )
-          : 0,
-      stateMetrics: metrics ?? null,
-      countryId,
-      year: lookups.eraYear ?? null,
-      politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
-    },
-    true
-  );
+  const strategyId = sector.strategyId ?? "standard";
+  const metricKey =
+    input.stateMetricMargins && !sector.transitionFromStrategyId
+      ? `${sector.stateId}|${countryId}|${operatingType}|${strategyId}`
+      : undefined;
+  const cachedMetric =
+    metricKey === undefined ? undefined : input.stateMetricMargins?.get(metricKey);
+  const regionalMetric =
+    cachedMetric ??
+    computeStateMetricMarginTotals(
+      {
+        sectorType: operatingType,
+        strategyId,
+        transitionFromStrategyId: sector.transitionFromStrategyId,
+        transitionProgress:
+          sector.transitionFromStrategyId && sector.transitionStartTurn != null
+            ? Math.min(
+                1,
+                Math.max(0, (currentTurn - sector.transitionStartTurn) / STRATEGY_TRANSITION_TURNS)
+              )
+            : 0,
+        stateMetrics: metrics ?? null,
+        countryId,
+        year: lookups.eraYear ?? null,
+        politicalBaseModifiers: lookups.politicalBaseModifiersByState?.get(sector.stateId) ?? null,
+      },
+      true
+    );
+  if (!cachedMetric && metricKey !== undefined)
+    input.stateMetricMargins?.set(metricKey, regionalMetric);
   const organisational = organisationalOutputFactor({
     regionalPp:
       regionalMetric.cappedTotal +
@@ -1218,6 +1242,7 @@ export function prepareProducerPhysicalSector(input: {
   }
   return {
     prepared,
+    hostCurrency: currency,
     walletScopes: scopes,
     headcount,
     payroll,

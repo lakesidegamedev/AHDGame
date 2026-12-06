@@ -5,6 +5,7 @@ import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
 import { macroMetricsHistoryCollection } from "@/lib/db/repositories/macroMetricsHistory";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 
 export const METRIC_HISTORY_CAP = 96; // 2 in-game years (48 turns/year)
 
@@ -75,16 +76,14 @@ export async function snapshotMetricHistory(db: Db, turn: number): Promise<numbe
       },
     });
   }
-  if (ops.length > 0) {
-    await Promise.all(
-      Array.from({ length: Math.ceil(ops.length / 25) }, (_, index) =>
-        macroMetricsHistoryCollection<MetricHistoryDoc>(db).bulkWrite(
-          ops.slice(index * 25, (index + 1) * 25),
-          { ordered: false }
-        )
-      )
-    );
-  }
+  const chunkSize = 50;
+  const batches = Array.from({ length: Math.ceil(ops.length / chunkSize) }, (_, index) =>
+    ops.slice(index * chunkSize, (index + 1) * chunkSize)
+  );
+  const history = macroMetricsHistoryCollection<MetricHistoryDoc>(db);
+  await runInLanes(batches, 2, async (batch) => {
+    await history.bulkWrite(batch, { ordered: false });
+  });
   return ops.length;
 }
 

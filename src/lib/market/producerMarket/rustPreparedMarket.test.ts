@@ -19,6 +19,7 @@ import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
 import { wideEconomySeededFills } from "./wideEconomyRules";
 import { closePlanningCredit } from "./planningCreditClosure";
+import { settleWithinProducerCredit } from "./creditClearing";
 import { fundedSupplySettlementSummary } from "@/lib/turn/corporation/rules/contractFundedDeliveries";
 
 afterEach(() => {
@@ -652,6 +653,77 @@ describe("prepared WASM market", () => {
         }
       )
     ).toThrow("deadline");
+  });
+
+  it("syncs cleared credit lines to zero in prepared Rust market when fallback clears credit", () => {
+    vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
+    const credit: Record<string, number> = { buyer: 20 };
+    const dirtyCreditIds = new Set<string>();
+    const prepared = preparedMarket.prepareRustSettleProducerMarket(
+      {
+        turn: 8,
+        accounts: [
+          { id: "supplier", cash: 0 },
+          { id: "buyer", cash: 0 },
+        ],
+        offers: [offer("food", "food", 5, 4)],
+        orders: [
+          {
+            id: "buy-food",
+            accountId: "buyer",
+            commodity: "food",
+            book: "world",
+            units: 5,
+            maximumUnitPrice: 4,
+          },
+        ],
+        credit,
+      },
+      ["buy-food"]
+    )!;
+    try {
+      const bound = preparedMarket.bindPreparedProductionMarket(prepared, {
+        cash: new Map([
+          ["supplier", 0],
+          ["buyer", 0],
+        ]),
+        credit,
+        dirtyCreditIds,
+        dirtyPlanIds: new Set<string>(),
+        excludedBuyers: new Set<string>(),
+        plannedById: new Map<string, number>(),
+        plans: [],
+        planInputs: [],
+        reservedUnitsById: new Map<string, number>(),
+        staticOfferCount: 1,
+        outputOffers: [],
+      });
+      const result = bound.settleFullPass({ omitReceiptFills: true });
+      expect(result.accounts.find((a) => a.id === "buyer")?.cash).toBeLessThan(0);
+
+      let attempts = 0;
+      const cutCredit = () => {
+        attempts += 1;
+        return attempts <= 3;
+      };
+      const settled = settleWithinProducerCredit(
+        () => bound.settleFullPass({ omitReceiptFills: true }),
+        () => {
+          const balances = bound.settleCreditPass();
+          return bound.creditAccounts.map(({ id, index }) => ({
+            id,
+            cash: balances.accountCash(index),
+          }));
+        },
+        credit,
+        cutCredit,
+        { onClearCredit: (id) => dirtyCreditIds.add(id) }
+      );
+      expect(credit).toEqual({});
+      expect(settled.accounts.find((a) => a.id === "buyer")?.cash).toBeGreaterThanOrEqual(0);
+    } finally {
+      prepared.dispose();
+    }
   });
 });
 

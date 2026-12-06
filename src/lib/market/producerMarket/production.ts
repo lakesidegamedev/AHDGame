@@ -894,8 +894,7 @@ export function advanceProducerEconomy(
         : settleProducerMarket(buildTrialInput(track, buyerOrders, omitReceiptFills));
     };
     const cutCredit = planningCreditCutter(inputCredit, dirtyCreditIds);
-    const cutShortCredit = (settled: ReturnType<typeof settleProducerMarket>) =>
-      cutShortCreditAccounts(settled.accounts, cutCredit);
+    const finalCutCredit = planningCreditCutter(inputCredit, dirtyCreditIds, 0);
     const settleWithinCredit = <
       Result extends Pick<ReturnType<typeof settleProducerMarket>, "accounts">,
     >(
@@ -916,8 +915,8 @@ export function advanceProducerEconomy(
             }
           : undefined,
         inputCredit,
-        cutCredit,
-        { creditLikelyClean }
+        finalCutCredit,
+        { creditLikelyClean, onClearCredit: (id) => dirtyCreditIds.add(id) }
       );
     };
     const fullClearing = (track: boolean, creditLikelyClean: boolean) =>
@@ -1003,7 +1002,7 @@ export function advanceProducerEconomy(
           const results = indexById(settled!.orders);
           costOf = (id) => results.get(id)?.cost;
         }
-        changed = cutShortCredit(settled!);
+        changed = cutShortCreditAccounts(settled!.accounts, cutCredit);
       }
       planningStoreResale(tables, costOf, routedCosts);
       planning.siteChanges = [];
@@ -1169,14 +1168,14 @@ export function advanceProducerEconomy(
         trialRuns++;
         const pass = ready.settleStorePass();
         for (const { id, index } of ready.creditAccounts)
-          if (cutCredit(id, pass.accountCash(index))) lastStorePassCutCredit = true;
+          if (finalCutCredit(id, pass.accountCash(index))) lastStorePassCutCredit = true;
         costOf = (id) => {
           const index = ready.orderIndex(id);
           return index === undefined ? undefined : pass.cost(index);
         };
       } else {
         const market = trial(false, consumerOrders, true);
-        lastStorePassCutCredit = cutShortCredit(market);
+        lastStorePassCutCredit = cutShortCreditAccounts(market.accounts, finalCutCredit);
         const costs = new Map(market.orders.map((order) => [order.id, order.cost]));
         costOf = (id) => costs.get(id);
       }
