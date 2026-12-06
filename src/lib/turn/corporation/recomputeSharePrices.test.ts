@@ -15,6 +15,11 @@ vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 const { applyMultipliers } = vi.hoisted(() => ({ applyMultipliers: vi.fn() }));
 vi.mock("@/lib/corporations/applyPriceMultipliers", () => ({
   applyPriceMultipliers: applyMultipliers,
+  loadPriceMultiplierContext: vi.fn().mockResolvedValue({
+    pulses: [],
+    confidenceDocs: [],
+    activeFtaPairs: [],
+  }),
 }));
 
 function makeCursor(docs: unknown[]) {

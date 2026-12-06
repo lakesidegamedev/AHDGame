@@ -67,7 +67,8 @@ export async function processMacroCountryTurn(
     (country) => isActiveMacroCountry(country) && isMacroTickTurn(turn, country.entityId)
   );
   if (due.length > 0) {
-    const [config, crisis] = await Promise.all([
+    const backgroundDue = due.filter(isBackgroundNation);
+    const [config, crisis, nationReads, foreignContext] = await Promise.all([
       gameStateCollection<Document>(db).findOne(
         { _id: "current" as never },
         { projection: { currentYear: 1, resetWorldId: 1 } }
@@ -92,20 +93,27 @@ export async function processMacroCountryTurn(
           }
         )
         .toArray(),
+      loadBackgroundNationContext(db, due, {
+        year: null,
+        worldSeed: "",
+        turnsPerYear: MACRO_TURNS_PER_YEAR,
+      }),
+      loadBackgroundForeignContext(db, backgroundDue, turn),
     ]);
-    // 2027 background countries: national politics, budget state and index (#5702).
-    const nationContext = await loadBackgroundNationContext(db, due, {
-      year: config?.currentYear,
-      worldSeed: String(config?.resetWorldId ?? "world"),
-      turnsPerYear: MACRO_TURNS_PER_YEAR,
-    });
+    const nationContext = nationReads
+      ? {
+          ...nationReads,
+          year:
+            typeof config?.currentYear === "number" && Number.isFinite(config.currentYear)
+              ? config.currentYear
+              : 2027,
+          worldSeed: String(config?.resetWorldId ?? "world"),
+        }
+      : null;
     const indexMarks: NationalIndexMark[] = [];
     // Scripted foreign policy for the same countries (#5702 section 5).
-    const foreignContext = nationContext
-      ? await loadBackgroundForeignContext(db, due.filter(isBackgroundNation), turn)
-      : null;
     const foreignPlans: ForeignPolicyPlan[] = [];
-    await collection.bulkWrite(
+    const countryWrite = collection.bulkWrite(
       due.map((country) => {
         const exposure = crisisEconomicExposure(
           crisis,
@@ -201,7 +209,7 @@ export async function processMacroCountryTurn(
       }),
       { ordered: false }
     );
-    await markNationalIndexFunds(db, indexMarks, turn, now);
+    await Promise.all([countryWrite, markNationalIndexFunds(db, indexMarks, turn, now)]);
     if (foreignContext && foreignPlans.length > 0) {
       foreignPolicy = await applyBackgroundForeignPolicy(
         db,

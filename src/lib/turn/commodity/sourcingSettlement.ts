@@ -59,6 +59,7 @@ export interface FreightSettlementInputs {
 export interface FreightSettlementOutcome {
   freightSettlement: FreightSettlement | null;
   freightRampFraction: number;
+  persistSourcing?: () => Promise<void>;
 }
 
 /**
@@ -108,6 +109,7 @@ export async function runFreightSettlementPhase(
   const canonicalFreightBillingEnabled =
     freightSettlementConfig?.canonicalFreightBillingEnabled === true;
   let freightSettlement: FreightSettlement | null = null;
+  let persistSourcing: (() => Promise<void>) | undefined;
 
   if (marketAtLeast(marketSystemMode, "ledger")) {
     const frozen = inputs.worldEpoch
@@ -200,39 +202,40 @@ export async function runFreightSettlementPhase(
         .createIndex({ commodity: 1, turn: -1 })
         .catch(() => {});
     }
-    const sourcingWrites: Promise<unknown>[] = [
-      sourcingNetworkLoadCollection<Document>(db).updateOne(
-        { turn },
-        { $set: networkDoc },
-        { upsert: true }
-      ),
-    ];
-    if (commodityDocs.length > 0) {
-      // Upsert by {commodity, turn} so cron retries overwrite rather than append.
-      sourcingWrites.push(
-        commoditySourcingFlowsCollection<Document>(db).bulkWrite(
-          commodityDocs.map((doc) => ({
-            replaceOne: {
-              filter: { commodity: doc.commodity, turn: doc.turn },
-              replacement: doc,
-              upsert: true,
-            },
-          })),
-          { ordered: false }
-        )
-      );
-    }
-    if (turn % 24 === 0 && sourcingPruneCutoff > 0) {
-      sourcingWrites.push(
-        commoditySourcingFlowsCollection<Document>(db).deleteMany({
-          turn: { $lt: sourcingPruneCutoff },
-        }),
-        sourcingNetworkLoadCollection<Document>(db).deleteMany({
-          turn: { $lt: sourcingPruneCutoff },
-        })
-      );
-    }
-    await Promise.all(sourcingWrites);
+    persistSourcing = async () => {
+      const sourcingWrites: Promise<unknown>[] = [
+        sourcingNetworkLoadCollection<Document>(db).updateOne(
+          { turn },
+          { $set: networkDoc },
+          { upsert: true }
+        ),
+      ];
+      if (commodityDocs.length > 0) {
+        sourcingWrites.push(
+          commoditySourcingFlowsCollection<Document>(db).bulkWrite(
+            commodityDocs.map((doc) => ({
+              replaceOne: {
+                filter: { commodity: doc.commodity, turn: doc.turn },
+                replacement: doc,
+                upsert: true,
+              },
+            })),
+            { ordered: false }
+          )
+        );
+      }
+      if (turn % 24 === 0 && sourcingPruneCutoff > 0) {
+        sourcingWrites.push(
+          commoditySourcingFlowsCollection<Document>(db).deleteMany({
+            turn: { $lt: sourcingPruneCutoff },
+          }),
+          sourcingNetworkLoadCollection<Document>(db).deleteMany({
+            turn: { $lt: sourcingPruneCutoff },
+          })
+        );
+      }
+      await Promise.all(sourcingWrites);
+    };
 
     // Freight demand wiring (ticket #1039): price-tolerant haul TEU, including
     // the final requests refused by local capacity, is booked before clearing.
@@ -245,5 +248,5 @@ export async function runFreightSettlementPhase(
     });
   }
 
-  return { freightSettlement, freightRampFraction };
+  return { freightSettlement, freightRampFraction, persistSourcing };
 }

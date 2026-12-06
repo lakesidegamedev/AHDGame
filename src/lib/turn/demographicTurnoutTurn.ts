@@ -166,6 +166,7 @@ async function settlePartyGOTV(
   // For testing, accept arrays; otherwise fetch from DB
   let partyBudgets: StoredPartyBudget[];
   let stateTurnout: StateDemographicTurnout[];
+  const dirtyTurnoutIds = new Set<string>();
 
   if (budgets) {
     partyBudgets = budgets;
@@ -197,7 +198,9 @@ async function settlePartyGOTV(
   // Load treasury sources: statePartyOrg for state budgets, politicalParty for national.
   const db = budgets ? null : (providedDb ?? (await getDb()));
   const now = new Date();
-  const thresholds = db ? await loadTxThresholds(db) : null;
+  const thresholdsRead = db
+    ? Promise.allSettled([loadTxThresholds(db)]).then(([result]) => result)
+    : Promise.resolve(null);
   const txGotvEntries: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
   const statePartyOrgMap = new Map<string, StatePartyOrg>();
   const nationalPartyMap = new Map<string, PoliticalParty>();
@@ -269,7 +272,16 @@ async function settlePartyGOTV(
           )
           .toArray();
 
-    const [statePartyOrgs, parties, allCharacters, allNPPs, allStates] = await Promise.all([
+    const [
+      statePartyOrgs,
+      parties,
+      allCharacters,
+      allNPPs,
+      allStates,
+      gameConfig,
+      preset,
+      campaignRates,
+    ] = await Promise.all([
       statePartyOrgCollection(db).find({}).toArray(),
       politicalPartiesCollection(db).find({}).toArray(),
       charactersCollection(db)
@@ -303,12 +315,11 @@ async function settlePartyGOTV(
         )
         .toArray(),
       statesPromise,
+      gameConfigCollection(db).findOne({ _id: "default" }),
+      getGameStatePresetOrDefault(db),
+      loadCampaignCurrencyRates(db),
     ]);
-    const gameConfig = await gameConfigCollection(db).findOne({ _id: "default" });
     const nppEconomyEnabled = gameConfig?.nppEconomyEnabled !== false;
-    // GDP-baseline era for revenue math: the world's reset preset, so
-    // historical worlds budget against their own denomination (issue #798).
-    const preset = await getGameStatePresetOrDefault(db);
     for (const spo of statePartyOrgs) {
       statePartyOrgMap.set(spo._id, spo);
     }
@@ -353,7 +364,7 @@ async function settlePartyGOTV(
     revenueCtx = {
       preset,
       priceLevel: resolveCampaignPriceLevel(gameConfig?.campaignEraPriceLevelEnabled, preset),
-      campaignRates: await loadCampaignCurrencyRates(db),
+      campaignRates,
       partyMap: nationalPartyMap,
       statePartyOrgMap,
       // Both deposit phases scale generation with total state population, so
@@ -537,6 +548,7 @@ async function settlePartyGOTV(
               })
             ) {
               state.lastUpdated = new Date();
+              dirtyTurnoutIds.add(state._id);
               applied = true;
             }
           }
@@ -552,7 +564,10 @@ async function settlePartyGOTV(
               boost,
               { initializeMissingCategory: true }
             );
-            if (applied) state.lastUpdated = new Date();
+            if (applied) {
+              state.lastUpdated = new Date();
+              dirtyTurnoutIds.add(state._id);
+            }
           }
         }
         // Invalid stale targets and scopes with no turnout document cannot
@@ -620,6 +635,7 @@ async function settlePartyGOTV(
               })
             ) {
               state.lastUpdated = new Date();
+              dirtyTurnoutIds.add(state._id);
               applied = true;
             }
           }
@@ -638,7 +654,10 @@ async function settlePartyGOTV(
               -negBoost,
               { initializeMissingCategory: true }
             );
-            if (applied) state.lastUpdated = new Date();
+            if (applied) {
+              state.lastUpdated = new Date();
+              dirtyTurnoutIds.add(state._id);
+            }
           }
         }
         if (applied) {
@@ -983,30 +1002,54 @@ async function settlePartyGOTV(
       } as PartyBudget);
     }
 
-    await Promise.all(
-      [...uniqueBudgetRefs.values()].map((budget) =>
-        resetPartyBudgetSpending(
-          db,
-          budget.scope === "state"
-            ? {
-                countryId: budget.countryId,
-                partyId: budget.partyId,
-                scope: "state",
-                stateId: budget.stateId,
-              }
-            : {
-                countryId: budget.countryId,
-                partyId: budget.partyId,
-                scope: "national",
-              },
-          now
-        )
-      )
-    );
+    const resetBudgets = [...uniqueBudgetRefs.values()];
+    const stateResetOps = resetBudgets
+      .filter((budget) => budget.scope === "state")
+      .map((budget) => ({
+        updateMany: {
+          filter: {
+            partyId: budget.partyId,
+            scope: "state" as const,
+            stateId: budget.stateId,
+            $or: [{ countryId: budget.countryId }, { countryId: { $exists: false } }],
+          },
+          update: {
+            $set: {
+              countryId: budget.countryId,
+              gotvBudgetPerTurn: 0,
+              gotvBudgetPercent: 0,
+              suppressionBudgetPercent: 0,
+              orgBuildingPercent: 0,
+              registrationBudgetPercent: 0,
+              updatedAt: now,
+            },
+          },
+        },
+      }));
+    await Promise.all([
+      stateResetOps.length > 0
+        ? partyBudgetCollection(db).bulkWrite(stateResetOps, { ordered: false })
+        : Promise.resolve(),
+      ...resetBudgets
+        .filter((budget) => budget.scope !== "state")
+        .map((budget) =>
+          resetPartyBudgetSpending(
+            db,
+            {
+              countryId: budget.countryId,
+              partyId: budget.partyId,
+              scope: "national",
+            },
+            now
+          )
+        ),
+    ]);
   }
 
-  if (db && thresholds && txGotvEntries.length > 0) {
-    await emitTxBulk(db, txGotvEntries, thresholds);
+  const thresholdsResult = await thresholdsRead;
+  if (thresholdsResult?.status === "rejected") throw thresholdsResult.reason;
+  if (db && thresholdsResult?.status === "fulfilled" && txGotvEntries.length > 0) {
+    await emitTxBulk(db, txGotvEntries, thresholdsResult.value);
   }
 
   // Commit registration-drive writes (suggestion #81): reg deltas on state-party
@@ -1023,29 +1066,34 @@ async function settlePartyGOTV(
       }))
     );
   }
+  const tailWrites: Promise<unknown>[] = [];
   if (db && (registrationPoolUnregDrawn.size > 0 || registrationPoolIndepDrawn.size > 0)) {
     const poolIds = new Set<string>([
       ...registrationPoolUnregDrawn.keys(),
       ...registrationPoolIndepDrawn.keys(),
     ]);
-    await stateRegistrationPoolCollection(db).bulkWrite(
-      [...poolIds].map((poolId) => ({
-        updateOne: {
-          filter: { _id: poolId },
-          update: {
-            $inc: {
-              unregistered: -(registrationPoolUnregDrawn.get(poolId) ?? 0),
-              independent: -(registrationPoolIndepDrawn.get(poolId) ?? 0),
+    tailWrites.push(
+      stateRegistrationPoolCollection(db).bulkWrite(
+        [...poolIds].map((poolId) => ({
+          updateOne: {
+            filter: { _id: poolId },
+            update: {
+              $inc: {
+                unregistered: -(registrationPoolUnregDrawn.get(poolId) ?? 0),
+                independent: -(registrationPoolIndepDrawn.get(poolId) ?? 0),
+              },
+              $set: { lastUpdatedTurn: turn ?? 0, updatedAt: now },
             },
-            $set: { lastUpdatedTurn: turn ?? 0, updatedAt: now },
           },
-        },
-      }))
+        }))
+      )
     );
   }
   if (db && registrationLedgerRows.length > 0) {
-    await orgRegLedgerCollection(db).insertMany(
-      registrationLedgerRows.map((r) => ({ ...r }) as OrgRegLedger)
+    tailWrites.push(
+      orgRegLedgerCollection(db).insertMany(
+        registrationLedgerRows.map((r) => ({ ...r }) as OrgRegLedger)
+      )
     );
   }
 
@@ -1054,29 +1102,39 @@ async function settlePartyGOTV(
   // at request time. Decay when not investing remains in `partyOrgTurn`.)
 
   // Save turnout changes
-  if (!turnoutData && turnoutCollection && stateTurnout.length > 0) {
-    try {
-      const ops = stateTurnout.map((state) => ({
-        updateOne: {
-          filter: { _id: state._id },
-          update: {
-            $set: {
-              modifiers: state.modifiers,
-              ...(state.campaignModifiers ? { campaignModifiers: state.campaignModifiers } : {}),
-              ...(state.campaignContactModifiers
-                ? { campaignContactModifiers: state.campaignContactModifiers }
-                : {}),
-              lastUpdated: state.lastUpdated,
-            },
-          },
-        },
-      }));
-      await turnoutCollection.bulkWrite(ops);
-    } catch (error) {
-      logger.error("Demographic Turnout Turn", "Error updating turnout data", error);
-      throw error;
-    }
+  if (!turnoutData && turnoutCollection && dirtyTurnoutIds.size > 0) {
+    tailWrites.push(
+      (async () => {
+        try {
+          const ops = stateTurnout
+            .filter((state) => dirtyTurnoutIds.has(state._id))
+            .map((state) => ({
+              updateOne: {
+                filter: { _id: state._id },
+                update: {
+                  $set: {
+                    modifiers: state.modifiers,
+                    ...(state.campaignModifiers
+                      ? { campaignModifiers: state.campaignModifiers }
+                      : {}),
+                    ...(state.campaignContactModifiers
+                      ? { campaignContactModifiers: state.campaignContactModifiers }
+                      : {}),
+                    lastUpdated: state.lastUpdated,
+                  },
+                },
+              },
+            }));
+          await turnoutCollection.bulkWrite(ops);
+        } catch (error) {
+          logger.error("Demographic Turnout Turn", "Error updating turnout data", error);
+          throw error;
+        }
+      })()
+    );
   }
+
+  await Promise.all(tailWrites);
 
   return { turnout: stateTurnout, budgets: partyBudgets as PartyBudget[] };
 }

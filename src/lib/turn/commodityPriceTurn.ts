@@ -1,4 +1,8 @@
-import { settleCommodityPrices } from "@/lib/market/settleCommodityPrices";
+import {
+  loadCommodityTradeContext,
+  loadFundedCommodityOutcomes,
+  settleCommodityPrices,
+} from "@/lib/market/settleCommodityPrices";
 import { substepMarker } from "@/lib/observability/phaseSubsteps";
 
 /**
@@ -219,58 +223,86 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   const productsEnabled = ledgerConfig?.productLinesV2Enabled === true && plantsLedgerEnabled;
 
   // Fetch all owned sectors, GDP growth data, corporations, central banks, states, and budgets in parallel
-  const [
-    allSectors,
-    allStateMetrics,
-    allCorporations,
-    centralBanks,
-    allStates,
-    recentBonds,
-    federalBudgets,
-    exchangeRateDocs,
-    nudgeDocs,
-    existingPrices,
-    allStateBudgets,
-  ] = await Promise.all([
-    (await getCorporateSectorsCollection(db))
-      .find(
-        {},
-        {
-          projection: {
-            sectorType: 1,
-            revenue: 1,
-            // Realized price leg (clearing factor / sold fraction) for the
-            // input-demand deflator (src/lib/market/inputDemandRealPhase.ts).
-            clearingFactor: 1,
-            soldFraction: 1,
-            countryId: 1,
-            stateId: 1,
-            corporationId: 1,
-            strategyId: 1,
-            transitionFromStrategyId: 1,
-            transitionStartTurn: 1,
-            productionPolicyLevel: 1,
-            // Plants tier: real production, capacity, cold/embargo state.
-            producedUnits: 1,
-            soldUnits: 1,
-            capitalStock: 1,
-            operatingCapacityUnits: 1,
-            mothballed: 1,
-            embargoSuspended: 1,
-            embargoExportExposure: 1,
-            militaryDivertedFraction: 1,
-            militaryDivertedTurn: 1,
-            ...(productsEnabled
-              ? {
-                  outputUnitsByCommodity: 1,
-                  outputAnchorByCommodity: 1,
-                  productQualityByCommodity: 1,
-                }
-              : {}),
-          },
-        }
-      )
-      .toArray(),
+  const allSectorsRead = (await getCorporateSectorsCollection(db))
+    .find(
+      {},
+      {
+        projection: {
+          sectorType: 1,
+          revenue: 1,
+          // Realized price leg (clearing factor / sold fraction) for the
+          // input-demand deflator (src/lib/market/inputDemandRealPhase.ts).
+          clearingFactor: 1,
+          soldFraction: 1,
+          countryId: 1,
+          stateId: 1,
+          corporationId: 1,
+          strategyId: 1,
+          transitionFromStrategyId: 1,
+          transitionStartTurn: 1,
+          productionPolicyLevel: 1,
+          // Plants tier: real production, capacity, cold/embargo state.
+          producedUnits: 1,
+          soldUnits: 1,
+          capitalStock: 1,
+          operatingCapacityUnits: 1,
+          mothballed: 1,
+          embargoSuspended: 1,
+          embargoExportExposure: 1,
+          militaryDivertedFraction: 1,
+          militaryDivertedTurn: 1,
+          ...(productsEnabled
+            ? {
+                outputUnitsByCommodity: 1,
+                outputAnchorByCommodity: 1,
+                productQualityByCommodity: 1,
+              }
+            : {}),
+        },
+      }
+    )
+    .toArray();
+  const extractionRead = Promise.allSettled([
+    allSectorsRead.then((sectors) => {
+      const stateIds = [
+        ...new Set(
+          sectors
+            .filter((sector) => sector.sectorType === "extraction")
+            .map((sector) => sector.stateId)
+        ),
+      ];
+      if (stateIds.length === 0) return null;
+      return Promise.all([
+        getStateResourceCapacityCollection(db).then((collection) =>
+          collection
+            .find(
+              { stateId: { $in: stateIds } },
+              {
+                projection: {
+                  stateId: 1,
+                  countryId: 1,
+                  resources: 1,
+                  extractedUnits: 1,
+                  extractionDepletionTurn: 1,
+                  extractionOpeningUnits: 1,
+                },
+              }
+            )
+            .toArray()
+        ),
+        getExtractionContractsCollection(db).then((collection) =>
+          collection
+            .find(
+              { stateId: { $in: stateIds }, ...activeExtractionContractFilter() },
+              { projection: { stateId: 1, corporationId: 1, resource: 1, share: 1 } }
+            )
+            .toArray()
+        ),
+      ] as const);
+    }),
+  ]).then(([result]) => result);
+  const initialReads = Promise.all([
+    allSectorsRead,
     macroMetricsCollection(db)
       .find(
         {},
@@ -359,8 +391,36 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
     stateBudgetsCollection(db)
       .find({}, { projection: { stateId: 1, stateGdp: 1 } })
       .toArray(),
+    (await getGameStateCollection(db)).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          currentYear: 1,
+          stateGdpAnchoredDemand: 1,
+          hardwareInputReliefStartTurn: 1,
+          worldEpochId: 1,
+        },
+      }
+    ),
   ]);
-
+  const tradeContextRead = Promise.allSettled([loadCommodityTradeContext(db, turn)]).then(
+    ([result]) => result
+  );
+  const [
+    allSectors,
+    allStateMetrics,
+    allCorporations,
+    centralBanks,
+    allStates,
+    recentBonds,
+    federalBudgets,
+    exchangeRateDocs,
+    nudgeDocs,
+    existingPrices,
+    allStateBudgets,
+    presetState,
+  ] = await initialReads;
   // Build set of natcorp corporation IDs (country-owned enterprises)
   const natcorpIds = new Set(
     allCorporations
@@ -385,27 +445,16 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   // contribute. The authored era rate is the correct answer, so resolve it from
   // the preset's table before conceding to 1.0. INITIAL_RATES (2019) stays as
   // the last resort for an unknown preset, matching prior behaviour.
-  const presetState = await (
-    await getGameStateCollection(db)
-  ).findOne(
-    { _id: "current" },
-    {
-      // `currentYear` rides along for the planned-economy output remap below —
-      // widening this projection rather than adding a read, so the positional
-      // fetch order the turn tests mock stays exactly as it is.
-      projection: {
-        preset: 1,
-        currentYear: 1,
-        stateGdpAnchoredDemand: 1,
-        hardwareInputReliefStartTurn: 1,
-        worldEpochId: 1,
-      },
-    }
-  );
   // The corporation phase claims this turn's producer path first. On a funded
   // turn prices come from the settled market's supply and demand, never from
   // the formula ledgers built below.
   const producerPath = await readProducerPathClaim(db, presetState?.worldEpochId, turn);
+  const fundedOutcomeRead =
+    producerPath === "funded"
+      ? Promise.allSettled([loadFundedCommodityOutcomes(db, presetState?.worldEpochId, turn)]).then(
+          ([result]) => result
+        )
+      : Promise.resolve(null);
   const activePreset = presetState?.preset ?? "";
   // One calibration lookup for the whole pass: the supply caps bound the
   // calibrated demand and `applyDemandCalibration` applies it (ticket 1370).
@@ -539,30 +588,10 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   ]);
 
   if (extractionSectors.length > 0) {
-    const stateIds = [...new Set(extractionSectors.map((s) => s.stateId))];
-    const [capacityDocs, activeContracts] = await Promise.all([
-      (await getStateResourceCapacityCollection(db))
-        .find(
-          { stateId: { $in: stateIds } },
-          {
-            projection: {
-              stateId: 1,
-              countryId: 1,
-              resources: 1,
-              extractedUnits: 1,
-              extractionDepletionTurn: 1,
-              extractionOpeningUnits: 1,
-            },
-          }
-        )
-        .toArray(),
-      (await getExtractionContractsCollection(db))
-        .find(
-          { stateId: { $in: stateIds }, ...activeExtractionContractFilter() },
-          { projection: { stateId: 1, corporationId: 1, resource: 1, share: 1 } }
-        )
-        .toArray(),
-    ]);
+    const extractionResult = await extractionRead;
+    if (extractionResult.status === "rejected") throw extractionResult.reason;
+    if (!extractionResult.value) throw new Error("Missing extraction inputs");
+    const [capacityDocs, activeContracts] = extractionResult.value;
 
     const extractionInputs = buildExtractionRevenueInputs(
       extractionSectors,
@@ -750,6 +779,8 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       marketSystemMode,
       roadConditionByState,
       supplyByCorporation,
+      tradeContextRead,
+      fundedOutcomeRead,
     },
   };
 }
