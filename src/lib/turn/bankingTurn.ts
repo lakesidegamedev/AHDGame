@@ -634,7 +634,8 @@ async function processLoanBookOnlyBank(
   let publicationCharter = charter;
   let publishedIncome = 0;
   let published = false;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // bounded-cas-retry(maxAttempts=3): Retry only when the single bank charter publication compare-and-set loses a concurrent fee/income write.
+  for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) {
       const latest = await corporations.findOne(
         { _id: corp._id },

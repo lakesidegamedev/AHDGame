@@ -629,7 +629,8 @@ export async function processOneBank(
   let published = false;
   let superseded = false;
   const corporations = corporationsCollection(db);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // bounded-cas-retry(maxAttempts=3): Retry only when the single bank charter publication compare-and-set loses a concurrent fee/income write.
+  for (let attempt = 0; attempt < 3; attempt++) {
     const unbooked = unbookedSovereignAssetIncome(publicationCharter);
     sovereignCouponIncomeForTurn = unbooked.couponIncome;
     treasuryRealizedGainForTurn = unbooked.realizedGain;
