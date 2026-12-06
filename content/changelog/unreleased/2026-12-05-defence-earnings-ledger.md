@@ -10,6 +10,7 @@ summary: >-
 tags: [military, balance]
 badges: [minor]
 areas: [frontend, backend]
+---
 
 ## What changed
 
@@ -26,4 +27,3 @@ areas: [frontend, backend]
 Players had no visibility into per-contract earnings; the ledger makes the money trail auditable.
 Longer build time aligns defence production with other heavy industry.
 The price floor and order cap prevent market manipulation on thin boards.
-"
