@@ -8,6 +8,7 @@
  * flip.
  */
 
+import { logger } from "@/lib/observability/logger";
 import { ObjectId, type Db } from "mongodb";
 import type { AcquisitionOffer } from "@/lib/db/types/acquisitionOffer";
 import type { MergerReview, PendingDivestiture } from "@/lib/db/types/mergerReview";
@@ -226,9 +227,17 @@ export async function resolveDueMergerReviews(
     .toArray();
   let resolved = 0;
   for (const review of due) {
-    const decision = autoResolveDecision(review.combinedSharePercent, review.thresholdPercent);
-    const result = await decideMergerReview(db, { review, decision, currentTurn });
-    if (result.ok) resolved += 1;
+    try {
+      const decision = autoResolveDecision(review.combinedSharePercent, review.thresholdPercent);
+      const result = await decideMergerReview(db, { review, decision, currentTurn });
+      if (result.ok) resolved += 1;
+    } catch (err) {
+      logger.error(
+        "mergerReview",
+        `failed to auto-resolve due review ${review._id.toString()} on turn ${currentTurn}`,
+        err
+      );
+    }
   }
   return { resolved };
 }
@@ -270,7 +279,7 @@ export async function attachMergerRemedy(
 export async function fineOverdueDivestitures(
   db: Db,
   currentTurn: number
-): Promise<{ fined: number; totalAnchor: number }> {
+): Promise<{ fined: number; cleared: number; totalAnchor: number }> {
   const corps = await corporationsCollection(db)
     .find(
       { "pendingDivestiture.dueTurn": { $lt: currentTurn } },
@@ -285,7 +294,7 @@ export async function fineOverdueDivestitures(
       }
     )
     .toArray();
-  if (corps.length === 0) return { fined: 0, totalAnchor: 0 };
+  if (corps.length === 0) return { fined: 0, cleared: 0, totalAnchor: 0 };
 
   const now = new Date();
   // Fines and discharges change neither voting control nor industry revenue.
@@ -310,96 +319,112 @@ export async function fineOverdueDivestitures(
   const markets = new Map(nationalMarkets);
   const rates = new Map<CurrencyCode | undefined, number>();
   let fined = 0;
+  let cleared = 0;
   let totalAnchor = 0;
   for (const corp of corps) {
     const obligation = corp.pendingDivestiture;
     if (!obligation) continue;
-    const basis = markets.get(obligation.countryId as CountryId)?.get(obligation.sectorType);
-    const group = await controlledGroupIds(db, corp._id, children);
-    if (await settleDivestitureIfSatisfied(db, corp, { basis, group })) continue;
-    if (!basis) continue;
+    try {
+      const basis = markets.get(obligation.countryId as CountryId)?.get(obligation.sectorType);
+      const group = await controlledGroupIds(db, corp._id, children);
+      if (await settleDivestitureIfSatisfied(db, corp, { basis, group })) {
+        cleared += 1;
+        continue;
+      }
+      if (!basis) continue;
 
-    let groupRevenueAnchor = 0;
-    for (const [corpId, anchor] of basis.anchorByCorp) {
-      if (group.has(corpId)) groupRevenueAnchor += anchor;
-    }
-    if (groupRevenueAnchor <= 0) continue;
+      let groupRevenueAnchor = 0;
+      for (const [corpId, anchor] of basis.anchorByCorp) {
+        if (group.has(corpId)) groupRevenueAnchor += anchor;
+      }
+      if (groupRevenueAnchor <= 0) continue;
 
-    const currency = resolveCorpLiquidCurrencyCode(corp);
-    let fxRate = rates.get(currency);
-    if (fxRate === undefined) {
-      fxRate = await getCorpFxRate(db, corp);
-      rates.set(currency, fxRate);
-    }
-    const fineLocal = Math.round(
-      anchorToCorpLiquidCapital(groupRevenueAnchor * MERGER_REMEDY_OVERDUE_FINE_RATE, corp, fxRate)
-    );
-    if (fineLocal <= 0) continue;
-
-    const fundedPaid = await collectFundedCorporationPayment(db, {
-      countryId: obligation.countryId as CountryId,
-      corpId: corp._id,
-      corpCurrency: currency ?? "USD",
-      amountLocal: fineLocal,
-      key: `merger-overdue-fine:${corp._id.toString()}:${obligation.reviewId.toString()}:${obligation.sectorType}:${currentTurn}`,
-      now,
-      flow: "regulatory_fine",
-      site: "mergerReview:fineOverdueDivestitures",
-    });
-    if (fundedPaid === 0) continue;
-    if (fundedPaid === null) {
-      const debit = await atomicallyDebitCorpLiquidCapital(db, corp._id, fineLocal, {
-        corporateObligation: true,
-      });
-      if (!debit.ok) continue; // Cannot pay this turn; the order stands and it is retried next turn.
-    }
-
-    // The fine was DEBITED in the corporation's currency, but the reviewing
-    // country's treasury keeps its books in its OWN currency. Credit the ₳
-    // amount converted for the receiving country, not the payer's local figure
-    // — otherwise a cross-border acquirer over- or under-pays the government by
-    // the exchange-rate difference.
-    if (fundedPaid === null) {
-      await creditTreasuryProceedsFromAnchor(
-        db,
-        obligation.countryId as CountryId,
-        corpLiquidCapitalToAnchor(fineLocal, corp, fxRate),
-        now,
-        { flow: "regulatory_fine" }
+      const currency = resolveCorpLiquidCurrencyCode(corp);
+      let fxRate = rates.get(currency);
+      if (fxRate === undefined) {
+        fxRate = await getCorpFxRate(db, corp);
+        rates.set(currency, fxRate);
+      }
+      const fineLocal = Math.round(
+        anchorToCorpLiquidCapital(
+          groupRevenueAnchor * MERGER_REMEDY_OVERDUE_FINE_RATE,
+          corp,
+          fxRate
+        )
       );
-    }
-    await emitTx(db, {
-      type: "corp_fine",
-      turn: currentTurn,
-      createdAt: now,
-      subjectType: "corporation",
-      subjectId: corp._id,
-      subjectName: corp.name,
-      amount: -fineLocal,
-      currencyCode: currency ?? "USD",
-      counterpartyType: "government",
-      counterpartyName: obligation.countryId,
-      meta: {
-        kind: "merger_divestiture_overdue",
-        mergerReviewId: obligation.reviewId.toString(),
-        sectorType: obligation.sectorType,
-      },
-    });
-    fined += 1;
-    totalAnchor += corpLiquidCapitalToAnchor(fineLocal, corp, fxRate);
+      if (fineLocal <= 0) continue;
 
-    if (corp.userId) {
-      void createNotification({
-        userId: corp.userId,
-        type: "merger_remedy_overdue",
-        title: "Divestiture overdue",
-        message: `${corp.name} has not divested its ${obligation.sectorType} business as ordered. A fine of ${fineLocal.toLocaleString()} was levied and it cannot open new acquisitions until the order is met.`,
-        metadata: {
-          corporationId: corp._id.toHexString(),
-          mergerReviewId: obligation.reviewId.toHexString(),
+      const fundedPaid = await collectFundedCorporationPayment(db, {
+        countryId: obligation.countryId as CountryId,
+        corpId: corp._id,
+        corpCurrency: currency ?? "USD",
+        amountLocal: fineLocal,
+        key: `merger-overdue-fine:${corp._id.toString()}:${obligation.reviewId.toString()}:${obligation.sectorType}:${currentTurn}`,
+        now,
+        flow: "regulatory_fine",
+        site: "mergerReview:fineOverdueDivestitures",
+      });
+      if (fundedPaid === 0) continue;
+      if (fundedPaid === null) {
+        const debit = await atomicallyDebitCorpLiquidCapital(db, corp._id, fineLocal, {
+          corporateObligation: true,
+        });
+        if (!debit.ok) continue; // Cannot pay this turn; the order stands and it is retried next turn.
+      }
+
+      // The fine was DEBITED in the corporation's currency, but the reviewing
+      // country's treasury keeps its books in its OWN currency. Credit the ₳
+      // amount converted for the receiving country, not the payer's local figure
+      // — otherwise a cross-border acquirer over- or under-pays the government by
+      // the exchange-rate difference.
+      if (fundedPaid === null) {
+        await creditTreasuryProceedsFromAnchor(
+          db,
+          obligation.countryId as CountryId,
+          corpLiquidCapitalToAnchor(fineLocal, corp, fxRate),
+          now,
+          { flow: "regulatory_fine" }
+        );
+      }
+      await emitTx(db, {
+        type: "corp_fine",
+        turn: currentTurn,
+        createdAt: now,
+        subjectType: "corporation",
+        subjectId: corp._id,
+        subjectName: corp.name,
+        amount: -fineLocal,
+        currencyCode: currency ?? "USD",
+        counterpartyType: "government",
+        counterpartyName: obligation.countryId,
+        meta: {
+          kind: "merger_divestiture_overdue",
+          mergerReviewId: obligation.reviewId.toString(),
+          sectorType: obligation.sectorType,
         },
       });
+      fined += 1;
+      totalAnchor += corpLiquidCapitalToAnchor(fineLocal, corp, fxRate);
+
+      if (corp.userId) {
+        void createNotification({
+          userId: corp.userId,
+          type: "merger_remedy_overdue",
+          title: "Divestiture overdue",
+          message: `${corp.name} has not divested its ${obligation.sectorType} business as ordered. A fine of ${fineLocal.toLocaleString()} was levied and it cannot open new acquisitions until the order is met.`,
+          metadata: {
+            corporationId: corp._id.toHexString(),
+            mergerReviewId: obligation.reviewId.toHexString(),
+          },
+        });
+      }
+    } catch (err) {
+      logger.error(
+        "mergerReview",
+        `failed to process overdue divestiture for corp ${corp._id.toString()} on turn ${currentTurn}`,
+        err
+      );
     }
   }
-  return { fined, totalAnchor: Math.round(totalAnchor) };
+  return { fined, cleared, totalAnchor: Math.round(totalAnchor) };
 }
