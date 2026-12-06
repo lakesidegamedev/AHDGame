@@ -319,12 +319,14 @@ describe("state operating advance on a funded turn", () => {
       .collection("corporations")
       .docs.find((corp) => String(corp._id) === w.state._id.toHexString())!;
     first.liquidCapital = 20;
+    first.pendingOperatingCash = 7;
     w.memory.collection("corporations").docs.push(other as never);
     const advances = new Map([
       [w.state._id.toHexString(), 10],
       [other._id.toHexString(), 10],
     ]);
-    const returned = await returnStateRunAdvances(w.db, w.ctx, advances);
+    const closingCash = new Map<string, number>();
+    const returned = await returnStateRunAdvances(w.db, w.ctx, advances, closingCash);
     expect(returned).toEqual(
       new Map([
         [w.state._id.toHexString(), 20],
@@ -333,13 +335,21 @@ describe("state operating advance on a funded turn", () => {
     );
     expect(w.budget().treasuryCashLocal).toBe(40);
     expect(w.budget().treasuryBalance).toBe(40);
+    expect(closingCash).toEqual(
+      new Map([
+        [w.state._id.toHexString(), 7],
+        [other._id.toHexString(), 0],
+      ])
+    );
     expect(w.memory.collection("ledgerEntries").docs).toHaveLength(2);
     expect(
       w.memory
         .collection("bankMoneyMoves")
         .docs.filter((row) => String(row._id).startsWith("producer-state-advance-return-world:"))
     ).toHaveLength(1);
-    await returnStateRunAdvances(w.db, w.ctx, advances);
+    const replayCash = new Map<string, number>();
+    await returnStateRunAdvances(w.db, w.ctx, advances, replayCash);
+    expect(replayCash).toEqual(closingCash);
     expect(w.budget().treasuryCashLocal).toBe(40);
     expect(w.budget().treasuryBalance).toBe(40);
     expect(w.memory.collection("ledgerEntries").docs).toHaveLength(2);

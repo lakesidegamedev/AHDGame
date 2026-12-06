@@ -632,13 +632,11 @@ describe("stockExchangeSnapshot", () => {
 
       await generateStockExchangeSnapshots(100, mockDb);
 
-      const pipeline = historyChain.aggregate.mock.calls[0][0] as Array<Record<string, any>>;
-      const branches = [
-        pipeline.slice(0, 4),
-        ...pipeline.flatMap((stage) =>
-          stage.$unionWith ? [stage.$unionWith.pipeline as Array<Record<string, any>>] : []
-        ),
-      ];
+      const branches = historyChain.aggregate.mock.calls.map(
+        (call) => call[0] as Array<Record<string, any>>
+      );
+      expect(branches).toHaveLength(5);
+      expect(branches.flat().some((stage) => stage.$unionWith)).toBe(false);
       const atOrBeforeBounds = branches
         .map((branch) => branch[0].$match.turn?.$lte)
         .filter((bound) => bound != null);

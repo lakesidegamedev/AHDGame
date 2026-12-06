@@ -93,6 +93,28 @@ function metricValue(
 }
 
 describe("demographic flow journal", () => {
+  it("uses phase target stamps for a newly published receipt", async () => {
+    const db = fixture();
+    collection(db, "regionDemographics").find = () => {
+      throw new Error("demographic target reread");
+    };
+    collection(db, "macroMetrics").find = () => {
+      throw new Error("metric target reread");
+    };
+    await expect(
+      freezeAndApplyDemographicFlowPlan(db as unknown as Db, {
+        worldEpochId: EPOCH,
+        turn: TURN,
+        regions: [makeRegion()],
+        stats,
+        targetSnapshots: {
+          demographics: [{ _id: "R1" }],
+          states: [{ _id: "R1" }],
+          metrics: [{ _id: "R1" }],
+        },
+      })
+    ).resolves.toEqual(stats);
+  });
   it("rejects malformed civilian loss history before publishing or writing population", async () => {
     const db = fixture();
     const result = {

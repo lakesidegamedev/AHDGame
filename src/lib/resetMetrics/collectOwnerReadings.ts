@@ -190,6 +190,13 @@ export async function collectResetMetricOwnerReadings(
     loadTurnoutReadings(db, {
       turn,
       sourceTurn: Math.min(...boards.map((b) => b.sourceTurn)),
+      afterTurn: regionalIds.length
+        ? Math.min(
+            ...boards
+              .filter((board) => board.scope === "regional")
+              .map((board) => board.observations["51"]?.observedAtTurn ?? board.sourceTurn)
+          )
+        : turn,
       countries: countryIds,
       states,
     }),
@@ -252,7 +259,7 @@ export async function collectResetMetricOwnerReadings(
             .map((b) => ({ _id: b.regionId!, countryId: b.countryId })),
         })
       : undefined;
-  const pressureByBoard = await loadResetPolicyPressure(db, {
+  const pressurePromise = loadResetPolicyPressure(db, {
     worldId: boards[0]!.worldId,
     boards,
     turn,
@@ -282,18 +289,19 @@ export async function collectResetMetricOwnerReadings(
         .map((b) => b.countryId),
     ]),
   ];
-  const modeledRegionalTaxes = modeledCountryIds.length
-    ? await stateBudgetsCollection(db)
+  const modeledRegionalTaxesPromise = modeledCountryIds.length
+    ? stateBudgetsCollection(db)
         .find(
           { _id: { $in: regionalIds }, countryId: { $in: modeledCountryIds } },
           { projection: { _id: 1, countryId: 1, taxRates: 1 } }
         )
         .toArray()
-    : [];
-  const taxesByRegion = new Map(modeledRegionalTaxes.map((r) => [r._id, r]));
+    : Promise.resolve([]);
   // UK and JP regional tax owners publish annual assessments, not StateBudget rates.
-  const cohortRegionalBudgets = automaticCountries.some((c) => !countryHasFeature("usSeeds", c))
-    ? await regionalBudgetsCollection(db)
+  const cohortRegionalBudgetsPromise = automaticCountries.some(
+    (c) => !countryHasFeature("usSeeds", c)
+  )
+    ? regionalBudgetsCollection(db)
         .find(
           {
             _id: { $in: regionalIds },
@@ -311,7 +319,13 @@ export async function collectResetMetricOwnerReadings(
           }
         )
         .toArray()
-    : [];
+    : Promise.resolve([]);
+  const [pressureByBoard, modeledRegionalTaxes, cohortRegionalBudgets] = await Promise.all([
+    pressurePromise,
+    modeledRegionalTaxesPromise,
+    cohortRegionalBudgetsPromise,
+  ]);
+  const taxesByRegion = new Map(modeledRegionalTaxes.map((r) => [r._id, r]));
   const cohortTaxByRegion = new Map(cohortRegionalBudgets.map((r) => [r._id, r]));
   const regionalTaxCadence = resolveRegionalBudgetCadence();
   const macroByRegion = new Map(macro.map((r) => [r._id, r]));

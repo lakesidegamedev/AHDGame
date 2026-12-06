@@ -122,14 +122,35 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
         database,
         earliestBranch,
         now,
-        slotToPoint,
         turn1Ago,
         turn24Ago,
         turn48Ago,
       } = prepared.context;
 
-      const [allSectors, historyRows] = await Promise.all([
-        corporateSectorsCollection(database)
+      const sectorsCollection = corporateSectorsCollection(database);
+      const historyCollection = corporationHistoryCollection(database);
+      type HistorySlot = "h1" | "settled" | "h24" | "h48" | "earliest";
+      type HistoryRow = { _id: ObjectId } & Partial<Record<HistorySlot, RawHistorySlot>>;
+      const loadHistoryBranch = (slot: HistorySlot, branch: object[]) =>
+        historyCollection
+          .aggregate<HistoryRow>([
+            ...branch,
+            {
+              $project: {
+                _id: "$corporationId",
+                [slot]: {
+                  turn: "$turn",
+                  sharePrice: "$sharePrice",
+                  totalShares: "$totalShares",
+                  createdAt: "$createdAt",
+                  ...(slot === "settled" ? { financial: "$financial" } : {}),
+                },
+              },
+            },
+          ])
+          .toArray();
+      const [allSectors, historySlotRows] = await Promise.all([
+        sectorsCollection
           .find(
             { corporationId: { $in: corpIds } },
             {
@@ -156,68 +177,22 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
             }
           )
           .toArray(),
-        corporationHistoryCollection(database)
-          .aggregate<{
-            _id: ObjectId;
-            h1?: RawHistorySlot;
-            h24?: RawHistorySlot;
-            h48?: RawHistorySlot;
-            earliest?: RawHistorySlot;
-            settled?: RawHistorySlot;
-          }>([
-            ...atOrBeforeBranch("h1", turn1Ago),
-            {
-              $unionWith: {
-                coll: "corporationHistory",
-                pipeline: atOrBeforeBranch("settled", currentTurn),
-              },
-            },
-            {
-              $unionWith: {
-                coll: "corporationHistory",
-                pipeline: atOrBeforeBranch("h24", turn24Ago),
-              },
-            },
-            {
-              $unionWith: {
-                coll: "corporationHistory",
-                pipeline: atOrBeforeBranch("h48", turn48Ago),
-              },
-            },
-            {
-              $unionWith: {
-                coll: "corporationHistory",
-                pipeline: earliestBranch(),
-              },
-            },
-            {
-              $group: {
-                _id: "$corporationId",
-                slots: {
-                  $push: {
-                    slot: "$slot",
-                    turn: "$turn",
-                    sharePrice: "$sharePrice",
-                    totalShares: "$totalShares",
-                    createdAt: "$createdAt",
-                    financial: "$financial",
-                  },
-                },
-              },
-            },
-            {
-              $project: {
-                _id: 1,
-                h1: slotToPoint("h1"),
-                h24: slotToPoint("h24"),
-                h48: slotToPoint("h48"),
-                earliest: slotToPoint("earliest"),
-                settled: slotToPoint("settled"),
-              },
-            },
-          ])
-          .toArray(),
+        Promise.all([
+          loadHistoryBranch("h1", atOrBeforeBranch("h1", turn1Ago)),
+          loadHistoryBranch("settled", atOrBeforeBranch("settled", currentTurn)),
+          loadHistoryBranch("h24", atOrBeforeBranch("h24", turn24Ago)),
+          loadHistoryBranch("h48", atOrBeforeBranch("h48", turn48Ago)),
+          loadHistoryBranch("earliest", earliestBranch()),
+        ]),
       ]);
+      const historyRowsById = new Map<string, HistoryRow>();
+      for (const branchRows of historySlotRows) {
+        for (const row of branchRows) {
+          const id = row._id.toString();
+          historyRowsById.set(id, { ...historyRowsById.get(id), ...row });
+        }
+      }
+      const historyRows = [...historyRowsById.values()];
 
       // The listing loop below visits every public corporation. Index sectors
       // once so it does not rescan the complete public-sector snapshot for
@@ -291,8 +266,7 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       // Fetch state metrics, states, subsidies, and budgets (for tax rates) for net-income calculation
       const [allStateMetrics, allStates, allSubsidies, allFederalBudgets, allStateBudgetsForTax] =
         await Promise.all([
-          // Legacy-shaped view for the margin engine's stored reads.
-          findMergedRegionMetricsMany(database, {}),
+          findMergedRegionMetricsMany(database, {}, { projectFields: true }),
           statesCollection(database)
             .find({})
             .project<Pick<State, "_id" | "countryId" | "sectorSpecializations">>({
@@ -996,23 +970,31 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
           [h.h1?.turn, h.h24?.turn, h.h48?.turn].filter((t): t is number => t != null)
         )
       );
-      const splitRows = await shareTradeHistoryCollection(database)
-        .find({
-          corporationId: { $in: corpIds },
-          kind: { $in: ["stock_split", "reverse_split"] },
-          turn: { $gte: oldestBasisTurn, $lte: currentTurn },
-          createdAt: { $lte: now },
-        })
-        .project<
-          Pick<ShareTradeHistory, "corporationId" | "turn" | "createdAt" | "structureChange">
-        >({
-          corporationId: 1,
-          turn: 1,
-          createdAt: 1,
-          "structureChange.oldTotalShares": 1,
-          "structureChange.newTotalShares": 1,
-        })
-        .toArray();
+      const [splitRows, privateCorpRows] = await Promise.all([
+        shareTradeHistoryCollection(database)
+          .find({
+            corporationId: { $in: corpIds },
+            kind: { $in: ["stock_split", "reverse_split"] },
+            turn: { $gte: oldestBasisTurn, $lte: currentTurn },
+            createdAt: { $lte: now },
+          })
+          .project<
+            Pick<ShareTradeHistory, "corporationId" | "turn" | "createdAt" | "structureChange">
+          >({
+            corporationId: 1,
+            turn: 1,
+            createdAt: 1,
+            "structureChange.oldTotalShares": 1,
+            "structureChange.newTotalShares": 1,
+          })
+          .toArray(),
+        corporationsCollection(database)
+          .aggregate<{ _id: string | null; count: number }>([
+            { $match: { hiddenFromExchange: { $ne: true }, isPrivate: true } },
+            { $group: { _id: "$countryId", count: { $sum: 1 } } },
+          ])
+          .toArray(),
+      ]);
       const splitsByCorp = new Map<string, RecordedSplit[]>();
       for (const row of splitRows) {
         if (!row.structureChange) continue;
@@ -1041,12 +1023,6 @@ export async function generateStockExchangeSnapshots(currentTurn: number, db?: D
       // privacy, then land on an exchange that only lists public corps.
       const privateCorpCountByExchange = new Map<string, number>();
       let totalPrivateCorpCount = 0;
-      const privateCorpRows = await corporationsCollection(database)
-        .aggregate<{ _id: string | null; count: number }>([
-          { $match: { hiddenFromExchange: { $ne: true }, isPrivate: true } },
-          { $group: { _id: "$countryId", count: { $sum: 1 } } },
-        ])
-        .toArray();
       for (const row of privateCorpRows) {
         totalPrivateCorpCount += row.count;
         const exchangeName = row._id ? getExchangeForCountry(row._id) : undefined;

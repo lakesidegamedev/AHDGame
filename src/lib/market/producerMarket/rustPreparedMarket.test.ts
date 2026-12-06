@@ -131,6 +131,10 @@ describe("prepared WASM market", () => {
     expect(compact.prices).toEqual([]);
     const full = runRustSettleProducerMarket(base)!;
     expect(prepared.wideSeededFills()).toEqual(wideEconomySeededFills(full.tradeReceipt.fills));
+    const fullPrepared = prepared.settleFullPass({ omitReceiptFills: false });
+    expect(prepared.wideSeededFills()).toEqual(
+      wideEconomySeededFills(fullPrepared.tradeReceipt.fills)
+    );
     prepared.dispose();
   });
   it("keeps zero-unit residual buyer slots ready for the after-market pass", () => {
