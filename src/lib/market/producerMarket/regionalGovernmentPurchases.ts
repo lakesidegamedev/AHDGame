@@ -1,5 +1,6 @@
 import { fundedBuyerKind } from "./fundedBuyerDemandRules";
 import { rustBinaryFillViews, type ProducerTradeReceipt } from "./producerQuotes";
+import { rustBinaryReceiptOrderIndices } from "./wideEconomyRules";
 
 /** Actual healthcare purchases by government wallets, in settlement units per turn. */
 export interface RegionalGovernmentPurchases {
@@ -33,12 +34,24 @@ function readRegionalGovernmentPurchases(
   const invalidOrderIds = new Set<string>();
   const healthcareOrders = new Map<string, ProducerTradeReceipt["orders"][number]>();
   const kinds = new Map<string, ReturnType<typeof fundedBuyerKind>>();
-  for (const order of receipt.orders) {
-    allOrderIds.add(order.id);
-    invalidOrderIds.delete(order.id);
-    healthcareOrders.delete(order.id);
+  const binary = rustBinaryFillViews.get(receipt.fills);
+  const isHealthcareOrder = binary && new Uint8Array(receipt.orders.length);
+  const lastOrderIndex = binary && new Map<string, number>();
+  const duplicates: [number, number][] = [];
+  for (let i = 0; i < receipt.orders.length; i++) {
+    const order = receipt.orders[i];
+    if (lastOrderIndex) {
+      const previous = lastOrderIndex.get(order.id);
+      if (previous !== undefined) duplicates.push([previous, i]);
+      lastOrderIndex.set(order.id, i);
+    } else {
+      allOrderIds.add(order.id);
+      invalidOrderIds.delete(order.id);
+      healthcareOrders.delete(order.id);
+    }
     if (typeof order.commodity !== "string" || typeof order.accountId !== "string") {
-      invalidOrderIds.add(order.id);
+      if (isHealthcareOrder) isHealthcareOrder[i] = 2;
+      else invalidOrderIds.add(order.id);
       continue;
     }
     if (order.commodity !== "healthcare_services") continue;
@@ -47,20 +60,28 @@ function readRegionalGovernmentPurchases(
       kind = fundedBuyerKind(order.accountId);
       kinds.set(order.accountId, kind);
     }
-    if (kind === "publicBuyer") healthcareOrders.set(order.id, order);
+    if (kind === "publicBuyer") {
+      if (isHealthcareOrder) isHealthcareOrder[i] = 1;
+      else healthcareOrders.set(order.id, order);
+    }
   }
   let offers: Map<string, ProducerTradeReceipt["offers"][number]> | undefined;
   const byState: Record<string, number> = {};
   let unlocated = 0;
-  const binary = rustBinaryFillViews.get(receipt.fills);
-  if (binary) {
+  if (binary && isHealthcareOrder) {
     const { fillsU32, fillsF64, books } = binary;
+    const orderIndices = rustBinaryReceiptOrderIndices.get(receipt.fills);
+    for (let i = duplicates.length - 1; i >= 0; i--) {
+      const [previous, next] = duplicates[i];
+      isHealthcareOrder[previous] = isHealthcareOrder[next];
+    }
     for (let i = 0; i < receipt.fills.length; i++) {
       const u = i * 8;
-      const oi = fillsU32[u];
+      const index = fillsU32[u];
+      const oi = orderIndices ? orderIndices[index] : index;
+      if (!(oi < isHealthcareOrder.length) || isHealthcareOrder[oi] === 2) return null;
+      if (!isHealthcareOrder[oi] || (fillsU32[u + 1] & 1) !== 0) continue;
       const order = receipt.orders[oi];
-      if (!order || !allOrderIds.has(order.id) || invalidOrderIds.has(order.id)) return null;
-      if (!healthcareOrders.has(order.id) || (fillsU32[u + 1] & 1) !== 0) continue;
       const units = fillsF64[i * 3 + 1];
       if (!Number.isFinite(units) || units < 0) return null;
       const spill = fillsU32[u + 5];

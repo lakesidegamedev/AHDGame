@@ -7,7 +7,7 @@
  *
  * Pure: market baseline, states, prices and book mapping in, orders out.
  */
-import type { ProducerOffer, PurchaseOrder } from "./producerQuotes";
+import { rustBinaryFillViews, type ProducerOffer, type PurchaseOrder } from "./producerQuotes";
 import type { ProducerMarketResult } from "./rules";
 import type { WideEconomySale } from "./productionTypes";
 import { sortFundedCountryBookRows } from "./fundedBookRules";
@@ -158,7 +158,7 @@ function wideEconomyLines(input: WideEconomyLineInput): WideEconomyLine[] {
   if (!(totalGdp0 > 0)) return [];
   const byKey = new Map<string, WideEconomyLine>();
   const add = (line: WideEconomyLine) => {
-    const key = JSON.stringify([line.countryId, line.commodity, line.book]);
+    const key = `${line.countryId}\0${line.commodity}\0${line.book}`;
     const same = byKey.get(key);
     if (!same) return void byKey.set(key, { ...line });
     same.units += line.units;
@@ -354,6 +354,9 @@ export const WIDE_ECONOMY_TARGET_SHORTAGE = 0.1;
 /** ...but never beyond this share of demand. */
 export const WIDE_ECONOMY_MAX_SHARE = 0.4;
 
+// Prepared markets can omit inactive order slots from their receipt.
+export const rustBinaryReceiptOrderIndices = new WeakMap<readonly unknown[], Uint32Array>();
+
 /**
  * Each lane's real unmet share for one settled turn: what real buyers ordered
  * and did not get from real sellers, over what they ordered. What the wider
@@ -383,14 +386,26 @@ export function wideEconomyLaneShortage(input: {
   const seededByOrder = new Map<string, number>();
   const seededByRealOrder = new Map<string, number>();
   const seededByLane = new Map<string, number>();
-  for (const f of input.fills) {
-    if (!f.spillBook?.startsWith(prefix)) continue;
-    const units = finitePositive(f.units);
-    if (spilloverIds.has(f.orderId)) {
-      seededByOrder.set(f.orderId, (seededByOrder.get(f.orderId) ?? 0) + units);
-      continue;
+  const recordSeeded = (orderId: string, units: number) => {
+    const totals = spilloverIds.has(orderId) ? seededByOrder : seededByRealOrder;
+    totals.set(orderId, (totals.get(orderId) ?? 0) + finitePositive(units));
+  };
+  const binary = rustBinaryFillViews.get(input.fills);
+  if (binary) {
+    const { books, fillsU32, fillsF64 } = binary;
+    const orderIndices = rustBinaryReceiptOrderIndices.get(input.fills);
+    const isWideBook = Uint8Array.from(books, (book) => Number(book.startsWith(prefix)));
+    const count = input.fills.length;
+    for (let i = 0; i < count; i++) {
+      const u = i * 8;
+      if (!isWideBook[fillsU32[u + 5]]) continue;
+      const index = fillsU32[u];
+      const order = input.orders[orderIndices ? orderIndices[index] : index];
+      if (order) recordSeeded(order.id, fillsF64[i * 3 + 1]);
     }
-    seededByRealOrder.set(f.orderId, (seededByRealOrder.get(f.orderId) ?? 0) + units);
+  } else {
+    for (const f of input.fills)
+      if (f.spillBook?.startsWith(prefix)) recordSeeded(f.orderId, f.units);
   }
   for (let i = input.orders.length - 1; i >= 0; i--) {
     const order = input.orders[i];
@@ -470,13 +485,13 @@ export const WIDE_ECONOMY_MAX_BUYER_SHARE = 0.25;
  * is never oversupplied: its unsold output was priced out, not unwanted.
  */
 export function wideEconomyLaneSurplus(input: {
-  products: readonly {
+  products: Iterable<{
     commodity: string;
     book: string;
     producedUnits?: number;
     soldUnits?: number;
     internalDeliveredUnits?: number;
-  }[];
+  }>;
   outcomes: readonly {
     accountId: string;
     commodity: string;

@@ -116,6 +116,7 @@ import {
   type ProducerTradeReceipt,
 } from "@/lib/market/producerMarket/producerQuotes";
 import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
+import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import type { RunFundedProducerTurnStageContext } from "@/lib/turn/corporation/fundedProducerTurn";
 import type { FundedDeliveryAgreement } from "./rules/contractFundedDeliveries";
 
@@ -431,6 +432,7 @@ export type FundedPublicationContext = Pick<
   priorPostureAnchors?: Readonly<Record<string, number>> | null;
   hasBaselineMacroIncome?: boolean;
   zeroSalesPreviouslyPublished?: boolean;
+  deferAfterTurn?: typeof deferAfterTurn;
   demand: Pick<
     RunFundedProducerTurnStageContext["demand"],
     | "headcountBySectorId"
@@ -506,10 +508,11 @@ export async function publishFundedProducerTurn(
     string,
     import("@/lib/politicalMedia/market").FundedAdvertisingProduct
   >();
-  // AI saturation reads `demandThrottleFactor`; funded turns write it here.
-  const throttleBySectorId = new Map<string, number>();
-  // The input gauge the sector page, trace tools and NPP supply deals read.
-  const throughputBySectorId = new Map<string, ReturnType<typeof fundedInputThroughput>>();
+  const legacyTail = !settled.result.sectorTailCoalesced;
+  const throttleBySectorId = legacyTail ? new Map<string, number>() : undefined;
+  const throughputBySectorId = legacyTail
+    ? new Map<string, ReturnType<typeof fundedInputThroughput>>()
+    : undefined;
   // Sectors whose plant delivered to its own company's sites (captiveDeliveryStage).
   const captiveOn = (context.input.env.captiveDeliveryStage ?? 0) >= 1;
   const offtakeBySectorId = new Map<string, number>();
@@ -517,7 +520,7 @@ export async function publishFundedProducerTurn(
   // its reported crew is that share of the planned crew.
   const headcountBySectorId = new Map(context.demand.headcountBySectorId);
   // This turn's taken share (sold plus own-site) per settled sector, for the low-sale streak.
-  const sellThroughBySectorId = new Map<string, number | null>();
+  const sellThroughBySectorId = legacyTail ? new Map<string, number | null>() : undefined;
   for (const sector of settled.closingSectors) {
     const id = sector._id.toHexString();
     const r = sector.producerSettlement;
@@ -537,12 +540,14 @@ export async function publishFundedProducerTurn(
         offtakeUnits(r as { soldUnits?: number; products?: CaptiveProduct[] })
       );
     if (r && r.worldEpoch === context.worldEpoch && r.turn === context.turn) {
-      const ad = r.products?.find((p) => p.commodity === "advertising");
-      if (ad) advertisingProducts.set(id, ad);
+      if (sector.sectorType === "media") {
+        const ad = r.products?.find((p) => p.commodity === "advertising");
+        if (ad) advertisingProducts.set(id, ad);
+      }
       receiptsBySectorId.set(id, (0, context.fundedReceiptOf)(r, supportBySector[id] ?? 0));
-      throttleBySectorId.set(id, fundedDemandThrottle(r.soldUnits, r.offeredUnits));
-      throughputBySectorId.set(id, fundedInputThroughput(r));
-      sellThroughBySectorId.set(
+      throttleBySectorId?.set(id, fundedDemandThrottle(r.soldUnits, r.offeredUnits));
+      throughputBySectorId?.set(id, fundedInputThroughput(r));
+      sellThroughBySectorId?.set(
         id,
         fundedTakenShare({ producerSettlement: r }, context.worldEpoch)
       );
@@ -553,12 +558,12 @@ export async function publishFundedProducerTurn(
   // would otherwise leave it stale), in one write per sector rather than a
   // second round trip.
   const sectorDocs = corporateSectorsCollection(context.db);
-  for (const [id, receipt] of settled.result.sectorTailCoalesced ? [] : receiptsBySectorId) {
+  for (const [id, receipt] of legacyTail ? receiptsBySectorId : []) {
     const soldUnits = captiveOn
       ? (offtakeBySectorId.get(id) ?? receipt.soldUnits)
       : receipt.soldUnits;
-    const throttle = throttleBySectorId.get(id) ?? 1;
-    const throughput = throughputBySectorId.get(id) ?? fundedInputThroughput(null);
+    const throttle = throttleBySectorId?.get(id) ?? 1;
+    const throughput = throughputBySectorId?.get(id) ?? fundedInputThroughput(null);
     // Only output that found no buyer is a demand signal. A plant that made
     // nothing (no cash, no inputs, capacity not landed yet) holds its streak,
     // so AI mothballing does not park plants that were never able to sell.
@@ -584,7 +589,7 @@ export async function publishFundedProducerTurn(
               ? "increment"
               : "hold",
           noRepeatIncrement(
-            fundedLowSaleStreakStep(sellThroughBySectorId.get(id) ?? null),
+            fundedLowSaleStreakStep(sellThroughBySectorId?.get(id) ?? null),
             context.zeroSalesPreviouslyPublished === true
           )
         ),
@@ -741,11 +746,6 @@ export async function publishFundedProducerTurn(
   const tariffPaidBy = tariffMeta?.paidByAccount ?? {};
   // What each background country sold and bought, read back by its macro
   // kernel so its capacity follows the trade it really did.
-  const backgroundAccountIds = new Set(context.traders.map((trader) => trader.accountId));
-  const backgroundSpend = backgroundSpendForReceipt(
-    settled.result.tradeReceipt,
-    backgroundAccountIds
-  );
   const backgroundTrade =
     context.traders.length > 0
       ? backgroundTradeOutcomes({
@@ -757,7 +757,10 @@ export async function publishFundedProducerTurn(
           closingCash: new Map(
             settled.result.accounts.map((a) => [a.id, a.cash + (tariffPaidBy[a.id] ?? 0)])
           ),
-          spentByAccount: backgroundSpend,
+          spentByAccount: backgroundSpendForReceipt(
+            settled.result.tradeReceipt,
+            new Set(context.traders.map((trader) => trader.accountId))
+          ),
         })
       : null;
   const {
@@ -837,36 +840,35 @@ export async function publishFundedProducerTurn(
   // A background country has no state: its orders and offers count in its
   // own national book whatever the stage.
   const backgroundCountryOf = new Map(context.traders.map((t) => [t.accountId, t.countryId]));
+  const products: Parameters<typeof fundedLedgerRows>[0]["products"][number][] = [];
+  for (const p of settled.result.producers)
+    for (const x of p.products)
+      products.push({
+        producerId: p.id,
+        commodity: x.commodity,
+        book: x.book,
+        offeredUnits: x.offeredUnits,
+      });
+  for (const o of context.demand.backgroundOffers)
+    products.push({
+      producerId: o.accountId,
+      commodity: o.commodity,
+      book: o.book,
+      offeredUnits: o.units,
+      ...(o.countryId ? { countryId: o.countryId } : {}),
+    });
+  if (wideEconomyPricingOn(context.input.env))
+    for (const s of settled.result.wideEconomySales ?? [])
+      products.push({
+        producerId: s.accountId,
+        commodity: s.commodity,
+        book: s.book,
+        offeredUnits: s.units,
+        countryId: s.countryId,
+      });
   const rows = fundedLedgerRows({
     outcomes: settled.result.orderOutcomes,
-    products: [
-      ...settled.result.producers.flatMap((p) =>
-        p.products.map((x) => ({
-          producerId: p.id,
-          commodity: x.commodity,
-          book: x.book,
-          offeredUnits: x.offeredUnits,
-        }))
-      ),
-      ...context.demand.backgroundOffers.map((o) => ({
-        producerId: o.accountId,
-        commodity: o.commodity,
-        book: o.book,
-        offeredUnits: o.units,
-        ...(o.countryId ? { countryId: o.countryId } : {}),
-      })),
-      // What the wider economy sold is supply the price sees, as the country
-      // books and the market screens count it (wideEconomyPricingStage).
-      ...(wideEconomyPricingOn(context.input.env)
-        ? (settled.result.wideEconomySales ?? []).map((s) => ({
-            producerId: s.accountId,
-            commodity: s.commodity,
-            book: s.book,
-            offeredUnits: s.units,
-            countryId: s.countryId,
-          }))
-        : []),
-    ],
+    products,
     stateOfAccount: (id) => {
       const wallet = stateOfWallet(id);
       if (wallet) return wallet;
@@ -965,7 +967,9 @@ export async function publishFundedProducerTurn(
     : null;
   const wideSurplus = wideRan
     ? wideEconomyLaneSurplus({
-        products: settled.result.producers.flatMap((p) => p.products),
+        products: (function* () {
+          for (const producer of settled.result.producers) yield* producer.products;
+        })(),
         outcomes: settled.result.orderOutcomes ?? [],
         isWideAccount,
         laneKey: laneKeyOf,
@@ -1325,18 +1329,15 @@ export async function publishFundedProducerTurn(
   const outcomes = Promise.allSettled(outcomeWrites.map(async (write) => write()));
   markTail("publishMarketOutcomeAndCompanyBooks");
 
-  // Transition relief for sectors that struggle after the switch (owner
-  // decision 2026-10-21): mark them and tell their owners once.
-  const strugglingWrite = requireFulfilled(sectorsWritten).then(() =>
-    timedTail("markStrugglingSectors", () =>
-      markStrugglingTransitionSectors(
-        context.db,
-        context.lookups,
-        receiptsBySectorId,
-        context.turn,
-        context.input.firstFundedTurn,
-        (context.input.env.captiveDeliveryStage ?? 0) >= 3
-      )
+  const strugglingWrite = timedTail("markStrugglingSectors", () =>
+    markStrugglingTransitionSectors(
+      context.db,
+      context.lookups,
+      receiptsBySectorId,
+      context.turn,
+      context.input.firstFundedTurn,
+      (context.input.env.captiveDeliveryStage ?? 0) >= 3,
+      { defer: context.deferAfterTurn ?? deferAfterTurn }
     )
   );
   markTail("markStrugglingSectors");

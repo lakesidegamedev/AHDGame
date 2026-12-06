@@ -14,10 +14,12 @@ export class PreparedBinMarket {
     patch_qty_groups(idxs: Uint32Array, max_units: Float64Array): void;
     patch_spend_groups(idxs: Uint32Array, max_spend: Float64Array): void;
     patch_spillover(units: Float64Array): void;
+    read_compact_preview(): Float64Array;
     read_planning_outputs(): Float64Array;
     set_contract_pairs(pairs: Uint32Array): void;
     set_flags(hflags: number, whole_units_enabled: boolean): void;
     set_trade_flow_kinds(order_kinds: Uint32Array, kind_count: number): void;
+    settle_compact_preview(seeded_fills: boolean): Float64Array;
     settle_credit(): Float64Array;
     settle_full(flags: number): Uint8Array;
     settle_planning(): Float64Array;

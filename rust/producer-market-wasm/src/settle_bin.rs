@@ -6077,6 +6077,33 @@ impl PreparedBinMarket {
         Ok(self.market.encode_output())
     }
 
+    pub fn settle_compact_preview(&mut self, seeded_fills: bool) -> Result<Vec<f64>, JsValue> {
+        let flags = HF_OMIT_RECEIPT_FILLS
+            | HF_SKIP_PRICES
+            | if seeded_fills {
+                HF_RECORD_COMPACT_FALLBACK
+            } else {
+                0
+            };
+        self.set_flags(flags, true);
+        self.run()?;
+        self.read_compact_preview()
+    }
+
+    pub fn read_compact_preview(&self) -> Result<Vec<f64>, JsValue> {
+        if !self.last_run_valid {
+            return Err(JsValue::from_str("No settled market output"));
+        }
+        let market = &self.market;
+        let mut out =
+            Vec::with_capacity(market.num_accounts + market.num_offers + market.num_orders * 2);
+        out.extend_from_slice(&market.cash);
+        out.extend_from_slice(&market.offer_deliv);
+        out.extend_from_slice(&market.order_deliv);
+        out.extend_from_slice(&market.order_cost);
+        Ok(out)
+    }
+
     pub fn encode_last_output(&self) -> Result<Vec<u8>, JsValue> {
         if !self.last_run_valid {
             return Err(JsValue::from_str("No settled market output"));

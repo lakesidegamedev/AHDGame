@@ -232,7 +232,7 @@ describe("Wave 24B parity", () => {
 
   it("reuses the settled store pass before residual clearing", () => {
     vi.stubEnv("AHD_RUST_PRODUCER_MARKET", "on");
-    const reuse = vi.spyOn(PreparedRustMarket.prototype, "readLastFullPass");
+    const reuse = vi.spyOn(PreparedRustMarket.prototype, "readLastCompactPreviewPass");
     const dirtyPatch = vi.spyOn(PreparedRustMarket.prototype, "patchDirtyBuyerOrdersIfCompatible");
     const farm: ProductionPlan = {
       id: "farm",

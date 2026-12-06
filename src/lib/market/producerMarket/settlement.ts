@@ -205,6 +205,7 @@ function sameBuildQueue(
   left: unknown,
   right: readonly ProducerCapacityState["buildQueue"][number][]
 ): boolean {
+  if (left === right) return true;
   if (!Array.isArray(left) || left.length !== right.length) return false;
   return left.every((raw, index) => {
     const a = raw as ProducerCapacityState["buildQueue"][number];
@@ -997,18 +998,21 @@ export async function settleProducerTurn(
     openingPayables: prepared.request.payables ?? [],
     closingPayables: prepared.result.payables,
   }).then(() => addStageTiming(timings, "publishPayablesMs", performance.now() - publishStarted));
-  const sectorTail = new Map(
-    frozen.targets.map((target) => [
-      target.sectorId,
-      Object.fromEntries(
-        Object.entries(frozen.sectorTailFields?.[target.sectorId] ?? {}).filter(
-          ([field]) => field !== "producerSettlement.zeroSalesCounted"
-        )
-      ),
-    ])
-  );
+  const results = new Map(frozen.result.producers.map((p) => [p.id, p]));
+  const sectorPublication = (target: ProducerSectorTarget) => {
+    const { "producerSettlement.zeroSalesCounted": counted, ...tail } =
+      frozen.sectorTailFields?.[target.sectorId] ?? {};
+    return {
+      producerSettlement: {
+        ...results.get(target.producerId)!,
+        worldEpoch: frozen.worldEpoch,
+        turn,
+        ...(counted === true ? { zeroSalesCounted: true } : {}),
+      },
+      ...tail,
+    };
+  };
   const sectorsPublished = (async () => {
-    const results = new Map(frozen.result.producers.map((p) => [p.id, p]));
     // Only turn-owned absolute receipt fields are published here. Replaying a
     // completed batch changes no cash, stock quantity or user command field.
     // Targets have distinct sector _ids, so split large cohorts into bounded
@@ -1064,17 +1068,7 @@ export async function settleProducerTurn(
                   ),
                   producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
                   producerInventory: closingInventories.get(target.producerId),
-                  producerSettlement: {
-                    ...results.get(target.producerId)!,
-                    worldEpoch: frozen.worldEpoch,
-                    turn,
-                    ...(frozen.sectorTailFields?.[target.sectorId]?.[
-                      "producerSettlement.zeroSalesCounted"
-                    ] === true
-                      ? { zeroSalesCounted: true }
-                      : {}),
-                  },
-                  ...sectorTail.get(target.sectorId),
+                  ...sectorPublication(target),
                 },
               },
             },
@@ -1106,9 +1100,6 @@ export async function settleProducerTurn(
       },
     }
   );
-  const publishedByProducer = claimedPayload
-    ? new Map(frozen.result.producers.map((producer) => [producer.id, producer]))
-    : undefined;
   const result: SettledEconomyResult = {
     ...frozen.result,
     turnWarnings: [
@@ -1120,21 +1111,12 @@ export async function settleProducerTurn(
     ? frozen.targets.map((target) => {
         const opening = verification.openingSectors.get(target.sectorId)!;
         const closing = capacities.get(target.producerId)!;
-        const tail = frozen.sectorTailFields?.[target.sectorId] ?? {};
         return {
           ...opening,
           ...physicalWrite(target, closing),
           producerCapacity: { worldEpoch: frozen.worldEpoch, turn },
           producerInventory: closingInventories.get(target.producerId),
-          producerSettlement: {
-            ...publishedByProducer!.get(target.producerId)!,
-            worldEpoch: frozen.worldEpoch,
-            turn,
-            ...(tail["producerSettlement.zeroSalesCounted"] === true
-              ? { zeroSalesCounted: true }
-              : {}),
-          },
-          ...sectorTail.get(target.sectorId),
+          ...sectorPublication(target),
         } as CorporateSector;
       })
     : undefined;
