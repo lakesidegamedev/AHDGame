@@ -271,7 +271,10 @@ describe("processPartyGOTV — voter registration drive (#81) DB path", () => {
         expect.objectContaining({
           updateOne: expect.objectContaining({
             filter: { _id: "PA_1" },
-            update: { $inc: { registration: 0.02 }, $set: expect.anything() },
+            update: {
+              $inc: { registration: 0.02, treasury: -100 },
+              $set: expect.anything(),
+            },
           }),
         }),
       ])

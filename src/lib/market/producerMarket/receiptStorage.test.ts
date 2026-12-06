@@ -9,7 +9,7 @@ import {
   encodeReceiptAsync,
   stageReceiptChunks,
 } from "./receiptStorage";
-import { registerRustBinaryFills } from "./receiptBinaryFills";
+import { encodeBinaryFills, registerRustBinaryFills } from "./receiptBinaryFills";
 
 const decompress = (payload: Binary | string) => {
   const bytes =
@@ -120,6 +120,32 @@ describe("chunked producer receipts", () => {
     sameContent(rust, js);
   });
 
+  it("rejects invalid Rust binary flags without reading lazy fills", () => {
+    const count = 129;
+    const fills = new Proxy(new Array(count), {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key))
+          throw new Error("Rust fill was materialized");
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const fillsU32 = new Uint32Array(count * 8);
+    const fillsF64 = new Float64Array(count * 3);
+    fillsU32[1] = 64;
+    registerRustBinaryFills(fills, {
+      count,
+      fillsU32,
+      fillsF64,
+      orderIds: ["order"],
+      countries: [],
+      states: [],
+      books: [],
+      supSetTable: [],
+    });
+    expect(encodeBinaryFills(fills)).toBeNull();
+    expect(Object.keys(fills)).toEqual([]);
+  });
+
   it("keeps binary fill field order and falls back for grid data", async () => {
     const fill = {
       orderId: "order:a",
@@ -164,6 +190,119 @@ describe("chunked producer receipts", () => {
       .filter((bytes) => bytes[0] === 0);
     expect(binary).toHaveLength(3);
     expect(binary.every((bytes) => bytes.length <= 3_500_000)).toBe(true);
+  });
+
+  it("round trips segmented Rust fills beyond one dictionary without reading the proxy", async () => {
+    const count = 121_000;
+    const orderIds = Array.from({ length: count }, (_, i) => `order:${i}:${"x".repeat(27)}`);
+    const fillsU32 = new Uint32Array(count * 8);
+    const fillsF64 = new Float64Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      fillsU32[i * 8] = i;
+      fillsU32[i * 8 + 1] = i % 2;
+      fillsU32[i * 8 + 2] = 0xffffffff;
+      fillsU32[i * 8 + 3] = 0xffffffff;
+      fillsU32[i * 8 + 4] = 0xffffffff;
+      fillsU32[i * 8 + 5] = 0xffffffff;
+      fillsU32[i * 8 + 6] = 0xffffffff;
+      fillsF64[i * 3] = i + 0.25;
+      fillsF64[i * 3 + 1] = i + 0.5;
+      fillsF64[i * 3 + 2] = NaN;
+    }
+    const fills = new Proxy(new Array(count), {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key))
+          throw new Error("Rust fill was materialized");
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    registerRustBinaryFills(fills, {
+      count,
+      fillsU32,
+      fillsF64,
+      orderIds,
+      countries: [],
+      states: [],
+      books: [],
+      supSetTable: [],
+    });
+    const encoded = await encodeReceiptAsync({ result: { tradeReceipt: { fills } } }, undefined, {
+      trustedPlain: true,
+    });
+    const headers = encoded.chunks
+      .map((chunk) => decompress(chunk.payload))
+      .filter(
+        (bytes) => bytes.subarray(0, 5).equals(Buffer.from([0, 80, 82, 70, 49])) && bytes[5] === 0
+      );
+    expect(headers.length).toBeGreaterThan(1);
+    expect(headers.reduce((total, header) => total + header.length, 0)).toBeGreaterThan(3_500_000);
+    expect(headers.every((header) => header.length <= 3_500_000)).toBe(true);
+    expect(Object.keys(fills)).toEqual([]);
+    const db = createInMemoryDb() as unknown as Db;
+    await stageReceiptChunks(db, encoded.chunks);
+    const restored = (await decodeReceipt(db, encoded)) as {
+      result: {
+        tradeReceipt: {
+          fills: { orderId: string; kind: string; unitPrice: number; units: number }[];
+        };
+      };
+    };
+    expect(restored.result.tradeReceipt.fills).toHaveLength(count);
+    for (let i = 0; i < count; i++) {
+      expect(restored.result.tradeReceipt.fills[i]).toEqual({
+        orderId: orderIds[i],
+        kind: i % 2 ? "internalTransfer" : "sale",
+        unitPrice: i + 0.25,
+        units: i + 0.5,
+      });
+    }
+    expect(Object.keys(fills)).toEqual([]);
+  });
+
+  it("halves oversized binary order headers and round trips their rows", async () => {
+    const eligibleOfferIds = ["offer:a", "offer:b"];
+    const orders = Array.from({ length: 20_000 }, (_, i) => ({
+      id: `order:${i}:${"x".repeat(220)}`,
+      commodity: "energy",
+      units: i + 0.5,
+      eligibleOfferIds,
+      countryId: i % 2 ? null : "US",
+      fallbackOfferIds: i % 3 ? undefined : null,
+      spendGroup: { id: "group", maximumSpend: 100 },
+      optional: undefined,
+    }));
+    const source = { result: { tradeReceipt: { orders } } };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const headers = encoded.chunks
+      .map((chunk) => decompress(chunk.payload))
+      .filter(
+        (bytes) => bytes.subarray(0, 5).equals(Buffer.from([0, 80, 82, 66, 50])) && bytes[5] === 0
+      );
+    expect(headers).toHaveLength(2);
+    expect(headers.every((header) => header.length <= 3_500_000)).toBe(true);
+    const db = createInMemoryDb() as unknown as Db;
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toEqual(JSON.parse(JSON.stringify(source)));
+  });
+
+  it("halves oversized plain fill dictionaries without using JSON tables", async () => {
+    const fills = Array.from({ length: 18_000 }, (_, i) => ({
+      orderId: `order:${i}:${"x".repeat(200)}`,
+      kind: "sale" as const,
+      unitPrice: i + 0.25,
+      units: i + 0.5,
+    }));
+    const source = { result: { tradeReceipt: { fills } } };
+    const encoded = await encodeReceiptAsync(source, undefined, { trustedPlain: true });
+    const headers = encoded.chunks
+      .map((chunk) => decompress(chunk.payload))
+      .filter(
+        (bytes) => bytes.subarray(0, 5).equals(Buffer.from([0, 80, 82, 70, 49])) && bytes[5] === 0
+      );
+    expect(headers).toHaveLength(2);
+    const db = createInMemoryDb() as unknown as Db;
+    await stageReceiptChunks(db, encoded.chunks);
+    expect(await decodeReceipt(db, encoded)).toEqual(source);
   });
 
   it("writes native zstd frames while accepting legacy gzip roots", async () => {

@@ -332,6 +332,20 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
     steps.mark("fiscalTaxes");
   }
+  const receiptClaimIds = [
+    ...(priorPayouts ?? [])
+      .filter((move) => move.status === "partial")
+      .map((move) => claimIdOfMove(move._id)),
+    ...unfinishedBatchClaimIds,
+  ];
+  const couponPrefetchPromise = treasuryCashLedgerEnabled
+    ? loadSovereignCouponSettlementPrefetch(db, {
+        budgets: allBudgets,
+        turn: _turn,
+        receiptClaimIds,
+      })
+    : Promise.resolve(undefined);
+  void couponPrefetchPromise.catch(() => {});
   for (const corp of await corporationsPromise) {
     const currencyCode = resolveCorpLiquidCurrencyCode(corp);
     if (!currencyCode || !rateByCurrency.has(currencyCode)) continue;
@@ -349,36 +363,14 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     });
   }
   let countriesProcessed = 0;
-  // Countries settle in bounded lanes. Each holds its budget, its bond pool,
-  // every coupon payee it can move money for this turn (the settleable frozen
-  // claims and the current bond holders) and, when banks are involved, the
-  // shared bank-claim key, so any document two countries share is still written
-  // one country at a time.
-  // A partially applied per-claim receipt is resumed whatever the claim is
-  // worth now, so its payees keep their locks even outside the cash bound.
-  const receiptClaimIds = [
-    ...(priorPayouts ?? [])
-      .filter((move) => move.status === "partial")
-      .map((move) => claimIdOfMove(move._id)),
-    ...unfinishedBatchClaimIds,
-  ];
-  // One read per collection for every budget's coupon facts, before the lanes
-  // start. A budget with no cash to settle from then costs no probe of its own.
-  // The queue grouping it already runs also names the budgets that still owe a
-  // claim, which keeps a dissolved country in the cohort for its arrears.
-  // Stage 3 (debt service split): synthetic holders settle at book times the
-  // scale, so a Treasury can cover claims whose book amount exceeds its cash.
+  // Countries settle in bounded lanes while holding locks on their budget, bond
+  // pool, coupon payees and shared bank claims; partial receipts always resume.
   const debtSplitScale = (budgetId: string): number | undefined =>
     fiscalScaleStage >= FISCAL_SCALE_STAGE.DEBT_SERVICE_SPLIT
       ? fiscalScaleByBudget.get(budgetId)
       : undefined;
-  const loadedCouponPrefetch = treasuryCashLedgerEnabled
-    ? await loadSovereignCouponSettlementPrefetch(db, {
-        budgets: allBudgets,
-        turn: _turn,
-        receiptClaimIds,
-      })
-    : undefined;
+  // Prefetch coupon facts once; stage 3 scales claims to Treasury book value.
+  const loadedCouponPrefetch = await couponPrefetchPromise;
   const couponPrefetch =
     loadedCouponPrefetch && fiscalScaleStage >= FISCAL_SCALE_STAGE.DEBT_SERVICE_SPLIT
       ? {
