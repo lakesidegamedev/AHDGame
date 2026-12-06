@@ -67,6 +67,7 @@ describe("rustBridge (AHD_RUST_PRODUCER_MARKET)", () => {
           maximumUnitPrice: 1,
         })),
         fills: large,
+        tradeCount: 129,
       },
       () => {
         trades++;
