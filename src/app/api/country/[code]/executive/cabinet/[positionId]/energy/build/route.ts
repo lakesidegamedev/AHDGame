@@ -16,11 +16,7 @@ import { requireConfirmedSecretary } from "@/lib/api/requireConfirmedSecretary";
 import { getGameState } from "@/lib/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
-import {
-  refundMinisterialAction,
-  resolveMinisterialRemaining,
-  spendMinisterialAction,
-} from "@/lib/cabinet/ministerialActionPool";
+import { officeActionPool } from "@/lib/resetCabinet/actionPool";
 import { getEnergyPlantsCollection } from "@/lib/db/collections/energyPlants";
 import { resolveEnergyPosition, getEnergySource } from "@/lib/constants/cabinetEnergy";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -90,15 +86,16 @@ export async function POST(request: Request, { params }: RouteParams) {
         if (actingDenied) return actingDenied;
 
         // Shared UK pool: both offices of a dual holder spend one balance (issue #2049).
-        const actions = await resolveMinisterialRemaining(db, countryId, member!);
+        const gameState = await getGameState(db);
+        const pool = officeActionPool(db, gameState, countryId, member!);
+        const actions = await pool.remaining();
         if (actions < 1) {
           return errorResponse(400, "No ministerial actions remaining");
         }
 
-        const gameState = await getGameState(db);
         const currentTurn = gameState?.currentTurn ?? 1;
 
-        const spend = await spendMinisterialAction(db, countryId, member!);
+        const spend = await pool.spend();
         if (!spend.ok) {
           return errorResponse(409, "No ministerial actions remaining");
         }
@@ -117,7 +114,7 @@ export async function POST(request: Request, { params }: RouteParams) {
             createdTurn: currentTurn,
           });
         } catch (error) {
-          await refundMinisterialAction(db, countryId, member!, spend.spentDay);
+          await pool.refund();
           throw error;
         }
 
