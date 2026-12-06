@@ -13,6 +13,11 @@ import {
   readMarketSettings,
   changeMarketSettings,
 } from "@/lib/api/commands/admin/config/market/handlers";
+import {
+  corporationCapitalSchema,
+  readCorporationCapital,
+  changeCorporationCapital,
+} from "@/lib/api/commands/admin/corporations/capital/handlers";
 
 // Each surface uses the same validation, transitions and audit as the admin page.
 const surfaces = {
@@ -22,9 +27,17 @@ const surfaces = {
     read: readMarketSettings,
     write: changeMarketSettings,
   },
+  corporations: {
+    input: corporationCapitalSchema,
+    read: readCorporationCapital,
+    write: changeCorporationCapital,
+  },
 };
 const operation = z
-  .object({ surface: z.enum(["features", "market"]), change: z.record(z.string(), z.unknown()) })
+  .object({
+    surface: z.enum(["features", "market", "corporations"]),
+    change: z.record(z.string(), z.unknown()),
+  })
   .strict();
 const route = "/api/discord-bot/operator-controls";
 const noCache = { headers: { "Cache-Control": "private, no-store" } };
