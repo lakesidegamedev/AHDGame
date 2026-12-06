@@ -57,6 +57,36 @@ describe("chunked producer receipts", () => {
     expect("skipOutsideFirst" in restored.result.tradeReceipt.fills[0]).toBe(false);
   });
 
+  it("starts compressed chunk staging before serializing direct arrays", async () => {
+    let stagingStarted = false;
+    const fills = Array.from({ length: 129 }, (_, index) => ({
+      orderId: `order:${index}`,
+      kind: "sale" as const,
+      unitPrice: 1,
+      units: 1,
+    }));
+    const targets = new Proxy(
+      Array.from({ length: 129 }, (_, index) => ({ id: `target:${index}` })),
+      {
+        get(target, key, receiver) {
+          if (key === "0" && !stagingStarted) throw new Error("Direct array read before staging");
+          return Reflect.get(target, key, receiver);
+        },
+      }
+    );
+    const source = { result: { tradeReceipt: { fills } }, targets };
+    const encoded = await encodeReceiptAsync(source, undefined, {
+      trustedPlain: true,
+      onCompressedBatch: async () => {
+        stagingStarted = true;
+      },
+    });
+    expect(stagingStarted).toBe(true);
+    const db = createInMemoryDb();
+    await stageReceiptChunks(db as unknown as Db, encoded.chunks);
+    expect(await decodeReceipt(db as unknown as Db, encoded)).toEqual(source);
+  });
+
   it("round trips own tier two in binary fills", async () => {
     const fill = {
       orderId: "order:tier",
