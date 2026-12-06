@@ -189,7 +189,6 @@ export async function listGovernmentTenders(
         projection: {
           bids: 0,
           bidHistory: 0,
-          awardSelfDealing: 0,
           preparedDefence: 0,
           preparedDefenseLine: 0,
           preparedStateOwned: 0,
@@ -234,16 +233,28 @@ export async function listGovernmentTenders(
     page,
     pageSize: CONTRACTS_PAGE_SIZE,
     totalPages: Math.max(1, Math.ceil(total / CONTRACTS_PAGE_SIZE)),
-    tenders: rows.map(({ publishedBy: _publisher, updatedAt: _updated, ...t }) => ({
-      ...t,
-      ...(t.status === "awarded" && t.winningCorporationId
-        ? { winningCorporationName: corpNameById.get(t.winningCorporationId) ?? "Unknown" }
-        : {}),
-      ...(t.terms.type === "extraction"
-        ? { currencyQuote, capacityQuote: capacity.get(t._id) ?? null }
-        : {}),
-      tab: tenderTab(t, turn),
-    })),
+    tenders: rows.map(
+      ({ publishedBy: _publisher, updatedAt: _updated, awardSelfDealing, ...t }) => ({
+        ...t,
+        ...(t.status === "awarded" && t.winningCorporationId
+          ? { winningCorporationName: corpNameById.get(t.winningCorporationId) ?? "Unknown" }
+          : {}),
+        // The board discloses a minister's declared interest on the award itself. Only the
+        // public half crosses the wire; the character id stays on the stored tender.
+        ...(t.status === "awarded" && awardSelfDealing
+          ? {
+              selfDealing: {
+                ministerName: awardSelfDealing.ministerName,
+                favorabilityPenalty: awardSelfDealing.favorabilityPenalty,
+              },
+            }
+          : {}),
+        ...(t.terms.type === "extraction"
+          ? { currencyQuote, capacityQuote: capacity.get(t._id) ?? null }
+          : {}),
+        tab: tenderTab(t, turn),
+      })
+    ),
     currentTurn: turn,
   };
 }
