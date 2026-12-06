@@ -18,10 +18,13 @@ import {
 import {
   buildDepositMarketHeatByResource,
   effectiveExtractionOutputScale,
-  extractionResourceSupplyScale,
   resolveLiveExtractionRebalanceShare,
   scaleCapacityDocForRebalance,
 } from "@/lib/extraction/rules/extractionRebalance";
+import {
+  effectiveExtractionResourceSupplyScale,
+  extractionCapacityRebased,
+} from "@/lib/extraction/rules/extractionCapacityRebase";
 import { buildSlidingDepositContextForState } from "@/lib/extraction/slidingDepositContext";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { getExtractionOutputScaleEnabled } from "@/lib/market/featureFlag";
@@ -269,6 +272,7 @@ export async function buildExtractionAndPortfolioLookups({
   extractionRebalanceConfig?: {
     producerExtractionRebalanceStage?: number | null;
     producerExtractionRebalanceStartTurn?: number | null;
+    producerExtractionCapacityRebasedTurn?: number | null;
   } | null;
   econScaleByCountry?: ReadonlyMap<string, number> | null;
   worldPreset?: string;
@@ -347,7 +351,11 @@ export async function buildExtractionAndPortfolioLookups({
                 extractionOutputScaleEnabled,
                 extractionRebalanceShare
               ) *
-              extractionResourceSupplyScale(resource, extractionRebalanceShare)) /
+              effectiveExtractionResourceSupplyScale(
+                resource,
+                extractionRebalanceShare,
+                extractionCapacityRebased(extractionRebalanceConfig, sector)
+              )) /
             extractionBasePrices[resource];
         }
       }

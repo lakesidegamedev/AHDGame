@@ -26,6 +26,7 @@ import {
   extractionRebalanceShare,
   scaleCapacityDocForRebalance,
 } from "@/lib/extraction/rules/extractionRebalance";
+import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
 import {
   buildSlidingDepositContextForState,
   getSeededStateResources,
@@ -60,6 +61,7 @@ export async function computeSectorExtractionCapacityContext(
           extractionOutputScaleEnabled: 1,
           producerExtractionRebalanceStage: 1,
           producerExtractionRebalanceStartTurn: 1,
+          producerExtractionCapacityRebasedTurn: 1,
         },
       }
     ),
@@ -144,7 +146,14 @@ export async function computeSectorExtractionCapacityContext(
           .toArray(),
         corporateSectorsCollection(db)
           .find({ stateId: sector.stateId, sectorType: "extraction" })
-          .project({ _id: 1, corporationId: 1, stateId: 1, revenue: 1, strategyId: 1 })
+          .project({
+            _id: 1,
+            corporationId: 1,
+            stateId: 1,
+            revenue: 1,
+            strategyId: 1,
+            extractionRebalanceBasisAppliedTurn: 1,
+          })
           .toArray(),
       ]);
 
@@ -159,7 +168,12 @@ export async function computeSectorExtractionCapacityContext(
       const sectorInputs: ExtractionSectorInput[] = (
         allStateSectors as Pick<
           CorporateSector,
-          "_id" | "corporationId" | "stateId" | "revenue" | "strategyId"
+          | "_id"
+          | "corporationId"
+          | "stateId"
+          | "revenue"
+          | "strategyId"
+          | "extractionRebalanceBasisAppliedTurn"
         >[]
       ).map((s) => {
         const strat =
@@ -167,6 +181,7 @@ export async function computeSectorExtractionCapacityContext(
           SECTOR_STRATEGIES["extraction"]?.[0];
         const supplyRates = (strat?.supply ?? {}) as Partial<Record<string, number>>;
         const revenueBasedOutput: Partial<Record<ExtractableResource, number>> = {};
+        const sectorRebased = extractionCapacityRebased(gameConfigDoc, s);
         for (const resource of EXTRACTABLE_RESOURCES) {
           const rate = supplyRates[resource] ?? 0;
           if (rate > 0) {
@@ -176,7 +191,8 @@ export async function computeSectorExtractionCapacityContext(
               resource,
               eraUnitScale,
               extractionOutputScaleEnabled,
-              rebalanceShare
+              rebalanceShare,
+              sectorRebased
             );
           }
         }
@@ -223,7 +239,8 @@ export async function computeSectorExtractionCapacityContext(
                 resource,
                 eraUnitScale,
                 extractionOutputScaleEnabled,
-                rebalanceShare
+                rebalanceShare,
+                extractionCapacityRebased(gameConfigDoc, sector)
               );
             }
           }

@@ -19,7 +19,8 @@ function desiredExtractionByState(
   eraUnitScale: number,
   extractionOutputScaleEnabled: boolean,
   revenueAnchorOf: SectorRevenueAnchorOf,
-  rebalanceShare = 0
+  rebalanceShare = 0,
+  capacityRebased = false
 ): Map<string, Partial<Record<ExtractableResource, number>>> {
   const desiredByState = new Map<string, Partial<Record<ExtractableResource, number>>>();
   for (const sector of sectors) {
@@ -29,6 +30,7 @@ function desiredExtractionByState(
       SECTOR_STRATEGIES["extraction"]?.[0];
     const supplyRates = (strat?.supply ?? {}) as Partial<Record<string, number>>;
     const forState = desiredByState.get(sector.stateId) ?? {};
+    const sectorRebased = capacityRebased || sector.extractionRebalanceBasisAppliedTurn != null;
     for (const resource of EXTRACTABLE_RESOURCES) {
       const rate = supplyRates[resource] ?? 0;
       if (rate <= 0) continue;
@@ -40,7 +42,8 @@ function desiredExtractionByState(
           resource,
           eraUnitScale,
           extractionOutputScaleEnabled,
-          rebalanceShare
+          rebalanceShare,
+          sectorRebased
         );
     }
     desiredByState.set(sector.stateId, forState);
@@ -59,14 +62,16 @@ export function computeExtractionHeadroomByStateResource(
   eraUnitScale: number,
   extractionOutputScaleEnabled: boolean,
   revenueAnchorOf: SectorRevenueAnchorOf,
-  rebalanceShare = 0
+  rebalanceShare = 0,
+  capacityRebased = false
 ): Map<string, ExtractionResourceHeadroom> {
   const desiredByState = desiredExtractionByState(
     sectors,
     eraUnitScale,
     extractionOutputScaleEnabled,
     revenueAnchorOf,
-    rebalanceShare
+    rebalanceShare,
+    capacityRebased
   );
   const headroomByState = new Map<string, ExtractionResourceHeadroom>();
   for (const capDoc of capDocs) {
@@ -88,7 +93,8 @@ export function computeExtractionHeadroomByState(
   eraUnitScale: number,
   extractionOutputScaleEnabled: boolean,
   revenueAnchorOf: SectorRevenueAnchorOf,
-  rebalanceShare = 0
+  rebalanceShare = 0,
+  capacityRebased = false
 ): Map<string, number> {
   const byResource = computeExtractionHeadroomByStateResource(
     capDocs,
@@ -96,7 +102,8 @@ export function computeExtractionHeadroomByState(
     eraUnitScale,
     extractionOutputScaleEnabled,
     revenueAnchorOf,
-    rebalanceShare
+    rebalanceShare,
+    capacityRebased
   );
   const headroomByState = new Map<string, number>();
   for (const capDoc of capDocs) {

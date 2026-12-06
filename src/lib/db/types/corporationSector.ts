@@ -849,6 +849,12 @@ export interface CorporateSector {
    * the boundary and only needs the opex-anchor heal.
    */
   retoolRescaleApplied?: boolean;
+  /**
+   * Turn on which this extraction sector's capacity stock and nameplate were
+   * permanently rebased onto the post-extraction-rebalance 100% basis. Guards
+   * crash recovery from ever rebasing a sector twice.
+   */
+  extractionRebalanceBasisAppliedTurn?: number;
   /** Turn after which a new strategy change is allowed (transition end + cooldown) */
   transitionCooldownUntilTurn?: number | null;
   /**
