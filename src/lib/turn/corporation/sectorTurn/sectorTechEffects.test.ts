@@ -6,6 +6,18 @@ import { NO_TRANSITION_POLICY } from "@/lib/energyTransition/rules";
 import { createSectorTechEffectsResolver } from "./sectorTechEffects";
 
 describe("sector tech effect resolution", () => {
+  it("returns the neutral aggregate directly when adjustments are zero", () => {
+    const resolver = createSectorTechEffectsResolver({
+      techTreesEnabled: false,
+      currentYear: 1991,
+    });
+    const sector = {
+      sectorType: "manufacturing",
+      strategyId: "standard",
+      countryId: "US",
+    } as CorporateSector;
+    expect(resolver({} as Corporation, sector)).toBe(NEUTRAL_TECH_EFFECTS);
+  });
   it("reuses adjusted effects for sectors with identical inputs", () => {
     const context = {
       startingYear: 2027,

@@ -9,6 +9,44 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
   name: string;
   partialFilterExpression?: CreateIndexesOptions["partialFilterExpression"];
 }> = [
+  { collection: "sourcingNetworkLoad", key: { turn: -1 }, name: "sourcingNetworkLoad_turn_desc" },
+  {
+    collection: "bills",
+    key: { status: 1, "provisions.type": 1, enactedAt: 1, updatedAt: 1, _id: 1 },
+    name: "bills_signed_provision_enactment",
+    partialFilterExpression: { status: "signed" },
+  },
+  {
+    collection: "bankLoans",
+    key: { borrowerType: 1, status: 1 },
+    name: "bankLoans_borrower_status",
+  },
+  {
+    collection: "extractionContracts",
+    key: { status: 1, revokedTurn: 1 },
+    name: "extractionContracts_status_revokedTurn",
+  },
+  {
+    collection: "resetMetricSnapshots",
+    key: { worldId: 1, countryId: 1 },
+    name: "resetMetricSnapshots_world_country",
+  },
+  {
+    collection: "manufacturingProductProjectsV2",
+    key: { activeCorporationId: 1 },
+    name: "manufacturingProductProjectsV2_activeCorporationId",
+    partialFilterExpression: { activeCorporationId: { $exists: true } },
+  },
+  {
+    collection: "mediaProductProjectsV1",
+    key: { stage: 1 },
+    name: "mediaProductProjectsV1_stage",
+  },
+  {
+    collection: "productAdvertisingPayables",
+    key: { family: 1, _id: 1 },
+    name: "productAdvertisingPayables_family_id",
+  },
   { collection: "corporationHistory", key: { turn: 1 }, name: "corporationHistory_turn" },
   { collection: "portfolioHistory", key: { characterId: 1 }, name: "portfolioHistory_characterId" },
   { collection: "bondHistory", key: { bondId: 1 }, name: "bondHistory_bondId" },

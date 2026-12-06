@@ -60,8 +60,13 @@ export function fundedBuyerDemandRows(
 ): FundedBuyerDemandRow[] {
   if (!Number.isFinite(unitScale) || unitScale <= 0) throw new Error("Invalid unit scale");
   const rows = new Map<string, FundedBuyerDemandRow>();
+  const kinds = new Map<string, FundedBuyerKind | null>();
   for (const o of outcomes) {
-    const kind = fundedBuyerKind(o.accountId);
+    let kind = kinds.get(o.accountId);
+    if (kind === undefined) {
+      kind = fundedBuyerKind(o.accountId);
+      kinds.set(o.accountId, kind);
+    }
     if (kind == null) continue;
     const rawRequested = Number.isFinite(o.requestedUnits) ? Math.max(0, o.requestedUnits) : 0;
     const spilled =
