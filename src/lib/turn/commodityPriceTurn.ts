@@ -81,6 +81,7 @@ import {
   resolveLiveExtractionRebalanceShare,
   scaleCapacityDocForRebalance,
 } from "@/lib/extraction/rules/extractionRebalance";
+import { extractionCapacityRebased as isExtractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
 import { computeEconScaleByCountry } from "@/lib/extraction/rules/econScale";
 import {
   buildSlidingDepositContextForState,
@@ -212,6 +213,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
           producerSoftPriceCeilingStage: 1,
           producerExtractionRebalanceStage: 1,
           producerExtractionRebalanceStartTurn: 1,
+          producerExtractionCapacityRebasedTurn: 1,
         },
       }
     ),
@@ -249,6 +251,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
           mothballed: 1,
           embargoSuspended: 1,
           embargoExportExposure: 1,
+          extractionRebalanceBasisAppliedTurn: 1,
           militaryDivertedFraction: 1,
           militaryDivertedTurn: 1,
           ...(productsEnabled
@@ -561,6 +564,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
     ]);
   const fixStageCfg = ledgerConfig;
   const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(fixStageCfg, turn);
+  const extractionCapacityRebased = isExtractionCapacityRebased(fixStageCfg);
   const inputDemandRealPhase = inputDemandRealPhaseProgress(
     inputDemandRealPhaseStartTurnFrom(fixStageCfg),
     turn
@@ -600,7 +604,8 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       extractionOutputScaleEnabled,
       realizedFractionBySectorId,
       plantsLedgerEnabled,
-      extractionRebalanceShare
+      extractionRebalanceShare,
+      extractionCapacityRebased
     );
 
     // P3b (plants only): deposits are FINITE. Ration against the
@@ -718,7 +723,8 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       retailGdpParams,
       inputDemandRealPhase,
       presetState?.hardwareInputReliefStartTurn,
-      extractionRebalanceShare
+      extractionRebalanceShare,
+      extractionCapacityRebased
     );
 
   // Plants-tier produced/sold units for the inventory advance (see module).

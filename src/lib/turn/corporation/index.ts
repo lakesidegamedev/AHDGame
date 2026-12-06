@@ -14,6 +14,7 @@ import { CORPORATION_TURN_GAME_CONFIG_PROJECTION } from "./gameConfigProjection"
 
 import { getDb } from "@/lib/mongodb";
 import { buildCorporationLookups } from "./buildLookups";
+import { reconcileExtractionRebalanceCapacity } from "./reconcileExtractionRebalanceCapacity";
 import { buildFreightBillingBySector } from "./freightBillingTurn";
 import {
   runJournaledStep,
@@ -156,6 +157,14 @@ export async function processCorporationTurn(
   // Market share (which drives the dominance growth-cost multiplier) switches
   // to the owned-capacity basis under the plants tier.
   const plantsEnabledForMarketShare = marketAtLeast(marketSystemMode, "plants");
+  if (plantsEnabledForMarketShare) {
+    await reconcileExtractionRebalanceCapacity(db, {
+      plantsEnabled: true,
+      turn: turn ?? gameState?.currentTurn ?? 0,
+      now,
+      config: marketGovernorConfig,
+    });
+  }
   const interstateMoneyWiringEnabled =
     (marketGovernorConfig as { interstateMoneyWiringEnabled?: boolean } | null)
       ?.interstateMoneyWiringEnabled === true;

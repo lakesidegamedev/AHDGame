@@ -23,8 +23,8 @@ import {
 import {
   applyExtractionIntensityRebalance,
   effectiveExtractionOutputScale,
-  extractionResourceSupplyScale,
 } from "@/lib/extraction/rules/extractionRebalance";
+import { effectiveExtractionResourceSupplyScale } from "@/lib/extraction/rules/extractionCapacityRebase";
 import {
   COUNTRY_COMMODITY_DEMAND_MULTIPLIER,
   EXTRACTION_OUTPUT_SCALE,
@@ -915,6 +915,7 @@ export function computeRawSupplyDemand(
      * units. Absent ⇒ 1, which is the pre-plants behaviour.
      */
     extractionRealizedFraction?: number | null;
+    extractionRebalanceBasisAppliedTurn?: number | null;
     /**
      * Last turn's realized price leg (clearing factor / sold fraction). Divides
      * the revenue that drives input demand as `inputDemandRealPhase` advances,
@@ -1001,7 +1002,8 @@ export function computeRawSupplyDemand(
   /** Progress (0..1) of the input-demand-follows-real-output phase-in. */
   inputDemandRealPhase = 0,
   hardwareInputReliefStartTurn?: number,
-  extractionRebalanceShare = 0
+  extractionRebalanceShare = 0,
+  extractionCapacityRebased = false
 ): {
   global: Map<CommodityType, { supply: number; demand: number }>;
   byState: Map<string, Map<CommodityType, { supply: number; demand: number }>>;
@@ -1275,9 +1277,10 @@ export function computeRawSupplyDemand(
             extractionRebalanceShare
           ) *
           ((EXTRACTABLE_RESOURCES as readonly string[]).includes(commodity)
-            ? extractionResourceSupplyScale(
+            ? effectiveExtractionResourceSupplyScale(
                 commodity as ExtractableResource,
-                extractionRebalanceShare
+                extractionRebalanceShare,
+                extractionCapacityRebased || sector.extractionRebalanceBasisAppliedTurn != null
               )
             : 1);
       }

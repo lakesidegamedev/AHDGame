@@ -93,6 +93,14 @@ export interface ProducerGameConfig {
   /** First turn of the 24-turn extraction rebalance phase-in; stamped on activation. */
   producerExtractionRebalanceStartTurn?: number;
 
+  /**
+   * Turn on which pre-rebalance extraction sectors were permanently rebased
+   * onto the proportional 100% capacity basis (ending the temporary
+   * `operatingRecipeRatio` supply cap). Absent until the 24-turn ramp finishes
+   * and the one-time rebase completes; cleared on reset.
+   */
+  producerExtractionCapacityRebasedTurn?: number;
+
   /** >= 1 splits multi-product plant joint costs by relative sales value instead of unit count. 0 or absent = off. */
   producerJointValueCostStage?: number;
 
