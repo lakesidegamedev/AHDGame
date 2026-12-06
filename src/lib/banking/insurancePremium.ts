@@ -77,7 +77,17 @@ export async function loadInsurancePremiumReceiptsForTurn(
     insurancePremiumReceiptKey(bankId, charteredTurn, turn)
   );
   const receipts = await bankMoneyMovesCollection<FrozenInsurancePremiumReceipt>(db)
-    .find({ _id: { $in: keys } })
+    .find(
+      { _id: { $in: keys } },
+      {
+        projection: {
+          status: 1,
+          error: 1,
+          legs: 1,
+          "event.meta": 1,
+        },
+      }
+    )
     .toArray();
   return new Map(receipts.map((receipt) => [receipt._id, receipt]));
 }
