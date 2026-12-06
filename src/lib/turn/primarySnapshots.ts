@@ -265,6 +265,12 @@ export async function recordPrimarySnapshots(
     candidatesByElection.set(eid, list);
   }
 
+  const enrichmentPreload =
+    allCandidates.length > 0
+      ? await loadCandidateEnrichmentPreload(db, allCandidates, electionIds, statePartyOrgs)
+      : null;
+  if (enrichmentPreload) applyStandingAds(allCandidates, enrichmentPreload.charactersById);
+
   const advertisedCountries = new Set(
     activeElections
       .filter(
@@ -292,11 +298,6 @@ export async function recordPrimarySnapshots(
     ? []
     : activeElections.filter((election) => usesLegacyPresidentialCampaign(election));
   const presInputs = await loadPresidentialSnapshotInputs(db, presElections, candidatesByElection);
-
-  const enrichmentPreload =
-    allCandidates.length > 0
-      ? await loadCandidateEnrichmentPreload(db, allCandidates, electionIds, statePartyOrgs)
-      : null;
 
   return withSessionDb(rootDb, async (txDb) => {
     const txElections = await getElectionsCollection(txDb);
@@ -330,7 +331,6 @@ export async function recordPrimarySnapshots(
     ]);
     if (!enrichmentPreload) return 0;
     const charMap = enrichmentPreload.charactersById;
-    applyStandingAds(allCandidates, charMap);
     const nppMap = enrichmentPreload.nppsById;
 
     // Presidential-only: compute per-state projections first (also writes

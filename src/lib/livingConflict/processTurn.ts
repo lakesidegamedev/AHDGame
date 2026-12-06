@@ -252,16 +252,23 @@ export async function processLivingConflictsTurn(
   const dirtyStates = new Map<string, LivingConflictState>();
   const flushDirtyStates = async () => {
     if (dirtyStates.size === 0) return;
-    const ops: AnyBulkWriteOperation<LivingConflictState>[] = [...dirtyStates.values()].map(
-      (state) => ({
-        updateOne: {
-          filter: { defKey: state.defKey },
-          update: { $set: { ...state, updatedAt: new Date() } },
-          upsert: true,
-        },
-      })
-    );
-    await livingConflictsCollection<LivingConflictState>(db).bulkWrite(ops, { ordered: false });
+    const col = livingConflictsCollection<LivingConflictState>(db);
+    if (typeof col.bulkWrite === "function") {
+      const ops: AnyBulkWriteOperation<LivingConflictState>[] = [...dirtyStates.values()].map(
+        (state) => ({
+          updateOne: {
+            filter: { defKey: state.defKey },
+            update: { $set: { ...state, updatedAt: new Date() } },
+            upsert: true,
+          },
+        })
+      );
+      await col.bulkWrite(ops, { ordered: false });
+    } else {
+      for (const state of dirtyStates.values()) {
+        await saveConflictState(db, state);
+      }
+    }
     dirtyStates.clear();
   };
   for (const def of defs) {

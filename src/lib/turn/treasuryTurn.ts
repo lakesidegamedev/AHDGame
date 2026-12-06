@@ -42,7 +42,6 @@ import {
   unfinishedSovereignCouponBatchClaimIds,
 } from "@/lib/banking/fundedSovereignCoupons";
 import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
-import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 import {
   flushSovereignCouponBatchClose,
   loadSovereignCouponPass,
@@ -795,13 +794,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   );
   // The per-lane writes that are independent of each other land once for the
   // whole cohort: every accrual witness, then every pruned history.
-  await Promise.all([
-    publishTreasuryAccrualReceipts(db, accrualPublications),
-    flushSovereignCouponBatchClose(db, couponBatchClose),
-  ]);
-  deferAfterTurn("treasuryTurn.couponClaimPrune", () =>
-    pruneSovereignCouponClaims(db, pruneCouponBudgets, _turn)
-  );
+  await publishTreasuryAccrualReceipts(db, accrualPublications);
+  await flushSovereignCouponBatchClose(db, couponBatchClose);
+  await pruneSovereignCouponClaims(db, pruneCouponBudgets, _turn);
   steps.mark("budgets");
   return { countriesProcessed };
 }
