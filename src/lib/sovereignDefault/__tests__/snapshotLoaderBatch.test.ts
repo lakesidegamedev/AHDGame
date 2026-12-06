@@ -209,6 +209,40 @@ describe("loadCountrySovereignSnapshots", () => {
     expect(single.reads.length).toBeGreaterThan(20);
   });
 
+  it("includes foreign denominations and missing issuers in the shared rollover read", async () => {
+    const memory = world();
+    const active = { issuerType: "sovereign", matured: false, defaulted: false };
+    memory.seed("bonds", [
+      { ...active, countryId: "FR", currencyCode: "GBP", maturityTurn: TURN, totalIssued: 100 },
+      { ...active, currencyCode: "GBP", maturityTurn: TURN + 1, totalIssued: 200 },
+      {
+        ...active,
+        countryId: "ZZ",
+        currencyCode: "GBP",
+        maturityTurn: TURN + 11,
+        totalIssued: 300,
+      },
+      {
+        ...active,
+        countryId: "UK",
+        currencyCode: "GBP",
+        maturityTurn: TURN + 12,
+        totalIssued: 400,
+      },
+      { ...active, countryId: "UK", currencyCode: "GBP", maturityTurn: TURN - 1, totalIssued: 500 },
+      { ...active, currencyCode: "GBP", maturityTurn: TURN, totalIssued: -800 },
+      { ...active, defaulted: true, currencyCode: "GBP", maturityTurn: TURN, totalIssued: 900 },
+    ]);
+    const { db, reads } = countingDb(memory);
+    const rollover = new Map<string, number>();
+    const snapshots = await loadCountrySovereignSnapshots(db, ["UK"], TURN, rollover);
+    expect(rollover).toEqual(new Map([["GBP", 600]]));
+    expect(reads.filter((name) => name === "bonds")).toHaveLength(1);
+    expect(snapshots.get("UK")).toEqual(
+      await loadCountrySovereignSnapshot(memory as unknown as Db, "UK", TURN)
+    );
+  });
+
   it("returns nulls without reading when no requested code is a real country", async () => {
     const counted = countingDb(world());
     const out = await loadCountrySovereignSnapshots(counted.db, ["ZZ"], TURN);

@@ -82,42 +82,6 @@ export async function sovereignFaceMaturingSoon(
   return rows.reduce((sum, row) => sum + Math.max(0, row.totalIssued ?? 0), 0);
 }
 
-/** The same live-face sum for every currency in one pass, keyed by currency. */
-export async function sovereignFaceMaturingSoonByCurrency(
-  db: Db,
-  turn: number
-): Promise<Map<string, number>> {
-  const rows = await bondsCollection<{ currencyCode?: string; totalIssued?: number }>(db)
-    .aggregate<{ _id: string | null; face: number }>([
-      {
-        $match: {
-          issuerType: "sovereign",
-          matured: false,
-          defaulted: false,
-          maturityTurn: { $gte: turn, $lt: turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS },
-        },
-      },
-      {
-        $group: {
-          _id: "$currencyCode",
-          face: {
-            $sum: {
-              $cond: [
-                { $gt: [{ $ifNull: ["$totalIssued", 0] }, 0] },
-                { $ifNull: ["$totalIssued", 0] },
-                0,
-              ],
-            },
-          },
-        },
-      },
-    ])
-    .toArray();
-  const faces = new Map<string, number>();
-  for (const row of rows) if (row._id) faces.set(row._id, row.face);
-  return faces;
-}
-
 /**
  * The latest snapshot for every requested currency in one read instead of one
  * sorted probe per pool.
@@ -200,20 +164,15 @@ export async function processBondMarketPoolTurn(
   const context =
     ledgerContext === undefined ? await loadBondPoolLedgerContext(db, turn) : ledgerContext;
 
-  // Every read the pass needs, for every pool, up front: none of them touch the
-  // bond pools the loop below writes. The per-currency money-supply probe, the
-  // maturing-face sum and the sovereign snapshots are each one batched read for
-  // the whole pass instead of a query per pool, and assemble to the same values
-  // the single-pool loaders give.
   const countriesByPool = pools.map((pool) => countriesForCurrency(pool._id));
-  const [latestByCurrency, rolloverByCurrency, snapshotByCountry] = await Promise.all([
+  const rolloverByCurrency = new Map<string, number>();
+  const [latestByCurrency, snapshotByCountry] = await Promise.all([
     latestMoneySupplyByCurrency(
       db,
       pools.map((pool) => pool._id),
       turn
     ),
-    sovereignFaceMaturingSoonByCurrency(db, turn),
-    loadCountrySovereignSnapshots(db, countriesByPool.flat(), turn),
+    loadCountrySovereignSnapshots(db, countriesByPool.flat(), turn, rolloverByCurrency),
   ]);
 
   return withBondPoolLedgerBatch(db, context, async (batch) => {

@@ -1828,6 +1828,7 @@ describe("processBondTurn", () => {
     expect(issuerDebit).toBeDefined();
     expect(issuerDebit!.updateOne!.update!.$inc!.liquidCapital!).toBe(-10_100);
 
+    await drainDeferredTurnWork();
     expect(createNotifications).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
@@ -2321,6 +2322,7 @@ describe("processBondTurn", () => {
 
     await processBondTurn(100);
 
+    await drainDeferredTurnWork();
     expect(createNotifications).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({

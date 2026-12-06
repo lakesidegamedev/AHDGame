@@ -14,7 +14,11 @@ import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { getEffectiveRate } from "@/lib/db/types/centralBank";
-import { getNationalBudgetId, sovereignRolloverFromBonds } from "@/lib/bonds/sovereign";
+import {
+  getNationalBudgetId,
+  sovereignRolloverFromBonds,
+  SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
+} from "@/lib/bonds/sovereign";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { FX_DEPRECIATION_LOOKBACK_TURNS, RECOVERY_CREDIBILITY_RATE_DISCOUNT } from "./constants";
 import { computeRequiredIssuance, requiredIssuanceFrom } from "./requiredIssuance";
@@ -127,65 +131,98 @@ function assembleSovereignSnapshot(input: {
  * under which the per-country loads agreed with each other.
  *
  * Every requested code gets an entry; `null` means what it means for the
- * single loader (unknown country or no national budget).
+ * single loader (unknown country or no national budget). An optional map
+ * receives maturing face by denomination for the pool pass.
  */
 export async function loadCountrySovereignSnapshots(
   db: Db,
   countryCodes: readonly string[],
-  currentTurn: number
+  currentTurn: number,
+  rolloverByCurrency?: Map<string, number>
 ): Promise<Map<string, SovereignDemandSnapshot | null>> {
   const out = new Map<string, SovereignDemandSnapshot | null>();
   const known = [...new Set(countryCodes)].filter(
     (code) => !!COUNTRY_CONFIGS[code as CountryId]
   ) as CountryId[];
   for (const code of countryCodes) out.set(code, null);
-  if (known.length === 0) return out;
+  if (known.length === 0 && !rolloverByCurrency) return out;
 
   const budgetIdByCountry = new Map(known.map((code) => [code, getNationalBudgetId(code)]));
-  const [budgets, centralBanks, boards, exchangeRates, imfCorp, bonds] = await Promise.all([
-    federalBudgetCollection(db)
-      .find({ _id: { $in: [...budgetIdByCountry.values()] } } as never, {
+  const rolloverWindow = {
+    $gte: currentTurn,
+    $lt: currentTurn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
+  };
+  const knownIssuers = { countryId: { $in: known } };
+  const activeBonds = bondsCollection(db)
+    .find(
+      {
+        issuerType: "sovereign",
+        matured: false,
+        defaulted: false,
+        // Pool targets include foreign-denominated issues even without a known issuer.
+        ...(rolloverByCurrency
+          ? { $or: [knownIssuers, { maturityTurn: rolloverWindow }] }
+          : knownIssuers),
+      },
+      {
         projection: {
-          debtToGdpRatio: 1,
-          "economicFactors.inflationRate": 1,
-          creditRating: 1,
-          recoveryCredibilityBonusUntilTurn: 1,
-          lastDefaultTurn: 1,
-          surplus: 1,
-          "debt.principal": 1,
+          countryId: 1,
+          currencyCode: 1,
+          maturityTurn: 1,
+          totalIssued: 1,
+          "holders.corporationId": 1,
+          "holders.units": 1,
         },
-      })
-      .toArray(),
-    centralBanksCollection(db)
-      .find({ _id: { $in: known } } as never, { projection: { primeRate: 1 } })
-      .toArray(),
-    // `values` whole: the trust key is the literal dotted name
-    // "governance.integrity", which a projection path cannot address.
-    politicalMetricsCollection(db)
-      .find({ countryId: { $in: known } }, { projection: { countryId: 1, values: 1 } })
-      .toArray(),
-    exchangeRatesCollection(db)
-      .find({ _id: { $in: known } } as never, { projection: { rate: 1, rateHistory: 1 } })
-      .toArray(),
-    corporationsCollection<{ _id: ObjectId }>(db).findOne(
-      { imfInstitution: true },
-      { projection: { _id: 1 } }
-    ),
-    bondsCollection(db)
-      .find(
-        { issuerType: "sovereign", countryId: { $in: known }, matured: false, defaulted: false },
-        {
-          projection: {
-            countryId: 1,
-            maturityTurn: 1,
-            totalIssued: 1,
-            "holders.corporationId": 1,
-            "holders.units": 1,
-          },
-        }
+      }
+    )
+    .toArray();
+  const [budgets, centralBanks, boards, exchangeRates, imfCorp, bonds] =
+    known.length > 0
+      ? await Promise.all([
+          federalBudgetCollection(db)
+            .find({ _id: { $in: [...budgetIdByCountry.values()] } } as never, {
+              projection: {
+                debtToGdpRatio: 1,
+                "economicFactors.inflationRate": 1,
+                creditRating: 1,
+                recoveryCredibilityBonusUntilTurn: 1,
+                lastDefaultTurn: 1,
+                surplus: 1,
+                "debt.principal": 1,
+              },
+            })
+            .toArray(),
+          centralBanksCollection(db)
+            .find({ _id: { $in: known } } as never, { projection: { primeRate: 1 } })
+            .toArray(),
+          // `values` whole: the trust key is the literal dotted name
+          // "governance.integrity", which a projection path cannot address.
+          politicalMetricsCollection(db)
+            .find({ countryId: { $in: known } }, { projection: { countryId: 1, values: 1 } })
+            .toArray(),
+          exchangeRatesCollection(db)
+            .find({ _id: { $in: known } } as never, { projection: { rate: 1, rateHistory: 1 } })
+            .toArray(),
+          corporationsCollection<{ _id: ObjectId }>(db).findOne(
+            { imfInstitution: true },
+            { projection: { _id: 1 } }
+          ),
+          activeBonds,
+        ])
+      : ([[], [], [], [], null, await activeBonds] as const);
+
+  if (rolloverByCurrency) {
+    for (const { currencyCode, maturityTurn, totalIssued } of bonds) {
+      if (
+        !currencyCode ||
+        typeof maturityTurn !== "number" ||
+        !(maturityTurn >= rolloverWindow.$gte && maturityTurn < rolloverWindow.$lt)
       )
-      .toArray(),
-  ]);
+        continue;
+      const face = typeof totalIssued === "number" && totalIssued > 0 ? totalIssued : 0;
+      rolloverByCurrency.set(currencyCode, (rolloverByCurrency.get(currencyCode) ?? 0) + face);
+    }
+  }
 
   const budgetById = new Map(budgets.map((doc) => [String(doc._id), doc]));
   const bankById = new Map(centralBanks.map((doc) => [String(doc._id), doc]));
