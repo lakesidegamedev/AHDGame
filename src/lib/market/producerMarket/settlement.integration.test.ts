@@ -676,6 +676,7 @@ describe("frozen producer turn settlement", () => {
         buildQueue: [],
         producerCapacity: { worldEpoch: "example", turn: 1 },
         constructionInProgressAnchor: 0,
+        buildDeliverySettledTurn: 1,
       });
       expect(memory.collection("corporations").docs[0].liquidCapital).toBe(frozenCash);
       expect(memory.collection("ledgerEntries").docs).toHaveLength(1);

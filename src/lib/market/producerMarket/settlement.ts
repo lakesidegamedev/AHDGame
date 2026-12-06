@@ -256,6 +256,7 @@ function physicalWrite(
         }
       : seedPlantLedger(target.plantType, closing.state.ownedDailyUnits)),
     constructionInProgressAnchor: closing.constructionInProgressAnchor,
+    buildDeliverySettledTurn: closing.state.completedTurn,
   };
 }
 
