@@ -157,6 +157,8 @@ export interface CorporationBoardOfferView {
   turnsLeft: number;
   eligible: boolean;
   ineligibleReason?: string;
+  /** Estimated production cost per lot at current input prices, for the CEO's decision. */
+  estimatedCostPerLot?: number | null;
 }
 
 export interface CorporationBoardPlantView {
