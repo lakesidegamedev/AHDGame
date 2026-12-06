@@ -1,3 +1,7 @@
+vi.mock("@/lib/db/sessionDb", async (original) => ({
+  ...(await original<typeof import("@/lib/db/sessionDb")>()),
+  withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 /**
  * Integration tests for Congressional Elections (Senate & House).
  * Tests state-level elections and multi-seat resolution.
@@ -131,9 +135,21 @@ describe("Congressional Election Integration Tests", () => {
 
       const mockDb = {
         collection: vi.fn().mockImplementation((name: string) => {
+          if (name === "gameState") {
+            return {
+              findOne: vi
+                .fn()
+                .mockResolvedValue({
+                  _id: "current",
+                  currentTurn: 1,
+                  pausedAt: new Date("2026-04-01"),
+                }),
+            };
+          }
           if (name === "elections") {
             return {
               findOne: vi.fn().mockResolvedValue(mockSenateElection),
+              updateOne: vi.fn().mockResolvedValue({ matchedCount: 1 }),
               find: vi.fn().mockReturnValue({
                 project: vi.fn().mockReturnValue({
                   toArray: vi.fn().mockResolvedValue([]),

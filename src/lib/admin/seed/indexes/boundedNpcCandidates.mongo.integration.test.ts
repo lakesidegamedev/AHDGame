@@ -1,6 +1,9 @@
 import { MongoClient, ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ensureBoundedNpcCandidateGuards as migrate } from "./boundedNpcCandidates";
+import {
+  DUAL_CANDIDACY_GUARDS,
+  ensureBoundedNpcCandidateGuards as migrate,
+} from "./boundedNpcCandidates";
 const uri = process.env.FEDERATION_TEST_MONGO_URI;
 const legacyName = "unique_active_election_candidate_per_character";
 describe.skipIf(!uri)("Bounded NPC candidacy guards on isolated Mongo", () => {
@@ -81,6 +84,47 @@ describe.skipIf(!uri)("Bounded NPC candidacy guards on isolated Mongo", () => {
     await migrate(db);
     expect((await candidates.indexes()).some((index) => index.name === legacyName)).toBe(false);
   });
+  it("admits only a Senate and presidential-primary pair while preserving legacy and NPC guards", async () => {
+    const candidates = client.db(databaseName).collection("electionCandidates");
+    for (const [, keys, options] of DUAL_CANDIDACY_GUARDS) {
+      await candidates.createIndex(keys, options);
+    }
+    await candidates.dropIndex(legacyName);
+    const player = new ObjectId();
+    await candidates.insertOne({
+      characterId: player,
+      status: "active",
+      candidacyException: "us_senate",
+    });
+    await candidates.insertOne({
+      characterId: player,
+      status: "active",
+      candidacyException: "us_presidential_primary",
+    });
+    for (const candidacyException of [undefined, "us_senate", "us_presidential_primary"]) {
+      await expect(
+        candidates.insertOne({ characterId: player, status: "active", candidacyException })
+      ).rejects.toMatchObject({ code: 11000 });
+    }
+    const legacy = new ObjectId();
+    await candidates.insertOne({ characterId: legacy, status: "active" });
+    await expect(
+      candidates.insertOne({
+        characterId: legacy,
+        status: "active",
+        candidacyException: "us_senate",
+      })
+    ).rejects.toMatchObject({ code: 11000 });
+    const npc = new ObjectId();
+    await candidates.insertMany(
+      [1, 2].map(() => ({
+        characterId: npc,
+        isNPP: true,
+        status: "active",
+        boundedNpcNomineeId: new ObjectId(),
+      }))
+    );
+  });
   it("retains the legacy guard when duplicate virtual identities prevent replacement creation", async () => {
     const db = client.db(databaseName);
     const candidates = db.collection("electionCandidates");
@@ -111,5 +155,14 @@ describe.skipIf(!uri)("Bounded NPC candidacy guards on isolated Mongo", () => {
     );
     await expect(migrate(db)).rejects.toThrow();
     expect((await candidates.indexes()).some((index) => index.name === legacyName)).toBe(true);
+  });
+  it("allows concurrent startup repairs to drop the same old guard", async () => {
+    const db = client.db(databaseName);
+    await Promise.all([migrate(db), migrate(db)]);
+    const indexes = await db.collection("electionCandidates").indexes();
+    expect(indexes.some((index) => index.name === legacyName)).toBe(false);
+    for (const [, , options] of DUAL_CANDIDACY_GUARDS) {
+      expect(indexes.some((index) => index.name === options.name && index.unique)).toBe(true);
+    }
   });
 });

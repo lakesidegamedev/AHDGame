@@ -810,6 +810,7 @@ describe("resolveOneGeneralElection", () => {
       expect.objectContaining({
         electionId: { $ne: election._id },
         status: "active",
+        candidacyException: { $ne: "us_presidential_primary" },
         $or: [{ characterId: { $in: [winner.characterId] } }, { nppId: { $in: [] } }],
       }),
       { $set: { status: "withdrawn", withdrawnAt: NOW } }
@@ -1112,6 +1113,13 @@ describe("resolveOneGeneralElection", () => {
     expect(result.newsOutcomes).toHaveLength(1);
     expect(result.newsOutcomes[0].winnerName).toBe("Alice Winner");
     expect(result.newsOutcomes[0].isPlayer).toBe(true);
+    expect(db.collectionMocks.electionCandidates!.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        electionId: { $ne: election._id },
+        candidacyException: { $ne: "us_presidential_primary" },
+      }),
+      expect.objectContaining({ $set: expect.objectContaining({ status: "withdrawn" }) })
+    );
 
     // Winner: currentOffice set, careerHistory pushed
     const charUpdateCalls = db.collectionMocks["characters"]!.updateOne.mock.calls;
