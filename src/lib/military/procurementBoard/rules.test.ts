@@ -7,6 +7,8 @@ import {
   BOARD_MAX_TARGET_LOTS,
   BOARD_MIN_LIQUIDITY_PRICE_SHARE,
   BOARD_NEW_OFFERS_PER_TURN,
+  BOARD_SMALL_ORDER_EVERY,
+  BOARD_SMALL_ORDER_MAX_LOTS,
   BOARD_URGENT_PRICE_MULTIPLIER,
   arsenalReadiness,
   arsenalTargetLots,
@@ -30,6 +32,7 @@ import {
   type BoardLiquidity,
 } from "./rules";
 import { programmesFor } from "./programmes";
+import { LEGACY_LOT_SCALE } from "@/lib/military/arsenal";
 
 const PRICE = 1_000_000;
 
@@ -329,6 +332,16 @@ describe("generateBoardOffers", () => {
     expect(board({ anchorPrice: 0 })).toEqual([]);
   });
 
+  // A board of full-tranche orders is only work for a large plant. Every third posting is
+  // sized short so a supplier with one line still has something it can sign and finish.
+  it("keeps a share of the board small enough for a small plant", () => {
+    const offers = board({ windowLots: 4_000 });
+    const small = offers.filter((o) => o.lots <= BOARD_SMALL_ORDER_MAX_LOTS);
+    expect(small.length).toBeGreaterThanOrEqual(
+      Math.floor(offers.length / BOARD_SMALL_ORDER_EVERY)
+    );
+  });
+
   it("only offers programmes the world clock has reached", () => {
     const offers = board({ year: 1953, eraMaxGrade: 1 });
     const ids = offers.map((o) => o.programmeId);
@@ -501,5 +514,16 @@ describe("manual postings", () => {
 
   it("refuses an arm with no platform in service", () => {
     expect(manual({ year: 1900 })).toEqual({ ok: false, reason: "no-programme" });
+  });
+});
+
+describe("small equipment programmes", () => {
+  // Every arm needs its own cheap platform, or the small-order share still hands one arm a
+  // capital ship and leaves it with nothing a small plant can build.
+  it("gives every arm an inexpensive platform to order", () => {
+    for (const domain of ["ground", "air", "naval", "rocket", "marine", "space"] as const) {
+      const pool = programmesFor(1981, domain, 1);
+      expect(pool.some((p) => p.lots <= Math.round(2 * LEGACY_LOT_SCALE))).toBe(true);
+    }
   });
 });
