@@ -8,6 +8,8 @@ const lookupGetter = Reflect.get(Object.prototype, "__lookupGetter__") as (
 
 const TRUSTED_PLAIN_ROWS = new WeakSet<object>();
 
+export const MAX_INLINE_RECEIPT_ROWS = 128;
+
 export function markTrustedPlainRows<T extends readonly unknown[]>(
   rows: T,
   scope = TRUSTED_PLAIN_ROWS
@@ -62,7 +64,8 @@ export function createPlainReceiptValidator(chunkBytes: number) {
   }
 
   function canInlineArray(array: unknown[]): boolean {
-    if (Object.getPrototypeOf(array) !== Array.prototype || array.length > 128) return false;
+    if (Object.getPrototypeOf(array) !== Array.prototype || array.length > MAX_INLINE_RECEIPT_ROWS)
+      return false;
     let stringCharacters = array.length > 8 ? 2 : 0;
     for (let i = 0; i < array.length; i++) {
       if (!Object.hasOwn(array, i) || lookupGetter.call(array, i)) return false;
