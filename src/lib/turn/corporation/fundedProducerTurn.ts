@@ -215,7 +215,6 @@ async function prepareRunFundedProducerTurn(
   pending: Promise<unknown>[]
 ) {
   const { lookups, worldEpoch, turn } = input;
-  const openingTurn = await readProducerOpeningTurn(db, worldEpoch, turn);
   const rates = lookups.exchangeRatesByCurrency;
   const rateOf = (code: string | null | undefined) => {
     const r = code ? rates.get(code as CurrencyCode) : undefined;
@@ -275,32 +274,34 @@ async function prepareRunFundedProducerTurn(
     consumerEconomyOn || stateBudgetsOn || bankDepositsOn || floatIncomeOn || externalConsumerOn;
   const clearingOn = (input.env.clearingReferenceStage ?? 0) >= 1;
   const shortageOn = (input.env.shortageGrowthStage ?? 0) >= 1;
-  const freightDispatchOn = lookups.preset === "2027-default" && openingTurn === turn - 1;
   const wideEconomyOn = (input.env.wideEconomyStage ?? 0) >= 1;
-  const wideHistoryIds = wideEconomyOn
-    ? Array.from(
-        { length: Math.max(WIDE_ECONOMY_SHORT_TURNS, WIDE_ECONOMY_SURPLUS_TURNS) },
-        (_, i) => `${worldEpoch}:${openingTurn - i}`
-      )
-    : [];
-
-  // All pre-demand reads are independent; run them in one parallel batch.
   const prepareReadsStarted = performance.now();
+  const openingRead = readProducerOpeningTurn(db, worldEpoch, turn);
+  const wideHistoryIdsOf = (openingTurn: number) =>
+    Array.from(
+      { length: Math.max(WIDE_ECONOMY_SHORT_TURNS, WIDE_ECONOMY_SURPLUS_TURNS) },
+      (_, i) => `${worldEpoch}:${openingTurn - i}`
+    );
   const reads = Promise.all([
-    reconcileExcludedEntrants(db, lookups, worldEpoch, turn, openingTurn),
+    openingRead,
+    openingRead.then((openingTurn) =>
+      reconcileExcludedEntrants(db, lookups, worldEpoch, turn, openingTurn)
+    ),
     loadBackgroundTraders(db, {
       worldEpoch,
       budgetCurrency: (countryId) => countryCurrency.get(countryId),
       rates,
     }),
     carryShare > 0
-      ? readPublicCarryIn(
-          db,
-          worldEpoch,
-          openingTurn,
-          [...countryCurrency.keys()],
-          publicWallet,
-          (c) => rateOf(countryCurrency.get(c))
+      ? openingRead.then((openingTurn) =>
+          readPublicCarryIn(
+            db,
+            worldEpoch,
+            openingTurn,
+            [...countryCurrency.keys()],
+            publicWallet,
+            (c) => rateOf(countryCurrency.get(c))
+          )
         )
       : Promise.resolve(undefined),
     incomeFloor > 0 || consumerFeaturesOn || rampMeasureOn
@@ -339,36 +340,38 @@ async function prepareRunFundedProducerTurn(
           centralBankExternalBroadMoneyByCountry: new Map<string, number>(),
           centralBankCashLocalById: new Map<string, number>(),
         }),
-    producerMarketOutcomesCollection<{
-      _id: string;
-      clearingPrices?: Record<string, number>;
-      laneClearingPrices?: Record<string, number>;
-      lanePostureAnchors?: Record<string, number>;
-      bookPressure?: Record<string, number>;
-      books?: FundedCountryBookRow[];
-    }>(db).findOne(
-      { _id: `${worldEpoch}:${openingTurn}` },
-      {
-        projection: {
-          clearingPrices: 1,
-          laneClearingPrices: 1,
-          lanePostureAnchors: 1,
-          bookPressure: 1,
-          ...(rampMeasureOn
-            ? { books: 1 }
-            : freightDispatchOn
-              ? {
-                  books: {
-                    $filter: {
-                      input: { $ifNull: ["$books", []] },
-                      as: "book",
-                      cond: { $eq: ["$$book.commodity", "freight"] },
+    openingRead.then((openingTurn) =>
+      producerMarketOutcomesCollection<{
+        _id: string;
+        clearingPrices?: Record<string, number>;
+        laneClearingPrices?: Record<string, number>;
+        lanePostureAnchors?: Record<string, number>;
+        bookPressure?: Record<string, number>;
+        books?: FundedCountryBookRow[];
+      }>(db).findOne(
+        { _id: `${worldEpoch}:${openingTurn}` },
+        {
+          projection: {
+            clearingPrices: 1,
+            laneClearingPrices: 1,
+            lanePostureAnchors: 1,
+            bookPressure: 1,
+            ...(rampMeasureOn
+              ? { books: 1 }
+              : lookups.preset === "2027-default" && openingTurn === turn - 1
+                ? {
+                    books: {
+                      $filter: {
+                        input: { $ifNull: ["$books", []] },
+                        as: "book",
+                        cond: { $eq: ["$$book.commodity", "freight"] },
+                      },
                     },
-                  },
-                }
-              : {}),
-        },
-      }
+                  }
+                : {}),
+          },
+        }
+      )
     ),
     rampMeasureOn
       ? loadLiveHouseholdWalletCashAnchorByCountry(db, {
@@ -385,24 +388,29 @@ async function prepareRunFundedProducerTurn(
         )
       : Promise.resolve(null),
     wideEconomyOn
-      ? producerMarketOutcomesCollection<{
-          _id: string;
-          wideShortage?: Record<string, number>;
-          wideSurplus?: Record<string, number>;
-        }>(db)
-          .find(
-            { _id: { $in: wideHistoryIds } },
-            { projection: { wideShortage: 1, wideSurplus: 1 } }
-          )
-          .toArray()
+      ? openingRead.then((openingTurn) =>
+          producerMarketOutcomesCollection<{
+            _id: string;
+            wideShortage?: Record<string, number>;
+            wideSurplus?: Record<string, number>;
+          }>(db)
+            .find(
+              { _id: { $in: wideHistoryIdsOf(openingTurn) } },
+              { projection: { wideShortage: 1, wideSurplus: 1 } }
+            )
+            .toArray()
+        )
       : [],
     (input.env.publicTransitStage ?? 0) >= 1
       ? prefetchPublicTransitReads(db, worldEpoch, turn)
       : undefined,
   ]);
-  const entrants = Promise.allSettled([admitNewProducerEntrants(db, lookups, worldEpoch, turn)]);
+  const entrants = Promise.allSettled([
+    openingRead.then(() => admitNewProducerEntrants(db, lookups, worldEpoch, turn)),
+  ]);
   pending.push(entrants);
   const [
+    openingTurn,
     entrantOpeningTurns,
     background,
     publicCarryIn,
@@ -529,7 +537,7 @@ async function prepareRunFundedProducerTurn(
       pick: (d: (typeof wideEconomyHistory)[number]) => Record<string, number> | undefined
     ) => {
       const out: Record<string, number>[] = [];
-      for (const id of wideHistoryIds) {
+      for (const id of wideHistoryIdsOf(openingTurn)) {
         const doc = byId.get(id);
         const value = doc ? pick(doc) : undefined;
         if (!value) break;
@@ -540,9 +548,15 @@ async function prepareRunFundedProducerTurn(
     wideEconomyShortageHistory = run((d) => d.wideShortage).slice(0, WIDE_ECONOMY_SHORT_TURNS);
     wideEconomySurplusHistory = run((d) => d.wideSurplus).slice(0, WIDE_ECONOMY_SURPLUS_TURNS);
   }
+  const traderScopes = traders.map((trader) => trader.scope);
+  let localWalletsReady: Promise<void> | undefined;
   const prepareDemandStarted = performance.now();
   let demandStageStarted = prepareDemandStarted;
   const demand = await buildProducerTurnDemand(db, {
+    onLocalWalletScopes: (scopes) => {
+      localWalletsReady = createProducerWallets(db, worldEpoch, [...scopes, ...traderScopes]);
+      pending.push(localWalletsReady.catch(() => {}));
+    },
     stage: (name) => {
       const now = performance.now();
       recordPhaseSubstep(`fundedProducer.${name}`, now - demandStageStarted);
@@ -570,7 +584,7 @@ async function prepareRunFundedProducerTurn(
           centralBankExternalBroadMoneyByCountry,
         }
       : {}),
-    ...(freightDispatchOn && lastOutcome?.books
+    ...(lookups.preset === "2027-default" && openingTurn === turn - 1 && lastOutcome?.books
       ? { freightGapsByCountry: fundedFreightGaps(lastOutcome.books) }
       : {}),
     ...(rampMeasureOn
@@ -679,22 +693,25 @@ async function prepareRunFundedProducerTurn(
   const tariffCollector = new Map(
     tariffScopes.map((s) => [s.countryId, producerWalletId(worldEpoch, s)])
   );
-  const walletScopes = [
-    ...demand.walletScopes,
+  const buyerScopes = [
     ...publicScopes,
     ...statePublicScopes,
     ...investmentScopes,
     ...wideEconomyScopes,
-    ...traders.map((t) => t.scope),
-    ...tariffScopes,
   ];
+  const walletScopes = [...demand.walletScopes, ...buyerScopes, ...traderScopes, ...tariffScopes];
   const scopeById = new Map(walletScopes.map((s) => [producerWalletId(worldEpoch, s), s]));
-  // The projected Treasury balances are independent of producer wallet creation.
-  const [walletsReady, treasuryReady] = await Promise.allSettled([
-    createProducerWallets(db, worldEpoch, walletScopes),
+  const [walletsReady, treasuryReady, localWallets] = await Promise.allSettled([
+    createProducerWallets(
+      db,
+      worldEpoch,
+      localWalletsReady ? [...buyerScopes, ...tariffScopes] : walletScopes
+    ),
     treasuryPublicOn ? loadTreasuryFundingBudgets(db) : null,
+    localWalletsReady,
   ]);
   if (walletsReady.status === "rejected") throw walletsReady.reason;
+  if (localWallets.status === "rejected") throw localWallets.reason;
 
   const apply = producerMoveApplier(db, turn);
 
@@ -850,7 +867,9 @@ async function prepareRunFundedProducerTurn(
     growthIds.size + powerIds.size > 0 &&
     !overlap(transferIds, growthIds) &&
     !overlap(transferIds, powerIds);
-  const parallelHouseholds = parallelIncome || parallelTransfers;
+  const combineFreshIncome =
+    floatIncomeOn && growthIds.size + powerIds.size > 0 && !!demand.floatPoolTransfers?.length;
+  const parallelHouseholds = parallelIncome || parallelTransfers || combineFreshIncome;
   // The opening snapshot must be durable before any household credit.
   const [priorHouseholdMove, floatPayout, ...funding] = await Promise.allSettled([
     parallelHouseholds
@@ -916,9 +935,21 @@ async function prepareRunFundedProducerTurn(
     await apply(transfers);
     if (floatPayout.status === "rejected") throw floatPayout.reason;
     if (floatPayout.value?.resumed.length) await apply(floatPayout.value.resumed);
-    if (floatPayout.value?.fresh.length)
-      await apply(floatPayout.value.fresh, { floatPayoutBatchWorldEpoch: worldEpoch });
-    await creditIncome();
+    const freshFloat = floatPayout.value?.fresh ?? [];
+    const distinctPools = new Set(
+      freshFloat.map(({ legs }) => legs[0]?.collection + ":" + String(legs[0]?.filter?._id))
+    );
+    if (
+      combineFreshIncome &&
+      freshFloat.length &&
+      distinctPools.size === freshFloat.length &&
+      !priorHouseholdMove.value
+    ) {
+      await apply([...freshFloat, ...growthIncome, ...spendingPower]);
+    } else {
+      if (freshFloat.length) await apply(freshFloat, { floatPayoutBatchWorldEpoch: worldEpoch });
+      await creditIncome();
+    }
   }
 
   // Conserved M4 spending-power transfers from `centralBanks.externalBroadMoney`
@@ -941,7 +972,7 @@ async function prepareRunFundedProducerTurn(
     householdSpendingPowerStartTurnToStamp: spendingPowerStart,
     extractionRebalanceStartTurnToStamp: extractionRebalanceStart,
   } = demand;
-  await waitForWrites([
+  const configStamps = waitForWrites([
     spendingPowerStart != null
       ? gameConfigCollection(db).updateOne(
           { _id: "default", householdSpendingPowerStartTurn: { $exists: false } },
@@ -956,6 +987,7 @@ async function prepareRunFundedProducerTurn(
       : undefined,
   ]);
 
+  pending.push(configStamps.catch(() => {}));
   if (input.seedHouseholds) {
     const wageBill = new Map<string, number>();
     for (const p of demand.preparedSectors)
@@ -1292,7 +1324,7 @@ async function prepareRunFundedProducerTurn(
     };
   };
 
-  const [bankDeposits, advanced] = await Promise.allSettled([
+  const [bankDeposits, advanced, configStamped] = await Promise.allSettled([
     (async () => {
       const started = performance.now();
       try {
@@ -1302,9 +1334,11 @@ async function prepareRunFundedProducerTurn(
       }
     })(),
     advances!,
+    configStamps,
   ]);
   if (bankDeposits.status === "rejected") throw bankDeposits.reason;
   if (advanced.status === "rejected") throw advanced.reason;
+  if (configStamped.status === "rejected") throw configStamped.reason;
   const hostContext = {
     advanceCtx,
     apply,

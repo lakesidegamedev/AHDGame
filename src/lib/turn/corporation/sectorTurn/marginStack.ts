@@ -307,13 +307,11 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
   // Dominance cost: extra operating cost in a state the group dominates.
   const dominanceCostPctValue =
     revenueEffects?.dominanceCost === true ? dominanceCostPct(sharesInput) : 0;
-  const fundedSizeLegs = capSizeCosts({
-    sprawl: rawSprawlMod,
-    overhead: rawManagementOverheadMod,
-    // With the dominance cost on it replaces the running size cost.
-    dominance:
-      stateOwned || revenueEffects?.dominanceCost === true
-        ? 0
+  const fundedDominance =
+    stateOwned || revenueEffects?.dominanceCost === true
+      ? 0
+      : !plantsEnabled || plantsRampLambda === 1
+        ? rawDominanceMarginPenalty
         : appliedDominanceMarginPenalty({
             localSharePct: dominanceShares.local,
             nationalSharePct: dominanceShares.national,
@@ -321,8 +319,14 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
             plantsEnabled,
             plantsRampLambda: 1,
             runningScale: running?.scale ?? 0,
-          }),
-  });
+          });
+  const fundedSizeLegs = Object.is(fundedDominance, rawDominanceMarginPenalty)
+    ? cappedSize
+    : capSizeCosts({
+        sprawl: rawSprawlMod,
+        overhead: rawManagementOverheadMod,
+        dominance: fundedDominance,
+      });
   return {
     sprawlMod,
     managementOverheadMod,

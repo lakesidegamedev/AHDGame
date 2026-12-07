@@ -78,6 +78,7 @@ import { type MarketAccount } from "@/lib/market/producerMarket/rules";
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import { fundedFreightDispatchMultiplier } from "@/lib/market/producerMarket/fundedFreightDispatchRules";
 import { applyOversupplyCut } from "./producerOversupplyCut";
+import { createSectorPayrollRates } from "./sectorLabour";
 export { applyOversupplyCut } from "./producerOversupplyCut";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
@@ -104,7 +105,7 @@ import {
 } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
 import type { SpendingPowerPlant } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import { clampWageLevel } from "@/lib/labour/laborCost";
-import { producerWalletId } from "./producerWallets";
+import { producerWalletId, type ProducerWalletScope } from "./producerWallets";
 import { getSectorTurnSharedCache, sectorIdHex } from "./sectorTurnSharedCache";
 import { createSectorTechEffectsResolver } from "./sectorTurn/sectorTechEffects";
 import { isolatedShadowEnv } from "./producerShadowEnv";
@@ -179,6 +180,7 @@ export async function buildProducerTurnDemand(
     publicTransitReads?: PublicTransitReads;
     /** Optional timing hook, called at the end of each numbered step. */
     stage?: (name: string) => void;
+    onLocalWalletScopes?: (scopes: readonly ProducerWalletScope[]) => void;
     /** gameConfig.producerHouseholdIncomeFloor: target household income per turn (anchor); 0 or absent = off. */
     householdIncomeFloor?: number;
     /** Each country's plant-economy share at its first funded turn (see heldShares). */
@@ -226,8 +228,12 @@ export async function buildProducerTurnDemand(
   const env = isolatedShadowEnv(input.env);
   const sharedCache = getSectorTurnSharedCache(lookups, env);
   const techEffectsFor = sharedCache?.techEffectsFor ?? createSectorTechEffectsResolver(env);
-  const physicalScratch = createProducerPhysicalScratch(env.lookups?.automationPolicyByCountry);
   const wagesEnabledLabour = { ...env.labour, wagesEnabled: true };
+  const physicalScratch = createProducerPhysicalScratch(
+    env.lookups?.automationPolicyByCountry,
+    sharedCache?.payrollRates ??
+      createSectorPayrollRates(wagesEnabledLabour, env.currentTurn, env.currentYear)
+  );
   // Consumer-driven economy switches: all opt-in (default 0) and independently toggleable.
   const consumerShare =
     (env.consumerEconomyStage ?? 0) >= 1
@@ -574,6 +580,7 @@ export async function buildProducerTurnDemand(
     householdWallets.set(accountId, { accountId, stateId: scope.stateId, countryId });
     walletScopes.push(scope);
   }
+  input.onLocalWalletScopes?.(walletScopes);
   // A new run opens household wallets with a few turns of wages.
   let householdSeed = 0;
   const householdOpening = new Map<string, number>();
