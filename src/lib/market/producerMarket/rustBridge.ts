@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import {
   rustProducerMarketMode,
+  rustProducerNativeEnabled,
   type RustProducerMarketMode,
 } from "@/lib/config/rustProducerMarket";
 import { bookKey } from "./bookKey";
@@ -108,11 +109,7 @@ function loadRustModule(): ProducerMarketRustModule | null {
   const req = createRequire(
     typeof __filename === "string" ? __filename : import.meta.url || wasmPath
   );
-  if (
-    process.env.AHD_RUST_PRODUCER_NATIVE !== "off" &&
-    process.platform === "linux" &&
-    process.arch === "x64"
-  ) {
+  if (rustProducerNativeEnabled() && process.platform === "linux" && process.arch === "x64") {
     const napiPath = path.resolve(
       process.cwd(),
       "rust",
