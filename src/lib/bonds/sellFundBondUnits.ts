@@ -182,7 +182,7 @@ export async function sellFundBondHoldingsForCash(
             updateOne: {
               filter: { _id: bond._id },
               update: {
-                $pull: { holders: { fundId: fund._id, units: { $lte: 0 } } },
+                $pull: { holders: { fundId: { $eq: fund._id }, units: { $lte: 0 } } },
               },
             },
           });
